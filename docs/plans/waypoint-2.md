@@ -350,22 +350,30 @@ user with the pinned launcher file as the alternative.
 
 ### Slice 5: Plan format reference and template
 
-- **Status:** in progress
+- **Status:** merged in #12
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-**Outcome** Skills and people have one description of the format to link to.
+Added `references/plan-format.md`: the plan and slice format, states, fields,
+references, dependencies, gates, the self-summary and "Promote", "Changes for
+members", mockups, the index, splitting by scope, `waypoint.json`, a template
+with only built-in fields, and a worked example. `tests/plan-format.test.mjs`
+fills the template and runs `plans check` on it and on the examples.
 
-The slice covers:
+Rules:
 
-- `references/plan-format.md`: plan and slice status, fields, references,
-  dependencies, gates, the self-summary with "Rules:" and "Promote", "Changes
-  for members", mockups, the index, splitting plans by scope, and
-  `waypoint.json`.
-- A template inside it, with no field that only one project uses.
-
-**Verify** The template, filled in, passes `plans check`. Package tests pass,
-including the provider-neutral and link checks.
+- Skills link to `references/plan-format.md` for the format instead of
+  restating it. Process (who sets a state, when to push) stays in the skills.
+- The parser in `tools/plans/` is the source of truth for syntax. A change to
+  what `plan-status.mjs`, `plan-queries.mjs`, or `config.mjs` accepts updates
+  the reference in the same pull request.
+- The reference's Template, Example, planning index, configured-field, and
+  `waypoint.json` blocks are tested: `tests/plan-format.test.mjs` finds them by
+  their headings, fills `<...>` placeholders (`<a | b>` keeps one choice), and
+  requires `plans check` to pass. Renaming those headings updates the test.
+- The template carries only `Status`, `Merge`, `Depends on`, and `Gates`.
+  Examples that would be live links sit in fenced blocks, so the package link
+  check does not resolve them.
 
 ### Slice 6: Delivery rules
 
