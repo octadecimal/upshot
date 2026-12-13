@@ -6,6 +6,8 @@ import { readySlices, runQuery, statusSlices } from "../tools/plans/plan-queries
 const plan = (body) => `# Plan\n\n**Status:** active\n\n${body}\n`;
 const slice = (title, status, ...fields) => `## ${title}\n\n${[`Status: ${status}`, ...fields].map((field) => `- **${field.replace(": ", ":** ")}`).join("\n")}\n`;
 const doc = (name, ...slices) => ({ name, text: plan(slices.join("\n")) });
+/** The pilot's `Parity` field, configured the way waypoint.json would. */
+const parity = { fields: { Parity: { pattern: /^[A-Z]{1,2}\d+$/ } } };
 const infos = (...docs) => parsePlans(docs);
 const readyIds = (...docs) => readySlices(infos(...docs), false).map((row) => `${row.plan}:${row.slice.id}`);
 const ids = (rows) => rows?.map((row) => `${row.plan}:${row.slice.id}`);
@@ -28,16 +30,19 @@ describe("heading anchors", () => {
 
 describe("parsePlans", () => {
   it("reads the plan state and each slice state with its fields", () => {
-    const [info] = infos(
-      doc(
-        "a.md",
-        slice("Slice 1: One", "proposed"),
-        slice("Slice 2: Two", "authorized on Dec 11, 2026", "Depends on: Slice 1, [Other](b.md#slice-1-x)", "Gates: mockup review", "Merge: on green"),
-        slice("Slice 3: Three", "in progress"),
-        slice("Slice 4: Four", "merged in #159 and #164"),
-        slice("Slice 5: Five", "not kept"),
-        slice("Slice 6: Six", "superseded by [Other](b.md#slice-1-x)"),
-      ),
+    const [info] = parsePlans(
+      [
+        doc(
+          "a.md",
+          slice("Slice 1: One", "proposed"),
+          slice("Slice 2: Two", "authorized on Dec 11, 2026", "Depends on: Slice 1, [Other](b.md#slice-1-x)", "Gates: mockup review", "Parity: M12, K3", "Merge: on green"),
+          slice("Slice 3: Three", "in progress"),
+          slice("Slice 4: Four", "merged in #159 and #164"),
+          slice("Slice 5: Five", "not kept"),
+          slice("Slice 6: Six", "superseded by [Other](b.md#slice-1-x)"),
+        ),
+      ],
+      parity,
     );
     assert.equal(info.name, "a.md");
     assert.equal(info.state, "active");
@@ -60,7 +65,7 @@ describe("parsePlans", () => {
     assert.equal(two.authorizedOn, "Dec 11, 2026");
     assert.deepEqual(two.dependsOn, ["Slice 1", "[Other](b.md#slice-1-x)"]);
     assert.equal(two.gates, "mockup review");
-    assert.deepEqual(two.fields, {});
+    assert.deepEqual(two.fields, { Parity: ["M12", "K3"] });
     assert.equal(two.merge, "on green");
     assert.equal(three.state, "in progress");
     assert.equal(four.state, "merged");
@@ -163,10 +168,10 @@ describe("ready", () => {
 describe("runQuery", () => {
   const index = "| Plan |\n| --- |\n| [A](plans/a.md) |\n| [B](plans/b.md) |\n";
   const docs = [
-    doc("a.md", slice("Slice 1: One", "merged in #1"), slice("Slice 2: Two", "authorized on Dec 11, 2026", "Depends on: Slice 1, call the vendor", "Gates: review")),
+    doc("a.md", slice("Slice 1: One", "merged in #1"), slice("Slice 2: Two", "authorized on Dec 11, 2026", "Depends on: Slice 1, call the vendor", "Gates: review", "Parity: M12, K3")),
     doc("b.md", slice("Slice 1: B", "authorized on Dec 11, 2026")),
   ];
-  const run = (args, plans = docs, indexText = index, options) => runQuery(args, indexText, plans, options);
+  const run = (args, plans = docs, indexText = index, options = parity) => runQuery(args, indexText, plans, options);
 
   it("prints status lines, with gates and waits on", () => {
     const result = run(["status"]);
@@ -215,7 +220,7 @@ describe("runQuery", () => {
         { text: "call the vendor", resolved: false },
       ],
       gates: "review",
-      fields: {},
+      fields: { Parity: ["M12", "K3"] },
       merge: null,
       ready: false,
       reasons: ["gates: review", "waits on: call the vendor"],
@@ -227,6 +232,7 @@ describe("runQuery", () => {
     assert.equal(status.length, 3);
     assert.ok(!JSON.stringify(status).includes('"ready"'));
     assert.ok(!JSON.stringify(status).includes('"parity"'));
+    assert.deepEqual(rows[1].fields, {});
   });
 
   it("reports configured fields under fields in JSON", () => {

@@ -9,6 +9,8 @@ const problems = (body, options) => planProblems(path, plan(body), names, option
 /** A slice section whose field list holds the given items, written as "Name: value". */
 const section = (title, ...items) => `## ${title}\n\n${items.map((item) => `- **${item.replace(": ", ":** ")}`).join("\n")}\n`;
 const FORMAT = "Expected a field list directly under the heading: - **Status:**";
+/** The pilot's `Parity` field, configured the way waypoint.json would. */
+const parity = { Parity: { pattern: /^[A-Z]{1,2}\d+$/ } };
 const matches = (value, pattern) => assert.match(value, pattern);
 
 describe("plan status line", () => {
@@ -112,6 +114,16 @@ describe("slice field lists", () => {
     );
   });
 
+  it("reads a configured Parity field alongside the others, in any order", () => {
+    assert.deepEqual(
+      problems(
+        `${section("Slice 1: One", "Status: proposed")}\n${section("Slice 2: Two", "Status: proposed", "Parity: M12, H5 and AD1", "Gates: a decision, then a [mockup](other.md#m). v1.2 ships first", "Depends on: Slice 1")}`,
+        { fields: parity },
+      ),
+      [],
+    );
+  });
+
   it("joins indented continuation lines onto their item", () => {
     const wrapped = "## Slice 1: One\n\n- **Status:** proposed\n- **Depends on:** [Other plan](other.md#a),\n  [Another](other.md#b)\n- **Gates:** mockup\n  review\n";
     assert.deepEqual(problems(wrapped), []);
@@ -187,6 +199,14 @@ describe("extra slice fields", () => {
     const found = problems(section("Slice 1: One", "Status: proposed", "Area: M12, twelve"), { fields: area });
     assert.equal(found.length, 1);
     assert.ok(found[0].includes("Area items must match"));
+    assert.ok(found[0].includes("twelve"));
+    assert.ok(!found[0].includes("M12,"));
+  });
+
+  it("rejects Parity items that are not row ids when Parity is configured", () => {
+    const found = problems(section("Slice 1: One", "Status: proposed", "Parity: M12, twelve"), { fields: parity });
+    assert.equal(found.length, 1);
+    assert.ok(found[0].includes("Parity items must match"));
     assert.ok(found[0].includes("twelve"));
     assert.ok(!found[0].includes("M12,"));
   });
