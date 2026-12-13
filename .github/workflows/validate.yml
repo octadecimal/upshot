@@ -35,19 +35,27 @@ jobs:
   # cache, from a clean directory outside the checkout. The pin is a commit that exists on GitHub:
   # the pull request's head, not the synthetic merge commit.
   npx:
-    name: npx (${{ matrix.os }})
+    name: npx (${{ matrix.os }}, node ${{ matrix.node }}, ${{ matrix.pin }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        node: ["22", "24"]
+        pin: [full, short]
     env:
-      WAYPOINT_PIN: ${{ github.event.pull_request.head.sha || github.sha }}
+      WAYPOINT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node }}
+      - name: Versions and pin
+        shell: bash
+        run: |
+          node --version
+          npm --version
+          if [ "${{ matrix.pin }}" = short ]; then echo "WAYPOINT_PIN=${WAYPOINT_SHA:0:7}" >> "$GITHUB_ENV"; else echo "WAYPOINT_PIN=$WAYPOINT_SHA" >> "$GITHUB_ENV"; fi
       - name: Copy the sample repo outside the checkout
         shell: bash
         run: cp -R tests/fixtures/sample-repo "$RUNNER_TEMP/sample-repo"
