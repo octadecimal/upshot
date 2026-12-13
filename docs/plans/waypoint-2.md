@@ -787,6 +787,8 @@ Rules:
 
 Picked for a build by the user on Dec 13, 2026.
 
+Mockup: [the icon candidates and the README](mockups/waypoint-2/12.html)
+
 **Outcome** `main` holds a release-ready 2.0.0, with a guide for adopting it.
 Tagging and publishing the release is a separate step that needs the user's
 own authorization, as `AGENTS.md` says.
