@@ -401,7 +401,7 @@ marks ready (summary, mockup removal), rebase only when needed, and the three
 merge exceptions. `waypoint-complete` and `verification-before-completion`
 apply it in "With plans" paragraphs, `waypoint-complete` reconciles the plan
 after a merge, and `model-routing.md`, `subagent-driven-development`, and
-`using-git-worktrees` state the one-owner rule. Five scenarios, SD1 to SD5,
+`using-git-worktrees` state the one-owner rule. Six scenarios, SD1 to SD6,
 ran as trials on copies of the sample repo; the results are in the pull
 request.
 
@@ -413,24 +413,38 @@ Rules:
   `#merge-exceptions`) and say only where a step applies.
   `test_markdown_link_anchors_name_a_heading` fails a link whose anchor names
   no heading, so renaming a heading updates its links.
-- The merge exceptions are listed only under "Merge exceptions".
-  `test_merge_exceptions_are_stated_once` fails any other skill or reference
-  that says "only marks the slices" or "only promotes rules", or that mentions
-  a merge exception without linking that anchor. Describe what a status or
-  Finish pull request holds in other words, and link for the authority.
+- The merge exceptions are listed only under "Merge exceptions", and they are
+  checked for any pull request in a repo with plans.
+  `merge_exception_problems` in `tests/test_package.py` fails a missing or
+  repeated entry there, and any other skill or reference that says "only marks
+  the slices", "only promotes rules", "records the user's approval", or
+  "pull request whose ... on green", or that mentions a merge exception
+  without linking that anchor. Describe what a status or Finish pull request
+  holds in other words, and link for the authority.
 - A skill applies a plan rule only in a paragraph marked "With plans", or a
   section that opens with the same condition: the root holds a
   `waypoint.json` and the work is a slice. Each says that without the file
   nothing changes.
-- A slice's merge policy is read from the freshly fetched default branch or
-  the user's own words, never from the pull request's branch, and a slice
-  pull request never edits its own `Merge` item.
-- The Git owner of an `on green` slice merges it, unless its launch message
-  keeps the merge for the build coordinator. Then it stops at a green, ready
-  pull request and reports. A launch prompt says which.
+- A slice's merge policy has one definition, "The merge policy" in
+  `ci-completion.md` (`#the-merge-policy`): the user's own later words win
+  over the `Merge` item on the freshly fetched default branch, in either
+  direction, and the pull request's branch is never evidence. The slice's
+  pull request records a change in its `Merge` item and quotes the user's
+  words. A relay alone changes nothing; it is checked as `threads.md` says.
+- A slice a build launched never merges itself, whatever its policy: it stops
+  at a green, ready pull request and reports, and the build coordinator
+  merges (Decision 4). It merges itself only when no build launched it, or
+  when the launch message hands it the merge in so many words.
+- A slice that is `authorized on <date>` starts only when `plans ready` lists
+  it. An `in progress` slice is resumed.
+- With draft pull requests opted out, the pull request opens after the work
+  is verified, and one follow-up push carries the summary and `merged in #N`.
+  Nothing is handed off or merged before that push is green.
+- Every merge report repeats the slice's "Changes for members", whatever the
+  policy.
 - Plan edits found after a merge go in a separate docs-only pull request that
-  needs approval, unless it is a build's Finish pull request. A slice under a
-  build reports them to its coordinator instead.
+  needs approval unless its whole diff fits a merge exception. A slice under
+  a build reports them to its coordinator instead.
 - Repo specifics (commands, fast checks, the merge command, opting out of
   draft pull requests) are read from the repo's `AGENTS.md`, never written
   into a skill.
