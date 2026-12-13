@@ -556,33 +556,52 @@ Rules:
 
 ### Slice 9: The build skill
 
-- **Status:** in progress
+- **Status:** merged in #17
 - **Merge:** after testing
 - **Depends on:** Slice 6, Slice 7
 
-**Outcome** `waypoint-build` takes picked slices to merged pull requests.
+Added `skills/waypoint-build/`, the build coordinator: it chooses slices,
+records the pick in a status pull request, finds existing work, sets the merge
+order, launches each slice as a thread, a subagent, or in sequence, checks and
+merges each pull request, and finishes with a report. Repo specifics are read
+from the repo's `AGENTS.md` at run time. Ten scenarios, BD1 to BD10, ran as
+trials on copies of the sample repo; the results are in the pull request.
 
-The slice covers:
+Rules:
 
-- Choosing: ready, waiting on the user, and candidates, with a numbered menu
-  that shows references. A handed-off pick skips the menu. The coordinator
-  still asks the run's one cross-provider question, as issue #6 places it at
-  the build pick, when the pick holds a slice members will see and the other
-  provider can be reached. A pick added to a running build keeps that run's
-  answer. Slice 10 adds the review itself.
-- Authority, each slice's `Merge` policy, and the status PR, which merges on
-  green.
-- Finding existing work, the merge order with its five rules, and rebasing
-  only when needed.
-- Launching each slice as a thread, a subagent, or in sequence, with a prompt
-  built from the plan and the repo's `AGENTS.md`.
-- Monitoring by messages and PR watches, the Finish PR, the report, and
-  settling.
-
-**Verify** `test_package.py` expects the new skill, which also needs an entry
-in `references/superpowers-parity.md`. Scenarios on the fixture:
-a named pick, a refused gated slice, existing work found, thread tools absent,
-and subagents absent. No pilot name appears in the skill.
+- The skill applies only when the root holds a `waypoint.json`. Without it,
+  the skill says so in one line and stops: no file, branch, or pull request.
+- `skills/waypoint-build/SKILL.md` holds the coordinator's seven steps, and
+  `skills/waypoint-build/references/slice-prompt.md` holds what a launch
+  prompt carries. Both link the references and restate none of them.
+- A build refuses a slice that is merged, `not kept`, superseded, gated, or
+  that has an unmerged or free-text dependency, even when the slice it waits
+  on is in the same pick. It builds the rest of the pick.
+- The status pull request changes, for each picked slice, only `Status`, the
+  `Merge` item, and one sentence, "Picked for a build by the user on <date>."
+  The Finish pull request holds promoted rules, the plan's status, and resets
+  of picked slices that were not built. A follow-up slice or an unconfirmed
+  decision goes in a separate docs-only pull request that waits for approval.
+- The coordinator merges, and it brings each slice to the user in the merge
+  order: the checklist as text first, then one question. A launch prompt hands
+  the merge to a slice only when the user asked for that in their own words
+  and no unmerged slice is ahead of it. The prompt always says who merges,
+  with one of the two sentences in `slice-prompt.md`.
+- The coordinator writes slice code only when neither a thread nor a subagent
+  can be launched. A slice whose owner is lost, or that leaves a failed check
+  unfixed after one message, gets one new owner on the same branch.
+- The skill names the question tool and pull request notifications as
+  capabilities of the harness, with a fallback for each, and adds no provider
+  key.
+- The seams for Slice 10 are in step 1 (a pick that arrives while the build is
+  running, and the cross-provider answer recorded with the pick), step 6 (real
+  findings delivered before the user's testing), and the report in step 7,
+  which stands alone and has a line for the review counts.
+- Build scenarios are `BD<n>`, in their own section of `tests/scenarios.md`.
+  Their trials use the stand-in that "Build trials" in
+  `tests/behavioral-regressions.md` describes, which is not shipped.
+- `EXPECTED_SKILLS` and `references/superpowers-parity.md` count 15 skills.
+  The README still says 14 in three places, which Slice 12 updates.
 
 ### Slice 10: Additions, chaining, and review during a build
 

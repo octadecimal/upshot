@@ -77,8 +77,8 @@ asks you to prefer. Number every slice you list and show its reference, its
 heading, and its merge policy beside it:
 
 ```text
-1. text-tidy/5: Help page (after testing)
-2. tidy-cli/1: The tidy command (on green)
+1. search/2: Search box (after testing)
+2. billing/4: Invoices (on green)
 ```
 
 A slice with no `Merge` item shows `after testing`, which the user can change
@@ -109,7 +109,7 @@ new pick for those slices only: it goes through these same steps and keeps
 this run's cross-provider answer.
 
 **Before acting on any pick**, repeat the references you understood, with each
-slice's merge policy: "Building `text-tidy/5` (after testing) and `tidy-cli/1`
+slice's merge policy: "Building `search/2` (after testing) and `billing/4`
 (on green)."
 
 **The cross-provider question.** Ask it once per run, now, only when the pick
