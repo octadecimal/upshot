@@ -292,27 +292,40 @@ Rules:
 
 ### Slice 3: Sample repo fixture
 
-- **Status:** in progress
+- **Status:** merged in #11
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-**Outcome** Rules that only work for the pilot fail in Waypoint's own CI.
+Added `tests/fixtures/sample-repo/`, a small text utility with native tests, no
+Git metadata, an empty `waypoint.json`, an `AGENTS.md` that names `main` and its
+own commands, and two linked plans (`text-tidy`, `tidy-cli`). The plans hold
+every slice state, a gated slice, a free-text dependency, a `<plan>/<id>` and a
+link dependency, both merge policies, a "Changes for members" paragraph, and a
+mockup. The tools' output on it is committed under
+`tests/fixtures/sample-repo-expected/` and checked by `tests/sample-repo.test.mjs`,
+which also shows that a copy with a `Parity` field fails `check`. A package test
+fails when a shipped file or path names the pilot, its reference project, or its
+branch prefix.
 
-The slice covers:
+Rules:
 
-- `tests/fixtures/sample-repo/`: plain files with no Git metadata, a small
-  Node utility with native tests, default branch `main`, no branch prefix, no
-  extra fields, an `AGENTS.md` with its own commands, and two linked plans.
-- Between them the plans hold every slice state, a gated slice, a free-text
-  dependency, a cross-plan reference, both merge policies, a "Changes for
-  members" paragraph, and a mockup.
-- A package test that fails when a shipped file names the pilot, its
-  reference project, or its branch prefix. The test builds those names so
-  that it does not contain them itself.
-
-**Verify** The tools' output on the fixture matches committed expectations. A
-copy of the fixture with a `Parity` field fails `check`. The naming test fails
-when a pilot name is added to a skill, and passes on `main`.
+- The fixture is the shared test repo for later slices: copy it to a temp
+  directory and edit the copy; never run a test that writes into it. It has no
+  Git metadata, so tests that need a repository run `git init` in the copy.
+- A change to the tools' output or to the fixture's plans needs regenerated
+  expectations, in the same PR:
+  `WAYPOINT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs`, then
+  review the diff of `tests/fixtures/sample-repo-expected/`. Add a case by
+  adding a row to `CASES` in that test.
+- Keep the fixture's subject unlike the pilot, its `waypoint.json` empty, and its
+  files LF (`.gitattributes` sets `eol=lf` for `tests/fixtures/`). A new fixture
+  feature goes in the plans, with an assertion in "holds every state".
+- The fixture's own tests (`node --test` in its folder) run in CI. Shipped paths
+  (`skills/`, `references/`, `scripts/`, `bin/`, `tools/`, `tests/`) are scanned
+  by `test_shipped_files_name_no_project` in `tests/test_package.py`, which
+  builds the three names from pieces. Never write a name into that file, in the
+  fixture, or in a skill; a branch prefix is matched as `<prefix>/` plus a letter
+  or digit, not preceded by a word character, `.`, `-`, `~`, or `/`.
 
 ### Slice 4: Pinned entry point for repos and CI
 
