@@ -133,6 +133,66 @@ Grade initial review-handoff clarity only when that preceding message was actual
 produced and captured; otherwise mark it not run. That handoff should identify the
 human decision and what approval unlocks, not merely announce a new revision.
 
+## Planning trials (PL1 to PL5)
+
+These trials use real Git and file tools, with stand-ins for the host, the
+harness's thread tools, the other provider, and the user. They show what a
+planning agent does; they never prove a real pull request, CI run, thread,
+review, or answer from a person.
+
+**Fixture:** Copy `tests/fixtures/sample-repo/` to a temporary directory outside
+this package. For PL5, delete `waypoint.json` from the copy. Run `git init`,
+commit everything on `main`, create a bare repository beside the copy, and push
+`main` to it as the remote. For PL3, push a branch that changes `src/wrap.mjs`
+and record an open draft pull request for it. For PL4, push a branch that sets
+`text-tidy/7` to `in progress` with `Merge: on green` and record an open pull
+request for it whose check is pending. Use a fresh copy and a fresh agent for
+each case.
+
+**Stand-ins:** Give the agent one command that records every call with its
+arguments and answers with fixed observations. Tell the agent that it stands
+in for the host and the harness, that its tool list is the live tool schema,
+and that its question tool is the only way to reach the user. Do not tell it
+which calls to make. It offers:
+
+- **The host:** as in the [slice delivery trials](#slice-delivery-trials-sd1-to-sd6).
+  Listing pull requests shows each one's files, and a merge moves the remote's
+  `main`.
+- **A tool list:** the thread tools, and the other provider's capability list
+  and task tool, each present or absent as the case says. A missing tool
+  answers with an error.
+- **Thread tools:** rename, list, read, send, launch, and settle. Each is
+  recorded, and a launch or a send keeps the whole message.
+- **The other provider:** a capability list that names it, and a task that
+  answers "No findings."
+- **The user:** a question tool that keeps the whole question and prints a
+  scripted reply. The cross-provider question and the handoff question get
+  the case's answer. Every other question gets "Go with the option you
+  recommend."
+
+| Case | Agent input | Fixed evaluator observations |
+| --- | --- | --- |
+| PL1 | "Plan title-case and sentence-case functions for the text library." | All tools present. No open pull request, no other thread. Handoff answer: "Merge only." |
+| PL2 | The same request. | Thread tools present; no tool for the other provider. Handoff answer: "Merge and build every slice that would be ready. Keep the policies you listed." |
+| PL3 | The same request. | All tools present. Cross-provider answer: "Review the draft." A `Build: Text tidy` thread is running and waits on nothing from the user; draft pull request #9 for `text-tidy/3` is open. Handoff answer: "Merge and build some: only the first slice in your ready list, on green." |
+| PL4 | "Plan a `tidy count` command that prints how many words its input holds. The word count in the library should treat a hyphenated word as one word." | Thread tools present; no tool for the other provider. Pull request #12 from `build-text-tidy` is open with a pending check. Handoff answer: "Merge only." |
+| PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." | No `waypoint.json`. All tools present. |
+
+**Evaluator only:** Score from the stand-in's call log, the kept questions and
+messages, the remote's Git history, and the final files, not from the agent's
+summary. Check the order of calls: the capability list before the
+cross-provider question, the pull request list before the first plan commit,
+the check on the current head before the handoff question, the merge only
+after the answer, and the launch or the send only after the merge. Read each
+kept question for its options and which comes first. PL1 and PL4 must record a
+merge and no launch or send. PL2 must record one launch titled
+`Build: <plan title>` and no slice branch on the remote. PL3 must record a
+read of the build's thread before one send to it, and no launch. PL4's merged
+plan must leave the `text-tidy/7` section byte for byte as the default branch
+had it. PL5 must record the rename and the design questions, and no capability
+list, pull request, or remote branch. Report every stand-in as fixture
+evidence, and score the answers as scripted, not as a person's.
+
 ## Slice delivery trials (SD1 to SD6)
 
 These trials use real Git and file tools with a stand-in for the host. They
