@@ -36,14 +36,19 @@ remaining reviews as "not run" with the reason. Nothing waits for it to return.
 
 ## At planning start: three choices
 
-Ask once, as soon as the subject is clear, as one multi-choice question with
-the recommended choice first. It is not asked again at the handoff.
+Ask once, as soon as the subject is clear, as one multi-choice question. It is
+not asked again at the handoff. The choices are:
 
 | Choice | Use for | What happens |
 | --- | --- | --- |
-| Review the draft | Most plans. Recommend it by default | The other provider reviews the written plan before the handoff question, and the handoff waits for that review |
+| Review the draft | The default | The other provider reviews the written plan before the handoff question, and the handoff waits for that review |
 | No cross-provider help | Small or routine plans | Nothing more |
-| An independent approach, then a review | Large or architectural plans. Recommend it for those | Before any draft exists, the other provider answers the same brief by itself. Then it reviews the draft as above |
+| An independent approach, then a review | Large or architectural plans | Before any draft exists, the other provider answers the same brief by itself. Then it reviews the draft as above |
+
+Mark one choice as recommended and put it first: "Review the draft", or the
+independent approach when the plan is large or architectural. "No
+cross-provider help" is always offered and never the recommendation, because
+only the user knows when a plan is too small to be worth a second opinion.
 
 **The independent approach.** Send the other provider the user's request, the
 constraints, and the documents to read. Do not send your own approach or any

@@ -404,25 +404,39 @@ pass.
 
 ### Slice 7: Threads and the other provider
 
-- **Status:** in progress
+- **Status:** merged in #15
 - **Merge:** after testing
 - **Depends on:** Slice 5
 
-**Outcome** Skills share one description of thread handling and of
-cross-provider help.
+Added `references/threads.md` (capabilities, titles, launching, messages,
+completion notifications, the one-voice rule, settling, and the fallback order)
+and `references/cross-provider-review.md` (the reachability check, the three
+choices at planning start, the read-only review during a build, what a reviewer
+may report, weighing, and the counts). Both provider files gained a "Thread
+tools" and an "Other provider" table. `tests/scenarios.md` has a "Threads and
+the other provider" section, and its trials are recorded in the PR.
 
-The slice covers:
+Rules:
 
-- `references/threads.md`: the three thread titles, launching with a prompt
-  that stands alone, messages between threads, notification on completion with
-  the receiver verifying merges, never relaying into a thread that is asking
-  the user something, settling, and the fallback order.
-- `references/cross-provider-review.md`: the three choices, what a reviewer
-  may report, how findings are weighed, and the counts.
-- Each provider file names the other provider's model and how to reach it.
-
-**Verify** Package tests pass, with both provider files defining the same new
-keys. Scenarios: thread tools absent, and the other provider unreachable.
+- Skills link to `references/threads.md` and
+  `references/cross-provider-review.md` instead of restating them. Both name
+  capabilities only. Tool and model names go in the provider files, under the
+  keys `thread.rename`, `thread.launch`, `thread.send`, `thread.read`,
+  `thread.list`, `thread.settle`, `other.provider`, `other.model`,
+  `other.check`, and `other.reach`.
+- `tests/test_package.py` requires both provider files to define exactly those
+  keys (`THREAD_KEYS`, `OTHER_PROVIDER_KEYS`), and the "Capabilities" table in
+  `threads.md` to list the same thread keys. A new capability updates all four
+  places in one pull request.
+- A skill checks reachability with `other.check` before asking either
+  cross-provider question. When the check fails it asks nothing, proceeds as
+  "none", and says so in one line.
+- The references say what a prompt, a message, and a reviewer's brief must
+  carry. The skill that launches builds the rest: Slice 8 owns the planning
+  steps, Slice 9 the slice prompt and the run report, and Slice 10 the review
+  step during a build.
+- Scenario ids in that section are prefixed `TH-` and `XP-`, so they do not
+  collide with the lettered catalog.
 
 ### Slice 8: Planning in a repo with plans
 
