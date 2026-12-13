@@ -564,8 +564,8 @@ Added `skills/waypoint-build/`, the build coordinator: it chooses slices,
 records the pick in a status pull request, finds existing work, sets the merge
 order, launches each slice as a thread, a subagent, or in sequence, checks and
 merges each pull request, and finishes with a report. Repo specifics are read
-from the repo's `AGENTS.md` at run time. Ten scenarios, BD1 to BD10, ran as
-trials on copies of the sample repo; the results are in the pull request.
+from the repo's `AGENTS.md` at run time. Fourteen scenarios, BD1 to BD14, ran
+as trials on copies of the sample repo; the results are in the pull request.
 
 Rules:
 
@@ -575,8 +575,24 @@ Rules:
   `skills/waypoint-build/references/slice-prompt.md` holds what a launch
   prompt carries. Both link the references and restate none of them.
 - A build refuses a slice that is merged, `not kept`, superseded, gated, or
-  that has an unmerged or free-text dependency, even when the slice it waits
-  on is in the same pick. It builds the rest of the pick.
+  that has a free-text dependency, and builds the rest of the pick.
+- A pick may hold a slice together with the slices it depends on (the user's
+  decision of Dec 13, 2026). A dependency is covered when it has merged or
+  this run builds it. The status pull request marks the dependent slice with
+  the others, and it launches only after everything it depends on has merged.
+  A slice whose unmerged dependency is outside the run is refused, also when
+  another build is building that dependency.
+- Immediately before every launch the coordinator fetches and confirms that
+  the slice is still `in progress`, ungated, and clear of dependencies.
+  Immediately before every merge it reads the head, the checks on that head,
+  and the merge policy again, and an `after testing` approval counts only for
+  the head the question named.
+- The status pull request never edits a slice that is already `in progress`.
+  A policy change for such a slice is recorded by its owner in the slice's
+  own next push.
+- A slice is one members will see when members can see or use its result,
+  with or without a "Changes for members" callout. That sorting decides the
+  cross-provider question and whether a slice runs as a thread.
 - The status pull request changes, for each picked slice, only `Status`, the
   `Merge` item, and one sentence, "Picked for a build by the user on <date>."
   The Finish pull request holds promoted rules, the plan's status, and resets
@@ -585,11 +601,17 @@ Rules:
 - The coordinator merges, and it brings each slice to the user in the merge
   order: the checklist as text first, then one question. A launch prompt hands
   the merge to a slice only when the user asked for that in their own words
-  and no unmerged slice is ahead of it. The prompt always says who merges,
-  with one of the two sentences in `slice-prompt.md`.
+  and no unmerged slice is ahead of it, and only to a thread that can read
+  the coordinator's. The prompt always says who merges, with one of the two
+  sentences in `slice-prompt.md`, and both require passing checks on the
+  current head. For an `after testing` slice that owns its merge, the
+  coordinator still asks the user and sends the slice their answer with the
+  approved head.
 - The coordinator writes slice code only when neither a thread nor a subagent
-  can be launched. A slice whose owner is lost, or that leaves a failed check
-  unfixed after one message, gets one new owner on the same branch.
+  can be launched. An owner is replaced only on evidence that it has stopped
+  or given up the branch: its run ended, it said so, or the user said so. For
+  a failed check left unfixed, the coordinator sends one message and then
+  asks the user.
 - The skill names the question tool and pull request notifications as
   capabilities of the harness, with a fallback for each, and adds no provider
   key.

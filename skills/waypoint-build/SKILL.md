@@ -59,7 +59,8 @@ Fetch the default branch and work from it. Read `AGENTS.md` and
 `plans status --json` (with a plan name, `plans status <plan> --json`). Sort
 the open slices:
 
-- **Ready:** authorized, and `plans ready` lists it.
+- **Ready:** authorized, and `plans ready` lists it with no gate and nothing
+  it waits on. Without `--all`, that command lists only these.
 - **Candidates:** `proposed`, with no `Gates` item and no free-text
   dependency, and every slice it depends on merged, so only the user's pick is
   missing.
@@ -131,7 +132,8 @@ slice's merge policy: "Building `search/2` (after testing) and `billing/4`
 
 **Who will see each slice.** Sort every picked slice now, and record it. A
 slice is one members will see when members can see or use its result: a
-screen, a command, an output, a message, or a document they read. That holds
+screen, a command, an output, a message, a document they read, or a function
+they call when the project is a library. That holds
 whether or not the slice carries a "Changes for members" callout, which
 [the plan format](../../references/plan-format.md#the-slices-text) keeps for
 a change to something members already see. A slice only contributors see
@@ -400,7 +402,8 @@ the merge order and for any slice that waits on it.
 1. Confirm that the host reports it merged, fetch the default branch, and
    check that the merge commit is on it.
 2. Tell the user: the pull request, the merge commit, and the slice's "Changes
-   for members", whatever its policy.
+   for members", whatever its policy. For a slice members will see that has
+   no such callout, say in one line what members can now see or use.
 3. Tell the slice, so it can clean up and settle. A subagent that has ended
    needs no message.
 4. Tell the next slices in the order what merged and what changed in the
