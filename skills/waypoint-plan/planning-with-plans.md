@@ -276,7 +276,8 @@ owns an open pull request.
 
 ## 6. Hand the pick to a build
 
-The build is run by the `waypoint-build` skill, in a thread of its own. This
+The build is run by the [waypoint-build](../waypoint-build/SKILL.md) skill,
+in a thread of its own. This
 thread never marks a slice `in progress`, creates a slice branch, or
 implements a slice: the build does, starting with the pull request that
 records the pick.

@@ -688,23 +688,62 @@ merge, and one arrives after. Built by `waypoint-build` itself.
 
 ### Slice 11: Routing and the other skills
 
-- **Status:** in progress
+- **Status:** merged in #20
 - **Merge:** after testing
 - **Depends on:** Slice 8, Slice 9
 
-Picked for a build by the user on Dec 13, 2026.
+`using-waypoint` gained a "With plans" paragraph whose rows send planning to
+`waypoint-plan`, a request to build to `waypoint-build`, one owned slice to
+slice delivery, and format questions to the plan format. `writing-plans` and
+`executing-plans` now handle one slice for its owner, with the implementation
+plan in the pull request's description, and the delivery checkpoint has a
+`Slice / merge policy` line. Five scenarios, RT1 to RT5, ran as trials on
+copies of the sample repo; the results are in the pull request.
 
-**Outcome** Every skill points at the 2.0 workflow where it applies.
+Rules:
 
-The slice covers:
-
-- `using-waypoint`: the build entry and the plan format in its table.
-- `writing-plans` and `executing-plans`: one slice becomes private tasks, and
-  the implementation plan lives in the PR body.
-- The delivery checkpoint records the slice reference and the `Merge` policy.
-
-**Verify** Package tests pass. A scenario starts from `using-waypoint` in the
-fixture and reaches the build skill. Built by `waypoint-build` itself.
+- A request to build slices goes to `waypoint-build`, even for one slice. A
+  session enters slice delivery directly only for a slice it owns: a build
+  launched it, or the user asked that session to deliver the slice itself,
+  without a build.
+- A launch prompt names only `using-waypoint` and `waypoint-complete`, so a
+  slice's owner finds `writing-plans`, `executing-plans`, and the delivery
+  checkpoint through the delivery row of the "With plans" table in
+  `using-waypoint`. Keep those three links in that row.
+- Only the slice branch's one Git owner turns a slice into tasks, one slice
+  at a time ("One slice into private tasks" in `writing-plans`). A planning
+  thread never does, and a build coordinator does only in its last fallback.
+  The slice is the spec, and its `Status` is the approval: no task approval
+  is asked.
+- The task file is private, at the path `writing-plans` gives under the Git
+  common directory, and is never committed. No task, step, or progress is
+  written into a plan in `docs/plans/`.
+- The implementation plan lives in the pull request's description: the
+  approach, the files, and one line per task with its check, updated at each
+  task boundary. A session that resumes a slice without the task file
+  recovers its tasks from there ("Executing one slice" in `executing-plans`).
+  With draft pull requests opted out, progress stays in the private file
+  until the pull request opens.
+- A request to execute a plan in `docs/plans/`, or several of its slices, is
+  a build: `executing-plans` executes only the one slice its session owns.
+- The checkpoint's `Slice / merge policy` line records the reference, the
+  policy, where and when it was read, and who merges. It is a note, never
+  authority: both are read again on a freshly fetched default branch on
+  resume.
+- In `using-waypoint`, `writing-plans`, `executing-plans`, and
+  `delivery-checkpoint.md`, a paragraph that names `waypoint.json` starts
+  with "**With plans", is a table row, or sits in a section that opens "This
+  section applies only when". `unconditioned_plan_rules` in
+  `tests/test_package.py` fails any other. It sees only paragraphs that name
+  the file, so a plan rule that does not name it still needs a reader's
+  check.
+- `planning-with-plans.md` links `waypoint-build`, and a package test keeps
+  the link.
+- Routing scenarios are `RT<n>`, in their own section of
+  `tests/scenarios.md`. Their trials tell the agent that it has read the
+  entry skill and nothing else, as "Routing trials" in
+  `tests/behavioral-regressions.md` describes, and RT4 and RT5 use a stand-in
+  for the host and the coordinator, which is not shipped.
 
 ### Slice 12: Release-ready 2.0.0
 

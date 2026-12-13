@@ -11,6 +11,17 @@ Turn an approved goal or design into a buildable plan with exact paths, interfac
 
 This skill is the detailed-planning phase of `waypoint:waypoint-plan`, not a second brainstorming gate. Carry accepted design decisions forward. Ask only when missing information materially changes the outcome and cannot be resolved from the repository. Plan-only stays plan-only. In auto mode, create the plan and continue with the appropriate executor without asking for the same approval again.
 
+**With plans.** A repository whose root holds a `waypoint.json` keeps its plans
+in `docs/plans/`, already divided into slices. Check for the file once, at the
+start. When it exists and the work is a plan or a slice, this skill does one
+thing: the owner of one slice turns that slice into tasks, as
+[one slice into private tasks](#one-slice-into-private-tasks) describes. Read
+that section now and apply it over the rest of this skill. It never turns a
+plan in `docs/plans/` into tasks, and never writes one: planning there
+belongs to `waypoint:waypoint-plan`. With no `waypoint.json`, skip that
+section and follow the rest of this skill as written, even when the
+repository keeps Markdown plans of its own.
+
 ## Inspect before planning
 
 Read repository instructions, the approved spec or conversation decisions, relevant code and callers, existing tests, build commands, CI workflows, and operational documentation. Follow the repository's required navigation tools. Reuse existing helpers and patterns.
@@ -187,6 +198,64 @@ Review the complete plan against the spec:
 
 For a substantial or high-risk plan, dispatch a read-only plan reviewer in the planner role using [plan reviewer prompt](plan-document-reviewer-prompt.md). Fix concrete gaps in the plan. A reviewer does not create a second planning authority; return material choices to the same planner.
 
+## One slice into private tasks
+
+This section applies only when the repository's root holds a `waypoint.json`
+and the work is one slice of a plan in `docs/plans/`. Without that file,
+nothing here applies.
+
+The plan in `docs/plans/` is the shared record, and the
+[plan format](../../references/plan-format.md) defines it. This skill never
+writes it. What this skill writes is the slice owner's own breakdown of one
+slice, and these rules replace the matching ones above:
+
+- **Who and when.** Only whoever builds the slice runs this skill for it: the
+  thread, session, or subagent that is the slice branch's
+  [one Git owner](../../references/ci-completion.md#one-git-owner), after
+  [the slice may start](../../references/ci-completion.md#before-starting). A
+  planning thread never does. A build coordinator does only in
+  [its last fallback](../waypoint-build/SKILL.md#5-launch-each-slice), where
+  no thread or subagent can be launched and its own session builds each slice
+  as that owner. A slice that is `proposed` gets no tasks: stop and say so.
+- **One slice.** Expand the slice this session owns and no other. Never write
+  tasks for a whole plan, for several slices, or for a slice another owner
+  has.
+- **The spec is the slice.** Read the slice's section on a freshly fetched
+  default branch, the decisions it cites, the summaries and `Rules:` lists of
+  the merged slices it depends on, and its mockup when it has one. Write no
+  second spec. In the header, `**Spec:**` is the slice reference and the
+  plan's path, `**Delivery target:**` is a green, ready pull request, and
+  `**Authorization:**` gives the slice's `Status`, who picked it, and its
+  [merge policy](../../references/ci-completion.md#the-merge-policy) with
+  where that was read.
+- **The tasks are private.** Keep the task file at the path
+  [plan location and identity](#plan-location-and-identity) gives, with a
+  task identifier made from the reference, such as `search-2`. Never commit
+  it. Never write tasks, steps, checkboxes, or progress into the plan in
+  `docs/plans/`: the slice's pull request edits its own section once, to
+  replace it with the summary.
+- **The implementation plan lives in the pull request's description.**
+  [Slice delivery](../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
+  gives its place there. Write it for reviewers, testers, and a session that
+  resumes the slice: the approach in a few sentences, the files and interfaces
+  that change, and the task list, one line per task with its acceptance
+  check. Leave the step-by-step detail and the code in the private file.
+  Once the pull request exists, update the description at each task
+  boundary: mark the task done and add its evidence. Where the repository's
+  `AGENTS.md` opts out of draft pull requests, the pull request opens only
+  after the work is verified, so keep the progress in the private file until
+  then.
+- **Size.** A slice that is one coherent test cycle needs no task file. Its
+  implementation plan is then a few lines in the description.
+- **Git.** Where this skill says the coordinator owns Git, read the slice's
+  one Git owner, which is the session running this skill. Its edit-only
+  workers still receive no stage, commit, or push step.
+- **No new approval.** The slice's `Status` is the approval to implement it.
+  Whatever the mode, proceed to the executor without asking the user to
+  approve the tasks. Ask only what the slice's text leaves open and the
+  repository cannot answer, and when a build launched this session, send that
+  question to the build coordinator.
+
 ## Handoff
 
 - Plan-only: present the plan and stop.
@@ -199,3 +268,8 @@ explicit plan-only, local-only, no-push, or no-PR instruction applies. Visual or
 design approval alone does not start implementation. Current-head passing CI is
 required before hands-on testing. Merge requires a later, explicit approval after
 the user tests that revision.
+
+**With plans.** For a slice in a repository whose root holds a `waypoint.json`,
+[slice delivery](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
+says who merges and when, in place of the last two sentences above. With no
+`waypoint.json`, nothing in this handoff changes.

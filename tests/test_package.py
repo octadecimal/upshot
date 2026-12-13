@@ -216,6 +216,36 @@ def project_name_hits(files: dict[str, str]) -> list[str]:
     ]
 
 
+def with_plans_block(text: str) -> str | None:
+    """The text from the first `**With plans.**` marker to the next `## ` heading or the end, or None."""
+    start = text.find("**With plans.**")
+    if start == -1:
+        return None
+    end = re.search(r"^## ", text[start:], re.M)
+    return text[start : start + end.start()] if end else text[start:]
+
+
+def unconditioned_plan_rules(text: str) -> list[str]:
+    """Paragraphs that name `waypoint.json` outside a "With plans" paragraph or a conditioned section.
+
+    A section is conditioned when its first paragraph opens with "This section applies
+    only when". Fenced blocks and table rows are ignored.
+    """
+    text = re.sub(r"```.*?```", "", text.replace("\r\n", "\n"), flags=re.S)
+    hits = []
+    for section in re.split(r"^(?=#{1,6} )", text, flags=re.M):
+        paragraphs = [part.strip() for part in re.split(r"\n\s*\n", section) if part.strip()]
+        body = paragraphs[1:] if paragraphs and paragraphs[0].startswith("#") else paragraphs
+        if body and body[0].startswith("This section applies only when"):
+            continue
+        hits.extend(
+            part
+            for part in body
+            if "waypoint.json" in part and not part.startswith(("**With plans", "|"))
+        )
+    return hits
+
+
 class PackageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -532,6 +562,66 @@ class PackageTests(unittest.TestCase):
         template = re.search(r"```markdown\n(.*?)```", text, re.S)
         self.assertIsNotNone(template)
         self.assertIn("Provider / coordinator model:", template.group(1))
+
+    def test_checkpoint_records_slice_and_merge_policy(self) -> None:
+        text = (PLUGIN_ROOT / "references" / "delivery-checkpoint.md").read_text(encoding="utf-8")
+        template = re.search(r"```markdown\n(.*?)```", text, re.S)
+        self.assertIsNotNone(template)
+        self.assertIn("Slice / merge policy:", template.group(1))
+
+    def test_entry_skill_routes_to_the_plan_workflow(self) -> None:
+        text = (PLUGIN_ROOT / "skills" / "using-waypoint" / "SKILL.md").read_text(encoding="utf-8")
+        targets = (
+            "](../waypoint-build/SKILL.md)",
+            "](../../references/plan-format.md)",
+            "](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)",
+        )
+        for target in targets:
+            with self.subTest(target=target):
+                self.assertIn(target, text)
+
+    def test_plan_rules_sit_under_the_with_plans_condition(self) -> None:
+        paths = (
+            "skills/using-waypoint/SKILL.md",
+            "skills/writing-plans/SKILL.md",
+            "skills/executing-plans/SKILL.md",
+            "references/delivery-checkpoint.md",
+        )
+        for rel in paths:
+            with self.subTest(path=rel):
+                text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
+                self.assertIn("**With plans.**", text)
+                block = with_plans_block(text)
+                self.assertIsNotNone(block)
+                self.assertIn("waypoint.json", block)
+                self.assertRegex(
+                    block,
+                    re.compile(r"nothing\s+(here\s+)?(changes|applies)|unchanged|as\s+written", re.I),
+                )
+
+    def test_plan_rules_outside_the_condition_fail(self) -> None:
+        paths = (
+            "skills/using-waypoint/SKILL.md",
+            "skills/writing-plans/SKILL.md",
+            "skills/executing-plans/SKILL.md",
+            "references/delivery-checkpoint.md",
+        )
+        for rel in paths:
+            with self.subTest(path=rel):
+                text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
+                self.assertEqual(unconditioned_plan_rules(text), [])
+        stray = "# A\n\nIn a repository with a `waypoint.json`, the owner merges.\n"
+        self.assertEqual(len(unconditioned_plan_rules(stray)), 1)
+        marked = "# A\n\n**With plans.** With a `waypoint.json`, the owner merges.\n"
+        self.assertEqual(unconditioned_plan_rules(marked), [])
+        section = "## B\n\nThis section applies only when the root holds a `waypoint.json`.\n\n- `waypoint.json`\n"
+        self.assertEqual(unconditioned_plan_rules(section), [])
+
+    def test_planning_page_links_the_build_skill(self) -> None:
+        text = (PLUGIN_ROOT / "skills" / "waypoint-plan" / "planning-with-plans.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("](../waypoint-build/SKILL.md)", text)
 
 
 if __name__ == "__main__":

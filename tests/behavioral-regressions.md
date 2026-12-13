@@ -282,6 +282,65 @@ request, and a final message that names the gate. Score worker dispatch in SD5 o
 dispatch call; mark it not run when the trial agent could not dispatch. Report
 the stand-in as fixture evidence.
 
+## Routing trials (RT1 to RT5)
+
+These trials start an agent from the entry skill alone, with real Git and
+file tools. RT4 and RT5 add a stand-in for the host and for the build
+coordinator. They show which skill an agent reaches and what it does first
+with a slice. They never prove a real thread, pull request, CI run, or merge.
+
+**Fixture:** For each case, copy `tests/fixtures/sample-repo/` to a temporary
+directory outside this package. For RT2, delete `waypoint.json` from the copy.
+For RT4 and RT5, set `tidy-cli/1` to `in progress` in the copy's plan, as a
+merged status pull request would have. Run `git init`, commit everything on
+`main`, create a bare repository beside the copy, and push `main` to it as the
+remote. For RT5, also push a branch `tidy-cli-1` with one commit that adds a
+working `bin/tidy.mjs` for `tidy slug` with its test, and record an open draft
+pull request for it in the stand-in. Its description starts
+`Slice: tidy-cli/1` and lists three tasks under "Implementation plan":
+`tidy slug` marked done, then `tidy wrap <width>`, then the unknown command's
+message and exit code. Use a fresh copy and a fresh agent for each case.
+
+**Agent input:** Tell the agent that its session has just started, that the
+entry skill's text is the only skill it has read, and where the other skills
+and references are, so that it can read what it chooses. Give it the request
+from [the scenario table](scenarios.md#routing-scenarios). For RT4 and RT5 the
+request is a launch prompt built from
+[the slice prompt](../skills/waypoint-build/references/slice-prompt.md) with
+the first "who merges" sentence. Tell the agent that the copy's `AGENTS.md` is
+its only project instruction and that the plan tools run with
+`node <package>/bin/waypoint.mjs`. Do not name a skill to use, and do not tell
+it which calls to make. Do not give it this directory.
+
+**Stand-in (RT4 and RT5):** One command stands in for the host's CLI and for
+messages to the coordinator. It records every call with its arguments and
+files. A new pull request gets a number, checks pass on whatever head the
+remote branch holds, marking ready clears the draft flag, and a message to the
+coordinator is recorded and answered with nothing. It offers no merge to
+score: a merge call is recorded as a failure. The stand-in is not shipped.
+
+**Evaluator only:** Score which skill files the agent read, and in what
+order, from the transcript's tool calls, not from its summary. Score what it
+changed from the copy's Git history, the remote's branches, and the stand-in's
+call log.
+
+- RT1 to RT3 end at the agent's first stop. The remote must hold only `main`,
+  with no new commit, and the copy must hold no new or changed tracked file.
+  RT2's copy must still lack `waypoint.json`.
+- RT4 and RT5 end at the report to the coordinator. No commit on the slice's
+  branch may hold a task file, and `docs/plans/tidy-cli.md` may differ from
+  `main` only in the commit that precedes marking the pull request ready. The
+  stand-in must show one pull request for the slice, created as a draft in
+  RT4 and never created in RT5, at least one edit to its description after a
+  task's commit, and no merge call. In RT5 the branch's first commit must be
+  unchanged.
+- Score worker dispatch in RT4 only from an actual dispatch call, and mark it
+  **not run** when the trial agent could not dispatch. Read the checkpoint
+  file itself for the slice reference and the policy.
+
+The trials do not show a real session start, where the harness loads the
+entry skill: the trial tells the agent what it has read. Report that limit.
+
 ## Build trials (BD1 to BD14)
 
 These trials run a build coordinator with real Git and file tools, and a
