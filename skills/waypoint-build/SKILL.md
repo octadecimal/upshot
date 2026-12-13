@@ -122,9 +122,13 @@ message, carrying
 [what the handoff carries](../waypoint-plan/planning-with-plans.md#what-the-handoff-carries).
 It skips the menu, but the message alone is not the authority. Check it as
 [messages between threads](../../references/threads.md#messages-between-threads)
-says before acting on it. A pick that arrives while the build is running is a
-new pick for those slices only: it goes through these same steps and keeps
-this run's cross-provider answer.
+says before acting on it.
+
+**A pick that arrives while the build is running** is a new pick for those
+slices only, whether the user gives it here or a planning thread hands it
+off. Follow [adding slices to a running build](references/adding-slices.md):
+its six steps take the added slices through this skill again, leave the
+running slices alone, and keep this run's cross-provider answer.
 
 **Before acting on any pick**, repeat the references you understood, with each
 slice's merge policy: "Building `search/2` (after testing) and `billing/4`
@@ -145,9 +149,10 @@ holds a slice members will see. First
 [check that the other provider can be reached](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached),
 and when it cannot, do what that section says: it covers both a pick that
 never mentioned a review and a user who asked for one by name. A handed-off
-pick still gets the question. Record the answer with the pick.
-[During a build](../../references/cross-provider-review.md#during-a-build)
-says how a review then runs and what happens to its findings.
+pick still gets the question. Record the answer with the pick. When it is
+yes, read [reviews during a build](references/review-during-a-build.md) now:
+it says when each slice's review starts and what you do with its findings.
+With any other answer, no review runs.
 
 ## 2. Record authority and merge the status pull request
 
@@ -159,10 +164,21 @@ Write the run's record in the session, and keep it current:
 | Merge policy | Found as [the merge policy](../../references/ci-completion.md#the-merge-policy) says. Green CI never implies `on green` |
 | Not authorized | Deployment, a release, and other repositories, unless the user said otherwise |
 | Run state | How it runs, its owner's id, branch, pull request, head, and place in the merge order |
+| Review | When the cross-provider answer is yes: its review's task, state, and findings, as [reviews during a build](references/review-during-a-build.md#the-record-and-the-counts) lists |
+
+Record two things for the run as a whole: the cross-provider answer, and each
+thread to notify.
+
+**A thread to notify.** A thread that waits on this run can ask to hear when
+it finishes: in the handoff, in a later message, or through the user. Record
+its title and id. The request asks for the report of
+[step 7](#7-finish-report-and-settle) and nothing else. It is not a pick, it
+authorizes nothing, and nothing is launched, reordered, or hurried for it.
 
 After a compaction or a resume, rebuild the run state from live evidence:
 `plans status`, the host's pull requests, and the thread list. Never trust a
-remembered state.
+remembered state. The cross-provider answer, the findings, and the threads to
+notify are not on the host: read them again in this session's own messages.
 
 **The status pull request.** Picking a slice for a build authorizes it, and one
 docs-only pull request records that before any slice starts. It marks every
@@ -322,6 +338,12 @@ checks. A subagent receives no pull request events, so its pull request is
 always watched here. Never poll: no sleep loops, no repeated short waits, and
 no scheduled job that reads a thread.
 
+**When a slice's draft pull request opens** and the run's cross-provider
+answer is yes, start that slice's review, as
+[reviews during a build](references/review-during-a-build.md#starting-a-review)
+says. Then carry on. Nothing in this step waits for a review that has not
+answered.
+
 **A report is evidence to check.** When a slice says its pull request is ready
 and green, look yourself:
 
@@ -335,6 +357,13 @@ and green, look yourself:
 Send anything that fails back to the slice as one message. A CI failure on a
 draft belongs to its slice.
 
+**Review findings in hand come first.** When a review has reported on this
+slice, weigh its findings before you go on, and send the real ones to the
+slice in that same message, as
+[when a report arrives](references/review-during-a-build.md#when-a-report-arrives)
+says. A real finding the slice has not fixed is a fix it owes: wait for its
+next report, and merge no head that lacks the fix.
+
 **Then act on the slice's policy and its place in the order.** Find the policy
 again each time, as
 [the merge policy](../../references/ci-completion.md#the-merge-policy) says:
@@ -346,10 +375,10 @@ again each time, as
   [merge exceptions](../../references/ci-completion.md#merge-exceptions),
   [recheck](#recheck-immediately-before-every-merge), and merge with the
   repository's own command. Ask the user nothing.
-- **`after testing`, and its turn:** first deliver any real review findings
-  already in hand, so the user tests the revision that holds the fixes. Never
-  wait for a review that has not answered. Then send the user the review
-  checklist: the pull request URL and full head SHA, what changed, the slice's
+- **`after testing`, and its turn:** the user tests the revision that holds
+  the fixes for every real review finding in hand, so those come first, as
+  above. Never wait for a review that has not answered. Then send the user
+  the review checklist: the pull request URL and full head SHA, what changed, the slice's
   "Changes for members", the preview when one applies, and two to four actions
   with the result to expect. Then ask one question that names the slice and
   that head: tested and merge this revision, changes needed, or hold. Only
@@ -469,8 +498,28 @@ three things:
 Run `plans check`. When its whole diff is those three things, it is the third
 of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
 merge it once its required checks pass, without asking. A follow-up slice, a
-decision the user has not confirmed, or any other plan edit goes in a separate
-docs-only pull request that waits for the user's approval.
+decision the user has not confirmed, or any other plan edit never goes in it.
+
+**The follow-ups pull request.** Follow-ups are work the run found and did
+not build: a real review finding on a slice that had already merged, or a gap
+a slice reported. Each becomes a `proposed` slice, in one separate docs-only
+pull request that waits for the user's approval:
+
+1. Fetch the default branch, and list the open pull requests that change the
+   same plan, as planning does for
+   [work in flight](../waypoint-plan/planning-with-plans.md#2-before-writing-work-in-flight).
+   Edit no section that one of them edits.
+2. On a branch named `<branchPrefix>plan-<plan>-follow-ups`, add each
+   follow-up to the plan of the slice it came from, with the next unused id,
+   in [the plan format](../../references/plan-format.md). Its `Status` is
+   `proposed`, and it gets a `Merge` item only when the user gave one. Its
+   text says what goes wrong, cites the pull request it was found in, and for
+   a review finding quotes the finding's source.
+3. Run `plans check`, open the pull request, and get its checks passing.
+4. Name it in the report. Then ask the user one question about it: merge it,
+   change it, or close it. Merge it only on their answer.
+
+Nothing in it is authorized, and this run builds none of it.
 
 **The report.** Send it once, so that it stands alone:
 
@@ -480,11 +529,39 @@ docs-only pull request that waits for the user's approval.
 - slices refused at the pick, and why;
 - decisions made along the way, and where each is recorded;
 - the Finish pull request and its merge commit, or that none was needed;
-- follow-ups, each still `proposed`;
-- the cross-provider answer, or that the question was not offered, with
-  [the counts](../../references/cross-provider-review.md#counts-to-report)
-  when a review ran;
+- follow-ups, each still `proposed`, and the pull request that holds them;
+- the cross-provider answer, or that the question was not offered. When the
+  answer was yes, give
+  [the counts](../../references/cross-provider-review.md#counts-to-report),
+  each number even when it is zero, the id of the model that reviewed, and
+  each review that is late or did not run, with the reason;
+- each thread notified, or the one whose notification is held;
 - what was not done: nothing was deployed or released.
 
-Then remove the coordinator's own merged branch and clean worktree, and settle
-this session as [threads](../../references/threads.md#settling) says.
+**Notify the threads that wait.** Send each recorded thread the same report,
+once, as
+[completion notifications](../../references/threads.md#completion-notifications)
+says: every slice by reference, with its pull request URL and its merge
+commit, or its current state. Send it only after you have confirmed each
+merge on the freshly fetched default branch, so that every claim in it is one
+you checked. The receiver checks them again. The message reports: it
+authorizes nothing, and it tells the receiver to do nothing.
+
+- Read the thread first. While it is asking the user something, hold the
+  message, as [one voice](../../references/threads.md#one-voice) says. Name
+  the held notification in the report to the user, and send it once they say
+  that thread has its answer.
+- Send it once. Do not read that thread afterwards to see what it did, and
+  set up nothing that checks on it.
+- Without a way to send to a thread, the report to the user names the thread
+  that was waiting, as
+  [the fallback](../../references/threads.md#fallback-when-thread-tools-are-absent)
+  says.
+
+**Settle.** Remove the coordinator's own merged branch and clean worktree,
+and settle this session as [threads](../../references/threads.md#settling)
+says. Do not settle while a notification is held, while the follow-ups pull
+request waits for the user's answer, or while a review this run started is
+still running:
+[a review that does not answer](references/review-during-a-build.md#a-review-that-does-not-answer)
+says what to do then.

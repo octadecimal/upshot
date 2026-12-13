@@ -46,7 +46,10 @@ part only when the slice has nothing for it.
 9. **The coordinator.** Its title and id, and when to message it: the draft
    pull request opened, a blocker or a decision only the user can make, the
    ready and green handoff, and after a merge it made itself. A subagent
-   gives these in its final report.
+   gives these in its final report. When the run's cross-provider answer is
+   yes, say that a read-only review starts when the draft pull request opens,
+   and that its findings reach the slice only from the coordinator, as fixes
+   to make.
 10. **Who talks to the user.** The coordinator brings the work to the user.
     The slice answers the user when they write to it, and asks them nothing
     about merging.
