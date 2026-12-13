@@ -666,25 +666,59 @@ Rules:
 
 ### Slice 10: Additions, chaining, and review during a build
 
-- **Status:** in progress
+- **Status:** merged in #21
 - **Merge:** after testing
 - **Depends on:** Slice 8, Slice 9
 
-Picked for a build by the user on Dec 13, 2026.
+`waypoint-build` now takes a pick that arrives while it runs through six
+steps, sends its report to each thread that asked to hear when it finishes,
+and, when the run's cross-provider answer is yes, has the other provider
+review each slice members will see. A real finding reaches an unmerged slice
+as a fix, and after the merge it becomes a `proposed` slice in a follow-ups
+pull request that waits for the user. Five scenarios, BD15 to BD19, ran as
+trials on copies of the sample repo; the results are in the pull request.
 
-**Outcome** A running build takes new slices, reports to a waiting thread, and
-can have the other provider review slices without slowing them.
+Rules:
 
-The slice covers:
-
-- Adding slices mid-run as a new pick, with the six steps from issue #6.
-- Notifying a named thread at the end, without polling.
-- The cross-provider choice at the pick, a read-only review that reports to
-  the coordinator, follow-up slices for late findings, and the counts in the
-  run report.
-
-**Verify** Scenarios: a pick arrives mid-run, a finding arrives before the
-merge, and one arrives after. Built by `waypoint-build` itself.
+- The detail lives in two pages under `skills/waypoint-build/references/`:
+  `adding-slices.md` and `review-during-a-build.md`. `SKILL.md` links each at
+  its seam and keeps seven steps. The shared references keep the rules, and
+  these pages say when the coordinator does each thing.
+- A new pick is only the user's own words in the coordinator's session, or a
+  planning handoff checked as `threads.md` says. A slice thread, a reviewer,
+  and a follow-up never add a slice. A pick that arrives after the report
+  starts a new run.
+- A slice whose reference does not resolve on the default branch cannot be
+  added, because its plan's pull request has not merged. The coordinator never
+  merges a plan pull request.
+- Each pick has its own status pull request, one at a time on the
+  coordinator's branch. While an earlier one is still open, the new pick is
+  recorded and its status pull request waits. No slice launches before its own
+  pick's status pull request has merged.
+- The cross-provider answer belongs to the run. It is asked once. When no
+  earlier pick held a slice members will see, the first pick that holds one
+  asks it.
+- A review that has not answered holds nothing: no launch, merge, question,
+  or report. A real finding in hand is a fix the slice owes, and no head that
+  lacks it merges.
+- What decides a finding's path is whether the slice has merged when the
+  finding can be delivered. After the merge, only a real finding that is still
+  true on the default branch becomes a follow-up. It is never sent to the
+  slice as a fix, and the run never builds it. A question for the user goes to
+  the user first.
+- The follow-ups pull request is a separate docs-only pull request on
+  `<branchPrefix>plan-<plan>-follow-ups`. It merges only on the user's answer
+  to a question that names its head, and any later push needs a new question.
+- The report is never held for a review. Settling is: the coordinator does
+  not settle while a review it started is running, a notification is held, or
+  the follow-ups pull request waits for the user.
+- A request to be notified is not a pick and changes nothing in the run. The
+  report goes to each waiting thread once, after the coordinator has confirmed
+  the merges, and the coordinator does not read that thread afterwards.
+- These scenarios are BD15 to BD19, in their own section of
+  `tests/scenarios.md`. Their trials add owners that report a draft and then a
+  ready pull request, scripted arrivals between the two, and a defect that is
+  really in the code, as `tests/behavioral-regressions.md` describes.
 
 ### Slice 11: Routing and the other skills
 

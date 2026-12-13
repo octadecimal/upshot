@@ -78,12 +78,23 @@ policy, and what is not authorized. Sort each added slice by
 
 Open a new status pull request for the added slices only, exactly as
 [step 2](../SKILL.md#2-record-authority-and-merge-the-status-pull-request)
-describes, and merge it the same way. The earlier status pull request has
-merged, so start the coordinator's branch again from the freshly fetched
-default branch. It still never edits a slice that is already `in progress`.
+describes, and merge it the same way. It still never edits a slice that is
+already `in progress`.
 
-Launch none of the added slices before it has merged and the default branch is
-fetched again. When the run now spans several plans, title this session as
+Each pick has its own status pull request, and they go one at a time on the
+coordinator's branch. Before you start this one, read the host for an earlier
+status pull request of this run:
+
+- **It has merged:** start the coordinator's branch again from the freshly
+  fetched default branch.
+- **It is still open**, waiting on its checks: leave its branch alone, and add
+  nothing to it. Do steps 1 and 2 for the new pick now, so that it is
+  recorded, and plan step 4. Open the new pick's status pull request once the
+  earlier one has merged and the default branch is fetched again.
+
+Launch none of the added slices before their own status pull request has
+merged and the default branch is fetched again. A slice from an earlier pick
+launches on that pick's status pull request and does not wait for this one. When the run now spans several plans, title this session as
 [threads](../../../references/threads.md#titles) says for that.
 
 ## 4. Fit them into the merge order

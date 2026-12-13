@@ -516,8 +516,13 @@ pull request that waits for the user's approval:
    text says what goes wrong, cites the pull request it was found in, and for
    a review finding quotes the finding's source.
 3. Run `plans check`, open the pull request, and get its checks passing.
-4. Name it in the report. Then ask the user one question about it: merge it,
-   change it, or close it. Merge it only on their answer.
+4. Name it in the report, with its URL and full head SHA. Then ask the user
+   one question that names that head: merge this revision, change it, or
+   close it.
+5. Merge it only on their answer, and only the head the question named. Read
+   the head again immediately before the merge. Any later push, such as a
+   late review finding that adds another slice, needs a new question that
+   names the new head: an answer about an earlier head approves nothing.
 
 Nothing in it is authorized, and this run builds none of it.
 

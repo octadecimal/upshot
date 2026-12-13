@@ -93,13 +93,19 @@ Then the slice owes a fix:
 
 ### The slice has merged
 
+Only a real finding takes this path. A question for the user still goes to
+the user first, as one multi-choice question, and becomes a follow-up only
+when their answer makes it real.
+
 1. Fetch the default branch and check that the finding is still true there:
    run the check it names, or read the code. A finding that is no longer true
    is not real, "already handled".
-2. A finding that is still true becomes a follow-up. Record it, and tell the
-   user in one line which slice it is about and what goes wrong.
+2. A real finding that is still true becomes a follow-up. Record it, and tell
+   the user in one line which slice it is about and what goes wrong.
 3. Write it up as a `proposed` slice in the follow-ups pull request of
-   [step 7](../SKILL.md#7-finish-report-and-settle).
+   [step 7](../SKILL.md#7-finish-report-and-settle). When that pull request
+   is already open, the new slice is a new push to it: any question about its
+   earlier head no longer stands, and step 7 says to ask again.
 
 Do not send it to the slice as a fix: its pull request has merged, and its
 owner may have settled. Do not fix it yourself, and never add it to the run:
