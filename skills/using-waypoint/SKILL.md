@@ -48,7 +48,9 @@ resuming a workflow. Invoke skills as the provider file states.
 as checked files in `docs/plans/` and builds them one slice at a time. Check
 for the file once, before choosing an entry point. When it exists and the task
 is about a plan or a slice, choose from these rows first, and use the table
-above for everything else:
+above for everything else. With no `waypoint.json`, skip this paragraph, its
+rows, and the paragraph after them, and use the table above as written, even
+when the repository keeps Markdown plans that look like this format.
 
 | Task | Entry point |
 | --- | --- |
@@ -60,10 +62,7 @@ above for everything else:
 A request to build slices goes to the build coordinator even for one slice,
 because the coordinator records the pick before anything is built. A plan
 file in `docs/plans/` is never handed whole to writing-plans or to an
-executor: only the owner of one slice turns that slice into tasks. With no
-`waypoint.json`, skip this paragraph and its rows, and use the table above as
-written, even when the repository keeps Markdown plans that look like this
-format.
+executor: only the owner of one slice turns that slice into tasks.
 
 Process skills set the approach; domain skills then supply implementation detail.
 Do not make a bug investigation repeat brainstorming unless it exposes a material

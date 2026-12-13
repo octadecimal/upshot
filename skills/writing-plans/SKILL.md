@@ -211,8 +211,10 @@ slice, and these rules replace the matching ones above:
   thread, session, or subagent that is the slice branch's
   [one Git owner](../../references/ci-completion.md#one-git-owner), after
   [the slice may start](../../references/ci-completion.md#before-starting). A
-  planning thread and a build coordinator never do. A slice that is `proposed`
-  gets no tasks: stop and say so.
+  planning thread never does. A build coordinator does only in
+  [its last fallback](../waypoint-build/SKILL.md#5-launch-each-slice), where
+  no thread or subagent can be launched and its own session builds each slice
+  as that owner. A slice that is `proposed` gets no tasks: stop and say so.
 - **One slice.** Expand the slice this session owns and no other. Never write
   tasks for a whole plan, for several slices, or for a slice another owner
   has.
@@ -236,8 +238,11 @@ slice, and these rules replace the matching ones above:
   resumes the slice: the approach in a few sentences, the files and interfaces
   that change, and the task list, one line per task with its acceptance
   check. Leave the step-by-step detail and the code in the private file.
-  Update the description at each task boundary: mark the task done and add
-  its evidence.
+  Once the pull request exists, update the description at each task
+  boundary: mark the task done and add its evidence. Where the repository's
+  `AGENTS.md` opts out of draft pull requests, the pull request opens only
+  after the work is verified, so keep the progress in the private file until
+  then.
 - **Size.** A slice that is one coherent test cycle needs no task file. Its
   implementation plan is then a few lines in the description.
 - **Git.** Where this skill says the coordinator owns Git, read the slice's
@@ -260,6 +265,9 @@ Approved implementation flows into `waypoint:waypoint-complete` unless an
 explicit plan-only, local-only, no-push, or no-PR instruction applies. Visual or
 design approval alone does not start implementation. Current-head passing CI is
 required before hands-on testing. Merge requires a later, explicit approval after
-the user tests that revision. For a slice in a repository with a `waypoint.json`,
+the user tests that revision.
+
+**With plans.** For a slice in a repository whose root holds a `waypoint.json`,
 [slice delivery](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
-says who merges and when.
+says who merges and when, in place of the last two sentences above. With no
+`waypoint.json`, nothing in this handoff changes.

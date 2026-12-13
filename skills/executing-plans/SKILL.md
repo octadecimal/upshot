@@ -139,21 +139,26 @@ holds the rules. This section says where each one meets a step.
   steps say the coordinator stages and commits, that is this session, also
   when it is a subagent that a build launched. Its workers stay edit-only.
 - **Step 2, task boundaries.** The first meaningful commit opens the draft
-  pull request, unless the repository's `AGENTS.md` opts out. Every later
-  task boundary, after the repository's fast checks pass, is a push. In the
-  same step, update the description's implementation plan: mark the task
-  done and add its evidence. Write no progress into the plan in `docs/plans/`.
+  pull request. Every later task boundary, after the repository's fast
+  checks pass, is a push. In the same step, update the description's
+  implementation plan: mark the task done and add its evidence. Where the
+  repository's `AGENTS.md` opts out of draft pull requests, follow
+  [the order given for that case](../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
+  instead: commit at task boundaries, keep the implementation plan and its
+  progress in the private task file, and write them into the description
+  when the pull request opens, after the work is verified. Either way, write
+  no progress into the plan in `docs/plans/`.
 - **Step 4.** Invoke `waypoint:waypoint-complete` and follow its "With plans"
   paragraphs through the ready gate. Who merges, and whether the user tests
   first, come from the slice delivery rules, not from this skill's last
   paragraph. A slice that a build launched stops at its ready, green pull
-  request and reports to the build coordinator.
+  request and reports to the build coordinator, unless the launch message
+  handed it the merge in so many words.
 
 ## Common mistakes
 
 | Mistake | Correction |
 | --- | --- |
-| Execute a whole plan from `docs/plans/` in a repository with a `waypoint.json` | Hand the build to `waypoint-build`; execute only the one slice this session owns. |
 | Execute a plan-only request | Stop with the plan. |
 | Ask for separate PR approval after implementation was approved | Continue to a green PR unless an explicit local/no-push/no-PR override applies. |
 | Follow a stale plan literally | Reconcile with the checkout; send material replanning to the planner. |
