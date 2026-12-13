@@ -5,6 +5,10 @@
   "bin": {
     "waypoint": "bin/waypoint.mjs"
   },
+  "files": [
+    "bin/",
+    "tools/"
+  ],
   "engines": {
     "node": ">=22"
   }

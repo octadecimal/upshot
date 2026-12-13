@@ -30,3 +30,32 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: node --test tests/preview-companion.test.cjs
       - run: node --test tests/claude-session-start.test.cjs
+
+  # Calls the tools the way an adopting repo does: one pinned npx command, no install step, no npm
+  # cache, from a clean directory outside the checkout. The pin is a commit that exists on GitHub:
+  # the pull request's head, not the synthetic merge commit.
+  npx:
+    name: npx (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      WAYPOINT_PIN: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Copy the sample repo outside the checkout
+        shell: bash
+        run: cp -R tests/fixtures/sample-repo "$RUNNER_TEMP/sample-repo"
+      - name: plans check at the pinned commit
+        shell: bash
+        working-directory: ${{ runner.temp }}/sample-repo
+        run: npx --yes "github:octadecimal/waypoint#$WAYPOINT_PIN" plans check
+      - name: plans status at the pinned commit matches the expected output
+        shell: bash
+        working-directory: ${{ runner.temp }}/sample-repo
+        run: npx --yes "github:octadecimal/waypoint#$WAYPOINT_PIN" plans status | diff - "$GITHUB_WORKSPACE/tests/fixtures/sample-repo-expected/status.txt"

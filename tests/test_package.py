@@ -203,6 +203,18 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(base(claude["version"]), base(self.manifest["version"]))
         self.assertEqual(base(claude["version"]), "0.2.0")
 
+    def test_npm_package_holds_only_the_tools(self) -> None:
+        # A Git install packs the repository, so `files` decides what a pinned `npx` installs.
+        package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(package["files"], ["bin/", "tools/"])
+        self.assertEqual(package["bin"], {"waypoint": "bin/waypoint.mjs"})
+        for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundledDependencies"):
+            self.assertNotIn(key, package)
+        # Git installs run these, so none may exist.
+        for script in ("prepare", "prepack", "install", "preinstall", "postinstall"):
+            self.assertNotIn(script, package.get("scripts", {}))
+        self.assertEqual(package["version"], self.manifest["version"].split("+", 1)[0])
+
     def test_claude_marketplace_lists_repo_plugin(self) -> None:
         market = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
         self.assertEqual(market["name"], "waypoint")
