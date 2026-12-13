@@ -13,12 +13,14 @@ This skill is the detailed-planning phase of `waypoint:waypoint-plan`, not a sec
 
 **With plans.** A repository whose root holds a `waypoint.json` keeps its plans
 in `docs/plans/`, already divided into slices. Check for the file once, at the
-start. When it exists, this skill has one job there: the owner of one slice
-turns that slice into tasks, as
+start. When it exists and the work is a plan or a slice, this skill does one
+thing: the owner of one slice turns that slice into tasks, as
 [one slice into private tasks](#one-slice-into-private-tasks) describes. Read
-that section now and apply it over the rest of this skill. With no
-`waypoint.json`, skip that section and follow the rest of this skill as
-written, even when the repository keeps Markdown plans of its own.
+that section now and apply it over the rest of this skill. It never turns a
+plan in `docs/plans/` into tasks, and never writes one: planning there
+belongs to `waypoint:waypoint-plan`. With no `waypoint.json`, skip that
+section and follow the rest of this skill as written, even when the
+repository keeps Markdown plans of its own.
 
 ## Inspect before planning
 
