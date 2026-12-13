@@ -5,8 +5,8 @@
 Proposed on Dec 13, 2026, from the design record in
 [issue #6](https://github.com/octadecimal/waypoint/issues/6) and the pilot in
 [folkstead/folkstead](https://github.com/folkstead/folkstead). On Dec 13, 2026,
-the user picked Slices 1 to 9 for a build, which authorizes them. Slices 10 to
-12 are `proposed` and not authorized.
+the user picked Slices 1 to 9 for a build, and all nine merged that day (#9 to
+#17). Slices 10 to 12 are `proposed` and not authorized.
 
 [Planning index](../plans.md)
 
@@ -59,6 +59,45 @@ worktrees under `.worktrees/` were clean.
    watches the PR, and merges it. The 1.x rule "only the coordinator commits"
    becomes "each branch has one Git owner: whoever runs the slice". Edit-only
    workers under a slice still never commit.
+5. **The pinned `npx` command needs npm 11 or later** (user, Dec 13, 2026,
+   from Slice 4). Node 24 bundles it. On Node 22's bundled npm 10, a full-SHA
+   Git pin fails with `GitFetcher requires an Arborist constructor to pack a
+   tarball`. The command in Decision 3 is unchanged, and the tools themselves
+   run on Node 22 and later.
+6. **A skill applies a plan rule only under one condition: the repo's root
+   holds a `waypoint.json`** (from Slice 6). The rule sits in a paragraph
+   marked "With plans", or in a section that opens with that condition, and
+   each says that without the file nothing changes.
+7. **The merge exceptions and the merge policy are each stated once** (from
+   Slice 6), in `references/ci-completion.md` under "Merge exceptions" and
+   "The merge policy". Other skills link there, and a package test fails
+   wording that restates them elsewhere.
+8. **Shared references and skills name capabilities, and the provider files
+   name tools and models** (from Slice 7). A new provider-specific capability
+   adds a key to both provider files and to `tests/test_package.py` in the
+   same pull request.
+9. **In a repo with plans, a request to plan authorizes writing the plan and
+   opening its pull request** with no separate approval (user, Dec 13, 2026,
+   from Slice 8). "Plan only" means nothing gets built: the plan pull request
+   still opens, and the handoff offers merging it or leaving it open, with no
+   build choices. Brainstorm-only, local-only, no-push, and no-PR limits stop
+   before any push.
+10. **A plan pull request merges only on the user's own answer to the handoff
+    question**, for the head that question named (from Slice 8). It is not a
+    merge exception.
+11. **A build is running only when its coordinator's thread is alive** (from
+    Slice 8). A slice `in progress`, a build branch, and an open pull request
+    are leads, not proof.
+12. **A pick may hold a slice together with the slices it depends on** (user,
+    Dec 13, 2026, from Slice 9). The build launches each slice only after its
+    dependencies have merged. A gate, a free-text dependency, or an unmerged
+    dependency outside the run is still refused.
+13. **The build coordinator, not the slice, brings each slice to the user and
+    merges it**, in the merge order (from Slice 9). A launch prompt hands the
+    merge to a slice only when the user asked for that in their own words.
+14. **A follow-up slice, or a decision the user has not confirmed, never goes
+    in a Finish pull request** (from Slice 9). It goes in a separate docs-only
+    pull request that waits for approval.
 
 ## What is general and what belongs to a repo
 
@@ -208,8 +247,8 @@ two stages.
 2. **Slices 10 to 12, with `waypoint-build`.** After Slices 1 to 9 have all
    merged, the installed plugin is updated to that commit and a new thread
    confirms it loaded the new skills. The skill's first run picks Slices 10
-   and 11. Slice 12 is picked after both merge, because a build refuses a
-   slice with unmerged dependencies.
+   and 11. Slice 12 may join that pick or a later one: under Decision 12 it
+   launches only after both have merged.
 
 ### Downstream: moving Folkstead to 2.0
 
@@ -714,5 +753,6 @@ unchanged.
   Skills read plan state from a freshly fetched default branch.
 - **`npx` from a Git commit** needs the network on a cold cache. Slice 4 tests
   it before anything depends on it.
-- **No branch protection on `main`.** Merge on green relies on the agent
-  observing the checks, as `AGENTS.md` says.
+- **Branch protection on `main`** was added on Dec 13, 2026, after this plan
+  merged. It requires only the two `test` checks, so merge on green still
+  relies on the agent observing every check, as `AGENTS.md` says.
