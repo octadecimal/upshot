@@ -319,7 +319,16 @@ Validation uses Python 3.12+, development-only PyYAML, and Node.js 22+:
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 node --test tests/preview-companion.test.cjs
+node --test tests/claude-session-start.test.cjs
+node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plans-cli.test.mjs
+node bin/waypoint.mjs plans check
 ```
+
+The last two cover the plan tools in `tools/plans/`. `node bin/waypoint.mjs plans
+<check | status | ready>` checks and queries the plans in `docs/plans/`; run it from
+the repository root. It exits 0 on success, 1 when the plans have problems (each
+reported as `path:line`), and 2 on a usage error. `status` and `ready` accept `--json`,
+and `ready` accepts `--all`.
 
 GitHub Actions runs those checks on Ubuntu and Windows for pushes and pull requests.
 They validate the complete skill catalogue, metadata, local references, and runnable

@@ -227,25 +227,36 @@ ordinary build run goes from pick to merged slices under `waypoint-build`.
 
 ### Slice 1: Plan tools in the plugin
 
-- **Status:** in progress
+- **Status:** merged in #9
 - **Merge:** on green
 
-**Outcome** `node bin/waypoint.mjs plans check`, `status`, and `ready` work in
-this repo, and CI runs them.
+Built `node bin/waypoint.mjs plans <check | status | ready>`, a root
+`package.json` with `bin` and version `0.2.0`, and dependency-free ES modules in
+`tools/plans/`, tested with `node --test` and run by `validate.yml` before
+`pip install` on Ubuntu and Windows. The pilot's cases are ported, except the
+`Parity` ones, which Slice 2 picks up as a configured field. `Parity` and every
+other unknown field now fail `check`.
 
-The slice covers:
+Rules:
 
-- Port the pilot's parser, checker, and queries to JavaScript modules under
-  `tools/plans/`, and its two spec files to `node --test`.
-- Add `bin/waypoint.mjs` and a root `package.json` with `bin` and `version`.
-- Reject `Parity` and any other unknown field. Error messages show the
-  expected format inline and name no project file.
-- Run the tests and `plans check` in `validate.yml` before `pip install`.
-
-**Verify** Every case in the pilot's two spec files has a passing counterpart
-on Ubuntu and Windows, except the cases that use `Parity`, which move to
-Slice 2. `plans check` passes on this plan. A malformed status
-line fails CI with a message that names the plan, the slice, and the format.
+- The parser and checker are `tools/plans/plan-status.mjs`, the queries are
+  `tools/plans/plan-queries.mjs`, and `tools/plans/cli.mjs` reads the fixed
+  paths `docs/plans/` and `docs/plans.md`. `bin/waypoint.mjs` only prints what
+  `run()` returns. Shipped tool code names no project.
+- Exit codes are 0 for success, 1 when the plans have problems or fail the
+  check before a query, and 2 for usage errors or missing plan files. Problems
+  print as `path:line: message`, and every field-list message shows the
+  expected format inline.
+- A slice field outside `Status`, `Merge`, `Depends on`, and `Gates` is an
+  error unless it is configured. To add a field, pass
+  `options.fields = { "<Name>": { pattern } }` to `checkPlanDocs`,
+  `parsePlans`, and `runQuery`; `cli.run` takes it as its third argument. Items
+  are split like `Depends on` and must match `pattern`. `--json` reports them as
+  `fields: { "<Name>": [...] }`, and `{}` when there are none. Nothing reads
+  `waypoint.json` yet.
+- Plan tool tests live in `tests/plan-*.test.mjs` and `tests/plans-cli.test.mjs`,
+  use neutral fixtures, and are listed by name in `validate.yml` and the
+  README, so a new test file needs both lists updated.
 
 ### Slice 2: Per-repo config
 
