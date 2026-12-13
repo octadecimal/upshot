@@ -304,6 +304,52 @@ class PackageTests(unittest.TestCase):
         document = "[real](real.md)\n````md\n[example](missing.md)\n```\n````\n[after](after.md)"
         self.assertEqual(MARKDOWN_LINK.findall(prose_markdown(document)), ["real.md", "after.md"])
 
+    def test_markdown_link_anchors_name_a_heading(self) -> None:
+        def anchors(path: Path) -> set[str]:
+            found: set[str] = set()
+            for line in prose_markdown(path.read_text(encoding="utf-8")).splitlines():
+                match = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
+                if match:
+                    kept = re.sub(r"[^\w\- ]", "", match[1].lower())
+                    found.add(kept.replace(" ", "-"))
+            return found
+
+        checked = 0
+        for top in ("skills", "references"):
+            for markdown_path in (PLUGIN_ROOT / top).rglob("*.md"):
+                for target in MARKDOWN_LINK.findall(prose_markdown(markdown_path.read_text(encoding="utf-8"))):
+                    parsed = urlparse(target)
+                    if parsed.scheme or target.startswith("//") or not parsed.fragment:
+                        continue
+                    linked = (markdown_path.parent / unquote(parsed.path)).resolve() if parsed.path else markdown_path
+                    if linked.suffix != ".md":
+                        continue
+                    checked += 1
+                    with self.subTest(source=markdown_path.name, target=target):
+                        self.assertIn(parsed.fragment, anchors(linked))
+        self.assertTrue(checked)
+
+    def test_merge_exceptions_are_stated_once(self) -> None:
+        """Skills link the merge exceptions in ci-completion.md instead of restating them."""
+        home = "references/ci-completion.md"
+        link = re.compile(r"ci-completion\.md#merge-exceptions\)")
+        listed = re.compile(r"only marks the slices|only promotes rules", re.IGNORECASE)
+        mentions = 0
+        for top in ("skills", "references"):
+            for markdown_path in (PLUGIN_ROOT / top).rglob("*.md"):
+                rel = markdown_path.relative_to(PLUGIN_ROOT).as_posix()
+                text = markdown_path.read_text(encoding="utf-8")
+                if rel == home:
+                    self.assertEqual(len(re.findall(r"^### Merge exceptions$", text, re.M)), 1)
+                    self.assertEqual(len(listed.findall(text)), 2)
+                    continue
+                with self.subTest(path=rel):
+                    self.assertEqual(listed.findall(text), [])
+                    if re.search(r"merge exception", text, re.IGNORECASE):
+                        mentions += 1
+                        self.assertRegex(text, link)
+        self.assertGreaterEqual(mentions, 2)
+
     def test_provider_files_define_same_keys(self) -> None:
         for path in PROVIDER_FILES:
             text = path.read_text(encoding="utf-8")
