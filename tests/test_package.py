@@ -20,6 +20,7 @@ EXPECTED_SKILLS = {
     "test-driven-development", "using-git-worktrees", "verification-before-completion",
     "writing-plans", "writing-skills",
 }
+EXPECTED_VERSION = "2.0.0"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 MARKDOWN_LINK = re.compile(r"!?\[[^]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)")
 PROVIDER_FILES = (
@@ -284,11 +285,17 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((PLUGIN_ROOT / "hooks").exists())
         self.assertTrue((PLUGIN_ROOT / "skills").is_dir())
 
-    def test_manifest_base_versions_match(self) -> None:
+    def test_versions_match_in_both_manifests_and_package_json(self) -> None:
         claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
-        base = lambda v: v.split("+", 1)[0]
-        self.assertEqual(base(claude["version"]), base(self.manifest["version"]))
-        self.assertEqual(base(claude["version"]), "0.2.0")
+        package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
+        versions = {
+            ".codex-plugin/plugin.json": self.manifest["version"],
+            ".claude-plugin/plugin.json": claude["version"],
+            "package.json": package["version"],
+        }
+        for version in versions.values():
+            self.assertRegex(version, SEMVER)
+        self.assertEqual(versions, {path: EXPECTED_VERSION for path in versions})
 
     def test_npm_package_holds_only_the_tools(self) -> None:
         # A Git install packs the repository, so `files` decides what a pinned `npx` installs.
@@ -300,7 +307,7 @@ class PackageTests(unittest.TestCase):
         # Git installs run these, so none may exist.
         for script in ("prepare", "prepack", "install", "preinstall", "postinstall"):
             self.assertNotIn(script, package.get("scripts", {}))
-        self.assertEqual(package["version"], self.manifest["version"].split("+", 1)[0])
+        self.assertEqual(package["version"], self.manifest["version"])
 
     def test_claude_marketplace_lists_repo_plugin(self) -> None:
         market = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
