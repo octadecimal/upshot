@@ -260,24 +260,35 @@ Rules:
 
 ### Slice 2: Per-repo config
 
-- **Status:** in progress
+- **Status:** merged in #10
 - **Merge:** on green
 - **Depends on:** Slice 1
 
-**Outcome** The tools read `waypoint.json`, and this repo has one.
+Added `tools/plans/config.mjs`, which reads the optional root `waypoint.json`
+(`branchPrefix`, `sliceFields`), and this repo's own `waypoint.json` with
+`branchPrefix` only. `cli.run` loads the file and passes `sliceFields` to the
+checker and queries as `options.fields`. The pilot's four deferred `Parity`
+cases are restored as a configured field. On a shallow checkout of the pilot's
+plans with a `Parity` field configured, `check`, `status`, and `ready` matched
+the pilot's own tools; the comparison is recorded in the PR.
 
-The slice covers:
+Rules:
 
-- Load and validate the file: malformed JSON, an unknown key, or a bad pattern
-  exits 2 with a message that names the key.
-- `sliceFields` adds fields to the checker and to `--json` under `fields`.
-- Add this repo's `waypoint.json` with `branchPrefix`.
-
-**Verify** Tests cover defaults with no file, each key, and each error, and
-include the pilot's `Parity` cases as a configured field. With a
-`Parity` field configured, the tools give the same `check` result and the same
-`status` and `ready` rows as the pilot's own tools on a checkout of the
-pilot's plans. That comparison is run by hand and recorded in the PR.
+- `waypoint.json` is read only by `tools/plans/config.mjs`. A missing file means
+  `branchPrefix: ""` and `sliceFields: {}`. Malformed JSON, an unknown key, a
+  value of the wrong type, a bad pattern, or a field named like a built-in
+  (`Status`, `Merge`, `Depends on`, `Gates`) exits 2 with
+  `waypoint.json: <key> ...` on stderr. A usage error comes first, and a bad
+  file comes before a missing plans folder.
+- Add a key by extending `KEYS` and the checks in `config.mjs`, with a test per
+  error. `branchPrefix` is read by skills, not the tools, which only validate it.
+- `cli.run(args, root, options)` loads the file when `options` is omitted. Pass
+  `options` to skip the file, as the unit tests do.
+- Each configured field is `{ "pattern": "<regular expression>" }`, compiled
+  without flags; `pattern` is optional.
+- Shipped files name no project. Tests use `Parity`, which the plan allows, and
+  `work/` for a branch prefix. This repo's own `dh/` lives only in its root
+  `waypoint.json`.
 
 ### Slice 3: Sample repo fixture
 

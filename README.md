@@ -320,7 +320,7 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 node --test tests/preview-companion.test.cjs
 node --test tests/claude-session-start.test.cjs
-node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plans-cli.test.mjs
+node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs
 node bin/waypoint.mjs plans check
 ```
 
@@ -329,6 +329,16 @@ The last two cover the plan tools in `tools/plans/`. `node bin/waypoint.mjs plan
 the repository root. It exits 0 on success, 1 when the plans have problems (each
 reported as `path:line`), and 2 on a usage error. `status` and `ready` accept `--json`,
 and `ready` accepts `--all`.
+
+An optional `waypoint.json` in the repository root configures the tools. Every key is
+optional, and a repository with no file gets the defaults. `branchPrefix` (default `""`)
+is the prefix skills put on branch names, and the tools only validate it. `sliceFields`
+(default `{}`) maps extra slice field names to `{ "pattern": "<regular expression>" }`.
+`plans check` then accepts each as a list, split like `Depends on` (commas and "and"),
+whose items match `pattern`, and `--json` reports them under `fields`. For example,
+`{ "branchPrefix": "work/", "sliceFields": { "Tier": { "pattern": "^T\\d+$" } } }`
+allows `- **Tier:** T1, T2`. Malformed JSON, an unknown key, a value of the wrong type,
+or a pattern that is not a regular expression exits 2 with a message that names the key.
 
 GitHub Actions runs those checks on Ubuntu and Windows for pushes and pull requests.
 They validate the complete skill catalogue, metadata, local references, and runnable

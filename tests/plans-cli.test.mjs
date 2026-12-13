@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { run } from "../tools/plans/cli.mjs";
+import { loadConfig } from "../tools/plans/config.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = join(root, "bin", "waypoint.mjs");
@@ -57,7 +59,7 @@ describe("waypoint plans check", () => {
     assert.match(result.stderr, /1 plan problem\(s\)\./);
   });
 
-  it("rejects a Parity field, because no field is configured", () => {
+  it("rejects a Parity field when no waypoint.json configures it", () => {
     const plan = PLAN("## Slice 1: First\n\n- **Status:** proposed\n- **Parity:** M1\n");
     const result = waypoint(repo({ "docs/plans.md": INDEX, "docs/plans/one.md": plan }), "plans", "check");
     assert.equal(result.code, 1);
@@ -122,6 +124,75 @@ describe("waypoint plans status and ready", () => {
   it("works on this repository's plans", () => {
     assert.equal(waypoint(root, "plans", "status", "waypoint-2").code, 0);
     assert.equal(waypoint(root, "plans", "ready").code, 0);
+  });
+});
+
+describe("waypoint.json", () => {
+  const PARITY = '{ "sliceFields": { "Parity": { "pattern": "^[A-Z]{1,2}\\\\d+$" } } }';
+  const withParity = (value) => PLAN(`## Slice 1: First\n\n- **Status:** authorized on Dec 13, 2026\n- **Parity:** ${value}\n`);
+  const files = (config, plan = withParity("M12, H5 and AD1")) => ({ "docs/plans.md": INDEX, "docs/plans/one.md": plan, ...(config === undefined ? {} : { "waypoint.json": config }) });
+
+  it("is present in this repository, valid, and sets only the branch prefix", () => {
+    const loaded = loadConfig(root);
+    assert.equal(loaded.error, undefined);
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(root, "waypoint.json"), "utf8"))), ["branchPrefix"]);
+    assert.equal(typeof loaded.config.branchPrefix, "string");
+    assert.notEqual(loaded.config.branchPrefix, "");
+    assert.deepEqual(loaded.options, { fields: {} });
+  });
+
+  it("makes a configured field pass the check and appear under fields in --json", () => {
+    const cwd = repo(files(PARITY));
+    const check = waypoint(cwd, "plans", "check");
+    assert.equal(check.code, 0, check.stderr);
+    const ready = JSON.parse(waypoint(cwd, "plans", "ready", "--json").stdout);
+    assert.deepEqual(ready[0].fields, { Parity: ["M12", "H5", "AD1"] });
+    const status = JSON.parse(waypoint(cwd, "plans", "status", "one/1", "--json").stdout);
+    assert.deepEqual(status[0].fields, { Parity: ["M12", "H5", "AD1"] });
+  });
+
+  it("fails the check on a configured field's bad item, naming the pattern", () => {
+    const result = waypoint(repo(files(PARITY, withParity("M12, twelve"))), "plans", "check");
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /^docs\/plans\/one\.md:7: .*Parity items must match .*twelve/m);
+  });
+
+  it("rejects the field when waypoint.json does not configure it, and when the file is absent", () => {
+    for (const config of [undefined, "{}", '{ "branchPrefix": "work/" }']) {
+      const result = waypoint(repo(files(config)), "plans", "check");
+      assert.equal(result.code, 1, String(config));
+      assert.match(result.stderr, /Parity is not a field/);
+    }
+  });
+
+  it("exits 2, naming the key, for a bad file, in every plans command", () => {
+    const bad = [
+      ["{ nope", /waypoint\.json: malformed JSON/],
+      ['{ "branchprefix": "x" }', /waypoint\.json: branchprefix is not a key/],
+      ['{ "branchPrefix": 3 }', /waypoint\.json: branchPrefix must be a string/],
+      ['{ "sliceFields": { "Parity": { "pattern": "[" } } }', /waypoint\.json: sliceFields\.Parity\.pattern is not a valid regular expression/],
+    ];
+    for (const [config, message] of bad) {
+      const cwd = repo(files(config));
+      for (const args of [["check"], ["status"], ["ready"], ["ready", "--json"]]) {
+        const result = waypoint(cwd, "plans", ...args);
+        assert.equal(result.code, 2, `${config} ${args.join(" ")}`);
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, message);
+      }
+    }
+  });
+
+  it("lets a caller pass options to run() in place of the file", () => {
+    const cwd = repo(files("{ nope"));
+    assert.equal(run(["plans", "check"], cwd).code, 2);
+    assert.equal(run(["plans", "check"], cwd, { fields: { Parity: { pattern: /^[A-Z]{1,2}\d+$/ } } }).code, 0);
+  });
+
+  it("reports a bad file before missing plans, and a usage error before a bad file", () => {
+    const cwd = repo({ "waypoint.json": "{ nope" });
+    assert.match(waypoint(cwd, "plans", "check").stderr, /waypoint\.json: malformed JSON/);
+    assert.match(waypoint(cwd, "plans", "check", "extra").stderr, /Usage:/);
   });
 });
 

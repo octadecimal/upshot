@@ -3,13 +3,11 @@
 // an unreadable plans folder.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { loadConfig } from "./config.mjs";
 import { checkPlanDocs } from "./plan-status.mjs";
 import { runQuery, usage } from "./plan-queries.mjs";
 
 const COMMANDS = ["check", "status", "ready"];
-
-/** Extra slice fields. The seam for per-repo configuration: pass `{ fields: { <name>: { pattern } } }`. */
-const NO_OPTIONS = { fields: {} };
 
 function loadPlans(root) {
   const dir = join(root, "docs", "plans");
@@ -23,18 +21,25 @@ function loadPlans(root) {
   return { indexText: readFileSync(index, "utf8"), plans: names.map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") })) };
 }
 
-/** Runs `waypoint <args>` from `root` and returns the exit code and what to print. */
-export function run(args, root = process.cwd(), options = NO_OPTIONS) {
+/**
+ * Runs `waypoint <args>` from `root` and returns the exit code and what to print. The checker options
+ * come from `root`'s waypoint.json (no file means the defaults); pass `options`, as
+ * `{ fields: { <name>: { pattern } } }`, to use them instead and skip the file.
+ */
+export function run(args, root = process.cwd(), options = undefined) {
   const [group, command, ...rest] = args;
   if (group !== "plans") return usage(group === undefined ? "Missing command." : `Unknown command: ${group}.`);
   if (!COMMANDS.includes(command ?? "")) return usage(command === undefined ? "Missing plans command." : `Unknown plans command: ${command}.`);
   if (command === "check" && rest.length > 0) return usage("check takes no arguments.");
 
+  const configured = options === undefined ? loadConfig(root) : { options };
+  if (configured.error !== undefined) return { code: 2, stdout: "", stderr: configured.error };
+
   const loaded = loadPlans(root);
   if (loaded.error !== undefined) return { code: 2, stdout: "", stderr: loaded.error };
-  if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, options);
+  if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, configured.options);
 
-  const result = checkPlanDocs(loaded.indexText, loaded.plans, options);
+  const result = checkPlanDocs(loaded.indexText, loaded.plans, configured.options);
   if (result.problems.length > 0) {
     return { code: 1, stdout: "", stderr: `${result.problems.join("\n")}\n${result.problems.length} plan problem(s).` };
   }
