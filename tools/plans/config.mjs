@@ -1,11 +1,12 @@
-// Reads the optional root waypoint.json. Every key is optional and so is the file. Plain JavaScript,
-// no dependencies. `branchPrefix` is read by skills, so the tools only check it; `sliceFields` becomes
-// the `options.fields` the checker and queries take.
+// Reads the optional root waypoint.json. The key and the file are both optional. Plain JavaScript,
+// no dependencies. `sliceFields` is the only key; it becomes the `options.fields` the checker and
+// queries take. The file's presence is what skills look for.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const CONFIG_FILE = "waypoint.json";
-const KEYS = ["branchPrefix", "sliceFields"];
+const KEYS = ["sliceFields"];
+const REMOVED = { branchPrefix: "A branch prefix is a personal setting and does not belong in this file: remove the key." };
 const FIELD_KEYS = ["pattern"];
 /** Fields the format already defines. */
 const BUILT_IN = ["Status", "Merge", "Depends on", "Gates"];
@@ -41,15 +42,14 @@ export function parseConfig(text) {
   } catch (error) {
     return fail(`malformed JSON: ${error.message}`);
   }
-  if (!isObject(data)) return fail(`the file must hold one JSON object, such as { "branchPrefix": "work/" }.`);
+  if (!isObject(data)) return fail(`the file must hold one JSON object, such as { "sliceFields": {} }.`);
   for (const key of Object.keys(data)) {
+    if (Object.hasOwn(REMOVED, key)) return fail(`${key} is no longer a key. ${REMOVED[key]} Keys are ${list(KEYS)}.`);
     if (!KEYS.includes(key)) return fail(`${key} is not a key. Keys are ${list(KEYS)}.`);
   }
-  const branchPrefix = data.branchPrefix === undefined ? "" : data.branchPrefix;
-  if (typeof branchPrefix !== "string") return fail("branchPrefix must be a string, such as \"work/\".");
   const sliceFields = data.sliceFields === undefined ? {} : data.sliceFields;
   if (!isObject(sliceFields)) return fail('sliceFields must be an object, such as { "Parity": { "pattern": "^[A-Z]\\\\d+$" } }.');
-  const config = { branchPrefix, sliceFields: {} };
+  const config = { sliceFields: {} };
   const fields = {};
   for (const [name, field] of Object.entries(sliceFields)) {
     const parsed = parseField(name, field);

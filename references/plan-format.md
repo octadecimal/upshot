@@ -255,8 +255,8 @@ Use the reference to name a slice anywhere outside its plan:
 
 - in messages and prompts
 - in a pull request's description, as `Slice: search/2`
-- in branch names, as `<branchPrefix><plan>-<id>`, such as `search-2` or
-  `work/search-2`
+- in branch names, as `<plan>-<id>`, such as `search-2` (see
+  [branch names](#branch-names))
 - in `Depends on` items in other plans
 - in queries: `waypoint plans status search/2` shows one slice
 
@@ -269,6 +269,41 @@ A reference must keep pointing at the same slice, so:
   others takes a letter suffix, such as `2a` between `2` and `3`.
 - A dropped slice stays, marked `not kept`. A replaced slice stays, marked
   `superseded by` a link to its replacement.
+
+## Branch names
+
+A branch that a skill creates is named for what it is for:
+
+| Branch | Name | Example |
+| --- | --- | --- |
+| Planning | `plan-<subject>`, the subject in lowercase words joined by hyphens | `plan-search` |
+| One slice | `<plan>-<id>` | `search-2` |
+| A build coordinator's own pull requests | `build-<plan>`, or `build-batch` when the pick spans several plans | `build-search` |
+| Follow-ups that a build found | `plan-<plan>-follow-ups` | `plan-search-follow-ups` |
+
+The names carry no prefix, and nothing adds one: not a skill, and not a
+setting in the repository. A prefix such as a person's initials is a personal
+setting, and other contributors do not share it, so `waypoint.json` has no key
+for it. A skill that creates a branch uses the exact name, and a launcher
+passes the exact name to the host, as
+[launching a thread](threads.md#launching-a-thread) says. This holds in every
+host, including one that puts the user's prefix on the branches it names
+itself.
+
+**A branch that already exists stands.** A session whose worktree is already
+on a branch that its launcher or the host made for it uses that branch,
+whatever it is called. It does not rename it or create a second branch beside
+it. A session is on such a branch when its launch prompt names it, or when its
+worktree is on a branch that is not the default branch and holds no commit the
+default branch lacks. It brings that branch up to the freshly fetched default
+branch before its first commit. Any other session creates the branch the table
+names, from the freshly fetched default branch.
+
+So a branch's name is a strong lead, not an identifier. A slice's work is
+identified by the `Slice: <ref>` line that opens its pull request's
+description, and by its thread's title. Look for a branch by the plan and id
+in its name, with or without a prefix before them: a branch made before this
+rule, or named by a host, can carry one.
 
 ## The summary a slice writes
 
@@ -369,18 +404,17 @@ use the defaults.
 
 ```json
 {
-  "branchPrefix": "work/",
   "sliceFields": {
     "Tier": { "pattern": "^T\\d+$" }
   }
 }
 ```
 
-Every key is optional, and an unknown key is an error.
+The file may be an empty object, `{}`, which only turns the plan workflow on.
+Its one key is optional, and an unknown key is an error.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `branchPrefix` | `""` | A string that skills put before planning, slice, and build branch names: `<prefix>plan-<subject>`, `<prefix><plan>-<id>`, and `<prefix>build-<plan>`. The tools only validate it |
 | `sliceFields` | `{}` | Extra slice fields. Each key is a field name, and each value is an object with an optional `pattern` |
 
 A `pattern` is a regular expression, compiled with no flags, that every item
@@ -392,7 +426,9 @@ repeat a built-in field (`Status`, `Merge`, `Depends on`, `Gates`).
 
 Malformed JSON, an unknown key, a value of the wrong type, an invalid
 pattern, or a built-in field name makes every `waypoint plans` command exit 2
-with a message that starts `waypoint.json:` and names the key.
+with a message that starts `waypoint.json:` and names the key. So does a
+`branchPrefix` key, which the file once had: the message says that a branch
+prefix does not belong in this file. [Branch names](#branch-names) explains.
 
 Commands, which checks are fast, and other project rules stay as prose in the
 repository's `AGENTS.md`, not in this file.

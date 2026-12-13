@@ -190,12 +190,10 @@ an empty `{}` is enough, and an unknown key is an error.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `branchPrefix` | `""` | The prefix skills put on planning, slice, and build branch names. The tools only validate it |
 | `sliceFields` | `{}` | Extra slice field names, each mapped to `{ "pattern": "<regular expression>" }`. `plans check` accepts each as a list, split like `Depends on` (commas and "and"), whose items match `pattern`, and `--json` reports them under `fields` |
 
 ```json
 {
-  "branchPrefix": "work/",
   "sliceFields": { "Tier": { "pattern": "^T\\d+$" } }
 }
 ```
@@ -204,6 +202,14 @@ That file allows `- **Tier:** T1, T2` in a slice. Malformed JSON, an unknown
 key, a value of the wrong type, or a pattern that is not a regular expression
 exits 2 with a message that names the key. Paths are fixed, not configured:
 `docs/plans/`, `docs/plans.md`, and `docs/plans/mockups/<plan>/<slice-id>.html`.
+
+**Branch names are not configured either.** Waypoint names a branch for what
+it is for: `plan-<subject>`, `<plan>-<id>`, and `build-<plan>`. A prefix such
+as your initials is a personal setting that other contributors do not share,
+so no file in the repository holds one and Waypoint adds none. It passes these
+exact names to the host. A host such as T3 Code puts your prefix only on the
+branches it names itself, so these branches do not get it. See
+[branch names](references/plan-format.md#branch-names).
 
 ### Adopt 2.0 from 1.x
 

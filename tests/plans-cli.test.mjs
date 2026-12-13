@@ -132,12 +132,11 @@ describe("waypoint.json", () => {
   const withParity = (value) => PLAN(`## Slice 1: First\n\n- **Status:** authorized on Dec 13, 2026\n- **Parity:** ${value}\n`);
   const files = (config, plan = withParity("M12, H5 and AD1")) => ({ "docs/plans.md": INDEX, "docs/plans/one.md": plan, ...(config === undefined ? {} : { "waypoint.json": config }) });
 
-  it("is present in this repository, valid, and sets only the branch prefix", () => {
+  it("is present in this repository, valid, and empty", () => {
     const loaded = loadConfig(root);
     assert.equal(loaded.error, undefined);
-    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(root, "waypoint.json"), "utf8"))), ["branchPrefix"]);
-    assert.equal(typeof loaded.config.branchPrefix, "string");
-    assert.notEqual(loaded.config.branchPrefix, "");
+    assert.deepEqual(JSON.parse(readFileSync(join(root, "waypoint.json"), "utf8")), {});
+    assert.deepEqual(loaded.config, { sliceFields: {} });
     assert.deepEqual(loaded.options, { fields: {} });
   });
 
@@ -158,7 +157,7 @@ describe("waypoint.json", () => {
   });
 
   it("rejects the field when waypoint.json does not configure it, and when the file is absent", () => {
-    for (const config of [undefined, "{}", '{ "branchPrefix": "work/" }']) {
+    for (const config of [undefined, "{}", '{ "sliceFields": {} }']) {
       const result = waypoint(repo(files(config)), "plans", "check");
       assert.equal(result.code, 1, String(config));
       assert.match(result.stderr, /Parity is not a field/);
@@ -169,7 +168,7 @@ describe("waypoint.json", () => {
     const bad = [
       ["{ nope", /waypoint\.json: malformed JSON/],
       ['{ "branchprefix": "x" }', /waypoint\.json: branchprefix is not a key/],
-      ['{ "branchPrefix": 3 }', /waypoint\.json: branchPrefix must be a string/],
+      ['{ "branchPrefix": "work/" }', /waypoint\.json: branchPrefix is no longer a key/],
       ['{ "sliceFields": { "Parity": { "pattern": "[" } } }', /waypoint\.json: sliceFields\.Parity\.pattern is not a valid regular expression/],
     ];
     for (const [config, message] of bad) {

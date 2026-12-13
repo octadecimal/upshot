@@ -72,7 +72,7 @@ is absent.
 | Key | Tool |
 | --- | --- |
 | `thread.rename` | `t3_thread_update` with `action: "rename"` and `title` |
-| `thread.launch` | `t3_thread_launch` with `title`, `message`, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` |
+| `thread.launch` | `t3_thread_launch` with `title`, `message`, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
 | `thread.send` | `t3_thread_send` with `threadId` and `message` |
 | `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
 | `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |

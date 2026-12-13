@@ -32,16 +32,14 @@ apply the plan workflow only in a repo that has it. An empty object is enough:
 {}
 ```
 
-Every key is optional, and an unknown key is an error.
+The file has one key. It is optional, and an unknown key is an error.
 
 | Key | Default | Set it when |
 | --- | --- | --- |
-| `branchPrefix` | `""` | The repo's branches carry a prefix. Skills then name branches `<prefix>plan-<subject>`, `<prefix><plan>-<id>`, and `<prefix>build-<plan>` |
 | `sliceFields` | `{}` | The repo's slices need a field of their own, beyond `Status`, `Merge`, `Depends on`, and `Gates`. Each name maps to `{ "pattern": "<regular expression>" }`, and the pattern is optional |
 
 ```json
 {
-  "branchPrefix": "work/",
   "sliceFields": {
     "Tier": { "pattern": "^T\\d+$" }
   }
@@ -51,6 +49,14 @@ Every key is optional, and an unknown key is an error.
 With that file, a slice may carry `- **Tier:** T1, T2`, and `plans check` fails
 an item that does not match the pattern. A field that is neither built in nor
 configured fails the check, so a typo in a field name is caught.
+
+The file holds no branch prefix. Waypoint names a branch for what it is for,
+`plan-<subject>`, `<plan>-<id>`, or `build-<plan>`, and uses that exact name. A
+prefix such as a person's initials is personal, other contributors do not
+share it, and Waypoint adds none. A `waypoint.json` that still has a
+`branchPrefix` key, from before 2.0.0 shipped, fails every `plans` command
+with a message that says to remove it. See
+[branch names](../references/plan-format.md#branch-names).
 
 The file holds only what a tool must read. Commands and project rules stay as
 prose in `AGENTS.md` ([step 3](#3-the-repos-commands-in-agentsmd)). Paths are
@@ -131,12 +137,10 @@ the prompts it writes for slices. Say these there, in prose:
 The default branch is not on this list. Skills read it from the remote and
 never assume a name.
 
-Two defaults can be changed there too:
-
-- **Draft pull requests.** A slice opens its pull request as a draft at its
-  first commit. A repo whose CI or review process does not suit drafts opts out
-  in `AGENTS.md`. The pull request then opens once the work is verified.
-- **Branch names**, when they follow something other than `branchPrefix`.
+One default can be changed there too: **draft pull requests.** A slice opens
+its pull request as a draft at its first commit. A repo whose CI or review
+process does not suit drafts opts out in `AGENTS.md`. The pull request then
+opens once the work is verified.
 
 A short section is enough. This one is from the
 [sample repository](../tests/fixtures/sample-repo/AGENTS.md) that Waypoint's

@@ -191,7 +191,9 @@ says: stop and ask.
 - A slice that is `in progress` was already picked and started. Resume it:
   find its branch and pull request before creating anything.
 
-Name the branch `<branchPrefix><plan>-<id>`, as the plan format describes.
+Work on the slice's branch, as [branch names](plan-format.md#branch-names)
+says: the branch this session's worktree is already on when its launcher or
+the host gave it one, otherwise a new branch named exactly `<plan>-<id>`.
 
 ### One Git owner
 
