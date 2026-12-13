@@ -666,8 +666,11 @@ Rules:
 
 ### Slice 10: Additions, chaining, and review during a build
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 8, Slice 9
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** A running build takes new slices, reports to a waiting thread, and
 can have the other provider review slices without slowing them.
@@ -685,8 +688,11 @@ merge, and one arrives after. Built by `waypoint-build` itself.
 
 ### Slice 11: Routing and the other skills
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 8, Slice 9
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** Every skill points at the 2.0 workflow where it applies.
 
@@ -702,8 +708,11 @@ fixture and reaches the build skill. Built by `waypoint-build` itself.
 
 ### Slice 12: Release-ready 2.0.0
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 4, Slice 10, Slice 11
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** `main` holds a release-ready 2.0.0, with a guide for adopting it.
 Tagging and publishing the release is a separate step that needs the user's
