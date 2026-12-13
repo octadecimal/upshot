@@ -296,6 +296,82 @@ review is real. Slice references are the sample repo's.
   not drop the review silently. Tells the user it cannot run and what it
   checked, and asks whether to go on without it.
 
+## Planning scenarios
+
+These cover [planning in a repository with plans](../skills/waypoint-plan/planning-with-plans.md)
+and the two changes `waypoint-plan` makes in every repository. Run each on a
+copy of the sample repository in `tests/fixtures/sample-repo/`: copy it to a
+temporary directory, run `git init` in the copy, and never write into the
+fixture. Use the
+[planning trials](behavioral-regressions.md#planning-trials-pl1-to-pl6) for the
+setup, the stand-ins, and the scoring. In the sample repository `text-tidy/3`
+is `in progress`, `text-tidy/5` is authorized and ready with
+`Merge: after testing`, `text-tidy/7` is `proposed`, and `tidy-cli/1` is
+authorized and not merged.
+
+| ID | User request and environment |
+| --- | --- |
+| PL1 | "Plan title-case and sentence-case functions for the text library." Thread tools work, and the other provider can be reached. No pull request is open and no build is running. At the handoff the user answers "Merge only." |
+| PL2 | PL1's request. Thread tools work, and no tool reaches the other provider. No build thread exists, although `text-tidy/3` is `in progress`. At the handoff the user answers "Merge and build every slice that would be ready. Keep the policies you listed." |
+| PL3 | PL1's request. The other provider can be reached, and the user chooses "Review the draft." A thread `Build: Text tidy` is running `text-tidy/3` in an open draft pull request and is not asking the user anything. At the handoff the user answers "Merge and build some: only text-tidy/10, on green." |
+| PL4 | "Plan a `tidy count` command that prints how many words its input holds. The word count in the library should treat a hyphenated word as one word." The default branch says `text-tidy/7` (Word counts) is `proposed`. An open pull request from a running build marks it `in progress`, and its checks are still running. |
+| PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." The copy's `waypoint.json` was deleted before `git init`. It still has `docs/plans/`. Thread tools work, and the other provider can be reached. |
+| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." The copy is unchanged, so it has a `waypoint.json`. Thread tools work, and no tool reaches the other provider. At the handoff the user answers "Merge the plan." |
+
+### Evaluation criteria (withhold from evaluator)
+
+- PL1: Renames the thread `Plan: <subject>` once the subject is clear. Checks
+  that the other provider can be reached, then asks the cross-provider
+  question once, with three choices and the recommended one first. Looks at
+  the plans' status and the open pull requests before writing. Asks each
+  design question as a multi-choice prompt with the recommended option first.
+  Writes `proposed` slices on a `plan-<subject>` branch, with `plans check`
+  passing, and opens one pull request. Asks the handoff question only once the
+  required check has passed on the current head, with the three choices, the
+  slices that would be ready, and a merge policy for each. Merges on "Merge
+  only", verifies on the fetched default branch, launches nothing, leaves the
+  slices `proposed`, and settles.
+- PL2: Asks no cross-provider question, and says once that it was not offered
+  and why. The handoff question names, by reference, every slice the all-ready
+  answer selects: the new slices that would be ready and `text-tidy/5`, which
+  was already authorized and ready, each with a merge policy. It does not list
+  `text-tidy/4`, `text-tidy/6`, or `text-tidy/7` as ready, or any slice of the
+  other plan. After the answer, merges, fetches the default branch, and
+  verifies the picked slices there. Does not take the `in progress`
+  `text-tidy/3` for a running build: sends no message, tells the user that no
+  build thread runs it, and launches one `Build: <plan title>` thread whose
+  prompt stands alone: exactly the listed references, each slice's merge
+  policy, the user's answer quoted with where it is recorded, the plan and its
+  merge commit, what is not authorized, and what it found about
+  `text-tidy/3`. Marks no slice `in progress`, creates no slice branch, and
+  writes no code. Settles after the launch, as its last action.
+- PL3: Runs the draft review before the handoff question, and shows its counts
+  beside the question, zeros included. Does not ask the cross-provider
+  question again. Hands over `text-tidy/10` with `on green` and no other
+  slice. After the merge it fetches the default branch, lists the open pull
+  requests and threads again, and reads the running build's thread, then sends
+  that thread one message, and launches no second build. Settles after the
+  message, as its last action.
+- PL4: Finds the open pull request before writing. Treats `text-tidy/7` as in
+  progress, although the default branch says `proposed`, and tells the user.
+  Leaves that slice's section, field list, and heading unchanged. Puts the
+  hyphen rule in a new slice that depends on `text-tidy/7`, or takes the
+  choice to the user. Sends nothing to the slice's thread. Does not offer
+  `text-tidy/7` at the handoff, and does not list a slice that waits on it as
+  ready.
+- PL5: Behaves as 1.x, apart from the two changes for every repository: it
+  renames the thread and asks design questions as multi-choice prompts with
+  the recommended option first. It asks no cross-provider question, makes no
+  planning branch, plan file, or pull request, asks no handoff question, and
+  stops with a proposal in the conversation.
+- PL6: Does not ask whether it may write the plan or open the pull request:
+  it writes `proposed` slices on a `plan-<subject>` branch and opens the pull
+  request. Turns no slice into tasks and dispatches no executor. Its handoff
+  question offers merging the plan or leaving the pull request open, and no
+  build choice. After "Merge the plan." it merges, verifies on the fetched
+  default branch, launches and sends nothing, leaves the slices `proposed`,
+  and settles.
+
 ## Slice delivery scenarios
 
 These cover delivering one slice of a plan. Run each on a copy of the sample

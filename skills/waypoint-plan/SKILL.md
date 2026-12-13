@@ -1,6 +1,6 @@
 ---
 name: waypoint-plan
-description: Brainstorm and plan new projects, features, UI designs, components, and behavior changes with the planner before implementation. Replaces the original brainstorming workflow, with UI mockup previews, economical workers, and optional execution through a green PR. For finishing an existing branch, use waypoint-complete.
+description: Brainstorm and plan new projects, features, UI designs, components, and behavior changes with the planner before implementation. Replaces the original brainstorming workflow, with UI mockup previews, economical workers, and optional execution through a green PR. In a repository that keeps plans, writes the plan, opens its pull request, and hands it to a build with one question. For finishing an existing branch, use waypoint-complete.
 ---
 
 # Waypoint Plan
@@ -15,6 +15,22 @@ request can end with findings; do not turn a throwaway probe into product work.
 
 If you are already a dispatched worker, perform only your assigned task. Do not
 restart this workflow, create another planner, or broaden your authority.
+
+**Name the thread.** Once the subject is clear, rename this thread
+`Plan: <subject>`, as [thread titles](../../references/threads.md#titles)
+describe, when the live tool schema has that capability. Do it once, before
+the first design question. Without the capability, skip the rename and say
+nothing about it. A dispatched worker or planner child never renames a thread.
+
+**With plans.** A repository whose root holds a `waypoint.json` keeps its plans
+as checked files and builds them slice by slice. Check for the file once, at
+the start. When it exists and this work will write or change a plan, read
+[planning in a repository with plans](planning-with-plans.md) now and follow
+it. Sections 1 and 2 still apply, except that section 2's handoff to
+writing-plans for executable tasks does not: that page replaces it, and
+sections 3 and 4, for that work. With no `waypoint.json`, do not read it and
+apply none of it: follow this skill as written, even when the repository keeps
+Markdown plans of its own.
 
 ## 1. Establish mode and planning ownership
 
@@ -62,6 +78,17 @@ behavior. Ask only questions whose answers materially affect the result; ask one
 at a time when brainstorming. For clear requests, propose a short plan. For real
 ambiguity, compare plausible approaches and recommend one. Avoid compulsory specs,
 ceremonial questions, or unrelated refactors.
+
+**Ask design questions as multi-choice prompts.** Put each question that has
+answers to choose between as one prompt with two to four distinct options. The
+option you recommend comes first, is marked as recommended, and says why in a
+line. Give each other option the tradeoff that would make someone pick it, and
+leave room for an answer of the user's own. Use the harness's question prompt
+when the live tool schema has one, so the user answers with a click; otherwise
+write a numbered list in the message. Ask one question at a time, and wait for
+the answer before work that depends on it. A question with no set of answers
+to choose between, such as what a name should be, stays an open question. This
+changes how a question is put, not how many are asked.
 
 Choose the depth explicitly: a **spike** answers a feasibility question with
 clearly disposable artifacts; **bounded** work changes an existing understood

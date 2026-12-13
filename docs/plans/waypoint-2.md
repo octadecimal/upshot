@@ -493,31 +493,66 @@ Rules:
 
 ### Slice 8: Planning in a repo with plans
 
-- **Status:** in progress
+- **Status:** merged in #16
 - **Merge:** after testing
 - **Depends on:** Slice 6, Slice 7
 
-**Outcome** `waypoint-plan` takes a subject from a question to a merged plan
-and hands it to a build with one question.
+`waypoint-plan` now renames its thread `Plan: <subject>` and asks design
+questions as multi-choice prompts in every repo. In a repo with a
+`waypoint.json` it follows the new `skills/waypoint-plan/planning-with-plans.md`:
+the cross-provider question, the check for work in flight, the plan on a
+planning branch, one handoff question at a green plan PR, then merge, verify,
+hand the pick to a build, and settle. Six scenarios, PL1 to PL6, ran as trials
+on copies of the sample repo; the results are in the pull request.
 
-**Changes for members** In every repo, `waypoint-plan` asks design questions
-as multi-choice prompts with the recommended option first, and renames its
-thread to `Plan: <subject>` when the harness allows.
+Rules:
 
-The slice covers:
-
-- At the start: the thread title, then the cross-provider question (none,
-  review the draft, or an independent approach and then a review).
-- Before writing: `plans status` on every plan it will touch, open PRs on the
-  same files, and no edits to another plan's in-progress slice.
-- Writing: the format, numbered decisions, approved mockups in their folder,
-  and the planning branch.
-- At a green plan PR: the handoff question. After the merge: verify on a fresh
-  default branch, then add to a running build, wait for its message, or launch
-  `Build: <plan>` with the pick and policies. Then settle.
-
-**Verify** Scenarios on the fixture for each handoff answer, for a slice
-already in progress in an open PR, and for a repo with no `waypoint.json`.
+- The procedure for a repo with plans is written once, in
+  `planning-with-plans.md`, which opens with the `waypoint.json` condition.
+  `SKILL.md` holds one "With plans" paragraph that sends the agent there.
+  Without the file, only the thread-title and multi-choice paragraphs differ
+  from 1.x.
+- A request to plan authorizes writing the plan and opening its pull request,
+  with no separate approval (user, Dec 13, 2026). "Plan only" means nothing
+  gets built: the plan PR still opens, and the handoff offers merging it or
+  leaving it open, with no build choice. Brainstorm-only, explore-only,
+  local-only, no-push, and no-PR limits stop before any push.
+- The plan PR is the proposal: its new slices are `proposed`, and a `Merge`
+  item is written only when the user gave that policy.
+- With plans, `waypoint-plan` never hands a plan or a slice to
+  `writing-plans` or an executor. The plan PR and the handoff question are
+  the only road from planning to built code, and turning a slice into tasks
+  belongs to whoever builds it.
+- A plan PR merges only on the user's own answer to the handoff question, in
+  the planning thread, for the head the question named. It is not a merge
+  exception, and a changed head means asking again.
+- The handoff's scope is the plans the plan PR adds or changes. "Every slice
+  that would be ready" is each `proposed` or already authorized slice there
+  with no gate and every dependency merged, and the question names them by
+  reference, with a merge policy beside every slice the user can pick.
+- Each picked slice is rechecked on a freshly fetched default branch, and in
+  open pull requests and threads, immediately before every send or launch.
+  Only a slice still as the user picked it is handed over.
+- A build is running only when its coordinator's thread is alive. A slice
+  `in progress`, a build branch, and an open pull request are leads, not a
+  build.
+- The planning thread never marks a slice `in progress`, creates a slice
+  branch, or builds. The handoff carries the pick by reference, each slice's
+  merge policy, the user's answer quoted with the planning thread's title and
+  id, the plan's path, PR, and merge commit, and what is not authorized. It
+  passes no cross-provider answer.
+- A slice that an open pull request marks `in progress` or delivers is in
+  progress, whatever the default branch says. Planning never edits the section
+  of an in-progress slice, in any plan, and builds on it with `Depends on`.
+- `planning-with-plans.md` names `waypoint-build` without a link, because the
+  link check needs the file to exist. A later slice may link it.
+- The multi-choice paragraph names "the harness's question prompt" as a
+  capability with no provider key. Naming its tool adds a key to both
+  provider files and `tests/test_package.py`.
+- Planning scenarios are `PL<n>`, in their own section of
+  `tests/scenarios.md`. Their trials add stand-ins for the thread tools, the
+  other provider, and the user to the host stand-in, as
+  `tests/behavioral-regressions.md` describes. The stand-ins are not shipped.
 
 ### Slice 9: The build skill
 
