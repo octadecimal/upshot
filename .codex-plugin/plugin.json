@@ -1,7 +1,7 @@
 {
   "name": "waypoint",
   "version": "2.0.0",
-  "description": "Complete Codex workflow: Astra planning, economical workers, UI previews, TDD, debugging, reviews, worktrees, and green PR completion.",
+  "description": "Complete Codex workflow: Astra planning, repo plans built slice by slice, economical workers, UI previews, TDD, debugging, reviews, worktrees, and green PR completion.",
   "author": {
     "name": "octadecimal",
     "url": "https://github.com/octadecimal"
@@ -10,8 +10,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Waypoint",
-    "shortDescription": "Plan with Astra. Delegate carefully. Deliver green PRs.",
-    "longDescription": "Full Superpowers replacement for Codex: Astra planning, optional auto execution, economical workers, live UI mockups, TDD, debugging, reviews, worktrees, skill authoring, and passing CI before hands-on testing and merge approval.",
+    "shortDescription": "Plan, build, deliver green PRs",
+    "longDescription": "Full Superpowers replacement for Codex: Astra planning, optional auto execution, economical workers, live UI mockups, TDD, debugging, reviews, worktrees, skill authoring, and passing CI before hands-on testing and merge approval. A repository can keep its plans as checked Markdown and have them built slice by slice through to merged pull requests.",
     "developerName": "octadecimal",
     "category": "Productivity",
     "capabilities": [],
@@ -19,6 +19,11 @@
       "Use $waypoint-plan to brainstorm this change.",
       "Use $waypoint-plan in auto mode to deliver this change through a green PR.",
       "Use $waypoint-complete to prepare this branch for my hands-on testing."
-    ]
+    ],
+    "brandColor": "#16233B",
+    "brandColorDark": "#F6A623",
+    "composerIcon": "./assets/icon-glyph.svg",
+    "composerIconDark": "./assets/icon-glyph-dark.svg",
+    "logo": "./assets/icon.png"
   }
 }
