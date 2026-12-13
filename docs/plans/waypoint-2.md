@@ -1,11 +1,12 @@
 # Waypoint 2.0
 
-**Status:** proposed
+**Status:** active
 
 Proposed on Dec 13, 2026, from the design record in
 [issue #6](https://github.com/octadecimal/waypoint/issues/6) and the pilot in
-[folkstead/folkstead](https://github.com/folkstead/folkstead). Nothing here is
-authorized: every slice is `proposed`.
+[folkstead/folkstead](https://github.com/folkstead/folkstead). On Dec 13, 2026,
+the user picked Slices 1 to 9 for a build, which authorizes them. Slices 10 to
+12 are `proposed` and not authorized.
 
 [Planning index](../plans.md)
 
@@ -226,7 +227,8 @@ ordinary build run goes from pick to merged slices under `waypoint-build`.
 
 ### Slice 1: Plan tools in the plugin
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 
 **Outcome** `node bin/waypoint.mjs plans check`, `status`, and `ready` work in
 this repo, and CI runs them.
@@ -247,7 +249,8 @@ line fails CI with a message that names the plan, the slice, and the format.
 
 ### Slice 2: Per-repo config
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 1
 
 **Outcome** The tools read `waypoint.json`, and this repo has one.
@@ -267,7 +270,8 @@ pilot's plans. That comparison is run by hand and recorded in the PR.
 
 ### Slice 3: Sample repo fixture
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 2
 
 **Outcome** Rules that only work for the pilot fail in Waypoint's own CI.
@@ -290,7 +294,8 @@ when a pilot name is added to a skill, and passes on `main`.
 
 ### Slice 4: Pinned entry point for repos and CI
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 3
 
 **Outcome** A repo calls the tools with one pinned `npx` command, before it
@@ -310,7 +315,8 @@ user with the pinned launcher file as the alternative.
 
 ### Slice 5: Plan format reference and template
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 2
 
 **Outcome** Skills and people have one description of the format to link to.
@@ -328,7 +334,8 @@ including the provider-neutral and link checks.
 
 ### Slice 6: Delivery rules
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 3, Slice 5
 
 **Outcome** Waypoint's completion and verification guidance matches how slices
@@ -354,7 +361,8 @@ pass.
 
 ### Slice 7: Threads and the other provider
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 5
 
 **Outcome** Skills share one description of thread handling and of
@@ -375,7 +383,8 @@ keys. Scenarios: thread tools absent, and the other provider unreachable.
 
 ### Slice 8: Planning in a repo with plans
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 6, Slice 7
 
 **Outcome** `waypoint-plan` takes a subject from a question to a merged plan
@@ -402,7 +411,8 @@ already in progress in an open PR, and for a repo with no `waypoint.json`.
 
 ### Slice 9: The build skill
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 6, Slice 7
 
 **Outcome** `waypoint-build` takes picked slices to merged pull requests.
