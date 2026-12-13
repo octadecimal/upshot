@@ -49,7 +49,8 @@ ask.
 Title this session as [threads](../../references/threads.md#titles) says. Its
 own pull requests, the status pull request and the Finish pull request, use the
 branch `<branchPrefix>build-<plan>`, or `<branchPrefix>build-batch` when the
-pick spans several plans.
+pick spans several plans. `branchPrefix` comes from `waypoint.json`, and is
+empty when the file does not set it.
 
 ## 1. Choose the slices
 
@@ -64,8 +65,10 @@ the open slices:
 - **Candidates:** `proposed`, with no `Gates` item and every slice it depends
   on merged, so only the user's pick is missing.
 
-A slice that is `in progress` is already being built. List it apart, and
-resume it only when the user picks it.
+Two kinds of slice sit outside the groups. List them apart and offer neither:
+a slice that is `in progress`, which is already being built and is resumed
+only when the user picks it, and an authorized slice that waits only on
+slices that have not merged, with what it waits on.
 
 **No slices named.** Show the three groups briefly, then recommend one pick:
 the ready slices plus the candidates worth doing next, chosen so their files
@@ -78,8 +81,9 @@ heading, and its merge policy beside it:
 2. tidy-cli/1: The tidy command (on green)
 ```
 
-Add the merge order from [step 4](#4-plan-the-merge-order) when the slices
-share files. Then stop and wait for the user to pick, by number or by
+A slice with no `Merge` item shows `after testing`, which the user can change
+with the pick. Add the merge order from [step 4](#4-plan-the-merge-order) when
+the slices share files. Then stop and wait for the user to pick, by number or by
 reference. A number means a position in the latest menu shown in this session.
 Without such a menu, ask for references instead of guessing.
 
@@ -312,7 +316,13 @@ with the user's words and their date, and have it list the decision under
 Follow [one voice](../../references/threads.md#one-voice) for every message
 into a slice. When the user changes a policy or drops a slice, update the
 record, tell the slice, and note a dropped slice for the Finish pull request.
-When a slice's owner is lost, resume its branch as step 3 says.
+
+**When a slice's owner is lost,** launch one new owner that resumes the same
+branch and pull request, as step 3 says. An owner that has ended, cannot be
+reached, or leaves a failed check unfixed after one clear message is lost.
+While a thread or a subagent can still be launched, do not write the slice's
+code yourself, and do not ask the user to choose between the two. Tell the
+user when a second owner fails as well.
 
 ## 7. Finish, report, and settle
 
