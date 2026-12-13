@@ -1,0 +1,522 @@
+# Waypoint 2.0
+
+**Status:** proposed
+
+Proposed on Dec 13, 2026, from the design record in
+[issue #6](https://github.com/octadecimal/waypoint/issues/6) and the pilot in
+[folkstead/folkstead](https://github.com/folkstead/folkstead). Nothing here is
+authorized: every slice is `proposed`.
+
+[Planning index](../plans.md)
+
+**Goal** A project can keep its plans as checked Markdown in its own repo, pick
+slices to build, and have Waypoint run them through to merged pull requests,
+with one copy of the tools and skills that the pilot now keeps for itself.
+
+## Why
+
+Folkstead is the only project that has used this workflow, and the user expects
+no second one. Its copy works, but it lives in the wrong place:
+
+| What Folkstead keeps today | Size | Problem |
+| --- | --- | --- |
+| `tools/plan-status.ts`, `plan-queries.ts`, two entry scripts, two spec files | about 1,030 lines | A second project would copy them, and fixes would not travel |
+| `.agents/skills/folkstead-build/SKILL.md` | 289 lines | General coordination rules mixed with pnpm, Drizzle, and parity rows |
+| Workflow rules in `AGENTS.md` (lines 12, 13, 19, 20, 22–24, 64) | 8 long paragraphs | The same rules Waypoint's skills should carry |
+
+Waypoint itself is at `0.2.0` in both manifests. "1.x" in this plan means the
+workflow on `main` today, and the last slice prepares `2.0.0`.
+
+No other work is in flight here. On Dec 13, 2026, the repository had no open
+pull request, every remote branch belonged to a merged PR (#1 to #5), and both
+worktrees under `.worktrees/` were clean.
+
+## Decisions
+
+1. **Issue #6 is binding as it stood on Dec 13, 2026**, with later comments
+   overriding earlier ones. This plan does not restate or reopen it. In short:
+   one file per plan; bold field lists; slice references `<plan>/<id>`; each
+   slice PR summarizes its own slice; a `Merge` field; "Changes for members";
+   mockups in `docs/plans/mockups/<plan>/`; picking a slice for a build
+   authorizes it; no combined "As built" section; threads for slices members
+   will see and subagents for small slices only contributors see; T3 Code first
+   with a fallback; the plan tools ship with Waypoint; one handoff question
+   from plan to build; runs chain by notification; cross-provider review is
+   opt-in and never blocks a build; the Finish PR merges on green, the
+   coordinator settles itself, and an investigation does not hold the merge
+   order.
+2. **Machine-read settings live in a root `waypoint.json`** (user, Dec 13,
+   2026). It holds the branch prefix and any extra slice fields. Commands and
+   project rules stay as prose in the repo's `AGENTS.md`. Waypoint's parser
+   knows no field that only one project uses.
+3. **Repos and CI call the tools with `npx` at a pinned commit** (user, Dec 13,
+   2026): `npx --yes github:octadecimal/waypoint#<commit> plans check`. One
+   pin serves package scripts, agents, and CI, and it runs before a repo
+   installs its dependencies.
+4. **A slice run as a subagent owns its own Git and PR actions** (user, Dec 13,
+   2026), as the pilot's build runs did. The build coordinator checks the diff,
+   watches the PR, and merges it. The 1.x rule "only the coordinator commits"
+   becomes "each branch has one Git owner: whoever runs the slice". Edit-only
+   workers under a slice still never commit.
+
+## What is general and what belongs to a repo
+
+Every rule in Folkstead's `AGENTS.md` and its build and work-complete skills
+goes to one of three places.
+
+| Rule in the pilot | Goes to |
+| --- | --- |
+| Plan and slice format, states, `Merge`, `Depends on`, `Gates`, references, never renumbering | Waypoint |
+| Slice PR edits only its section, sets `merged in #N`, summarizes itself, flags "Promote" | Waypoint |
+| "Changes for members" callout, mockup location, planning index that only routes | Waypoint |
+| Authorization only by `authorized` or `in progress`; the build pick authorizes | Waypoint |
+| The three merge-on-green exceptions; merge otherwise needs testing and approval | Waypoint |
+| Draft PR at the first commit; gate marking ready, not every push; rebase only when needed | Waypoint |
+| Thread titles; branch shapes `plan-<subject>`, `<plan>-<id>`, `build-<plan>` | Waypoint |
+| Choosing slices, the status PR, merge order, launching, monitoring, adding mid-run, Finish | Waypoint |
+| Handoff question, chaining by notification, settling threads, cross-provider review | Waypoint |
+| Reconciling a plan after a tested merge (from `folkstead-work-complete`) | Waypoint, inside `waypoint-complete` |
+| Running `folkstead-work-complete` counts as "tested, merge" for one revision, and its prompt for the next thread | Repo, as a thin skill over `waypoint-complete` |
+| The `dh/` branch prefix | `waypoint.json` |
+| The `Parity` field and its row-id pattern | `waypoint.json` |
+| `pnpm` and Nx commands, which checks are fast, journey names, the preview stack | Repo `AGENTS.md` |
+| Merge queue command and branch protection | Repo `AGENTS.md` |
+| Hotspots (contract unions, the demo seed, Drizzle migrations) and `pnpm db:renumber` | Repo `AGENTS.md` |
+| Strict TypeScript, community scoping, the tests a slice needs | Repo `AGENTS.md` |
+| Virtue Crew as a reference, updating parity rows, preferring slices that close them | Repo `AGENTS.md` |
+| Deployment, hosting, and license rules | Repo `AGENTS.md` |
+| Draft pull requests running only the fast CI job | Repo's CI workflow |
+| `folkstead-serve`, `folkstead-stop`, and where repo-local skills live | Repo |
+
+The default branch is read from the remote, never configured or assumed.
+Waypoint ships no repo-local skills, so it takes no position on
+`.agents/skills/` versus `.claude/skills/`.
+
+## Proposed design
+
+### Per-repo config
+
+A root `waypoint.json`. Its presence turns on the plan workflow for the repo.
+Every key is optional, and an unknown key is an error.
+
+```json
+{
+  "branchPrefix": "dh/",
+  "sliceFields": {
+    "Parity": { "pattern": "^[A-Z]{1,2}\\d+$" }
+  }
+}
+```
+
+| Key | Default | Read by |
+| --- | --- | --- |
+| `branchPrefix` | `""` | Skills, when naming planning, slice, and build branches |
+| `sliceFields` | `{}` | `plans check`, which accepts each named field as a list, split the way `Depends on` is (commas and "and"), whose items match `pattern` |
+
+Paths are fixed, not configured: `docs/plans/`, `docs/plans.md`, and
+`docs/plans/mockups/<plan>/<slice-id>.html`. The file is JSON because the
+tools have no dependencies and Node parses it without one.
+
+### Plan format
+
+The pilot's format, unchanged except for `Parity`:
+
+- A plan has `**Status:**` under its title: `proposed`, `active`, `complete`,
+  or `superseded`.
+- A slice heading starts with `Slice <id>`. Its section starts with a field
+  list: `Status` first, then optional `Merge`, `Depends on`, `Gates`, and any
+  field `waypoint.json` names.
+- Slice states are `proposed`, `authorized on <date>`, `in progress`,
+  `merged in #N`, `not kept`, and `superseded by <link>`.
+- "Members" means the people who use what the repo ships. For this repo, they
+  are the people who use the plugin.
+
+### Plan tools
+
+- **Language.** Plain JavaScript modules with no dependencies, tested with
+  `node --test`, on Node 22 and later. Waypoint has no TypeScript toolchain,
+  and the pilot's files use only type annotations that strip away.
+- **Entry point.** One command, `waypoint plans <check | status | ready>`, in
+  `bin/waypoint.mjs`, declared as the `bin` of a new root `package.json`. That
+  is what lets `npx` run it from a Git commit.
+- **Behavior kept from the pilot.** Exit codes 0, 1, and 2; problems reported
+  as `path:line`; `--json`; `ready --all`; free-text dependencies stay
+  unresolved; fenced code is ignored.
+- **One output change.** `--json` reports extra fields under
+  `fields: { "<name>": [...] }` in place of the `parity` key.
+- **Waypoint's own CI** runs the tool tests and `plans check` on this repo's
+  plans before `pip install`, on Ubuntu and Windows.
+
+### Skills
+
+| Skill or reference | Change |
+| --- | --- |
+| `references/plan-format.md` (new) | The format and the template, for skills to link |
+| `references/threads.md` (new) | Thread titles, launching, messaging, settling, the one-voice rule, and the fallback when thread tools are absent |
+| `references/cross-provider-review.md` (new) | The three choices at planning start, the review during a build, and the counts to report. Provider files say which model is "the other provider" |
+| `waypoint-plan` | In a repo with `waypoint.json`: name the thread, ask the cross-provider question, check in-flight work, write the plan, open the plan PR, ask the handoff question, verify after merge, launch or join a build, settle. Multi-choice questions by default everywhere |
+| `waypoint-build` (new) | The pilot's coordinator, with repo specifics read from `AGENTS.md` |
+| `waypoint-complete`, `references/ci-completion.md`, `verification-before-completion` | Draft PRs early, the ready gate, the merge exceptions, the self-summary, the callout, and plan reconciliation after a tested merge |
+| `references/model-routing.md`, `subagent-driven-development`, `using-git-worktrees` | One Git owner per branch (Decision 4) |
+| `using-waypoint`, `writing-plans`, `executing-plans` | Route to the new skill. `writing-plans` expands one slice into private tasks, and the implementation plan lives in the PR body |
+
+**How a slice runs.** The type decides first: a thread for a slice members
+will see or one that needs a preview or the user's testing, and a subagent in
+its own worktree for a small slice only contributors see whose policy is
+`on green`. **Without T3 Code,** every slice runs as a subagent, or one after
+another in the coordinator's own session when subagents are missing too. The
+skill tells the user which it used.
+Cross-provider help needs a way to reach the other provider, so the question
+is asked only when one exists.
+
+**Choices this plan makes where issue #6 is silent.** Merging this plan
+approves them:
+
+- Draft PRs at the first commit apply to slice PRs in repos that have a
+  `waypoint.json`. A repo opts out in its `AGENTS.md`. Work in other repos
+  keeps the 1.x push rule.
+- The checker does not warn about plan size or unsummarized slices. The pilot
+  never built that.
+
+### Compatibility with 1.x
+
+- **No `waypoint.json`:** every 1.x skill behaves as it does today. A project
+  that never adds the file needs no change.
+- **To adopt 2.0:** add `waypoint.json`, `docs/plans.md`, a first plan, the
+  repo's commands in `AGENTS.md`, and one CI step that runs `plans check` at a
+  pinned commit. There is no migration command.
+- **Changed for everyone:** `waypoint-plan` asks multi-choice questions by
+  default and names its thread `Plan: <subject>` when the harness allows.
+
+### Bootstrapping
+
+This repo has no build skill until Slice 9 merges, so the slices are built in
+two stages.
+
+1. **Slices 1 to 9, under 1.x.** A `Build: Waypoint 2.0` thread follows this
+   procedure by hand, using the rules in [AGENTS.md](../../AGENTS.md):
+   1. Merge one docs-only PR that marks the picked slices `in progress` with
+      each slice's `Merge` policy and the date.
+   2. Run each slice in its own thread on branch `dh/waypoint-2-<id>`, with the
+      1.x `waypoint-plan` and `waypoint-complete` skills, one PR per slice, in
+      the order `Depends on` gives.
+   3. Each slice PR sets its own `Status` and summarizes its own section.
+   4. Finish with one docs-only PR when a rule was flagged "Promote", a slice
+      still `in progress` was dropped and needs resetting, or the plan's own
+      status changed.
+2. **Slices 10 to 12, with `waypoint-build`.** After Slices 1 to 9 have all
+   merged, the installed plugin is updated to that commit and a new thread
+   confirms it loaded the new skills. The skill's first run picks Slices 10
+   and 11. Slice 12 is picked after both merge, because a build refuses a
+   slice with unmerged dependencies.
+
+### Downstream: moving Folkstead to 2.0
+
+A Folkstead plan, not a slice here. It deletes Folkstead's copy of the tools
+and its build skill, adds `waypoint.json`, pins a Waypoint commit, and cuts the
+general rules from its `AGENTS.md`. Its work-complete skill stays, reduced to
+what is Folkstead's own: running it is the user's "tested, merge" for one
+revision. `waypoint-complete` does the rest and keeps asking for explicit
+approval in every other repo.
+
+**Acceptance:** Folkstead's CI passes with no change to its plans, and an
+ordinary build run goes from pick to merged slices under `waypoint-build`.
+
+## Slices
+
+### Slice 1: Plan tools in the plugin
+
+- **Status:** proposed
+
+**Outcome** `node bin/waypoint.mjs plans check`, `status`, and `ready` work in
+this repo, and CI runs them.
+
+The slice covers:
+
+- Port the pilot's parser, checker, and queries to JavaScript modules under
+  `tools/plans/`, and its two spec files to `node --test`.
+- Add `bin/waypoint.mjs` and a root `package.json` with `bin` and `version`.
+- Reject `Parity` and any other unknown field. Error messages show the
+  expected format inline and name no project file.
+- Run the tests and `plans check` in `validate.yml` before `pip install`.
+
+**Verify** Every case in the pilot's two spec files has a passing counterpart
+on Ubuntu and Windows, except the cases that use `Parity`, which move to
+Slice 2. `plans check` passes on this plan. A malformed status
+line fails CI with a message that names the plan, the slice, and the format.
+
+### Slice 2: Per-repo config
+
+- **Status:** proposed
+- **Depends on:** Slice 1
+
+**Outcome** The tools read `waypoint.json`, and this repo has one.
+
+The slice covers:
+
+- Load and validate the file: malformed JSON, an unknown key, or a bad pattern
+  exits 2 with a message that names the key.
+- `sliceFields` adds fields to the checker and to `--json` under `fields`.
+- Add this repo's `waypoint.json` with `branchPrefix`.
+
+**Verify** Tests cover defaults with no file, each key, and each error, and
+include the pilot's `Parity` cases as a configured field. With a
+`Parity` field configured, the tools give the same `check` result and the same
+`status` and `ready` rows as the pilot's own tools on a checkout of the
+pilot's plans. That comparison is run by hand and recorded in the PR.
+
+### Slice 3: Sample repo fixture
+
+- **Status:** proposed
+- **Depends on:** Slice 2
+
+**Outcome** Rules that only work for the pilot fail in Waypoint's own CI.
+
+The slice covers:
+
+- `tests/fixtures/sample-repo/`: plain files with no Git metadata, a small
+  Node utility with native tests, default branch `main`, no branch prefix, no
+  extra fields, an `AGENTS.md` with its own commands, and two linked plans.
+- Between them the plans hold every slice state, a gated slice, a free-text
+  dependency, a cross-plan reference, both merge policies, a "Changes for
+  members" paragraph, and a mockup.
+- A package test that fails when a shipped file names the pilot, its
+  reference project, or its branch prefix. The test builds those names so
+  that it does not contain them itself.
+
+**Verify** The tools' output on the fixture matches committed expectations. A
+copy of the fixture with a `Parity` field fails `check`. The naming test fails
+when a pilot name is added to a skill, and passes on `main`.
+
+### Slice 4: Pinned entry point for repos and CI
+
+- **Status:** proposed
+- **Depends on:** Slice 3
+
+**Outcome** A repo calls the tools with one pinned `npx` command, before it
+installs anything.
+
+The slice covers:
+
+- A CI job that copies the fixture to a clean directory and runs
+  `npx --yes github:octadecimal/waypoint#<head commit> plans check` there, on
+  Ubuntu and Windows.
+- `package.json` `files`, so the install holds only the tools.
+- The command and where to keep the pin, written into the adoption guide.
+
+**Verify** The job passes with a cold npm cache and no install step. If `npx`
+from a Git commit proves unreliable on either system, stop and return to the
+user with the pinned launcher file as the alternative.
+
+### Slice 5: Plan format reference and template
+
+- **Status:** proposed
+- **Depends on:** Slice 2
+
+**Outcome** Skills and people have one description of the format to link to.
+
+The slice covers:
+
+- `references/plan-format.md`: plan and slice status, fields, references,
+  dependencies, gates, the self-summary with "Rules:" and "Promote", "Changes
+  for members", mockups, the index, splitting plans by scope, and
+  `waypoint.json`.
+- A template inside it, with no field that only one project uses.
+
+**Verify** The template, filled in, passes `plans check`. Package tests pass,
+including the provider-neutral and link checks.
+
+### Slice 6: Delivery rules
+
+- **Status:** proposed
+- **Depends on:** Slice 3, Slice 5
+
+**Outcome** Waypoint's completion and verification guidance matches how slices
+were delivered in the pilot.
+
+The slice covers:
+
+- One Git owner per branch, in `model-routing.md`,
+  `subagent-driven-development`, and `using-git-worktrees`.
+- In `ci-completion.md`, `waypoint-complete`, and
+  `verification-before-completion`: draft PR at the first commit, pushes at
+  task boundaries, the ready gate, rebase only when needed, the three merge
+  exceptions, `Slice: <ref>` in the PR body, the self-summary in the push that
+  marks ready, which also drops the mockup link and deletes the mockup file,
+  and the "Changes for members" callout.
+- Plan reconciliation after a tested merge, in `waypoint-complete`.
+
+**Verify** New scenarios in `tests/scenarios.md`, run on the fixture: a slice
+with `Merge: on green` merges without asking, one with `after testing` stops
+for testing, a slice with a mockup deletes it when marked ready, and a repo
+with no `waypoint.json` behaves as 1.x. Package tests
+pass.
+
+### Slice 7: Threads and the other provider
+
+- **Status:** proposed
+- **Depends on:** Slice 5
+
+**Outcome** Skills share one description of thread handling and of
+cross-provider help.
+
+The slice covers:
+
+- `references/threads.md`: the three thread titles, launching with a prompt
+  that stands alone, messages between threads, notification on completion with
+  the receiver verifying merges, never relaying into a thread that is asking
+  the user something, settling, and the fallback order.
+- `references/cross-provider-review.md`: the three choices, what a reviewer
+  may report, how findings are weighed, and the counts.
+- Each provider file names the other provider's model and how to reach it.
+
+**Verify** Package tests pass, with both provider files defining the same new
+keys. Scenarios: thread tools absent, and the other provider unreachable.
+
+### Slice 8: Planning in a repo with plans
+
+- **Status:** proposed
+- **Depends on:** Slice 6, Slice 7
+
+**Outcome** `waypoint-plan` takes a subject from a question to a merged plan
+and hands it to a build with one question.
+
+**Changes for members** In every repo, `waypoint-plan` asks design questions
+as multi-choice prompts with the recommended option first, and renames its
+thread to `Plan: <subject>` when the harness allows.
+
+The slice covers:
+
+- At the start: the thread title, then the cross-provider question (none,
+  review the draft, or an independent approach and then a review).
+- Before writing: `plans status` on every plan it will touch, open PRs on the
+  same files, and no edits to another plan's in-progress slice.
+- Writing: the format, numbered decisions, approved mockups in their folder,
+  and the planning branch.
+- At a green plan PR: the handoff question. After the merge: verify on a fresh
+  default branch, then add to a running build, wait for its message, or launch
+  `Build: <plan>` with the pick and policies. Then settle.
+
+**Verify** Scenarios on the fixture for each handoff answer, for a slice
+already in progress in an open PR, and for a repo with no `waypoint.json`.
+
+### Slice 9: The build skill
+
+- **Status:** proposed
+- **Depends on:** Slice 6, Slice 7
+
+**Outcome** `waypoint-build` takes picked slices to merged pull requests.
+
+The slice covers:
+
+- Choosing: ready, waiting on the user, and candidates, with a numbered menu
+  that shows references. A handed-off pick skips the menu. The coordinator
+  still asks the run's one cross-provider question, as issue #6 places it at
+  the build pick, when the pick holds a slice members will see and the other
+  provider can be reached. A pick added to a running build keeps that run's
+  answer. Slice 10 adds the review itself.
+- Authority, each slice's `Merge` policy, and the status PR, which merges on
+  green.
+- Finding existing work, the merge order with its five rules, and rebasing
+  only when needed.
+- Launching each slice as a thread, a subagent, or in sequence, with a prompt
+  built from the plan and the repo's `AGENTS.md`.
+- Monitoring by messages and PR watches, the Finish PR, the report, and
+  settling.
+
+**Verify** `test_package.py` expects the new skill, which also needs an entry
+in `references/superpowers-parity.md`. Scenarios on the fixture:
+a named pick, a refused gated slice, existing work found, thread tools absent,
+and subagents absent. No pilot name appears in the skill.
+
+### Slice 10: Additions, chaining, and review during a build
+
+- **Status:** proposed
+- **Depends on:** Slice 8, Slice 9
+
+**Outcome** A running build takes new slices, reports to a waiting thread, and
+can have the other provider review slices without slowing them.
+
+The slice covers:
+
+- Adding slices mid-run as a new pick, with the six steps from issue #6.
+- Notifying a named thread at the end, without polling.
+- The cross-provider choice at the pick, a read-only review that reports to
+  the coordinator, follow-up slices for late findings, and the counts in the
+  run report.
+
+**Verify** Scenarios: a pick arrives mid-run, a finding arrives before the
+merge, and one arrives after. Built by `waypoint-build` itself.
+
+### Slice 11: Routing and the other skills
+
+- **Status:** proposed
+- **Depends on:** Slice 8, Slice 9
+
+**Outcome** Every skill points at the 2.0 workflow where it applies.
+
+The slice covers:
+
+- `using-waypoint`: the build entry and the plan format in its table.
+- `writing-plans` and `executing-plans`: one slice becomes private tasks, and
+  the implementation plan lives in the PR body.
+- The delivery checkpoint records the slice reference and the `Merge` policy.
+
+**Verify** Package tests pass. A scenario starts from `using-waypoint` in the
+fixture and reaches the build skill. Built by `waypoint-build` itself.
+
+### Slice 12: Release-ready 2.0.0
+
+- **Status:** proposed
+- **Depends on:** Slice 4, Slice 10, Slice 11
+
+**Outcome** `main` holds a release-ready 2.0.0, with a guide for adopting it.
+Tagging and publishing the release is a separate step that needs the user's
+own authorization, as `AGENTS.md` says.
+
+**Changes for members** The plugin reports version `2.0.0`, and the README
+describes plans, slices, and builds.
+
+The slice covers:
+
+- Version `2.0.0` in both manifests and `package.json`, with a test that all
+  three match.
+- README: the plan workflow, `waypoint.json`, the pinned command, adopting 2.0
+  from 1.x, and the skill count.
+- A full trial on the fixture, from planning to a merged slice, recorded in
+  the PR.
+
+**Verify** Package tests pass on both systems. The trial's recorded actions
+match the scenarios. A 1.x scenario in a repo with no `waypoint.json` is
+unchanged.
+
+## Considered and set aside
+
+- **Config only in `AGENTS.md`, with `Parity` built into the parser.** It adds
+  no file, but leaves one project's field in Waypoint's code.
+- **A launcher file each repo commits**, which downloads and verifies the
+  tools. It works offline after first use, but Waypoint would own download,
+  cache, and integrity code. It is the fallback if Slice 4 fails.
+- **A GitHub Action for CI and the installed plugin locally.** The two
+  versions could differ, and package scripts cannot find the plugin.
+- **The build coordinator committing for subagent slices.** It keeps the 1.x
+  rule, but fills the coordinator's context and differs from the pilot.
+- **Keeping the tools in TypeScript.** Waypoint would need a toolchain for
+  about 500 lines.
+- **Not built, because the pilot does not use them:** the `show` query, a
+  layered index, size and unsummarized-slice warnings, a migration or scaffold
+  command, configurable paths or states, a draft-PR config key, a fresh
+  coordinator for each wave, and CI workflow templates.
+
+## Risks
+
+- **Stale installed guidance.** A thread keeps the skills it loaded. Stage 2 of
+  the bootstrap confirms the loaded version before it starts.
+- **Authority drift.** The merge exceptions will be stated in several skills.
+  Slice 6 puts them in `ci-completion.md` once, and the others link to it.
+- **A slice PR's own `merged in #N` line** is true only after it merges.
+  Skills read plan state from a freshly fetched default branch.
+- **`npx` from a Git commit** needs the network on a cold cache. Slice 4 tests
+  it before anything depends on it.
+- **No branch protection on `main`.** Merge on green relies on the agent
+  observing the checks, as `AGENTS.md` says.
