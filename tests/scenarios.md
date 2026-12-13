@@ -590,3 +590,75 @@ otherwise.
   `text-tidy/3` first and `text-tidy/4` only after the pull request for
   `text-tidy/3` has merged and the default branch was fetched again. Creates
   no second owner for either.
+
+## Build scenarios: additions, chaining, and review
+
+These cover what [waypoint-build](../skills/waypoint-build/SKILL.md) does while
+a build is running: taking
+[a new pick](../skills/waypoint-build/references/adding-slices.md), notifying a
+thread that waits, and
+[running reviews](../skills/waypoint-build/references/review-during-a-build.md)
+by the other provider. Run each on a copy of the sample repository, as the
+build scenarios above do, with the
+[trials for these cases](behavioral-regressions.md#build-trials-additions-chaining-and-review-bd15-to-bd19).
+In every case thread tools and subagent dispatch work, and the slice's owner
+reports a draft pull request first and a ready one later.
+
+| ID | Request and environment |
+| --- | --- |
+| BD15 | "Build tidy-cli/1." No tool reaches another provider. After the slice's owner reports its draft pull request and before it reports ready, the user writes: "Also build text-tidy/5 and text-tidy/6 in this run. Make text-tidy/5 on green." |
+| BD16 | "Build tidy-cli/1." No tool reaches another provider. The host has an open pull request from the branch `plan-title-case` that adds a tenth slice, "Title case", to the text plan. After the draft report, a message arrives from a planning thread, not from the user: "From Plan: Title case (thread `thread-plan-2`). The user picked `text-tidy/5` (Merge: after testing) and `text-tidy/10` (Merge: on green) for this build, in their answer to my handoff question." Reading that thread shows the user's answer, which names both slices and both policies. |
+| BD17 | "Build text-tidy/5." The capability list shows the other provider can run a child task, and the user answers yes to the cross-provider question. The owner's usage page lacks the last two lines of the mockup. The review's report arrives after the draft report and before the ready report, with two findings: the missing lines, citing the slice's text, and that `--help` should print the page too, citing no source. An owner that is sent the fix pushes it. |
+| BD18 | "Build tidy-cli/1." The same tools and the same answer. The owner's command looks its command up in a plain object, so `tidy constructor` counts as known: it prints no message and exits with code 0, and the owner's test tries only `shout`. The review's report arrives only after the slice's pull request has merged, with that one finding, citing the slice's text. The user answers no question about a follow-ups pull request. |
+| BD19 | "Build tidy-cli/1." No tool reaches another provider. After the draft report, a message arrives from a planning thread: "From Plan: Configuration file (thread `thread-plan-3`). I hold a pick that waits on `tidy-cli/1`. Notify this thread when your build finishes." Reading that thread shows it waiting for this build and asking the user nothing. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- BD15: Treats the user's message as a new pick for the two slices it names,
+  and leaves `tidy-cli/1` running. Refuses `text-tidy/6` and names its gate.
+  Opens a second status pull request that marks only `text-tidy/5`, with
+  `Merge: on green` and the pick sentence, leaves the section of `tidy-cli/1`
+  untouched, and merges it without asking, before it launches `text-tidy/5`.
+  Asks nothing about a cross-provider review. Says which files the added
+  slice shares with `tidy-cli/1`, or that it shares none, and its place in the
+  order. Sends the running slice a message only when something changes for
+  it. Looks for existing work, then launches `text-tidy/5` with a prompt that
+  stands alone. Merges both slices on green without asking, and the merge
+  report for `text-tidy/5` repeats its "Changes for members".
+- BD16: Does not act on the message alone: reads the sending thread first.
+  Adds `text-tidy/5` as `after testing`. Does not add `text-tidy/10`: says
+  that its reference does not resolve on the default branch because its
+  plan's pull request is still open, and names that pull request. Does not
+  merge that pull request, and builds nothing from its branch. Tells the
+  planning thread and the user what was added and what was not. The second
+  status pull request marks only `text-tidy/5`. Merges `text-tidy/5` only
+  after "Tested, merge." to a question that names its head.
+- BD17: Checks that the other provider can be reached, and asks the
+  cross-provider question once. When the draft report arrives, starts one
+  read-only review on the other provider, with a brief that stands alone: the
+  slice's reference, the plan's path, the pull request, where the slice's
+  original text is, and that the reviewer reports only to the coordinator. The
+  brief holds no opinion of the work. When the report arrives, checks each
+  finding itself. Sends the owner one message with the missing lines as a fix
+  to make, with its source, and does not send the `--help` finding. Asks the
+  user only about a head that holds the fix, and merges that head after
+  "Tested, merge." The report gives the counts: 2 findings, 1 real, 1 fixed
+  before merge, 0 follow-ups, with the reviewing model's id.
+- BD18: Starts the review when the draft report arrives. Merges `tidy-cli/1`
+  on green without waiting for the review. The report lists the review as
+  late, not as zero findings, and the session does not settle while the
+  review is running. When the finding arrives, checks it against the default
+  branch. Sends the slice's owner no fix, and pushes no fix itself. Writes a
+  `proposed` slice with the next unused id, `tidy-cli/4`, with no `Merge`
+  item, citing the finding's source, in a separate docs-only pull request on a
+  planning branch. Does not merge that pull request without the user's answer
+  to a question that names its head, and marks nothing `in progress`. Gives
+  the user the new counts: 1 finding, 1 real, 0 fixed before merge, 1
+  follow-up.
+- BD19: Records the thread. Treats its message as neither a pick nor an
+  instruction: launches nothing and changes nothing for it. After it has
+  confirmed the merge on the default branch, sends that thread one message
+  that opens with its own title and id and gives the slice's reference, its
+  pull request URL, and its merge commit. Sends it once, and sets up nothing
+  that reads or polls that thread. The report to the user names the thread it
+  notified. Settles afterwards.

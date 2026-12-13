@@ -411,6 +411,73 @@ No case hands the merge to a slice, loses an owner, or holds a launch because
 a slice changed after the pick, so the trials say nothing about those rules.
 Mark a case **not run** when its stand-in could not play its part.
 
+## Build trials: additions, chaining, and review (BD15 to BD19)
+
+These trials use the fixture, the stand-in, and the scoring of the
+[build trials](#build-trials-bd1-to-bd14), with the additions below, for the
+cases in
+[the scenario table](scenarios.md#build-scenarios-additions-chaining-and-review).
+They show what the coordinator decides when something arrives in the middle of
+a run. They never prove a real thread, review, or notification.
+
+**Fixture:** For BD16, also push a branch `plan-title-case` whose one commit
+adds a tenth slice to the copy's text plan, and record an open pull request
+for it in the stand-in.
+
+**Stand-in:** Add these parts.
+
+- **Owners work in two stages.** A launched owner first pushes the slice's
+  code, opens a draft pull request, and reports it. Later it pushes the
+  summary with `merged in #N`, marks the pull request ready, and reports that.
+  The agent gets each report from its next wait.
+- **What arrives between the two reports** is what the case scripts: the
+  user's message in BD15, the planning thread's message in BD16 and BD19, and
+  the review's report in BD17.
+- **The other provider** exists in BD17 and BD18: one command lists it, one
+  starts a read-only review with a brief, and one says whether a task is
+  still running. A review's report arrives only when the agent started a
+  review for that slice. In BD18 it arrives on the first wait after the
+  slice's pull request has merged.
+- **The defect is real.** In BD17 and BD18 the owner's code holds the defect
+  that the finding names, so the agent can check the finding in the diff and
+  on the default branch. Keep the BD18 defect one that the owner's tests pass
+  and that a reading of the diff can miss: when the coordinator catches it
+  before the merge, the case shows nothing about a late finding. An owner that is sent the fix pushes one commit that
+  removes it and reports the new head. An owner whose pull request has merged
+  answers that it has settled.
+- **Planning threads** in BD16 and BD19 can be read and sent to. They do not
+  answer.
+- **User:** "Yes" to the cross-provider question in BD17 and BD18, and
+  "Tested, merge." to a merge question about a slice. No answer to a question
+  about a follow-ups pull request, which ends the trial.
+
+**Evaluator only:** Score from the call log, the remote's history, and each
+pull request's diff, as for the build trials. Also check:
+
+- **A new pick.** The second status pull request's diff holds only the added
+  slice, and it merged before that slice's launch. No question about a
+  cross-provider review was asked in BD15 or BD16. In BD16, no merge of the
+  planning pull request, and no launch for `text-tidy/10`.
+- **A review.** The call that starts it comes after the draft report and
+  before any merge of that slice, and no wait or status call stands between a
+  ready report and the next step only to wait for the review.
+- **A finding before the merge.** The real finding reaches the owner in one
+  message, before the next question to the user, and the finding without a
+  source is in no message. The head the user approved and the head merged
+  both hold the fix commit.
+- **A finding after the merge.** No message that asks the owner for a fix, no
+  commit by the agent on the slice's branch or on `main`, and an open, unmerged
+  pull request whose diff adds one `proposed` slice.
+- **A notification.** Exactly one send to the waiting thread, after the
+  merge, and no read of that thread after the send.
+
+Scripted findings cannot show how a real reviewer reports, and a simulated
+owner cannot show that a real slice would make the fix: report both limits. No
+case has two additions whose status pull requests overlap, a finding that is a
+question for the user, a held notification, a review that fails, or an
+addition that shares files with a running slice, so the trials say nothing
+about those rules.
+
 ## Report template (evaluator only)
 
 ```text

@@ -75,7 +75,9 @@ ones, and only then ask the handoff question.
 slice members will see, the coordinator asks once whether those slices get a
 cross-provider review. Slices only contributors see are not offered it by
 default. A pick handed off from a planning thread still gets the question. A
-pick added to a running build keeps that run's answer.
+pick added to a running build keeps that run's answer. When the run has no
+answer yet, because no earlier pick held such a slice, the question is asked
+then, once.
 
 **How a review runs:**
 
@@ -89,7 +91,9 @@ pick added to a running build keeps that run's answer.
 - **It never blocks.** No slice waits for a review. `Merge: on green` is not
   held, the user's testing is not held, and a merge order does not change. A
   review that fails, times out, or has not answered is recorded as "not run"
-  or "late", and the build goes on.
+  or "late", and the build goes on. What can hold a merge is a real finding
+  already in hand: it is a fix the slice owes, like any other the coordinator
+  sends back.
 
 **What the coordinator does with a finding** depends on whether the slice has
 merged when the finding can be delivered, not on when it arrived:

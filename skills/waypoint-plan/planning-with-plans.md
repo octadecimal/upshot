@@ -319,6 +319,8 @@ Then do the first of these that fits each picked slice:
 
 1. **A build is running and the slice is ready: add it to that build.** Send
    the build's thread one message with [the handoff](#what-the-handoff-carries).
+   The build takes it as
+   [a new pick](../waypoint-build/references/adding-slices.md).
    Read that thread first. If it is asking the user something, hold the
    message, as [one voice](../../references/threads.md#one-voice) says, and
    tell the user here.

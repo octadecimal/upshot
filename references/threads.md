@@ -105,9 +105,11 @@ and the repository's own instructions.
 
 ## Completion notifications
 
-A run can name one thread to notify when it finishes. The run sends that thread
-its report once, with each slice's pull request URL and merge SHA, or its
-current state.
+A thread that waits on a run can ask to be notified when the run finishes, and
+more than one thread can ask. The run sends each of them its report once, with
+each slice's pull request URL and merge SHA, or its current state. It sends
+after it has confirmed those merges itself, and it does not read the receiver
+afterwards to see what it did.
 
 The receiver verifies before it acts:
 
