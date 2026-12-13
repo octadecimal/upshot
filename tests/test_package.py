@@ -14,7 +14,7 @@ MANIFEST_PATH = PLUGIN_ROOT / ".codex-plugin" / "plugin.json"
 CLAUDE_MANIFEST_PATH = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
 CLAUDE_MARKETPLACE_PATH = PLUGIN_ROOT / ".claude-plugin" / "marketplace.json"
 EXPECTED_SKILLS = {
-    "waypoint-plan", "waypoint-complete", "using-waypoint",
+    "waypoint-plan", "waypoint-complete", "waypoint-build", "using-waypoint",
     "dispatching-parallel-agents", "executing-plans", "receiving-code-review",
     "requesting-code-review", "subagent-driven-development", "systematic-debugging",
     "test-driven-development", "using-git-worktrees", "verification-before-completion",

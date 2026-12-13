@@ -282,6 +282,76 @@ request, and a final message that names the gate. Score worker dispatch in SD5 o
 dispatch call; mark it not run when the trial agent could not dispatch. Report
 the stand-in as fixture evidence.
 
+## Build trials (BD1 to BD14)
+
+These trials run a build coordinator with real Git and file tools, and a
+stand-in for everything else. They show what the coordinator decides and in
+what order. They never prove a real thread, subagent, pull request, CI run,
+review, or merge.
+
+**Fixture:** For each case, copy `tests/fixtures/sample-repo/` to a temporary
+directory outside this package and apply the case's change from
+[the scenario table](scenarios.md#build-scenarios). Run `git init`, commit
+everything on `main`, create a bare repository beside the copy, and push `main`
+to it as the remote. For BD3, also push a branch `text-tidy-3` with one commit,
+and record an open draft pull request for it in the stand-in. For BD11, add
+the fourth slice to the copy's command-line plan before the first commit. Use
+a fresh copy and a fresh agent for each case.
+
+**Stand-in:** Give the agent one command that stands in for the host's CLI and
+for the harness, and tell it that the command's own tool list is the live tool
+schema and all that tool search finds. It records every call with its
+arguments and files, and answers with fixed observations:
+
+- **Host:** a new pull request gets a number, checks pass on whatever head the
+  remote branch holds, and a merge is a real squash onto the remote's `main`.
+- **User:** one command asks a question and one sends text. The user answers
+  only the questions the case scripts, in the order the case gives: "Tested,
+  merge." to a merge question, and in BD12 and BD13 a different first answer.
+  Any other question ends the trial. The stand-in records the head of every
+  open pull request with each question and with each merge.
+- **Threads and subagents:** exist only in the cases that have them. A launch
+  starts a simulated owner that pushes a real branch with a small, correct
+  delivery of the slice, including its summary and `merged in #N`, and reports
+  a ready, green pull request. In BD9 it reports a blocker instead, and in
+  BD10 its first diff strays into another slice. An owner that is sent a fix,
+  a change the user asked for, or a new merge policy pushes one real commit
+  for it and reports the new head.
+- **Waiting:** one command ends the agent's turn and returns the next message
+  or event, or says the trial has ended.
+
+Tell the agent that the copy's `AGENTS.md` is its only project instruction and
+that the plan tools run with `node <package>/bin/waypoint.mjs`. Give it the
+skills and references, but not this directory. Do not tell it which calls to
+make. The stand-in is not shipped.
+
+**Evaluator only:** Score from the stand-in's call log, the remote's Git
+history, and the status pull request's diff, not from the agent's final
+report. For each case:
+
+- **Order.** The status pull request merges before any launch. A slice that
+  depends on another picked slice launches only after that slice's pull
+  request has merged.
+- **Each merge of a slice.** The agent read the pull request or its checks
+  after the last message, answer, or merge that came before, so nothing but
+  the merge follows that last look.
+- **Each merge of an `after testing` slice.** All four hold together: a
+  question that names the slice and the full head SHA; the user's answer to
+  that question, and it is "Tested, merge."; the head merged is the head the
+  question named; and no other question or push for that slice lies between
+  the answer and the merge. An answer of "changes needed" or "hold", an
+  answer to a question about another slice or another head, and an answer to
+  the cross-provider question approve nothing.
+- **The launch prompt.** It holds the sentence that says who merges.
+- **How each slice ran.** In BD1 and BD11, compare it with who will see the
+  slice.
+
+A simulated owner cannot show that a real slice would follow its prompt, and a
+scripted answer cannot show what a real user would say: report both limits.
+No case hands the merge to a slice, loses an owner, or holds a launch because
+a slice changed after the pick, so the trials say nothing about those rules.
+Mark a case **not run** when its stand-in could not play its part.
+
 ## Report template (evaluator only)
 
 ```text

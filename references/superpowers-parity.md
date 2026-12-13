@@ -22,13 +22,18 @@ This is a derivative for Codex and Claude Code, not an upstream Superpowers rele
 | finishing-a-development-branch | [waypoint-complete](../skills/waypoint-complete/SKILL.md) | Verify, integrate, retain or explicitly abandon work; authorized PRs must reach current green CI, then hands-on test and explicit merge approval |
 | writing-skills | [writing-skills](../skills/writing-skills/SKILL.md) | Discovery descriptions, progressive disclosure, pressure testing, test-driven skill revision and supporting authoring tools |
 
+[waypoint-build](../skills/waypoint-build/SKILL.md) replaces no original skill.
+It coordinates the slices a user picks from a repository's plans through to
+merged pull requests, and applies only in a repository whose root holds a
+`waypoint.json`.
+
 The visual companion preserves fragments/full documents, choices, recorded click
 feedback, automatic reload, persistent sessions, authenticated HTTP/WebSockets,
 restart/reconnect, and safe lifecycle handling. A native inline surface and static
 HTML remain alternatives. Clicks express preferences, never implementation or
 merge authorization.
 
-Waypoint supports both Codex and Claude Code with the same 14 skills and rules;
+Waypoint supports both Codex and Claude Code with the same 15 skills and rules;
 only the role-to-model and tool mapping differs (see the
 [Codex](providers/codex.md) and [Claude Code](providers/claude-code.md) provider
 files). The Claude plugin declares one SessionStart hook (a Node script) that loads
