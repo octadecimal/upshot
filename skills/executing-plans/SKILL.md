@@ -12,6 +12,14 @@ justify its task-review packaging. Use this skill for tightly coupled or sequent
 tasks and limited collaboration capacity. It still dispatches or reuses one
 edit-only worker for each routine code/test task; sequential does not mean inline.
 
+**With plans.** A repository whose root holds a `waypoint.json` keeps its plans
+in `docs/plans/` and builds them one slice at a time. Check for the file once,
+at the start. When it exists and the work is a slice, this skill executes the
+tasks of that one slice, and [executing one slice](#executing-one-slice) says
+what differs in each step. Read it before step 1. With no `waypoint.json`, skip
+that section and follow the rest of this skill unchanged, even when the
+repository keeps Markdown plans of its own.
+
 ## Preserve the task mode
 
 The user's latest direction controls execution:
@@ -97,10 +105,55 @@ permission prompt. The PR is ready for hands-on testing only when expected CI
 checks pass for its current head SHA. Merge still requires the user's post-test
 report and explicit approval for that same revision.
 
+## Executing one slice
+
+This section applies only when the repository's root holds a `waypoint.json`
+and the work is one slice of a plan in `docs/plans/`. Without that file,
+nothing here applies.
+
+"The plan" in the steps above then means the slice's tasks: the private task
+file that [writing-plans](../writing-plans/SKILL.md#one-slice-into-private-tasks)
+wrote, and the implementation plan in the slice's pull request description.
+It never means a file in `docs/plans/`. A request to execute such a plan, or
+several of its slices, is a build: use
+[waypoint-build](../waypoint-build/SKILL.md) and execute nothing here.
+[Slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
+holds the rules. This section says where each one meets a step.
+
+- **Before step 1.** Read the slice on a freshly fetched default branch and
+  confirm that [it may start](../../references/ci-completion.md#before-starting).
+  Use the worktree and the branch the launch gave this session. Otherwise
+  look for the slice's branch and pull request before creating either.
+- **Step 1, the plan to load.** With the private task file, load it. Without
+  it, because another session or another machine wrote it, the pull request's
+  description is the record: read its implementation plan and its evidence,
+  compare both with the branch's commits, and continue from the first task
+  that is not done. Rebuild the task file only as far as the remaining tasks
+  need. Never start the slice again, and never open a second pull request. A
+  slice with no tasks and no pull request yet goes to writing-plans first.
+- **Step 1, the checkpoint.** Record the slice reference and its merge policy
+  in the line the [delivery checkpoint](../../references/delivery-checkpoint.md)
+  has for them.
+- **Step 2, Git.** This session is the slice branch's
+  [one Git owner](../../references/ci-completion.md#one-git-owner). Where the
+  steps say the coordinator stages and commits, that is this session, also
+  when it is a subagent that a build launched. Its workers stay edit-only.
+- **Step 2, task boundaries.** The first meaningful commit opens the draft
+  pull request, unless the repository's `AGENTS.md` opts out. Every later
+  task boundary, after the repository's fast checks pass, is a push. In the
+  same step, update the description's implementation plan: mark the task
+  done and add its evidence. Write no progress into the plan in `docs/plans/`.
+- **Step 4.** Invoke `waypoint:waypoint-complete` and follow its "With plans"
+  paragraphs through the ready gate. Who merges, and whether the user tests
+  first, come from the slice delivery rules, not from this skill's last
+  paragraph. A slice that a build launched stops at its ready, green pull
+  request and reports to the build coordinator.
+
 ## Common mistakes
 
 | Mistake | Correction |
 | --- | --- |
+| Execute a whole plan from `docs/plans/` in a repository with a `waypoint.json` | Hand the build to `waypoint-build`; execute only the one slice this session owns. |
 | Execute a plan-only request | Stop with the plan. |
 | Ask for separate PR approval after implementation was approved | Continue to a green PR unless an explicit local/no-push/no-PR override applies. |
 | Follow a stale plan literally | Reconcile with the checkout; send material replanning to the planner. |
