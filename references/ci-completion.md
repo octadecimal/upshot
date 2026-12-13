@@ -28,7 +28,9 @@ not implementation authority, and authority for one task or repository does not
 extend to another.
 
 Merge and deployment remain separate. Merge requires hands-on testing and explicit
-approval of the exact revision. Missing remote access, credentials, or usable CI is
+approval of the exact revision. The only exceptions are the three
+[merge exceptions](#merge-exceptions), which exist only in a repository with
+plans. Missing remote access, credentials, or usable CI is
 a concrete blocker to green-PR delivery, not a successful local handoff.
 
 ## Observe the current revision
@@ -156,3 +158,145 @@ concrete environmental or authorization blocker is a blocked handoff, not a read
 handoff with commands for the user to run. Honor explicit no-run instructions. For
 docs, metadata, libraries, and other changes with no applicable runnable surface,
 give a focused walkthrough and do not invent a URL.
+
+## Slice delivery in a repository with plans
+
+This section applies only when the repository's root holds a `waypoint.json` and
+the work delivers a slice of a plan in `docs/plans/`. In a repository without
+that file, nothing here applies: follow the sections above exactly as written,
+even when the repository keeps Markdown plans that look like this format, and
+even when one of them says `on green`. Other pull requests in a repository with
+plans also follow the sections above; the [merge exceptions](#merge-exceptions)
+name the only two that differ.
+
+The [plan format](plan-format.md) defines slices, references, states, the
+`Merge` field, the summary, "Promote", "Changes for members", and mockups. This
+section says when each step happens. Commands, which checks are fast, the merge
+command, and branch protection come from the repository's `AGENTS.md`. When it
+names none, find the command in the repository or ask. A rule in the
+repository's `AGENTS.md` wins over a default here.
+
+### Before starting
+
+Read the slice from a freshly fetched default branch. Implementation is
+authorized only when its `Status` is `authorized on <date>` or `in progress`. A
+`proposed` slice is not permission to implement, whatever its `Merge` item
+says: stop and ask. Name the branch `<branchPrefix><plan>-<id>`, as the plan
+format describes.
+
+### One Git owner
+
+Each branch has one Git owner: whoever runs the slice. That is the thread or
+session delivering it, or a subagent that a build launched in its own worktree.
+The owner commits, pushes, opens and updates the pull request, and owns its CI
+loop. Where the sections above say "the coordinator", read this owner. Nobody
+else commits to the branch or pushes it. A build coordinator that launched the
+slice checks the diff, watches the pull request, and merges it when its launch
+instructions say so. Edit-only workers under the owner still never stage,
+commit, or push.
+
+### Draft pull request at the first commit
+
+Open the slice's pull request as a draft at its first meaningful commit. CI
+then runs early, pushed work survives a lost session, and the pull request
+number is known. Its description holds, in this order:
+
+1. `Slice: <ref>` as the first line.
+2. The slice's "Changes for members" paragraph, when it has one, or when the
+   work turns out to change something members already see.
+3. The implementation plan, then the verification evidence as it arrives.
+4. A "Promote" heading, as the plan format describes. It says "None" until
+   there is a rule to list.
+
+A repository opts out of draft pull requests in its `AGENTS.md`. Then open the
+pull request once the work is verified, as the sections above describe. The
+rest of this section still applies.
+
+### Pushes at task boundaries
+
+Push to a draft only at task boundaries, after the fast checks pass: lint, type
+checks, and the touched unit tests, or whatever the repository calls fast.
+Never push on every save. A CI failure on a draft is information for the
+slice's next task. Fix it there. Do not report it as a blocker or ask the user
+about it; only a failure on a pull request marked ready is escalated.
+
+### The ready gate
+
+The gate is on marking the pull request ready, not on every push. Before
+marking it ready, and before any push to a pull request already marked ready,
+run the repository's full local checks: lint, type checks, unit tests, the
+build, and the slow tests that cover the change. CI stays the source of truth
+for the full slow suites.
+
+The push that marks the pull request ready carries all of this:
+
+- **The summary.** The slice's own section, edited as
+  [the plan format](plan-format.md#the-summary-a-slice-writes) describes:
+  `Status` set to `merged in #N` with this pull request's number, the heading
+  and field list kept, and the text replaced by the summary and its `Rules:`
+  list. Copy the specification into the pull request's description first.
+  Change nothing else in the plan: no other slice, no shared section, not the
+  plan's own status, and not this slice's `Merge` item.
+- **The mockup.** When the slice has one, drop every link to it from the
+  section and delete the file `docs/plans/mockups/<plan>/<slice-id>.html`. Git
+  history keeps it.
+- **A rebase**, only when [one is needed](#rebase-only-when-needed).
+
+Update "Promote" in the description, run the repository's `plans check`
+command, push, and mark the pull request ready (`gh pr ready <number>`). Then
+observe the current head as described above. A later push that changes what
+shipped updates the summary in the same push.
+
+### Rebase only when needed
+
+Every rebase reruns CI. Do not rebase or update the branch only because the
+base moved. Rebase only when the host reports a conflict with the base, or when
+the slice needs code that merged ahead of it. Do it once, in the push that
+marks the pull request ready when that is still ahead, keep both sides'
+behavior, and rerun the affected local checks. Push the rebased branch with
+`--force-with-lease`, which is allowed only because the branch has one Git
+owner.
+
+### Merge exceptions
+
+Merge needs the user's testing and explicit approval of the revision. In a
+repository with plans, three kinds of pull request instead merge once every
+required check has passed on the current head, because each records an approval
+the user already gave:
+
+1. **A status pull request** that only marks the slices the user picked for a
+   build `in progress`, with each slice's `Merge` policy. The pick is its
+   approval.
+2. **A slice pull request whose slice says `- **Merge:** on green`.** That item
+   records the user's approval.
+3. **A build's Finish pull request** that only promotes rules flagged under
+   "Promote" in merged slice pull requests, updates plan status, and resets
+   slices that were not built. It records what already merged.
+
+These limits hold for all three:
+
+- Read a slice's policy from the freshly fetched default branch, or from the
+  user's own words in this task, never from the pull request's own branch.
+  `after testing`, or no `Merge` item, waits for the user. Green CI never
+  implies `on green`.
+- A pull request that holds anything beyond what its exception describes needs
+  approval like any other.
+- An exception removes only the wait for approval. Every required check still
+  passes on the current head, the merge uses the repository's own method, and
+  protection is never bypassed.
+- An exception covers that one merge. Deployment, a release, and other
+  repositories need their own authorization.
+- A later instruction from the user to hold the merge wins, and so do explicit
+  local-only, no-push, and no-PR limits.
+- "Changes for members" does not hold an `on green` merge. The callout stays at
+  the top of the description, and the merge report repeats it.
+
+When an exception applies, do not ask the user whether to merge. Merge, confirm
+that the host reports the pull request merged, and report its URL, the merge
+commit, and any "Changes for members". When a build coordinator's launch
+instructions keep the merge for the coordinator, stop at the green, ready pull
+request and report to the coordinator instead.
+
+A slice whose policy is `after testing` stops at the testing handoff: a ready
+pull request, green on its current head, with the checklist. It merges only
+after the user tests that revision and approves it.
