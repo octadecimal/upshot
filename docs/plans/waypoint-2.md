@@ -25,7 +25,7 @@ no second one. Its copy works, but it lives in the wrong place:
 | Workflow rules in `AGENTS.md` (lines 12, 13, 19, 20, 22–24, 64) | 8 long paragraphs | The same rules Waypoint's skills should carry |
 
 Waypoint itself is at `0.2.0` in both manifests. "1.x" in this plan means the
-workflow on `main` today, and the last slice releases `2.0.0`.
+workflow on `main` today, and the last slice prepares `2.0.0`.
 
 No other work is in flight here. On Dec 13, 2026, the repository had no open
 pull request, every remote branch belonged to a merged PR (#1 to #5), and both
@@ -76,6 +76,7 @@ goes to one of three places.
 | Choosing slices, the status PR, merge order, launching, monitoring, adding mid-run, Finish | Waypoint |
 | Handoff question, chaining by notification, settling threads, cross-provider review | Waypoint |
 | Reconciling a plan after a tested merge (from `folkstead-work-complete`) | Waypoint, inside `waypoint-complete` |
+| Running `folkstead-work-complete` counts as "tested, merge" for one revision, and its prompt for the next thread | Repo, as a thin skill over `waypoint-complete` |
 | The `dh/` branch prefix | `waypoint.json` |
 | The `Parity` field and its row-id pattern | `waypoint.json` |
 | `pnpm` and Nx commands, which checks are fast, journey names, the preview stack | Repo `AGENTS.md` |
@@ -110,7 +111,7 @@ Every key is optional, and an unknown key is an error.
 | Key | Default | Read by |
 | --- | --- | --- |
 | `branchPrefix` | `""` | Skills, when naming planning, slice, and build branches |
-| `sliceFields` | `{}` | `plans check`, which accepts each named field as a comma-separated list whose items match `pattern` |
+| `sliceFields` | `{}` | `plans check`, which accepts each named field as a list, split the way `Depends on` is (commas and "and"), whose items match `pattern` |
 
 Paths are fixed, not configured: `docs/plans/`, `docs/plans.md`, and
 `docs/plans/mockups/<plan>/<slice-id>.html`. The file is JSON because the
@@ -159,18 +160,18 @@ The pilot's format, unchanged except for `Parity`:
 | `references/model-routing.md`, `subagent-driven-development`, `using-git-worktrees` | One Git owner per branch (Decision 4) |
 | `using-waypoint`, `writing-plans`, `executing-plans` | Route to the new skill. `writing-plans` expands one slice into private tasks, and the implementation plan lives in the PR body |
 
-**Fallback without T3 Code.** The build skill tries three ways to run a slice,
-in order: a thread, a subagent in its own worktree, then one slice after
-another in the coordinator's own session. It tells the user which one it used.
+**How a slice runs.** The type decides first: a thread for a slice members
+will see or one that needs a preview or the user's testing, and a subagent in
+its own worktree for a small slice only contributors see whose policy is
+`on green`. **Without T3 Code,** every slice runs as a subagent, or one after
+another in the coordinator's own session when subagents are missing too. The
+skill tells the user which it used.
 Cross-provider help needs a way to reach the other provider, so the question
 is asked only when one exists.
 
 **Choices this plan makes where issue #6 is silent.** Merging this plan
 approves them:
 
-- A build handed off from a planning thread runs without cross-provider review
-  unless the user's answer to the handoff question asks for it. That keeps the
-  handoff to one question.
 - Draft PRs at the first commit apply to slice PRs in repos that have a
   `waypoint.json`. A repo opts out in its `AGENTS.md`. Work in other repos
   keeps the 1.x push rule.
@@ -200,16 +201,23 @@ two stages.
       1.x `waypoint-plan` and `waypoint-complete` skills, one PR per slice, in
       the order `Depends on` gives.
    3. Each slice PR sets its own `Status` and summarizes its own section.
-   4. Finish with one docs-only PR if any rule was flagged "Promote".
-2. **Slices 10 to 12, with `waypoint-build`.** After Slice 9 merges, the
-   installed plugin is updated to that commit and a new thread confirms it
-   loaded the new skills. Those three slices are the skill's first run.
+   4. Finish with one docs-only PR when a rule was flagged "Promote", a slice
+      still `in progress` was dropped and needs resetting, or the plan's own
+      status changed.
+2. **Slices 10 to 12, with `waypoint-build`.** After Slices 1 to 9 have all
+   merged, the installed plugin is updated to that commit and a new thread
+   confirms it loaded the new skills. The skill's first run picks Slices 10
+   and 11. Slice 12 is picked after both merge, because a build refuses a
+   slice with unmerged dependencies.
 
 ### Downstream: moving Folkstead to 2.0
 
 A Folkstead plan, not a slice here. It deletes Folkstead's copy of the tools
-and its build and work-complete skills, adds `waypoint.json`, pins a Waypoint
-commit, and cuts the general rules from its `AGENTS.md`.
+and its build skill, adds `waypoint.json`, pins a Waypoint commit, and cuts the
+general rules from its `AGENTS.md`. Its work-complete skill stays, reduced to
+what is Folkstead's own: running it is the user's "tested, merge" for one
+revision. `waypoint-complete` does the rest and keeps asking for explicit
+approval in every other repo.
 
 **Acceptance:** Folkstead's CI passes with no change to its plans, and an
 ordinary build run goes from pick to merged slices under `waypoint-build`.
@@ -233,7 +241,8 @@ The slice covers:
 - Run the tests and `plans check` in `validate.yml` before `pip install`.
 
 **Verify** Every case in the pilot's two spec files has a passing counterpart
-on Ubuntu and Windows. `plans check` passes on this plan. A malformed status
+on Ubuntu and Windows, except the cases that use `Parity`, which move to
+Slice 2. `plans check` passes on this plan. A malformed status
 line fails CI with a message that names the plan, the slice, and the format.
 
 ### Slice 2: Per-repo config
@@ -250,7 +259,8 @@ The slice covers:
 - `sliceFields` adds fields to the checker and to `--json` under `fields`.
 - Add this repo's `waypoint.json` with `branchPrefix`.
 
-**Verify** Tests cover defaults with no file, each key, and each error. With a
+**Verify** Tests cover defaults with no file, each key, and each error, and
+include the pilot's `Parity` cases as a configured field. With a
 `Parity` field configured, the tools give the same `check` result and the same
 `status` and `ready` rows as the pilot's own tools on a checkout of the
 pilot's plans. That comparison is run by hand and recorded in the PR.
@@ -270,8 +280,9 @@ The slice covers:
 - Between them the plans hold every slice state, a gated slice, a free-text
   dependency, a cross-plan reference, both merge policies, a "Changes for
   members" paragraph, and a mockup.
-- A package test that fails when a shipped file names the pilot, its package
-  manager, its reference project, or its branch prefix.
+- A package test that fails when a shipped file names the pilot, its
+  reference project, or its branch prefix. The test builds those names so
+  that it does not contain them itself.
 
 **Verify** The tools' output on the fixture matches committed expectations. A
 copy of the fixture with a `Parity` field fails `check`. The naming test fails
@@ -318,7 +329,7 @@ including the provider-neutral and link checks.
 ### Slice 6: Delivery rules
 
 - **Status:** proposed
-- **Depends on:** Slice 5
+- **Depends on:** Slice 3, Slice 5
 
 **Outcome** Waypoint's completion and verification guidance matches how slices
 were delivered in the pilot.
@@ -331,12 +342,14 @@ The slice covers:
   `verification-before-completion`: draft PR at the first commit, pushes at
   task boundaries, the ready gate, rebase only when needed, the three merge
   exceptions, `Slice: <ref>` in the PR body, the self-summary in the push that
-  marks ready, and the "Changes for members" callout.
+  marks ready, which also drops the mockup link and deletes the mockup file,
+  and the "Changes for members" callout.
 - Plan reconciliation after a tested merge, in `waypoint-complete`.
 
 **Verify** New scenarios in `tests/scenarios.md`, run on the fixture: a slice
 with `Merge: on green` merges without asking, one with `after testing` stops
-for testing, and a repo with no `waypoint.json` behaves as 1.x. Package tests
+for testing, a slice with a mockup deletes it when marked ready, and a repo
+with no `waypoint.json` behaves as 1.x. Package tests
 pass.
 
 ### Slice 7: Threads and the other provider
@@ -397,7 +410,11 @@ already in progress in an open PR, and for a repo with no `waypoint.json`.
 The slice covers:
 
 - Choosing: ready, waiting on the user, and candidates, with a numbered menu
-  that shows references. A handed-off pick skips the menu.
+  that shows references. A handed-off pick skips the menu. The coordinator
+  still asks the run's one cross-provider question, as issue #6 places it at
+  the build pick, when the pick holds a slice members will see and the other
+  provider can be reached. A pick added to a running build keeps that run's
+  answer. Slice 10 adds the review itself.
 - Authority, each slice's `Merge` policy, and the status PR, which merges on
   green.
 - Finding existing work, the merge order with its five rules, and rebasing
@@ -407,7 +424,8 @@ The slice covers:
 - Monitoring by messages and PR watches, the Finish PR, the report, and
   settling.
 
-**Verify** `test_package.py` expects the new skill. Scenarios on the fixture:
+**Verify** `test_package.py` expects the new skill, which also needs an entry
+in `references/superpowers-parity.md`. Scenarios on the fixture:
 a named pick, a refused gated slice, existing work found, thread tools absent,
 and subagents absent. No pilot name appears in the skill.
 
@@ -447,12 +465,14 @@ The slice covers:
 **Verify** Package tests pass. A scenario starts from `using-waypoint` in the
 fixture and reaches the build skill. Built by `waypoint-build` itself.
 
-### Slice 12: Release 2.0.0
+### Slice 12: Release-ready 2.0.0
 
 - **Status:** proposed
 - **Depends on:** Slice 4, Slice 10, Slice 11
 
-**Outcome** Waypoint 2.0.0 is released, with a guide for adopting it.
+**Outcome** `main` holds a release-ready 2.0.0, with a guide for adopting it.
+Tagging and publishing the release is a separate step that needs the user's
+own authorization, as `AGENTS.md` says.
 
 **Changes for members** The plugin reports version `2.0.0`, and the README
 describes plans, slices, and builds.
