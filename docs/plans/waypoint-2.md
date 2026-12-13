@@ -329,24 +329,37 @@ Rules:
 
 ### Slice 4: Pinned entry point for repos and CI
 
-- **Status:** in progress
+- **Status:** merged in #13
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-**Outcome** A repo calls the tools with one pinned `npx` command, before it
-installs anything.
+Added `files: ["bin/", "tools/"]` to `package.json`, so a Git install holds only
+the tools (with `package.json` and `README.md`, which npm always adds), a new
+`npx` job in `validate.yml`, and `docs/adopting.md`, the start of the adoption
+guide. The job copies the sample repo outside the checkout and, on Ubuntu and
+Windows with Node 24, runs `npx --yes github:octadecimal/waypoint#<head SHA> plans
+check` and `plans status` there, with no install step and no npm cache, and
+compares `status` with the committed expectation. On Node 22 with its bundled
+npm 10, the same command fails on both systems, so the user decided to keep the
+command and require npm 11 or later. The PR records the evidence.
 
-The slice covers:
+Rules:
 
-- A CI job that copies the fixture to a clean directory and runs
-  `npx --yes github:octadecimal/waypoint#<head commit> plans check` there, on
-  Ubuntu and Windows.
-- `package.json` `files`, so the install holds only the tools.
-- The command and where to keep the pin, written into the adoption guide.
-
-**Verify** The job passes with a cold npm cache and no install step. If `npx`
-from a Git commit proves unreliable on either system, stop and return to the
-user with the pinned launcher file as the alternative.
+- The pinned command is `npx --yes github:octadecimal/waypoint#<full 40-character
+  SHA> plans check`. It needs npm 11 or later, which Node 24 bundles. On npm 10
+  (Node 22) it fails with `GitFetcher requires an Arborist constructor to pack a
+  tarball`. The tools themselves run on Node 22 and later. Say both wherever the
+  command is documented.
+- The `npx` job pins `github.event.pull_request.head.sha || github.sha`, never
+  the synthetic merge commit, and has no install step and no `cache:`. Its
+  checks are `npx (ubuntu-latest)` and `npx (windows-latest)`. Do not rename or
+  fold into the `test` job, whose two checks are required on `main`.
+- `package.json` keeps `files` as `bin/` and `tools/`, no dependencies, and no
+  `prepare`, `install`, or build script, because a Git install runs them. A
+  package test enforces this.
+- `docs/adopting.md` is the adoption guide, in the order of "To adopt 2.0".
+  Slices that add a step fill in its stub rather than inventing detail.
+  Slice 12 links it from the README.
 
 ### Slice 5: Plan format reference and template
 

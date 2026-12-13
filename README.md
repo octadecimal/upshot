@@ -357,7 +357,7 @@ authorization, CI freshness, and the human testing boundary. Use the
 [regression trial kit](tests/behavioral-regressions.md) for repeatable agent trials
 with recorded tool evidence and explicit simulation limits.
 
-The `npx` job in the same workflow runs the pinned `npx --yes github:octadecimal/waypoint#<commit> plans check` on a copy of the sample repository outside the checkout, with no install step and no npm cache.
+The `npx` job in the same workflow runs the pinned `npx --yes github:octadecimal/waypoint#<commit> plans check` on Node 24 (npm 11 or later, which that command needs) on a copy of the sample repository outside the checkout, with no install step and no npm cache.
 
 When modifying the skills, also use the Codex plugin-creator and skill-creator
 validators if available. Run behavior trials for changed decisions, inspect their

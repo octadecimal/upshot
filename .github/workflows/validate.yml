@@ -33,29 +33,23 @@ jobs:
 
   # Calls the tools the way an adopting repo does: one pinned npx command, no install step, no npm
   # cache, from a clean directory outside the checkout. The pin is a commit that exists on GitHub:
-  # the pull request's head, not the synthetic merge commit.
+  # the pull request's head, not the synthetic merge commit. A full-SHA Git pin needs npm 11 or
+  # later, which Node 24 bundles; npm 10 fails with "GitFetcher requires an Arborist constructor".
   npx:
-    name: npx (${{ matrix.os }}, node ${{ matrix.node }}, ${{ matrix.pin }})
+    name: npx (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node: ["22", "24"]
-        pin: [full, short]
     env:
-      WAYPOINT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      WAYPOINT_PIN: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
-      - name: Versions and pin
-        shell: bash
-        run: |
-          node --version
-          npm --version
-          if [ "${{ matrix.pin }}" = short ]; then echo "WAYPOINT_PIN=${WAYPOINT_SHA:0:7}" >> "$GITHUB_ENV"; else echo "WAYPOINT_PIN=$WAYPOINT_SHA" >> "$GITHUB_ENV"; fi
+          node-version: "24"
+      - run: node --version && npm --version
       - name: Copy the sample repo outside the checkout
         shell: bash
         run: cp -R tests/fixtures/sample-repo "$RUNNER_TEMP/sample-repo"

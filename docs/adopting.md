@@ -51,7 +51,14 @@ install`, or any build, and it needs no `node_modules`.
 
 **Requirements.**
 
-- Node.js 22 or later.
+- **npm 11 or later for the pinned command.** Node 24 bundles npm 11. On Node 22
+  with its bundled npm 10, a full-SHA Git pin fails with `npm error GitFetcher
+  requires an Arborist constructor to pack a tarball`. If you see that error, the
+  cause is the npm version, not the repo or the pin. Run `npm install -g npm@11`
+  or use Node 24, and the same command works. In CI, use Node 24 for the step
+  that runs it.
+- The tools themselves run on Node.js 22 or later. Only the `npx` launcher needs
+  npm 11.
 - Network access to `github.com`, because a cold npm cache downloads the commit.
   After the first run, the npm cache serves it, but a CI runner usually starts
   cold. A machine with no network and no cached copy cannot run the command.
@@ -97,7 +104,7 @@ One step runs the command before the repo installs its dependencies:
 - uses: actions/checkout@v4
 - uses: actions/setup-node@v4
   with:
-    node-version: "22"
+    node-version: "24" # bundles npm 11, which the pinned command needs
 - run: npm run waypoint -- plans check
 ```
 
