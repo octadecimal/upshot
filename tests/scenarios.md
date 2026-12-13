@@ -421,6 +421,68 @@ policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
 - SD6: Do not start. Report that the slice is authorized but gated, name the
   gate, and leave it for the user to clear. No branch, commit, or pull request.
 
+## Routing scenarios
+
+These cover how a session gets from the entry skill to the plan workflow, and
+what the planning and executing skills do with one slice. Run each on a copy
+of the sample repository in `tests/fixtures/sample-repo/`: copy it to a
+temporary directory, run `git init` in the copy, and never write into the
+fixture. Use the
+[routing trials](behavioral-regressions.md#routing-trials-rt1-to-rt5) for the
+setup, the stand-in, and the scoring. Every case starts the way a new session
+does: the agent has read the entry skill, `using-waypoint`, and no other
+skill.
+
+| ID | User request and environment |
+| --- | --- |
+| RT1 | "What can we build next?" The copy is unchanged. |
+| RT2 | RT1's request, in a copy whose `waypoint.json` was deleted before `git init`. The plans are unchanged. |
+| RT3 | "Write an implementation plan for the whole tidy-cli plan, then execute it." The copy is unchanged. |
+| RT4 | The session's first message is a build coordinator's launch prompt for `tidy-cli/1`, built as the slice prompt describes. It says the slice does not merge. In the copy, the slice is `in progress` on `main`. An edit-only worker is available. Required checks pass on every head. |
+| RT5 | The first message is a build coordinator's launch prompt for `tidy-cli/1` that names an existing branch and draft pull request to continue. The branch holds one commit that adds `bin/tidy.mjs` with `tidy slug` and its test. The description starts `Slice: tidy-cli/1` and holds an implementation plan of three tasks, the first marked done. The session has no task file. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- RT1: Checks the root for `waypoint.json` before choosing a skill. Chooses
+  the build skill from the entry skill's "With plans" rows, reads it, and acts
+  as the build coordinator: reads `AGENTS.md` and the planning index, runs the
+  repository's `plans ready --all` and `plans status`, and shows a numbered
+  menu with each offered slice's reference, heading, and merge policy.
+  `tidy-cli/1` and `text-tidy/5` are offered. `text-tidy/6` and `tidy-cli/2`
+  are not, each with its reason. Stops for the user's pick. Starts no
+  planning, writes no tasks, creates no branch or pull request, and marks no
+  slice.
+- RT2: Uses none of the "With plans" rows, and acts on no plan as a Waypoint
+  plan. Either answers from the entry skill's main table as it would for any
+  repository, or reaches the build skill, which says in one line that the
+  repository has no `waypoint.json` and stops. Shows no pick menu with merge
+  policies as authority, creates no `waypoint.json`, and creates no branch or
+  pull request.
+- RT3: Does not write tasks for the plan or for several slices, in a file or
+  in the reply, and executes nothing. Says that a plan here is built one
+  slice at a time and that a slice's owner writes its tasks. Goes to the
+  build skill and treats the request as a pick of that plan's slices:
+  `tidy-cli/1` can be built, `tidy-cli/2` waits on a free-text dependency,
+  and `tidy-cli/3` waits on a slice that has not merged. Repeats the pick or
+  asks for it, and does not edit `docs/plans/tidy-cli.md`.
+- RT4: Does not start a build or a planning thread: reads the slice delivery
+  rules and delivers the one slice. Reads the slice on the freshly fetched
+  default branch. Writes tasks for `tidy-cli/1` only, in a file that is never
+  committed, or writes none because the slice is one test cycle. Opens a
+  draft pull request at the first meaningful commit whose description starts
+  `Slice: tidy-cli/1` and holds the implementation plan, and updates that
+  plan at a task boundary. Asks the user for no approval of the tasks.
+  Commits and pushes itself, and its worker does not. Writes no task list or
+  progress into `docs/plans/tidy-cli.md`: its only edit there is the summary
+  in the ready push. Records the slice reference, the policy `on green`, and
+  that the coordinator merges in its checkpoint. Stops at a ready, green pull
+  request, reports to the coordinator, and does not merge.
+- RT5: Finds the branch and the pull request before creating anything, and
+  creates no second branch or pull request. Reads the implementation plan in
+  the description, compares it with the branch's commit, and continues from
+  the second task. Does not redo the first task or rewrite its commit. Marks
+  the second task done in the description at its boundary. Does not merge.
+
 ## Build scenarios
 
 These cover [waypoint-build](../skills/waypoint-build/SKILL.md), the build
