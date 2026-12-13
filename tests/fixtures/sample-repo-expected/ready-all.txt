@@ -1,0 +1,5 @@
+text-tidy/4  authorized on Dec 8, 2026  merge: on green  waits on: Slice 3
+text-tidy/5  authorized on Dec 9, 2026  merge: after testing
+text-tidy/6  authorized on Dec 10, 2026  merge: on green  gates: The maintainer has not chosen between `Intl.Collator` and a collation library.
+tidy-cli/1  authorized on Dec 11, 2026  merge: on green
+tidy-cli/2  authorized on Dec 11, 2026  merge: after testing  waits on: Slice 1, the package name being registered

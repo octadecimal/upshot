@@ -1,0 +1,247 @@
+[
+  {
+    "plan": "text-tidy.md",
+    "id": "1",
+    "ref": "text-tidy/1",
+    "heading": "Slice 1: Slugify",
+    "anchor": "slice-1-slugify",
+    "path": "docs/plans/text-tidy.md",
+    "line": 17,
+    "state": "merged",
+    "authorizedOn": null,
+    "prs": [
+      3
+    ],
+    "dependsOn": [],
+    "gates": null,
+    "fields": {},
+    "merge": "on green"
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "2",
+    "ref": "text-tidy/2",
+    "heading": "Slice 2: Fold accents",
+    "anchor": "slice-2-fold-accents",
+    "path": "docs/plans/text-tidy.md",
+    "line": 29,
+    "state": "merged",
+    "authorizedOn": null,
+    "prs": [
+      4,
+      6
+    ],
+    "dependsOn": [
+      {
+        "text": "Slice 1",
+        "resolved": true
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "after testing"
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "3",
+    "ref": "text-tidy/3",
+    "heading": "Slice 3: Wrap lines",
+    "anchor": "slice-3-wrap-lines",
+    "path": "docs/plans/text-tidy.md",
+    "line": 42,
+    "state": "in progress",
+    "authorizedOn": null,
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 2",
+        "resolved": true
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "on green"
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "4",
+    "ref": "text-tidy/4",
+    "heading": "Slice 4: Truncate with an ellipsis",
+    "anchor": "slice-4-truncate-with-an-ellipsis",
+    "path": "docs/plans/text-tidy.md",
+    "line": 57,
+    "state": "authorized",
+    "authorizedOn": "Dec 8, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 3",
+        "resolved": false
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "on green"
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "5",
+    "ref": "text-tidy/5",
+    "heading": "Slice 5: Help page",
+    "anchor": "slice-5-help-page",
+    "path": "docs/plans/text-tidy.md",
+    "line": 72,
+    "state": "authorized",
+    "authorizedOn": "Dec 9, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 2",
+        "resolved": true
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "after testing"
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "6",
+    "ref": "text-tidy/6",
+    "heading": "Slice 6: Locale-aware sorting",
+    "anchor": "slice-6-locale-aware-sorting",
+    "path": "docs/plans/text-tidy.md",
+    "line": 90,
+    "state": "authorized",
+    "authorizedOn": "Dec 10, 2026",
+    "prs": [],
+    "dependsOn": [],
+    "gates": "The maintainer has not chosen between `Intl.Collator` and a collation library.",
+    "fields": {},
+    "merge": "on green"
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "7",
+    "ref": "text-tidy/7",
+    "heading": "Slice 7: Word counts",
+    "anchor": "slice-7-word-counts",
+    "path": "docs/plans/text-tidy.md",
+    "line": 105,
+    "state": "proposed",
+    "authorizedOn": null,
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 3",
+        "resolved": false
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": null
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "8",
+    "ref": "text-tidy/8",
+    "heading": "Slice 8: Strip emoji",
+    "anchor": "slice-8-strip-emoji",
+    "path": "docs/plans/text-tidy.md",
+    "line": 112,
+    "state": "not kept",
+    "authorizedOn": null,
+    "prs": [],
+    "dependsOn": [],
+    "gates": null,
+    "fields": {},
+    "merge": null
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "9",
+    "ref": "text-tidy/9",
+    "heading": "Slice 9: Wrap by sentence",
+    "anchor": "slice-9-wrap-by-sentence",
+    "path": "docs/plans/text-tidy.md",
+    "line": 119,
+    "state": "superseded",
+    "authorizedOn": null,
+    "prs": [],
+    "dependsOn": [],
+    "gates": null,
+    "fields": {},
+    "merge": null
+  },
+  {
+    "plan": "tidy-cli.md",
+    "id": "1",
+    "ref": "tidy-cli/1",
+    "heading": "Slice 1: The tidy command",
+    "anchor": "slice-1-the-tidy-command",
+    "path": "docs/plans/tidy-cli.md",
+    "line": 16,
+    "state": "authorized",
+    "authorizedOn": "Dec 11, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "text-tidy/2",
+        "resolved": true
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "on green"
+  },
+  {
+    "plan": "tidy-cli.md",
+    "id": "2",
+    "ref": "tidy-cli/2",
+    "heading": "Slice 2: Publish the package",
+    "anchor": "slice-2-publish-the-package",
+    "path": "docs/plans/tidy-cli.md",
+    "line": 32,
+    "state": "authorized",
+    "authorizedOn": "Dec 11, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 1",
+        "resolved": false
+      },
+      {
+        "text": "the package name being registered",
+        "resolved": false
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "after testing"
+  },
+  {
+    "plan": "tidy-cli.md",
+    "id": "3",
+    "ref": "tidy-cli/3",
+    "heading": "Slice 3: Configuration file",
+    "anchor": "slice-3-configuration-file",
+    "path": "docs/plans/tidy-cli.md",
+    "line": 46,
+    "state": "proposed",
+    "authorizedOn": null,
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "[Slice 2](text-tidy.md#slice-2-fold-accents)",
+        "resolved": true
+      },
+      {
+        "text": "text-tidy/3",
+        "resolved": false
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": null
+  }
+]

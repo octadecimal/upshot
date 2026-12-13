@@ -3,3 +3,4 @@
 *.js text eol=lf
 skills/subagent-driven-development/scripts/* text eol=lf
 *.mjs text eol=lf
+tests/fixtures/** text eol=lf

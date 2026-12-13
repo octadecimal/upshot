@@ -1,0 +1,13 @@
+{
+  "name": "tidy-text",
+  "version": "1.0.0",
+  "description": "Small text helpers: slugs and line wrapping.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

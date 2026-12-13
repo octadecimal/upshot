@@ -321,10 +321,18 @@ python -m unittest discover -s tests -v
 node --test tests/preview-companion.test.cjs
 node --test tests/claude-session-start.test.cjs
 node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs
+node --test tests/sample-repo.test.mjs
+(cd tests/fixtures/sample-repo && node --test)
 node bin/waypoint.mjs plans check
 ```
 
-The last two cover the plan tools in `tools/plans/`. `node bin/waypoint.mjs plans
+The last four cover the plan tools in `tools/plans/`. `tests/fixtures/sample-repo/` is a small
+sample repository with two plans. `tests/sample-repo.test.mjs` compares the tools' output on it
+with `tests/fixtures/sample-repo-expected/`; regenerate those files after a deliberate change with
+`WAYPOINT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs` and review the diff. The next
+line runs the sample's own tests.
+`tests/test_package.py` also fails when a shipped file names a project that
+uses Waypoint. `node bin/waypoint.mjs plans
 <check | status | ready>` checks and queries the plans in `docs/plans/`; run it from
 the repository root. It exits 0 on success, 1 when the plans have problems (each
 reported as `path:line`), and 2 on a usage error. `status` and `ready` accept `--json`,

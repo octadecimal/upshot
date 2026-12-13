@@ -1,0 +1,3 @@
+tidy-cli/1  authorized on Dec 11, 2026  merge: on green
+tidy-cli/2  authorized on Dec 11, 2026  merge: after testing  waits on: Slice 1, the package name being registered
+tidy-cli/3  proposed  waits on: text-tidy/3
