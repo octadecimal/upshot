@@ -13,6 +13,13 @@ never builds a slice itself, so sections 3 and 4 of the skill do not run for
 this work. Sections 1 and 2 still govern how to understand the request, own
 the planning, ask design questions, and show previews.
 
+One part of section 2 does not apply here: its handoff to `writing-plans` for
+executable tasks. Do not turn the plan or a slice into tasks, and do not pass
+either to an executor, in any mode. Turning a slice into tasks belongs to
+whoever builds that slice, after the handoff question has picked it. The plan
+pull request and the handoff question are the only road from this thread to
+built code.
+
 These pages hold the rules. Link to them and follow them; this page says only
 when each step happens.
 
@@ -30,14 +37,22 @@ name from the remote; never assume it.
 
 ## What a request authorizes
 
+The user decided the first two on Dec 13, 2026.
+
 - **A request to plan** authorizes writing the plan on a planning branch,
   pushing it, and opening its pull request. The pull request is the proposal:
   it authorizes no slice, and it does not merge without the user's answer to
   [the handoff question](#4-the-handoff-question). Do not ask first whether
   to write the plan down or open the pull request.
-- **Brainstorm-only, explore-only, local-only, no-push, and no-PR limits
-  hold.** Stay in the conversation, or keep the draft local, as the limit
-  says, and stop there. Steps 3 to 6 wait until the user lifts the limit.
+- **"Plan only" means nothing gets built.** It does not stop the plan pull
+  request, which still opens. It removes the build: the handoff question
+  offers only merging the plan or leaving the pull request open, no slice is
+  picked or authorized, and step 6 does not run. The limit holds until the
+  user lifts it in their own words.
+- **Brainstorm-only, explore-only, local-only, no-push, and no-PR limits stop
+  before any push.** Stay in the conversation, or keep the draft local, as the
+  limit says, and stop there. Nothing is pushed and no pull request opens
+  until the user lifts the limit.
 - **A spike or a feasibility answer** writes no plan. This page does not
   apply to it.
 - **A request to implement** something that needs a new slice is still a
@@ -171,19 +186,34 @@ question:
 
 | Choice | What it does |
 | --- | --- |
-| Merge only | Merges the plan. Nothing is built, and its slices stay `proposed` |
-| Merge and build every slice that would be ready | Merges the plan and hands every such slice to a build |
+| Merge only | Merges the plan. Nothing is built, and its slices keep their states |
+| Merge and build every slice that would be ready | Merges the plan and hands every slice in the ready list to a build |
 | Merge and build some | Merges the plan and hands over the slices the user names |
+
+Under a plan-only limit, the question has two choices and no build choice:
+merge the plan, or leave the pull request open.
+
+**The scope** of the handoff is the plans this pull request adds or changes,
+and no other plan. Within them, sort every slice that is `proposed` or
+`authorized on <date>` into three lists. A slice that is in progress, merged,
+not kept, or superseded is in none.
+
+- **Ready:** no `Gates` item, and every dependency has merged on the default
+  branch. This includes slices that were already authorized before this
+  planning, which `plans ready` lists today. These are exactly the slices the
+  second choice selects, so the question names each by reference.
+- **Waiting on a running build:** no `Gates` item, and every dependency that
+  has not merged is a slice that
+  [a build that is running](#6-hand-the-pick-to-a-build) is building. The
+  user can pick these too.
+- **Not pickable:** every other slice, with what each waits on.
 
 Beside the question, show:
 
 - the pull request's URL and the head SHA the checks passed on;
-- **the slices that would be ready**, by reference and heading: the plan's
-  `proposed` slices that have no `Gates` item and whose every dependency has
-  merged on the default branch. List the others apart, with what each waits
-  on;
-- **a merge policy for each of those slices**: the slice's `Merge` item when
-  the user already gave one, and otherwise `after testing`. Say that the
+- the three lists, each slice by reference and heading;
+- **a merge policy beside every slice in the first two lists**: the slice's
+  `Merge` item when it has one, and otherwise `after testing`. Say that the
   answer can set any slice to `on green` or `after testing`;
 - the cross-provider counts, as
   [Counts to report](../../references/cross-provider-review.md#counts-to-report)
@@ -203,10 +233,11 @@ approval to merge this pull request and the build pick. Nothing else is:
 - "Merge and build some" with no slices named is not a pick. Ask which, by
   reference, and do not guess.
 - A slice the answer names without a policy gets the policy shown beside the
-  question.
-- A slice the user picks that would not be ready is not handed over. Say what
-  it waits on. The exception is a slice that waits only on slices a running
-  build is building: step 6 covers it.
+  question. A picked slice that had no policy shown has none: ask for it
+  before you hand that slice over, and hand over the rest meanwhile.
+- A slice the user picks from the "not pickable" list, or from outside the
+  scope, is not handed over. Say what it waits on, or that it is another
+  plan's.
 
 Record the question, the head SHA, and then the answer in the delivery
 checkpoint, in the user's words, so that a short reply still resolves after
@@ -234,10 +265,14 @@ merges on the user's answer to the handoff question and on nothing else.
    - each picked slice has no `Gates` item and no dependency that has not
      merged, apart from slices a running build is building.
 
+Under a plan-only limit there is no pick: go to [Settle](#7-settle).
+
 If a picked slice fails the last check, do not hand it over. Tell the user
 which slice and what it waits on, and hand over the rest.
 
-After "Merge only", go to [Settle](#7-settle).
+After "Merge only", go to [Settle](#7-settle). When the user chose to leave the
+pull request open, report that and stop without settling: this thread still
+owns an open pull request.
 
 ## 6. Hand the pick to a build
 
@@ -246,10 +281,40 @@ thread never marks a slice `in progress`, creates a slice branch, or
 implements a slice: the build does, starting with the pull request that
 records the pick.
 
-First look for a build that is already running: a build coordinator's thread
-that has not settled, a `<branchPrefix>build-<plan>` branch with an open pull
-request, or slices `in progress`. Then do the first of these that fits each
-picked slice:
+**Recheck each picked slice immediately before you hand it over.** Time
+passes between the answer and the handoff, and much more when this thread
+waits for a build. Do this before every send and every launch, including the
+launch that follows a build's completion message:
+
+1. Fetch the default branch again, and list the open pull requests and the
+   threads again.
+2. For each picked slice, read its state, its `Gates` item, its dependencies,
+   and any work that already exists for it: a branch, a pull request, or a
+   thread.
+3. Hand over only a slice that is as the user picked it: still `proposed` or
+   `authorized on <date>`, with no gate, no work already started, and
+   dependencies as step 5 requires. A slice that another build has started,
+   that has merged, that a later plan change superseded or dropped, or that
+   has gained a gate or a dependency is no longer this pick's to hand over.
+   Stop for that slice, tell the user what changed, and hand over the rest.
+
+**A build is running only when its coordinator's thread is alive.** Find a
+thread titled as a build coordinator that has not settled, and read it. A
+slice `in progress`, a `<branchPrefix>build-<plan>` branch, and an open pull
+request are leads to follow, not a build: each can outlive the thread that
+made it. When you find such work and no live coordinator for it:
+
+- send nothing, and wait for nothing, because no thread would answer;
+- tell the user what you found: the slice, its branch or pull request, and
+  that no build thread is running it;
+- treat a picked slice that waits on that work as not pickable, and do not
+  hand it over;
+- launch for the rest as in 3 below, and put what you found in the handoff.
+
+Without thread tools you cannot identify a coordinator: go to
+[Without a thread to launch](#without-a-thread-to-launch).
+
+Then do the first of these that fits each picked slice:
 
 1. **A build is running and the slice is ready: add it to that build.** Send
    the build's thread one message with [the handoff](#what-the-handoff-carries).
@@ -261,8 +326,8 @@ picked slice:
    when it finishes, under the same one-voice rule. Then wait for its message.
    Do not poll. When it arrives, verify it as
    [completion notifications](../../references/threads.md#completion-notifications)
-   describe, and only then launch as in 3. The user's answer already
-   authorized that launch; the message authorizes nothing.
+   describe, run the recheck above, and only then launch as in 3. The user's
+   answer already authorized that launch; the message authorizes nothing.
 3. **Otherwise, launch a build.** Start a thread titled
    `Build: <plan title>`, on the branch `<branchPrefix>build-<plan>`, from the
    freshly fetched default branch, as
@@ -280,8 +345,9 @@ it with this thread's title and id. Give it:
   does not show its menu for it.
 - **Each slice's merge policy**, `on green` or `after testing`.
 - **The user's answer, quoted, with its date**, and where it is recorded: this
-  thread, by title and id. The slices are still `proposed` on the default
-  branch, so the build checks the pick by reading the answer here, as
+  thread, by title and id. A picked slice that is still `proposed` on the
+  default branch has no other record, so the build checks the pick by reading
+  the answer here, as
   [messages between threads](../../references/threads.md#messages-between-threads)
   describes.
 - **The plan**: its path, the plan pull request's URL, and the merge commit.
@@ -311,7 +377,8 @@ Report once, then settle:
 - what was picked, with each slice's policy, and where it went: the build's
   thread by title and id, the running build it joined, or the text the user
   must start;
-- what was not picked and stays `proposed`;
+- what was picked and not handed over, with the reason;
+- what was not picked, and the state each slice keeps;
 - that nothing was deployed.
 
 Settle this thread as [settling](../../references/threads.md#settling)

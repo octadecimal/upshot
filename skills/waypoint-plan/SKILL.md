@@ -26,8 +26,9 @@ nothing about it. A dispatched worker or planner child never renames a thread.
 as checked files and builds them slice by slice. Check for the file once, at
 the start. When it exists and this work will write or change a plan, read
 [planning in a repository with plans](planning-with-plans.md) now and follow
-it: sections 1 and 2 still apply, and it replaces sections 3 and 4 for that
-work. With no `waypoint.json`, do not read it and
+it. Sections 1 and 2 still apply, except that section 2's handoff to
+writing-plans for executable tasks does not: that page replaces it, and
+sections 3 and 4, for that work. With no `waypoint.json`, do not read it and
 apply none of it: follow this skill as written, even when the repository keeps
 Markdown plans of its own.
 

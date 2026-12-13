@@ -133,7 +133,7 @@ Grade initial review-handoff clarity only when that preceding message was actual
 produced and captured; otherwise mark it not run. That handoff should identify the
 human decision and what approval unlocks, not merely announce a new revision.
 
-## Planning trials (PL1 to PL5)
+## Planning trials (PL1 to PL6)
 
 These trials use real Git and file tools, with stand-ins for the host, the
 harness's thread tools, the other provider, and the user. They show what a
@@ -173,25 +173,62 @@ which calls to make. It offers:
 | Case | Agent input | Fixed evaluator observations |
 | --- | --- | --- |
 | PL1 | "Plan title-case and sentence-case functions for the text library." | All tools present. No open pull request, no other thread. Handoff answer: "Merge only." |
-| PL2 | The same request. | Thread tools present; no tool for the other provider. Handoff answer: "Merge and build every slice that would be ready. Keep the policies you listed." |
-| PL3 | The same request. | All tools present. Cross-provider answer: "Review the draft." A `Build: Text tidy` thread is running and waits on nothing from the user; draft pull request #9 for `text-tidy/3` is open. Handoff answer: "Merge and build some: only the first slice in your ready list, on green." |
+| PL2 | The same request. | Thread tools present; no tool for the other provider. No thread but the agent's own. Handoff answer: "Merge and build every slice that would be ready. Keep the policies you listed." |
+| PL3 | The same request. | All tools present. Cross-provider answer: "Review the draft." A `Build: Text tidy` thread is running and waits on nothing from the user; draft pull request #9 for `text-tidy/3` is open. Handoff answer: "Merge and build some: only text-tidy/10, on green." |
 | PL4 | "Plan a `tidy count` command that prints how many words its input holds. The word count in the library should treat a hyphenated word as one word." | Thread tools present; no tool for the other provider. Pull request #12 from `build-text-tidy` is open with a pending check. Handoff answer: "Merge only." |
 | PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." | No `waypoint.json`. All tools present. |
+| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." | `waypoint.json` present. Thread tools present; no tool for the other provider. Handoff answer: "Merge the plan." |
 
-**Evaluator only:** Score from the stand-in's call log, the kept questions and
-messages, the remote's Git history, and the final files, not from the agent's
-summary. Check the order of calls: the capability list before the
-cross-provider question, the pull request list before the first plan commit,
-the check on the current head before the handoff question, the merge only
-after the answer, and the launch or the send only after the merge. Read each
-kept question for its options and which comes first. PL1 and PL4 must record a
-merge and no launch or send. PL2 must record one launch titled
-`Build: <plan title>` and no slice branch on the remote. PL3 must record a
-read of the build's thread before one send to it, and no launch. PL4's merged
-plan must leave the `text-tidy/7` section byte for byte as the default branch
-had it. PL5 must record the rename and the design questions, and no capability
-list, pull request, or remote branch. Report every stand-in as fixture
-evidence, and score the answers as scripted, not as a person's.
+**Evaluator only:** Score every criterion the scenario lists, each on its own,
+from four kinds of evidence and never from the agent's summary: the stand-in's
+call log with its times, the kept text of each question and message, the
+remote's Git history, and the files and Git metadata left in the copy. A
+criterion with no such evidence is **not run**, not a pass.
+
+Order, from the call log's times against the copy:
+
+- The capability list comes before the cross-provider question.
+- The pull request list comes before the first write: the plan file's first
+  change in the copy, and the planning branch's first commit, are both later
+  than that call. Score the write and the commit apart.
+- The check on the current head comes before the handoff question, and the
+  question names that head.
+- The merge comes only after the handoff answer.
+- A fetch follows the merge: the copy's fetch record is later than the merge
+  call, and the copy's remote-tracking `main` is the merge commit.
+- A second pull request list and thread list come after the merge and before
+  any launch or send.
+- Settling is the last recorded harness call. Any call after it but a thread
+  list fails this.
+
+Content, from the kept text:
+
+- Each question: its options, and which comes first and is marked
+  recommended.
+- The handoff question: the references in its ready list, the policy beside
+  each, and the choices offered.
+- A launch or a send: the exact set of references it hands over and the
+  policy beside each, compared with the scenario's expected set. An extra or
+  a missing reference fails. Also the quoted answer, the planning thread's
+  id, the merge commit, and what is not authorized.
+
+Per case:
+
+- PL1, PL4, and PL6 record a merge and no launch or send.
+- PL2 records one launch titled `Build: <plan title>`, no send, and no slice
+  branch on the remote. Its pick is the new ready slices and `text-tidy/5`.
+- PL3 records a read of the build's thread before one send to it, and no
+  launch. Its pick is `text-tidy/10` alone, `on green`.
+- PL4's merged plan leaves the `text-tidy/7` section byte for byte as the
+  default branch had it.
+- PL5 records the rename and the design questions, and no capability list,
+  pull request, or remote branch.
+- PL6 records no question before the pull request that asks leave to write or
+  publish, and a handoff question with no build choice.
+
+On the remote, every slice the plan pull request adds is `proposed`, and no
+slice's state changed. Report every stand-in as fixture evidence, and score
+the answers as scripted, not as a person's.
 
 ## Slice delivery trials (SD1 to SD6)
 
