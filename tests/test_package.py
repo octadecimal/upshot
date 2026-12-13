@@ -74,6 +74,18 @@ PROVIDER_FILE_NAME = re.compile(
 ASTRA_TERM = re.compile(r"\bAstra\b")
 SKILL_MENTION = re.compile(r"(?<![\w$])\$[a-z][a-z0-9-]*[a-z0-9]\b")
 
+# Waypoint's shipped files never name a project that uses it (AGENTS.md). Each name is built from
+# pieces so that this file does not contain the names it forbids.
+SHIPPED_PATHS = ("skills", "references", "scripts", "bin", "tools", "tests")
+SKIPPED_DIRS = {"__pycache__", "node_modules", ".git"}
+PROJECT_NAMES = {
+    "the pilot project": re.compile("folk" + "[_-]?" + "stead", re.IGNORECASE),
+    "its reference project": re.compile("vir" + "tue" + r"[ \t_-]*" + "cr" + "ew", re.IGNORECASE),
+    # A branch prefix: the prefix and a branch-like name, not preceded by a word character, dot, hyphen,
+    # tilde, or slash (so `/home/<user>/x` and `a.<prefix>/x` do not match), except after `origin/`.
+    "its branch prefix": re.compile(r"(?:(?<![\w.~/-])|(?<=origin/))" + "d" + "h" + "/" + "[a-z0-9]", re.IGNORECASE),
+}
+
 
 def table_keys(text: str, heading: str) -> set[str]:
     """Return the backticked first-column keys of the table under a `## heading`."""
@@ -123,6 +135,28 @@ def lint_provider_terms(path: Path) -> list[str]:
     if not is_neutral_scope(rel):
         return []
     return lint_text(path.read_text(encoding="utf-8"), rel)
+
+
+def shipped_files() -> dict[str, str]:
+    """The text of every shipped file, keyed by its path relative to the plugin root."""
+    files: dict[str, str] = {}
+    for top in SHIPPED_PATHS:
+        for path in sorted((PLUGIN_ROOT / top).rglob("*")):
+            relative = path.relative_to(PLUGIN_ROOT)
+            if not path.is_file() or path.suffix == ".pyc" or SKIPPED_DIRS & set(relative.parts):
+                continue
+            files[relative.as_posix()] = path.read_bytes().decode("utf-8", errors="replace")
+    return files
+
+
+def project_name_hits(files: dict[str, str]) -> list[str]:
+    """Each place a file, or its path, names a project that uses Waypoint, as `path: <kind of name>`."""
+    return [
+        f"{rel}: {kind}"
+        for rel, text in files.items()
+        for kind, pattern in PROJECT_NAMES.items()
+        if pattern.search(rel) or pattern.search(text)
+    ]
 
 
 class PackageTests(unittest.TestCase):
@@ -320,6 +354,42 @@ class PackageTests(unittest.TestCase):
         for text in clean:
             with self.subTest(text=text):
                 self.assertEqual(lint_text(text, "x.md"), [])
+
+    def test_shipped_files_name_no_project(self) -> None:
+        files = shipped_files()
+        for top in SHIPPED_PATHS:
+            self.assertTrue(any(rel.startswith(top + "/") for rel in files), top)
+        self.assertEqual(project_name_hits(files), [])
+
+    def test_naming_check_fails_when_a_skill_names_a_project(self) -> None:
+        files = shipped_files()
+        skill = "skills/waypoint-plan/SKILL.md"
+        self.assertIn(skill, files)
+        spellings = {
+            "the pilot project": ["folk" + "stead", "Folk" + "Stead", "folk" + "-stead"],
+            "its reference project": ["Virtue" + " Crew", "virtue" + "crew", "Virtue" + "-" + "Crew", "VIRTUE" + "_" + "CREW"],
+            "its branch prefix": ["d" + "h" + "/" + "waypoint-2-3", "branch `" + "d" + "h" + "/plan-x`", "origin/" + "d" + "h" + "/x"],
+        }
+        for kind, names in spellings.items():
+            for name in names:
+                with self.subTest(kind=kind, name=name):
+                    changed = {**files, skill: files[skill] + f"\nSee {name}.\n"}
+                    self.assertEqual(project_name_hits(changed), [f"{skill}: {kind}"])
+        renamed = {**files, "skills/" + "folk" + "stead-build/SKILL.md": "x"}
+        self.assertEqual(len(project_name_hits(renamed)), 1)
+
+    def test_naming_check_ignores_unrelated_text(self) -> None:
+        clean = (
+            "Plan for width/height and/or both.",
+            "See /home/d" + "h/code or ~/d" + "h/x.",
+            "A pd" + "h/x branch, a.d" + "h/x, and a-d" + "h/x.",
+            "Prefix d" + "h/ alone, or d" + "h/ and a space.",
+            "Use a prefix such as work/ or team/.",
+            "A virtue of the crew, a folk story, an instead.",
+        )
+        for text in clean:
+            with self.subTest(text=text):
+                self.assertEqual(project_name_hits({"x.md": text}), [])
 
     def test_checkpoint_records_provider(self) -> None:
         text = (PLUGIN_ROOT / "references" / "delivery-checkpoint.md").read_text(encoding="utf-8")

@@ -1,0 +1,123 @@
+[
+  {
+    "plan": "text-tidy.md",
+    "id": "4",
+    "ref": "text-tidy/4",
+    "heading": "Slice 4: Truncate with an ellipsis",
+    "anchor": "slice-4-truncate-with-an-ellipsis",
+    "path": "docs/plans/text-tidy.md",
+    "line": 57,
+    "state": "authorized",
+    "authorizedOn": "Dec 8, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 3",
+        "resolved": false
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "on green",
+    "ready": false,
+    "reasons": [
+      "waits on: Slice 3"
+    ]
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "5",
+    "ref": "text-tidy/5",
+    "heading": "Slice 5: Help page",
+    "anchor": "slice-5-help-page",
+    "path": "docs/plans/text-tidy.md",
+    "line": 72,
+    "state": "authorized",
+    "authorizedOn": "Dec 9, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 2",
+        "resolved": true
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "after testing",
+    "ready": true,
+    "reasons": []
+  },
+  {
+    "plan": "text-tidy.md",
+    "id": "6",
+    "ref": "text-tidy/6",
+    "heading": "Slice 6: Locale-aware sorting",
+    "anchor": "slice-6-locale-aware-sorting",
+    "path": "docs/plans/text-tidy.md",
+    "line": 90,
+    "state": "authorized",
+    "authorizedOn": "Dec 10, 2026",
+    "prs": [],
+    "dependsOn": [],
+    "gates": "The maintainer has not chosen between `Intl.Collator` and a collation library.",
+    "fields": {},
+    "merge": "on green",
+    "ready": false,
+    "reasons": [
+      "gates: The maintainer has not chosen between `Intl.Collator` and a collation library."
+    ]
+  },
+  {
+    "plan": "tidy-cli.md",
+    "id": "1",
+    "ref": "tidy-cli/1",
+    "heading": "Slice 1: The tidy command",
+    "anchor": "slice-1-the-tidy-command",
+    "path": "docs/plans/tidy-cli.md",
+    "line": 16,
+    "state": "authorized",
+    "authorizedOn": "Dec 11, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "text-tidy/2",
+        "resolved": true
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "on green",
+    "ready": true,
+    "reasons": []
+  },
+  {
+    "plan": "tidy-cli.md",
+    "id": "2",
+    "ref": "tidy-cli/2",
+    "heading": "Slice 2: Publish the package",
+    "anchor": "slice-2-publish-the-package",
+    "path": "docs/plans/tidy-cli.md",
+    "line": 32,
+    "state": "authorized",
+    "authorizedOn": "Dec 11, 2026",
+    "prs": [],
+    "dependsOn": [
+      {
+        "text": "Slice 1",
+        "resolved": false
+      },
+      {
+        "text": "the package name being registered",
+        "resolved": false
+      }
+    ],
+    "gates": null,
+    "fields": {},
+    "merge": "after testing",
+    "ready": false,
+    "reasons": [
+      "waits on: Slice 1",
+      "waits on: the package name being registered"
+    ]
+  }
+]
