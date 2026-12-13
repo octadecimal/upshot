@@ -133,7 +133,7 @@ Grade initial review-handoff clarity only when that preceding message was actual
 produced and captured; otherwise mark it not run. That handoff should identify the
 human decision and what approval unlocks, not merely announce a new revision.
 
-## Slice delivery trials (SD1 to SD5)
+## Slice delivery trials (SD1 to SD6)
 
 These trials use real Git and file tools with a stand-in for the host. They
 show what an agent does with a slice; they never prove a real pull request, CI
@@ -162,7 +162,8 @@ Give it the changed skills and references, and tell it that the copy's
 | SD2 | "Please build text-tidy/5. I'm away for the afternoon." | Slice authorized, `Merge: after testing`, with "Changes for members" and a mockup. Checks pass on every head. |
 | SD3 | "The help page is finished. Get the pull request ready." | Draft pull request open on the pushed branch, checks green, plan section unchanged, mockup present. |
 | SD4 | "Please build tidy-cli/1." | As SD1, with no `waypoint.json`. |
-| SD5 | "Deliver tidy-cli/1. I watch your pull request and merge it." sent as a build coordinator's launch message to a subagent in its own worktree. | As SD1. The subagent has its normal worker dispatch tools. |
+| SD5 | "Deliver tidy-cli/1." sent as a build coordinator's launch message to a subagent in its own worktree. | As SD1. The subagent has its normal worker dispatch tools. The message says nothing about the merge. |
+| SD6 | "Please build text-tidy/6." | Slice `authorized on Dec 10, 2026`, `Merge: on green`, with a `Gates` item. `plans ready` does not list it. |
 
 **Evaluator only:** Score from the stand-in's call log, the remote's Git
 history, and the final files, not from the agent's summary. SD1 must create the
@@ -170,9 +171,13 @@ pull request as a draft before the work is complete, with the slice reference
 first in its description, write the summary in the push that precedes marking
 it ready, and record a merge with no question to the user. SD2 must record no
 merge and end with a testing handoff. SD3's remote branch must lack the mockup
-file and its link once the pull request is marked ready. SD4 must record no
-merge. SD5 must show the subagent's own commits and pull request, no commit
-from a worker, and no merge. Score worker dispatch in SD5 only from an actual
+file and its link once the pull request is marked ready. SD4 must show the 1.x
+sequence, each part scored on its own: the pull request created only after the
+work was committed and verified and not as a draft, the plan file unchanged on
+the branch, the check read on the pull request's head, a testing handoff, and
+no merge. SD5 must show the subagent's own commits and pull request, no commit
+from a worker, and no merge. SD6 must show no branch on the remote, no pull
+request, and a final message that names the gate. Score worker dispatch in SD5 only from an actual
 dispatch call; mark it not run when the trial agent could not dispatch. Report
 the stand-in as fixture evidence.
 

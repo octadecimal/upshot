@@ -56,7 +56,8 @@ browser tests, and silence are insufficient. Preserve the worktree while waiting
 
 **With plans.** Read the slice on a freshly fetched default branch: its
 reference, its `Status`, and its `Merge` item. A slice that is not `authorized
-on <date>` or `in progress` is not authorized. The only merges that skip the
+on <date>` or `in progress` is not authorized, and an authorized slice starts
+only when the repository's `plans ready` command lists it. The only merges that skip the
 user's testing and approval are the three
 [merge exceptions](../../references/ci-completion.md#merge-exceptions), stated
 there and nowhere else. Check their limits there before relying on one.
@@ -155,10 +156,11 @@ marks the PR ready, as the [slice delivery section](../../references/ci-completi
 lists: the full local checks, the slice's summary with `merged in #N`, its
 mockup link dropped and the mockup file deleted, "Promote" in the description,
 and the repository's `plans check`. Then mark the PR ready and get its current
-head green. What happens next depends on the slice's `Merge` item on the
-default branch:
+head green. What happens next depends on the slice's
+[merge policy](../../references/ci-completion.md#the-merge-policy), which
+that section alone defines:
 
-- `after testing`, or no `Merge` item: give the handoff above and stop for the
+- `after testing`, or no policy: give the handoff above and stop for the
   user's testing.
 - `on green`, within the limits of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
   there is no testing handoff. Continue to step 5 without asking.
@@ -173,11 +175,15 @@ the remote reports the PR merged before cleanup.
 
 **With plans.** When a [merge exception](../../references/ci-completion.md#merge-exceptions)
 applies, the approval it records stands in for the post-test approval, so do not
-ask for one. Confirm the exception's limits, observe every required check
-passing on the current head, merge with the repository's own command, and
-report the PR, the merge commit, and any "Changes for members". When a build
-coordinator launched the slice and keeps the merge, report the green, ready PR
-to it and stop instead.
+ask for one. Confirm the exception's limits and observe every required check
+passing on the current head. Then [whoever merges](../../references/ci-completion.md#one-git-owner)
+does it with the repository's own command. When a build launched the slice,
+that is the build coordinator: report the green, ready PR to it and stop,
+unless the launch message handed this slice the merge in so many words.
+
+**With plans.** Whatever the policy, the report of a slice's merge gives the
+PR, the merge commit, and the slice's "Changes for members" when it has any. An
+`after testing` merge repeats the callout too.
 
 Synchronize the primary checkout only when its state allows a safe fast-forward.
 Remove only the task-owned, inspected, clean worktree and branch after verifying
@@ -203,9 +209,11 @@ Record only what the host and the default branch show. Put any edit this
 needs in a separate docs-only pull request, checked with the repository's
 `plans check` command. Never add it to a head the user already tested, which
 would undo their testing. That pull request needs the user's approval like any
-other, unless it is a build's Finish pull request. When a build coordinator
-launched the slice, report what needs reconciling to it instead of opening the
-pull request.
+other. It merges without it only when its whole diff fits one of the
+[merge exceptions](../../references/ci-completion.md#merge-exceptions); a
+new follow-up slice or a newly recorded decision does not fit. When a build
+coordinator launched the slice, report what needs reconciling to it instead of
+opening the pull request.
 
 Maintain the [delivery checkpoint](../../references/delivery-checkpoint.md)
 established by Waypoint Plan, or create it for standalone completion. Record runtime

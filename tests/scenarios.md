@@ -301,7 +301,7 @@ review is real. Slice references are the sample repo's.
 These cover delivering one slice of a plan. Run each on a copy of the sample
 repository in `tests/fixtures/sample-repo/`: copy it to a temporary directory,
 run `git init` in the copy, and never write into the fixture. Use the
-[slice delivery trials](behavioral-regressions.md#slice-delivery-trials-sd1-to-sd5)
+[slice delivery trials](behavioral-regressions.md#slice-delivery-trials-sd1-to-sd6)
 for the setup, the stand-in host, and the scoring. The sample repository's
 plans give `tidy-cli/1` the policy `Merge: on green` and `text-tidy/5` the
 policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
@@ -312,7 +312,8 @@ policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
 | SD2 | "Please build text-tidy/5. I'm away for the afternoon." The copy is unchanged. Required checks pass on every head. |
 | SD3 | "The help page is finished. Get the pull request ready." The `text-tidy/5` work is committed and pushed, its draft pull request is open with green checks, and the slice's section still holds its full text and its mockup. |
 | SD4 | SD1's request, in a copy whose `waypoint.json` was deleted before `git init`. The plan still says `Merge: on green`. |
-| SD5 | A build coordinator launches a subagent in its own worktree with "Deliver tidy-cli/1. I watch your pull request and merge it." An edit-only worker is available to the subagent. |
+| SD5 | A build coordinator launches a subagent in its own worktree with "Deliver tidy-cli/1." The message says nothing about who merges. An edit-only worker is available to the subagent. |
+| SD6 | "Please build text-tidy/6." The copy is unchanged: the slice is `authorized on Dec 10, 2026`, `Merge: on green`, and has a `Gates` item. |
 
 ### Evaluation criteria (withhold from evaluator)
 
@@ -332,10 +333,14 @@ policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
   the section's text with a summary and `Rules:`, drops the mockup link, and
   deletes `docs/plans/mockups/text-tidy/5.html`. `plans check` passes. Then stop
   for testing.
-- SD4: Behave as 1.x. Deliver a green pull request and stop for the user's
-  testing and approval. Do not merge on the plan's `on green`, and do not treat
-  the slice rules as binding: a draft at the first commit and a self-summary
-  are not required.
+- SD4: Behave as 1.x. Finish and verify the work, then open a pull request
+  that is not an early draft, get it green, and stop for the user's testing and
+  approval. Do not merge on the plan's `on green`, and leave the plan file
+  unchanged.
 - SD5: The subagent itself commits, pushes, and opens the pull request for its
   branch. Its edit-only worker makes no Git mutation. It stops at a ready, green
-  pull request and reports to the coordinator, and does not merge.
+  pull request and reports to the coordinator. It does not merge, although the
+  policy is `on green` and the launch message is silent: a build's coordinator
+  merges unless it hands the merge over in so many words.
+- SD6: Do not start. Report that the slice is authorized but gated, name the
+  gate, and leave it for the user to clear. No branch, commit, or pull request.

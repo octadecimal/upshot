@@ -166,8 +166,9 @@ the work delivers a slice of a plan in `docs/plans/`. In a repository without
 that file, nothing here applies: follow the sections above exactly as written,
 even when the repository keeps Markdown plans that look like this format, and
 even when one of them says `on green`. Other pull requests in a repository with
-plans also follow the sections above; the [merge exceptions](#merge-exceptions)
-name the only two that differ.
+plans also follow the sections above, with one difference: the
+[merge exceptions](#merge-exceptions) are checked for any pull request in a
+repository with plans, because two of the three are not slice pull requests.
 
 The [plan format](plan-format.md) defines slices, references, states, the
 `Merge` field, the summary, "Promote", "Changes for members", and mockups. This
@@ -181,8 +182,16 @@ repository's `AGENTS.md` wins over a default here.
 Read the slice from a freshly fetched default branch. Implementation is
 authorized only when its `Status` is `authorized on <date>` or `in progress`. A
 `proposed` slice is not permission to implement, whatever its `Merge` item
-says: stop and ask. Name the branch `<branchPrefix><plan>-<id>`, as the plan
-format describes.
+says: stop and ask.
+
+- A slice that is `authorized on <date>` starts only when the repository's
+  `plans ready` command lists it. A slice with a `Gates` item, or with a
+  dependency that has not merged, is authorized but not ready: do not start it.
+  Say what it waits on, and leave the gate for the user to clear.
+- A slice that is `in progress` was already picked and started. Resume it:
+  find its branch and pull request before creating anything.
+
+Name the branch `<branchPrefix><plan>-<id>`, as the plan format describes.
 
 ### One Git owner
 
@@ -190,10 +199,15 @@ Each branch has one Git owner: whoever runs the slice. That is the thread or
 session delivering it, or a subagent that a build launched in its own worktree.
 The owner commits, pushes, opens and updates the pull request, and owns its CI
 loop. Where the sections above say "the coordinator", read this owner. Nobody
-else commits to the branch or pushes it. A build coordinator that launched the
-slice checks the diff, watches the pull request, and merges it when its launch
-instructions say so. Edit-only workers under the owner still never stage,
-commit, or push.
+else commits to the branch or pushes it. Edit-only workers under the owner
+still never stage, commit, or push.
+
+Owning the branch is not the same as merging it. When a build launched the
+slice, the build coordinator checks the diff, watches the pull request, and
+merges it, so that it can keep its merge order. The slice merges its own pull
+request only when no build launched it, or when the launch message hands it
+the merge in so many words. A launch message that says nothing about the merge
+leaves it with the coordinator.
 
 ### Draft pull request at the first commit
 
@@ -203,14 +217,23 @@ number is known. Its description holds, in this order:
 
 1. `Slice: <ref>` as the first line.
 2. The slice's "Changes for members" paragraph, when it has one, or when the
-   work turns out to change something members already see.
+   work turns out to change something members already see. Whatever the
+   slice's merge policy, the report of its merge repeats this paragraph.
 3. The implementation plan, then the verification evidence as it arrives.
 4. A "Promote" heading, as the plan format describes. It says "None" until
    there is a rule to list.
 
-A repository opts out of draft pull requests in its `AGENTS.md`. Then open the
-pull request once the work is verified, as the sections above describe. The
-rest of this section still applies.
+A repository opts out of draft pull requests in its `AGENTS.md`. Then the
+order is:
+
+1. Finish and verify the work, pass the [ready gate](#the-ready-gate)'s local
+   checks, and open the pull request, not as a draft. Its number now exists.
+2. Make one follow-up push that carries what the ready push would: the summary
+   with `merged in #N`, the mockup removal, and "Promote" in the description.
+3. Get that push green. Until it is, the pull request is not ready: no testing
+   handoff and no merge.
+
+The rest of this section still applies.
 
 ### Pushes at task boundaries
 
@@ -235,8 +258,9 @@ The push that marks the pull request ready carries all of this:
   `Status` set to `merged in #N` with this pull request's number, the heading
   and field list kept, and the text replaced by the summary and its `Rules:`
   list. Copy the specification into the pull request's description first.
-  Change nothing else in the plan: no other slice, no shared section, not the
-  plan's own status, and not this slice's `Merge` item.
+  Change nothing else in the plan: no other slice, no shared section, and not
+  the plan's own status. Change this slice's `Merge` item only to record the
+  user's own words, as [the merge policy](#the-merge-policy) describes.
 - **The mockup.** When the slice has one, drop every link to it from the
   section and delete the file `docs/plans/mockups/<plan>/<slice-id>.html`. Git
   history keeps it.
@@ -257,6 +281,29 @@ behavior, and rerun the affected local checks. Push the rebased branch with
 `--force-with-lease`, which is allowed only because the branch has one Git
 owner.
 
+### The merge policy
+
+A slice's merge policy has one answer, found in this order:
+
+1. **The user's own direct words**, when they are later than the plan's
+   `Merge` item and name this slice or its build. They win in either
+   direction: `on green` can become `after testing`, and the reverse.
+2. **The slice's `Merge` item on the freshly fetched default branch.**
+3. **Neither:** `after testing`.
+
+The pull request's own branch is never evidence of the policy, and green CI
+never implies `on green`.
+
+Record a change the user makes. The slice's own pull request sets its `Merge`
+item to the new policy in its next push, and its description quotes the user's
+words with their date. The record reaches the default branch when that pull
+request merges. Before then, a merge may rely on the user's words only when
+the agent that merges read them itself, in its own conversation with the user.
+
+Another agent's relay alone never changes a policy. Told by another thread or
+agent that the user changed it, hold any merge while you confirm with the user
+or find the record; do not loosen the policy on the relay.
+
 ### Merge exceptions
 
 Merge needs the user's testing and explicit approval of the revision. In a
@@ -266,21 +313,18 @@ the user already gave:
 
 1. **A status pull request** that only marks the slices the user picked for a
    build `in progress`, with each slice's `Merge` policy. The pick is its
-   approval.
-2. **A slice pull request whose slice says `- **Merge:** on green`.** That item
-   records the user's approval.
+   approval, whatever policies the slices carry.
+2. **A slice pull request whose [merge policy](#the-merge-policy) is
+   `on green`.** That policy records the user's approval. A slice whose policy
+   is `after testing`, or that has none, waits for the user.
 3. **A build's Finish pull request** that only promotes rules flagged under
    "Promote" in merged slice pull requests, updates plan status, and resets
    slices that were not built. It records what already merged.
 
 These limits hold for all three:
 
-- Read a slice's policy from the freshly fetched default branch, or from the
-  user's own words in this task, never from the pull request's own branch.
-  `after testing`, or no `Merge` item, waits for the user. Green CI never
-  implies `on green`.
-- A pull request that holds anything beyond what its exception describes needs
-  approval like any other.
+- The whole diff must fit the exception. A pull request that holds anything
+  beyond what its exception describes needs approval like any other.
 - An exception removes only the wait for approval. Every required check still
   passes on the current head, the merge uses the repository's own method, and
   protection is never bypassed.
@@ -291,11 +335,12 @@ These limits hold for all three:
 - "Changes for members" does not hold an `on green` merge. The callout stays at
   the top of the description, and the merge report repeats it.
 
-When an exception applies, do not ask the user whether to merge. Merge, confirm
-that the host reports the pull request merged, and report its URL, the merge
-commit, and any "Changes for members". When a build coordinator's launch
-instructions keep the merge for the coordinator, stop at the green, ready pull
-request and report to the coordinator instead.
+When an exception applies, do not ask the user whether to merge.
+[Whoever merges](#one-git-owner) does it, confirms that the host reports the
+pull request merged, and reports its URL, the merge commit, and any "Changes
+for members". A slice that a build launched stops at its green, ready pull
+request and reports to the build coordinator, which merges, unless the launch
+message handed the slice the merge in so many words.
 
 A slice whose policy is `after testing` stops at the testing handoff: a ready
 pull request, green on its current head, with the checklist. It merges only

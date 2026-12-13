@@ -41,7 +41,10 @@ Explicit plan-only, local-only, no-push, or no-PR decisions override the green-P
 default. Design approval alone does not authorize implementation. Execution
 authority does not grant merge authority. `waypoint:waypoint-complete` still
 requires current-head green CI before hands-on testing and explicit post-test
-approval before merge.
+approval before merge. With plans, meaning the repository's root holds a
+`waypoint.json` and the work is a slice, the one difference is a pull request
+that fits a [merge exception](../../references/ci-completion.md#merge-exceptions):
+it needs no testing stop and no post-test approval.
 
 ## Process
 
@@ -294,7 +297,9 @@ For an explicit local-only/no-push/no-PR target, report the verified result and
 preserved workspace. Otherwise approved implementation flows into
 `waypoint:waypoint-complete`; continue through current-head green CI without
 another routine prompt. Stop for user testing at that point; merge requires
-explicit approval after the user tests that exact revision.
+explicit approval after the user tests that exact revision. With plans, a pull
+request that fits a [merge exception](../../references/ci-completion.md#merge-exceptions)
+does not stop there: `waypoint:waypoint-complete` says who merges it.
 
 ## Common rationalizations
 
