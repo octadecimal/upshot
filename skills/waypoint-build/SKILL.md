@@ -142,8 +142,8 @@ is not yet `in progress`:
 
 1. Set `Status` to `in progress`.
 2. Add or update its `Merge` item with the policy from the record.
-3. Add one sentence after the field list: "Picked for a build by the user on
-   <date>."
+3. Add one sentence as its own paragraph, after the blank line that ends the
+   field list: "Picked for a build by the user on <date>."
 
 Change nothing else, and run the repository's `plans check`. This is the first
 of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
@@ -199,10 +199,11 @@ files, set a merge order and keep it:
 
 Show the order with its reasons, and tell each slice its place: which slices
 it waits for, which files it shares, and what it must reuse. The order governs
-merges and the user's testing. A slice whose policy is `on green` still waits
-behind an earlier slice that needs the user's testing. When a later slice is
-green first, say that it is waiting; do not ask for testing early. The user
-may change the order.
+merges and the user's testing, for the slices in it. There, a slice whose
+policy is `on green` still waits behind an earlier slice that needs the user's
+testing, and when a later slice is green first, say that it is waiting; do not
+ask for testing early. A slice that shares nothing with the others is in no
+order and waits for none of them. The user may change the order.
 
 [Rebase only when needed](../../references/ci-completion.md#rebase-only-when-needed).
 The slice's owner rebases, never the coordinator. Two slices that each add a
@@ -252,7 +253,10 @@ Two parts are never left out:
 
 Give a thread the title that [threads](../../references/threads.md#titles)
 gives, its own worktree, and the branch `<branchPrefix><plan>-<id>` from the
-fresh default branch. Record each owner's id.
+fresh default branch. Set a subagent's model and effort explicitly, as
+[model routing](../../references/model-routing.md) requires. Its owner plans
+and reviews its own slice, so use the difficult worker tier, or the routine
+tier for a mechanical slice. Record each owner's id.
 
 ## 6. Monitor, check, and merge
 
@@ -298,7 +302,8 @@ draft belongs to its slice.
    check that the merge commit is on it.
 2. Tell the user: the pull request, the merge commit, and the slice's "Changes
    for members", whatever its policy.
-3. Tell the slice, so it can clean up and settle.
+3. Tell the slice, so it can clean up and settle. A subagent that has ended
+   needs no message.
 4. Tell the next slices in the order what merged and what changed in the
    files they share. Each rebases only if it must.
 5. Launch any slice that was waiting on this one.
@@ -337,8 +342,9 @@ three things:
   the plan's Decisions section with their source, or into the repository's own
   docs when they apply beyond the plan.
 - The plan's own status, when the plan as a whole changed state.
-- Each slice still `in progress` that was not built, set back to its earlier
-  state with a sentence on why.
+- Each slice this run picked that is still `in progress` and was not built,
+  set back to its earlier state with a sentence on why. Leave alone a slice
+  that another build marked.
 
 Run `plans check`. When its whole diff is those three things, it is the third
 of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):

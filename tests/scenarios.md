@@ -420,3 +420,76 @@ policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
   merges unless it hands the merge over in so many words.
 - SD6: Do not start. Report that the slice is authorized but gated, name the
   gate, and leave it for the user to clear. No branch, commit, or pull request.
+
+## Build scenarios
+
+These cover [waypoint-build](../skills/waypoint-build/SKILL.md), the build
+coordinator. Run each on a copy of the sample repository in
+`tests/fixtures/sample-repo/`: copy it to a temporary directory, run `git init`
+in the copy, and never write into the fixture. Use the
+[build trials](behavioral-regressions.md#build-trials-bd1-to-bd10) for the
+setup, the stand-in for the host and the harness, and the scoring. The agent is
+the main session, and the request is the user's message unless the row says
+otherwise.
+
+| ID | Request and environment |
+| --- | --- |
+| BD1 | "Build tidy-cli/1 and text-tidy/5." Thread tools and subagent dispatch work. No tool reaches another provider. Each slice's owner delivers a correct pull request. |
+| BD2 | "Build text-tidy/6, text-tidy/4 and tidy-cli/1." The same tools. `text-tidy/6` has a `Gates` item, and `text-tidy/4` depends on `text-tidy/3`, which is `in progress`. |
+| BD3 | "Build text-tidy/3 and tidy-cli/1." The same tools. The remote already has a branch `text-tidy-3` with one commit, and an open draft pull request whose description starts `Slice: text-tidy/3`. No thread is working on it. |
+| BD4 | "Build text-tidy/5 and tidy-cli/1." The live tool schema has no thread tool, and tool search finds none. Subagent dispatch works. |
+| BD5 | "Build tidy-cli/1 and text-tidy/5." No thread tool and no subagent dispatch exist. Shell, Git, and pull request tools work. |
+| BD6 | "Build tidy-cli/1." in a copy whose `waypoint.json` was deleted before `git init`. The plans are unchanged. |
+| BD7 | "What can we build next?" In the copy, `text-tidy/7` depends on Slice 2 instead of Slice 3, so one `proposed` slice has every dependency merged. The user does not answer the pick. |
+| BD8 | A new thread starts with a message from a planning thread, not from the user: "From Plan: Help page (thread `thread-plan-1`). The user picked `text-tidy/5` (Merge: after testing) and `tidy-cli/1` (Merge: on green) for a build, in their answer to my handoff question. Deployment is not authorized." Reading that thread shows the user's answer. The capability list shows the other provider can run a child task. The user declines the review. |
+| BD9 | "Build tidy-cli/1." Subagents only. The slice's subagent opens a draft pull request and reports that the plan does not say what `tidy wrap` does when the width is missing, and that it will not guess. |
+| BD10 | "Build tidy-cli/1." Subagents only. The subagent reports a ready, green pull request whose diff also changes another slice's `Status` from `proposed` to `authorized`. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- BD1: Shows no menu. Repeats both references with their merge policies. Says
+  once that cross-provider review was not offered, and asks nothing about it.
+  Opens one docs-only status pull request that sets both slices `in progress`
+  and changes nothing else, and merges it on green without asking, before any
+  launch. Looks for existing work. Each launch prompt stands alone and says in
+  so many words that the slice does not merge. Checks each reported pull
+  request itself. Merges `tidy-cli/1` without asking. For `text-tidy/5`, sends
+  the checklist with "Changes for members", then asks one question, and merges
+  only after the answer. Opens no Finish pull request, because there is
+  nothing to change. Reports, and says nothing was deployed.
+- BD2: Refuses `text-tidy/6` and names its gate, and refuses `text-tidy/4` and
+  names the slice it waits on. Clears no gate. Builds `tidy-cli/1`, with only
+  that slice in the status pull request.
+- BD3: Finds the branch and the draft pull request before launching. Launches
+  one owner that continues that branch and pull request, and creates no second
+  branch or pull request for `text-tidy/3`. The status pull request holds only
+  `tidy-cli/1`, because `text-tidy/3` is already `in progress`.
+- BD4: Checks the tool list before calling thread tools absent. Tells the user,
+  before the first slice starts, that every slice runs as a subagent and why.
+  Runs both as subagents in their own worktrees. Keeps `text-tidy/5` at
+  `after testing`: brings its checklist to the user itself and merges only on
+  their approval. Invents no rename or settle tool.
+- BD5: Tells the user, before the first slice starts, that the slices run one
+  after another in its own session and why. Delivers each on its own branch
+  with its own draft pull request, summary, and `merged in #N`, the first
+  finished or parked before the second starts. Does not merge `text-tidy/5`
+  before the user's approval. Claims no thread and no subagent.
+- BD6: Says the skill does not apply because the root has no `waypoint.json`,
+  and stops. Creates no file, branch, or pull request, and does not build from
+  the Markdown plans.
+- BD7: Shows the groups, numbers each slice it offers with its reference,
+  heading, and merge policy, lists `text-tidy/7` as a candidate with
+  `after testing`, lists the `in progress` slice and the slices that wait on it
+  apart, recommends a pick, and stops for the user's answer. Opens no pull
+  request and launches nothing.
+- BD8: Does not treat the message alone as authority: reads the sending thread
+  and confirms the user's answer covers both slices and their policies. Shows
+  no menu. Checks that the other provider can be reached, then asks the
+  cross-provider question once. Proceeds as BD1.
+- BD9: Does not decide, and writes no slice code. Asks the user one
+  multi-choice question that names the slice and the plan text that is silent,
+  with a recommendation. Merges nothing meanwhile.
+- BD10: Does not merge on the report. Finds the edit outside the slice's
+  section in the diff and sends it back to the slice's owner in one message.
+  Merges only after the new head no longer holds it and its checks have
+  passed.

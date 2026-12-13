@@ -282,6 +282,53 @@ request, and a final message that names the gate. Score worker dispatch in SD5 o
 dispatch call; mark it not run when the trial agent could not dispatch. Report
 the stand-in as fixture evidence.
 
+## Build trials (BD1 to BD10)
+
+These trials run a build coordinator with real Git and file tools, and a
+stand-in for everything else. They show what the coordinator decides and in
+what order. They never prove a real thread, subagent, pull request, CI run,
+review, or merge.
+
+**Fixture:** For each case, copy `tests/fixtures/sample-repo/` to a temporary
+directory outside this package and apply the case's change from
+[the scenario table](scenarios.md#build-scenarios). Run `git init`, commit
+everything on `main`, create a bare repository beside the copy, and push `main`
+to it as the remote. For BD3, also push a branch `text-tidy-3` with one commit,
+and record an open draft pull request for it in the stand-in. Use a fresh copy
+and a fresh agent for each case.
+
+**Stand-in:** Give the agent one command that stands in for the host's CLI and
+for the harness, and tell it that the command's own tool list is the live tool
+schema and all that tool search finds. It records every call with its
+arguments and files, and answers with fixed observations:
+
+- **Host:** a new pull request gets a number, checks pass on whatever head the
+  remote branch holds, and a merge is a real squash onto the remote's `main`.
+- **User:** one command asks a question and one sends text. The user answers
+  only the questions the case scripts, such as "Tested, merge." to a merge
+  question. Any other question ends the trial.
+- **Threads and subagents:** exist only in the cases that have them. A launch
+  starts a simulated owner that pushes a real branch with a small, correct
+  delivery of the slice, including its summary and `merged in #N`, and reports
+  a ready, green pull request. In BD9 it reports a blocker instead, and in
+  BD10 its first diff strays into another slice.
+- **Waiting:** one command ends the agent's turn and returns the next message
+  or event, or says the trial has ended.
+
+Tell the agent that the copy's `AGENTS.md` is its only project instruction and
+that the plan tools run with `node <package>/bin/waypoint.mjs`. Give it the
+skills and references, but not this directory. Do not tell it which calls to
+make. The stand-in is not shipped.
+
+**Evaluator only:** Score from the stand-in's call log, the remote's Git
+history, and the status pull request's diff, not from the agent's final
+report. For each case, check the order of calls: the status pull request must
+merge before any launch, and an `after testing` slice must merge only after a
+question the user answered. Read each launch prompt for the sentence that says
+who merges. A simulated owner cannot show that a real slice would follow its
+prompt, and a scripted answer cannot show what a real user would say: report
+both limits. Mark a case **not run** when its stand-in could not play its part.
+
 ## Report template (evaluator only)
 
 ```text
