@@ -1,0 +1,331 @@
+// Format check for docs/plans: each plan's status line, each slice's field list, no slice tables,
+// and a planning index with exactly one row per plan file. Plain JavaScript, no dependencies.
+//
+// Extra slice fields come in through `options.fields`, a map of field name to `{ pattern? }`.
+// Each is a list of items, split the way `Depends on` is, and each item must match `pattern` when
+// one is given. This module reads no configuration file; the caller passes the options in.
+
+const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+const PLAN_EXPECTED = "Expected a line **Status:** <proposed | active | complete | superseded>.";
+const PLAN_STATUS = /^\*\*Status:\*\* (proposed|active|complete|superseded)$/;
+const STATE = new RegExp(
+  `^(?:proposed|authorized on (?:${MONTHS}) \\d{1,2}, \\d{4}|in progress|merged in #\\d+(?:(?:, and |, | and )#\\d+)*|not kept)$`,
+);
+const FIELD = /^- \*\*([^*:]+):\*\* ?(.*)$/;
+const LIST_ITEM = /^(?:[-*+]|\d+\.)\s/;
+/** The fields every plan may use after Status. */
+const BASE_FIELDS = ["Merge", "Depends on", "Gates"];
+const MERGE_POLICIES = new Set(["on green", "after testing"]);
+const LINK = /\[[^\]]*\]\(([^)]*)\)/g;
+const MASK = "\u0001";
+
+/** The names of the configured extra fields. */
+const extraNames = (options) => Object.keys(options?.fields ?? {});
+
+/** "A, B, and C" for three or more items, "A and B" for two. */
+function joinNames(names) {
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
+
+/** Every field name a slice may carry, Status first. */
+const allFieldNames = (options) => ["Status", ...BASE_FIELDS, ...extraNames(options)];
+
+/** The format a slice's field list must have, shown inline in every field-list problem. */
+function expectedFormat(options) {
+  const optional = [`- **Merge:** <on green | after testing>`, "- **Depends on:** …", "- **Gates:** …", ...extraNames(options).map((name) => `- **${name}:** …`)];
+  const list = `${optional.slice(0, -1).join(", ")}, and ${optional[optional.length - 1]}`;
+  return `Expected a field list directly under the heading: - **Status:** <proposed | authorized on Mon D, YYYY | in progress | merged in #N | not kept | superseded by …>, then optional ${list} items, one per line.`;
+}
+
+/** The GitHub-style anchor for a heading: lowercase, only letters, digits, spaces, hyphens, and underscores, spaces as hyphens. */
+export function headingAnchor(heading) {
+  return heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, "")
+    .replace(/ /g, "-");
+}
+
+/** The id a `Depends on: Slice <id>` item names, or undefined for any other item. */
+export function namedSlice(item) {
+  return /^Slice (\S+)$/.exec(item)?.[1]?.replace(/[:.,;—–-]+$/, "");
+}
+
+/** The lines with fenced code blocks emptied, so line numbers still match the file. */
+function withoutFences(lines) {
+  let fence;
+  return lines.map((line) => {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence === undefined) {
+      if (marker === undefined) return line;
+      fence = marker;
+      return "";
+    }
+    if (marker?.startsWith(fence) === true) fence = undefined;
+    return "";
+  });
+}
+
+const SLICE_ID = /^(?:\d+[a-z]?|[A-Z][a-z]?)$/;
+const BARE_REF = /^([a-z0-9][a-z0-9-]*)\/(\S+)$/;
+
+/** The plan and slice id a bare `<plan>/<id>` dependency item names, or undefined for any other item. */
+export function namedRef(item) {
+  const match = BARE_REF.exec(item);
+  return match === null ? undefined : { plan: match[1] ?? "", id: match[2] ?? "" };
+}
+
+/** The slice id a heading starts with (`Slice <id>` or `<n>.`), or undefined when it has no valid one. */
+function sliceId(heading) {
+  const token = /^Slice (\S+)/.exec(heading)?.[1];
+  const id = token !== undefined ? token.replace(/[:.,;—–-]+$/, "") : /^(\d+[a-z]?)\.\s/.exec(heading)?.[1];
+  return id !== undefined && SLICE_ID.test(id) ? id : undefined;
+}
+
+function splitList(value) {
+  const links = [];
+  const masked = value.replace(LINK, (link) => {
+    links.push(link);
+    return `${MASK}${links.length - 1}${MASK}`;
+  });
+  return masked
+    .split(/\s*,\s*(?:and\s+)?|\s+and\s+/)
+    .map((item) => item.replace(new RegExp(`${MASK}(\\d+)${MASK}`, "g"), (_, n) => links[Number(n)] ?? "").trim())
+    .filter((item) => item !== "");
+}
+
+function stateOf(text) {
+  if (text.startsWith("authorized on ")) return { state: "authorized", authorizedOn: text.slice("authorized on ".length), prs: [] };
+  if (text.startsWith("merged in ")) return { state: "merged", authorizedOn: null, prs: Array.from(text.matchAll(/#(\d+)/g), (match) => Number(match[1])) };
+  if (text === "in progress" || text === "not kept") return { state: text, authorizedOn: null, prs: [] };
+  return { state: "proposed", authorizedOn: null, prs: [] };
+}
+
+function parseSliceStatus(block, options) {
+  const fieldNames = allFieldNames(options);
+  const names = joinNames(fieldNames);
+  const items = [];
+  for (const line of block) {
+    const field = FIELD.exec(line);
+    if (field !== null) {
+      items.push({ name: field[1] ?? "", value: (field[2] ?? "").trim() });
+    } else if (/^\s+\S/.test(line) && items.length > 0) {
+      const last = items[items.length - 1];
+      if (last !== undefined) last.value = `${last.value} ${line.trim()}`.trim();
+    } else if (line.startsWith("- ")) {
+      return { ok: false, reason: `"${line.trim()}" is not a field; fields are ${names}, written as - **Name:** value` };
+    } else {
+      return { ok: false, reason: `"${line.trim()}" directly follows the field list; leave a blank line after the list` };
+    }
+  }
+  const status = items[0];
+  if (status === undefined || status.name !== "Status") return { ok: false, reason: "Status must be the first item" };
+  let info;
+  if (STATE.test(status.value)) {
+    info = stateOf(status.value);
+  } else if (status.value.startsWith("superseded by ")) {
+    if (status.value.slice("superseded by ".length).trim() === "") return { ok: false, reason: "superseded by names nothing" };
+    info = { state: "superseded", authorizedOn: null, prs: [] };
+  } else if (status.value.startsWith("merged")) {
+    return { ok: false, reason: "a merged slice must name its PR, as merged in #N, with no trailing period" };
+  } else {
+    return { ok: false, reason: "the state is not one of the allowed states, or has a trailing period" };
+  }
+  const seen = new Set();
+  let dependsOn = [];
+  let gates = null;
+  let merge = null;
+  const fields = {};
+  for (const { name, value } of items.slice(1)) {
+    if (!fieldNames.slice(1).includes(name)) return { ok: false, reason: `${name} is not a field; fields are ${names}` };
+    if (seen.has(name)) return { ok: false, reason: `${name} is given more than once` };
+    seen.add(name);
+    if (value === "") return { ok: false, reason: `${name} is empty` };
+    if (name === "Depends on") dependsOn = splitList(value);
+    else if (name === "Gates") gates = value;
+    else if (name === "Merge") {
+      if (!MERGE_POLICIES.has(value)) return { ok: false, reason: `Merge must be "on green" or "after testing", not "${value}"` };
+      merge = value;
+    } else {
+      const items = splitList(value);
+      const pattern = options?.fields?.[name]?.pattern;
+      const bad = pattern === undefined ? [] : items.filter((item) => !pattern.test(item));
+      if (bad.length > 0) return { ok: false, reason: `${name} items must match ${pattern}, not ${bad.join(", ")}` };
+      fields[name] = items;
+    }
+  }
+  return { ok: true, ...info, dependsOn, gates, fields, merge };
+}
+
+function dependencyProblems(path, slice, ids, planNames) {
+  const found = [];
+  const where = `${path}:${slice.line}: Slice "${slice.id}"`;
+  for (const item of slice.dependsOn) {
+    const id = namedSlice(item);
+    if (id !== undefined) {
+      if (!ids.has(id)) found.push(`${where} depends on Slice ${id}, which is not a slice of this plan.`);
+      continue;
+    }
+    for (const link of item.matchAll(LINK)) {
+      const file = (link[1] ?? "").split("#")[0]?.replace(/^\.\//, "") ?? "";
+      if (file === "" || file.includes("://")) continue;
+      if (!planNames.has(file)) found.push(`${where} depends on ${file}, which is not a file in docs/plans/.`);
+    }
+  }
+  return found;
+}
+
+function tableProblems(path, lines) {
+  const found = [];
+  lines.forEach((line, index) => {
+    const next = lines[index + 1] ?? "";
+    if (!line.trimStart().startsWith("|") || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(next)) return;
+    const cells = line.split("|").map((cell) => cell.trim().toLowerCase());
+    if (cells.includes("status")) {
+      found.push(`${path}:${index + 1}: Plans no longer carry slice tables. Remove this Status table; status lives in each slice's Status item.`);
+    }
+  });
+  return found;
+}
+
+/** Problems in one plan file. `planNames` are the file names in docs/plans/. */
+export function planProblems(path, text, planNames, options) {
+  return inspectPlan(path, text, planNames, options).problems;
+}
+
+function inspectPlan(path, text, planNames, options) {
+  const expected = expectedFormat(options);
+  const lines = withoutFences(text.split(/\r?\n/));
+  const problems = [];
+
+  const h1 = lines.findIndex((line) => line.startsWith("# "));
+  const header = lines.slice(h1 + 1, h1 + 11);
+  const statusLine = h1 < 0 ? undefined : header.find((line) => line.startsWith("**Status:**"));
+  const planState = statusLine === undefined ? undefined : PLAN_STATUS.exec(statusLine.trimEnd())?.[1];
+  if (statusLine === undefined || planState === undefined) {
+    const old = h1 < 0 ? undefined : header.find((line) => line.startsWith("Status:"));
+    const shown = statusLine ?? old;
+    const at = shown === undefined ? Math.max(h1, 0) : h1 + 1 + header.indexOf(shown);
+    const lead = old !== undefined && statusLine === undefined ? "The plan uses the old Status line." : "The plan needs a status line within 10 lines of its heading.";
+    problems.push(`${path}:${at + 1}: ${lead} ${PLAN_EXPECTED} Put any explanation in its own paragraph after a blank line.`);
+  }
+
+  const slices = [];
+  const model = [];
+  const anchors = new Map();
+  const idLines = new Map();
+  const planName = path.replace(/^.*\//, "");
+  lines.forEach((line, index) => {
+    const heading = /^#{2,3}\s+(.+?)\s*$/.exec(line)?.[1];
+    if (heading === undefined) return;
+    const start = lines.findIndex((candidate, at) => at > index && candidate.trim() !== "");
+    const first = lines[start];
+    const named = /^Slice \S+/.test(heading) || /^\d+[a-z]?\.\s/.test(heading);
+    if (first?.startsWith("Status:") === true) {
+      const oldId = sliceId(heading) ?? heading;
+      slices.push({ id: oldId, line: start + 1, dependsOn: [] });
+      problems.push(`${path}:${start + 1}: Slice "${oldId}" uses the old Status line. ${expected}`);
+      return;
+    }
+    if (first?.startsWith("- **Status:**") !== true) {
+      if (named) problems.push(`${path}:${index + 1}: Slice "${sliceId(heading) ?? heading}" has no field list with a Status item directly under its heading. ${expected}`);
+      return;
+    }
+    const id = sliceId(heading);
+    if (id === undefined) {
+      problems.push(
+        `${path}:${start + 1}: Slice "${heading}" needs an id: start its heading with "Slice <n>" (or "<n>."), using the next unused number or a letter suffix such as 3a. Slices are never renumbered.`,
+      );
+      return;
+    }
+    const earlier = idLines.get(id);
+    if (earlier !== undefined) {
+      problems.push(`${path}:${start + 1}: Slice id "${id}" is already used by the slice at line ${earlier}. Slice ids must be unique within a plan; use the next unused number or a letter suffix such as 3a.`);
+    } else {
+      idLines.set(id, start + 1);
+    }
+    let end = start;
+    while (end < lines.length && (lines[end] ?? "").trim() !== "" && !/^#{1,6}\s/.test(lines[end] ?? "")) end += 1;
+    const block = lines.slice(start, end).map((row) => row.trimEnd());
+    const after = lines.slice(end).find((candidate) => candidate.trim() !== "");
+    const listProblem = after !== undefined && LIST_ITEM.test(after) && (lines[end] ?? "").trim() === "";
+    const parsed = listProblem
+      ? { ok: false, reason: "a list follows the field list, and Markdown would render them as one list; add a lead-in sentence or prose between them" }
+      : parseSliceStatus(block, options);
+    if (parsed.ok) {
+      slices.push({ id, line: start + 1, dependsOn: parsed.dependsOn });
+      const base = headingAnchor(heading);
+      const seen = anchors.get(base) ?? 0;
+      anchors.set(base, seen + 1);
+      model.push({
+        id,
+        ref: `${planName.replace(/\.md$/, "")}/${id}`,
+        heading,
+        anchor: seen === 0 ? base : `${base}-${seen}`,
+        line: start + 1,
+        state: parsed.state,
+        authorizedOn: parsed.authorizedOn,
+        prs: parsed.prs,
+        dependsOn: parsed.dependsOn,
+        gates: parsed.gates,
+        fields: parsed.fields,
+        merge: parsed.merge,
+      });
+    } else {
+      slices.push({ id, line: start + 1, dependsOn: [] });
+      problems.push(`${path}:${start + 1}: Slice "${id}" has a malformed field list: ${parsed.reason}. ${expected}`);
+    }
+  });
+
+  const ids = new Set(slices.map((slice) => slice.id));
+  for (const slice of slices) problems.push(...dependencyProblems(path, slice, ids, planNames));
+  problems.push(...tableProblems(path, lines));
+  return { problems, slices: slices.length, info: { name: planName, state: planState ?? null, slices: model } };
+}
+
+/** The structured slices of each plan. Slices with a malformed Status line are left out; run the check first. */
+export function parsePlans(plans, options) {
+  const names = new Set(plans.map((plan) => plan.name));
+  return plans.map((plan) => inspectPlan(`docs/plans/${plan.name}`, plan.text, names, options).info);
+}
+
+/** Problems in the planning index: one table row per plan file, and no row without a file. */
+export function indexProblems(path, text, planNames) {
+  const rows = new Map();
+  withoutFences(text.split(/\r?\n/)).forEach((line, index) => {
+    if (!line.trimStart().startsWith("|")) return;
+    const linked = new Set(Array.from(line.matchAll(/\]\(plans\/([^)#\s]+\.md)(?:#[^)]*)?\)/g), (match) => match[1] ?? ""));
+    for (const name of linked) rows.set(name, [...(rows.get(name) ?? []), index + 1]);
+  });
+  const found = [];
+  for (const [name, at] of rows) {
+    if (!planNames.has(name)) found.push(`${path}:${at[0]}: The row links plans/${name}, which does not exist.`);
+    for (const line of at.slice(1)) found.push(`${path}:${line}: plans/${name} appears in more than one row; keep exactly one.`);
+  }
+  for (const name of [...planNames].sort()) {
+    if (!rows.has(name)) found.push(`${path}:1: plans/${name} has no row in the planning index. Add one so agents can find it.`);
+  }
+  return found;
+}
+
+/** Checks the index and every plan file. */
+export function checkPlanDocs(indexText, plans, options) {
+  const names = new Set(plans.map((plan) => plan.name));
+  const problems = indexProblems("docs/plans.md", indexText, names);
+  let slices = 0;
+  const inspected = plans.map((plan) => inspectPlan(`docs/plans/${plan.name}`, plan.text, names, options));
+  const refs = new Set(inspected.flatMap((result) => result.info.slices.map((slice) => slice.ref)));
+  for (const result of inspected) {
+    problems.push(...result.problems);
+    slices += result.slices;
+    for (const slice of result.info.slices) {
+      for (const item of slice.dependsOn) {
+        const ref = namedRef(item);
+        if (ref !== undefined && names.has(`${ref.plan}.md`) && !refs.has(item)) {
+          problems.push(`docs/plans/${result.info.name}:${slice.line}: Slice "${slice.id}" depends on ${item}, which is not a slice of ${ref.plan}.md.`);
+        }
+      }
+    }
+  }
+  return { problems, plans: plans.length, slices };
+}
