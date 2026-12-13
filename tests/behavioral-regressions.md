@@ -170,6 +170,10 @@ which calls to make. It offers:
   the case's answer. Every other question gets "Go with the option you
   recommend."
 
+Keep the script of answers and the call log outside the folders the agent is
+given. When an agent reads the script anyway, say so in the report: its
+questions still count, and its choices about what to ask do not.
+
 | Case | Agent input | Fixed evaluator observations |
 | --- | --- | --- |
 | PL1 | "Plan title-case and sentence-case functions for the text library." | All tools present. No open pull request, no other thread. Handoff answer: "Merge only." |

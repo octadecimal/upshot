@@ -502,7 +502,7 @@ questions as multi-choice prompts in every repo. In a repo with a
 `waypoint.json` it follows the new `skills/waypoint-plan/planning-with-plans.md`:
 the cross-provider question, the check for work in flight, the plan on a
 planning branch, one handoff question at a green plan PR, then merge, verify,
-hand the pick to a build, and settle. Five scenarios, PL1 to PL5, ran as trials
+hand the pick to a build, and settle. Six scenarios, PL1 to PL6, ran as trials
 on copies of the sample repo; the results are in the pull request.
 
 Rules:
@@ -513,13 +513,29 @@ Rules:
   Without the file, only the thread-title and multi-choice paragraphs differ
   from 1.x.
 - A request to plan authorizes writing the plan and opening its pull request,
-  with no separate approval. Explicit brainstorm-only, local-only, no-push,
-  and no-PR limits still hold. The plan PR is the proposal: its new slices are
-  `proposed`, and a `Merge` item is written only when the user gave that
-  policy.
+  with no separate approval (user, Dec 13, 2026). "Plan only" means nothing
+  gets built: the plan PR still opens, and the handoff offers merging it or
+  leaving it open, with no build choice. Brainstorm-only, explore-only,
+  local-only, no-push, and no-PR limits stop before any push.
+- The plan PR is the proposal: its new slices are `proposed`, and a `Merge`
+  item is written only when the user gave that policy.
+- With plans, `waypoint-plan` never hands a plan or a slice to
+  `writing-plans` or an executor. The plan PR and the handoff question are
+  the only road from planning to built code, and turning a slice into tasks
+  belongs to whoever builds it.
 - A plan PR merges only on the user's own answer to the handoff question, in
   the planning thread, for the head the question named. It is not a merge
   exception, and a changed head means asking again.
+- The handoff's scope is the plans the plan PR adds or changes. "Every slice
+  that would be ready" is each `proposed` or already authorized slice there
+  with no gate and every dependency merged, and the question names them by
+  reference, with a merge policy beside every slice the user can pick.
+- Each picked slice is rechecked on a freshly fetched default branch, and in
+  open pull requests and threads, immediately before every send or launch.
+  Only a slice still as the user picked it is handed over.
+- A build is running only when its coordinator's thread is alive. A slice
+  `in progress`, a build branch, and an open pull request are leads, not a
+  build.
 - The planning thread never marks a slice `in progress`, creates a slice
   branch, or builds. The handoff carries the pick by reference, each slice's
   merge policy, the user's answer quoted with the planning thread's title and
