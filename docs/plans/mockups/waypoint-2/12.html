@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waypoint 2.0 · Slice 12 · Icon and README mockup</title>
+<style>
+:root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: clamp(16px, 4vw, 40px); color: light-dark(#1f2328, #e6edf3); background: light-dark(#eef1f4, #15191e); line-height: 1.5; }
+.wrap { max-width: 1080px; margin-inline: auto; }
+.frame-note { font-size: 14px; color: light-dark(#4c5a6a, #afbed0); }
+h1.page { font-size: clamp(24px, 3vw, 30px); margin: 0 0 4px; }
+h2.page { font-size: 21px; margin: 44px 0 6px; }
+.decision { border: 1px solid light-dark(#b8c2cd, #4c5969); border-radius: 10px; padding: 14px 18px; background: light-dark(#fff, #20262e); margin: 16px 0; }
+.decision ol { margin: 6px 0 0; padding-left: 22px; }
+.cands { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.cand { border: 1px solid light-dark(#c1cbd6, #4c5969); border-radius: 12px; padding: 16px; background: light-dark(#fff, #20262e); }
+.cand h3 { margin: 0 0 4px; font-size: 18px; }
+.cand p { margin: 0 0 12px; font-size: 14px; min-height: 84px; }
+.letter { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: light-dark(#dceafa, #2b4160); font-size: 14px; }
+.surface { border-radius: 10px; padding: 14px 12px; margin-top: 10px; }
+.surface.light { background: #ffffff; color: #1f2328; border: 1px solid #d1d9e0; }
+.surface.dark { background: #0d1117; color: #f0f6fc; border: 1px solid #3d444d; }
+.row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+figure { margin: 0; text-align: center; }
+figure svg { display: block; margin-inline: auto; }
+figcaption { font-size: 11px; opacity: .7; margin-top: 4px; }
+.listing { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); flex-wrap: wrap; }
+.tile svg { display: block; }
+.ltext { display: flex; flex-direction: column; font-size: 14px; flex: 1; min-width: 120px; }
+.ltext small { opacity: .7; font-size: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+.chip svg { display: block; }
+fieldset { border: 0; padding: 12px 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+legend { font-weight: 600; padding: 0; }
+.choice { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 1px solid light-dark(#b8c2cd, #657386); border-radius: 8px; cursor: pointer; background: light-dark(#fff, #20262e); }
+.choice:has(input:checked) { background: light-dark(#dceafa, #223853); border-color: light-dark(#225ba5, #9bc3fa); }
+input { accent-color: light-dark(#225ba5, #9bc3fa); }
+:focus-visible { outline: 3px solid light-dark(#225ba5, #9bc3fa); outline-offset: 3px; }
+
+/* The depicted product: a GitHub repository page showing README.md */
+.gh { --fg: #1f2328; --muted: #59636e; --bg: #ffffff; --border: #d1d9e0; --soft: #f6f8fa; --link: #0969da; --codebg: #f6f8fa; --inline: #818b981f;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); overflow: hidden; }
+body:has(#theme-dark:checked) .gh { --fg: #f0f6fc; --muted: #9198a1; --bg: #0d1117; --border: #3d444d; --soft: #151b23; --link: #4493f8; --codebg: #151b23; --inline: #656c7633; }
+.gh-bar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; background: var(--bg); }
+.gh-bar span.tab { border-bottom: 2px solid #fd8c73; padding-bottom: 8px; margin-bottom: -11px; }
+.markdown-body { padding: 32px clamp(16px, 4vw, 44px) 44px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.5; word-wrap: break-word; }
+.markdown-body a { color: var(--link); text-decoration: underline; text-underline-offset: .2rem; }
+.markdown-body p[align=center] a { text-decoration: none; }
+.markdown-body h1, .markdown-body h2 { padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+.markdown-body h1 { font-size: 2em; margin: .67em 0 16px; font-weight: 600; }
+.markdown-body h2 { font-size: 1.5em; margin: 24px 0 16px; font-weight: 600; line-height: 1.25; }
+.markdown-body h3 { font-size: 1.25em; margin: 24px 0 16px; font-weight: 600; line-height: 1.25; }
+.markdown-body p, .markdown-body ul, .markdown-body ol, .markdown-body table, .markdown-body pre, .markdown-body .highlight { margin: 0 0 16px; }
+.markdown-body ul, .markdown-body ol { padding-left: 2em; }
+.markdown-body li + li { margin-top: .25em; }
+.markdown-body li > p { margin-top: 16px; }
+.markdown-body hr { height: .25em; padding: 0; margin: 24px 0; background: var(--border); border: 0; }
+.markdown-body table { border-spacing: 0; border-collapse: collapse; display: block; width: max-content; max-width: 100%; overflow: auto; }
+.markdown-body th, .markdown-body td { padding: 6px 13px; border: 1px solid var(--border); }
+.markdown-body th { font-weight: 600; }
+.markdown-body tr:nth-child(2n) td { background: var(--soft); }
+.markdown-body code { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 85%; padding: .2em .4em; background: var(--inline); border-radius: 6px; }
+.markdown-body pre { padding: 16px; overflow: auto; font-size: 85%; line-height: 1.45; background: var(--codebg); border-radius: 6px; }
+.markdown-body pre code { padding: 0; background: transparent; font-size: 100%; }
+.markdown-body .highlight pre { margin: 0; }
+.markdown-body img { max-width: 100%; }
+.markdown-body .pl-ent { color: light-dark(#0550ae, #0550ae); }
+.markdown-body .pl-s, .markdown-body .pl-pds { color: #0a3069; }
+.markdown-body .pl-c1, .markdown-body .pl-mh, .markdown-body .pl-en { color: #0550ae; }
+.markdown-body .pl-mb { font-weight: 600; }
+.markdown-body .pl-v, .markdown-body .pl-ml { color: #953800; }
+body:has(#theme-dark:checked) .markdown-body :is(.pl-ent, .pl-c1, .pl-mh, .pl-en) { color: #79c0ff; }
+body:has(#theme-dark:checked) .markdown-body :is(.pl-s, .pl-pds) { color: #a5d6ff; }
+body:has(#theme-dark:checked) .markdown-body :is(.pl-v, .pl-ml) { color: #ffa657; }
+.markdown-body h1[align=center] { border-bottom: 0; margin-bottom: 8px; }
+.hero { display: none; }
+body:has(#pick-diamond:checked) .hero-diamond, body:has(#pick-route-w:checked) .hero-route-w, body:has(#pick-switchback:checked) .hero-switchback { display: inline; }
+.badge { display: inline-flex; font: 600 11px/20px Verdana, sans-serif; border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.badge span:first-child { background: #24292f; color: #fff; padding: 0 7px; }
+.badge span:last-child { background: #2da44e; color: #fff; padding: 0 7px; }
+.markdown-body .anchor, .markdown-body .octicon { display: none; }
+.markdown-body .zeroclipboard-container { display: none; }
+@media (max-width: 640px) { .cand p { min-height: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1 class="page">Waypoint 2.0: a new icon and a new README</h1>
+  <p class="frame-note">Design review needed · Slice <code>waypoint-2/12</code> · Revision 1 · Dec 13, 2026 · A mockup, not the shipped files. Links inside the README frame only jump within it.</p>
+  <div class="decision">
+    <strong>Two things to decide</strong>
+    <ol>
+      <li><strong>Which icon?</strong> A · Diamond, B · Route W, or C · Switchback. Recommended: <strong>B · Route W</strong>.</li>
+      <li><strong>Is the README design right?</strong> A centred header with the icon, a one-line promise, the CI badge and a jump bar; a summary table; then a new “Plans, slices, and builds” section ahead of the 1.x material, and one “Install” section that groups the three install pages.</li>
+    </ol>
+    <p class="frame-note" style="margin:8px 0 0">Approval unlocks: the chosen icon is committed under <code>assets/</code> with the raster sizes the directories accept, both manifests point at it, and the README ships as shown. Nothing is published to a plugin directory by this slice.</p>
+  </div>
+</header>
+
+<h2 class="page">1. Icon candidates</h2>
+<p class="frame-note">Each is shown at 128, 64, 48, 32, 20 and 16 pixels on GitHub's light and dark page colours, then as a directory listing row would show it, with the single-colour glyph a composer or menu uses beside it. Codex asks for a square <code>logo</code> and a <code>composerIcon</code> of at least 48 by 48 (SVG or PNG). Claude's directory reads one <code>icon</code> path from the plugin manifest.</p>
+<div class="cands"><article class="cand" id="cand-diamond"><h3><span class="letter">A</span> Diamond</h3><p>The chart symbol for a waypoint: a diamond with the point you are heading for at its centre. The plainest of the three, and the most symmetric.</p>
+<div class="surface light"><div class="row"><figure><svg class="" style="width:128px;height:128px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>128</figcaption></figure><figure><svg class="" style="width:64px;height:64px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>64</figcaption></figure><figure><svg class="" style="width:48px;height:48px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>48</figcaption></figure><figure><svg class="" style="width:32px;height:32px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>32</figcaption></figure><figure><svg class="" style="width:20px;height:20px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>20</figcaption></figure><figure><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>16</figcaption></figure></div><div class="listing"><span class="tile"><svg class="" style="width:40px;height:40px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+</span><span class="ltext"><b>Waypoint</b><small>Plan, build, deliver green PRs</small></span><span class="chip"><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <path d="M256 72 440 256 256 440 72 256Z" fill="none" stroke="currentColor" stroke-width="44" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="60" fill="currentColor"/>
+</svg>
+ Waypoint</span></div></div>
+<div class="surface dark"><div class="row"><figure><svg class="" style="width:128px;height:128px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>128</figcaption></figure><figure><svg class="" style="width:64px;height:64px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>64</figcaption></figure><figure><svg class="" style="width:48px;height:48px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>48</figcaption></figure><figure><svg class="" style="width:32px;height:32px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>32</figcaption></figure><figure><svg class="" style="width:20px;height:20px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>20</figcaption></figure><figure><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+<figcaption>16</figcaption></figure></div><div class="listing"><span class="tile"><svg class="" style="width:40px;height:40px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M256 100 412 256 256 412 100 256Z" fill="none" stroke="#F4F1EA" stroke-width="36" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="50" fill="#F6A623"/>
+</svg>
+</span><span class="ltext"><b>Waypoint</b><small>Plan, build, deliver green PRs</small></span><span class="chip"><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <path d="M256 72 440 256 256 440 72 256Z" fill="none" stroke="currentColor" stroke-width="44" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="60" fill="currentColor"/>
+</svg>
+ Waypoint</span></div></div></article><article class="cand" id="cand-route-w"><h3><span class="letter">B</span> Route W</h3><p>A route drawn as the letter W, ending at an amber waypoint. It is the only candidate that carries the name, and it reads as a path with a destination.</p>
+<div class="surface light"><div class="row"><figure><svg class="" style="width:128px;height:128px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>128</figcaption></figure><figure><svg class="" style="width:64px;height:64px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>64</figcaption></figure><figure><svg class="" style="width:48px;height:48px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>48</figcaption></figure><figure><svg class="" style="width:32px;height:32px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>32</figcaption></figure><figure><svg class="" style="width:20px;height:20px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>20</figcaption></figure><figure><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>16</figcaption></figure></div><div class="listing"><span class="tile"><svg class="" style="width:40px;height:40px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+</span><span class="ltext"><b>Waypoint</b><small>Plan, build, deliver green PRs</small></span><span class="chip"><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <path d="M64 150 160 372 256 200 352 372 420 215" fill="none" stroke="currentColor" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="448" cy="150" r="52" fill="currentColor"/>
+</svg>
+ Waypoint</span></div></div>
+<div class="surface dark"><div class="row"><figure><svg class="" style="width:128px;height:128px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>128</figcaption></figure><figure><svg class="" style="width:64px;height:64px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>64</figcaption></figure><figure><svg class="" style="width:48px;height:48px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>48</figcaption></figure><figure><svg class="" style="width:32px;height:32px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>32</figcaption></figure><figure><svg class="" style="width:20px;height:20px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>20</figcaption></figure><figure><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>16</figcaption></figure></div><div class="listing"><span class="tile"><svg class="" style="width:40px;height:40px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M104 172 184 348 256 212 328 348 408 172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="172" r="56" fill="#16233B"/>
+  <circle cx="408" cy="172" r="40" fill="#F6A623"/>
+</svg>
+</span><span class="ltext"><b>Waypoint</b><small>Plan, build, deliver green PRs</small></span><span class="chip"><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <path d="M64 150 160 372 256 200 352 372 420 215" fill="none" stroke="currentColor" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="448" cy="150" r="52" fill="currentColor"/>
+</svg>
+ Waypoint</span></div></div></article><article class="cand" id="cand-switchback"><h3><span class="letter">C</span> Switchback</h3><p>A trail that doubles back twice before it arrives: plan, build, merge. The most literal route, but it also reads as a letter S.</p>
+<div class="surface light"><div class="row"><figure><svg class="" style="width:128px;height:128px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>128</figcaption></figure><figure><svg class="" style="width:64px;height:64px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>64</figcaption></figure><figure><svg class="" style="width:48px;height:48px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>48</figcaption></figure><figure><svg class="" style="width:32px;height:32px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>32</figcaption></figure><figure><svg class="" style="width:20px;height:20px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>20</figcaption></figure><figure><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>16</figcaption></figure></div><div class="listing"><span class="tile"><svg class="" style="width:40px;height:40px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+</span><span class="ltext"><b>Waypoint</b><small>Plan, build, deliver green PRs</small></span><span class="chip"><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <path d="M84 424H316a84 84 0 0 0 0-168H196a84 84 0 0 1 0-168H330" fill="none" stroke="currentColor" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="420" cy="88" r="52" fill="currentColor"/>
+</svg>
+ Waypoint</span></div></div>
+<div class="surface dark"><div class="row"><figure><svg class="" style="width:128px;height:128px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>128</figcaption></figure><figure><svg class="" style="width:64px;height:64px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>64</figcaption></figure><figure><svg class="" style="width:48px;height:48px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>48</figcaption></figure><figure><svg class="" style="width:32px;height:32px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>32</figcaption></figure><figure><svg class="" style="width:20px;height:20px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>20</figcaption></figure><figure><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+<figcaption>16</figcaption></figure></div><div class="listing"><span class="tile"><svg class="" style="width:40px;height:40px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <rect width="512" height="512" rx="112" fill="#16233B"/>
+  <rect x="5" y="5" width="502" height="502" rx="107" fill="none" stroke="#34476C" stroke-width="10"/>
+  <path d="M132 388H300a66 66 0 0 0 0-132H212a66 66 0 0 1 0-132H372" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="124" r="56" fill="#16233B"/>
+  <circle cx="380" cy="124" r="40" fill="#F6A623"/>
+</svg>
+</span><span class="ltext"><b>Waypoint</b><small>Plan, build, deliver green PRs</small></span><span class="chip"><svg class="" style="width:16px;height:16px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Waypoint">
+  <path d="M84 424H316a84 84 0 0 0 0-168H196a84 84 0 0 1 0-168H330" fill="none" stroke="currentColor" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="420" cy="88" r="52" fill="currentColor"/>
+</svg>
+ Waypoint</span></div></div></article></div>
+
+<h2 class="page" id="readme">2. The README, as GitHub shows it</h2>
+<fieldset><legend>Icon in the header</legend><label class="choice"><input type="radio" name="icon" id="pick-diamond" > A · Diamond</label><label class="choice"><input type="radio" name="icon" id="pick-route-w" checked> B · Route W</label><label class="choice"><input type="radio" name="icon" id="pick-switchback" > C · Switchback</label></fieldset>
+<fieldset><legend>GitHub theme</legend>
+  <label class="choice"><input type="radio" name="theme" id="theme-light" checked> Light</label>
+  <label class="choice"><input type="radio" name="theme" id="theme-dark"> Dark</label>
+</fieldset>
+<div class="gh">
+  <div class="gh-bar"><span class="tab">README</span></div>
+  <article class="markdown-body">
+<p align="center">
+  <img class="hero hero-diamond" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJXYXlwb2ludCI+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9IiMxNjIzM0IiLz4KICA8cmVjdCB4PSI1IiB5PSI1IiB3aWR0aD0iNTAyIiBoZWlnaHQ9IjUwMiIgcng9IjEwNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMzQ0NzZDIiBzdHJva2Utd2lkdGg9IjEwIi8+CiAgPHBhdGggZD0iTTI1NiAxMDAgNDEyIDI1NiAyNTYgNDEyIDEwMCAyNTZaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGNEYxRUEiIHN0cm9rZS13aWR0aD0iMzYiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjUwIiBmaWxsPSIjRjZBNjIzIi8+Cjwvc3ZnPgo=" width="112" height="112" alt="Waypoint icon, candidate A"><img class="hero hero-route-w" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJXYXlwb2ludCI+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9IiMxNjIzM0IiLz4KICA8cmVjdCB4PSI1IiB5PSI1IiB3aWR0aD0iNTAyIiBoZWlnaHQ9IjUwMiIgcng9IjEwNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMzQ0NzZDIiBzdHJva2Utd2lkdGg9IjEwIi8+CiAgPHBhdGggZD0iTTEwNCAxNzIgMTg0IDM0OCAyNTYgMjEyIDMyOCAzNDggNDA4IDE3MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjRGMUVBIiBzdHJva2Utd2lkdGg9IjM4IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSI0MDgiIGN5PSIxNzIiIHI9IjU2IiBmaWxsPSIjMTYyMzNCIi8+CiAgPGNpcmNsZSBjeD0iNDA4IiBjeT0iMTcyIiByPSI0MCIgZmlsbD0iI0Y2QTYyMyIvPgo8L3N2Zz4K" width="112" height="112" alt="Waypoint icon, candidate B"><img class="hero hero-switchback" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJXYXlwb2ludCI+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9IiMxNjIzM0IiLz4KICA8cmVjdCB4PSI1IiB5PSI1IiB3aWR0aD0iNTAyIiBoZWlnaHQ9IjUwMiIgcng9IjEwNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMzQ0NzZDIiBzdHJva2Utd2lkdGg9IjEwIi8+CiAgPHBhdGggZD0iTTEzMiAzODhIMzAwYTY2IDY2IDAgMCAwIDAtMTMySDIxMmE2NiA2NiAwIDAgMSAwLTEzMkgzNzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0Y0RjFFQSIgc3Ryb2tlLXdpZHRoPSIzOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPGNpcmNsZSBjeD0iMzgwIiBjeT0iMTI0IiByPSI1NiIgZmlsbD0iIzE2MjMzQiIvPgogIDxjaXJjbGUgY3g9IjM4MCIgY3k9IjEyNCIgcj0iNDAiIGZpbGw9IiNGNkE2MjMiLz4KPC9zdmc+Cg==" width="112" height="112" alt="Waypoint icon, candidate C">
+</p>
+<div class="markdown-heading"><h1 align="center" class="heading-element">Waypoint</h1><a id="waypoint" class="anchor" aria-label="Permalink: Waypoint" href="#waypoint"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p align="center">
+  <strong>From an idea to a tested pull request, in Codex and Claude Code.</strong>
+</p>
+<p align="center">
+  <a href="#readme" data-illustrative><span class="badge" role="img" aria-label="Validate package: passing"><span>Validate package</span><span>passing</span></span></a>
+</p>
+<p align="center">
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#plans-slices-and-builds">Plans, slices, and builds</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#readme" data-illustrative>Adopt 2.0</a> ·
+  <a href="#validate">Validate</a>
+</p>
+<hr>
+<p>Waypoint is a plugin for Codex and Claude Code that takes development work from
+an idea to a tested pull request. The planner role owns planning and visual
+design; explicitly selected economical subagents implement and test the changes.
+The coordinator opens the PR, fixes CI failures, and prepares a running
+application for your hands-on testing.</p>
+<p>It replaces each of the 14 Superpowers skills: brainstorming, planning,
+execution, delegation, TDD, debugging, reviews, worktrees, verification, skill
+authoring, and completion. A fifteenth skill, <code>waypoint-build</code>, is Waypoint's
+own. See the <a href="#readme" data-illustrative>replacement map</a> for the
+complete skill inventory and preserved helpers.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Version 2.0.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Skills</strong></td>
+<td>15, the same in Codex and Claude Code</td>
+</tr>
+<tr>
+<td><strong>New in 2.0</strong></td>
+<td>
+<a href="#plans-slices-and-builds">Plans, slices, and builds</a>: a repo keeps its plans as checked Markdown, you pick slices, and Waypoint builds them through to merged pull requests</td>
+</tr>
+<tr>
+<td><strong>Coming from 1.x</strong></td>
+<td>Nothing changes until a repo adds a <code>waypoint.json</code>. See <a href="#adopt-20-from-1x">Adopt 2.0 from 1.x</a>
+</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h2 class="heading-element">How it works</h2><a id="how-it-works" class="anchor" aria-label="Permalink: How it works" href="#how-it-works"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ol>
+<li>
+<strong>Understand and plan.</strong> The planner (Astra in Codex; Fable or Opus in Claude
+Code) investigates the request, resolves meaningful choices, and scales the
+plan to the size of the change.</li>
+<li>
+<strong>Preview when useful.</strong> For UI work, the planner creates and revises mockups.
+Browser previews open automatically when supported; choosing a mockup selects
+a design.</li>
+<li>
+<strong>Implement and verify.</strong> A suitable economical worker owns the focused
+red/green test cycle and implementation. The coordinator reviews and
+integrates the work, runs appropriate checks, and preserves unrelated changes.</li>
+<li>
+<strong>Open the PR and own CI.</strong> An implementation request or approval includes
+intended commits, push, and PR creation or updates. The agent diagnoses and
+fixes ordinary failures until expected checks pass for the current head.</li>
+<li>
+<strong>Prepare testing while CI runs.</strong> For a runnable UI or service, start or
+safely reuse the feature-worktree stack and prepare a short user checklist. If
+a repair changes the revision, refresh and recheck the stack.</li>
+<li>
+<strong>Hand off, then merge with approval.</strong> Once CI and the applicable stack are
+healthy at the same revision, provide the PR, working URL, and usually two to
+four user actions with expected results. Keep the stack and worktree
+available. Merge follows your hands-on testing and explicit approval of that
+revision.</li>
+</ol>
+<p>Docs and other work without a runnable surface get a focused review walkthrough
+instead of an invented URL. A genuine access, infrastructure, or scope blocker is
+reported explicitly; pending CI or a broken stack is not a successful handoff.</p>
+<p>Long-running work keeps a local <a href="#readme" data-illustrative>delivery checkpoint</a>
+with authorization, CI evidence, stack URL, process and data ownership, and
+served revision. Resuming checks those facts against live state. Progress updates
+focus on meaningful changes; required host heartbeats stay brief.</p>
+<div class="markdown-heading"><h2 class="heading-element">Plans, slices, and builds</h2><a id="plans-slices-and-builds" class="anchor" aria-label="Permalink: Plans, slices, and builds" href="#plans-slices-and-builds"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>New in 2.0. A repository can keep its plans as Markdown files that a tool
+checks, and have Waypoint build them one slice at a time.</p>
+<p><strong>A root <code>waypoint.json</code> turns this on.</strong> In a repository without that file,
+nothing in this section applies, and every skill behaves as it did in 1.x.</p>
+<table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Plan</strong></td>
+<td>One Markdown file in <code>docs/plans/</code> about one scope of work, listed once in the index <code>docs/plans.md</code>
+</td>
+</tr>
+<tr>
+<td><strong>Slice</strong></td>
+<td>One section of a plan that one pull request delivers. Its reference is <code>&lt;plan&gt;/&lt;id&gt;</code>, such as <code>search/2</code>
+</td>
+</tr>
+<tr>
+<td><strong>Build</strong></td>
+<td>One run that takes the slices you picked to merged pull requests</td>
+</tr>
+</tbody>
+</table>
+<p>A slice starts with a field list, and its <code>Status</code> says whether anyone may build
+it:</p>
+<div class="highlight highlight-text-md"><pre><span class="pl-mh">### <span class="pl-en">Slice 2: Search box</span></span>
+
+<span class="pl-v">-</span> <span class="pl-s">**</span>Status:<span class="pl-s">**</span> authorized on Dec 2, 2026
+<span class="pl-v">-</span> <span class="pl-s">**</span>Merge:<span class="pl-s">**</span> after testing
+<span class="pl-v">-</span> <span class="pl-s">**</span>Depends on:<span class="pl-s">**</span> Slice 1
+
+<span class="pl-s">**</span>Outcome<span class="pl-s">**</span> A reader can find a page by typing part of its title.</pre></div>
+<p>The <a href="#readme" data-illustrative>plan format</a> has every state and field, a
+template, and a worked example.</p>
+<div class="markdown-heading"><h3 class="heading-element">From a request to merged slices</h3><a id="from-a-request-to-merged-slices" class="anchor" aria-label="Permalink: From a request to merged slices" href="#from-a-request-to-merged-slices"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Skill</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Plan</td>
+<td><a href="#readme" data-illustrative><code>waypoint-plan</code></a></td>
+<td>Asking for a plan gets one: the planner writes it on a planning branch and opens a pull request. Its new slices are <code>proposed</code>, which authorizes nothing</td>
+</tr>
+<tr>
+<td>2. Hand off</td>
+<td><code>waypoint-plan</code></td>
+<td>Once that pull request is green, you get one question: merge the plan only, merge and build every slice that is ready, or merge and build some. Each slice shows its merge policy beside it</td>
+</tr>
+<tr>
+<td>3. Record the pick</td>
+<td><a href="#readme" data-illustrative><code>waypoint-build</code></a></td>
+<td>Picking a slice authorizes it. A docs-only status pull request marks the picked slices <code>in progress</code> before any of them starts</td>
+</tr>
+<tr>
+<td>4. Build each slice</td>
+<td>
+<code>waypoint-build</code>, then <a href="#readme" data-illustrative><code>waypoint-complete</code></a> in each slice</td>
+<td>Each slice runs on its own branch with one Git owner. It opens a draft pull request at its first commit, and its last push replaces the slice's text in the plan with a short summary and the rules later work relies on</td>
+</tr>
+<tr>
+<td>5. Merge</td>
+<td><code>waypoint-build</code></td>
+<td>The build coordinator checks each pull request itself, keeps the merge order, and merges. Then it reports what merged and what members will notice</td>
+</tr>
+</tbody>
+</table>
+<p>A build also starts without a new plan. Ask "What can we build next?" and
+<code>waypoint-build</code> lists the slices that are ready, the ones that only wait for
+your pick, and the ones it will not offer, each with its reason.</p>
+<p><strong>The merge policy.</strong> Each slice has one, in its <code>Merge</code> item:</p>
+<ul>
+<li>
+<code>after testing</code> is the default. The slice stops at a green, ready pull
+request. The coordinator sends you a checklist and one question that names
+the head, and it merges only the revision you tested and approved.</li>
+<li>
+<code>on green</code> records your approval ahead of time. The slice merges once every
+required check has passed on its current head, with no question.</li>
+</ul>
+<p>Your own later words win over the plan in either direction. Green CI never
+implies <code>on green</code>. The status pull request and a build's Finish pull request,
+which only record what you already decided, also merge on green. The rules are
+stated once, in <a href="#readme" data-illustrative>merge exceptions</a>.</p>
+<p><strong>How slices run.</strong> With thread tools, such as those T3 Code provides, a slice
+that members will see runs in its own thread with its own worktree. A small
+slice only contributors see runs as a subagent. Without thread tools every slice
+runs as a subagent, and without subagents the coordinator builds them one after
+another. It tells you which it used. See <a href="#readme" data-illustrative>threads</a>.</p>
+<p><strong>An optional second opinion.</strong> When the session can reach the other provider,
+planning and builds each ask once whether you want a cross-provider review. It
+is opt-in and never holds a build. See
+<a href="#readme" data-illustrative>cross-provider review</a>.</p>
+<div class="markdown-heading"><h3 class="heading-element">The plan tools</h3><a id="the-plan-tools" class="anchor" aria-label="Permalink: The plan tools" href="#the-plan-tools"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>One command checks and queries the plans in <code>docs/plans/</code>:</p>
+<pre lang="text"><code>waypoint plans check            # validate every plan and the index
+waypoint plans status [--json]  # every slice with its state
+waypoint plans ready [--all]    # the slices that can start now, or all that wait
+</code></pre>
+<p><code>plans status</code> on the <a href="#readme" data-illustrative>sample repository</a> prints
+lines like these:</p>
+<pre lang="text"><code>text-tidy/4  authorized on Dec 8, 2026  merge: on green  waits on: Slice 3
+text-tidy/5  authorized on Dec 9, 2026  merge: after testing
+tidy-cli/1  authorized on Dec 11, 2026  merge: on green
+</code></pre>
+<p>It exits 0 on success, 1 when the plans have problems (each reported as
+<code>path:line</code>), and 2 on a usage error. The tools are plain JavaScript modules
+with no dependencies, and they run on Node.js 22 or later.</p>
+<div class="markdown-heading"><h3 class="heading-element">The pinned command</h3><a id="the-pinned-command" class="anchor" aria-label="Permalink: The pinned command" href="#the-pinned-command"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>A repository and its CI call the tools with one <code>npx</code> command at a pinned
+commit, before installing anything:</p>
+<pre lang="text"><code>npx --yes github:octadecimal/waypoint#&lt;full 40-character commit SHA&gt; plans check
+</code></pre>
+<p>Two version requirements apply, and they differ:</p>
+<ul>
+<li>
+<strong>The pinned command needs npm 11 or later</strong>, which Node 24 bundles. On Node
+22's bundled npm 10 it fails with <code>GitFetcher requires an Arborist constructor to pack a tarball</code>.</li>
+<li>
+<strong>The tools themselves run on Node.js 22 or later.</strong> Only the <code>npx</code> launcher
+needs npm 11.</li>
+</ul>
+<p>The <a href="#readme" data-illustrative>adoption guide</a> says where to
+keep the pin, how to call it in CI, and how to move it.</p>
+<div class="markdown-heading"><h3 class="heading-element"><code>waypoint.json</code></h3><a id="waypointjson" class="anchor" aria-label="Permalink: waypoint.json" href="#waypointjson"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The file sits in the repository root. Its presence turns on the plan workflow,
+an empty <code>{}</code> is enough, and an unknown key is an error.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>branchPrefix</code></td>
+<td><code>""</code></td>
+<td>The prefix skills put on planning, slice, and build branch names. The tools only validate it</td>
+</tr>
+<tr>
+<td><code>sliceFields</code></td>
+<td><code>{}</code></td>
+<td>Extra slice field names, each mapped to <code>{ "pattern": "&lt;regular expression&gt;" }</code>. <code>plans check</code> accepts each as a list, split like <code>Depends on</code> (commas and "and"), whose items match <code>pattern</code>, and <code>--json</code> reports them under <code>fields</code>
+</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight highlight-source-json"><pre>{
+  <span class="pl-ent">"branchPrefix"</span>: <span class="pl-s"><span class="pl-pds">"</span>work/<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"sliceFields"</span>: { <span class="pl-ent">"Tier"</span>: { <span class="pl-ent">"pattern"</span>: <span class="pl-s"><span class="pl-pds">"</span>^T<span class="pl-cce">\\</span>d+$<span class="pl-pds">"</span></span> } }
+}</pre></div>
+<p>That file allows <code>- **Tier:** T1, T2</code> in a slice. Malformed JSON, an unknown
+key, a value of the wrong type, or a pattern that is not a regular expression
+exits 2 with a message that names the key. Paths are fixed, not configured:
+<code>docs/plans/</code>, <code>docs/plans.md</code>, and <code>docs/plans/mockups/&lt;plan&gt;/&lt;slice-id&gt;.html</code>.</p>
+<div class="markdown-heading"><h3 class="heading-element">Adopt 2.0 from 1.x</h3><a id="adopt-20-from-1x" class="anchor" aria-label="Permalink: Adopt 2.0 from 1.x" href="#adopt-20-from-1x"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>
+<strong>To stay as you are, do nothing.</strong> A repository with no <code>waypoint.json</code> needs
+no change, and every 1.x skill behaves there as it did.</li>
+<li>
+<strong>To adopt the plan workflow,</strong> a repository adds four things: a
+<code>waypoint.json</code>, the index <code>docs/plans.md</code> with a first plan, its own commands
+in <code>AGENTS.md</code>, and one CI step that runs <code>plans check</code> at a pinned commit.
+There is no migration command. The <a href="#readme" data-illustrative>adoption guide</a> walks
+through each.</li>
+<li>
+<strong>Changed for everyone:</strong> <code>waypoint-plan</code> asks design questions as
+multi-choice prompts by default, and names its thread <code>Plan: &lt;subject&gt;</code> when
+the harness allows.</li>
+</ul>
+<p>After updating the plugin, start a new thread. An existing thread keeps the
+skills it already loaded.</p>
+<div class="markdown-heading"><h2 class="heading-element">Use natural prompts</h2><a id="use-natural-prompts" class="anchor" aria-label="Permalink: Use natural prompts" href="#use-natural-prompts"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>No special phrase or skill name is required. The skills allow automatic selection
+for matching development tasks. Add the <a href="#replace-superpowers">personal instructions below</a>
+to make Waypoint your default across repositories, then start a new thread.</p>
+<p>For example:</p>
+<ul>
+<li>“The session panel feels busy. Can we simplify it?”</li>
+<li>“Implement option A.”</li>
+<li>“Fix the loading indicator that never finishes.”</li>
+<li>“Finish this branch and get it ready for me to test.”</li>
+<li>“Plan search for the docs site.” and, in a repository with plans, “What can we
+build next?”</li>
+</ul>
+<p>Explicit skill selection remains available in the composer or by mentioning a
+skill when you want a particular entry point:</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Entry point (Codex; Claude Code)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Brainstorm, plan, or design a UI</td>
+<td>
+<a href="#readme" data-illustrative>Waypoint Plan</a>: <code>$waypoint-plan</code>; <code>waypoint:waypoint-plan</code>
+</td>
+</tr>
+<tr>
+<td>Build planned slices, or see which are ready</td>
+<td>
+<a href="#readme" data-illustrative>Waypoint Build</a>: <code>$waypoint-build</code>; <code>waypoint:waypoint-build</code>
+</td>
+</tr>
+<tr>
+<td>Diagnose a failure before editing</td>
+<td>
+<a href="#readme" data-illustrative>Systematic Debugging</a>: <code>$systematic-debugging</code>; <code>waypoint:systematic-debugging</code>
+</td>
+</tr>
+<tr>
+<td>Finish a branch, repair CI, or perform an approved merge</td>
+<td>
+<a href="#readme" data-illustrative>Waypoint Complete</a>: <code>$waypoint-complete</code>; <code>waypoint:waypoint-complete</code>
+</td>
+</tr>
+<tr>
+<td>Select the relevant development workflow</td>
+<td>
+<a href="#readme" data-illustrative>Using Waypoint</a>: <code>$using-waypoint</code>; <code>waypoint:using-waypoint</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>In Claude Code, invoke the namespaced name through the <code>Skill</code> tool, or describe
+the need in a natural prompt.</p>
+<div class="markdown-heading"><h2 class="heading-element">Control how far it goes</h2><a id="control-how-far-it-goes" class="anchor" aria-label="Permalink: Control how far it goes" href="#control-how-far-it-goes"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Collaborative mode is the default: discuss material choices and present a concrete
+plan. If implementation was already requested or approved, continue without asking
+for the same approval again. In auto mode, state the plan and proceed within the
+authorized scope.</p>
+<p>“Brainstorm only” or “do not implement” stops at a proposal. “Keep it local,”
+“no push,” and “no PR” prevent publication. Local-only work can still run a local
+test stack; “do not run it” prevents startup. Choosing a mockup alone does not
+authorize implementation. Merge and deployment remain separate decisions.</p>
+<p>In a repository with plans, asking for a plan also opens its pull request, and
+“plan only” means that nothing gets built: the handoff then offers merging the
+plan or leaving its pull request open. The other limits above still stop before
+any push.</p>
+<p>When a design needs your review, the agent says so explicitly. Your "ok" resolves
+that checkpoint: if implementation is already authorized, work continues in the
+same turn rather than stopping at an acknowledgement of what comes next.</p>
+<p>The <a href="#readme" data-illustrative>continuation rule</a> checks for authorized remaining
+work before every coordinator handoff. Pending decisions survive in the checkpoint,
+worker reports lead directly into review and integration, and reversible details
+use reasonable defaults. Human reviews, meaningful unresolved decisions, explicit
+limits, and post-test merge approval remain real stopping points.</p>
+<p>Handoffs check the original request as well as the plan. Pauses name the human
+decision, and CI/review repairs stay within authorized scope. Unnecessary
+"continue" prompts observed during real tasks are recorded locally; further
+workflow changes follow those observations rather than speculative rules.</p>
+<p>The checkpoint also records the guidance version and source actually used. A
+newly installed version is tracked separately: an old thread may still carry old
+instructions. Unknown loaded-version evidence stays explicit.</p>
+<p>See <a href="#readme" data-illustrative>delivery authority and CI completion</a> for the
+full authorization and evidence rules. Repository instructions, available tools,
+credentials, and explicit task limits still apply.</p>
+<div class="markdown-heading"><h2 class="heading-element">Model routing</h2><a id="model-routing" class="anchor" aria-label="Permalink: Model routing" href="#model-routing"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The planner owns architecture, planning, UI design, mockup authoring, and
+interpretation of visual feedback. If the coordinator is not the planner, it
+delegates those tasks to an available planner/designer. If no planner is
+available, it explains and asks rather than substituting another model.</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Codex</th>
+<th>Claude Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Planner/designer</td>
+<td>Astra</td>
+<td>Fable if available, else Opus (record which ran)</td>
+</tr>
+<tr>
+<td>Narrow worker</td>
+<td>Luna</td>
+<td>Haiku</td>
+</tr>
+<tr>
+<td>Routine worker</td>
+<td>Terra or Sol</td>
+<td>Sonnet</td>
+</tr>
+<tr>
+<td>Difficult worker</td>
+<td>Sol or Astra</td>
+<td>Opus</td>
+</tr>
+</tbody>
+</table>
+<p>Fable is never a worker tier. Routing details live in the provider files:
+<a href="#readme" data-illustrative>Codex</a> and
+<a href="#readme" data-illustrative>Claude Code</a>.</p>
+<p>Routine implementation, tests, and bounded investigations use an explicitly
+selected capable worker. The narrow tier is a starting candidate for narrow tasks;
+the routine tier for broader implementation; harder diagnosis and review may use
+stronger models. The same worker owns coupled tests and implementation. The
+coordinator owns integration, publication, and the CI loop. In a build, each
+slice's owner is the coordinator for its own branch.</p>
+<p>Selection follows the live model allowlist and task difficulty; these are routing
+candidates, not a fixed price ranking or a promise of measured savings. A skill
+cannot change the main conversation's model or guarantee access to another model.
+See <a href="#readme" data-illustrative>model routing</a> for the detailed policy.</p>
+<div class="markdown-heading"><h2 class="heading-element">Preview UI designs</h2><a id="preview-ui-designs" class="anchor" aria-label="Permalink: Preview UI designs" href="#preview-ui-designs"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><img src="data:image/png;base64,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bsLdPbK3DNevfHusrS4PERERERFRG2EPcPs78cYWxfvLR/b3m/Teh2GXq+sMLm4e7i6STjB8fyLjv84ZtzpTWHZ5mIenj99juPxVgXGFkaySb8f0/YNHwFuZvb4986O+i+tTPu6XDyS/kdPEoRw2Yu1Ywf9M9Yns77Mw+T/+eKay9lcXj0EKyZmkRVsAaD7/V83onn2f6oPvCwoBfHz+yit+Cr8BuF527uM2uzpERERERERthD3AzlCy+9VVnx4pr7sOF4/+vfv3dMEvdd8d+/TPibutBkVrPjh/BY91luDKt9nm8cYFie8cPF55E659/zgmYHzQABnqv/+hmSM5bMRmg7S0XZ+fr7v+WO8/BAeMHzP4qcfqvjeNhv62+MdaAKj5vrAGALK13zcAuK0737grmYiIiIiIqKPjfYAt2uk+wPQwEs19gImIiIjoQcL7ANthDzARERERERGJAgMwERERERERiQIDMBEREREREYkCAzARERERERGJAgMwERERERERiQIDMBEREREREYkCAzARERERERGJAgNw6/nd2QUQERERERFR0xiAW83vDQZnl0DO8Rs/eiIiIiKiBwEDcKu5fUv/e8Ovzq6CnOD2jWvOLoGIiIiIiO6MAbg13aqrcnYJ5ASG+svOLoGIiIiIiO6MAbg13aq7bND/6OwqqF3dvPqvhl9vOrsKIiIiIiK6s87OLuBhc7Om4rdfb3Z183qkUxdn10Jtq+FW/S/XLt3+pc7ZhRARERERUYswALe+W3WXb9Vd7txV+kgnCR5xdjXUBn7/7fffbt/87ddfnF0IERERERHdBQbgtnL7lt7ZJRAREREREZEF5wATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABORiM1KO3SsoPBYwUcrnV0JEREREbW9zs4ugIicZOX2wslyq+f64o1T4rOdWBARERERUdtiACYSoVnpOYsCXZ1dRSMrdxRMlUP/zXsRDOJERETU1vxXrF463E14XH5weaqqdZqNXLN+/LWtievKWqc5amUcAk0kOit3mNKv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mYdzcjkRNUtbWyePmi43D53NP60bMH3SgPKyfAgpSx7l4GZI3QInCy+GzIsejgtfWff3llX+hB5efk0cr6xIg6Doef53U2NuWYXb8Amm+wb5xUQHQlNiTnre44ytRa6J8hZyu+pcublCTJwsLECFPrJudTVaoeyAgd1aVpu65MKNAeNX+BkPPW5Ac4Vqa+vkgyPNxTR+t5t7v7s5cZjOJdpYACKjzOdeWXNDNn6crEYrfGqy8eNkth8EERERETWDPcBEIqQuuRAdGPTTOfPQ3B+u1UFeY87DqZt7p8aZRgXfKN4odGDeKK7xW5+ZBQDlB5dvU9uOLtblxK4rA/qYD1K67nh5lmml5XWr9q5Zbx5WXX6wmb5iE1X6Rq/VS7PWT4d1+0blGkRnrXczlpffqOyKvQcrvP1Mk4Hj1gfFATcqyk2Dpe9UW9m22JzErAWZWcIq0MV145q5mDuORK2fnrV+OlB+MKdcPhjGVZqF2Fx3cvOqXKvNxt9prLjxXObDVID18PKyIg2CfDRFagDILauZPgmVTfWrExEREZG9R3p69nd2DR2FpKuLRz/vK5VaZxdCItJF0rWXZ78rlTpnF/IgMY5qvnOEbkv+K1ZHY/d9rmVNRERE1MZ6efWv1GoMt246u5COgkOgiYjuml+wj9vVKqZfIiIiogcLh0ATEd0F06hvXU7jux8TERERUcfGIdAWHAJN7Y9DoImIiIio7XAItB0OgSYiIiIiIiJRYAAmIiIiIiIiUWAAJiIiIiIiIlFgACYiIiIiIiJRYAAmIiIiIiIiUWAAJiIiIiIiIlFgACYiIiIiIiJRYAAmIiIiIiIiUWAAJiIiIiIiIlFgACYiIiIiIiJRYAAmIiIiIiIiUWAAJiIiIiIiIlFgACYiIiIiIiJRYAAmIiIiIiIiUWAAJiIiIiIiIlFgACYiIiIiIiJRYAAmIiIiIiIiUejs7AKIqP24/VuPblKp5fnvziyGiIiISEQesTy8odfX/e9VZxYjYgzARCJyve7ajev1zq6CiIiISNR+b2hwdgnixQBMJCINDbfRcNvZVRAREREROQfnABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSgwABMREREREZEoMAATERERERGRKDAAExERERERkSh0dnYBRNTOZqXnLAp0NT1rMOgvlezbvDKj8K4bUv7t0yVBUL/3/F+yW7tGo1npOYsCUZIRlaBqoyO0v74zViXHhHtLAX3xhiz8+0N3gkREREQdGHuAiUTppk596HDeoaPFlwxSebAyMWXq3bchk0rRSSJpzbJeTv7n/v/+LE3Zmm22u4jEzE/2F25PdPhm+JKXw72l+vKivP8+W9XupRERERGJHHuAiUTpdk3x2rUqAPBcpVKF9/X0B/bdZRsZceEZrVyWp8JDKqlv5Ubb2+MeA3pJcdPxm7JuEkB/4cDK1dkAZqX/e3tXR0RERCRmDMBEIieXSIAGgx4A4DvzjVWvTFA8DjQY9LqjW5LWfjJja+EsH8PZD5+J2wYAeDkzL2Yozm4JX2JI379kBIo3TonPBvpOWJIY88IwT0knoL66eN+G+M2G5H+mhXno9imjUy4BESmfvxEsqy1a/dzKPECZvn/JCIN67fN/OWQqZFbaoaUBUgCuAUuOFbzyzXsR8cZ3ZCu2HprqI+0E1J5VpS4xjtYeNGPV68JYYhh+1hW8v/L/s3fvcVXV+eL/34ZiItsI0AI1Lg0ooIJw8CslWYY3shG07GdxqWOQdtRGLcbzmClgrMdxOKllnCLN0wic+I6Ogd8MLemiZJgMDpigyYnLKJAJ5LBRk2T8/bH2FfbmIuhG1+v56PEI9/6sz3qvz/qstfZ7fz5r7dS8ho4bZ6GMLN+2fbGv/am/LH7mzQYZ8/z72xf5Xj6anrhakvYsnywlH+zXPBLte4dIe2tNwbaXXs2tFxFxm7XipYS5we4aEZHWH49/8s5rGwsaRLchcupwg3uoj+PFo+kHXZY/4iEi4hF5qDCy5uMHn1pviMY4+TxkxZeHnj6aHnnYLNoxEcuTljw6yc3RTqS9ten4/vT1b356ZknGp7ETr+inSa/YemiRj5zacf+St0Xc1mbnPDqmMufBhP7+JgIAgF64zW7w4MFDZNAgWwcygF2Vf7ZfuXKlzdZxgAQYUKfBLiG//72v2LsEBIeMams6uD9dRBZtfGtFsP2Pxz/a8lnz+KiFD0QsT20uWvK3Uwt9fD0CFovkiMiiyV7DpK3sm+0iJhOVg9e+lvSod1vNwawPT7rMjIoIeTLp9b8v+PT75gfvdvOcI/KeuE92cxERZ7fgMfLpmeAJbo6iPVryiUlI1Yc/+cT+wdkTXC7VFh2srK/6X5FfiYg4BC98uLakoMA+4IGQMRMWLo5NP5Qlsmjz68+HDGv+9qNt+8/7LIh6YNaKPzT9NSH9jOlGWinz3wenvxbhO+OFR99cKy9E+Nq3ncr7z5wzyuY4TnxsZv3Rgk8v3T3h/gmes5e9cjp36XYJSVr/74962Gtriz6p1N7hc9/UCQv//Q9tJw2rc/QNkJxXF6cXNMgjS3xdHnhwqod98/FPi39o+NY0nv8t+qygbfIDYR5Sc/jgqR9OnRIJ69iG9q1Vhz+tbNX4TA0LjP731F+OL3n7+OnYib5uE0JFimWxj5uIiNuvFovkSKTnKJEzlR9ely4CAED3Bg0aNPyOO2+/fbitA7k5XPnllwva87+0/WzrQFSNBBhQpWEeYbM9RETaaj9NezX1o0oRt9Wzgx3bK3e9sHzjGRE57JaTM+veyQskoehElO8E37BFkrNDFk/zdZTmor1ZZrU9sug+b/umw2889bt8EdnVfvcny4J9wyNePFqz5v5gL/9okdwFPh7yY3PrKCUfnuo+UtpOlJs9+al4x8Ziz5DZE1yM07N/JSJi1/D1a/G/OyQy5vc7cyLcPScvlKyiF2aG3CGn/vJvS99sEJGiUTk7Z/uERIu8ZazP3WqZVzMPB6+9f+qC3//ePtS5rSo//S3j0HHjoVefeuWwiEh8+hfPThg3dYlsb1h8v4d9e+WuxISNZ0REwv6Q8/pDPtMTg9NfOaosVXPwlfSCBhGRj7elDg+4b6qHvfbvqa+mmTf60ZwNR2XznjAPaSp+VZkCHW/ehnIq95klb9aLiEx9bef6B33D/y307f+qrF3s6+H5kEhxRIiHY9OPzS6j3CaEijj7uA+T+qoC7iUGANjKHc6jBg/p1+eB3NIGDxlyh/PIfzSfIwe2IR6CBaiS9mh6+OLUHcdb7T0efCI6TEQk3NNNxM5nYc6Xhwq/PFSYM2uMiJ29o8iWklNt4ugZHCESGeLhKM2nDnxsXttENxcRl6lJhwq/PFT45aFlwY4iQx2cZUd59SVxHDs5RJZMGCs1xQXVl+y9/KPlyV+520lNxbaehdpwXJnzfOZUg1bkNrEXmX6vm4j4PpajrHHnbDcRsTf/9rmLMh+t/b8lWvGdHeEpDV9uSSsxLtTacFw/LXn73+tF7DUuIhPcnEXOVG7UDy8XHW9oFRnh9CvDUk1VnWZf99ZENxeRmso39dns4eMNrSIajZfUf1ZbL+LutURCH/Bwbq3Ze7xe3DwfEvdQDxdprj10tK+rBgDgmjg43kH2ew2Ga5xsHYKqMQIMqFbDp2+95um/PX5C5PK1BUXKrara4zlv5p0ylmmtEZH3vvlu0YSJfhGzZouvszQdKrD4uKz6L17davJbSm0/los0HD8dO/Fet7DHHL2GNfz1s1zthEUTx05e3ObpKLXf5fYx/tZvP3jjwyrjv7W1PS/T2vaLiIi0t122djPOmP59wHUfFB+sbX7A3d1n1kNu7pdq9r93XBY8MNFryQJ7t47TyAEAuIGGDnOwdQg3pcFDhgwebM/9wLZCAgyoWcOW/z44c2OE54x/Tcx+rb75+RAPd8/BBekdBnglq+hU7MRAj3mPDHWRhi93FXSspqqpVTzcRwcc/+TNDtNxP6ysXezrFjLb0bG59kBxQ1NVw6MPuM266Cw/HN9/pmM1PXegvmn5ZA93b/tP38m/hjKPrn82zLnt1BfHXR4Knr30+czit/VhO2rc3EQaRMR9oYe7SGtzjYg0acVzjM/qMaKbAj3BzVGkvul/r30DOqtqahUPT58X3EU3BXqCm6NIQ1O1iBSU1P4mbLLHYh8XOf3NFtmRWPtsiPvUEDtpqy3nB4QBALZiZ0cqcY1usxssJMA2Qq8F1K341T1lDyQGTpi3fPLSbypne/iErc7J+D+HTzVpXO718bz88VMv7RCR7cWnng6cEDJZ5EzBh8WdKtlR8O1TwWG+0e9vd/viaINo3MaFOn43f/l6kfrPausf8fD1cWw9lvupiBxraH0o2Ndbmg4dLLEQTU2TVjw1vrP+8IeQ1r+9mGahhKI++5tTMz18p/5mZ/rUosomjYuHr3fbnpi1OT0pc/8f4u53lh8ObnnlnZBt2xf7Rr3ybO7S93RzmH1//V8ZLkcb5O6Q+31EGv765x0iknPwkYmP+Czcst39a+UhWG7yj6MfbrMy9/jrHxpXiKPb5M2/39jUtDr1nZ7tiB07vvj1hEd9o9/f7va18hCsu6X1b7lbi0VEco7VJE6e4OsjNftyRWRLdUP8BB9fkVOf9GwaOQAAGFB4YLbtcA8woHbbtxfUtIvL1CfiDr/yH3nHmy67TXwoeuFjEff9yr7pO/0g5/aD32pFRGrKtllKXPNf/O22L2tb7T2mPvpY9KMRwe7n/16uvFN8sLZZxK6t+tgOEZG/lFdfEpHWmqOdhpFFRHbkfFLZ2u7o+9ADvs5dBn3m7d/9R+63P7a5Bz6w8LHoWff72v9YeapHZaa+9psH3KW1ZOcrRdKQ/t+H68V+4oKXFo9Rlmkt+eKUy9SIWQ9NcLncUPTeK787JCJStH5t+ieVTYM9wmZHzAp1k9qDW15cnWNtBPtM1p5DDW12biGzgz17MTXs8Pq173x6stneY+qs2RFhY6Tm4LYVK3fohqbfq6hpF7FrqPmsQUTki9p6EemHaeQAAADqMmik2z22jmGgsB867O6x3mframwdCFRkiP3QUW5jz9ZZuHsVN9hi0581BgAA3XG9e6ytQ7hZtZxvavv54o1Z1yj3e+pqKtsuX7oxqxv4GAEGAAAAAKgC9wADAAAA6F/Ppu+crh8gvnhs+3Mv77m2SnxOPv7b9K5LzVv7QXzAcKnf323JPohKefcZp+L5v3nvuq0BNwgJMACIiOSsnMcTlQEA6D/6jPT5P+5+bG3UnvV512c1yyMCmr+IffLt61O7Xl7Kc9cpftxgTIEGAAAAcN28XXl6+J1jbB0FoGAEGAAAAMB187zP2LrK5SIisvyNrJmjRUQulH/wZMpe05nS+lckKuXdZwIcRORCeXmziMjcdX968s4jscvfls5TkXUVjs7a7Xtg/m/ek+f/uPshdxGTedfz1n7wmHx/PmDSaLM50svfyBp/vtw5IEDKP3gyZa95YKPTd4b+pJ+2vfyNrPGnYgtGvbtI8pQIzQvLuj9FyV+ee3mPyPN/3D3lp/efXp8nsvyNd+8quLaJ37i+GAEGAAAA0O/cZ+7M2r0za7dvpZKvKpnk/Mdj5z/+wfeeUevmich7yx9XXjnQHPDgchF5/o/PBJzf/3js/Mdjd4jXWBGRvS8fqR/r+6yIiMwN8ZRjBcYbcdN/E7u/Tk5/EavPfkVZdv726nvj/6hk3TI84M5TsfM73SE81lN2PB6rZL/mgb1XUC73/stcERF5dvzo+pMm86s7Fd579rzDnfeIiCz3dbogXiHzlKXOnyX7HZAYAQYAAADQ7+r3P/7b9HlrP4j3WS6SLnPvcpKxD2Xtfkj39ul7xHS8V+TiT/MkapTT6S+eUzLVvJTiiJ0+okyi3umzXCR9XuC9Ur3DSmJpuqzsWf91RNb450X+LnKhvMDSHcKnjyi3JVsILO+v1YseC4ySvXnP+ziXf5kuEqV700Lhl0/V7/Z9VkTGO1V/XeM1/h6Rea7OdZXX74lc6AsSYAAAAADXx571O/7l3UUpc9NTLDwOWjef+fH3ROau+1OUiIxxcpAfO9fyXkH5uxHPS9Qor+Yj1+NhVJ2fU132/WNRIfPmhkxx+v4ve7srXHl6p8/yeT9JTVn6X+WDiGejRnk1n1rf/2GiPzAFGgAAAMD1kpdS3Bygmyo8KeJZ07fGODlcOF8nIjIv8N7hIiLpp+rHTlmrDLdGpYSONVTy12pn37UhnudPWn/ac96P58c+pJ/2PG/tfeZTl62zEJjI3pePnL834sF7zxeb57oWC793ss5pfMSdP/11r+wp+94pdFGXccK2GAEGAAAAcP28V1Ae+sxja99/+oNjf3py987pIvoJ0gXl98U/uXvnk3Kh/vQFERF5+7f7fbOe2Zn1jMiF8vLTcqeujj1l3z/25L01H7zcxXre/u37o959ZmfWTNGN0/ZwEnL6bz64q0NgIvJ2ZfPO6fLFb3tSOP3U+d1TfirYIyJ7S2qiJjkx/3ngGjTS7R5bxzBQ2A8ddvdY77N1NbYOBCoyxH7oKLexZ+tqbR0IAABA77jePbYHpfrLXOPDlm9+Leeb2n6+eGPWNcr9nrqayrbLl27M6gY+pkADAAAAGNief3CSVJfcEtkvbIsp0AAAAAAGrLnr/vTkpOH1+x9ffx0efwXVYQQYwLXwX5KxKWmxraPoV3PW9d8WhcWkZcQE9FNlXfJfkrEpbY3/jVgVAABmrv7z6g1Zz96Xn7bwK743t3/+09YRqBcJMKAqYTFpmSvnGP89MynTNOu7qdPazsHPTDLb2D6Zs67veebMpMxNGZmbMjLNqgpYk6q8mLFuZu/rrNi2dFXShoreLtYfmwMAULnLbTfoLtZbzNWrV9vafrZ1FOpFAgyoStHR7y56TTJkiWF3uYp4+xvyrtEuDtXHcmwW3a0tYI1f0zurlsatWhqX3xiYoMvVF69c4VP5VtyqpXFbi0dGkpQCAG4el1q1tg7hpnSxtcXWIaga9wAD6lJxuLIl3t1fpEJEAu7zkdrqlpF3BYiUi8hiP++LzR+LMlYZ6a0sUZu/9OX9IiKLV2ZMby4+FxLq0VL8zp8NNQasSV0RKMXvJG8r8l+SkRDqICJStXdVWo7/kowElwP5MlepqjovbvM+UYZqdcWMlSv1z/USk5IBa1JXBI7oWOxazEzKnNa0t3Lc3JARInKx5K2l2eUdVlqbn2dWXrf5LWVbkzaILmCPhIzMLmIzbFdL8d7KzkGUb9isW6nsP1YbOcPdX6Rijr9X1QHl9YptB6ozpgcHSEW5WSTTmsqaQgO9dK0quoCr9q5Ky9Gt1OVAp9Y2bOPilRn+J/QRzkzK9DsWVzC6J5tjaBnT5uq4p1qK30neVtSh0arz9kqUfqXGms0KAwBuAe1Xfmn5qVHj5DJo0CBbx3LTuHRBe+kCCbAtkQADKlNe3zRCl2X5T/WR77YXSPwTU8OkvEjm+Hu1VBaUi/+SjEjXsq1LN1To58rW6SbZOoS4VKxa+rKI+C+JF1EGMAOblCRqzrqEcZW6pQy85/rlxa1KUxKhjJjTS7PLw4JddMVmJmVGJi3en5aj5FSSF7dqn0jAmpixxqHR7PIOMVyjEaHT5a24VUptK9adXfryfgmLSdOvVAmgSlnDYj/Zu2ppjkhYTNqyJ5aEJW9buqpu3aYZ57fqYrAUm8nm+y/JSBghJdaD8R89suW7/ArljybDT6/VNLfMdR6rfBlhGrnTV1zX9IEAACAASURBVEvjNsvilRlzN2XU5uv/XjknR/lCoXNr+y/JSIhfc9RKi1V0vzlfBxtbppM5/oY9lboiPuZwUbbSZ3SNJjOTMiOl9oQYu0fyPmX6/bKVc4o6xgwAuJm1Xb7UfK7u9tsd7eyH3CakwV1pb2+//PPFK7+02ToQtSMBBtQm50TV3GlTw6RcgsdJ5faiirGRI2bc5y9FosvKFq8MlZK39LnTvvySGfH6YcmLJR+bTpB2j0kLdCl+J1lJaU6fbxnhNFoZWzao2qtLeMo3fFWVOW1qmJQXZafphgH3H6uNnCQiInP8var2rtKXzC4X/yXTDUOjsq+iOsrfrOaANakrnL7qzbBwS/F23TDmvvySGcv85sh+iQyRsq26fCxnc57/pkn6v9OUP4qOfhfv06kqS7GFBc/wqP78ZSXCim3bS8bFWw1lzrqE0HP5S4uUOefSZHij6GzjMmcLkefvF92Oc2ky/j1tdJiI+YCqvrUrDle2hHbaF1ZY2pyis43LfDrXr9j38mblj/KvK1uU5lkcESolb+n6xv60vX4Z/vqa9btVirI/j9w0abHsY449ANxSrv7z6qWLWuF2YNwkSIAB1dl/rDZykqeIOI84d6JcpFyXwt01zqHp8yIRT5FzZ42DkEVnG5f5dRqWFBHxDgxpKdtqmNRaviE5b92mjMxIKzOW65r018Y56zZFeej+rqqQjgOhhvrnbsqYq//HxeYASzFcC5M8s7HeYopoMklbWootlegcm1xsPt39umcmZRpGSs3aRPS3ZPeL8vomcepF+U6bk532zl1pyzZlLLM0bzksJm1ZyAhdYf1At2mfMTLbrafPt8zQT78HAACwBRJgQH32VVRH+c+cI15VFZtFGU7M9JvjKSNqT+gG6wx3BStZmZXUrmpvvsxNSFqs3IwqIrLv5VX7jLOCOxQf7eLQdKxI5qzbNOP81qUv6+ZX6wZdZYSLZ4fxxq5uGS3fkLy042sVdedknGl+ZS1y/etjRVyN5f1Hj1Te1t1Vu1R3h+0TltbfKbawGHEwmb3s6TxCmjstpdyC22FescmGezqP6FEW3e8sNXVRdlJRtoV5y2ExacucP1e2IiwmzTDQbdJnAtxd9K+a7daxTiMaK8h+AQCADfEUaECFappbPCKjPAwPfN5/rNYraq5XVYV+eq1DSLz+ccRzIkOk8qiVodf9ae+UuM7t+MtJ+rnQIiLe03U/hztnXaR37Yl94j96pGHcdeYk3ThwxeHKFu+5up8sClgTM0cqDldKaHzvfkp3X0X1iMAI/e8e+S+JN418RGjkzA6vm5VfHKEf8h3t4qAftwwLHufQeT2WYis6+t1Frxm6RvNfMt2r82Jz1kXK3g53wFZsO1CtbyJlKnJ2/4xyG9Q0t3j4zdEH4G2hRJdNXXS2UVxGh5m8YpKlB9znoxsHzjlR5RDyiK4bzHxE99Qrs90qYTEzPHjGOAAAsC1GgAEVKjr6XXxI6LkThmTs9PkW8Wgy5MNpcZKUmZCRKfrHIFsftSvKTvJ0zpi7Kc196+dOCbqJzRdL3lq6X8RfRKoqJT5z0wjji7Jte0naMmXCbXVVra6a8g3Jb61JXZG5KUopqZ9QvSIzRCmgf+hxl3I2v+Wur0R5oLEx8pbi834ZmZFmr5uWr83Pq/WaJPpbWJdtCl0mcrG6Sj9FeV9+yYxl+scmW4itYtvSfH2jtRTvLWmZ3iE4/9EjO8w0LnlraXZ5zuY8f11VLWVbk/o9PyzK/jxyU1TmpiiRqr35VR5+PdqcGuMk56q9q8wGh00Drq3WP8Zyv27K9FzlKdDV3v7ScbcaHwMOAABgK4NGut1j6xgGCvuhw+4e6322rtONiMB1M8R+6Ci3sWfrantQ9uZj+IUeWwei/JgQv8FzowSsSY2XP/ftqd0AAKBfjHK/p66msu3yJVsHMlAwBRoA0I/CYuID5buvyX4BAMAAxBRoAEBfzUzKNN5g3HHWNAAAwEDBFGgjpkDjxru1p0ADAADAtpgC3QFToAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwAAAAAAAVSABBgAAAACoAgkwAAAAAEAVSIABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqMNjWAQC4cUbc6erg6Gj891VbBgMAAKAig4x/Xmxtbfmp0ZbBqBgJMKAiF1rOX7ygtXUUAAAAqna1vd3WIagXCTCgIu3tV6T9iq2jAAAAAGyDe4ABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMAAAAAVIEEGAAAAACgCiTAAAAAAABVIAEGAAAAAKgCCTAAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwIDaLNqc/+Wh/I2LbR1H3yT9T+GXh7KTbB0GAAAAbiYkwABuBrOTMnbtObT9Jsh441/L+eSzDzcv6mM1sa/t3PPF7u6/p+in1QEAAKgCCTCAm8Edd3uNchQ7W4fRA24ebo729n2vxvNuR/shN2x1AAAAqjDY1gEAsKFFm/OfD5Gju752mR3h4WgnrSdzU1IbFm56Nuxue2lvqzn4zkuv5NaLLN68Z/lkKflgv+aRaN87RNpbawq2vfSq8a1ThxvcQ30cLx5Nj1ydMz46+d+XPOjhaG8n0tZac/jPqb/LOiXPv//lIt+249tnLd8iIiLx6Z8mBsq3781aut1t1oqXEh4Ndh8m0t5afyx/48q3i0zDXLv90CMeIiIekYcKI2s+fvCp9cob9vH/mfN0qJu9nbTVHkxf+8quMyIivo/9PvnpCM87RNrbWmsPbvndq8rrpiyXWbv90CMeNQd3NPlGhdxtL5caiv60etfIP6RE+zjaiTQfz0lbnn5ImYAd6VlbkH4mIHGqm72dtP1wdNcbq9MPLdqc/3yIRkQcQ1Z8eejpo58e85x1v3PToVd/vbZARERphH8cXj9/7UfGWNxmrfnd8ocnuGhE2ttaj2XN/mryJyuCHUVEE7y88Mun//b27JU7Hl27NeEBDxeNvYjV1aVHrs4ZE7E8acnCSW72diLahpKP3lz5zuHr2ocAABggBg+2v81usAyydRwWXZV/tl+5cqXN1nFA7IZr7rB1DAOF3eAhjnfceUF73taBQEXs7AYP19xxQfuPG7jOgLlPhbpLw5H/+eS48rfG7VcjznzzdZXcNWbUaL8Hfx3o2nT0y9LzTmPc3H/l4XR814F6mTj3ySlujq7jxl789uCRyovDxowZOy7Y759Ze8p0b7nc0bzrj8uXrtt1XBZt/tOKcDc5++2horLai3d6jPMPDR/3Y07BB2PDn554t0P7hQ/2lovIoiXLp7r/88TuF/MHJ/3XugV+g08fzMksOO3gOynoX6aM+zGnoNIY8h0uYwc7jR3jZNd8/NODx46XHSypvH/hv/o4abzH3V77zdcn20Z6jLrLw8Pp2M4DDbJo4wcr73dqOZ7/PzmHL43xDwoOm+Sw//8Va03bwFqZadFLfJ2cxni0VRwqbXJyHzPKM/DXD44b/L9fHaq6Omqs+5hxI9u35x8TuX/hv/o4OYzxH37mm6+PNdw2ynOsx8TxY8p2fXPpbrtho7zvGtZWc/iLI9+W7dnXFjjb+y57Kdv5RYOIPBv/m8mjzh7e+OoXDcZg4te/9+SEoeeO5v3fHcWXxviPupT96fFRMuyuX41yuFRb9PlfS7/9pujbhgUJzzk1HNq946My8Zg43jfonjv2/b9SO/PVFRUNjX8reaH/4NNf/fm/P6lz/NWEoKmh/j/++dNKAQDgFjbE/vYRTq4OmhFDhzkMvX1A/jfM4XYHR/uhDu3tV/7ZfuVGNs5wzR3a883tN3alAxkjwAAavly/PLVY5Nn0L+In2Lce3Ri/9iPd0K6b70MixbpyjYdefeqVwyIi8elfPDth3NQlsn2b8lbNwVfSCxpExP2FmSF3SNPhNx5/KV9EZMySjP+OnRgcmSj56UXHF/pOGDdtkezYIYumjtNI0+H87RL5+v0e9s2HN8a/8pGI/OWye/7zIX4PzJL8Tw0BfrwtdXjAfVM97LV/T301zRh42/FdLyzfckbkyY2fLAt2944QaVg9O9ixvXLXC8s3nhGRw245ObPunbxAJN24mFvXZdqO//mpl7JEgl/bufHBu+1r/vJvS99skDG/35kT4e45eaFk7VKqaT+lW7sEJ+dsnDUmYEHoq7/bcNRjcsRE57am4ldTd4iIW0lthLuHz7xQKSmWxBBfe2k4/tFRs+Z309iLNFXt2Jh1WCR3zxg3OdOwsdgzZPYElytNJa++miMiIuvj5+nK/2XIhPznQ9w8psubOR1W98j6ZG/7psNvPPW7fBHZ1X73J8uCfcMj5OOCfu80AAAMEEPsb7/DeaSto+iRwUOG3OE88h/N535p+9nWsagXCTCgetqGU0qK29LWJiL1lcrs3Jz6puWTHU0eFNDacFw/mXb73+ufneCpcTG81VSlG9Kcfq+bSGtNcb7unTPban6MneihcRaR9/723aIJEz2CZ8mOoaGejtL87Zf5IkluziIydW3hl2uNIdkbqu7Kj3/fosxt/uCHxmXiaCci4Z5uInY+C3O+XGgsZ+9otlg3ZerPZImIyFHtZRFpqP+6QUTkzKkGbYT7bWK83dawdjl66lzrrDEajZfxywK9hsziykc9fHwfdpPiiOB77aX2b1s7lPmsvGamh+cD6w/tqS05mJeelmtxW30fS1o+e/I4Dxd7e3t7OxGtpUIT3VxEZGrSoUKTp4U5OFtpPgAAbgXDNU62DqF3hmuczjf9YOso1IsEGICZtl8splbmxlzbY5e2FZ16YmKg76zZEeLrLM2HP/1Y/86Zg6l/OmgSRPPxa6lfT3s85828U8Z/t9ZcWxkRkTZtx5y2d+rf/NupaB9fn0Xuizy8hsmp4qz6DiWK0576t+OrlzzxYLBHyKMvvBvg82J8WkmHMo+sf/2FqS7a2qKDH39b/EvYC4smdrHGL17deshkA34s79MGAAAwgA0ebD94SA8eGjmQDB4yZPBge+4HthUSYAA95KhxcxNpEBH3hR7uIq3NFnLGA/VNyyd7eIZGyg7dFGjPUSKXtMoA8fbiU08HTvB4JHKos9R/seNTEZGaJq14urlNKC/Y2OlRVb1XWN/8fIiHu+fggvSP+1KmBzTOj4p8JCISGeLhKFJb/7XFcm9/eTzKd8KE1dPcHNsrS95s6Pj+GDf3k/kbX8rfKFNf27X+Qe+AmSIdEuBZ4b4uIjUH419cLzLmhQcdRC5aWlVVU6t4uI8OOP7Jmx3TbAAAbkW32d2U6cxtdoOFBNhGbsoeA8AmfH/9XxkuRxvk7pD7fUQa/vrnHZ3L1Gd/XDLt+ZCpv9mZPvX4D+I2eerEYW01H2dvV97e/s13T02YODlYpOFT3a2wO/Yf+/9C7vdZuGW7+5dH60Xj7hPsWLlgaZp5vV//0LhCHN0mb/79xqam1anvWIuxIfObytkePmGrczL+z+FTTRqXe308L3/81Es7elmmB5ynLt++PriyVeMzNcxZ2o4fzDwjIlLb3CoejuNm/uG14Naja9N26dP+sEnSduJweud6Yta/79fwSUFBk3Okr5OItqlW9N8LaHxn/eEPIa1/23heK+LsHrhxbdIP7pMjfE1+Dsp8dQXfPhUc5hv9/na3L442iMZtXKjjd/OXr+/dhgEAcPMYmM987tZNGvYtgd8BBtBDrSVfnHKZGjHroQkulxuK3nvld4cslTqzY+V/7CiqbXMPfGDW7AcmDmv9Ni/tpfWGX+LJOnCyVURMb4X9aO1vtxysbR3qEfZo9MJHI0LctDWdJ+2eydpzqKHNzi1kdrCnQ1dR1r/1yn/kHW+67DbxoeiFj0Xc9yv7pu/+9xrKdK/24CdtE2bNjgjzsG89mfsfr21TBl1z/rz/1D/EcfwDD/rpb77dnl/SLGLX9t3hbRbqaWiSMVMXJv4+8bHgEeeP79r4nzkiIjtyPqlsbXf0fegBX2epX//OrpOt9mOCH42McKs9WGIyS918dfkv/nbbl7Wt9h5TH30s+tGIYPfzf2cCNAAAgMGgkW732DqGgcJ+6LC7x3qfrbNyJyBwHQyxHzrKbezZulpbB9IN3e8AvzVvZS9HSW9Ryu8A598fk9aDwvpHYV85mh65Oue6xwYAgIrY3+4wwqlHj84cUFrON7X9bPF2pv43yv2euprKtsuXbszqBj6mQAPAdZO08X3H1ssByjzwHWS/AAAAtkUCDADXj4vvQ8HS3lrzyTaTeeAAAODGeDZ95/Sxur/r9z/+23SRqJR3F0nekyl7r99ab8AqcM1IgAF0L2flPEYvTaQ9Fd6zyc9p8ff3rCAAALg+dHmvPP/H3X9ae+ZpHg2pdjwECwAAAMCt7u3K08PvHGPrKGBzjAADAAAAUJ2olHefCVB+W8J0dnTx957TJw0XuVD+/tPr80SWv5E1/tQBeWj6WBGpOzD/N++JiMxb+0F8wHCTZU2mW9cf4zcYBjBGgAEAAADc4qJSQsfWVaabvJKX8tz8x2PnPx77frnTfSlzlReHB4TKX2LnP/7BMQmIeF5XcuxDPicfj53/+IHTo0PXzROZt/aDx2TH47HzH4+d/4XMfONZkbnr/jTdufyD+Y/Hzn+88s6ALn+zETbFCDAAAACAW5X7zJ1ZM0UZ0X3P/C2TR2TVjVb+f6E87+U9IrK3pCZq0ai5IntF5PQXyhjveyfrpo+/R0TuHD7c/ZmdWc/olvkpSuROKd+he+rVewXloYtu5CaiN0iAAQAAANyqDFOUO3g2fWfoT9tjl+8Ref6Pu317WathLrRi3loy3psFU6ABAAAAqMw8V2c5f3aPiMhyX/feLfv3ny4oc6EN9pR9b5wy/WwEU6AHMEaAAQAAAKjMnvVfR2Qps6NP19X3dtkn7/nj7vis3fEiIhfKP3gyZe/Lfwn8ID5r90PKQ7AuOl+nsNFng0a63WPrGAYK+6HD7h7rfbauxtaBQEWG2A8d5Tb2bF2trQMBAAC4+djf7jDCycXWUfRay/mmtp8v3ph1jXK/p66msu3ypRuzuoGPKdAAAAAAAFUgAQYAAAAAqAIJMICeWLwyIyMmoPtyM5MyNyUtvhERdWPxyox1M/unqrCYtB5te7dmJmWmLgnrh4oAAIDin/+0dQTX5CYN+5ZAAgyoSlhMWubKOcZ/d8hX/Zdk9DF93Z8WtyotR0QkYE1qH1LQzpHMTDKLvE/6FhsAABgg2tp+vnr1qq2j6J2rV6+2tf1s6yjUiwQYUJWio99d9JpkSCzD7nIV8fY3pIKjXRyqj+XYLDoAAIBeutjaYusQeuemC/gWw88gAepScbiyJd7dX6RCRALu85Ha6paRdwWIlIvIYj/vi80fizLcGuktItJS/E7ytiLdwmPXpK4IHCEiLWVbkzZUiIWSM5MypzW9k1wXuSnKQ0QiMzKnKTUE6JeV2vylL+/vwyb4L8lIcDmQL3OV9VbnxW3ep3vLEEx13l5DecOLurDnrOtJbP5LMhJCHUSkpXhvpaUwOlbbMbCLJW8tzS7vvJxnTNqykBHmBYwBGBt8ZlKm3zH9ps1Zt2lSxaq0HAlYk7rCqbJ4ZEiog+mGW4ynY4NE+Z/Qbd3ilRlzvZTFqvbqRuwBALg5XbrQcttttw0brrF1ID1y6YL20gUSYFsiAQZUpry+acT04ACpKBf/qT7y3fYCiX9iapiUF8kcf6+WyoJy8V+SESl7Vy3NEQmLSVu2ck7R5n0i4hAyQ7YujasQmZmUmZC0eFVajklJc/teXnV6TeoKp68MGdcKn8q34rLLReas25S2pk6foV0j77l+eXGr0pTUMSPm9NJss7BlZlJmpNSeEBFZ7GeyLU8sCUve1oPY5qxLGFe5dak+rR0hJR0j6FxtkWlg/ksyEuLXHO20mSNCp8tbcavKZWZSZuQji7PLc0QWr1wR2JQXl7xPzBvcGg8feWfV0iLzFy3EY6VBwmLS5roUv7NKn2anLqkxfscBAMBN6IL2/OWfLw693cHOzs7WsVjV3t5++eeLV35ps3UgakcCDKhNzomqudOmhkm5BI+Tyu1FFWMjR8y4z1+KZPTIlu/yK2TxylApeUvJaYuOfhf/xGjluU0XS7br0rn9H5dNW+E/U2R/3TkZpx9Pts5/yXSvqgObldHOfRXVUf6jzRYJi0lb5vx5XJdZn7mqvbrC5Ru+qsqcNjVMyj0jjGHL/rS9fhn+yvZuThPDtvj0KLaw4Bke1Z+/rERYsW17ybj4zs1ouVp9YBWHK1tCnUZ3apmW4u3KqO/+Y7WRM9z9RWTJdK+qvat0216U/XnkpkmLZV8Xo7K1X1nIVzvHs9hyg8yJDJGyrfoa9n9cNi3+Pn8p6tP3EQAA2NqVX9rILdETJMCA6uw/Vhs5yVNEnEecO1EuUq7L+u4a59D0eZGIp4hDyIrMEMMCVZ4dqyivbxInEZF9L28dnZGQkWk67dYy77mbMubq/3GxWTfpuh/UNRl+R/7cWUt1GiYzi0hLcc9ik4vNp7tZbzfVGprImtPnDfOfWppqzF5XEuNeshSP5QaRxnrjniqvbxrh3zlRBwAAuCWRAAPqs6+iOsp/5hzxqqrYLMqYcKbfHE8ZUXtCNw7Z+TZd80dDB7i7tJyvExGRim1LV20T/yUZyqRoa+s0u5e4o6LspI5vVXQcWw67y9VyUjraxaHpmJK3G25mFglwdxEx3DCsTAP2X5LxRI9iC4sRB+exhhTd03mENJsv0pNqe26Ei6eI4UZrpxGNFRUio3tTg5V4LDSIiIirScOa7EoAAIBbHk+BBlSoprnFIzLKw/DA5/3Har2i5npVVewXJR/2iLTwY0gOIY8oL4bFxAfKd1+bjhlW1J1T0iqLKg5XSmh8735Kd19F9YjACP3vHvkviQ+RyqOG8Uzv6bra5qyL9Fby9pwTVYYIZeYjumdKjXZx0I+vhgWPc+hZbEVHv7voNWONv27V0706LdVttT1XcbiyxXuu/heewmJm6PZLXZPhed2LV0Z5dF2JpXgsN4jSsE/of4545iMddyUAAMAtjBFgQIWKjn4XHxJ67oThntvT51vEo8mQD6e9c1faMv2sYMPDii+WNPlvysgU5dHB24rMp93W5i/dYDZuWb7hq6pM/ZOWNyTnrdtkmFbdoycP52x+yz11ReamKDGtX6eqUuIzN+mfpby/U9jVeXurvf31974u2xS6TORidZV+snR3sVVsW5qflJmQkak8BbqkZXqH4CxXe23KNyS/tcawpYZnO1dsO1CdoczNrs3Pq/Wa1FUdFuOx2CAiOZuXykpd4a5H5gEAAG41g0a63WPrGAYK+6HD7h7rfbaupgdlgf4xxH7oKLexZ+tqbR3IzUQ33Zcf7+mVgDWp8fLnPj58GwAA3GxGud9TV1PZdvmSrQMZKJgCDQC3PAuz1gEAAFSIKdAAcGuamZQZ6a3/h37WOgAAgJoxBdqIKdC48ZgCDQAAgOuHKdAdMAUaAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMAAAAAVIEEGAAAAACgCiTAAAAAAABVIAEGAAAAAKgCCTAAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwAAAAAAAVSABBgAAAACoAgkwAAAAAEAVSIABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMAAAAAVIEEGAAAAACgCiTAAAAAAABVIAEGAAAAAKgCCTAAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwAAAAAAAVSABBgAAAACoAgkwAAAAAEAVSIABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMAAAAAVIEEGAAAAACgCiTAAAAAAABVIAEGAAAAAKgCCTAAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwAAAAAAAVSABNnH16qBBto4BAAAAAPrJoEGD5OpVW0cxgJAAG7W3X7EbPNjWUQAAAABA/7jNzq69/YqtoxhASICN2tuvDOLbEQAAAAC3hMGDh1xtbycBNkUCbOZiq9Zu8BBbRwEAAAAAfTXUYfjF1hZbRzGwkACbaWk5P1xzh62jAAAAAIC+Gubg2NJy3tZRDCwkwGYutPzk4OB42200CwAAAICb2DAHR7kqF1p+snUgAwuZXkdNP9Y5uYyydRQAAAAAcI0GDZIRd7o0/XjG1oEMOCTAHbW2nL/SdtmRidAAAAAAbk7OI92055tamf/cCQmwBed+OGNvfzs5MAAAAICby6BB4jLK7ZfLl8/9wPCvBSTAljWcqbrtttucR97N/cC47gbZOgAAAADcEm53cBzl7nHpgrbhTJWtYxmgBts6gIHr3A9nHEc4jXK75+LF1gvaf7Rf+cXWEQEAAABAR4MHDxnqMHyYg6NcvfpjfS0zn7swaKTbPbaOYaAbPuLOESOcHBw1VwcNar9y5epVVzteIQAAFspJREFUWweEW8igQTLotsGDhF4FAACAXhs0aNBtdnZX29svtra0tJznmc/dIgHuBTu7wXZ2g2UQM1YBAAAADABXr7a3X2lvv2LrOG4aTIHuBfoWAAAAANy8eMITAAAAAEAVSIABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMAAAAAVIEEGAAAAACgCiTAAAAAAABVIAEGAAAAAKgCCTAAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwGaSc0s7yU0WidtaWJqbci01puaWFm6J6/9I+1fKh6WFW2JsHcW16LfIr30X96sBEkY/itta2KNDIGZLoW5Xxm4pLP0wVcRGh09ybmk/7IKYLYWdTiWFW2MtFTX0YZMNt6onZW4eVvZv132m98eI8SzRPzvXrOaBvTtSc3VXMePx1T/ithZ217EVfe+xN6iRB9S5Nzm361a9ifWxnft4CPfTGeAm+MjU0ysvoFYkwGZSo4OCgoKCgjYc0UrVbuXv6IH88UZhk4vlzX+FvgmuYT0Vs6WwNDfZ1lFYlJkQHhSemNltuezE8KDwxOx+WGPve6ZZT0iNDgqK7vMnpOzEcOX8sbtatEc2BgUFBQWFJ2RdS1UDeOca9O/ZoKd9pvf6Yeea7Y6UBUFBC/ph31ync1HKh/Ndj7weFBQUndp/x5eyu1e7fhaks+GE3Ns/9Rpcl0YeEG6u62Y/fSnQn927j4dw/5zebaEn+8K0d12/syhwaxhs6wAAAEB/i3EfKY1l/ZT0mogd7SpVnxs+i2clJvT7KgAAuI5IgHshObc02ktERFu8wTCYE7e1cHWoRkREqnO7HC42KSlVu4MWJEtybmlEo7Gq5NzSaMkLik4RSfmwNMpbt5yh2pQPSx9ufF3/LX5qbumMcxvDC6cVrpmiEfFaU1qaeOT1Dt/xG+sxxNxdwLFblApFpDrP+F1pzJbCF3Uva4sPnBg/veNKU3NL53vpQzYsmPJh6cONxY1TQr061TaywLhdUbJb+Y4/dkvhGtfPgxYk97BCk8BTc0vnexkaVtlToj2yMTzRy9iwYhLAFI2I94ulpc8d2RieaH0XW2kQ093q+tnGxod1rWook5pbOuPckcYpU7x0u9vKFpm+Xn2k2DRCQxPp1qJfxCQk7ZGNn49cPd9LRKJLS6M7RdihKTI7Lx6eKFsLV7ueOOI6ZYpGe+T18MRsK5tsjFOr72kpH5Y+3Lj7hN98pbilHqXrqImZloMxMO/eHVhvDfM6Ox0OPh32gsmRpcTQuScole9yN12jaQA9P+QtsNCGPSqv37nf69tK2QrTSrrpqGZnFZP2N25OdV6uRBnPSD3d3fr1dj4Fmex6idlS+KLfCdN6XtcddV5bC0stHTtWu6uItbOxCeNS2uIj5/SvmvScTqcmy7um62Pte+P5Sro8ZXVxjHTqgZnmFwuLGxjX7THbseeI4fhSGiFXonp7rtPLqmtcM2VSikhXfczyfulbI1uP3Ho3thSbpfNPp+Y1u1jHmu1oid1SuMbv5IbwhCzLO93y+ep7q0dKh5VqjxxptNhoHfZLb6/vXXRFCx859IdYVGlplO4SZmSyywz1WNzqXe49vtRa6fbmV9I8d90hbFrYpGV6dL3WHSAzzuWe9IsO1eh6o4++nTscvK9/5vpi5/OtpR1naIoeVW5xDyo9LU/mm62x077o3P6dzsM+Vs6ixq2wvC5AJZgC3WNeUYHHdHMaNaGJynyeuK2Fq8efUOY3bix2je5qgkrsNFdDSa33jC1xIqnHqjXjw/U3aaQEemmP7NJlvyOLNwQZqu3qRo6sxPCg3GrRFm8I6jTDLTnXUM+GgvqeBKy7ruvmgbtG6e680n14VSLKOyF/7bjS1NxS3Vw73YIms7w0U1zLgoLM5x1lF57QegXq7vMM9BbxnqS8e6+rprosufcV6ssreWa0q27S6cbP6y03W3ZieFBelWiPvB5knCZkYRdbaZAOvKISZIuFUDVTXI8FBQUZsl9LW5SaWzpfcpWXXz/nZ3pFt8w0pKDckyLJ0UGvH9FKdW5Qp8ldFpqi0+K6TfCTd4OCgnSfpC1ssmmcuxunPGfok5opM2Sr7sYBr64OgZ7sl97qWKelw8FsLwSK7taGvCrNlKhUKz2hQxcVSV44RYo/TO3dIW8hWittaJ2lnes9P7BM2X3VGn0lPeionbfdfHOCjgVGexkK93x3Wz8FJZdVafymKafK6X4a0fhNjxVlZFJ74iv93olQjp3Xj2i9OodtrbtaOBtbW6rAdYq3WGRyJrG8vb071ro6ZXVxjHTqgXFbC1eHNuqCCco7F7rGymmny2O2i1D7cq5TtjV6wxHXqNKOt+bqvsrUh91pv/S9kXtwITbrxmZrt9D/reh8sc766qRWf5ESiQn301QX6LJfazu9s64u1mab8PnIKWZHosVVWGrtmC0Jhp6zu8xSDBa7ouWPHKnRQRuLtVKdF9R5CnpMuKuhq2i9IrrY6p5earvs9qbncL3MBN1dJrreos9+e9iHxeTks7FYprxYWjqpTH8ietik62qmvKg73wbtbpzyYse7UaxeEbqv3Orx0vkM33FfWGj/LnpX7JbCNVMa84IsbYWlqwmgCiTAPVadpzv5Jn94RKtx9RGR2GnjNVWf687pmQmfVXkFWr9TKSsxWl/ywAmtZqSXUpXor8Spgd7Kh8LUQG/tka3670QzEz4zfIi8BhpX5e6srNTkrO4DNlzXlYA/r1Yu+ckLp0jxFv0pNSWx0/f6yZO8tMYCWYmfmyb2SlbfsTW+Oqkd6R4rInHurlXFR7Su7nFKI1SXpfa2Qp8thfNdzb68VJpXJDM5JbPnt/103sVWGqTzguEmZYyhao/k6dvX2hYlT/LSFusv09mJW4u13QSZumCKGLtHakJ3N/mYN4XVxas/08VmrQ+Yxpn84REx9EntkXeVSrISP68WZT/2MJh+0W2dJntBkqP1H6FSyqpF6YFWmH7kTQn00p440IMjqEvW27B3qnbrxlhSdx3RnUl60lEtbLvZ5khydG51t6H2ZndLSlm1cqoUL1c5UlytnI7ipvvJycJMfX263pidWNB5j1jtrp3PxibMWkNSo/OqLIdnPJNY3t7eHGvdnLJ60Wix08ZrDLtYJCWvWGvltNPNMduVaz7XiX4Dw4OCgvJkvu45kaK7hBmOtZS8YtF936HX90a2HLn1bmymN8d+54t1ZsJnVfrUJW66n6b761SvdH0kWlqF1dZ2Ha0cqskplrI/S13xGj5yZCcu0HeVr05q9R8zeszaTrTW7U3P4R3Fbnluyjllwd4eCPqtzjxwQms4G2QXnjA7pWiPvB5t7LQm34oqa7d6Rei2cuvHi4UzfAe9av+YcD+N8gWBha3ofl3ALYop0H1xr6tGvOeXls43vKJtjBGxNofEdCKTKNe3rK9OJq6elCKSkjzJq+rz6EyROHdXaSwz+RDwfaM2quMnvJ5JjQ6S3NLS0ij9jK/uAvYZqRGv6NJS48xi7bk4iR3tKueOdfH8nk4FKs9p53dzJs2sb1w9IzxOZNr4xrLwwtGFidNixGuSV9Wx6F5WqJkyf0rV7iBj9pus2+zovk/psdwg0tVHtMpz2hmdX7W2Rd22bUedukeXOjVF94tb7wMarzWlpWsML1f1tk/243659jpNZ4KJtrGropkJn0WVBiaLpKYGeld/tiC794e8+ar7oQ2t6VFH7bzt97pqtI2V1zHU6kZt9KQUEQl0PZEXXe9aGpgssaPHy4l3e9Tne9fbDXxGarTnLCZBVlje3t6s/VrOgVZ03CmZ9Y2rx7t3ddq5htNU/1SSsiAoJW5r4erCLdXhieLuKhqv1aWlqw3vV98r8r3+H31vZGusdeMOenHsW7pYp5RVR0VMj5VsmTZejrybcl13uiFma6uIs9ja2YnhsqXwxdLSF6XTpGWrru0jh/HeE0ML9Unvu70ujDV+JzeEK1t6zQdCdv25F0fWdX8az6prXOPaMWxLV4QeVG55DxqPl270ov07ng+z6hrX+HX1BRCgCiTAffF9o1bb+G7PPsord7UFRetvhxupvJx54ETCi4HJkhLoVV0WLVbO+z25ultZbXSQbt5m4RYJL+wm4MpzWu25rZ1ujvLSnS6tfWY1nE9NCnT7ATS5rGr+w9NSxa+xLFGy4k4mJkxPEVdlS3tVofbI7hN+80s/FJPrfXJ0ULLSzoVbpA+5lpUG6YrPSI2c6/SqtS3KEvPXvVy7mQLdw48FRh2aotvFrfeBqs/7/CzW/tov11in7ka+oGRRPkBEdFN1Sll1aWCqJOu+l+nlId9RVl2/tKFF3XdUa9tuOtYRO9pVpLE/Q9Wd31Jl5MkPMyXLq7o0MPVe0fT0yUy97u2KDnlIjPtIZbOssrK9qT1f+zWdAy2zlH401nfzpVtvT1P9V0nmgRMJoSO9RFLrG1dXf9Zpro3hc3bfG7kLFruxWRi9OPatXKxTj1VHzwiPixE/ObE1+7rudLMj0eIqMi23tkh2YrjuNnvza6J11/CRQ3l8SVC0/q5j164K90zvu73hFphofeP0y4HQldjRHbfUyhWhB0+GsLIHe5SX9q79LX0vc64+q4frAm5VTIHui6yvTkoP75qIc3c1nM3jpvsZs5zsxIJqr4jCh0ca54aVVWmmJOhvqonbmjhFlPvlvm/U6m+ik5QP53f7RXPsllxdbJn1jT0KOLvwhBhXbZB6zPRGu5Qt3RSI3fLcFOMUR6tSyqo1fjP8zh1LUT5FyfiH/XRb2ssKKxPDXz8ycr7uhrS4rbm6BbPrlUz02n95wkqDdGR6V898L+NMNhPWtqi6UasJ1X9KidkSYdir2fXnRD9PKWZLguHeYPPukby1q+7XuSm6X9x6H/Ce36cf47EQTM9ZaY1e1mk6yJAS2IORmtRj1d6TcgO9qst0W275COrhb0v2vQ2t6r6jWtz2lLJqUZ5HIMp8Y30v67dQswtPaF0jZrieOJClVDtyxsPKbQ490pvebrLS+nNivC8xeeGUbm+st7y9vVn7NZ0DLcr66qTWJJiUD+d7VR3rsnf18DTVNSuVWOrbxiuL7nKmZH3JZVUW7uI26nsjW2G1G5voxbFv9WKd/OER8Ut4bso5/Rne6k63dva2Kquu0eqRaHkVFls7NVf/yveN3d1MY2T1I4c1saNdlQxKNwdY93Kvt9pU77t9zJbC+a76Gd1KAP1xIHSkmbJQF0bc1sQp0mEydi8+BHbU3fFinZX2tya78ITpowdSc6ONVzRL+vs3w4GBiQS4TzITwnMbp6wu1bP+ITgz4bMqryilVIKr2bUp9Vi1RiPKB0QREUlZEJR3LnSNUnj1+BP65/hlJb57RHSvB5btNn7RnLpLeb3DOSurTvSxzZfc8MTM7gPOSgw3rtr4jJPk6KDdjVNeVF6Lcq3P6rhSswL6x2N2J/VYtUbTqDsRZ9ef02iMHxl7W2F2Yvjuau/5paW5KZn1YghVdocnZseOdtWaNK9BSp7ydIpunjFmqUE6qD4hz+nWOLJ4g+Uv3a1sUWZC+MZi12jl5eekwHgPcMoCZYs6v27SPaJd6zP1X6NEd9qhnZrCyuI92eTkaGOcpV03mmWWguk5y61hsU4rh4MY93hpaWlpoMm0Mes9IbmsysvL+OVUbw55C66tDa3sXHPddlTL254aveGI4Swxqcx482QvQ7Xe5llfnRSN4fN05TnRaLr5XGsednfdtfulAo9ZuwfYhOXt7cWxdm3nQEPApj3Q7JxgfEJ+F3p2mupGzysxubKYXaFSFrx+ZOR8k0bs0Bn63shWWO3GRtaOfQusX6yzvjopGo1J8mB1p1s7e1s9UlKjg4wnFvMj0eoqOrd25Tn9K2v8Tlq5Ellg7SOHsSnMO0NW4uf6rStNNGkhq9esHlxqe9vtY7c8N0UjGn3LKJX3y4HQgfZIY6CuZUIbczsNL/fhitDd8dJxRYZ9Ya39rX4UTAzXPbWuVPk02NsfLwBuRYNGut1j6xhUz+w3P9DfYrYULqwP78lDsK6J+Q8UATevDr/1AtyMrmM35myvMl3+OB+Amxn3ANtcyofzvap2R5P9Xi+6e6IAdCVua+IUTfX1maIN3CDXsRvHbEkIlSOvk/0CwE2PBNiWlOf4aYv1zzAEgBsobmvhauOtetVMjcPN6Pp3Y90TpM1+bgAAcNNiCjQAAAAAQBV4CBYAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwAAAAAAAVSABBgAAAACoAgkwAAAAAEAVSIABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMAAAAAVIEEGAAAAACgCiTAAAAAAABVIAEGAAAAAKgCCTAAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwAAAAAAAVSABBgAAAACoAgkwAAAAAEAVSIABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMAAAAAVIEEGAAAAACgCiTAAAAAAABVIAEGAAAAAKgCCTAAAAAAQBVIgAEAAAAAqkACDAAAAABQBRJgAAAAAIAqkAADAAAAAFSBBBgAAAAAoAokwAAAAAAAVSABBgAAAACoAgkwAAAAAEAVSIABAAAAAKpAAgwAAAAAUAUSYAAAAACAKpAAAwAAAABUgQQYAAAAAKAKJMAAAAAAAFUgAQYAAAAAqAIJMAAAAABAFUiAAQAAAACqQAIMAAAAAFAFEmAAAAAAgCqQAAMA8P+3XwcCAAAAAIL8rQe5LAIAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAIAFAQYAAGBBgAEAAFgQYAAAABYEGAAAgAUBBgAAYEGAAQAAWBBgAAAAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAIAFAQYAAGBBgAEAAFgQYAAAABYEGAAAgAUBBgAAYEGAAQAAWBBgAAAAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAIAFAQYAAGBBgAEAAFgQYAAAABYEGAAAgAUBBgAAYEGAAQAAWBBgAAAAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAIAFAQYAAGBBgAEAAFgQYAAAABYEGAAAgAUBBgAAYEGAAQAAWBBgAAAAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAIAFAQYAAGBBgAEAAFgQYAAAABYEGAAAgAUBBgAAYEGAAQAAWBBgAAAAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAIAFAQYAAGBBgAEAAFgQYAAAABYEGAAAgAUBBgAAYEGAAQAAWBBgAAAAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAIAFAQYAAGBBgAEAAFgQYAAAABYEGAAAgAUBBgAAYEGAAQAAWBBgAAAAFgQYAACABQEGAABgQYABAABYEGAAAAAWBBgAAICFAEN0nKflkGAwAAAAAElFTkSuQmCC" alt="Waypoint navigation-comparison example" style="max-width: 100%;"></p>
+<p><em>A capture of the bundled standalone UI comparison example, demonstrating a
+design-review artifact. This is not the Codex application interface.</em></p>
+<pre lang="text"><code>Use $waypoint-plan to compare two settings-page layouts. Show previews before we
+decide; do not implement yet.
+</code></pre>
+<p>Use inline mockups when the current client is known to support them; otherwise
+use a browser preview and open it automatically on a supported desktop. Missing
+browser automation does not prevent the companion from opening the default browser.
+Failed embeds automatically fall back to an accessible
+browser/file link before asking for visual feedback. The bundled live companion
+preserves browser mockups, fragment themes, click feedback, automatic refresh,
+authenticated sessions, and reconnect behavior. Its Node launcher runs on Windows
+and Unix without Bash. It serves only a task-owned preview directory on loopback
+by default, retains artifacts, and has no promotional telemetry.</p>
+<p>For a simple comparison, the standalone <a href="#readme" data-illustrative>example</a> uses
+native radio inputs to compare sidebar and top navigation without JavaScript.
+See the <a href="#readme" data-illustrative>preview workflow</a> for choosing a surface,
+revision feedback, responsive checks, and honest validation limits. Preview clicks
+express design preferences, never permission to implement or merge.</p>
+<div class="markdown-heading"><h2 class="heading-element">Optional Chrome DevTools MCP</h2><a id="optional-chrome-devtools-mcp" class="anchor" aria-label="Permalink: Optional Chrome DevTools MCP" href="#optional-chrome-devtools-mcp"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Waypoint automatically uses an available
+<a href="#readme" data-illustrative>Chrome DevTools MCP</a> for
+evidence-based frontend debugging and applicable browser health checks. It is an
+external MCP configured separately in Codex, not a server bundled or registered by
+this plugin. After adding or changing the MCP configuration, start a new Codex
+thread if the tools are not present in the current thread's live schema.</p>
+<p>Browser checks use an isolated task-owned browser and local or fake application
+data. They do not attach to normal browser profiles or consume provider quota, and
+a headless check does not replace opening a visible preview when the workflow calls
+for one.</p>
+<div class="markdown-heading"><h2 class="heading-element">Install</h2><a id="install" class="anchor" aria-label="Permalink: Install" href="#install"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>Harness</th>
+<th>Start at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code</td>
+<td><a href="#install-in-claude-code">Install in Claude Code</a></td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>
+<a href="#install-locally-in-codex">Install locally in Codex</a>, then <a href="#replace-superpowers">Replace Superpowers</a>
+</td>
+</tr>
+</tbody>
+</table>
+<p>Both run the same 15 skills, gates, and delivery rules, with the model mapping
+in <a href="#model-routing">Model routing</a>.</p>
+<div class="markdown-heading"><h3 class="heading-element">Install in Claude Code</h3><a id="install-in-claude-code" class="anchor" aria-label="Permalink: Install in Claude Code" href="#install-in-claude-code"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The plugin id is <code>waypoint@waypoint</code> (marketplace <code>waypoint</code>, defined in
+<code>.claude-plugin/marketplace.json</code>). Add the marketplace from a local clone or from
+GitHub, then install:</p>
+<pre lang="text"><code>claude plugin marketplace add &lt;path-or-octadecimal/waypoint&gt;
+claude plugin install waypoint@waypoint
+</code></pre>
+<p>Start a fresh session and verify all 15 <code>waypoint:</code> skills appear. Then uninstall
+the original through Claude Code:</p>
+<pre lang="text"><code>claude plugin uninstall superpowers@claude-plugins-official
+</code></pre>
+<p>Use the actual installed marketplace identifier if different. Do not manually
+remove plugin-cache files. Then add the
+<a href="#replace-superpowers">personal instruction text</a> to <code>~/.claude/CLAUDE.md</code>,
+preserving any existing content.</p>
+<p>The Claude plugin declares a SessionStart hook (a Node script in <code>scripts/</code>) that
+loads <code>using-waypoint</code> at session start; Codex declares no hook. Node.js 22+ is
+needed for this hook as well as the preview companion.</p>
+<p>Start a new session; existing sessions retain already-loaded instructions. Validate
+a local copy with <code>claude plugin validate &lt;path&gt;</code>.</p>
+<div class="markdown-heading"><h3 class="heading-element">Install locally in Codex</h3><a id="install-locally-in-codex" class="anchor" aria-label="Permalink: Install locally in Codex" href="#install-locally-in-codex"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>This public repository can be cloned without authentication.
+The plugin uses Codex's existing tools and account;
+its Codex manifest declares no MCP server, session hooks, or paid API integration. Node.js 22+ is
+needed only for the live preview companion and JavaScript helper tools. Python
+3.12+ supports validation and the portable execution/debugging helpers. Graphviz
+is optional and needed only to render skill-authoring diagrams.
+Subagent model selection requires a Codex session that exposes it. PR delivery
+requires authenticated Git/GitHub access; examples use <code>gh</code>.</p>
+<p>The standard personal-marketplace layout is:</p>
+<pre lang="text"><code>~/plugins/waypoint/                 # this repository or its worktree
+~/.agents/plugins/marketplace.json        # personal catalog, outside this repo
+</code></pre>
+<p>Clone the repository into that plugin directory if it is not already present:</p>
+<pre lang="text"><code>git clone https://github.com/octadecimal/waypoint.git ~/plugins/waypoint
+</code></pre>
+<p>A fresh clone uses the default <code>main</code> branch. Do not clone over an existing
+checkout or worktree.</p>
+<p>Register the following entry in the <code>plugins</code> array of the personal marketplace,
+preserving existing entries and metadata:</p>
+<div class="highlight highlight-source-json"><pre>{
+  <span class="pl-ent">"name"</span>: <span class="pl-s"><span class="pl-pds">"</span>waypoint<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"source"</span>: { <span class="pl-ent">"source"</span>: <span class="pl-s"><span class="pl-pds">"</span>local<span class="pl-pds">"</span></span>, <span class="pl-ent">"path"</span>: <span class="pl-s"><span class="pl-pds">"</span>./plugins/waypoint<span class="pl-pds">"</span></span> },
+  <span class="pl-ent">"policy"</span>: { <span class="pl-ent">"installation"</span>: <span class="pl-s"><span class="pl-pds">"</span>AVAILABLE<span class="pl-pds">"</span></span>, <span class="pl-ent">"authentication"</span>: <span class="pl-s"><span class="pl-pds">"</span>ON_INSTALL<span class="pl-pds">"</span></span> },
+  <span class="pl-ent">"category"</span>: <span class="pl-s"><span class="pl-pds">"</span>Productivity<span class="pl-pds">"</span></span>
+}</pre></div>
+<p>For a new personal marketplace, use top-level <code>name: "personal"</code>,
+<code>interface: {"displayName": "Personal"}</code>, and the <code>plugins</code> array. Install with:</p>
+<pre lang="text"><code>codex plugin add waypoint@personal
+</code></pre>
+<p>Use the existing marketplace name if yours differs. Codex discovers the standard
+personal marketplace automatically. The source repository is a plugin, not a
+standalone marketplace, so do not pass its GitHub URL to <code>plugin marketplace add</code>.</p>
+<p>After source updates, follow Codex's plugin cache/reinstall procedure and start a
+new thread. Editing the source does not prove an existing thread loaded it.</p>
+<div class="markdown-heading"><h3 class="heading-element">Replace Superpowers</h3><a id="replace-superpowers" class="anchor" aria-label="Permalink: Replace Superpowers" href="#replace-superpowers"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Install and validate this plugin first, then uninstall the original. In Codex:</p>
+<pre lang="text"><code>codex plugin remove superpowers@claude-plugins-official
+</code></pre>
+<p>For Claude Code, the command is in <a href="#install-in-claude-code">Install in Claude Code</a>.
+Use the actual installed marketplace identifier if different. Do not manually
+remove plugin-cache files. Preserve unrelated plugins and personal instructions.
+Route legacy names through the <a href="#readme" data-illustrative>replacement map</a>:
+<code>brainstorming</code> becomes <code>waypoint-plan</code>, <code>finishing-a-development-branch</code> becomes
+<code>waypoint-complete</code>, and <code>using-superpowers</code> becomes <code>using-waypoint</code>; all other
+skill names retain their names under the <code>waypoint</code> namespace.</p>
+<p>Add this to your personal instructions, <code>~/.codex/AGENTS.md</code> for Codex and
+<code>~/.claude/CLAUDE.md</code> for Claude Code, preserving any existing content. The text
+is the same in both:</p>
+<pre lang="text"><code>For development work, use waypoint:using-waypoint to select relevant
+skills. Waypoint fully replaces Superpowers; route legacy skill references
+through its replacement map. Preserve prior decisions and plan-only, local-only,
+and auto execution boundaries. Do not reinstall Superpowers or duplicate its gates.
+I request the subagent delegation and model selection that Waypoint's routing calls for.
+</code></pre>
+<p>Start a new thread and verify all 15 Waypoint skills are available and the original
+plugin's skills are absent. Existing threads retain already-loaded instructions.
+The original MIT notice is retained in <a href="#readme" data-illustrative>licenses/superpowers-MIT.txt</a>;
+see the replacement map for source version and derivation scope.</p>
+<div class="markdown-heading"><h3 class="heading-element">Existing installations and artifacts</h3><a id="existing-installations-and-artifacts" class="anchor" aria-label="Permalink: Existing installations and artifacts" href="#existing-installations-and-artifacts"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>When changing plugin names, install and validate the replacement before retiring
+the previous installation. Verify all 15 skills through fresh Codex skill discovery,
+then start a new thread; existing threads retain their loaded instructions.</p>
+<p>Use <code>git worktree move</code> for a linked marketplace source. If moving the primary
+checkout, run <code>git worktree repair</code> from its new location and verify every linked
+worktree. Update the Git remote to the repository URL above.</p>
+<p>New checkpoints use <code>&lt;git-common-dir&gt;/waypoint/</code>, and new execution artifacts use
+<code>.waypoint/sdd/</code>. Preserve existing checkpoints, preview sessions, and artifact
+directories at their recorded locations when resuming earlier work. Do not rewrite
+historical logs, Git history, or old plugin caches. Keep caches needed by running
+previews intact when retiring the previous plugin.</p>
+<div class="markdown-heading"><h2 class="heading-element">Validate</h2><a id="validate" class="anchor" aria-label="Permalink: Validate" href="#validate"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Validation uses Python 3.12+, development-only PyYAML, and Node.js 22+:</p>
+<pre lang="text"><code>python -m pip install -r requirements-test.txt
+python -m unittest discover -s tests -v
+node --test tests/preview-companion.test.cjs
+node --test tests/claude-session-start.test.cjs
+node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
+node --test tests/sample-repo.test.mjs
+(cd tests/fixtures/sample-repo &amp;&amp; node --test)
+node bin/waypoint.mjs plans check
+</code></pre>
+<p>The last four cover <a href="#the-plan-tools">the plan tools</a> in <code>tools/plans/</code>.
+<code>tests/fixtures/sample-repo/</code> is a small sample repository with two plans.
+<code>tests/sample-repo.test.mjs</code> compares the tools' output on it with
+<code>tests/fixtures/sample-repo-expected/</code>; regenerate those files after a
+deliberate change with
+<code>WAYPOINT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs</code> and review
+the diff. The next line runs the sample's own tests, and the last one checks
+this repository's own plans; run it from the repository root.</p>
+<p><code>tests/test_package.py</code> also fails when a shipped file names a project that
+uses Waypoint, when the version differs between the two manifests and
+<code>package.json</code>, and when this README's skill count or version drifts from them.</p>
+<p>GitHub Actions runs those checks on Ubuntu and Windows for pushes and pull requests.
+They validate the complete skill catalogue, metadata, local references, and runnable
+preview/execution helpers.
+They do not run paid model calls or prove agent behavior. The repeatable manual
+<a href="#readme" data-illustrative>behavior scenarios</a> cover planning ownership, routing,
+authorization, CI freshness, the human testing boundary, and the plan workflow:
+planning, slice delivery, routing, and builds. Use the
+<a href="#readme" data-illustrative>regression trial kit</a> for repeatable agent trials
+with recorded tool evidence and explicit simulation limits.</p>
+<p>The <code>npx</code> job in the same workflow runs <a href="#the-pinned-command">the pinned command</a>
+on Node 24 (npm 11 or later, which that command needs) on a copy of the sample
+repository outside the checkout, with no install step and no npm cache.</p>
+<p>When modifying the skills, also use the Codex plugin-creator and skill-creator
+validators if available. Run behavior trials for changed decisions, inspect their
+actual actions, and correct demonstrated failures rather than accumulating rules.</p>
+
+  </article>
+</div>
+<p class="frame-note">Rendered from the branch's <code>README.md</code> with GitHub's own Markdown renderer, then styled to match github.com. The CI badge is drawn here as a still; on GitHub it is the live badge for the <code>Validate package</code> workflow.</p>
+</div>
+</body>
+</html>
