@@ -89,6 +89,61 @@ PROJECT_NAMES = {
 }
 
 
+MERGE_EXCEPTIONS_HOME = "references/ci-completion.md"
+MERGE_EXCEPTION_MENTION = re.compile(r"merge exception", re.IGNORECASE)
+MERGE_EXCEPTION_LINK = re.compile(r"ci-completion\.md#merge-exceptions\)")
+# What each of the three entries must say, in order, in its one home.
+MERGE_EXCEPTION_ENTRIES = (
+    re.compile(r"status pull request\*\* that only marks the slices"),
+    re.compile(r"slice pull request whose \[merge policy\]\(#the-merge-policy\) is\s+`on green`"),
+    re.compile(r"Finish pull request\*\* that only promotes rules"),
+)
+# Wording that lists an exception. Outside the home it is a restatement.
+MERGE_EXCEPTION_RESTATED = re.compile(
+    r"only\s+marks\s+the\s+slices|only\s+promotes\s+rules|records\s+the\s+user's\s+approval"
+    r"|(?:pull request|PR)\s+whose\s+[^.\n]*`?on green`?",
+    re.IGNORECASE,
+)
+
+
+def shared_markdown() -> dict[str, str]:
+    """The text of every Markdown file under skills/ and references/, keyed by its relative path."""
+    return {
+        path.relative_to(PLUGIN_ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for top in ("skills", "references")
+        for path in sorted((PLUGIN_ROOT / top).rglob("*.md"))
+    }
+
+
+def merge_exception_section(text: str) -> str:
+    """The text under `### Merge exceptions`, up to the next heading."""
+    match = re.search(r"^### Merge exceptions\n(.*?)(?=^#{1,3} |\Z)", text, re.M | re.S)
+    return match[1] if match else ""
+
+
+def merge_exception_problems(files: dict[str, str]) -> list[str]:
+    """Each way the merge exceptions drift from one statement in one home, as `path: problem`."""
+    problems: list[str] = []
+    home = files.get(MERGE_EXCEPTIONS_HOME, "")
+    if len(re.findall(r"^### Merge exceptions$", home, re.M)) != 1:
+        problems.append(f"{MERGE_EXCEPTIONS_HOME}: expected one Merge exceptions heading")
+    section = merge_exception_section(home)
+    numbered = re.findall(r"^\d\. ", section, re.M)
+    if len(numbered) != 3:
+        problems.append(f"{MERGE_EXCEPTIONS_HOME}: expected three numbered exceptions, found {len(numbered)}")
+    for position, entry in enumerate(MERGE_EXCEPTION_ENTRIES, start=1):
+        if len(entry.findall(section)) != 1:
+            problems.append(f"{MERGE_EXCEPTIONS_HOME}: exception {position} is missing or repeated")
+    for rel, text in files.items():
+        if rel == MERGE_EXCEPTIONS_HOME:
+            continue
+        if MERGE_EXCEPTION_RESTATED.search(text):
+            problems.append(f"{rel}: restates a merge exception")
+        elif MERGE_EXCEPTION_MENTION.search(text) and not MERGE_EXCEPTION_LINK.search(text):
+            problems.append(f"{rel}: mentions a merge exception without linking it")
+    return problems
+
+
 def table_keys(text: str, heading: str) -> set[str]:
     """Return the backticked first-column keys of the table under a `## heading`."""
     keys: set[str] = set()
@@ -303,6 +358,65 @@ class PackageTests(unittest.TestCase):
     def test_link_validation_excludes_examples_but_keeps_real_links(self) -> None:
         document = "[real](real.md)\n````md\n[example](missing.md)\n```\n````\n[after](after.md)"
         self.assertEqual(MARKDOWN_LINK.findall(prose_markdown(document)), ["real.md", "after.md"])
+
+    def test_markdown_link_anchors_name_a_heading(self) -> None:
+        def anchors(path: Path) -> set[str]:
+            found: set[str] = set()
+            for line in prose_markdown(path.read_text(encoding="utf-8")).splitlines():
+                match = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
+                if match:
+                    kept = re.sub(r"[^\w\- ]", "", match[1].lower())
+                    found.add(kept.replace(" ", "-"))
+            return found
+
+        checked = 0
+        for top in ("skills", "references"):
+            for markdown_path in (PLUGIN_ROOT / top).rglob("*.md"):
+                for target in MARKDOWN_LINK.findall(prose_markdown(markdown_path.read_text(encoding="utf-8"))):
+                    parsed = urlparse(target)
+                    if parsed.scheme or target.startswith("//") or not parsed.fragment:
+                        continue
+                    linked = (markdown_path.parent / unquote(parsed.path)).resolve() if parsed.path else markdown_path
+                    if linked.suffix != ".md":
+                        continue
+                    checked += 1
+                    with self.subTest(source=markdown_path.name, target=target):
+                        self.assertIn(parsed.fragment, anchors(linked))
+        self.assertTrue(checked)
+
+    def test_merge_exceptions_are_stated_once(self) -> None:
+        """Skills link the merge exceptions in ci-completion.md instead of restating them."""
+        files = shared_markdown()
+        self.assertEqual(merge_exception_problems(files), [])
+        self.assertGreaterEqual(
+            sum(1 for rel, text in files.items() if rel != MERGE_EXCEPTIONS_HOME and MERGE_EXCEPTION_MENTION.search(text)), 2
+        )
+
+    def test_merge_exception_check_fails_on_drift(self) -> None:
+        files = shared_markdown()
+        home = files[MERGE_EXCEPTIONS_HOME]
+        skill = "skills/waypoint-complete/SKILL.md"
+        entries = re.findall(r"^\d\. \*\*.*?(?=^\d\. |\n\n)", merge_exception_section(home), re.M | re.S)
+        self.assertEqual(len(entries), 3)
+        for number, entry in enumerate(entries, start=1):
+            with self.subTest(deleted=number):
+                problems = merge_exception_problems({**files, MERGE_EXCEPTIONS_HOME: home.replace(entry, "")})
+                self.assertTrue(any(problem.startswith(MERGE_EXCEPTIONS_HOME) for problem in problems), problems)
+        copies = (
+            "A status pull request that only marks the slices the user picked merges on green.",
+            "A slice pull request whose merge policy is `on green` merges once checks pass.",
+            "A slice PR whose `- **Merge:**` item says `on green` merges once its checks pass.",
+            "That policy records the user's approval.",
+            "The Finish pull request only promotes rules and merges on green.",
+        )
+        for copy in copies:
+            with self.subTest(copied=copy):
+                problems = merge_exception_problems({**files, skill: files[skill] + "\n" + copy + "\n"})
+                self.assertEqual(problems, [f"{skill}: restates a merge exception"])
+        unlinked = {**files, "skills/x/SKILL.md": "A merge exception may apply here."}
+        self.assertEqual(merge_exception_problems(unlinked), ["skills/x/SKILL.md: mentions a merge exception without linking it"])
+        self.assertEqual(merge_exception_problems({**files, MERGE_EXCEPTIONS_HOME: home + "\n### Merge exceptions\n"})[:1],
+                         [f"{MERGE_EXCEPTIONS_HOME}: expected one Merge exceptions heading"])
 
     def test_provider_files_define_same_keys(self) -> None:
         for path in PROVIDER_FILES:

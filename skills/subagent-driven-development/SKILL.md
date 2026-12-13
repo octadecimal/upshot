@@ -13,6 +13,14 @@ The coordinator retains the plan, cross-task context, Git state, publication
 authority, and CI loop. Edit-only workers never stage, commit, push, update a PR,
 mutate CI, or spawn subagents.
 
+Each branch has one Git owner. In a repository whose root holds a
+`waypoint.json`, a slice run as its own thread, or as a subagent a build
+launched in its own worktree, is that owner for its slice's branch, and it is
+"the coordinator" wherever this skill says so. The build coordinator that
+launched it does not commit to that branch. Its edit-only workers still never
+commit. See [one Git owner](../../references/ci-completion.md#one-git-owner).
+With no `waypoint.json`, only the main session's coordinator owns Git.
+
 Read [model routing](../../references/model-routing.md) before dispatching. Dispatch
 or reuse cheaper capable workers for routine code and test edits, and scale up only
 with evidence. Material planning and replanning belong to the planner. The live
@@ -33,7 +41,10 @@ Explicit plan-only, local-only, no-push, or no-PR decisions override the green-P
 default. Design approval alone does not authorize implementation. Execution
 authority does not grant merge authority. `waypoint:waypoint-complete` still
 requires current-head green CI before hands-on testing and explicit post-test
-approval before merge.
+approval before merge. With plans, meaning the repository's root holds a
+`waypoint.json` and the work is a slice, the one difference is a pull request
+that fits a [merge exception](../../references/ci-completion.md#merge-exceptions):
+it needs no testing stop and no post-test approval.
 
 ## Process
 
@@ -286,13 +297,16 @@ For an explicit local-only/no-push/no-PR target, report the verified result and
 preserved workspace. Otherwise approved implementation flows into
 `waypoint:waypoint-complete`; continue through current-head green CI without
 another routine prompt. Stop for user testing at that point; merge requires
-explicit approval after the user tests that exact revision.
+explicit approval after the user tests that exact revision. With plans, a pull
+request that fits a [merge exception](../../references/ci-completion.md#merge-exceptions)
+does not stop there: `waypoint:waypoint-complete` says who merges it.
 
 ## Common rationalizations
 
 | Excuse | Reality |
 | --- | --- |
 | "The worker can commit its own task" | Workers are edit-only; coordinator review precedes every Git mutation. |
+| "A subagent slice owns its Git, so its workers can commit too" | Only whoever runs the slice owns its branch. Workers under it stay edit-only. |
 | "The report is detailed, so review is redundant" | Claims are not diff verification. Package the staged change. |
 | "Use `HEAD~1`" | Multi-commit or resumed tasks break that assumption; record the real base. |
 | "One more fix round" | Five rounds is the cap; adjudicate and route material defects to the planner. |

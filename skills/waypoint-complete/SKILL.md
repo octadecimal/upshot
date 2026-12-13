@@ -23,6 +23,15 @@ worktrees, commits, verification, merge method, and runtime safety. Derive repos
 paths and the default/base branch from the actual repository; never assume Mesh,
 `main`, `master`, ports, startup commands, or a billing provider.
 
+**With plans.** A repository whose root holds a `waypoint.json` keeps plans, and
+a slice of a plan is delivered under
+[slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans).
+Check for the file once, at the start. When it exists and the work is a slice,
+read that section, and apply each paragraph below marked "With plans". There
+the integration owner is the branch's one Git owner: whoever runs the slice.
+With no `waypoint.json`, skip every such paragraph and follow the rest of this
+skill unchanged.
+
 ## 1. Establish scope and authority
 
 Inspect repository root, primary checkout, linked worktrees, current branch, working
@@ -44,6 +53,14 @@ decision.
 Merge requires both a user report of hands-on testing of this PR revision and
 explicit approval to merge it. Early implementation approval, green CI, agent
 browser tests, and silence are insufficient. Preserve the worktree while waiting.
+
+**With plans.** Read the slice on a freshly fetched default branch: its
+reference, its `Status`, and its `Merge` item. A slice that is not `authorized
+on <date>` or `in progress` is not authorized, and an authorized slice starts
+only when the repository's `plans ready` command lists it. The only merges that skip the
+user's testing and approval are the three
+[merge exceptions](../../references/ci-completion.md#merge-exceptions), stated
+there and nowhere else. Check their limits there before relying on one.
 
 Respect explicit alternative endpoints. For **local-only**, verify and leave the
 intended changes or authorized commits locally; do not create a PR. For **keep as
@@ -76,6 +93,13 @@ base. Its title and body describe the final problem, behavior, validation, and
 material limits. Include visual evidence for UI changes when project policy calls
 for it. Verify the PR's URL, head, base, and open state after publication.
 
+**With plans.** Do not wait for finished work to publish. Open the PR as a draft
+at the first meaningful commit, unless the repository's `AGENTS.md` opts out,
+with `Slice: <ref>` as the first line of its description and any "Changes for
+members" callout next. Push at task boundaries after the repository's fast
+checks. The [slice delivery section](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
+gives the description's order and the push rule.
+
 ## 3. Own the CI loop
 
 Read [CI evidence and repair](../../references/ci-completion.md). Discover expected
@@ -100,6 +124,10 @@ requirement remains covered. External outages, missing credentials, required hum
 review, or out-of-scope changes can be genuine blockers. Explain the exact blocker
 and completed evidence; do not present an unverified PR as ready.
 
+**With plans.** A CI failure on a draft is information for the slice's next
+task: fix it there, and do not report it as a blocker. Do not rebase because
+the base moved; rebase only for a conflict or for code the slice needs.
+
 ## 4. Handoff for hands-on testing
 
 Once expected checks pass for the current revision and no relevant checks remain
@@ -123,6 +151,20 @@ provide a file/behavior walkthrough instead of a URL.
 Stop at this human testing boundary. Keep progress updates separate from requests
 for intervention: ordinary CI failures belong to the agent until fixed or blocked.
 
+**With plans.** Before this handoff, pass the ready gate and make the push that
+marks the PR ready, as the [slice delivery section](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
+lists: the full local checks, the slice's summary with `merged in #N`, its
+mockup link dropped and the mockup file deleted, "Promote" in the description,
+and the repository's `plans check`. Then mark the PR ready and get its current
+head green. What happens next depends on the slice's
+[merge policy](../../references/ci-completion.md#the-merge-policy), which
+that section alone defines:
+
+- `after testing`, or no policy: give the handoff above and stop for the
+  user's testing.
+- `on green`, within the limits of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
+  there is no testing handoff. Continue to step 5 without asking.
+
 ## 5. Merge only after post-test approval
 
 Verify that the tested and approved revision is still current. If subsequent code
@@ -131,12 +173,47 @@ review requirements, mergeability, and base freshness under repository policy.
 Merge using the project's method only after these gates are satisfied. Confirm
 the remote reports the PR merged before cleanup.
 
+**With plans.** When a [merge exception](../../references/ci-completion.md#merge-exceptions)
+applies, the approval it records stands in for the post-test approval, so do not
+ask for one. Confirm the exception's limits and observe every required check
+passing on the current head. Then [whoever merges](../../references/ci-completion.md#one-git-owner)
+does it with the repository's own command. When a build launched the slice,
+that is the build coordinator: report the green, ready PR to it and stop,
+unless the launch message handed this slice the merge in so many words.
+
+**With plans.** Whatever the policy, the report of a slice's merge gives the
+PR, the merge commit, and the slice's "Changes for members" when it has any. An
+`after testing` merge repeats the callout too.
+
 Synchronize the primary checkout only when its state allows a safe fast-forward.
 Remove only the task-owned, inspected, clean worktree and branch after verifying
 their work was integrated. Never switch an active test stack onto a removed
 worktree. Restart from the primary checkout only when required and authorized by
 the repository's completion procedure or the user. Report exact leftovers and
 failures; a Windows directory lock is not permission for forced deletion.
+
+## 6. Reconcile the plan after a merge
+
+**With plans only.** Once the host reports the merge, fetch the default branch
+and read the plan there. The slice's pull request already set its status and
+wrote its summary, so usually nothing is left. Check anyway:
+
+- The slice's `Status` names every pull request that delivered it.
+- Its section holds a summary, not its full text, and its mockup is gone.
+- Whether the plan as a whole changed state, for example to `complete`.
+- Whether the work confirmed a decision or showed a follow-up. A follow-up
+  becomes a `proposed` slice with the next unused id. Never authorize it
+  yourself.
+
+Record only what the host and the default branch show. Put any edit this
+needs in a separate docs-only pull request, checked with the repository's
+`plans check` command. Never add it to a head the user already tested, which
+would undo their testing. That pull request needs the user's approval like any
+other. It merges without it only when its whole diff fits one of the
+[merge exceptions](../../references/ci-completion.md#merge-exceptions); a
+new follow-up slice or a newly recorded decision does not fit. When a build
+coordinator launched the slice, report what needs reconciling to it instead of
+opening the pull request.
 
 Maintain the [delivery checkpoint](../../references/delivery-checkpoint.md)
 established by Waypoint Plan, or create it for standalone completion. Record runtime
