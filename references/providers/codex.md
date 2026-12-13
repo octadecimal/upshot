@@ -51,6 +51,42 @@ or a supported numeric string for a small partial history. A full-history fork
 inherits the parent and does not accept overrides. Never send the literal value
 `"partial"`. Adapt to the actual tool schema when it differs.
 
+## Thread tools
+
+Thread tools exist only when the session runs in a harness that provides them,
+such as T3 Code, and the live tool schema lists them.
+[threads.md](../threads.md) describes each capability and the fallback when one
+is absent.
+
+| Key | Tool |
+| --- | --- |
+| `thread.rename` | `t3_thread_update` with `action: "rename"` and `title` |
+| `thread.launch` | `t3_thread_launch` with `title`, `message`, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` |
+| `thread.send` | `t3_thread_send` with `threadId` and `message` |
+| `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
+| `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |
+| `thread.settle` | `t3_thread_organize` with `action: "settle"` |
+
+Without `thread.launch`, the subagent fallback is `collaboration.spawn_agent`,
+with each subagent in its own worktree.
+
+## Other provider
+
+For [cross-provider review](../cross-provider-review.md), the other provider is
+Anthropic.
+
+| Key | Value |
+| --- | --- |
+| `other.provider` | Anthropic, through Claude Code |
+| `other.model` | Its planner: Fable when the live list has it, otherwise Opus. Use the id the live list gives, and record the id that ran |
+| `other.check` | `orchestrator_capabilities` lists that provider as able to run a cross-provider child task, with the model. Call it once per thread, before the first `delegate_task` |
+| `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
+
+The other provider cannot be reached when `orchestrator_capabilities` or
+`delegate_task` is missing from the live tool schema, or when the list lacks
+the provider or the model. A subagent on a Codex model is not the other
+provider.
+
 ## Follow-ups
 
 Reuse an existing worker for fixes with `followup_task`. The other lifecycle

@@ -61,6 +61,43 @@ Issue independent parallel dispatches as multiple `Agent` calls in one message.
 Agents run in the background by default; set `run_in_background: false` only when
 the next step depends on the result and nothing else can usefully run meanwhile.
 
+## Thread tools
+
+Thread tools exist only when the session runs in a harness that provides them,
+such as T3 Code, and the live tool schema lists them. They may be deferred
+tools: load them through tool search before calling one absent.
+[threads.md](../threads.md) describes each capability and the fallback when one
+is absent.
+
+| Key | Tool |
+| --- | --- |
+| `thread.rename` | `t3_thread_update` with `action: "rename"` and `title` |
+| `thread.launch` | `t3_thread_launch` with `title`, `message`, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` |
+| `thread.send` | `t3_thread_send` with `threadId` and `message` |
+| `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
+| `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |
+| `thread.settle` | `t3_thread_organize` with `action: "settle"` |
+
+Without `thread.launch`, the subagent fallback is the `Agent` tool with
+`isolation: "worktree"`.
+
+## Other provider
+
+For [cross-provider review](../cross-provider-review.md), the other provider is
+OpenAI.
+
+| Key | Value |
+| --- | --- |
+| `other.provider` | OpenAI, through Codex |
+| `other.model` | Its planner: the newest Astra in the live list. Use the id the live list gives, and record the id that ran |
+| `other.check` | `orchestrator_capabilities` lists that provider as able to run a cross-provider child task, with the model. Call it once per thread, before the first `delegate_task` |
+| `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
+
+The other provider cannot be reached when `orchestrator_capabilities` or
+`delegate_task` is missing from the live tool schema, or when the list lacks
+the provider or the model. An `Agent` subagent on a Claude model is not the
+other provider.
+
 ## Follow-ups
 
 Record each dispatched agent's id. Reuse that worker for fixes with `SendMessage`

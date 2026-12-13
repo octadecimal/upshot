@@ -28,6 +28,8 @@ PROVIDER_FILES = (
 )
 ROLE_KEYS = {"planner", "worker.narrow", "worker.routine", "worker.difficult"}
 DISPATCH_FIELDS = {"task", "role", "tier", "effort", "history", "write_scope", "message"}
+THREAD_KEYS = {"thread.rename", "thread.launch", "thread.send", "thread.read", "thread.list", "thread.settle"}
+OTHER_PROVIDER_KEYS = {"other.provider", "other.model", "other.check", "other.reach"}
 
 PROVIDER_ALLOWLIST = {
     "references/providers/*.md",
@@ -308,6 +310,14 @@ class PackageTests(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertEqual(table_keys(text, "Role mapping"), ROLE_KEYS)
                 self.assertEqual(table_keys(text, "Dispatch header"), DISPATCH_FIELDS)
+                self.assertEqual(table_keys(text, "Thread tools"), THREAD_KEYS)
+                self.assertEqual(table_keys(text, "Other provider"), OTHER_PROVIDER_KEYS)
+
+    def test_thread_capabilities_match_provider_keys(self) -> None:
+        text = (PLUGIN_ROOT / "references" / "threads.md").read_text(encoding="utf-8")
+        self.assertEqual(table_keys(text, "Capabilities"), THREAD_KEYS)
+        review = (PLUGIN_ROOT / "references" / "cross-provider-review.md").read_text(encoding="utf-8")
+        self.assertIn("Other provider", review)
 
     def test_neutral_scope_covers_shared_text(self) -> None:
         self.assertTrue(NEUTRAL_SCOPE)
