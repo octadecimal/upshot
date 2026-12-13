@@ -320,7 +320,7 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 node --test tests/preview-companion.test.cjs
 node --test tests/claude-session-start.test.cjs
-node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs
+node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
 node --test tests/sample-repo.test.mjs
 (cd tests/fixtures/sample-repo && node --test)
 node bin/waypoint.mjs plans check

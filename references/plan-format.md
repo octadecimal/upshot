@@ -1,0 +1,541 @@
+# Plan format
+
+This is the format for plans that a repository keeps as Markdown files and
+builds slice by slice. Skills link here instead of restating it. It describes
+what the files look like and what each part means, not how to plan or build.
+
+The plan tools read this format: `waypoint plans check` validates it, and
+`waypoint plans status` and `waypoint plans ready` query it. The parser in
+[plan-status.mjs](../tools/plans/plan-status.mjs) is the source of truth for
+syntax. When this page and the parser disagree, the parser wins and this page
+is wrong.
+
+## Words
+
+- **Plan:** one Markdown file in `docs/plans/` about one scope of work.
+- **Slice:** one section of a plan that one pull request delivers.
+- **Reference:** a slice's stable name, `<plan>/<id>`, such as `search/2`.
+- **Members:** the people who use what the repository ships. For a library,
+  they are its users; for a plugin, the people who install it.
+- **Contributors:** the people and agents who work on the repository itself.
+  A change only contributors see, such as a refactor or a test fix, has no
+  effect on members.
+
+## Files
+
+The paths are fixed. Nothing configures them.
+
+| Path | Holds |
+| --- | --- |
+| `docs/plans.md` | The planning index: one table row per plan |
+| `docs/plans/<plan>.md` | One plan. Only files directly in `docs/plans/` are plans |
+| `docs/plans/mockups/<plan>/<slice-id>.html` | A mockup the user approved for one slice |
+| `waypoint.json` | Settings for the repository, at its root |
+
+A plan's file name is its name in references. Use lowercase letters, digits,
+and hyphens, starting with a letter or digit, such as `search.md` or
+`billing-v2.md`. Other names still pass `check`, but `<plan>/<id>` references
+to them are not recognized.
+
+One plan is one file. A plan never becomes a folder, and a slice never gets
+its own file.
+
+The check ignores everything inside fenced code blocks, in plans and in the
+index.
+
+## A plan
+
+A plan starts with a level-one heading, its title. Within the 10 lines after
+the title comes the plan's status line, alone on its line:
+
+```markdown
+# Search
+
+**Status:** active
+
+Proposed on Dec 1, 2026. Slices 1 and 2 are authorized.
+```
+
+The line is exactly `**Status:** <state>`, with nothing after the state, not
+even a period. Any explanation goes in its own paragraph after a blank line.
+
+| Plan state | Meaning |
+| --- | --- |
+| `proposed` | Written for review. Nothing in it is approved |
+| `active` | Accepted. Some slices are authorized, being built, or still to come |
+| `complete` | Every slice is merged, not kept, or superseded |
+| `superseded` | Replaced. The paragraph after the line links the replacement |
+
+A plan's status describes the whole plan and changes rarely. Slice status
+lives only in each slice's field list. A plan holds no table with a `Status`
+column; `check` fails one.
+
+The check reads only the status line and the slices. These sections are the
+usual shape, in this order, and the [template](#template) has them all:
+
+- An opening paragraph: where the plan came from and what is authorized.
+- A link to the planning index.
+- `**Goal**`: what members or contributors can do when the plan is complete.
+- `## Why`: the problem, with evidence.
+- `## Decisions`: a numbered list of decisions the user confirmed, each with
+  its date. Slices cite them by number instead of restating them. A replaced
+  decision stays, marked with what replaced it. There is no separate "As
+  built" section: rules stay in each slice's summary, and plan-wide ones are
+  promoted here (see [Promote](#promote)). Recipes, such as how to add a
+  feature, belong in the repository's engineering or architecture docs.
+- `## Slices`: the slices, in order.
+- `## Considered and set aside` and `## Risks`, when the plan has any.
+
+## Slices
+
+### Heading and id
+
+A slice is a level-two or level-three heading followed by a field list. The
+heading starts with `Slice <id>`, then usually a colon and a short name:
+
+```markdown
+### Slice 2: Search box
+```
+
+The id is a number with an optional lowercase letter (`2`, `2a`), or a capital
+letter with an optional lowercase letter (`A`). A heading of the form `<n>.`,
+such as `### 2. Search box`, also works. Ids are unique within a plan.
+
+Any level-two or level-three heading whose first non-blank line is a
+`- **Status:**` item is a slice, and `check` fails it when it has no valid id.
+A heading that starts with `Slice <id>` or `<n>.` but has no field list also
+fails, so other headings in a plan are not numbered that way.
+
+### Field list
+
+The first non-blank line under the heading starts the field list. Each item
+is `- **<Name>:** <value>` on its own line:
+
+```markdown
+- **Status:** authorized on Dec 2, 2026
+- **Merge:** on green
+- **Depends on:** Slice 1, search/3
+- **Gates:** the shortcut key is chosen
+```
+
+- `Status` comes first and is required. The other fields are optional and
+  may come in any order: `Merge`, `Depends on`, `Gates`, and any field that
+  `waypoint.json` configures.
+- Each field appears at most once, and no value is empty.
+- A long value may wrap onto indented continuation lines.
+- Any other line in the list fails `check`, including a list item that is not
+  a field.
+- The list ends at the first blank line. Prose directly under the last item,
+  without a blank line, fails `check`.
+- A bullet list must not follow the field list directly, because Markdown
+  would render the two as one list. Put a lead-in sentence between them, such
+  as "The slice covers:".
+
+### Slice states
+
+The `Status` value is one of these, with nothing after it, not even a period:
+
+| State | Meaning |
+| --- | --- |
+| `proposed` | Written down, not approved. Not permission to implement |
+| `authorized on <Mon D, YYYY>` | The user approved building it, such as `authorized on Dec 2, 2026`. Not started |
+| `in progress` | Picked for a build and being built. Picking a slice for a build authorizes it |
+| `merged in #N` | The pull request that delivered it, such as `merged in #41`. Several are written `#41 and #43` or `#41, #43, and #47` |
+| `not kept` | Dropped. The section says why in a line or two |
+| `superseded by <link>` | Replaced by the linked slice or plan. Any non-empty text passes `check`, but a link is expected |
+
+The date uses a three-letter English month: `Jan`, `Feb`, `Mar`, `Apr`,
+`May`, `Jun`, `Jul`, `Aug`, `Sep`, `Oct`, `Nov`, or `Dec`.
+
+Implementation is authorized only for a slice whose state is `authorized on
+<date>` or `in progress`.
+
+A slice's own pull request sets `merged in #N` with its own number. The line
+becomes true when that pull request merges, so nothing is edited after the
+merge. Until then it is true only on the pull request's branch: read slice
+states from a freshly fetched default branch.
+
+### Merge
+
+`Merge` records the merge policy the user gave when authorizing the slice:
+
+- `on green`: the pull request merges once its required checks pass on its
+  current head.
+- `after testing`: the pull request waits for the user's testing and explicit
+  approval.
+
+No other value passes `check`. Without a `Merge` item, merging waits for the
+user's testing. The field lets one plan mix policies, and it keeps the policy
+in the repository rather than in a conversation.
+
+### Depends on
+
+`Depends on` lists what must merge or happen before the slice can start.
+Items are separated by commas or by "and": `Slice 1, Slice 2, and search/3`
+is three items. Commas inside a Markdown link's text do not split it. Each
+item is one of:
+
+| Item | Example | Done when | `check` fails it when |
+| --- | --- | --- | --- |
+| A slice in this plan | `Slice 2` | That slice is `merged in #N` | The plan has no slice with that id |
+| A slice in another plan | `billing/4` | That slice is merged | The plan file exists but has no such slice |
+| A link to a slice | See below | The slice whose heading anchor matches is merged | The link names a file that is not a plan in `docs/plans/` |
+| Free text | `the hosting move to the new region` | Never. A person confirms it and removes the item | Never |
+
+A link to a slice in the same plan uses only the anchor. A link to another
+plan uses that plan's file name, with no folder:
+
+```markdown
+- **Depends on:** [Slice 2](#slice-2-search-box), [Slice 4](billing.md#slice-4-invoices)
+```
+
+The anchor is the heading in lowercase, with only letters, digits, spaces,
+hyphens, and underscores kept, and spaces turned into hyphens.
+
+A reference to a plan file that does not exist is not reported. It is never
+done, so the slice waits on it. Check the plan's name.
+
+Because "and" separates items, free text containing "and" becomes two items.
+Both wait, so the result is the same, but the status output shows them apart.
+
+A cross-plan dependency can hold work back until another build finishes:
+depend on that build's unmerged slices by reference.
+
+### Gates
+
+`Gates` names something that must happen before work starts and that no
+dependency expresses, such as a mockup review, a decision, or a separate
+authorization. Its value is free text. While a slice has a `Gates` item, it
+is never ready. Remove the item, in a reviewed pull request, once the gate
+has passed.
+
+### Ready
+
+`waypoint plans ready` lists the slices that can start now: state
+`authorized on <date>`, no `Gates` item, and every `Depends on` item done.
+`ready --all` also lists the authorized slices that wait, with the reasons.
+A slice `in progress` is already started, so `ready` does not list it.
+
+### Configured fields
+
+A repository can add its own slice fields in `waypoint.json` (see
+[waypoint.json](#waypointjson)). A configured field is written like the
+others, and its value is a list split the same way as `Depends on`. When the
+field has a pattern, every item must match it:
+
+```markdown
+- **Tier:** T1, T2
+```
+
+A field that is neither built in nor configured fails `check`. Waypoint's own
+format has no field that only one project uses.
+
+### The slice's text
+
+Below the field list, after a blank line, comes the slice's text. Until the
+slice is built, it usually holds, in this order:
+
+- `Mockup:` with a link to the approved mockup, when there is one.
+- `**Outcome**`: the result of this one pull request.
+- `**Changes for members**`: only when the slice changes something members
+  already see. It says what they will notice. The slice's pull request states
+  it at the top of its description, and the merge report repeats it, even
+  when the slice merges on green.
+- A lead-in such as "The slice covers:" and a list of scope and behavior,
+  citing decisions by number.
+- `**Verify**`: the checks that prove the outcome.
+
+None of these headings is checked. They are what readers and skills expect.
+
+## References
+
+Every slice has a reference: the plan's file name without `.md`, a slash, and
+the slice id, such as `search/2` for `### Slice 2` in `docs/plans/search.md`.
+Use the reference to name a slice anywhere outside its plan:
+
+- in messages and prompts
+- in a pull request's description, as `Slice: search/2`
+- in branch names, as `<branchPrefix><plan>-<id>`, such as `search-2` or
+  `work/search-2`
+- in `Depends on` items in other plans
+- in queries: `waypoint plans status search/2` shows one slice
+
+### Never renumber
+
+A reference must keep pointing at the same slice, so:
+
+- Slices are never renumbered and ids are never reused.
+- A new slice takes the next unused number. A slice that belongs between two
+  others takes a letter suffix, such as `2a` between `2` and `3`.
+- A dropped slice stays, marked `not kept`. A replaced slice stays, marked
+  `superseded by` a link to its replacement.
+
+## The summary a slice writes
+
+A slice's pull request edits only its own slice section, from its heading to
+the next heading. Parallel slices therefore never edit the same line. In the
+push that marks the pull request ready for review, it replaces the section's
+text below the field list with:
+
+- one to three sentences on what shipped, and
+- the lead-in `Rules:` and a list of the rules later work relies on.
+
+The heading and the field list stay, so links into the slice still work. The
+`Status` item says `merged in #N`. The full specification, implementation
+plan, and reasoning live in the pull request's description and in Git
+history. A later push that changes what shipped updates the summary.
+
+```markdown
+### Slice 1: Title index
+
+- **Status:** merged in #41
+- **Merge:** on green
+
+Added a title index that the server rebuilds on every save, and a test that
+fails when a page is missing from it.
+
+Rules:
+
+- Read titles through the index, never from the pages table.
+- A new page type adds itself to the index in the same pull request.
+```
+
+### Promote
+
+A rule in a summary that applies to the whole plan or beyond it, or a
+decision the user confirmed while the slice was built, is flagged in the pull
+request's description under a heading named "Promote". It lists each such
+rule, or says "None". The summary still holds the rule.
+
+The slice's pull request does not edit the plan's Decisions section, because
+other slices share it. After a build's slices merge, one pull request moves
+the flagged rules into the plan's Decisions section, or into the
+repository's engineering docs when they apply beyond the plan.
+
+## Mockups
+
+A mockup the user approved is saved as
+`docs/plans/mockups/<plan>/<slice-id>.html`, such as
+`docs/plans/mockups/search/2.html`. The slice links it from a `Mockup:` line,
+with a path relative to the plan: `mockups/search/2.html`. The push that
+writes the slice's summary drops the link and deletes the file. Git history
+keeps it.
+
+## The planning index
+
+`docs/plans.md` is the one entry point. Agents read it first, then only the
+plans the task needs. It only routes: it carries no status, and changes only
+when a plan is added, renamed, or removed, or when to read it changes.
+
+```markdown
+# Planning index
+
+Read this index first, then only the plans the task needs and their
+dependencies. This index only routes: it carries no status.
+
+| Document | Read when |
+| --- | --- |
+| [Search](plans/search.md) | Working on finding pages by title or text |
+```
+
+Every plan file has exactly one table row that links it as
+`plans/<plan>.md`, and every such link names a file that exists. Rows may be
+grouped under headings, one table per area. A link in the "Read when" column
+to a plan already linked in another row counts as a second row and fails
+`check`.
+
+## Keeping plans small
+
+Plans stay one file each. Two habits keep them small:
+
+- **Summarize.** Each slice summarizes itself when its pull request is marked
+  ready.
+- **Split by scope.** A plan with many active slices is really several plans.
+  Put new work of a different scope in a new plan with its own index row,
+  rather than growing an existing one. A plan still over about 600 lines
+  after its merged slices are summarized is a sign to split it.
+
+A slice that moves to another plan gets an id there. Mark the old section
+`superseded by` a link to the new one.
+
+Plans whose state is `complete` or `superseded` are left as they are.
+
+## waypoint.json
+
+A repository that uses this format has a `waypoint.json` at its root. Skills
+treat the file's presence as the switch: in a repository without it, they
+behave as they did before plans existed. The plan tools run without it and
+use the defaults.
+
+```json
+{
+  "branchPrefix": "work/",
+  "sliceFields": {
+    "Tier": { "pattern": "^T\\d+$" }
+  }
+}
+```
+
+Every key is optional, and an unknown key is an error.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `branchPrefix` | `""` | A string that skills put before planning, slice, and build branch names: `<prefix>plan-<subject>`, `<prefix><plan>-<id>`, and `<prefix>build-<plan>`. The tools only validate it |
+| `sliceFields` | `{}` | Extra slice fields. Each key is a field name, and each value is an object with an optional `pattern` |
+
+A `pattern` is a regular expression, compiled with no flags, that every item
+of the field must match. Anchor it with `^` and `$` to match whole items. A
+field name cannot be empty, start or end with a space, contain `*` or `:`, or
+repeat a built-in field (`Status`, `Merge`, `Depends on`, `Gates`).
+`status --json` and `ready --json` report configured fields under
+`fields`, such as `"fields": { "Tier": ["T1", "T2"] }`.
+
+Malformed JSON, an unknown key, a value of the wrong type, an invalid
+pattern, or a built-in field name makes every `waypoint plans` command exit 2
+with a message that starts `waypoint.json:` and names the key.
+
+Commands, which checks are fast, and other project rules stay as prose in the
+repository's `AGENTS.md`, not in this file.
+
+## Template
+
+Copy the first block into `docs/plans/<plan>.md` and add the second block as a
+row in `docs/plans.md`. Replace each `<...>` placeholder. Where a placeholder
+lists choices separated by `|`, keep one. Leave out any field, line, or
+section the plan does not need, but keep `Status` first. Repeat the slice
+section for each slice, numbering from 1.
+
+```markdown
+# <Plan title>
+
+**Status:** proposed
+
+<One or two sentences: where the plan came from and which slices are authorized. No per-slice detail.>
+
+[Planning index](../plans.md)
+
+**Goal** <What members or contributors can do when the plan is complete.>
+
+## Why
+
+<The problem, with evidence: measurements, findings, or requests.>
+
+## Decisions
+
+1. <A decision the user confirmed, with its date. Slices cite decisions by number.>
+
+## Slices
+
+### Slice 1: <Short name>
+
+- **Status:** proposed
+- **Merge:** <on green | after testing>
+- **Depends on:** <Slice ids in this plan, references to other plans, or a condition>
+- **Gates:** <What must happen before work starts, such as a mockup review>
+
+Mockup: [<Short name>](mockups/<plan>/1.html)
+
+**Outcome** <The result of this one pull request.>
+
+**Changes for members** <Only when something members already see changes: what they will notice.>
+
+The slice covers:
+
+- <Scope and behavior. Cite decisions by number instead of restating them.>
+
+**Verify** <The checks that prove the outcome.>
+
+## Considered and set aside
+
+- <An option not taken, and why.>
+
+## Risks
+
+- <A risk, and how the plan handles it.>
+```
+
+```markdown
+| [<Plan title>](plans/<plan>.md) | <When to read this plan> |
+```
+
+## Example
+
+A small plan with a slice in every state. With the index row shown in
+[The planning index](#the-planning-index), it passes `waypoint plans check`.
+
+```markdown
+# Search
+
+**Status:** active
+
+Proposed on Dec 1, 2026. Slices 1 to 2a were authorized on Dec 2, 2026.
+
+[Planning index](../plans.md)
+
+**Goal** Members find any page by typing part of its title or text.
+
+## Decisions
+
+1. Search runs on the server, not in the browser (user, Dec 1, 2026).
+
+## Slices
+
+### Slice 1: Title index
+
+- **Status:** merged in #41
+- **Merge:** on green
+
+Added a title index that the server rebuilds on every save.
+
+Rules:
+
+- Read titles through the index, never from the pages table.
+
+### Slice 2: Search box
+
+- **Status:** in progress
+- **Merge:** after testing
+- **Depends on:** Slice 1
+
+Mockup: [Search box](mockups/search/2.html)
+
+**Outcome** A search box in the header lists matching pages as members type.
+
+**Changes for members** The header shows a search box where the page menu
+was. The menu moves to the account menu.
+
+The slice covers:
+
+- Matching titles through the index (Decision 1).
+- Keyboard selection of results.
+
+**Verify** Typing part of a title lists the page, and Enter opens it.
+
+### Slice 2a: Shortcut key
+
+- **Status:** authorized on Dec 2, 2026
+- **Merge:** on green
+- **Depends on:** Slice 2 and accounts/4
+- **Gates:** the shortcut key is chosen
+
+**Outcome** A shortcut key moves focus to the search box.
+
+### Slice 3: Search in page text
+
+- **Status:** proposed
+- **Depends on:** Slice 1, the move to the new search host
+
+**Outcome** Results include pages whose text matches, not only their title.
+
+### Slice 4: Fuzzy matching
+
+- **Status:** not kept
+
+Dropped on Dec 5, 2026: exact matching was enough in testing.
+
+### Slice 5: Search history
+
+- **Status:** superseded by [Slice 2a](#slice-2a-shortcut-key)
+
+Replaced by the shortcut key, which testers preferred.
+```
