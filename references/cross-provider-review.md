@@ -31,8 +31,15 @@ lists that provider's model and can start a task on it.
   run, show what you checked, and ask how they want to continue. Never report a
   review that did not happen.
 
-If the other provider stops being reachable partway through a run, record the
-remaining reviews as "not run" with the reason. Nothing waits for it to return.
+If the other provider stops being reachable partway through, what happens
+depends on what was waiting for it:
+
+- **In a build,** record the remaining reviews as "not run" with the reason.
+  Nothing waits for it to return.
+- **In planning,** the handoff waits for the review the user chose, so do not
+  drop it silently. Tell the user the review cannot run, show what you
+  checked, and ask whether to go on without it. If they say yes, record it as
+  "not run" with the reason.
 
 ## At planning start: three choices
 
@@ -84,15 +91,20 @@ pick added to a running build keeps that run's answer.
   review that fails, times out, or has not answered is recorded as "not run"
   or "late", and the build goes on.
 
-**What the coordinator does with a finding** depends on when it arrives:
+**What the coordinator does with a finding** depends on whether the slice has
+merged when the finding can be delivered, not on when it arrived:
 
-- **Before the merge:** weigh it. Send each real finding to the slice as a fix
+- **Not yet merged:** weigh it. Send each real finding to the slice as a fix
   to make, in one message from the coordinator. If the slice thread is asking
   the user something, hold the message as the one-voice rule says. A fix that
   changes behavior the user already tested needs new testing and approval of
   the new revision.
-- **After the merge:** a real finding becomes a proposed follow-up slice in the
-  plan. It is `proposed`, so nothing builds it until the user picks it.
+- **A held finding:** before you deliver it, check the slice's merge state
+  again. The user may have approved and the slice may have merged while you
+  held it. If it has merged, treat the finding as below.
+- **Already merged:** check that the finding is still true of the default
+  branch. If it is, it becomes a proposed follow-up slice in the plan. It is
+  `proposed`, so nothing builds it until the user picks it.
 
 ## The reviewer's brief
 
@@ -100,10 +112,19 @@ The reviewer starts with no history, so its brief stands alone. Give it:
 
 1. The slice reference, the plan's path, and the pull request or the diff. For
    a plan review, the plan's path and the request it answers.
-2. That the task is read-only, and that it reports only to you.
-3. For a slice, before it reads the diff: "From the slice's text alone, what
-   would you build, and what would you test?"
-4. The three kinds of finding it may report and the source rule below, with
+2. Where the slice's original text is. The push that marks a pull request
+   ready replaces that text with a summary, so name it exactly: the slice's
+   section on the default branch, or at the commit before the summary push.
+3. That the task is read-only, and that it reports only to you.
+4. For a slice, before it reads the diff or the pull request's body: "From the
+   slice's original text alone, what would you build, and what would you
+   test?"
+5. To compare its reading with the implementer's stated reading, which is the
+   implementation plan in the pull request's body, and then with the diff.
+6. For a draft pull request, that work not yet done is unfinished, not a
+   disagreement. It reports a difference only where the implementation plan or
+   the finished part of the diff shows a different reading.
+7. The three kinds of finding it may report and the source rule below, with
    the report form.
 
 Do not send your own opinion of the work or the answer you expect.
@@ -114,7 +135,7 @@ Three kinds of finding, and nothing else:
 
 | Kind | What it is |
 | --- | --- |
-| Ambiguity | The slice's text can be read two ways. The reviewer says what it would have built and tested, and where that differs from the diff or the draft |
+| Ambiguity | The slice's text can be read two ways. The reviewer says what it would have built and tested, and where that differs from the implementer's stated reading, the diff, or the draft |
 | Adversarial case | An input, state, or sequence that the work handles wrongly or does not test |
 | Boundary breach | The work crosses a boundary the project sets for itself, such as data isolation, consent, or authorization |
 
@@ -170,7 +191,7 @@ them beside the handoff question and in the plan pull request's body.
 | Findings | Every finding the reviewer reported, before weighing |
 | Real | Findings that passed the three tests above |
 | Fixed before merge | Real findings fixed in the pull request before it merged. For a plan review, fixed before the handoff question |
-| Follow-ups | Real findings that arrived after the merge and became proposed slices |
+| Follow-ups | Real findings not fixed before the merge that became proposed slices, whenever they arrived |
 
 Report each number even when it is zero. Report "not run" separately from zero,
 with the reason, and count a slice whose review never answered as not run. Name

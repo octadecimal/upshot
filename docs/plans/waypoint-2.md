@@ -430,7 +430,9 @@ Rules:
   places in one pull request.
 - A skill checks reachability with `other.check` before asking either
   cross-provider question. When the check fails it asks nothing, proceeds as
-  "none", and says so in one line.
+  "none", and says so in one line. The exception: when the user asked for a
+  cross-provider review by name, or a review they chose can no longer run in
+  planning, it says the review cannot run and asks how to continue.
 - The references say what a prompt, a message, and a reviewer's brief must
   carry. The skill that launches builds the rest: Slice 8 owns the planning
   steps, Slice 9 the slice prompt and the run report, and Slice 10 the review
