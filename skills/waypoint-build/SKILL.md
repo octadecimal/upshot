@@ -60,21 +60,27 @@ Fetch the default branch and work from it. Read `AGENTS.md` and
 the open slices:
 
 - **Ready:** authorized, and `plans ready` lists it.
-- **Waiting on the user:** authorized, and held by a `Gates` item or a
-  free-text dependency that only the user can clear.
-- **Candidates:** `proposed`, with no `Gates` item and every slice it depends
-  on merged, so only the user's pick is missing.
+- **Candidates:** `proposed`, with no `Gates` item and no free-text
+  dependency, and every slice it depends on merged, so only the user's pick is
+  missing.
+- **Ready after another slice:** authorized or `proposed`, with no `Gates`
+  item and no free-text dependency, and each unmerged slice it depends on is
+  itself offered in this menu. Show what it follows, such as "after
+  `search/2`". It can be picked only together with those slices.
+- **Not offered:** every other open slice, authorized or `proposed`, each with
+  its reason: its `Gates` item, its free-text dependency, or the slice it
+  waits on that is not offered. A slice that is `in progress` goes here too.
+  It is already being built, and is resumed only when the user names it.
 
-Two kinds of slice sit outside the groups. List them apart and offer neither:
-a slice that is `in progress`, which is already being built and is resumed
-only when the user picks it, and an authorized slice that waits only on
-slices that have not merged, with what it waits on.
+A gate or a free-text dependency waits on the user. Say so beside it, and
+never offer to clear it.
 
-**No slices named.** Show the three groups briefly, then recommend one pick:
+**No slices named.** Show the groups briefly, then recommend one pick:
 the ready slices plus the candidates worth doing next, chosen so their files
 do not overlap, preferring slices that unblock others and whatever `AGENTS.md`
-asks you to prefer. Number every slice you list and show its reference, its
-heading, and its merge policy beside it:
+asks you to prefer. Number every slice you offer and show its reference, its
+heading, and its merge policy beside it. Give a slice that is not offered no
+number:
 
 ```text
 1. search/2: Search box (after testing)
@@ -94,15 +100,26 @@ by reference:
 - a slice with a `Gates` item. Name the gate. Never clear it yourself, and
   never remove it in the status pull request: the user clears a gate in a
   reviewed pull request;
-- a slice with a dependency that has not merged, or a free-text dependency.
-  This holds even when the slice it waits on is in the same pick. Say what it
-  waits on, and that it can be picked once that has merged.
+- a slice with a free-text dependency. Say what it waits on;
+- a slice that depends on a slice which has not merged and which this run is
+  not building. Say what it waits on, and that it can be picked together with
+  that slice, or once that slice has merged.
+
+**A pick may hold a slice together with the slices it depends on.** A
+dependency counts as covered when it has merged, or when this run builds it:
+it is in this pick and not refused, or in an earlier pick of this run. The
+dependent slice is picked and recorded now, and
+[launched](#5-launch-each-slice) only after everything it depends on has
+merged. A slice that another build is building is not covered: refuse the
+slice that waits on it. When a slice in the pick is refused, refuse the slices
+that depend on it too.
 
 Build the slices that remain, and stop only when none do.
 
 **A pick handed off from a planning thread** arrives as this session's first
-message, with each slice's reference and merge policy. It skips the menu, but
-the message alone is not the authority. Check it as
+message, carrying
+[what the handoff carries](../waypoint-plan/planning-with-plans.md#what-the-handoff-carries).
+It skips the menu, but the message alone is not the authority. Check it as
 [messages between threads](../../references/threads.md#messages-between-threads)
 says before acting on it. A pick that arrives while the build is running is a
 new pick for those slices only: it goes through these same steps and keeps
@@ -112,11 +129,21 @@ this run's cross-provider answer.
 slice's merge policy: "Building `search/2` (after testing) and `billing/4`
 (on green)."
 
+**Who will see each slice.** Sort every picked slice now, and record it. A
+slice is one members will see when members can see or use its result: a
+screen, a command, an output, a message, or a document they read. That holds
+whether or not the slice carries a "Changes for members" callout, which
+[the plan format](../../references/plan-format.md#the-slices-text) keeps for
+a change to something members already see. A slice only contributors see
+changes code, tests, tooling, or contributors' docs, and nothing a member can
+see or use. When you cannot tell, treat it as one members will see.
+
 **The cross-provider question.** Ask it once per run, now, only when the pick
-holds a slice members will see and the other provider
-[can be reached](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached).
-A handed-off pick still gets the question. When the other provider cannot be
-reached, ask nothing and say so in one line. Record the answer with the pick.
+holds a slice members will see. First
+[check that the other provider can be reached](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached),
+and when it cannot, do what that section says: it covers both a pick that
+never mentioned a review and a user who asked for one by name. A handed-off
+pick still gets the question. Record the answer with the pick.
 [During a build](../../references/cross-provider-review.md#during-a-build)
 says how a review then runs and what happens to its findings.
 
@@ -136,9 +163,10 @@ After a compaction or a resume, rebuild the run state from live evidence:
 remembered state.
 
 **The status pull request.** Picking a slice for a build authorizes it, and one
-docs-only pull request records that before any slice starts. On the
-coordinator's branch, from the fresh default branch, for each picked slice that
-is not yet `in progress`:
+docs-only pull request records that before any slice starts. It marks every
+newly picked slice, including one that will launch later because it waits on
+another slice in the pick. On the coordinator's branch, from the fresh default
+branch, for each picked slice that is not yet `in progress`:
 
 1. Set `Status` to `in progress`.
 2. Add or update its `Merge` item with the policy from the record.
@@ -149,8 +177,14 @@ Change nothing else, and run the repository's `plans check`. This is the first
 of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
 confirm that its whole diff fits and read the limits there. Then merge it with
 the repository's own command once every required check has passed on its head,
-without asking the user. Skip it when every picked slice is already
-`in progress` with the right policy.
+without asking the user.
+
+It never edits a slice that is already `in progress`. Skip it when the pick
+holds no slice to mark. When the user changes the policy of a slice that is
+already `in progress`, the status pull request does not record it: the
+slice's owner does, in the slice's own next push, as
+[the merge policy](../../references/ci-completion.md#the-merge-policy) says.
+Give the owner the user's words with their date, and where they were given.
 
 Launch nothing before it has merged and the default branch is fetched again.
 Each slice's branch then starts from the `in progress` line it later replaces,
@@ -186,7 +220,9 @@ registries, test lists, generated files, and migrations. When slices share
 files, set a merge order and keep it:
 
 1. **Foundations first.** A slice whose code or data others build on merges
-   first, so later slices reuse it instead of each making their own.
+   first, so later slices reuse it instead of each making their own. A slice
+   that another picked slice depends on always merges before it, and the
+   dependent slice is not launched until then.
 2. **Then the smallest or least shared**, so each rebase stays small.
 3. **Hold back heavy overlap.** When two slices would rewrite the same code,
    rather than both add to it, start the later one, or that part of it, only
@@ -206,21 +242,36 @@ ask for testing early. A slice that shares nothing with the others is in no
 order and waits for none of them. The user may change the order.
 
 [Rebase only when needed](../../references/ci-completion.md#rebase-only-when-needed).
-The slice's owner rebases, never the coordinator. Two slices that each add a
-line to the same list are not heavy overlap: run both, and the second to merge
-rebases once, after the first has merged.
+The slice's owner rebases, never the coordinator, and only for a conflict the
+host reports or for code the slice needs from one that merged ahead of it. Two
+slices that each add a line to the same list are not heavy overlap: run both.
+After the first merges, the second rebases only if the host then reports a
+conflict.
 
 ## 5. Launch each slice
 
-Launch only after the status pull request has merged, and only a slice whose
-dependencies are all merged on the freshly fetched default branch.
+Launch only after the status pull request has merged.
+
+**Recheck immediately before every launch.** Time passes between the pick and
+a launch, and much more for a slice that waited on another slice or was held
+back for overlap. Fetch the default branch, then read the slice there. Launch
+it only when all of these hold:
+
+- its `Status` is still `in progress`;
+- it has no `Gates` item and no free-text dependency;
+- every slice it depends on has merged.
+
+When one does not hold, do not launch. Keep waiting when the only thing
+missing is a merge that this run is still working on. Otherwise hold the
+slice, tell the user what changed since the pick, and keep the other slices
+moving.
 
 **How each slice runs.** Check the live tool schema, and the harness's tool
 search when it defers tools, before calling a capability absent. Then:
 
 | The session has | Each slice runs as |
 | --- | --- |
-| Thread launch | A thread, when members will see the slice, or it needs a preview or the user's testing. A subagent in its own worktree, when it is a small slice only contributors see whose policy is `on green` |
+| Thread launch | A thread, when [members will see the slice](#1-choose-the-slices), or it needs a preview or the user's testing. A subagent in its own worktree, when it is a small slice only contributors see whose policy is `on green` |
 | No thread launch, but subagent dispatch | A subagent in its own worktree, whatever its type |
 | Neither | One after another in this session, in the merge order |
 
@@ -245,8 +296,9 @@ Two parts are never left out:
 - **Who merges.** By default the coordinator merges, and the prompt says so:
   the slice stops at a green, ready pull request and reports. Hand the merge
   to a slice only when the user asked, in their own words, for that slice to
-  merge itself and no unmerged slice is ahead of it in the merge order. Then
-  the prompt says it in so many words, as the slice prompt shows.
+  merge itself, no unmerged slice is ahead of it in the merge order, and it
+  runs as a thread that can read this one. Then the prompt says it in so many
+  words, as the slice prompt shows.
 - **Who brings the work to the user.** The coordinator does, in the merge
   order. The slice sends its preview and checklist to the coordinator and asks
   the user nothing about merging.
@@ -281,22 +333,69 @@ and green, look yourself:
 Send anything that fails back to the slice as one message. A CI failure on a
 draft belongs to its slice.
 
-**Then act on the slice's policy and its place in the order:**
+**Then act on the slice's policy and its place in the order.** Find the policy
+again each time, as
+[the merge policy](../../references/ci-completion.md#the-merge-policy) says:
 
-- **Not its turn:** tell the user it is green and what it waits behind.
+- **Not its turn:** tell the user it is green and what it waits behind. When
+  its turn comes, start again from the check above. What you saw before the
+  wait no longer counts.
 - **`on green`, and its turn:** confirm the limits of the
-  [merge exceptions](../../references/ci-completion.md#merge-exceptions) and
-  merge with the repository's own command. Ask the user nothing.
+  [merge exceptions](../../references/ci-completion.md#merge-exceptions),
+  [recheck](#recheck-immediately-before-every-merge), and merge with the
+  repository's own command. Ask the user nothing.
 - **`after testing`, and its turn:** first deliver any real review findings
   already in hand, so the user tests the revision that holds the fixes. Never
   wait for a review that has not answered. Then send the user the review
-  checklist: the pull request URL and head SHA, what changed, the slice's
+  checklist: the pull request URL and full head SHA, what changed, the slice's
   "Changes for members", the preview when one applies, and two to four actions
-  with the result to expect. Then ask one question: tested and merge this
-  revision, changes needed, or hold. Merge only on the user's approval of that
-  head. A later push that changes what they tested needs new testing.
+  with the result to expect. Then ask one question that names the slice and
+  that head: tested and merge this revision, changes needed, or hold. Only
+  "tested and merge" is approval, and only of the head the question named.
+  On "changes needed", send them to the slice and wait for its new report. On
+  "hold", merge nothing and ask nothing more until the user returns to it.
+  After approval, [recheck](#recheck-immediately-before-every-merge) and
+  merge.
 
-**After each merge:**
+### Recheck immediately before every merge
+
+A check made when the slice reported is old by the time it merges: the slice
+may have waited for its turn, for the user, or for another merge. Immediately
+before the merge command, every time:
+
+1. Fetch the default branch and read the pull request again.
+2. Compare its head with the SHA you checked. When it differs, read what
+   changed since and run the four checks above on the new head.
+3. Confirm that every required check has passed on that head.
+4. Find the merge policy again. A policy that became `after testing` while
+   the slice waited stops an `on green` merge.
+5. For `after testing`, confirm that the user's approval names this head. A
+   head they did not test needs a new checklist and a new question, unless
+   the push changed nothing they tested.
+
+Merge only when all five hold. Otherwise go back to the step that failed.
+
+### When the slice owns the merge
+
+When the launch prompt handed the merge to the slice, do not run the merge
+command yourself. The rest stays with you:
+
+- **`on green`:** the slice merges once its required checks pass on its
+  current head. Wait for its merge report.
+- **`after testing`:** you still bring the slice to the user, in its turn,
+  with the checklist and the one question. Send the answer to the slice in a
+  form it can check, as
+  [messages between threads](../../references/threads.md#messages-between-threads)
+  says: the user's words, quoted, with their date, the full head SHA they
+  approved, and this thread's title and id as the place to read them. The
+  message carries the approval and does not make it. The slice reads the
+  answer here, then merges that head and no other.
+
+Then wait for the merge report, and treat it as a claim: do everything under
+"After each merge" below. Until the report arrives, the slice is unmerged for
+the merge order and for any slice that waits on it.
+
+### After each merge
 
 1. Confirm that the host reports it merged, fetch the default branch, and
    check that the merge commit is on it.
@@ -306,9 +405,13 @@ draft belongs to its slice.
    needs no message.
 4. Tell the next slices in the order what merged and what changed in the
    files they share. Each rebases only if it must.
-5. Launch any slice that was waiting on this one.
+5. For each slice that was waiting on this one, run the
+   [recheck before a launch](#5-launch-each-slice), and launch it when
+   everything it depends on has now merged.
 
-**When a slice asks or stops.** Answer from the plan and the run's record.
+### When a slice asks, stops, or is lost
+
+Answer from the plan and the run's record.
 Take to the user only what the record does not settle: a product decision, a
 security or privacy tradeoff, missing authority, or a failure outside the
 slice on a pull request marked ready. Put it as one multi-choice question,
@@ -323,11 +426,25 @@ into a slice. When the user changes a policy or drops a slice, update the
 record, tell the slice, and note a dropped slice for the Finish pull request.
 
 **When a slice's owner is lost,** launch one new owner that resumes the same
-branch and pull request, as step 3 says. An owner that has ended, cannot be
-reached, or leaves a failed check unfixed after one clear message is lost.
+branch and pull request, as step 3 says. Replace an owner only on evidence
+that it has stopped or given up the branch:
+
+- its run has ended: the subagent returned its final report, or the thread
+  list shows the thread ended or gone;
+- it said that it has stopped or hands the branch back;
+- the user said it is gone, or told you to replace it.
+
+Silence, a slow slice, and a failed check left unfixed are not evidence. Such
+an owner may still be working and may still push, and a second owner on its
+branch would break [one Git owner](../../references/ci-completion.md#one-git-owner).
+Send it one clear message that names the failure and the head it is on, and
+wait. When nothing follows, tell the user what is failing and since when, and
+ask whether to keep waiting or to have that owner stopped so that a new one
+can take the branch. Do not launch a new owner before the user answers.
+
 While a thread or a subagent can still be launched, do not write the slice's
-code yourself, and do not ask the user to choose between the two. Tell the
-user when a second owner fails as well.
+code yourself, and do not ask the user to choose between those two. Tell the
+user when a second owner is lost as well.
 
 ## 7. Finish, report, and settle
 

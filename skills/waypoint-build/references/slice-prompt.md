@@ -38,7 +38,8 @@ part only when the slice has nothing for it.
    shares with which slice, what it must reuse, and that it rebases only for a
    conflict or for code it needs.
 8. **Where it ends, and what it reports.** A pull request that is ready and
-   green on its current head. The report gives the pull request URL, the full
+   green on its current head. A slice that was handed the merge still reports
+   here first. The report gives the pull request URL, the full
    head SHA, the check state, the "Promote" list, any "Changes for members",
    and a checklist for the user's testing: the preview when one applies, and
    two to four actions with the result to expect.
@@ -63,13 +64,21 @@ diff and merges, whatever this slice's merge policy says.
 ```text
 The coordinator hands you the merge of this pull request. The user asked for
 this on <date>: "<their words>". Merge it yourself with the repository's own
-command once <the condition its policy sets> holds on its current head, then
-report the merge commit to the coordinator.
+command, and only when every required check has passed on its current head.
+<What its policy adds.> Then report the merge commit to the coordinator.
 ```
 
-The condition is every required check passing, for a slice whose policy is
-`on green`, or the user's testing and approval of that revision, for one whose
-policy is `after testing`.
+Hand the merge over only as
+[who merges](../SKILL.md#5-launch-each-slice) allows. Both sentences require
+passing required checks on the current head. Fill in what the policy adds:
+
+- **`on green`:** "Its policy is `on green`, so passing checks are enough.
+  Find the policy again before you merge, and stop if it has changed."
+- **`after testing`:** "Its policy is `after testing`. Stop at a ready, green
+  pull request and report. The coordinator brings it to the user and sends
+  you their answer with the head they approved. Read their words in the
+  coordinator's thread yourself, and merge only that head. A later push needs
+  a new approval."
 
 ## After the launch
 
