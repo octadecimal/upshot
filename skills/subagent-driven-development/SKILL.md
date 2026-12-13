@@ -13,6 +13,14 @@ The coordinator retains the plan, cross-task context, Git state, publication
 authority, and CI loop. Edit-only workers never stage, commit, push, update a PR,
 mutate CI, or spawn subagents.
 
+Each branch has one Git owner. In a repository whose root holds a
+`waypoint.json`, a slice run as its own thread, or as a subagent a build
+launched in its own worktree, is that owner for its slice's branch, and it is
+"the coordinator" wherever this skill says so. The build coordinator that
+launched it does not commit to that branch. Its edit-only workers still never
+commit. See [one Git owner](../../references/ci-completion.md#one-git-owner).
+With no `waypoint.json`, only the main session's coordinator owns Git.
+
 Read [model routing](../../references/model-routing.md) before dispatching. Dispatch
 or reuse cheaper capable workers for routine code and test edits, and scale up only
 with evidence. Material planning and replanning belong to the planner. The live
@@ -293,6 +301,7 @@ explicit approval after the user tests that exact revision.
 | Excuse | Reality |
 | --- | --- |
 | "The worker can commit its own task" | Workers are edit-only; coordinator review precedes every Git mutation. |
+| "A subagent slice owns its Git, so its workers can commit too" | Only whoever runs the slice owns its branch. Workers under it stay edit-only. |
 | "The report is detailed, so review is redundant" | Claims are not diff verification. Package the staged change. |
 | "Use `HEAD~1`" | Multi-commit or resumed tasks break that assumption; record the real base. |
 | "One more fix round" | Five rounds is the cap; adjudicate and route material defects to the planner. |
