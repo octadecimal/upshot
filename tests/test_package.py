@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
+import shlex
 import struct
+import subprocess
+import tempfile
 import unittest
+import zipfile
+from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlparse
 
@@ -24,6 +30,7 @@ EXPECTED_SKILLS = {
     "upshot-author-skills",
 }
 EXPECTED_VERSION = "2.0.0"
+ROOT_PAGES = ("PRIVACY.md", "TERMS.md")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 HTML_LINK_ATTRIBUTE = re.compile(r"""\b(?:href|src|srcset)=["']([^"']+)["']""")
 MARKDOWN_LINK = re.compile(r"!?\[[^]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)")
@@ -407,8 +414,8 @@ def section_lines(text: str, heading: str) -> set[int]:
 
 
 def overview_pages() -> list[str]:
-    """The README and every Markdown page directly under docs/, as paths from the plugin root."""
-    return ["README.md", *sorted(path.relative_to(PLUGIN_ROOT).as_posix() for path in (PLUGIN_ROOT / "docs").glob("*.md"))]
+    """The README, the privacy and terms pages, and every Markdown page directly under docs/, from the plugin root."""
+    return ["README.md", *ROOT_PAGES, *sorted(path.relative_to(PLUGIN_ROOT).as_posix() for path in (PLUGIN_ROOT / "docs").glob("*.md"))]
 
 
 def local_link_targets(relative: str, text: str) -> list[str]:
@@ -530,6 +537,129 @@ def diagram_program_hits(files: dict[str, str]) -> list[str]:
         if DIAGRAM_FENCE.search(text):
             hits.append(f"{rel}: the text has a dot fenced block")
     return hits
+
+
+# The command docs/install.md gives for a Codex submission ZIP leaves out three paths, and nothing else.
+CODEX_ZIP_LEFT_OUT = (".claude-plugin/", "scripts/claude-session-start.cjs", "tests/claude-session-start.test.cjs")
+CODEX_ZIP_REQUIRED = ("PRIVACY.md", "TERMS.md", "LICENSE", "README.md")
+CODEX_ZIP_FORBIDDEN_NAMES = {"hooks.json", ".app.json", "mcp.json", ".mcp.json"}
+CODEX_MANIFEST_FORBIDDEN_KEYS = ("hooks", "apps", "mcpServers", "extensions")
+CODEX_ICON_KEYS = ("logo", "logoDark", "composerIcon", "composerIconDark")
+
+
+def codex_zip_command() -> list[str]:
+    """The one `git archive` line of docs/install.md, split into its arguments."""
+    lines = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8").splitlines()
+    found = [line for line in lines if line.startswith("git archive")]
+    if len(found) != 1:
+        raise AssertionError(f"docs/install.md holds {len(found)} lines that start git archive, not 1")
+    return shlex.split(found[0])
+
+
+def build_codex_zip(command: list[str], folder: Path) -> Path:
+    """Run the documented command on the tracked files of this checkout, and return the ZIP it wrote in `folder`."""
+    assert command[:3] == ["git", "archive", "--format=zip"], command
+    outputs = [index for index, argument in enumerate(command) if argument.startswith("--output=")]
+    assert len(outputs) == 1, command
+    name = command[outputs[0]].removeprefix("--output=")
+    assert name == f"upshot-codex-{EXPECTED_VERSION}.zip", name
+    tags = [index for index, argument in enumerate(command) if argument == "<tag>"]
+    assert len(tags) == 1, command
+    # The tree of the index holds the tracked files of the checkout, the same source tracked_files reads.
+    tree = subprocess.run(
+        ["git", "write-tree"], cwd=PLUGIN_ROOT, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    target = folder / name
+    argv = list(command)
+    argv[outputs[0]] = f"--output={target}"
+    argv[tags[0]] = tree
+    subprocess.run(argv, cwd=PLUGIN_ROOT, check=True)
+    return target
+
+
+def read_codex_zip(command: list[str]) -> dict[str, bytes]:
+    """Build the ZIP for a command in a scratch folder, and return the bytes of each file in it."""
+    with tempfile.TemporaryDirectory() as folder:
+        with zipfile.ZipFile(build_codex_zip(command, Path(folder))) as archive:
+            return {info.filename: archive.read(info) for info in archive.infolist() if not info.filename.endswith("/")}
+
+
+def is_left_out(name: str) -> bool:
+    return any(name == left or left.endswith("/") and name.startswith(left) for left in CODEX_ZIP_LEFT_OUT)
+
+
+INLINE_DESTINATION = re.compile(r"!?\[[^\]]*\]\(\s*(?:<([^>\n]*)>|([^)\s]+))(?:\s+[^)]*)?\)")
+REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[[^\]]+\]:[ \t]*(?:<([^>\n]*)>|(\S+))(?:[ \t]+.*)?$", re.M)
+
+
+def zip_link_destinations(text: str) -> list[str]:
+    """Every destination a Markdown page links outside fenced blocks: inline, angle-bracket, reference, and HTML."""
+    prose = prose_markdown(text)
+    found = [match[1] or match[2] for match in INLINE_DESTINATION.finditer(prose)]
+    found += [match[1] or match[2] for match in REFERENCE_DEFINITION.finditer(prose)]
+    return found + HTML_LINK_ATTRIBUTE.findall(prose)
+
+
+def codex_zip_problems(files: dict[str, bytes], tracked: Iterable[str]) -> list[str]:
+    """Each way the files of a Codex ZIP are not the skills-only package: a hook, a bad manifest, a dead link, a wrong list."""
+    problems: list[str] = []
+    for name in sorted(files):
+        path = PurePosixPath(name)
+        if is_left_out(name):
+            problems.append(f"{name}: belongs to the Claude package, which the Codex ZIP leaves out")
+        if "hooks" in path.parts[:-1]:
+            problems.append(f"{name}: is in a hooks folder")
+        if path.name in CODEX_ZIP_FORBIDDEN_NAMES:
+            problems.append(f"{name}: is a hook, app, or MCP file")
+        if name == "plugin.json":
+            problems.append(f"{name}: is a manifest at the root")
+
+    manifest_name = ".codex-plugin/plugin.json"
+    try:
+        manifest = json.loads(files[manifest_name])
+    except KeyError:
+        manifest = None
+        problems.append(f"{manifest_name}: is missing from the ZIP")
+    except ValueError:
+        manifest = None
+        problems.append(f"{manifest_name}: is not JSON")
+    if isinstance(manifest, dict):
+        for key in CODEX_MANIFEST_FORBIDDEN_KEYS:
+            if key in manifest:
+                problems.append(f"{manifest_name}: declares {key}")
+        skills = manifest.get("skills")
+        folder = posixpath.normpath(skills) if isinstance(skills, str) else None
+        if folder is None or not any(n.startswith(folder + "/") and n.endswith("/SKILL.md") for n in files):
+            problems.append(f"{manifest_name}: skills {skills!r} names a folder that holds no skill in the ZIP")
+        icons = manifest.get("interface", {})
+        for key in CODEX_ICON_KEYS:
+            if icons.get(key) and posixpath.normpath(icons[key]) not in files:
+                problems.append(f"{manifest_name}: {key} {icons[key]!r} is not in the ZIP")
+    for skill in sorted(EXPECTED_SKILLS):
+        if f"skills/{skill}/SKILL.md" not in files:
+            problems.append(f"skills/{skill}/SKILL.md: is missing from the ZIP")
+
+    for name in sorted(files):
+        if not name.endswith(".md"):
+            continue
+        for target in zip_link_destinations(files[name].decode("utf-8", errors="replace")):
+            parsed = urlparse(target)
+            if parsed.scheme or target.startswith(("//", "#")) or not parsed.path:
+                continue
+            linked = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(parsed.path)))
+            if linked == ".claude-plugin" or is_left_out(linked):
+                problems.append(f"{name}: links {target}, which the ZIP leaves out")
+
+    for name in CODEX_ZIP_REQUIRED:
+        if name not in files:
+            problems.append(f"{name}: is missing from the ZIP")
+
+    expected = {name for name in tracked if not is_left_out(name)}
+    if missing := sorted(expected - set(files)):
+        problems.append(f"tracked but not in the ZIP: {', '.join(missing[:10])}")
+    if extra := sorted(set(files) - expected):
+        problems.append(f"in the ZIP but not tracked, or left out: {', '.join(extra[:10])}")
+    return problems
 
 
 class PackageTests(unittest.TestCase):
@@ -892,8 +1022,14 @@ class PackageTests(unittest.TestCase):
         """The README and every page directly under docs/ hold their links, images, and HTML attributes to the same rules."""
         checked = 0
         pages = overview_pages()
-        for expected in ("docs/adopting.md", "docs/workflow.md", "docs/install.md", "docs/contributing.md", OLD_NAME_FILE, PLANNING_INDEX_FILE):
+        for expected in (
+            "docs/adopting.md", "docs/workflow.md", "docs/install.md", "docs/contributing.md", OLD_NAME_FILE, PLANNING_INDEX_FILE,
+            *ROOT_PAGES,
+        ):
             self.assertIn(expected, pages)
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        for page in ROOT_PAGES:
+            self.assertIn(f"]({page})", readme)
         for relative in pages:
             text = (PLUGIN_ROOT / relative).read_text(encoding="utf-8")
             checked += len(local_link_targets(relative, text))
@@ -1267,10 +1403,13 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(interface["websiteURL"], repository)
         self.assertEqual(interface["supportURL"], repository + "/issues")
         self.assertEqual(interface["capabilities"], [])
-        # The plugin has no privacy policy or terms page, so no manifest names one.
-        for key in ("privacyPolicyURL", "termsOfServiceURL"):
-            self.assertNotIn(key, interface)
-        for key in ("privacyPolicyUrl", "termsOfServiceUrl"):
+        # The Codex listing links the two pages at the root. The Claude manifest names neither, and no network.
+        for key, page in (("privacyPolicyURL", "PRIVACY.md"), ("termsOfServiceURL", "TERMS.md")):
+            value = interface.get(key)
+            self.assertEqual(value, f"{repository}/blob/main/{page}")
+            self.assertTrue(value.startswith("https://"))
+            self.assertLessEqual(len(value), 1024)
+        for key in ("privacyPolicyUrl", "termsOfServiceUrl", "network"):
             self.assertNotIn(key, claude)
         # A skills-only Codex submission declares no hook, app, or MCP server.
         for key in ("hooks", "apps", "mcpServers", "extensions"):
@@ -1289,9 +1428,12 @@ class PackageTests(unittest.TestCase):
             if PurePosixPath(name).suffix.lower() not in images and (PLUGIN_ROOT / name).is_file()
             and (PLUGIN_ROOT / name).stat().st_size >= 256 * 1024
         )
-        # The hash file is over the limit, which holds a submission for a reviewer and does not
-        # block it. Splitting it would change the baseline check, so it waits for a decision.
+        # The hash file is over the limit, which holds a submission for a reviewer and does not block it.
+        # Decision 43 of the 2.0 plan keeps it one file. Git stores it as 300,365 bytes, and a Windows
+        # checkout shows more because each line there ends in two bytes.
         self.assertEqual(large, ["tests/baseline-line-hashes.txt"])
+        self.assertEqual([name for name in names if PurePosixPath(name).suffix.lower() == ".zip"], [])
+        self.assertIn("*.zip", (PLUGIN_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
         readme = prose_markdown((PLUGIN_ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertGreaterEqual(len(readme.split()), 40)
         attributes = (PLUGIN_ROOT / ".gitattributes").read_text(encoding="utf-8")
@@ -1308,12 +1450,127 @@ class PackageTests(unittest.TestCase):
                 counts = re.findall(r"\b(\d+) (?:Upshot |`upshot:` )?skills\b", text)
                 self.assertTrue(counts, "states no skill count")
                 self.assertEqual(set(counts), {str(len(EXPECTED_SKILLS))})
-                versions = set(re.findall(r"\b[Vv]ersion (\d+\.\d+\.\d+)", text)) | set(re.findall(r"upshot-(\d+\.\d+\.\d+)\.zip", text))
+                versions = set(re.findall(r"\b[Vv]ersion (\d+\.\d+\.\d+)", text)) | set(re.findall(r"upshot-(?:codex-)?(\d+\.\d+\.\d+)\.zip", text))
                 self.assertLessEqual(versions, {EXPECTED_VERSION})
         table = re.findall(r"^\| \[`(upshot-[a-z-]+)`\]\(skills/\1/SKILL\.md\) \|", readme, re.M)
         self.assertEqual(sorted(table), sorted(EXPECTED_SKILLS), "the README's table does not list each skill once")
+        self.assertIn(f"upshot-codex-{EXPECTED_VERSION}.zip", guide)
         self.assertIn('src="assets/icon.svg"', readme)
         self.assertTrue((PLUGIN_ROOT / "assets" / "icon.svg").is_file())
+
+    def test_each_page_a_manifest_links_is_tracked_at_the_root(self) -> None:
+        interface = self.manifest["interface"]
+        tracked = set(tracked_files(PLUGIN_ROOT))
+        for key in ("privacyPolicyURL", "termsOfServiceURL"):
+            with self.subTest(field=key):
+                value = interface.get(key)
+                self.assertIsInstance(value, str, "the Codex manifest does not link the page")
+                name = value.partition("/blob/main/")[2]
+                self.assertTrue(name)
+                self.assertNotIn("/", name)
+                self.assertIn(name, tracked)
+                text = (PLUGIN_ROOT / name).read_text(encoding="utf-8")
+                self.assertTrue(text.strip())
+                self.assertTrue(text.startswith("# "), "the page starts with a heading")
+
+    def test_the_codex_zip_holds_no_hook_and_every_tracked_file_but_three(self) -> None:
+        files = read_codex_zip(codex_zip_command())
+        self.assertGreater(len(files), 100)
+        self.assertEqual(codex_zip_problems(files, tracked_files(PLUGIN_ROOT)), [])
+
+    def test_the_codex_zip_check_fails_each_way_a_zip_can_be_wrong(self) -> None:
+        command = codex_zip_command()
+        real = read_codex_zip(command)
+        tracked = tracked_files(PLUGIN_ROOT)
+        manifest = json.loads(real[".codex-plugin/plugin.json"])
+
+        def with_manifest(edit: Callable[[dict], None]) -> dict[str, bytes]:
+            doctored = json.loads(json.dumps(manifest))
+            edit(doctored)
+            return {**real, ".codex-plugin/plugin.json": json.dumps(doctored).encode("utf-8")}
+
+        def must_fail(files: dict[str, bytes], *named: str) -> None:
+            problems = codex_zip_problems(files, tracked)
+            self.assertTrue(problems)
+            for text in named:
+                self.assertTrue(any(text in problem for problem in problems), f"{text} is not named in {problems}")
+
+        cases: dict[str, tuple[dict[str, bytes], tuple[str, ...]]] = {}
+        for name in (
+            "hooks/hooks.json", "skills/x/hooks/run.sh", ".app.json", "mcp.json", ".mcp.json", "plugin.json",
+            "scripts/claude-session-start.cjs", ".claude-plugin/plugin.json", "docs/hooks.json",
+        ):
+            cases[f"adds {name}"] = ({**real, name: b"{}"}, (name,))
+        for key in ("hooks", "apps", "mcpServers", "extensions"):
+            cases[f"declares {key}"] = (with_manifest(lambda m, key=key: m.__setitem__(key, {})), (key,))
+        cases["skills folder with no skill"] = (with_manifest(lambda m: m.__setitem__("skills", "./nowhere/")), ("nowhere",))
+        cases["a skill without its document"] = ({k: v for k, v in real.items() if k != "skills/upshot-plan/SKILL.md"}, ("upshot-plan",))
+        cases["manifest missing"] = ({k: v for k, v in real.items() if k != ".codex-plugin/plugin.json"}, (".codex-plugin/plugin.json",))
+        cases["manifest not JSON"] = ({**real, ".codex-plugin/plugin.json": b"{"}, (".codex-plugin/plugin.json",))
+        for key in ("logo", "composerIcon", "composerIconDark"):
+            icon = manifest["interface"][key].removeprefix("./")
+            cases[f"icon {key} missing"] = ({k: v for k, v in real.items() if k != icon}, (icon,))
+        for name in ROOT_PAGES + ("LICENSE", "README.md"):
+            cases[f"{name} missing"] = ({k: v for k, v in real.items() if k != name}, (name,))
+        cases["link to the Claude manifest"] = (
+            {**real, "docs/install.md": real["docs/install.md"] + b"\n[x](../.claude-plugin/plugin.json)\n"},
+            ("docs/install.md", ".claude-plugin"),
+        )
+        cases["link to the Claude folder"] = (
+            {**real, "docs/install.md": real["docs/install.md"] + b"\n[x](../.claude-plugin)\n"}, ("docs/install.md",),
+        )
+        cases["link to the Claude hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[x](scripts/claude-session-start.cjs)\n"},
+            ("README.md", "scripts/claude-session-start.cjs"),
+        )
+        cases["reference-style link to the Claude hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[hook][h]\n\n[h]: scripts/claude-session-start.cjs\n"},
+            ("README.md", "scripts/claude-session-start.cjs"),
+        )
+        cases["angle-bracket definition of the Claude manifest"] = (
+            {**real, "docs/install.md": real["docs/install.md"] + b"\n[hook][h]\n\n   [h]: <../.claude-plugin/plugin.json> 'x'\n"},
+            ("docs/install.md", ".claude-plugin"),
+        )
+        cases["angle-bracket inline link to the Claude hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[hook](<scripts/claude-session-start.cjs>)\n"},
+            ("README.md", "scripts/claude-session-start.cjs"),
+        )
+        cases["HTML link to the Claude hook"] = (
+            {**real, "README.md": real["README.md"] + b'\n<a href="scripts/claude-session-start.cjs">hook</a>\n'},
+            ("README.md", "scripts/claude-session-start.cjs"),
+        )
+        cases["link to the Claude hook's test"] = (
+            {**real, "README.md": real["README.md"] + b"\n[t](tests/claude-session-start.test.cjs)\n"},
+            ("README.md", "tests/claude-session-start.test.cjs"),
+        )
+        # A link inside a fenced block, an address on another site, and an autolink are not local links.
+        harmless = (
+            b"\n```md\n[hook](scripts/claude-session-start.cjs)\n[h]: .claude-plugin/plugin.json\n```\n"
+            b"[x][e]\n\n[e]: https://example.com/.claude-plugin/x\n<https://example.com/.claude-plugin/y>\n"
+        )
+        self.assertEqual(codex_zip_problems({**real, "README.md": real["README.md"] + harmless}, tracked), [])
+        for label, (files, named) in cases.items():
+            with self.subTest(case=label):
+                must_fail(files, *named)
+
+        built = {
+            "the Claude folder is not left out": ([a for a in command if a != "':!.claude-plugin'" and a != ":!.claude-plugin"], ".claude-plugin"),
+            "a folder too many is left out": ([*command, ":!docs"], "docs/"),
+        }
+        for label, (edited, named) in built.items():
+            with self.subTest(case=label):
+                self.assertNotEqual(edited, command)
+                must_fail(read_codex_zip(edited), named)
+
+        for label, edited in {
+            "wrong output name": [a.replace("upshot-codex-", "other-") for a in command],
+            "no tag": [a for a in command if a != "<tag>"],
+            "two tags": [*command, "<tag>"],
+            "not a ZIP": [a.replace("--format=zip", "--format=tar") for a in command],
+        }.items():
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as folder:
+                with self.assertRaises(AssertionError):
+                    build_codex_zip(edited, Path(folder))
 
     def test_manifest_descriptions_name_the_plan_workflow(self) -> None:
         claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))

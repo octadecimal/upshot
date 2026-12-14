@@ -5,7 +5,8 @@
 The run builds a search path that holds only those three programs and starts each helper with it,
 so a helper that needs anything else fails. It also reads each helper's source and fails when the
 helper imports a package that is not built in, or starts a program other than Git, the interpreter
-it runs on, or (for the preview server) the system's browser opener.
+it runs on, or (for the preview server) the system's browser opener. It also fails when a helper loads a module
+that reaches a network, makes a request its table entry does not allow, or opens a socket to any address but its page's own.
 
 With `--strict`, the run also needs the lowest supported Node.js and Python versions and an
 interpreter that holds no Python package but the installer. The CI does this before any
@@ -52,12 +53,15 @@ class Helper:
     step: str
     caller_command: bool = False  # starts a command its caller passes as arguments
     browser_opener: bool = False  # starts the system's browser opener
+    # None: the file may not load node:http. A number: it may, and must make exactly that many requests.
+    http_requests: int | None = None
+    page_socket: bool = False  # opens one WebSocket to the page's own address
 
 
 HELPERS: dict[str, Helper] = {
-    "skills/upshot-plan/scripts/server.cjs": Helper("preview", browser_opener=True),
-    "skills/upshot-plan/scripts/start-server.cjs": Helper("preview", browser_opener=True),
-    "skills/upshot-plan/scripts/helper.js": Helper("preview"),
+    "skills/upshot-plan/scripts/server.cjs": Helper("preview", browser_opener=True, http_requests=0),
+    "skills/upshot-plan/scripts/start-server.cjs": Helper("preview", browser_opener=True, http_requests=1),
+    "skills/upshot-plan/scripts/helper.js": Helper("preview", page_socket=True),
     "skills/upshot-plan/scripts/frame-template.html": Helper("preview"),
     "tools/upshot.mjs": Helper("plan tools"),
     "tools/plans/cli.mjs": Helper("plan tools"),
@@ -480,6 +484,162 @@ def is_call(text: str, use: re.Match[str]) -> bool:
     return text[use.end():].lstrip().startswith("(")
 
 
+NETWORK_MODULES = {"https", "http2", "net", "tls", "dgram", "dns", "dns/promises", "inspector", "inspector/promises"}
+HTTP_LOAD = re.compile(r"const http = require\('node:http'\);")
+HTTP_USE = re.compile(r"\s*\.\s*(createServer|request)\s*\(")
+FETCH_NAME = re.compile(r"(?<![\w$])fetch(?![\w$])")
+GLOBAL_OBJECT_BEFORE = re.compile(r"(?<![\w$])(?:globalThis|window|self)\s*\??\.\s*$")
+PAGE_REQUEST = re.compile(r"(?<![\w$])(XMLHttpRequest|EventSource|sendBeacon|importScripts|getBuiltinModule)(?![\w$])")
+WEB_SOCKET_NAME = re.compile(r"(?<![\w$])WebSocket(?![\w$])")
+NEW_BEFORE = re.compile(r"(?<![\w$.])new\s*$")
+OPEN_AFTER = re.compile(r"\s*\.\s*OPEN(?![\w$])")
+# A string used as a property key: the one way left to name these without writing the name as an identifier.
+# A source check goes no further than this: a name built from pieces at run time is out of its reach.
+KEYED_NAME = re.compile(r"""\[\s*(['"`])(fetch|WebSocket|getBuiltinModule)\1\s*\]""")
+SOCKET_URL_FUNCTION = re.compile(r"function\s+socketUrl\s*\(\s*\)\s*\{")
+PAGE_HOST = re.compile(r"window\s*\.\s*location\s*\.\s*host(?![\w$])")
+STRING_LITERAL = re.compile(r"""(['"`])((?:\\.|(?!\1).)*)\1""")
+# The text a function that builds the page's own address may hold as a literal: the scheme and its separator.
+SOCKET_URL_LITERALS = {"", "ws://", "wss://", "http:", "https:"}
+
+
+def javascript_network_problems(rel: str, text: str, helper: Helper) -> list[str]:
+    """Each way a helper can reach a network: a module, a request call, or a socket to another address."""
+    source = javascript_source(rel, text)
+    code = strip_javascript(source, keep_strings=True)
+    bare = strip_javascript(source, keep_strings=False)
+    problems: list[str] = []
+
+    def report(position: int, message: str) -> None:
+        problems.append(f"{rel}:{line_of(code, position)}: {message}")
+
+    http_loads: list[int] = []
+    for pattern in (DYNAMIC_LOAD, STATIC_LOAD, SIDE_EFFECT_LOAD):
+        for match in pattern.finditer(code):
+            # A match whose first character is blanked in the bare text sits inside a string.
+            if match[2] is None or bare[match.start()] != code[match.start()]:
+                continue
+            name = match[2].removeprefix("node:")
+            if name in NETWORK_MODULES:
+                report(match.start(), f"loads node:{name}, which reaches a network")
+            elif name == "http":
+                http_loads.append(match.start())
+
+    if http_loads and helper.http_requests is None:
+        for position in http_loads:
+            report(position, "loads node:http, which this file is not declared to use")
+    elif http_loads:
+        declarations = [match for match in HTTP_LOAD.finditer(code) if bare[match.start()] == "c"]
+        if len(http_loads) != 1 or len(declarations) != 1:
+            report(http_loads[0], "loads node:http in a form other than `const http = require('node:http')`")
+        declared = {declarations[0].start() + len("const ")} if len(declarations) == 1 else set()
+        requests = 0
+        for use in name_pattern(["http"]).finditer(bare):
+            if use.start() in declared:
+                continue
+            following = HTTP_USE.match(bare, use.end())
+            if following is None:
+                report(use.start(), "uses http other than to create a server or make a request")
+            requests += bool(following and following[1] == "request")
+        if requests > helper.http_requests:
+            report(http_loads[0], f"makes {requests} outbound requests, and only {helper.http_requests} is allowed")
+        elif requests < helper.http_requests:
+            report(http_loads[0], f"makes {requests} outbound requests, but the helper table allows {helper.http_requests}")
+
+    for use in FETCH_NAME.finditer(bare):
+        # A property of some other object, such as cache.fetch, is not the global.
+        dotted = bare[: use.start()].rstrip().endswith(".")
+        if not dotted or GLOBAL_OBJECT_BEFORE.search(bare[: use.start()]):
+            report(use.start(), "names fetch, which reaches a network")
+    for use in PAGE_REQUEST.finditer(bare):
+        report(use.start(), f"names {use[1]}, which reaches a network")
+    for use in KEYED_NAME.finditer(code):
+        if bare[use.start()] == "[":
+            report(use.start(), f"looks up {use[2]} by a string, which reaches a network or hides a module load")
+
+    sockets: list[re.Match[str]] = []
+    for use in WEB_SOCKET_NAME.finditer(bare):
+        before, after = bare[: use.start()], bare[use.end():]
+        if NEW_BEFORE.search(before) and after.lstrip().startswith("("):
+            sockets.append(use)
+        elif helper.page_socket and not before.rstrip().endswith(".") and OPEN_AFTER.match(after):
+            continue
+        elif helper.page_socket:
+            report(use.start(), "names WebSocket other than to open the one socket or read WebSocket.OPEN")
+        else:
+            report(use.start(), "names WebSocket, which this file is not declared to use")
+    if not helper.page_socket:
+        for use in sockets:
+            report(use.start(), "opens a WebSocket, which this file is not declared to do")
+    elif len(sockets) != 1:
+        problems.append(f"{rel}: opens {len(sockets)} WebSockets, and exactly 1 is allowed")
+    else:
+        opening = sockets[0].end() + bare[sockets[0].end():].index("(")
+        if call_arguments(code, opening).strip() != "socketUrl()":
+            report(sockets[0].start(), "opens a WebSocket to something other than socketUrl()")
+        problems += socket_url_problems(rel, code, bare)
+    return problems
+
+
+def socket_url_problems(rel: str, code: str, bare: str) -> list[str]:
+    """The function that builds the socket's address must build it from the page's own host and no other.
+
+    The check is simple on purpose: the body must mention window.location.host, and every string
+    literal in it must be a scheme, so no other host can be written into it.
+    """
+    start = SOCKET_URL_FUNCTION.search(bare)
+    if start is None:
+        return [f"{rel}: has no function socketUrl() to build the WebSocket address"]
+    body = call_arguments(code, start.end() - 1)
+    problems = []
+    if not PAGE_HOST.search(body):
+        problems.append(f"{rel}:{line_of(code, start.start())}: socketUrl() does not build the address from window.location.host")
+    for literal in STRING_LITERAL.finditer(body):
+        if literal[2] not in SOCKET_URL_LITERALS:
+            problems.append(f"{rel}:{line_of(code, start.start())}: socketUrl() holds the literal {literal[2]!r}, which is not a scheme")
+    return problems
+
+
+NETWORK_PYTHON_MODULES = {
+    "socket", "socketserver", "ssl", "http", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "nntplib",
+    "xmlrpc", "asyncio", "_socket", "_ssl", "_asyncio",
+}
+
+
+def reaches_network(module: str) -> bool:
+    return module.split(".")[0] in NETWORK_PYTHON_MODULES or module == "urllib.request" or module.startswith("urllib.request.")
+
+
+def python_network_problems(rel: str, text: str) -> list[str]:
+    """Each import of a module that opens a network connection."""
+    tree, _ = parse_python(rel, text)
+    if tree is None:
+        return []  # python_import_problems reports a file that cannot be read
+    names = python_names(tree)
+    problems: list[str] = []
+
+    def check(module: str, line: int) -> None:
+        if reaches_network(module):
+            problems.append(f"{rel}:{line}: imports {module}, which reaches a network")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                check(alias.name, node.lineno)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            module = node.module or ""
+            if reaches_network(module):
+                check(module, node.lineno)
+            else:
+                for alias in node.names:
+                    check(f"{module}.{alias.name}", node.lineno)
+        elif isinstance(node, ast.Call) and is_importer(node.func, names):
+            first = node.args[0] if node.args else None
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                check(first.value, node.lineno)
+    return problems
+
+
 def source_problems(root: Path) -> list[str]:
     """Each problem the source checks find in the real tree."""
     files = helper_files(root)
@@ -494,9 +654,11 @@ def source_problems(root: Path) -> list[str]:
             siblings = [sibling.stem for sibling in path.parent.glob("*.py")]
             problems += python_import_problems(rel, text, siblings)
             problems += python_program_problems(rel, text, helper.caller_command)
+            problems += python_network_problems(rel, text)
         elif path.suffix in (".cjs", ".mjs", ".js", ".html"):
             problems += javascript_import_problems(rel, text)
             problems += javascript_program_problems(rel, text, helper.browser_opener)
+            problems += javascript_network_problems(rel, text, helper)
         else:
             problems.append(f"{rel}: has a kind of file the source checks cannot read")
     return problems
@@ -859,7 +1021,7 @@ def packages_part(strict: bool, problems: list[str]) -> None:
 def source_part(problems: list[str]) -> None:
     heading("The source checks")
     settle(problems, *source_problems(ROOT))
-    print(f"Checked {len(HELPERS)} helper file(s) for what they import and what programs they start.")
+    print(f"Checked {len(HELPERS)} helper file(s) for what they import, what programs they start, and what they reach on a network.")
 
 
 def launchers_on_full_path() -> dict[str, list[str]]:
