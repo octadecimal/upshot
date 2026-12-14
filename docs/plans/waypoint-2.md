@@ -2816,59 +2816,57 @@ Rules:
 
 ### Slice 22: The preview launcher refuses a record it did not write
 
-- **Status:** in progress
+- **Status:** merged in #54
 - **Merge:** after testing
 - **Depends on:** Slice 21
 
-Picked for a build by the user on Dec 14, 2026.
+`start-server.cjs` checks the session's server record before every request.
+It reads the address a preview was told to bind, and the link host it was told
+to use, only from its own `--host` and `--url-host`, or from
+`UPSHOT_PREVIEW_HOST` and `UPSHOT_PREVIEW_URL_HOST`. `status` and `stop`
+already parsed both flags and now use them. A record whose host, or whose
+link's host, is neither loopback nor one of those is refused by `start`,
+`status`, and `stop` alike, with nothing sent and no browser opened. The
+Codex review of the draft found that the link was sent to the browser opener
+unchecked, and that path is covered too. A second review, of the ready head,
+found four gaps, closed before the merge: the request went to the record's
+text rather than the host checked, an empty flag fell back to the
+environment, a record value that is not text broke the refusal, and one test
+could reach another machine on a launcher without the check. `PRIVACY.md`, `docs/contributing.md`,
+and `visual-companion.md` say so. The pull request holds the proposal, the
+failing runs before the change, and the smoke runs of a preview on the
+default address, on `127.0.0.2`, on `::1`, and on a non-loopback `--host`.
 
-A follow-up from the build of Slice 21
-([#43](https://github.com/octadecimal/upshot/pull/43)), proposed on Dec 14,
-2026, when the user answered "Propose a follow-up slice (Recommended)". The
-option read: "The Finish PR adds it to the plan as proposed. Nothing builds
-it and the 2.0.0 tag does not wait for it unless you later say so." It is
-not authorized, and no merge policy is chosen.
+Rules:
 
-**What goes wrong** To check or stop a preview, the launcher in
-`skills/upshot-plan/scripts/start-server.cjs` sends one request, which
-carries the session's key, to the host and port written in the session
-folder's server record. It does not check that record. A wildcard address
-is read as loopback and a missing host as `127.0.0.1`, and any other host
-is used as written. A record that something else wrote into the session
-folder therefore sends the request, with the key, to the host it names.
-[Ready for the plugin directories](#ready-for-the-plugin-directories) asked
-Slice 21 for a test that "a record naming a host that is not a loopback
-address or the address the server was told to bind is refused". Slice 21
-changed no helper, so it tested the behavior as it is, and `PRIVACY.md`
-states it.
-
-**Outcome** The launcher sends a preview's key only to a loopback address
-or to the address that preview was told to bind. It refuses any other
-record with a message that names the record, and sends nothing.
-
-The slice covers:
-
-- How the launcher knows the address a preview was told to bind, when the
-  record itself cannot be trusted for it. The builder proposes this in the
-  pull request before building it.
-- The refusal in the launcher, for the status request and for the stop
-  request, and what a refused stop leaves running and tells the user.
-- The tests in `tests/preview-server-edges.test.cjs` that hold today's
-  behavior, changed to hold the refusal. They contact no other machine.
-- `PRIVACY.md`, with its "Last changed" date, and any other page that
-  describes the launcher's request (Decision 63).
-
-It does not change what a preview serves, how its key is made, or the
-`--host` option.
-
-**Verify** Package tests and the tool tests pass on both systems, and the
-four checks pass on the pull request's head. The refusal test fails on a
-branch where the launcher sends to the recorded host unchecked. A preview
-on the default address, and one started with `--host`, each start, report
-a click, and stop as before.
-
-The user tests by hand before the merge: a mockup preview started from
-`upshot-plan` opens, reports a click, and stops.
+- The launcher sends a preview's key only when the record's host, after a
+  missing host is read as `127.0.0.1` and a wildcard as its loopback
+  address, is loopback (`localhost`, `127.0.0.0/8`, or `::1`) or the address
+  it was told to bind, and the record's link names loopback, that address, or
+  the link host it was told to use. A host is only letters, digits, `.`,
+  `_`, `-`, and `:`, with optional brackets, and anything else, such as a
+  path, a port, or credentials, is refused. Hosts are compared in their
+  canonical URL form, so `[::1]` and `127.1` count, and the request goes to
+  that canonical form, never to the record's text.
+- The told addresses come only from the invocation: `--host`, else
+  `UPSHOT_PREVIEW_HOST`, and `--url-host`, else `UPSHOT_PREVIEW_URL_HOST`.
+  Never from the record, or from any other file in the session folder. A
+  flag that is given replaces its variable even when empty, as it does for
+  the server the launcher starts, and an empty value tells no address.
+- The check is `checkRecord` in `requestServer`, before its one
+  `http.request` call, so every request passes it. `runningServer` rethrows
+  the refusal instead of reading it as not running.
+- A refusal prints one line, `{"status":"refused","session_dir","record",
+  "field","host","error"}`, and exits 1. `field` is `host` or `url`, and the
+  message names the record and gives the flag to pass. `host` is always
+  text: a record value that is not text is written as JSON, so a refusal
+  never fails on what the record holds. `start` takes no lock
+  and starts no server, and a refused `stop` says that the preview keeps
+  running until the process that started it ends or it is idle for its
+  timeout.
+- Tests that name a host off the machine stub `http.request` and the
+  browser opener, so none contacts another machine, also on a launcher
+  without the check.
 
 ### Slice 23: CI evidence with a merge queue
 

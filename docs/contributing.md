@@ -84,7 +84,8 @@ The source check also fails a helper that reaches a network. No helper loads
 an HTTPS or socket module, and none names `fetch`, `WebSocket`, or
 `getBuiltinModule`. `node:http` is loaded only by the two preview scripts: the
 server listens and makes no request, and the launcher holds one request call,
-to the host in its session's server record. The browser helper opens one
+to a loopback address or the address the preview was told to bind, which it
+refuses to take from the session's server record. The browser helper opens one
 WebSocket, to the page's own address. `HELPERS` in
 `tests/out_of_box.py` states each of those allowances, and a second request
 call fails the check. It reads source, so it holds the modules and the call

@@ -111,7 +111,7 @@ test('a screen written several times in quick succession is reported once, after
 // ---- Where the launcher's one request goes ---------------------------------
 
 const http = require('node:http');
-const { requestServer, runningServer } = require(path.resolve(__dirname, '..', 'skills', 'upshot-plan', 'scripts', 'start-server.cjs'));
+const { requestServer, runningServer, status, stop, start } = require(path.resolve(__dirname, '..', 'skills', 'upshot-plan', 'scripts', 'start-server.cjs'));
 
 // A plain server on the loopback address that records each request it gets.
 async function standIn() {
@@ -186,38 +186,411 @@ test('a record whose host does not answer is reported as not running, with no ot
   }
 });
 
-test('the request goes to the host the record names, with the key, unchecked', { timeout: 10000 }, async () => {
-  // http.request is stubbed, so the documentation-only address below is never contacted. A launcher that
-  // always called the loopback address would record 127.0.0.1 for it, and fail the first row.
+// Replaces http.request with a stub that records its options and fails, so no test contacts another machine.
+// With passLoopback, a request to 127.0.0.1 goes on to the real function, for tests that use a local stand-in.
+function stubRequests({ passLoopback = false } = {}) {
   const { EventEmitter } = require('node:events');
   const original = http.request;
   const calls = [];
-  http.request = options => {
+  http.request = (options, ...rest) => {
     calls.push(options);
+    if (passLoopback && options.host === '127.0.0.1') return original(options, ...rest);
     const fake = new EventEmitter();
     fake.end = () => { process.nextTick(() => fake.emit('error', new Error('stubbed request'))); };
     fake.destroy = error => { fake.emit('error', error); };
     return fake;
   };
+  return { calls, restore: () => { http.request = original; } };
+}
+
+// Collects what a command prints and resets the exit code it sets.
+async function capture(run) {
+  const originalWrite = process.stdout.write;
+  const written = [];
+  // Only text is taken: the test runner reports its own results to this stream as bytes.
+  process.stdout.write = (chunk, ...rest) => {
+    if (typeof chunk !== 'string') return originalWrite.call(process.stdout, chunk, ...rest);
+    written.push(chunk);
+    return true;
+  };
   try {
-    const rows = [
-      [{ host: '203.0.113.7' }, '203.0.113.7'],
-      [{ host: 'preview.example' }, 'preview.example'],
+    await run();
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = undefined;
+  return { written, exitCode };
+}
+
+function forgedSession(host) {
+  const sessionDir = newSessionDir('forged');
+  fs.mkdirSync(path.join(sessionDir, 'state'), { recursive: true });
+  const record = { host, port: 4321, url: 'http://203.0.113.7:4321/?key=abc' };
+  fs.writeFileSync(path.join(sessionDir, 'state', 'server-info'), JSON.stringify(record));
+  return sessionDir;
+}
+
+test('the launcher refuses a record whose host is not loopback or the address it was told to bind', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  try {
+    const refused = [{ host: '203.0.113.7' }, { host: 'preview.example' }, { host: '10.0.0.5' }, { host: 42 }];
+    for (const named of refused) {
+      stub.calls.length = 0;
+      const info = { ...named, port: 4321, url: 'http://203.0.113.7:4321/?key=abc' };
+      await assert.rejects(requestServer(info, 'POST', '/__stop'), error => error.code === 'RECORD_REFUSED' && error.host === (typeof named.host === 'string' ? named.host : JSON.stringify(named.host)));
+      assert.equal(stub.calls.length, 0, `no request for ${JSON.stringify(named)}`);
+    }
+    const sent = [
+      [{ host: '127.0.0.1' }, '127.0.0.1'],
+      [{ host: 'localhost' }, 'localhost'],
+      [{ host: '127.0.0.2' }, '127.0.0.2'],
+      [{ host: '::1' }, '::1'],
+      [{ host: '[::1]' }, '::1'],
+      [{ host: '127.1' }, '127.0.0.1'],
+      [{ host: 'LocalHost' }, 'localhost'],
       [{ host: '0.0.0.0' }, '127.0.0.1'],
       [{ host: '::' }, '::1'],
       [{}, '127.0.0.1']
     ];
-    for (const [named, expected] of rows) {
-      calls.length = 0;
-      const info = { ...named, port: 4321, url: 'http://203.0.113.7:4321/?key=abc' };
+    for (const [named, expected] of sent) {
+      stub.calls.length = 0;
+      const info = { ...named, port: 4321, url: 'http://localhost:4321/?key=abc' };
       await assert.rejects(requestServer(info, 'POST', '/__stop'), /stubbed request/);
-      assert.equal(calls.length, 1, `one request for ${JSON.stringify(named)}`);
-      assert.equal(calls[0].host, expected, `host for ${JSON.stringify(named)}`);
-      assert.equal(calls[0].port, 4321);
-      assert.equal(calls[0].method, 'POST');
-      assert.equal(calls[0].path, '/__stop?key=abc');
+      assert.equal(stub.calls.length, 1, `one request for ${JSON.stringify(named)}`);
+      assert.equal(stub.calls[0].host, expected, `host for ${JSON.stringify(named)}`);
+      assert.equal(stub.calls[0].port, 4321);
+      assert.equal(stub.calls[0].method, 'POST');
+      assert.equal(stub.calls[0].path, '/__stop?key=abc');
     }
   } finally {
-    http.request = original;
+    stub.restore();
+  }
+});
+
+test('the address the launcher was told to bind is allowed, and only that address', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  try {
+    const info = { host: '203.0.113.7', port: 4321, url: 'http://203.0.113.7:4321/?key=abc' };
+    await assert.rejects(requestServer(info, 'POST', '/__stop', { boundHost: '203.0.113.7' }), /stubbed request/);
+    assert.equal(stub.calls.length, 1);
+    assert.equal(stub.calls[0].host, '203.0.113.7');
+    stub.calls.length = 0;
+    await assert.rejects(requestServer({ ...info, host: '203.0.113.8' }, 'POST', '/__stop', { boundHost: '203.0.113.7' }), error => error.code === 'RECORD_REFUSED');
+    assert.equal(stub.calls.length, 0);
+    await assert.rejects(runningServer(forgedSession('203.0.113.8'), { boundHost: '203.0.113.7' }), error => error.code === 'RECORD_REFUSED');
+    assert.equal(stub.calls.length, 0);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('equivalent spellings of a loopback address are allowed', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  try {
+    const spellings = [['0:0:0:0:0:0:0:1', '::1'], ['127.1', '127.0.0.1'], ['LOCALHOST', 'localhost'], ['127.255.255.254', '127.255.255.254']];
+    for (const [host, sentTo] of spellings) {
+      stub.calls.length = 0;
+      await assert.rejects(requestServer({ host, port: 4321, url: 'http://localhost:4321/?key=abc' }, 'GET', '/__health'), /stubbed request/);
+      assert.equal(stub.calls.length, 1, host);
+      assert.equal(stub.calls[0].host, sentTo, host);
+    }
+  } finally {
+    stub.restore();
+  }
+});
+
+test('status and stop refuse a forged record with one JSON line and send nothing', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  try {
+    for (const command of [status, stop]) {
+      const sessionDir = forgedSession('203.0.113.7');
+      const { written, exitCode } = await capture(() => command({ sessionDir }));
+      assert.equal(written.length, 1, written.join(''));
+      assert.equal(written[0].endsWith('\n'), true);
+      const line = JSON.parse(written[0]);
+      const recordPath = path.join(sessionDir, 'state', 'server-info');
+      assert.equal(line.status, 'refused');
+      assert.equal(line.session_dir, sessionDir);
+      assert.equal(line.record, recordPath);
+      assert.equal(line.host, '203.0.113.7');
+      assert.ok(line.error.includes(recordPath) && line.error.includes('203.0.113.7'), line.error);
+      assert.match(line.error, /nothing was sent/);
+      assert.match(line.error, /--host 203\.0\.113\.7/);
+      assert.match(line.error, /delete the record/);
+      if (command === stop) assert.match(line.error, /keeps running/);
+      assert.equal(exitCode, 1);
+      assert.equal(stub.calls.length, 0);
+      removeFolder(sessionDir);
+    }
+  } finally {
+    stub.restore();
+  }
+});
+
+test('start refuses a forged record before taking the lock or starting a server', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  // A launcher that did go on would start a server, which fails at once on this port.
+  const savedPort = process.env.UPSHOT_PREVIEW_PORT;
+  process.env.UPSHOT_PREVIEW_PORT = '65536';
+  const sessionDir = forgedSession('203.0.113.7');
+  try {
+    const { written, exitCode } = await capture(() => start({ sessionDir, open: false }));
+    assert.equal(written.length, 1, written.join(''));
+    const line = JSON.parse(written[0]);
+    assert.equal(line.status, 'refused');
+    assert.equal(line.record, path.join(sessionDir, 'state', 'server-info'));
+    assert.equal(line.host, '203.0.113.7');
+    assert.match(line.error, /nothing was sent/);
+    assert.match(line.error, /--host 203\.0\.113\.7/);
+    assert.equal(exitCode, 1);
+    assert.equal(stub.calls.length, 0);
+    assert.equal(fs.existsSync(path.join(sessionDir, 'state', 'start.lock')), false);
+  } finally {
+    if (savedPort === undefined) delete process.env.UPSHOT_PREVIEW_PORT;
+    else process.env.UPSHOT_PREVIEW_PORT = savedPort;
+    stub.restore();
+    removeFolder(sessionDir);
+  }
+});
+
+test('the --host flag and UPSHOT_PREVIEW_HOST name the address the launcher was told to bind', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  const saved = process.env.UPSHOT_PREVIEW_HOST;
+  try {
+    const sessionDir = forgedSession('203.0.113.7');
+    await capture(() => stop({ sessionDir, host: '203.0.113.7' }));
+    assert.equal(stub.calls.length, 1);
+    assert.equal(stub.calls[0].host, '203.0.113.7');
+    assert.equal(stub.calls[0].method, 'POST');
+    assert.equal(stub.calls[0].path, '/__stop?key=abc');
+
+    stub.calls.length = 0;
+    process.env.UPSHOT_PREVIEW_HOST = '203.0.113.7';
+    await capture(() => status({ sessionDir }));
+    assert.equal(stub.calls.length, 1);
+    assert.equal(stub.calls[0].host, '203.0.113.7');
+    stub.calls.length = 0;
+    await capture(() => stop({ sessionDir }));
+    assert.equal(stub.calls.length, 1);
+
+    process.env.UPSHOT_PREVIEW_HOST = '203.0.113.8';
+    stub.calls.length = 0;
+    const { written, exitCode } = await capture(() => status({ sessionDir }));
+    assert.equal(JSON.parse(written[0]).status, 'refused');
+    assert.equal(exitCode, 1);
+    assert.equal(stub.calls.length, 0);
+    removeFolder(sessionDir);
+  } finally {
+    if (saved === undefined) delete process.env.UPSHOT_PREVIEW_HOST;
+    else process.env.UPSHOT_PREVIEW_HOST = saved;
+    process.exitCode = undefined;
+    stub.restore();
+  }
+});
+
+// ---- The link in the record is checked too ---------------------------------
+
+function sessionWithRecord(record) {
+  const sessionDir = newSessionDir('link');
+  fs.mkdirSync(path.join(sessionDir, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(sessionDir, 'state', 'server-info'), JSON.stringify(record));
+  return sessionDir;
+}
+
+// A loopback server that answers the health check with 200, so a launcher without the link check goes on.
+async function healthy() {
+  const server = http.createServer((request, response) => { response.end('ok'); });
+  await new Promise(resolve => { server.listen(0, '127.0.0.1', resolve); });
+  return { port: server.address().port, close: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }) };
+}
+
+test('a record whose link names another host is refused by start --open, with no request and no browser', { timeout: 10000 }, async () => {
+  const target = await healthy();
+  const sessionDir = sessionWithRecord({ host: '127.0.0.1', port: target.port, url: `http://203.0.113.7:${target.port}/?key=abc` });
+  const opened = [];
+  const execFile = (bin, args, callback) => { opened.push({ bin, args }); callback(null); };
+  const stub = stubRequests({ passLoopback: true });
+  const seen = stub.calls;
+  try {
+    const { written, exitCode } = await capture(() => start({ sessionDir, open: true }, { execFile, platform: 'win32', osRelease: '', env: {} }));
+    assert.deepEqual(opened, [], 'the browser opener was called');
+    assert.equal(seen.length, 0, 'a request went out');
+    assert.equal(written.length, 1, written.join(''));
+    const line = JSON.parse(written[0]);
+    assert.equal(line.status, 'refused');
+    assert.equal(line.field, 'url');
+    assert.equal(line.host, '203.0.113.7');
+    assert.match(line.error, /link host 203\.0\.113\.7/);
+    assert.match(line.error, /--url-host 203\.0\.113\.7/);
+    assert.equal(exitCode, 1);
+  } finally {
+    stub.restore();
+    await target.close();
+    removeFolder(sessionDir);
+  }
+});
+
+test('status refuses a record whose link names another host, and says which field', { timeout: 10000 }, async () => {
+  const stub = stubRequests({ passLoopback: true });
+  const target = await healthy();
+  const sessionDir = sessionWithRecord({ host: '127.0.0.1', port: target.port, url: `http://203.0.113.7:${target.port}/?key=abc` });
+  try {
+    const { written, exitCode } = await capture(() => status({ sessionDir }));
+    assert.equal(written.length, 1, written.join(''));
+    const line = JSON.parse(written[0]);
+    assert.equal(line.status, 'refused');
+    assert.equal(line.field, 'url');
+    assert.equal(line.host, '203.0.113.7');
+    assert.equal(exitCode, 1);
+    for (const url of [undefined, 'not a url']) {
+      const bad = sessionWithRecord({ host: '127.0.0.1', port: target.port, url });
+      const result = await capture(() => status({ sessionDir: bad }));
+      assert.equal(JSON.parse(result.written[0]).status, 'refused', String(url));
+      assert.equal(JSON.parse(result.written[0]).field, 'url');
+      removeFolder(bad);
+    }
+    const hostRecord = sessionWithRecord({ host: '203.0.113.7', port: target.port, url: `http://localhost:${target.port}/?key=abc` });
+    const named = await capture(() => status({ sessionDir: hostRecord }));
+    assert.equal(JSON.parse(named.written[0]).field, 'host');
+    assert.match(JSON.parse(named.written[0]).error, /--host 203\.0\.113\.7/);
+    removeFolder(hostRecord);
+    assert.deepEqual(stub.calls, [], 'a request went out');
+  } finally {
+    stub.restore();
+    await target.close();
+    removeFolder(sessionDir);
+  }
+});
+
+test('a link host is allowed when it is loopback or the told URL host', { timeout: 10000 }, async () => {
+  const stub = stubRequests({ passLoopback: true });
+  const target = await healthy();
+  const saved = process.env.UPSHOT_PREVIEW_URL_HOST;
+  const dirs = [];
+  try {
+    const local = sessionWithRecord({ host: '127.0.0.1', port: target.port, url: `http://localhost:${target.port}/?key=abc` });
+    const shared = sessionWithRecord({ host: '127.0.0.1', port: target.port, url: `http://preview.example:${target.port}/?key=abc` });
+    dirs.push(local, shared);
+    let result = await capture(() => status({ sessionDir: local }));
+    assert.equal(JSON.parse(result.written[0]).status, 'running');
+    assert.equal(result.exitCode, undefined);
+
+    result = await capture(() => status({ sessionDir: shared }));
+    assert.equal(JSON.parse(result.written[0]).status, 'refused');
+
+    result = await capture(() => status({ sessionDir: shared, urlHost: 'preview.example' }));
+    assert.equal(JSON.parse(result.written[0]).status, 'running');
+    assert.equal(result.exitCode, undefined);
+
+    process.env.UPSHOT_PREVIEW_URL_HOST = 'preview.example';
+    result = await capture(() => status({ sessionDir: shared }));
+    assert.equal(JSON.parse(result.written[0]).status, 'running');
+    process.env.UPSHOT_PREVIEW_URL_HOST = 'other.example';
+    result = await capture(() => status({ sessionDir: shared }));
+    assert.equal(JSON.parse(result.written[0]).status, 'refused');
+    assert.ok(stub.calls.every(call => call.host === '127.0.0.1'), 'a request left the loopback address');
+  } finally {
+    stub.restore();
+    if (saved === undefined) delete process.env.UPSHOT_PREVIEW_URL_HOST;
+    else process.env.UPSHOT_PREVIEW_URL_HOST = saved;
+    process.exitCode = undefined;
+    await target.close();
+    dirs.forEach(removeFolder);
+  }
+});
+
+// ---- What the check approves is what is sent -------------------------------
+
+function restoreVariable(name, saved) {
+  if (saved === undefined) delete process.env[name];
+  else process.env[name] = saved;
+}
+
+test('a record host with a path, port, credentials, fragment or space is refused, not trimmed and sent', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  try {
+    const hosts = ['localhost/ignored', 'localhost:80', 'user@localhost', 'localhost#x', 'localhost?x', 'local host', '127.0.0.1:80', '[::1]:80', 'localhost%2f'];
+    for (const host of hosts) {
+      const info = { host, port: 4321, url: 'http://localhost:4321/?key=abc' };
+      await assert.rejects(requestServer(info, 'GET', '/__health'), error => error.code === 'RECORD_REFUSED' && error.field === 'host', host);
+      // A told address spelled the same way does not make it acceptable either.
+      await assert.rejects(requestServer(info, 'GET', '/__health', { boundHost: host }), error => error.code === 'RECORD_REFUSED', host);
+    }
+    const named = { host: '203.0.113.7', port: 4321, url: 'http://203.0.113.7:4321/?key=abc' };
+    for (const told of ['203.0.113.7/x', '203.0.113.7:80', 'user@203.0.113.7']) {
+      await assert.rejects(requestServer(named, 'GET', '/__health', { boundHost: told }), error => error.code === 'RECORD_REFUSED', told);
+      await assert.rejects(requestServer({ ...named, host: '127.0.0.1' }, 'GET', '/__health', { urlHost: told }), error => error.code === 'RECORD_REFUSED', told);
+    }
+    assert.equal(stub.calls.length, 0);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('an empty --host or --url-host replaces the environment variable instead of falling back to it', { timeout: 10000 }, async () => {
+  const stub = stubRequests({ passLoopback: true });
+  const target = await healthy();
+  const savedHost = process.env.UPSHOT_PREVIEW_HOST;
+  const savedUrlHost = process.env.UPSHOT_PREVIEW_URL_HOST;
+  const dirs = [];
+  try {
+    process.env.UPSHOT_PREVIEW_HOST = '203.0.113.7';
+    const hostDir = sessionWithRecord({ host: '203.0.113.7', port: 4321, url: 'http://localhost:4321/?key=abc' });
+    dirs.push(hostDir);
+    let result = await capture(() => status({ sessionDir: hostDir, host: '' }));
+    assert.equal(JSON.parse(result.written[0]).status, 'refused');
+    result = await capture(() => stop({ sessionDir: hostDir, host: '' }));
+    assert.equal(JSON.parse(result.written[0]).status, 'refused');
+    assert.deepEqual(stub.calls, []);
+
+    delete process.env.UPSHOT_PREVIEW_HOST;
+    process.env.UPSHOT_PREVIEW_URL_HOST = 'preview.example';
+    const urlDir = sessionWithRecord({ host: '127.0.0.1', port: target.port, url: `http://preview.example:${target.port}/?key=abc` });
+    dirs.push(urlDir);
+    result = await capture(() => status({ sessionDir: urlDir, urlHost: '' }));
+    assert.equal(JSON.parse(result.written[0]).status, 'refused');
+    result = await capture(() => status({ sessionDir: urlDir }));
+    assert.equal(JSON.parse(result.written[0]).status, 'running', 'the environment variable still applies with no flag');
+    assert.ok(stub.calls.every(call => call.host === '127.0.0.1'));
+  } finally {
+    stub.restore();
+    restoreVariable('UPSHOT_PREVIEW_HOST', savedHost);
+    restoreVariable('UPSHOT_PREVIEW_URL_HOST', savedUrlHost);
+    process.exitCode = undefined;
+    await target.close();
+    dirs.forEach(removeFolder);
+  }
+});
+
+test('a record whose host or link is not text is refused, never reported as not running', { timeout: 10000 }, async () => {
+  const stub = stubRequests();
+  try {
+    const bodies = [
+      '{"host":{"toString":null},"port":4321,"url":"http://localhost:4321/?key=abc"}',
+      '{"host":{},"port":4321,"url":"http://localhost:4321/?key=abc"}',
+      '{"host":"127.0.0.1","port":4321,"url":{"toString":null}}',
+      '{"host":"127.0.0.1","port":4321,"url":{}}',
+      '{"host":"127.0.0.1","port":4321}'
+    ];
+    for (const body of bodies) {
+      for (const command of [status, stop]) {
+        const sessionDir = newSessionDir('not-text');
+        fs.mkdirSync(path.join(sessionDir, 'state'), { recursive: true });
+        fs.writeFileSync(path.join(sessionDir, 'state', 'server-info'), body);
+        const { written, exitCode } = await capture(() => command({ sessionDir }));
+        assert.equal(written.length, 1, `${body}: ${written.join('')}`);
+        const line = JSON.parse(written[0]);
+        assert.equal(line.status, 'refused', body);
+        assert.equal(line.record, path.join(sessionDir, 'state', 'server-info'));
+        assert.equal(typeof line.host, 'string');
+        assert.ok(line.error.includes(line.host));
+        assert.equal(exitCode, 1);
+        removeFolder(sessionDir);
+      }
+    }
+    assert.equal(stub.calls.length, 0);
+  } finally {
+    stub.restore();
   }
 });
