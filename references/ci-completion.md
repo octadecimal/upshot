@@ -251,7 +251,9 @@ After a failing check or a conflict is fixed, or needed no change, queue the
 pull request again with the same command, after the same live recheck that
 comes before any merge. Queue the same head again at most once without a
 change. A second removal for the same reason goes to the user with the
-evidence. Do not rebase only because the base moved.
+evidence. Once that one requeue without a change is used, any later removal
+of the same head, for any reason, also goes to the user with the evidence. Do
+not rebase only because the base moved.
 
 ## Runnable testing preparation
 

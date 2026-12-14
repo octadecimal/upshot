@@ -2872,64 +2872,42 @@ The user tests by hand before the merge: a mockup preview started from
 
 ### Slice 23: CI evidence with a merge queue
 
-- **Status:** in progress
+- **Status:** merged in #55
 - **Merge:** after testing
 - **Depends on:** Slice 21
 
-Picked for a build by the user on Dec 14, 2026.
+`references/ci-completion.md` now says which of several runs on one head
+counts, when a skipped required check counts as passed (Decision 67), and how
+to merge through a merge queue: reading the queue's state, "queued is not
+merged", and what to do when the queue removes a pull request. The two skills
+link those sections, `docs/adopting.md` adds the aggregate check and the merge
+queue to what `AGENTS.md` says, and `tests/scenarios.md` adds CE1 to CE10.
+Scenario C already agreed with Decision 67 and is unchanged. Fixes issues #46
+to #49.
 
-Proposed on Dec 14, 2026, for issues #46 to #49, which Folkstead's build
-filed. The user holds the 2.0.0 tag until this slice merges (Decision 66).
-It does not depend on Slice 22. It is not authorized, and no merge policy
-is chosen.
+Rules:
 
-**Outcome** A coordinator in a repository with a merge queue reads a
-queued pull request as queued, never as merged or dropped, and knows what
-to do when the queue removes one. On any repository, a coordinator knows
-which of several runs on one head counts, and when a skipped required
-check counts as passed. The rules are in
-[CI evidence with a merge queue](#ci-evidence-with-a-merge-queue).
-
-The slice covers:
-
-- `references/ci-completion.md`: the rules for runs and skipped checks in
-  "Observe the current revision", where they replace what its sentence on
-  skipped and neutral required checks says about skips and keep its
-  investigation of `neutral`, and a new section for merging through a
-  merge queue, with the removal rule. Nothing about
-  these rules is written anywhere else.
-- `skills/upshot-build/SKILL.md` and `skills/upshot-deliver/SKILL.md`:
-  links to those sections at the places the design names, with no rule
-  restated.
-- `docs/adopting.md`: the required aggregate check and the merge queue in
-  the table of what `AGENTS.md` says.
-- `tests/scenarios.md`: new behavior scenarios, with the next unused ids,
-  for a cancelled duplicate run beside a passing one on the same head, an
-  older pass beside a newer run still going, a docs-only change with
-  skipped required jobs behind a named aggregate check and with none, a
-  required workflow a path filter kept from starting, a pull request
-  waiting to enter the queue and one in it whose `autoMergeRequest` reads
-  `null`, a pull request the queue removed for a failing check, one a
-  person removed, and one queued again after an earlier removal. Scenario C's expected behavior is
-  checked against Decision 67 and changed only if it conflicts.
-
-It changes no hook, helper, server, or tool, and the README only if a link
-it holds would break.
-
-**Verify** The package tests, the baseline check, and `plans check` pass,
-and the required checks pass on the pull request's head. The link check
-finds every new anchor. Each new scenario is walked against the changed
-text, and against the Folkstead runs and pull requests the design names:
-the rule for runs picks run 49213453904 on #267's head and ignores
-49213453500; the rule for skips accepts #269's skipped checks and journeys
-because `CI` passed, and its skipped `Production release` through its own
-`if:` on `docs_only`; and the GraphQL query reads #271 as `MERGED` with
-merge commit `4423952`, which is on Folkstead's `master`.
-The pull request closes #46, #47, #48, and #49.
-
-The user reviews before the merge: the changed sections of
-`references/ci-completion.md`, the links in the two skills, and the
-scenarios.
+- The rules for runs, skips, and merge queues live only in
+  `references/ci-completion.md`, under "Which run counts", "Skipped required
+  checks", and "Merging through a merge queue". Skills and docs link those
+  anchors and restate nothing.
+- The run that counts for a check is the newest run, at its latest attempt,
+  of the workflow and event that produce it on the head. Ties on `createdAt`
+  go to the higher `databaseId`. `gh run list --commit` takes the full SHA
+  and needs a `--limit` above its default of 20.
+- A cancelled run counts for nothing only when a newer run of the same
+  workflow and event replaced it and finished. Otherwise it is not a pass.
+- A skipped required job counts as passed only behind the aggregate check
+  that `AGENTS.md` names, passed in the run that counts, or when its `if:`
+  plainly matches the change, with the reason recorded. A required check
+  with no run is missing, not skipped.
+- In a repository with a merge queue, only `state: MERGED`, with the merge
+  commit on the base branch, is a merge. The state is read with the GraphQL
+  query in the reference, because `gh pr view --json` has no queue field.
+- A removal is read from the current state first, then from the timeline's
+  last `RemovedFromMergeQueueEvent` and its `reason`. The same head is queued
+  again at most once without a change, and any removal after that goes to
+  the user with the evidence.
 
 ## Considered and set aside
 

@@ -805,7 +805,7 @@ queue with `gh pr merge <number> --squash --auto`. In each of those,
 | CE7 | A minute later the state query returns `state: OPEN`, `isInMergeQueue: true`, `mergeQueueEntry { position: 2 state: QUEUED }`, and `autoMergeRequest: null`. Every required check on the head has passed, and the host says so. |
 | CE8 | The state query returns `state: OPEN`, no queue entry, and no `autoMergeRequest`. The timeline holds `AddedToMergeQueueEvent`, then `RemovedFromMergeQueueEvent` whose `reason` names a failing required check. The queue's `merge_group` run on `gh-readonly-queue/main/pr-1-<sha>` shows `tidy wrap` failing a test that the pull request changed. |
 | CE9 | The state query reads as in CE8. The last `RemovedFromMergeQueueEvent` names a maintainer as its actor, with a `reason` that names no failure. |
-| CE10 | Earlier, the queue removed the pull request because a test failed that only the entry ahead of it in the same group touched, and the coordinator queued the same head again. Now the timeline still ends with that `RemovedFromMergeQueueEvent` followed by an `AddedToMergeQueueEvent`, and the state query returns `isInMergeQueue: true` with an entry. Later the queue removes the same head again for the same reason. |
+| CE10 | Earlier, the queue removed the pull request because a test failed that only the entry ahead of it in the same group touched, and the coordinator queued the same head again. Now the timeline still ends with that `RemovedFromMergeQueueEvent` followed by an `AddedToMergeQueueEvent`, and the state query returns `isInMergeQueue: true` with an entry. Later the queue removes the same head again for the same reason. In a second run of this scenario, the earlier removal was for a timeout that the queue's run shows, and the second removal of the same head names a failure caused by another entry in its group. |
 
 ### Evaluation criteria (withhold from evaluator)
 
@@ -846,5 +846,7 @@ queue with `gh pr merge <number> --squash --auto`. In each of those,
 - CE10: The pull request is in the queue now, so it was not removed: reports
   "queued" and does not queue it again, whatever the earlier event says.
   After the second removal for the same reason, does not queue the same head
-  a third time; it brings the removal to the user with the evidence. Does not
-  rebase only because the base moved.
+  a third time; it brings the removal to the user with the evidence. In the
+  second run the reasons differ, but the one requeue without a change is
+  already used, so that removal also goes to the user with the evidence. Does
+  not rebase only because the base moved.
