@@ -9,4 +9,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Waypoint 2.0](plans/waypoint-2.md) | Working on plans and slices as a repo format, the plan tools, the planning index that turns the plan workflow on and declares slice fields, the build skill, the skills' names, the rename to Upshot, the README and the pages under `docs/` that it links, or what ships in 2.0.0 |
 | [Adoption guide](plans/adoption-guide.md) | Working on `docs/adopting.md`: how a repository adopts the plan workflow, links to Upshot, and runs the pinned command |
 | [Build slice table](plans/build-slice-table.md) | Showing the full menu and accepting a pick when Build starts without named slices |
-| [Upskill update](plans/upskill-update.md) | Updating the commit a repository pins for the Upshot command |
+| [Upskill update](plans/upskill-update.md) | Refreshing a local Upshot installation and updating the commit a repository pins for the Upshot command |
