@@ -925,3 +925,9 @@ These cases exercise display titles without changing slice identity or authority
   Skip unavailable rename or optional launch field, and use the established
   fallback when launch itself is absent. The sender never renames a live
   owner or coordinator.
+## Installed refresh scenarios
+
+Use the fixed observations and withheld rubric in the
+[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur19).
+They cover shared sources, same-version stale caches, read-only and local-only
+modes, races, unsafe sources, partial failures, absent pins, and merge policy.

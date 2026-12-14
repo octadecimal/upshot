@@ -28,7 +28,13 @@ not implementation authority, and authority for one task or repository does not
 extend to another.
 
 Merge and deployment remain separate. Merge requires hands-on testing and explicit
-approval of the exact revision. The only exceptions are the three
+approval of the exact revision. An explicit combined
+[`upskill-update`](../skills/upskill-update/SKILL.md) invocation also grants
+narrow authority for its eligible pin-only merge, subject to caller rules,
+testing or approval when the user or caller requires it, later holds, and
+separate deployment authority. Its whole diff must be eligible; use the
+project's method without bypassing protection. Authority covers one merge;
+no-push and no-PR limits still apply. The other exceptions are the three
 [merge exceptions](#merge-exceptions), which exist only in a repository with
 plans. Missing remote access, credentials, or usable CI is
 a concrete blocker to green-PR delivery, not a successful local handoff.
@@ -173,7 +179,7 @@ inapplicable checks, and local verification. Required reviews or merge-queue che
 that become available only during merge remain explicit merge gates; they are not
 falsely reported as already satisfied. If the PR is a draft and authorized work is
 ready, mark it ready unless the user requested it remain a draft. Reconfirm live
-state before merging after hands-on testing and explicit approval.
+state before merging under the applicable delivery authority.
 
 ## Merging through a merge queue
 
@@ -456,7 +462,9 @@ then, hold any merge, and do not loosen the policy on the relay.
 
 ### Merge exceptions
 
-Merge needs the user's testing and explicit approval of the revision. In a
+Merge normally needs the user's testing and explicit approval of the revision;
+[delivery authority](#delivery-authority) also covers the narrowly eligible
+explicit combined pin update. In a
 repository with plans, three kinds of pull request instead merge once every
 required check has passed on the current head, because each records an approval
 the user already gave:

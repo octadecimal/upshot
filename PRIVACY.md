@@ -85,8 +85,11 @@ each with your own account or your own tools:
    govern it.
 2. **Git, `gh`, and the pinned command.** The skills direct the agent to use
    Git and your harness's own tools, such as `gh`, with your credentials. A
-   pin update queries the canonical Upshot GitHub repository for its main ref
-   and the calling repository's host for open pull requests and their diffs. A
+   refresh queries the canonical Upshot GitHub repository for its main ref and
+   may fetch that commit into an independently verified local source. Provider
+   plugin commands read their registered installations and may update their
+   caches. A project pin update also queries the calling repository's host for
+   open pull requests and their diffs. A
    push or a pull request sends your work to the Git host that your
    repository names. For a repository on GitHub, Git reaches `github.com`
    and `gh` reaches `api.github.com`. Any other Git host is the one your own
@@ -145,6 +148,8 @@ agent makes for you are your own work, in your own repository.
 - Decline the cross-provider review. It is opt-in each time it is offered.
 - Say “keep it local”, “no push”, or “no PR”, and nothing is published to
   your Git host.
+- Ask for an Upshot refresh `local-only` to avoid project discovery, or
+  `check-only` to inspect availability without writes.
 - Remove the plugin with your harness's own plugin command.
 
 ## Contact
