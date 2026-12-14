@@ -1305,50 +1305,49 @@ Rules:
 
 ### Slice 17: Rewritten code and no notice
 
-- **Status:** in progress
+- **Status:** merged in #33
 - **Merge:** after testing
 - **Depends on:** Slice 16
 
-Picked for a build by the user on Dec 13, 2026.
+The six adapted files are new code, each written by a fresh worker from a
+prose description of its behavior, and the mockup preview behaves as before.
+`python tests/baseline_lines.py check` fails any tracked line of 30
+characters or more whose hash is in `tests/baseline-line-hashes.txt`, the
+`licenses/` folder is gone, and no tracked file outside `docs/plans/` names
+Superpowers. The baseline is Superpowers 6.3.0 (commit
+`b36e0829c6d0140e93cfef2ca599b1b07d4a7797`) and 7.1.0 (commit
+`522986dabe61efd8bee711a6ffe30df679cf6195`), 23,105 hashes. The pull request
+holds the six descriptions, every allowed line, and which agent did which
+part.
 
-**Outcome** No line of 30 characters or more in a tracked file matches
-Superpowers, apart from the allowed lines that the linked section defines.
-A check keeps it so, `licenses/superpowers-MIT.txt` is gone,
-and no tracked file outside `docs/plans/` mentions Superpowers
-(Decision 24).
+Rules:
 
-**Changes for members** The mockup preview is new code that is meant to
-behave as before: it starts the same way, shows a mockup in the browser,
-reports a click, and reloads a revision in the same tab. The `licenses/`
-folder is gone.
-
-The slice covers:
-
-- A written description of the behavior of each of these files, and then a
-  new file written from it, as
-  [Skill names and rewritten code](#skill-names-and-rewritten-code)
-  proposes: `helper.js`, `server.cjs`, `start-server.cjs`, and
-  `frame-template.html` in `skills/waypoint-plan/scripts/`,
-  `skills/waypoint-plan/spec-document-reviewer-prompt.md`, and
-  `scripts/render_graphs.mjs` in the skill that Slice 16 names
-  `waypoint-author-skills`.
-- Every other matching line that the list of allowed lines does not hold:
-  reworded where it stands, or its file rewritten, by the rule of three
-  lines in that section.
-- The command that writes the hash file, the committed hash file, the check,
-  and its short list of allowed lines.
-- `licenses/superpowers-MIT.txt` and its folder deleted, with the README's
-  License section and any manifest field that names the file.
-- A package test that fails the name Superpowers in a tracked file outside
-  `docs/plans/`.
-
-**Verify** Package tests and `tests/preview-companion.test.cjs` pass on both
-systems. The check passes, and it fails when a line from the baseline is
-put back into a copy of a file. The pull request holds the description of
-each file and lists every allowed line. The user starts a mockup preview
-from `waypoint-plan`, sees it in the browser, picks an option and sees the
-agent receive it, sees a revision load in the same tab, and stops the
-preview.
+- The check runs in the `test` jobs and in the README's "Validate" section,
+  and it fetches nothing. A line it reports is reworded where it stands. A
+  file with three or more reported lines is written again by a fresh worker
+  from a description, without the old file in the checkout.
+- `ALLOWED_LINES` in `tests/baseline_lines.py` holds six exact lines, each
+  with its reason, and a test caps the list at ten. The fourteen MIT
+  sentences are allowed in `LICENSE` only. A test fails an allowed line that
+  the baseline does not hold, so a stale entry cannot stay.
+- A line is compared after its ends are trimmed and its runs of space are
+  collapsed, for the allowed lists as for the hashes.
+- The check reads text as UTF-8, or as UTF-16 when the file starts with that
+  byte-order mark, and drops a leading mark. It reads a tracked file that is
+  missing from the working tree from Git's index, so none is skipped.
+- `python tests/baseline_lines.py write <clone> <commit> <commit>` writes the
+  hash file. It needs two different full commit ids and a local clone, reads
+  from Git's objects, and writes nothing when it refuses. No workflow file
+  and no shipped file names the baseline project.
+- `test_no_tracked_file_outside_the_plans_names_the_earlier_plugin` in
+  `tests/test_package.py` fails the name in the path or text of any tracked
+  file outside `docs/plans/`. Build the name from pieces in a test.
+- The preview's names, flags, messages, and state files are the ones
+  `visual-companion.md` and `tests/preview-companion.test.cjs` rely on.
+  `frame-template.html` sets its colors with the CSS `light-dark()` function,
+  which needs a browser released since mid-2024.
+- Five prompt pages lost the word "Template" from their titles, and the task
+  plan's header is `# Implementation Plan: [Feature Name]`.
 
 ## Considered and set aside
 
