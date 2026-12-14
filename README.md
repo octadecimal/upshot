@@ -578,6 +578,7 @@ Validation uses Python 3.12+, development-only PyYAML, and Node.js 22+:
 ```text
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
+python tests/baseline_lines.py check
 node --test tests/preview-companion.test.cjs
 node --test tests/claude-session-start.test.cjs
 node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
@@ -594,6 +595,12 @@ deliberate change with
 `WAYPOINT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs` and review
 the diff. The next line runs the sample's own tests, and the last one checks
 this repository's own plans; run it from the repository root.
+
+`python tests/baseline_lines.py check` hashes every line of 30 characters or
+more in every tracked file and fails, with the path and line number, when a
+hash is in `tests/baseline-line-hashes.txt`. That file holds hashes only, and
+the check fetches nothing. The check has a short list of exact lines it
+allows, each with its reason. Reword any other line it reports.
 
 `tests/test_package.py` also fails when a shipped file names a project that
 uses Waypoint or a skill name from before 2.0, when the version differs between the two manifests and

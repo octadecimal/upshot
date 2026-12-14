@@ -1,4 +1,4 @@
-# Code Reviewer Prompt Template
+# Code Reviewer Prompt
 
 Use this template for a task, feature, or whole-branch review. Replace every bracketed field. For final whole-branch review, use the planner role through the shared model-routing guide.
 

@@ -58,7 +58,7 @@ migrating those records. Do not store secrets in the plan.
 Every implementation plan starts with:
 
 ```markdown
-# [Feature Name] Implementation Plan
+# Implementation Plan: [Feature Name]
 
 > **Execution:** Use `waypoint:waypoint-tasks`: with fresh workers and review for
 > independent tasks, or in order for tightly coupled work. Both ways dispatch
@@ -135,7 +135,7 @@ For prose, metadata, generated artifacts, or behavior-preserving work, specify t
 **Acceptance:**
 - [Observable result and error behavior]
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Write a failing test first**
 
 ```typescript
 test('describes the requested behavior', () => {

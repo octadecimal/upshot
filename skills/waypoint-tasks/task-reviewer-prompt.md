@@ -1,4 +1,4 @@
-# Task Reviewer Prompt Template
+# Task Reviewer Prompt
 
 Use this after the coordinator stages only the task-owned paths and generates a staged review package.
 

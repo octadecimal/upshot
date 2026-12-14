@@ -9,6 +9,8 @@ from urllib.parse import unquote, urlparse
 
 import yaml
 
+from baseline_lines import tracked_files
+
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = PLUGIN_ROOT / ".codex-plugin" / "plugin.json"
@@ -236,8 +238,8 @@ RETIRED_NAMES = {
     "the earlier workflow plugin": re.compile("super" + "powers", re.IGNORECASE),
 }
 MANIFESTS = (".codex-plugin/plugin.json", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "package.json")
-# The one notice that stays. It is outside the shipped paths, and nothing links to it.
-UPSTREAM_NOTICE = "licenses/" + "super" + "powers" + "-MIT.txt"
+# The earlier workflow plugin is named only in the plans, which keep the record of what was decided.
+PLANS_FOLDER = "docs/plans/"
 PLANNING_INDEX = "`docs/plans.md`"
 WITH_PLANS_BLOCK = re.compile(r"\*\*With plans(?: only)?\.\*\*")
 CONDITIONED_OPENING = re.compile(r"This (?:section|page) applies only when")
@@ -480,18 +482,17 @@ class PackageTests(unittest.TestCase):
         self.assertIn("## License", readme)
         self.assertIn("](LICENSE)", readme)
 
-    def test_the_upstream_notice_is_kept(self) -> None:
-        notice = (PLUGIN_ROOT / UPSTREAM_NOTICE).read_text(encoding="utf-8")
-        self.assertIn("Copyright (c) 2025 Jesse Vincent", notice)
-        self.assertIn("Permission is hereby granted, free of charge", notice)
-        first_line = notice.splitlines()[0]
-        named = re.findall(r"[\w./-]+\.(?:js|cjs|mjs|html|md)\b", first_line)
-        self.assertGreaterEqual(len(named), 4, first_line)
-        folders = re.findall(r"skills/[\w/-]+/", first_line)
-        for name in named:
+    def test_no_tracked_file_outside_the_plans_names_the_earlier_plugin(self) -> None:
+        pattern = RETIRED_NAMES["the earlier workflow plugin"]
+        names = [name for name in tracked_files(PLUGIN_ROOT) if not name.startswith(PLANS_FOLDER)]
+        self.assertGreater(len(names), 100)
+        for name in names:
+            path = PLUGIN_ROOT / name
+            text = path.read_bytes().decode("utf-8", errors="replace") if path.is_file() else ""
             with self.subTest(file=name):
-                candidates = [PLUGIN_ROOT / name, *(PLUGIN_ROOT / folder / name for folder in folders)]
-                self.assertTrue(any(path.is_file() for path in candidates), name)
+                self.assertIsNone(pattern.search(name), "the path names the earlier workflow plugin")
+                self.assertIsNone(pattern.search(text), "the file names the earlier workflow plugin")
+        self.assertFalse((PLUGIN_ROOT / "licenses").exists(), "the licenses folder is back")
 
     def test_nothing_shipped_names_what_was_retired(self) -> None:
         files = shipped_files()
