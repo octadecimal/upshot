@@ -2816,8 +2816,11 @@ Rules:
 
 ### Slice 22: The preview launcher refuses a record it did not write
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 21
+
+Picked for a build by the user on Dec 14, 2026.
 
 A follow-up from the build of Slice 21
 ([#43](https://github.com/octadecimal/upshot/pull/43)), proposed on Dec 14,
@@ -2869,8 +2872,11 @@ The user tests by hand before the merge: a mockup preview started from
 
 ### Slice 23: CI evidence with a merge queue
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 21
+
+Picked for a build by the user on Dec 14, 2026.
 
 Proposed on Dec 14, 2026, for issues #46 to #49, which Folkstead's build
 filed. The user holds the 2.0.0 tag until this slice merges (Decision 66).
