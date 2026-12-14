@@ -154,9 +154,13 @@ Follow [delivery authority](../../references/ci-completion.md#delivery-authority
 and [current revision evidence](../../references/ci-completion.md#observe-the-current-revision).
 The explicit combined invocation grants the narrow merge authority above with
 or without a planning index. Pin-only requests need their own merge authority.
-Caller rules requiring testing or approval and later holds still apply. Before
-merging, re-read the complete diff, head, and checks; merge only the same
-authorized pin-only diff on a green current head. A merge that triggers
+Caller rules requiring testing or approval and later holds still apply. After
+CI is green, re-read the host's full PR diff, base, and head, live protection
+and authority, and confirm the successful checks still belong to that head.
+Only if the authorized pin-only diff and all gates still match, immediately
+merge or queue using the caller's supported head guard for that exact SHA.
+If the host cannot guard the expected head or any evidence changes, stop and
+reconcile rather than merging on stale evidence. A merge that triggers
 deployment needs separate deployment authorization. Confirm the host's actual
 merge state; queued or requested is not merged. Record local and project
 outcomes, source and target SHAs, validation, PR URL and head, CI, and merge

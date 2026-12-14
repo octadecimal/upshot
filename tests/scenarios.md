@@ -928,6 +928,6 @@ These cases exercise display titles without changing slice identity or authority
 ## Installed refresh scenarios
 
 Use the fixed observations and withheld rubric in the
-[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur14).
+[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur15).
 They cover shared sources, same-version stale caches, read-only and local-only
 modes, races, unsafe sources, partial failures, absent pins, and merge policy.
