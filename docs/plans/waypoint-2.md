@@ -2507,98 +2507,65 @@ Rules:
 
 ### Slice 21: Ready for the plugin directories
 
-- **Status:** in progress
+- **Status:** merged in #43
 - **Merge:** after testing
 - **Depends on:** Slice 20
 
-Picked for a build by the user on Dec 13, 2026.
+The repository holds `PRIVACY.md` and `TERMS.md`, the Codex manifest links
+both on `main`, and the README links both in 298 lines. `docs/install.md` has
+one packaging part for each directory, with one command that builds a ZIP for
+OpenAI's directory without the hook, its test, and `.claude-plugin/`. A
+package test builds that ZIP and checks what it holds, and the source check
+fails a helper that reaches a network. Nothing was done for Claude's directory
+(Decision 44), and no skill, reference, hook, or helper changed. The pull
+request holds the pages that were read, the three failed runs, how the hosts
+were confirmed, and the steps that are the user's.
 
-**Outcome** The repository holds a published privacy policy and terms, both
-manifests link them, and one documented command builds a ZIP for OpenAI's
-directory that holds no hook and no Claude manifest (Decisions 41 and 42).
-A test keeps each of those true.
-[Ready for the plugin directories](#ready-for-the-plugin-directories) holds
-the pages that were read, what each file says, and the choices that merging
-the plan approves.
+Rules:
 
-**Changes for members** The repository has two new pages, `PRIVACY.md` and
-`TERMS.md`, and the README links both. A listing in OpenAI's directory
-shows them. `docs/install.md` gives separate packaging steps for Claude and for
-Codex. Nothing a skill, the hook, or a helper does changes, and an install
-behaves as before.
-
-The slice covers:
-
-- A fresh read of merged `main`, as Slice 20 left it: the headings of
-  `docs/install.md` and `docs/contributing.md`, the README's "What it runs
-  on your machine" and "License", and the names of the tests this slice
-  changes. The linked section names them as Slice 20's design does, and
-  what is on `main` wins.
-- A fresh read of the directories' pages the linked section quotes. Where
-  a page has changed, the pull request quotes the new text with its date,
-  and a change that alters what the slice builds goes to the user first.
-- `PRIVACY.md`, with every statement in the linked section's table and
-  the five points of OpenAI's 4.1, each checked again against the code on
-  the slice's branch (Decision 42).
-- `TERMS.md`, which links `LICENSE` and copies none of its sentences
-  (Decision 42).
-- `interface.privacyPolicyURL` and `interface.termsOfServiceURL` in
-  `.codex-plugin/plugin.json` (Decision 41).
-- The manifest test, changed for the Codex manifest from failing those
-  fields to holding their values, and a test that each linked page is
-  tracked at the root.
-- The packaging section of `docs/install.md`, with one part for each
-  directory and the Codex ZIP's command, and the corrected sentence about
-  the privacy policy and terms.
-- The package test that builds the Codex ZIP and checks what it holds,
-  `*.zip` in `.gitignore`, and the limits test failing a tracked ZIP.
-- The source check's new rule that no helper reaches a network.
-- The README's two links, inside its 300-line limit, and the link check
-  extended to the two pages.
-- `docs/contributing.md`: what `requirements-test.txt` is for, and the
-  rule that `PRIVACY.md` changes with whatever it describes. The comment on the
-  limits test cites Decision 43 and the file's size in Git.
-- In the pull request: the pages read, the steps that are the user's, and
-  the result of `claude plugin validate`.
-
-The slice does not tag, release, submit, upload, or validate anything in
-either directory's portal, and it changes no file outside this repository.
-It does nothing for Claude's directory (Decision 44): no file moves into a
-subfolder, the hook, the icon, and `.claude-plugin/` stay as they are, and
-no text is reworded for the portal's findings.
-It does not split or change `tests/baseline-line-hashes.txt` or its check
-(Decision 43). It changes no skill, reference, hook, or helper, and it
-does not edit a plan section other than its own.
-
-**Verify** Package tests and the tool tests pass on both systems, and the
-four checks pass on the pull request's head. The ZIP test fails on a branch
-whose command no longer leaves out `.claude-plugin/`, the manifest test
-fails on a branch with a privacy URL removed, and the source check fails on
-a branch where a helper loads `node:https`: the pull request records the
-three failed runs. `node tools/upshot.mjs plans check` passes.
-`claude plugin validate .` reports no block and no warning. `python tests/baseline_lines.py
-check` passes with the two new pages. The old-name check passes, and a
-search of the tracked files outside `docs/plans/` finds no mention of
-Superpowers. After the merge, the build coordinator opens both manifest
-URLs on `main` and reports that each answers.
-
-The user tests by hand before the merge:
-
-- **The two pages.** Read `PRIVACY.md` and `TERMS.md` on the pull
-  request's branch on GitHub. Every statement is true of the plugin, and
-  it is what the user wants published under their name.
-- **The ZIP.** Run the command from `docs/install.md` on the branch's
-  head and open the ZIP. It holds `.codex-plugin/plugin.json` and the
-  skills, with the preview's files in `skills/upshot-plan/scripts/`, and
-  no `.claude-plugin/` and no `scripts/` folder at its root.
-- **A Codex install from the ZIP.** Unpack it, point the personal
-  marketplace at the folder, and add the plugin. `$upshot-start` answers,
-  and a mockup preview opens.
-- **The links.** The README's links to the two pages open them.
-- **Optional, on the user's own account, after the merge and before the
-  tag.** Upload a ZIP built from `main` to OpenAI as a draft, which shows
-  a block before the tag. It waits for the merge because the two manifest
-  URLs do not answer before it, and OpenAI checks that they do.
+- `PRIVACY.md` says what the plugin runs, writes, and reaches, and answers the
+  five points of OpenAI's guideline 4.1 by name. A pull request that changes a
+  hook, a helper, a server, or what a skill reaches changes that page and its
+  "Last changed" date, with "What it runs on your machine" in the README and
+  "Package for a plugin directory" in `docs/install.md`.
+- The hosts `PRIVACY.md` names come from a run of each command, not from
+  memory. The pinned command reaches `codeload.github.com`, and npm itself
+  reaches `registry.npmjs.org`. Run the command again before changing them.
+- `TERMS.md` links `LICENSE` and copies none of its sentences: the baseline
+  check allows those in `LICENSE` only.
+- The Codex manifest sets `interface.privacyPolicyURL` and
+  `interface.termsOfServiceURL` to the two pages under `/blob/main/`. The
+  Claude manifest names neither and has no `network` key.
+  `test_manifests_name_the_plugin_and_its_repository` holds both, and
+  `test_each_page_a_manifest_links_is_tracked_at_the_root` holds the files.
+- The ZIP for OpenAI's directory is built by the one line of
+  `docs/install.md` that starts `git archive`, which the package test reads
+  and runs. It is named `upshot-codex-<version>.zip` and leaves out the three
+  paths in `CODEX_ZIP_LEFT_OUT`. A new file that only Claude Code uses goes in
+  that command and that constant together, or the test fails.
+- `codex_zip_problems` fails a ZIP that holds anything of the Claude package,
+  a `hooks` folder, a hook, app, or MCP file, or a root `plugin.json`; whose
+  Codex manifest is missing, declares one of those, or names a skill folder or
+  an icon the ZIP lacks; whose Markdown links a path left out; that lacks
+  `PRIVACY.md`, `TERMS.md`, `LICENSE`, or `README.md`; or whose file list is
+  not the tracked files without the three paths.
+- No ZIP is tracked: `.gitignore` lists `*.zip`, and the limits test fails
+  one.
+- No helper loads an HTTPS or socket module or calls `fetch`. `HELPERS` in
+  `tests/out_of_box.py` states the only allowances: `http_requests` is the
+  exact number of `http.request` calls a file that loads `node:http` makes,
+  0 for the preview server and 1 for its launcher, and `page_socket` allows
+  the browser helper one WebSocket to the page's own address.
+- The launcher sends its one request to the host in the session's
+  `state/server-info`, with a wildcard address read as loopback, and to
+  `127.0.0.1` when the record names none. It does not refuse a record.
+  `tests/preview-server-edges.test.cjs` holds that, and `PRIVACY.md` says it.
+  Refusing a record would be a change to the helper.
+- `overview_pages()` holds `PRIVACY.md` and `TERMS.md`, so the link check and
+  the retired-name check cover them.
+- The tag, the release, the trial upload, and the submission to OpenAI are
+  the user's own steps, and everything for Claude's directory waits
+  (Decision 44).
 
 ## Considered and set aside
 

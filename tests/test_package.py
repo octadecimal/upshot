@@ -1393,9 +1393,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(interface["capabilities"], [])
         # The Codex listing links the two pages at the root. The Claude manifest names neither, and no network.
         for key, page in (("privacyPolicyURL", "PRIVACY.md"), ("termsOfServiceURL", "TERMS.md")):
-            self.assertEqual(interface[key], f"{repository}/blob/main/{page}")
-            self.assertTrue(interface[key].startswith("https://"))
-            self.assertLessEqual(len(interface[key]), 1024)
+            value = interface.get(key)
+            self.assertEqual(value, f"{repository}/blob/main/{page}")
+            self.assertTrue(value.startswith("https://"))
+            self.assertLessEqual(len(value), 1024)
         for key in ("privacyPolicyUrl", "termsOfServiceUrl", "network"):
             self.assertNotIn(key, claude)
         # A skills-only Codex submission declares no hook, app, or MCP server.
@@ -1450,7 +1451,9 @@ class PackageTests(unittest.TestCase):
         tracked = set(tracked_files(PLUGIN_ROOT))
         for key in ("privacyPolicyURL", "termsOfServiceURL"):
             with self.subTest(field=key):
-                name = interface[key].partition("/blob/main/")[2]
+                value = interface.get(key)
+                self.assertIsInstance(value, str, "the Codex manifest does not link the page")
+                name = value.partition("/blob/main/")[2]
                 self.assertTrue(name)
                 self.assertNotIn("/", name)
                 self.assertIn(name, tracked)
@@ -1468,12 +1471,6 @@ class PackageTests(unittest.TestCase):
         real = read_codex_zip(command)
         tracked = tracked_files(PLUGIN_ROOT)
         manifest = json.loads(real[".codex-plugin/plugin.json"])
-
-        def changed(**edits: object) -> dict[str, bytes]:
-            files = dict(real)
-            for key, value in edits.items():
-                files[key.replace("__", "/").replace("_dot_", ".")] = value  # type: ignore[assignment]
-            return files
 
         def with_manifest(edit: Callable[[dict], None]) -> dict[str, bytes]:
             doctored = json.loads(json.dumps(manifest))
