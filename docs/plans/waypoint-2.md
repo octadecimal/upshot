@@ -20,7 +20,9 @@ plan pull request, and the same build merged them by Dec 14, 2026:
 | 20 | A README that is easier to read and follow | #40 | [A README a newcomer can follow](#a-readme-a-newcomer-can-follow) |
 | 21 | What OpenAI's plugin directory asks for | #43 | [Ready for the plugin directories](#ready-for-the-plugin-directories) |
 
-All 21 slices are merged. The repository was renamed `octadecimal/upshot` on
+Slices 1 to 21 are merged. Slice 22 was proposed on Dec 14, 2026, as a
+follow-up that the build of Slice 21 found. It is not authorized, and the
+2.0.0 tag does not wait for it. The repository was renamed `octadecimal/upshot` on
 Dec 13, 2026, after Slice 18 merged. Version 2.0.0 is not tagged, released,
 or submitted to a plugin directory: each of those is the user's own step
 (Decisions 30, 39, 41, and 44).
@@ -221,7 +223,9 @@ worktrees under `.worktrees/` were clean.
     Dec 14, 2026): "Approve this design". Revision 2 adds only what
     Decision 40 asks for. Revision 3 corrects four statements that the
     draft review found untrue to the rules, and changes no section. It is
-    saved as [mockups/waypoint-2/20.html](mockups/waypoint-2/20.html).
+    saved as `mockups/waypoint-2/20.html`. Slice 20's ready push removed the
+    file, as the delivery rules say, and it is in history at
+    [commit e9e8304](https://github.com/octadecimal/upshot/blob/e9e8304d8e0c18959e05715fc72254db16e11483/docs/plans/mockups/waypoint-2/20.html).
 39. **2.0.0 is not tagged or published until Slice 20 has merged** (user,
     Dec 14, 2026): "Yes, hold the tag for Slice 20". This extends
     Decisions 19 and 25 and the holds for Slices 18 and 19. The plugin
@@ -2648,6 +2652,59 @@ Rules:
 - The tag, the release, the trial upload, and the submission to OpenAI are
   the user's own steps, and everything for Claude's directory waits
   (Decision 44).
+
+### Slice 22: The preview launcher refuses a record it did not write
+
+- **Status:** proposed
+- **Depends on:** Slice 21
+
+A follow-up from the build of Slice 21
+([#43](https://github.com/octadecimal/upshot/pull/43)), proposed on Dec 14,
+2026, when the user answered "Propose a follow-up slice (Recommended)". The
+option read: "The Finish PR adds it to the plan as proposed. Nothing builds
+it and the 2.0.0 tag does not wait for it unless you later say so." It is
+not authorized, and no merge policy is chosen.
+
+**What goes wrong** To check or stop a preview, the launcher in
+`skills/upshot-plan/scripts/start-server.cjs` sends one request, which
+carries the session's key, to the host and port written in the session
+folder's server record. It does not check that record. A wildcard address
+is read as loopback and a missing host as `127.0.0.1`, and any other host
+is used as written. A record that something else wrote into the session
+folder therefore sends the request, with the key, to the host it names.
+[Ready for the plugin directories](#ready-for-the-plugin-directories) asked
+Slice 21 for a test that "a record naming a host that is not a loopback
+address or the address the server was told to bind is refused". Slice 21
+changed no helper, so it tested the behavior as it is, and `PRIVACY.md`
+states it.
+
+**Outcome** The launcher sends a preview's key only to a loopback address
+or to the address that preview was told to bind. It refuses any other
+record with a message that names the record, and sends nothing.
+
+The slice covers:
+
+- How the launcher knows the address a preview was told to bind, when the
+  record itself cannot be trusted for it. The builder proposes this in the
+  pull request before building it.
+- The refusal in the launcher, for the status request and for the stop
+  request, and what a refused stop leaves running and tells the user.
+- The tests in `tests/preview-server-edges.test.cjs` that hold today's
+  behavior, changed to hold the refusal. They contact no other machine.
+- `PRIVACY.md`, with its "Last changed" date, and any other page that
+  describes the launcher's request (Decision 63).
+
+It does not change what a preview serves, how its key is made, or the
+`--host` option.
+
+**Verify** Package tests and the tool tests pass on both systems, and the
+four checks pass on the pull request's head. The refusal test fails on a
+branch where the launcher sends to the recorded host unchecked. A preview
+on the default address, and one started with `--host`, each start, report
+a click, and stop as before.
+
+The user tests by hand before the merge: a mockup preview started from
+`upshot-plan` opens, reports a click, and stops.
 
 ## Considered and set aside
 
