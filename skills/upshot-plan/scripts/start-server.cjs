@@ -24,8 +24,8 @@ const WILDCARD_TO_LOOPBACK = new Map([['0.0.0.0', '127.0.0.1'], ['::', '::1'], [
 
 const USAGE = `Usage:
   node start-server.cjs start --session-dir PATH [--open] [--host HOST] [--url-host HOST] [--idle-timeout-minutes N]
-  node start-server.cjs status --session-dir PATH
-  node start-server.cjs stop --session-dir PATH
+  node start-server.cjs status --session-dir PATH [--host HOST] [--url-host HOST]
+  node start-server.cjs stop --session-dir PATH [--host HOST] [--url-host HOST]
 `;
 
 function printLine(record) {
@@ -73,10 +73,86 @@ function readServerInfo(sessionDir) {
   }
 }
 
-function requestServer(info, method, route) {
+// The address the launcher was told to bind comes only from its own invocation:
+// the --host flag, else UPSHOT_PREVIEW_HOST. A record never supplies it.
+function boundHostOf(options) {
+  if (typeof options.host === 'string' && options.host !== '') return options.host;
+  const fromEnvironment = process.env.UPSHOT_PREVIEW_HOST;
+  return fromEnvironment ? fromEnvironment : undefined;
+}
+
+// The link host the launcher was told to use comes only from its own invocation too:
+// the --url-host flag, else UPSHOT_PREVIEW_URL_HOST.
+function urlHostOf(options) {
+  if (typeof options.urlHost === 'string' && options.urlHost !== '') return options.urlHost;
+  const fromEnvironment = process.env.UPSHOT_PREVIEW_URL_HOST;
+  return fromEnvironment ? fromEnvironment : undefined;
+}
+
+function withoutBrackets(host) {
+  return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+}
+
+// Returns the canonical form of a host name or address, or null when it cannot be parsed.
+function canonicalHost(host) {
+  try {
+    const bare = withoutBrackets(String(host).toLowerCase());
+    const url = new URL(`http://${bare.includes(':') ? `[${bare}]` : bare}/`);
+    return withoutBrackets(url.hostname);
+  } catch {
+    return null;
+  }
+}
+
+function destinationOf(host) {
+  if (host === undefined || host === '') return '127.0.0.1';
+  return WILDCARD_TO_LOOPBACK.get(host) || host;
+}
+
+function isLoopback(canonical) {
+  return canonical === 'localhost' || canonical === '::1' || /^127\.\d+\.\d+\.\d+$/.test(canonical);
+}
+
+function refuseRecord(field, host) {
+  const error = new Error(`the preview record names a ${field} this launcher was not told to use: ${String(host)}`);
+  error.code = 'RECORD_REFUSED';
+  error.field = field;
+  error.host = host;
+  return error;
+}
+
+function isTold(canonical, told) {
+  const toldCanonical = told === undefined ? null : canonicalHost(destinationOf(told));
+  return toldCanonical !== null && toldCanonical === canonical;
+}
+
+// Throws the refusal when the record's host or the host in its link is neither loopback
+// nor an address this launcher was told to use.
+function checkRecord(info, told) {
+  const recordedHost = info.host;
+  if (recordedHost !== undefined && typeof recordedHost !== 'string') throw refuseRecord('host', recordedHost);
+  const destination = canonicalHost(destinationOf(recordedHost));
+  if (destination === null) throw refuseRecord('host', recordedHost);
+  if (!isLoopback(destination) && !isTold(destination, told.boundHost)) throw refuseRecord('host', recordedHost);
+
+  let linkHost = null;
+  try {
+    linkHost = new URL(info.url).hostname;
+  } catch {
+    linkHost = null;
+  }
+  if (linkHost === null) throw refuseRecord('url', info.url);
+  const link = canonicalHost(destinationOf(linkHost));
+  if (link === null) throw refuseRecord('url', linkHost);
+  if (isLoopback(link) || isTold(link, told.boundHost) || isTold(link, told.urlHost)) return;
+  throw refuseRecord('url', withoutBrackets(linkHost));
+}
+
+function requestServer(info, method, route, told = {}) {
   return new Promise((resolve, reject) => {
+    checkRecord(info, told);
     const key = new URL(info.url).searchParams.get('key') || '';
-    const host = info.host ? WILDCARD_TO_LOOPBACK.get(info.host) || info.host : '127.0.0.1';
+    const host = destinationOf(info.host);
     const req = http.request({
       host,
       port: info.port,
@@ -101,13 +177,14 @@ function requestServer(info, method, route) {
   });
 }
 
-async function runningServer(sessionDir) {
+async function runningServer(sessionDir, told) {
   const info = readServerInfo(sessionDir);
   if (!info) return null;
   try {
-    const answer = await requestServer(info, 'GET', '/__health');
+    const answer = await requestServer(info, 'GET', '/__health', told);
     return answer.status === 200 ? info : null;
-  } catch {
+  } catch (error) {
+    if (error.code === 'RECORD_REFUSED') throw error;
     return null;
   }
 }
@@ -276,9 +353,38 @@ function runServerProcess(sessionDir, options, release) {
   });
 }
 
+function toldBy(options) {
+  return { boundHost: boundHostOf(options), urlHost: urlHostOf(options) };
+}
+
+function printRefusal(options, error, extra) {
+  const record = path.join(options.sessionDir, 'state', 'server-info');
+  const host = error.host;
+  const spelled = typeof host === 'string' ? host : JSON.stringify(host);
+  const isLink = error.field === 'url';
+  const flag = isLink ? '--url-host' : '--host';
+  printLine({
+    status: 'refused',
+    session_dir: options.sessionDir,
+    record,
+    field: error.field,
+    host,
+    error: `${record} names the ${isLink ? 'link host' : 'host'} ${spelled}, which is not loopback or an address this command was told to use, so nothing was sent. `
+      + `If this preview was started with ${flag} ${spelled}, run the command again with ${flag} ${spelled}; otherwise delete the record.${extra}`
+  });
+  process.exitCode = 1;
+}
+
 async function start(options, launchOptions = {}) {
   const sessionDir = path.resolve(options.sessionDir);
-  const existing = await runningServer(sessionDir);
+  let existing;
+  try {
+    existing = await runningServer(sessionDir, toldBy(options));
+  } catch (error) {
+    if (error.code !== 'RECORD_REFUSED') throw error;
+    printRefusal({ ...options, sessionDir }, error, '');
+    return undefined;
+  }
   if (existing) {
     const report = { ...existing, type: 'server-existing' };
     if (options.open) {
@@ -294,7 +400,14 @@ async function start(options, launchOptions = {}) {
 }
 
 async function status(options) {
-  const info = await runningServer(options.sessionDir);
+  let info;
+  try {
+    info = await runningServer(options.sessionDir, toldBy(options));
+  } catch (error) {
+    if (error.code !== 'RECORD_REFUSED') throw error;
+    printRefusal(options, error, '');
+    return;
+  }
   if (!info) {
     printLine({ status: 'not_running', session_dir: options.sessionDir });
     process.exitCode = 1;
@@ -312,8 +425,12 @@ async function stop(options) {
   }
   let answer;
   try {
-    answer = await requestServer(info, 'POST', '/__stop');
+    answer = await requestServer(info, 'POST', '/__stop', toldBy(options));
   } catch (error) {
+    if (error.code === 'RECORD_REFUSED') {
+      printRefusal(options, error, ' If a preview is running, it keeps running until the process that started it ends or it reaches its idle timeout.');
+      return;
+    }
     printLine({ status: 'stale_session', session_dir: sessionDir, error: error.message });
     process.exitCode = 1;
     return;
@@ -351,5 +468,7 @@ module.exports = {
   runningServer,
   acquireStartLock,
   launchBrowser,
-  start
+  start,
+  status,
+  stop
 };

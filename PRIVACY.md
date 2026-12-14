@@ -55,12 +55,17 @@ The preview's launcher holds the plugin's one outbound request call. It uses
 it to ask a preview's server for its status, when starting or checking a
 session, and to tell that server to stop. Each request carries the session's
 key. It goes to the host and port written in the server record in the session
-folder. A wildcard address there is read as the loopback address, and a record
-that names no host means `127.0.0.1`. The server writes that record with the
-address it listens on, which is on your machine by default. The launcher does
-not check the record or what answers there: a record that someone else wrote
-into the session folder would send the request, with the key, to the host it
-names.
+folder, which the server writes with the address it listens on. A wildcard
+address there is read as the loopback address, and a record that names no
+host means `127.0.0.1`. The launcher sends the request only when that host is
+a loopback address or the address the preview was told to bind, and only when
+the link in the record names one of those or the link host it was told to
+use. It learns both addresses from its own `--host` and `--url-host`
+arguments, or from `UPSHOT_PREVIEW_HOST` and `UPSHOT_PREVIEW_URL_HOST`, and
+never from the record. It refuses any other record: it sends nothing, opens
+no browser, and prints a message that names the record. A refused stop
+leaves the preview running until the process that started it ends or the
+preview has been idle for its timeout.
 
 When you click a choice in a preview, the page sends the choice, the clicked
 element's text and id, and the time to the preview server. A mockup can send

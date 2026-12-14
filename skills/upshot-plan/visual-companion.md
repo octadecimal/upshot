@@ -49,7 +49,10 @@ browser launch result; OS acceptance is not proof that the page rendered.
 
 The default bind is loopback. A remote/container environment may use `--host` and
 `--url-host`, but expose it only through an operator-approved route. The session
-key remains required. Set `--idle-timeout-minutes N` when four hours is unsuitable.
+key remains required. Pass the same `--host` and `--url-host` to `status` and
+`stop`: the launcher sends the key only to a loopback address or the address it
+was told to bind, and never takes either from the session's record. Set
+`--idle-timeout-minutes N` when four hours is unsuitable.
 
 ## Push screens
 
@@ -152,6 +155,14 @@ node <plugin-root>/skills/upshot-plan/scripts/start-server.cjs stop \
 The launcher reads that directory's private server record and calls its keyed stop
 endpoint. It does not scan ports or kill by process name. Preview files and events
 remain for review; remove them only under the repository's ownership policy.
+
+`start`, `status`, and `stop` refuse a record that names a host, or a link host,
+other than loopback or the `--host` and `--url-host` they were given. They print
+`"status":"refused"` with the record's path, send nothing, open nothing, and exit
+1. Do not edit the record to get past a refusal. Run the command again with the
+flags the preview was started with. If it was not started with that host, report
+the refusal to the user. A refused stop leaves the preview running until the
+process that started it ends or it has been idle for its timeout.
 
 If browser automation is unavailable, still attempt permitted OS browser opening
 as described above; the missing automation limits visual inspection and interaction,
