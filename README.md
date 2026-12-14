@@ -607,30 +607,41 @@ holds no plugin with the old name. Remove the old plugin and add the new one.
 First stop any running mockup preview, and let a thread that is partway
 through a task plan finish with the skills it loaded.
 
-In Claude Code:
+Follow the steps in this order. Claude Code and Codex often load one local
+checkout, so nothing is added from it until it has moved and holds the new
+revision.
+
+**1. Remove the old plugin from both.**
 
 ```text
 claude plugin uninstall waypoint@waypoint
 claude plugin marketplace remove waypoint
-claude plugin marketplace add <path-or-octadecimal/upshot>
-claude plugin install upshot@upshot
+codex plugin remove waypoint@personal
 ```
-
-In Codex, with the personal marketplace from
-[Install locally in Codex](#install-locally-in-codex):
-
-1. Run `codex plugin remove waypoint@personal`.
-2. Move the checkout from `~/plugins/waypoint` to `~/plugins/upshot`: with
-   `git worktree move` when it is a linked worktree, or by renaming the folder
-   of a plain clone. Check out the revision to load, and set a clone's
-   `origin` to `https://github.com/octadecimal/upshot.git`.
-3. In `~/.agents/plugins/marketplace.json`, change the entry to
-   `"name": "upshot"` with the path `./plugins/upshot`.
-4. Run `codex plugin add upshot@personal`.
 
 Codex also lists a plugin from the repository's Claude marketplace file when
 that marketplace was added to it. If `codex plugin list` shows
 `waypoint@waypoint`, remove that plugin and its marketplace as well.
+
+**2. Move and update the local checkout.** Move it from `~/plugins/waypoint`
+to `~/plugins/upshot`: with `git worktree move` when it is a linked worktree,
+or by renaming the folder of a plain clone. Set its `origin` to
+`https://github.com/octadecimal/upshot.git`, fetch, and check out the revision
+to load. Then, in `~/.agents/plugins/marketplace.json`, the personal
+marketplace from [Install locally in Codex](#install-locally-in-codex), change
+the entry to `"name": "upshot"` with the path `./plugins/upshot`.
+
+**3. Add the new plugin to both.**
+
+```text
+claude plugin marketplace add ~/plugins/upshot
+claude plugin install upshot@upshot
+codex plugin add upshot@personal
+```
+
+Claude Code needs no checkout: `claude plugin marketplace add
+octadecimal/upshot` takes the marketplace from GitHub, and step 2 is then for
+Codex alone.
 
 Then, in both:
 

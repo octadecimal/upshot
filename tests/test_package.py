@@ -293,7 +293,8 @@ def old_skill_name_hits(files: dict[str, str]) -> list[str]:
 # exempt, and nothing else:
 #   1. everything under docs/plans/;
 #   2. the row of docs/plans.md that links the plan whose file is named after it;
-#   3. that plan's own name, where a file links the plan or names one of its slices or branches;
+#   3. that plan's own name, where a file's text links the plan or names one of its slices or
+#      branches. A path is never exempt by this;
 #   4. the text of the README section headed "Renamed in 2.0".
 OLD_NAME_TEXT = "way" + "point"
 OLD_NAME = re.compile(OLD_NAME_TEXT, re.IGNORECASE)
@@ -318,7 +319,9 @@ PLANNING_INDEX_FILE = "docs/plans.md"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
-PARAGRAPH_LINE = re.compile(r"^ {0,3}[^\s|>#`~*+-]")
+# A line that can be a setext heading's text: not a list item, a rule, a table row, a quote, an ATX
+# heading, or a fence. Text that starts with emphasis, such as `**Install**`, is paragraph text.
+PARAGRAPH_LINE = re.compile(r"^ {0,3}(?![*+-](?:[ \t]|$))(?!(?:[-=*_][ \t]*){3,}$)[^\s|>#`~]")
 
 
 def markdown_lines(text: str) -> list[tuple[int, str, bool, tuple[int, str] | None]]:
@@ -372,7 +375,7 @@ def old_name_hits(files: dict[str, str]) -> list[str]:
     for rel, text in files.items():
         if rel.startswith(PLANS_FOLDER):
             continue
-        if OLD_NAME.search(OLD_PLAN_REFERENCE.sub("", rel)):
+        if OLD_NAME.search(rel):  # exemption 3 is about a file's text: no path outside the plans is exempt
             hits.append(f"{rel}: the path")
         exempt = section_lines(text, OLD_NAME_SECTION[1]) if rel == OLD_NAME_SECTION[0] else set()
         for number, line, fenced, _ in markdown_lines(text):
@@ -707,7 +710,11 @@ class PackageTests(unittest.TestCase):
         for text in refused:
             with self.subTest(refused=text):
                 self.assertEqual(old_name_hits({"AGENTS.md": text}), ["AGENTS.md:1"])
-        for rel in (f"assets/{old}-2-logo.svg", f"tools/{old}-2.mjs", f"docs/{old}-2/x.md"):
+        # A path outside docs/plans/ gets no exemption, whatever form the plan's name takes in it.
+        for rel in (
+            f"assets/{old}-2-logo.svg", f"tools/{old}-2.mjs", f"docs/{old}-2/x.md",
+            f"assets/{old}-2-18.png", f"assets/{old}-2/18.png", f"notes/{old}-2.md", f"x/mockups/{old}-2/18.html",
+        ):
             with self.subTest(path=rel):
                 self.assertEqual(old_name_hits({rel: "x\n"}), [f"{rel}: the path"])
         # 4. The text of one README section, to the next heading of its level, and in no other file.
@@ -722,6 +729,14 @@ class PackageTests(unittest.TestCase):
             with self.subTest(ending=ending):
                 text = f"## Renamed in 2.0\n\n{title}\n\n{ending}\n\n{old}\n"
                 self.assertEqual(old_name_hits({"README.md": text}), [f"README.md:{len(text.splitlines())}"])
+        # A setext heading whose text starts with emphasis ends the section; a list item is no heading text.
+        for ending in ("**Installation**\n---", "*Installation*\n---", "_Installation_\n===", "__Installation__\n---"):
+            with self.subTest(ending=ending):
+                text = f"## Renamed in 2.0\n\n{title}\n\n{ending}\n\n{old}\n"
+                self.assertEqual(old_name_hits({"README.md": text}), [f"README.md:{len(text.splitlines())}"])
+        for item in ("* item", "- item", "+ item", "*\titem"):
+            with self.subTest(item=item):
+                self.assertEqual(old_name_hits({"README.md": f"## Renamed in 2.0\n\n{item}\n---\n\n{old}\n"}), [])
         for opening in ("   ## Renamed in 2.0", "## Renamed in 2.0 ##", "Renamed in 2.0\n---"):
             with self.subTest(opening=opening):
                 self.assertEqual(old_name_hits({"README.md": f"{opening}\n\n{title}\n\n### Steps\n\n{old}\n"}), [])
