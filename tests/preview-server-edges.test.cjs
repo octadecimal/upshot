@@ -13,7 +13,7 @@ function newSessionDir(label) {
 }
 
 function pause(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise(wake => { setTimeout(wake, ms); });
 }
 
 // Runs server.cjs as a program and collects the JSON lines it prints.
