@@ -1,6 +1,6 @@
 # Thread titles
 
-**Status:** proposed
+**Status:** complete
 
 Proposed on Dec 13, 2026, from the user's request for shorter, related
 planning, build, and slice titles. No slice is authorized.
