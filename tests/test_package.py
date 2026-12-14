@@ -398,6 +398,20 @@ class PackageTests(unittest.TestCase):
                     self.assertIsInstance(policy["allow_implicit_invocation"], bool)
                     self.assertTrue(policy["allow_implicit_invocation"])
 
+    def test_the_mit_license_is_stated_everywhere_it_is_read(self) -> None:
+        license_text = (PLUGIN_ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertTrue(license_text.startswith("MIT License\n\nCopyright (c) 2026 "), license_text[:60])
+        self.assertIn("Permission is hereby granted, free of charge", license_text)
+        self.assertIn('THE SOFTWARE IS PROVIDED "AS IS"', license_text)
+        for manifest in ("package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+            with self.subTest(manifest=manifest):
+                data = json.loads((PLUGIN_ROOT / manifest).read_text(encoding="utf-8"))
+                self.assertEqual(data.get("license"), "MIT")
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("## License", readme)
+        self.assertIn("](LICENSE)", readme)
+        self.assertIn("](licenses/superpowers-MIT.txt)", readme)
+
     def test_full_replacement_has_no_legacy_skill_dependency(self) -> None:
         for skill_path in (PLUGIN_ROOT / "skills").rglob("SKILL.md"):
             body = skill_path.read_text(encoding="utf-8")

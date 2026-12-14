@@ -7,6 +7,7 @@
     "url": "https://github.com/octadecimal"
   },
   "repository": "https://github.com/octadecimal/waypoint",
+  "license": "MIT",
   "skills": "./skills/",
   "interface": {
     "displayName": "Waypoint",

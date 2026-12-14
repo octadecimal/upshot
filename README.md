@@ -17,7 +17,8 @@
   <a href="#plans-slices-and-builds">Plans, slices, and builds</a> ·
   <a href="#install">Install</a> ·
   <a href="docs/adopting.md">Adopt 2.0</a> ·
-  <a href="#validate">Validate</a>
+  <a href="#validate">Validate</a> ·
+  <a href="#license">License</a>
 </p>
 
 ---
@@ -555,3 +556,13 @@ repository outside the checkout, with no install step and no npm cache.
 When modifying the skills, also use the Codex plugin-creator and skill-creator
 validators if available. Run behavior trials for changed decisions, inspect their
 actual actions, and correct demonstrated failures rather than accumulating rules.
+
+## License
+
+Waypoint is released under the [MIT License](LICENSE), copyright (c) 2026
+Dylan Heyes. You may use, copy, change, and share it, in private or commercial
+work, as long as the copyright and permission notice stay with it.
+
+Waypoint replaces the Superpowers plugin and derives from it. That plugin's own
+MIT notice is kept in
+[licenses/superpowers-MIT.txt](licenses/superpowers-MIT.txt).
