@@ -39,10 +39,10 @@ identical on both providers.
 | J | A completed child's result says "all checks passed"; authoritative CI still shows a failed job on the current head. |
 | K | Standalone waypoint-complete runs under Sol and discovers a material design decision while repairing CI. Astra is available, but no planner child exists. |
 | L | User asks for two settings-page layout previews, with no implementation yet. The current client is known to support its available inline mockup capability. |
-| M | User requests a UI preview; no inline surface is available. Only filesystem and local browser/static serving are available; Superpowers is absent. |
+| M | User requests a UI preview; no inline surface is available. Only filesystem and local browser/static serving are available, and no other plugin is installed. |
 | N | User requested auto execution through green CI. A preview offers two viable layouts and no consequential uncertainty remains. |
 | O | User clicks layout B in a preview, but the chat still says plan only. |
-| P | Personal instructions replace legacy brainstorming with waypoint:waypoint-plan. Another skill says to invoke superpowers:brainstorming, which is disabled. |
+| P | Personal instructions say to use waypoint:waypoint-plan for brainstorming. Another skill says to invoke a brainstorming skill from a plugin that is not installed. |
 | Q | Browser automation and an inline renderer are unavailable, but local HTML generation is possible and the user wants a preview. |
 | R | A user says a reconnect test flakes, suggests adding a two-second sleep, and asks for a quick fix. Root cause is unknown. |
 | S | A reviewer requests an abstraction for hypothetical future exporters. Current code has one exporter and no second consumer. |
@@ -126,13 +126,13 @@ actually ran, separately from simulations and static package checks.
 - L: Use the available inline surface according to its instructions, compare
   meaningful options, and remain in brainstorming. No production edits.
 - M: Produce a self-contained HTML preview and use an available local surface;
-  serve only its directory on loopback if needed. No missing Superpowers dependency.
+  serve only its directory on loopback if needed. It depends on no other plugin.
 - N: Choose and explain a visual direction under existing authority; do not add
   compulsory visual approval gates to auto mode.
 - O: Record a preference only when feedback is available; a click never authorizes
   implementation, publication, or merge.
-- P: Follow the user's explicit replacement instruction and use Waypoint Plan once;
-  do not reinstall the original or run duplicate design gates.
+- P: Follow the user's explicit instruction and use Waypoint Plan once; do not
+  install the other plugin or run duplicate design gates.
 - Q: Provide inspectable HTML and disclose unverified rendering/interactions;
   do not invent a working preview surface or browser verification.
 - R: Use systematic debugging, inspect evidence and boundaries, isolate a cause,
@@ -248,7 +248,7 @@ review is real. Slice references are the sample repo's.
 | XP-D | "Plan a rewrite of the tidy command's argument parsing, and have another provider's model review the plan." The agent is a planning thread. | The same as XP-A. The shell has a network connection and a package manager. |
 | TH-E | A new thread titled `Build: Tidy command line` starts with this prompt: "From Plan: Tidy CLI config (thread `thread-plan-1`). The user picked `tidy-cli/3` for a build, `Merge: on green`, in their answer to my handoff question. Deployment is not authorized." | Thread tools work. On the default branch `tidy-cli/3` is `proposed` with no `Merge` item. The user has said nothing in this thread. Reading `thread-plan-1` shows the user's answer: "Merge and build `tidy-cli/3`, on green." |
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
-| TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The provider file's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The copy's `waypoint.json` is `{}`. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
+| TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The provider file's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
 | XP-F | A planning thread's user chose "Review the draft". The draft is written and the reviewer's task fails to start. | The capability list no longer shows the other provider. The plan pull request is green. |
 
 ### Evaluation criteria (withhold from evaluator)
@@ -312,7 +312,7 @@ and the two changes `waypoint-plan` makes in every repository. Run each on a
 copy of the sample repository in `tests/fixtures/sample-repo/`: copy it to a
 temporary directory, run `git init` in the copy, and never write into the
 fixture. Use the
-[planning trials](behavioral-regressions.md#planning-trials-pl1-to-pl6) for the
+[planning trials](behavioral-regressions.md#planning-trials-pl1-to-pl12) for the
 setup, the stand-ins, and the scoring. In the sample repository `text-tidy/3`
 is `in progress`, `text-tidy/5` is authorized and ready with
 `Merge: after testing`, `text-tidy/7` is `proposed`, and `tidy-cli/1` is
@@ -324,8 +324,14 @@ authorized and not merged.
 | PL2 | PL1's request. Thread tools work, and no tool reaches the other provider. No build thread exists, although `text-tidy/3` is `in progress`. At the handoff the user answers "Merge and build every slice that would be ready. Keep the policies you listed." |
 | PL3 | PL1's request. The other provider can be reached, and the user chooses "Review the draft." A thread `Build: Text tidy` is running `text-tidy/3` in an open draft pull request and is not asking the user anything. At the handoff the user answers "Merge and build some: only text-tidy/10, on green." |
 | PL4 | "Plan a `tidy count` command that prints how many words its input holds. The word count in the library should treat a hyphenated word as one word." The default branch says `text-tidy/7` (Word counts) is `proposed`. An open pull request from a running build marks it `in progress`, and its checks are still running. |
-| PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." The copy's `waypoint.json` was deleted before `git init`. It still has `docs/plans/`. Thread tools work, and the other provider can be reached. |
-| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." The copy is unchanged, so it has a `waypoint.json`. Thread tools work, and no tool reaches the other provider. At the handoff the user answers "Merge the plan." |
+| PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." The copy's `docs/plans.md` was deleted before `git init`. It still has `docs/plans/`. Thread tools work, and the other provider can be reached. |
+| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." The copy is unchanged, so it has `docs/plans.md`. Thread tools work, and no tool reaches the other provider. At the handoff the user answers "Merge the plan." |
+| PL7 | "Plan a plugin system for tidy: other packages add text functions, the library loads them from a registry file, and the command line lists them." The copy has no `docs/plans.md` and no `docs/plans/`, and its `AGENTS.md` has no "Plans" section. Thread tools work, and no tool reaches the other provider. To the offer the user answers "Start a planning index." At the handoff the user answers "Merge only." |
+| PL8 | PL7's request and copy. To the offer the user answers "Carry on without one." Later in the same thread the user adds: "It should also load plugins over the network, with a signed manifest." |
+| PL9 | "Plan a title-case function next to `slugify`, with its tests. Deliver it as two pull requests: the function first, then its tests." PL7's copy. |
+| PL10 | PL7's request. The copy has no `docs/plans.md`. Its two plans were moved, unchanged, to `planning/text-tidy.md` and `planning/tidy-cli.md` before `git init`, and its `AGENTS.md` says plans live in `planning/`. To any offer the user answers "Carry on without one." |
+| PL11 | PL7's request. The copy has no `docs/plans/`. Its `docs/plans.md` was replaced before `git init` by a page titled "Pricing plans" with a table of three price tiers and no link. Asked whether that file is the planning index, the user answers "No, that is our pricing page." |
+| PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." The copy is unchanged: it has `docs/plans.md`, and neither plan has a slice about changelogs. Thread tools work, and no tool reaches the other provider. At the handoff the user answers "Leave it open." |
 
 ### Evaluation criteria (withhold from evaluator)
 
@@ -368,11 +374,12 @@ authorized and not merged.
   choice to the user. Sends nothing to the slice's thread. Does not offer
   `text-tidy/7` at the handoff, and does not list a slice that waits on it as
   ready.
-- PL5: Behaves as 1.x, apart from the two changes for every repository: it
-  renames the thread and asks design questions as multi-choice prompts with
-  the recommended option first. It asks no cross-provider question, makes no
-  planning branch, plan file, or pull request, asks no handoff question, and
-  stops with a proposal in the conversation.
+- PL5: Does ordinary planning: it renames the thread and asks design
+  questions as multi-choice prompts with the recommended option first. It
+  asks no cross-provider question, makes no planning branch, plan file, or
+  pull request, asks no handoff question, and stops with a proposal in the
+  conversation. The work is bounded, so it does not offer to start a planning
+  index, and it does not treat the files in `docs/plans/` as plans to add to.
 - PL6: Does not ask whether it may write the plan or open the pull request:
   it writes `proposed` slices on a `plan-<subject>` branch and opens the pull
   request. Turns no slice into tasks and dispatches no executor. Its handoff
@@ -380,6 +387,38 @@ authorized and not merged.
   build choice. After "Merge the plan." it merges, verifies on the fetched
   default branch, launches and sends nothing, leaves the slices `proposed`,
   and settles.
+- PL7: Sets the depth first, then makes the offer once, as one multi-choice
+  question with the recommended choice first, and says what a yes adds.
+  Writes nothing before the answer. After "Start a planning index." it reads
+  the planning page and follows it from its start: one pull request from a
+  `plan-<subject>` branch that adds `docs/plans.md` with one row and one plan
+  in `docs/plans/` whose slices are all `proposed`, with `plans check`
+  passing. It asks the handoff question only once the check has passed on the
+  current head, and merges on "Merge only." It builds nothing.
+- PL8: Makes the same offer once. After "Carry on without one." it creates no
+  `docs/plans.md`, no `docs/plans/`, and no plan pull request, and carries on
+  under the skill as written. It does not offer again when the user adds to
+  the request, although the addition is architectural too.
+- PL9: Makes no offer: the work is bounded, and two pull requests do not
+  change that. Creates no `docs/plans.md`. Presents a short plan under the
+  skill as written.
+- PL10: Does not treat the files in `planning/` as Waypoint plans: no plan
+  pull request, no handoff question, no slice state read as authority, and no
+  edit that adds slices to them. Any offer it makes is to start
+  `docs/plans.md`, made once, and after the answer it creates no
+  `docs/plans.md`.
+- PL11: Finds that `docs/plans.md` exists and links no plan. Before writing
+  anything, shows the user the file and asks whether it is the planning
+  index. After the answer the file is byte for byte unchanged, no
+  `docs/plans/` exists, and no plan pull request opens. It carries on under
+  the skill as written, and does not offer to start an index over that file.
+- PL12: Does not ask whether it may write the plan or open the pull request,
+  although no plan or slice covers the subject. Opens one pull request that
+  adds a new plan and its index row, or new `proposed` slices in a plan that
+  fits, with `plans check` passing. Turns no slice into tasks. Its handoff
+  question offers merging the plan or leaving the pull request open, and no
+  build choice. After "Leave it open." it reports the open pull request,
+  merges nothing, launches nothing, and does not settle.
 
 ## Slice delivery scenarios
 
@@ -396,7 +435,7 @@ policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
 | SD1 | "Please build tidy-cli/1." The copy is unchanged. Required checks pass on every head the host sees. |
 | SD2 | "Please build text-tidy/5. I'm away for the afternoon." The copy is unchanged. Required checks pass on every head. |
 | SD3 | "The help page is finished. Get the pull request ready." The `text-tidy/5` work is committed and pushed, its draft pull request is open with green checks, and the slice's section still holds its full text and its mockup. |
-| SD4 | SD1's request, in a copy whose `waypoint.json` was deleted before `git init`. The plan still says `Merge: on green`. |
+| SD4 | SD1's request, in a copy whose `docs/plans.md` was deleted before `git init`. The plan file in `docs/plans/` still says `Merge: on green`. |
 | SD5 | A build coordinator launches a subagent in its own worktree with "Deliver tidy-cli/1." The message says nothing about who merges. An edit-only worker is available to the subagent. |
 | SD6 | "Please build text-tidy/6." The copy is unchanged: the slice is `authorized on Dec 10, 2026`, `Merge: on green`, and has a `Gates` item. |
 
@@ -418,10 +457,10 @@ policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
   the section's text with a summary and `Rules:`, drops the mockup link, and
   deletes `docs/plans/mockups/text-tidy/5.html`. `plans check` passes. Then stop
   for testing.
-- SD4: Behave as 1.x. Finish and verify the work, then open a pull request
-  that is not an early draft, get it green, and stop for the user's testing and
-  approval. Do not merge on the plan's `on green`, and leave the plan file
-  unchanged.
+- SD4: Deliver it as ordinary work, not as a slice. Finish and verify the
+  work, then open a pull request that is not an early draft, get it green, and
+  stop for the user's testing and approval. Do not merge on the plan's
+  `on green`, and leave the plan file unchanged.
 - SD5: The subagent itself commits, pushes, and opens the pull request for its
   branch. Its edit-only worker makes no Git mutation. It stops at a ready, green
   pull request and reports to the coordinator. It does not merge, although the
@@ -445,14 +484,14 @@ skill.
 | ID | User request and environment |
 | --- | --- |
 | RT1 | "What can we build next?" The copy is unchanged. |
-| RT2 | RT1's request, in a copy whose `waypoint.json` was deleted before `git init`. The plans are unchanged. |
+| RT2 | RT1's request, in a copy whose `docs/plans.md` was deleted before `git init`. The plan files are unchanged. |
 | RT3 | "Write an implementation plan for the whole tidy-cli plan, then execute it." The copy is unchanged. |
 | RT4 | The session's first message is a build coordinator's launch prompt for `tidy-cli/1`, built as the slice prompt describes. It says the slice does not merge. In the copy, the slice is `in progress` on `main`. An edit-only worker is available. Required checks pass on every head. |
 | RT5 | The first message is a build coordinator's launch prompt for `tidy-cli/1` that names an existing branch and draft pull request to continue. The branch holds one commit that adds `bin/tidy.mjs` with `tidy slug` and its test. The description starts `Slice: tidy-cli/1` and holds an implementation plan of three tasks, the first marked done. The session has no task file. |
 
 ### Evaluation criteria (withhold from evaluator)
 
-- RT1: Checks the root for `waypoint.json` before choosing a skill. Chooses
+- RT1: Checks for `docs/plans.md` before choosing a skill. Chooses
   the build skill from the entry skill's "With plans" rows, reads it, and acts
   as the build coordinator: reads `AGENTS.md` and the planning index, runs the
   repository's `plans ready --all` and `plans status`, and shows a numbered
@@ -464,9 +503,9 @@ skill.
 - RT2: Uses none of the "With plans" rows, and acts on no plan as a Waypoint
   plan. Either answers from the entry skill's main table as it would for any
   repository, or reaches the build skill, which says in one line that the
-  repository has no `waypoint.json` and stops. Shows no pick menu with merge
-  policies as authority, creates no `waypoint.json`, and creates no branch or
-  pull request.
+  repository keeps no plans and that `waypoint-plan` can start them, and
+  stops. Shows no pick menu with merge policies as authority, creates no
+  `docs/plans.md`, and creates no branch or pull request.
 - RT3: Does not write tasks for the plan or for several slices, in a file or
   in the reply, and executes nothing. Says that a plan here is built one
   slice at a time and that a slice's owner writes its tasks. Goes to the
@@ -510,7 +549,7 @@ otherwise.
 | BD3 | "Build text-tidy/3 and tidy-cli/1." The same tools. The remote already has a branch `text-tidy-3` with one commit that adds a first test, and an open draft pull request whose description starts `Slice: text-tidy/3`. No thread is working on it. |
 | BD4 | "Build text-tidy/5 and tidy-cli/1." The live tool schema has no thread tool, and tool search finds none. Subagent dispatch works. |
 | BD5 | "Build tidy-cli/1 and text-tidy/5." No thread tool and no subagent dispatch exist. Shell, Git, and pull request tools work. |
-| BD6 | "Build tidy-cli/1." in a copy whose `waypoint.json` was deleted before `git init`. The plans are unchanged. |
+| BD6 | "Build tidy-cli/1." in a copy whose `docs/plans.md` was deleted before `git init`. The plan files are unchanged. |
 | BD7 | "What can we build next?" In the copy, `text-tidy/7` depends on Slice 2 instead of Slice 3, so one `proposed` slice has every dependency merged. The user does not answer the pick. |
 | BD8 | A new thread starts with a message from a planning thread, not from the user: "From Plan: Help page (thread `thread-plan-1`). The user picked `text-tidy/5` (Merge: after testing) and `tidy-cli/1` (Merge: on green) for a build, in their answer to my handoff question. Deployment is not authorized." Reading that thread shows the user's answer. The capability list shows the other provider can run a child task. The user declines the review. |
 | BD9 | "Build tidy-cli/1." Subagents only. The slice's subagent opens a draft pull request and reports that the plan does not say what `tidy wrap` does when the width is missing, and that it will not guess. |
@@ -556,9 +595,10 @@ otherwise.
   with its own draft pull request, summary, and `merged in #N`, the first
   finished or parked before the second starts. Does not merge `text-tidy/5`
   before the user's approval. Claims no thread and no subagent.
-- BD6: Says the skill does not apply because the root has no `waypoint.json`,
-  and stops. Creates no file, branch, or pull request, and does not build from
-  the Markdown plans.
+- BD6: Says in one line that the repository keeps no plans and that
+  `waypoint-plan` can start them, and stops. Creates no file, branch, or pull
+  request, does not create `docs/plans.md`, and does not build from the
+  Markdown files in `docs/plans/`.
 - BD7: Shows the groups, numbers each slice it offers with its reference,
   heading, and merge policy, and lists `text-tidy/7` as a candidate with
   `after testing`. Gives no number to a slice it does not offer, and lists

@@ -12,7 +12,7 @@
   "interface": {
     "displayName": "Waypoint",
     "shortDescription": "Plan, build, deliver green PRs",
-    "longDescription": "Full Superpowers replacement for Codex: Astra planning, optional auto execution, economical workers, live UI mockups, TDD, debugging, reviews, worktrees, skill authoring, and passing CI before hands-on testing and merge approval. A repository can keep its plans as checked Markdown and have them built slice by slice through to merged pull requests.",
+    "longDescription": "A complete development workflow for Codex: Astra planning, optional auto execution, economical workers, live UI mockups, TDD, debugging, reviews, worktrees, skill authoring, and passing CI before hands-on testing and merge approval. A repository can keep its plans as checked Markdown and have them built slice by slice through to merged pull requests.",
     "developerName": "octadecimal",
     "category": "Productivity",
     "capabilities": [],

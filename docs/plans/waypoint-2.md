@@ -1152,54 +1152,57 @@ Rules:
 
 ### Slice 14: One workflow, switched by the planning index
 
-- **Status:** in progress
+- **Status:** merged in #26
 - **Merge:** after testing
 - **Depends on:** Slice 12, Slice 13
 
-Picked for a build by the user on Dec 13, 2026.
+Every skill and reference applies its plan rules when the repository has
+`docs/plans.md` and the work is a slice, and both `waypoint.json` files are
+deleted. `waypoint-plan` offers once to start a planning index, and
+`waypoint-build` says one line and stops without one. At the user's request
+the slice also removed every mention of Superpowers from the shipped files and
+deleted the migration map. The trials of the changed and new scenarios are
+recorded in the pull request.
 
-**Outcome** Every skill and reference applies its plan rules when the
-repository has `docs/plans.md` and the work is a slice. No shipped file names
-`waypoint.json` or 1.x (Decisions 15 and 16).
+Rules:
 
-**Changes for members** A repository with `docs/plans.md` gets plan pull
-requests, slices, and builds without adding a `waypoint.json`. A repository
-without it works as before, and `waypoint-plan` may offer once to start a
-planning index.
-
-The slice covers:
-
-- The condition in every "With plans" paragraph and conditioned section:
-  `references/ci-completion.md`, `delivery-checkpoint.md`,
-  `model-routing.md`, `plan-format.md`, and the skills `using-waypoint`,
-  `waypoint-plan` with `planning-with-plans.md`, `waypoint-build`,
-  `waypoint-complete`, `verification-before-completion`, `writing-plans`,
-  `executing-plans`, `subagent-driven-development`, and
-  `using-git-worktrees`. Each says only that it does not apply without
-  `docs/plans.md`; none says "as 1.x" or "as before plans existed".
-- Work that is not a slice keeps "verify, then push" in every repository
-  (Decision 18). The draft pull request at the first commit stays a slice
-  rule.
-- `waypoint-plan`'s offer to start an index, and `waypoint-build`'s one line
-  without one, as "Retiring the 1.x gate" proposes them.
-- This repository's `waypoint.json` and the fixture's are deleted.
-- Package tests: `unconditioned_plan_rules` and its two tests are replaced by
-  checks that no shipped file names `waypoint.json` or 1.x, apart from the
-  check's own pieces, and that each "With plans" block names `docs/plans.md`.
-  `references/superpowers-parity.md` stays as the map of legacy skill names.
-- Scenarios in `tests/scenarios.md` and `tests/behavioral-regressions.md`:
-  PL5, SD4, RT2, and BD6 are set up by removing `docs/plans.md`, not
-  `waypoint.json`, and expect ordinary work described without "1.x". RT1
-  checks for the index. New scenarios cover the offer accepted, the offer
-  declined, bounded work with no offer, a repository that keeps Markdown
-  plans elsewhere and has no `docs/plans.md`, a repository whose
-  `docs/plans.md` is an unrelated file, and a plan-only request in a
-  repository with the index and no slice for the subject, which still opens
-  a plan pull request.
-
-**Verify** Package tests pass on both systems. The changed and new scenarios
-run as trials on copies of the sample repo, and the pull request records
-them. A search of the shipped paths finds no `waypoint.json` and no "1.x".
+- The plan workflow applies when the repository has `docs/plans.md`, and on
+  nothing else. "When the plan workflow applies" in
+  `references/plan-format.md` is the one place that states this; skills name
+  the file and link there.
+- In each skill or reference, the first "With plans" paragraph and every
+  paragraph that opens "This section applies only when" or "This page applies
+  only when" names `docs/plans.md`. Later "With plans" paragraphs in the same
+  file rely on the first. `plan_condition_problems` in
+  `tests/test_package.py` checks this.
+- Without the index a skill says only that the paragraph or section does not
+  apply. Work that is not a slice is verified, pushed once, and then opened as
+  a pull request, in every repository.
+- No shipped file and no manifest names `waypoint.json`, 1.x, or Superpowers.
+  `RETIRED_NAMES` in `tests/test_package.py` holds the patterns, built from
+  pieces so that the test file passes its own check. Add a pattern there when
+  something else is retired.
+- `licenses/superpowers-MIT.txt` is the one notice that stays. Nothing links
+  to it from a shipped file. Its first line names the files that still hold
+  code adapted from Superpowers 6.3.0, and a package test fails when a named
+  file is missing: change that line when one of those files is rewritten or
+  removed.
+- Only `waypoint-plan` offers to start an index: once in a thread, as one
+  multi-choice question, for work that is architectural or that it decomposed
+  into more than one pull request. It never offers for a spike or for bounded
+  work, however many pull requests the bounded work takes.
+- Before a skill first writes to a `docs/plans.md` that links no plan as
+  `plans/<plan>.md`, and when `plans check` reports a problem in the index
+  itself, it shows the user the file or the problem and asks whether it is
+  the planning index. On no, it leaves the file alone and works as in a
+  repository without one for the rest of the thread.
+- Scenarios PL7 to PL12 cover the offer and the index that is not one. In a
+  planning trial the stand-in user scripts four questions: the cross-provider
+  question, the offer, whether a file is the planning index, and the handoff.
+- Left for Slice 15: the README, which still links the deleted
+  `references/superpowers-parity.md` and the notice and still describes
+  `waypoint.json`; `docs/adopting.md`; and this plan's row in the index. The
+  package test of the license no longer needs the README to link the notice.
 
 ### Slice 15: 2.0.0 without the gate
 

@@ -1,10 +1,10 @@
 # Persuasion principles for discipline skills
 
-This is an attributed summary of external research included with the upstream
-Superpowers materials. It is not current provider product documentation, and its
-claims have not been independently revalidated for every model or provider.
+This is an attributed summary of external research. It is not current provider
+product documentation, and its claims have not been independently revalidated
+for every model or provider.
 
-The upstream guide cites Robert Cialdini's *Influence* (2021) and Meincke et al.,
+It draws on Robert Cialdini's *Influence* (2021) and Meincke et al.,
 "Call Me A Jerk: Persuading AI to Comply with Objectionable Requests" (2025). It
 uses their concepts to explain why instruction wording can alter compliance.
 

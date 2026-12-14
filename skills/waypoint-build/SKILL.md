@@ -11,14 +11,23 @@ merge order, checks and merges each pull request, and reports. It never writes
 a slice's code itself, except in the last fallback of
 [step 5](#5-launch-each-slice), where no other way to run a slice exists.
 
-**With plans only.** This skill applies only when the repository's root holds a
-`waypoint.json`. Check for the file first. Without it, the repository keeps no
-Waypoint plans and no step below runs: say so in one line, naming the missing
-file, and stop. Do not create the file, do not read other Markdown as plans
-even when it looks like this format, and do not open a status pull request.
-Offer what still applies: [using-waypoint](../using-waypoint/SKILL.md) picks
-the skill for the request, under the rules for a repository without plans.
-Adding the file is the user's decision.
+**With plans only.** This skill applies only when the repository has
+`docs/plans.md`, the
+[planning index](../../references/plan-format.md#when-the-plan-workflow-applies).
+Check for the file first. Without it, no step below runs: say in one line
+that the repository keeps no plans and that
+[waypoint-plan](../waypoint-plan/SKILL.md) can start them, and stop. Do not
+create the file, do not read other Markdown as plans even when it looks like
+this format, and do not open a status pull request.
+
+The file's presence is the only condition, so before step 1 confirm that it
+is an index. When it links no plan as `plans/<plan>.md`, when the tools find
+no plans, or when the repository's `plans check` reports a problem in the
+index itself, nothing here can be built yet. Say in one line what you found,
+show the user the file or the problem, ask whether it is the planning index,
+as [the plan format](../../references/plan-format.md#when-the-plan-workflow-applies)
+describes, and stop. Build nothing from a file the tools do not read as a
+plan.
 
 These references hold the rules. Link to them in prompts and messages, and read
 each where a step names it:

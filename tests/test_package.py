@@ -37,7 +37,6 @@ PROVIDER_ALLOWLIST = {
     "references/providers/*.md",
     "skills/using-waypoint/references/*-tools.md",
     "skills/writing-skills/references/packaging-*.md",
-    "references/superpowers-parity.md",
 }
 ASTRA_ALLOWED = "references/model-routing.md"
 
@@ -218,34 +217,58 @@ def project_name_hits(files: dict[str, str]) -> list[str]:
     ]
 
 
-def with_plans_block(text: str) -> str | None:
-    """The text from the first `**With plans.**` marker to the next `## ` heading or the end, or None."""
-    start = text.find("**With plans.**")
-    if start == -1:
+# What 2.0 retired. No shipped file names any of them, and neither does a manifest. Each pattern is
+# built from pieces so that this file does not contain the words it forbids.
+RETIRED_NAMES = {
+    "the retired settings file": re.compile("way" + "point" + r"\." + "json", re.IGNORECASE),
+    "the earlier major version": re.compile(r"(?<![\w.])v?1\." + r"x\b", re.IGNORECASE),
+    "the earlier workflow plugin": re.compile("super" + "powers", re.IGNORECASE),
+}
+MANIFESTS = (".codex-plugin/plugin.json", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "package.json")
+# The one notice that stays. It is outside the shipped paths, and nothing links to it.
+UPSTREAM_NOTICE = "licenses/" + "super" + "powers" + "-MIT.txt"
+PLANNING_INDEX = "`docs/plans.md`"
+WITH_PLANS_BLOCK = re.compile(r"\*\*With plans(?: only)?\.\*\*")
+CONDITIONED_OPENING = re.compile(r"This (?:section|page) applies only when")
+
+
+def retired_name_hits(files: dict[str, str]) -> list[str]:
+    """Each place a file, or its path, names something 2.0 retired, as `path: <kind of name>`."""
+    return [
+        f"{rel}: {kind}"
+        for rel, text in files.items()
+        for kind, pattern in RETIRED_NAMES.items()
+        if pattern.search(rel) or pattern.search(text)
+    ]
+
+
+def first_with_plans_block(text: str) -> str | None:
+    """The text from the first "With plans" marker to the next `## ` heading or the end, or None."""
+    start = WITH_PLANS_BLOCK.search(text)
+    if not start:
         return None
-    end = re.search(r"^## ", text[start:], re.M)
-    return text[start : start + end.start()] if end else text[start:]
+    end = re.search(r"^## ", text[start.start():], re.M)
+    return text[start.start() : start.start() + end.start()] if end else text[start.start():]
 
 
-def unconditioned_plan_rules(text: str) -> list[str]:
-    """Paragraphs that name `waypoint.json` outside a "With plans" paragraph or a conditioned section.
+def plan_condition_problems(text: str) -> list[str]:
+    """Each place a file states the plan condition without naming the planning index.
 
-    A section is conditioned when its first paragraph opens with "This section applies
-    only when". Fenced blocks and table rows are ignored.
+    The condition is stated by a file's first "With plans" block, which later "With plans"
+    paragraphs rely on, and by every paragraph that opens "This section applies only when" or
+    "This page applies only when". Fenced blocks are ignored.
     """
     text = re.sub(r"```.*?```", "", text.replace("\r\n", "\n"), flags=re.S)
-    hits = []
-    for section in re.split(r"^(?=#{1,6} )", text, flags=re.M):
-        paragraphs = [part.strip() for part in re.split(r"\n\s*\n", section) if part.strip()]
-        body = paragraphs[1:] if paragraphs and paragraphs[0].startswith("#") else paragraphs
-        if body and body[0].startswith("This section applies only when"):
-            continue
-        hits.extend(
-            part
-            for part in body
-            if "waypoint.json" in part and not part.startswith(("**With plans", "|"))
-        )
-    return hits
+    problems = []
+    block = first_with_plans_block(text)
+    if block is not None and PLANNING_INDEX not in block.split("\n\n")[0]:
+        problems.append("the first With plans paragraph")
+    problems.extend(
+        " ".join(part.split())[:60]
+        for part in (part.strip() for part in re.split(r"\n\s*\n", text))
+        if CONDITIONED_OPENING.match(part) and PLANNING_INDEX not in part
+    )
+    return problems
 
 
 def image_size(path: Path) -> tuple[int, int]:
@@ -410,17 +433,43 @@ class PackageTests(unittest.TestCase):
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("## License", readme)
         self.assertIn("](LICENSE)", readme)
-        self.assertIn("](licenses/superpowers-MIT.txt)", readme)
 
-    def test_full_replacement_has_no_legacy_skill_dependency(self) -> None:
-        for skill_path in (PLUGIN_ROOT / "skills").rglob("SKILL.md"):
-            body = skill_path.read_text(encoding="utf-8")
-            self.assertNotIn("superpowers:", body, str(skill_path))
-        license_text = (PLUGIN_ROOT / "licenses" / "superpowers-MIT.txt").read_text(encoding="utf-8")
-        self.assertIn("Copyright (c) 2025 Jesse Vincent", license_text)
-        parity = (PLUGIN_ROOT / "references" / "superpowers-parity.md").read_text(encoding="utf-8")
-        for skill in EXPECTED_SKILLS:
-            self.assertIn(skill, parity)
+    def test_the_upstream_notice_is_kept(self) -> None:
+        notice = (PLUGIN_ROOT / UPSTREAM_NOTICE).read_text(encoding="utf-8")
+        self.assertIn("Copyright (c) 2025 Jesse Vincent", notice)
+        self.assertIn("Permission is hereby granted, free of charge", notice)
+        first_line = notice.splitlines()[0]
+        named = re.findall(r"[\w./-]+\.(?:js|cjs|mjs|html|md)\b", first_line)
+        self.assertGreaterEqual(len(named), 4, first_line)
+        folders = re.findall(r"skills/[\w/-]+/", first_line)
+        for name in named:
+            with self.subTest(file=name):
+                candidates = [PLUGIN_ROOT / name, *(PLUGIN_ROOT / folder / name for folder in folders)]
+                self.assertTrue(any(path.is_file() for path in candidates), name)
+
+    def test_nothing_shipped_names_what_was_retired(self) -> None:
+        files = shipped_files()
+        for manifest in MANIFESTS:
+            files[manifest] = (PLUGIN_ROOT / manifest).read_text(encoding="utf-8")
+        self.assertEqual(retired_name_hits(files), [])
+        self.assertFalse((PLUGIN_ROOT / ("way" + "point" + ".json")).exists())
+
+    def test_retired_name_check_fails_on_each_name(self) -> None:
+        skill = "skills/waypoint-plan/SKILL.md"
+        spellings = {
+            "the retired settings file": ["a `" + "way" + "point" + ".json`", "Way" + "point" + ".JSON"],
+            "the earlier major version": ["behaves as 1." + "x", "from v1." + "x to 2.0", "1." + "X skills"],
+            "the earlier workflow plugin": ["Super" + "powers", "super" + "powers:brainstorming"],
+        }
+        for kind, names in spellings.items():
+            for name in names:
+                with self.subTest(kind=kind, name=name):
+                    self.assertEqual(retired_name_hits({skill: f"See {name}.\n"}), [f"{skill}: {kind}"])
+        self.assertEqual(retired_name_hits({"references/" + "super" + "powers-map.md": "x"}), ["references/" + "super" + "powers-map.md: the earlier workflow plugin"])
+        clean = ("Version 2.1." + "x is later.", "See 11." + "x and 0.1." + "x0.", "A waypoint and a json file.", "docs/plans.md")
+        for text in clean:
+            with self.subTest(text=text):
+                self.assertEqual(retired_name_hits({"x.md": text}), [])
 
     def test_link_validation_excludes_examples_but_keeps_real_links(self) -> None:
         document = "[real](real.md)\n````md\n[example](missing.md)\n```\n````\n[after](after.md)"
@@ -617,7 +666,27 @@ class PackageTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertIn(target, text)
 
-    def test_plan_rules_sit_under_the_with_plans_condition(self) -> None:
+    def test_each_plan_condition_names_the_planning_index(self) -> None:
+        files = shared_markdown()
+        conditioned = {rel: text for rel, text in files.items() if WITH_PLANS_BLOCK.search(text) or CONDITIONED_OPENING.search(text)}
+        expected = {
+            "references/ci-completion.md",
+            "references/delivery-checkpoint.md",
+            "skills/executing-plans/SKILL.md",
+            "skills/using-waypoint/SKILL.md",
+            "skills/verification-before-completion/SKILL.md",
+            "skills/waypoint-build/SKILL.md",
+            "skills/waypoint-complete/SKILL.md",
+            "skills/waypoint-plan/SKILL.md",
+            "skills/waypoint-plan/planning-with-plans.md",
+            "skills/writing-plans/SKILL.md",
+        }
+        self.assertLessEqual(expected, set(conditioned))
+        for rel, text in conditioned.items():
+            with self.subTest(path=rel):
+                self.assertEqual(plan_condition_problems(text), [])
+
+    def test_plan_condition_says_what_holds_without_the_index(self) -> None:
         paths = (
             "skills/using-waypoint/SKILL.md",
             "skills/writing-plans/SKILL.md",
@@ -626,33 +695,27 @@ class PackageTests(unittest.TestCase):
         )
         for rel in paths:
             with self.subTest(path=rel):
-                text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
-                self.assertIn("**With plans.**", text)
-                block = with_plans_block(text)
+                block = first_with_plans_block((PLUGIN_ROOT / rel).read_text(encoding="utf-8"))
                 self.assertIsNotNone(block)
-                self.assertIn("waypoint.json", block)
+                self.assertRegex(block, re.compile(r"Without\s+`docs/plans\.md`"))
                 self.assertRegex(
                     block,
                     re.compile(r"nothing\s+(here\s+)?(changes|applies)|unchanged|as\s+written", re.I),
                 )
 
-    def test_plan_rules_outside_the_condition_fail(self) -> None:
-        paths = (
-            "skills/using-waypoint/SKILL.md",
-            "skills/writing-plans/SKILL.md",
-            "skills/executing-plans/SKILL.md",
-            "references/delivery-checkpoint.md",
-        )
-        for rel in paths:
-            with self.subTest(path=rel):
-                text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
-                self.assertEqual(unconditioned_plan_rules(text), [])
-        stray = "# A\n\nIn a repository with a `waypoint.json`, the owner merges.\n"
-        self.assertEqual(len(unconditioned_plan_rules(stray)), 1)
-        marked = "# A\n\n**With plans.** With a `waypoint.json`, the owner merges.\n"
-        self.assertEqual(unconditioned_plan_rules(marked), [])
-        section = "## B\n\nThis section applies only when the root holds a `waypoint.json`.\n\n- `waypoint.json`\n"
-        self.assertEqual(unconditioned_plan_rules(section), [])
+    def test_plan_condition_check_fails_without_the_index(self) -> None:
+        named = "# A\n\n**With plans.** A repository that has `docs/plans.md` keeps plans.\n\n**With plans.** Open a draft.\n"
+        self.assertEqual(plan_condition_problems(named), [])
+        only = "# A\n\n**With plans only.** This skill applies when the repository has `docs/plans.md`.\n"
+        self.assertEqual(plan_condition_problems(only), [])
+        unnamed = "# A\n\n**With plans.** A repository with plans builds slices.\n\nIt has `docs/plans.md`.\n"
+        self.assertEqual(plan_condition_problems(unnamed), ["the first With plans paragraph"])
+        section = "## B\n\nThis section applies only when the work is a slice.\n"
+        self.assertEqual(len(plan_condition_problems(section)), 1)
+        page = "# C\n\nThis page applies only when the repository has `docs/plans.md`.\n"
+        self.assertEqual(plan_condition_problems(page), [])
+        fenced = "# D\n\n```\nThis section applies only when x.\n```\n"
+        self.assertEqual(plan_condition_problems(fenced), [])
 
     def test_planning_page_links_the_build_skill(self) -> None:
         text = (PLUGIN_ROOT / "skills" / "waypoint-plan" / "planning-with-plans.md").read_text(

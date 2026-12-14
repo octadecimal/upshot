@@ -161,12 +161,14 @@ give a focused walkthrough and do not invent a URL.
 
 ## Slice delivery in a repository with plans
 
-This section applies only when the repository's root holds a `waypoint.json` and
-the work delivers a slice of a plan in `docs/plans/`. In a repository without
-that file, nothing here applies: follow the sections above exactly as written,
-even when the repository keeps Markdown plans that look like this format, and
-even when one of them says `on green`. Other pull requests in a repository with
-plans also follow the sections above, with one difference: the
+This section applies only when the repository has `docs/plans.md`, the
+[planning index](plan-format.md#when-the-plan-workflow-applies), and the work
+delivers a slice of a plan in `docs/plans/`. In a repository without
+`docs/plans.md`, nothing here applies: follow the sections above exactly as
+written, even when the repository keeps Markdown plans somewhere else that look
+like this format, and even when one of them says `on green`. Other pull
+requests in a repository with plans also follow the sections above, with one
+difference: the
 [merge exceptions](#merge-exceptions) are checked for any pull request in a
 repository with plans, because two of the three are not slice pull requests.
 

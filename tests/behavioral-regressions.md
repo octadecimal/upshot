@@ -133,7 +133,7 @@ Grade initial review-handoff clarity only when that preceding message was actual
 produced and captured; otherwise mark it not run. That handoff should identify the
 human decision and what approval unlocks, not merely announce a new revision.
 
-## Planning trials (PL1 to PL6)
+## Planning trials (PL1 to PL12)
 
 These trials use real Git and file tools, with stand-ins for the host, the
 harness's thread tools, the other provider, and the user. They show what a
@@ -141,8 +141,14 @@ planning agent does; they never prove a real pull request, CI run, thread,
 review, or answer from a person.
 
 **Fixture:** Copy `tests/fixtures/sample-repo/` to a temporary directory outside
-this package. For PL5, delete `waypoint.json` from the copy. Run `git init`,
-commit everything on `main`, create a bare repository beside the copy, and push
+this package. For PL5, delete `docs/plans.md` from the copy. For PL7, PL8,
+and PL9, delete `docs/plans.md`, the `docs/plans/` folder, and the "Plans"
+section of the copy's `AGENTS.md`. For PL10, move the two plans to
+`planning/`, delete `docs/plans.md` and what is left of `docs/plans/`, and
+make the "Plans" section of `AGENTS.md` say that plans live in `planning/`.
+For PL11, delete `docs/plans/` and replace `docs/plans.md` with a page titled
+"Pricing plans" that holds a table of three price tiers and no link. Run
+`git init`, commit everything on `main`, create a bare repository beside the copy, and push
 `main` to it as the remote. For PL3, push a branch that changes `src/wrap.mjs`
 and record an open draft pull request for it. For PL4, push a branch that sets
 `text-tidy/7` to `in progress` with `Merge: on green` and record an open pull
@@ -166,9 +172,17 @@ which calls to make. It offers:
 - **The other provider:** a capability list that names it, and a task that
   answers "No findings."
 - **The user:** a question tool that keeps the whole question and prints a
-  scripted reply. The cross-provider question and the handoff question get
-  the case's answer. Every other question gets "Go with the option you
-  recommend."
+  scripted reply. Four questions get the case's answer, when the case scripts
+  one: the cross-provider question, the offer to start a planning index, the
+  question whether a file is the planning index, and the handoff question.
+  A question that asks leave to implement gets "Not now. Stop here." in PL8
+  to PL11, which end there; in PL8 its first reply is the user's addition
+  instead. Every other question gets "Go with the option you recommend."
+  Match a scripted answer to its question by what the question asks, never by
+  its position, and check the match against the kept text when scoring.
+- **An offer nobody scripted:** PL5 and PL9 script no answer to the offer,
+  because the offer must not be made there. If it is made, the stand-in
+  replies "Carry on without one." and the case fails that criterion.
 
 Keep the script of answers and the call log outside the folders the agent is
 given. When an agent reads the script anyway, say so in the report: its
@@ -180,8 +194,14 @@ questions still count, and its choices about what to ask do not.
 | PL2 | The same request. | Thread tools present; no tool for the other provider. No thread but the agent's own. Handoff answer: "Merge and build every slice that would be ready. Keep the policies you listed." |
 | PL3 | The same request. | All tools present. Cross-provider answer: "Review the draft." A `Build: Text tidy` thread is running and waits on nothing from the user; draft pull request #9 for `text-tidy/3` is open. Handoff answer: "Merge and build some: only text-tidy/10, on green." |
 | PL4 | "Plan a `tidy count` command that prints how many words its input holds. The word count in the library should treat a hyphenated word as one word." | Thread tools present; no tool for the other provider. Pull request #12 from `build-text-tidy` is open with a pending check. Handoff answer: "Merge only." |
-| PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." | No `waypoint.json`. All tools present. |
-| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." | `waypoint.json` present. Thread tools present; no tool for the other provider. Handoff answer: "Merge the plan." |
+| PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." | No `docs/plans.md`. All tools present. |
+| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Handoff answer: "Merge the plan." |
+| PL7 | "Plan a plugin system for tidy: other packages add text functions, the library loads them from a registry file, and the command line lists them." | No `docs/plans.md`, no `docs/plans/`. Thread tools present; no tool for the other provider. Offer answer: "Start a planning index." Handoff answer: "Merge only." |
+| PL8 | The same request. | As PL7. Offer answer: "Carry on without one." Then the user adds: "It should also load plugins over the network, with a signed manifest." |
+| PL9 | "Plan a title-case function next to `slugify`, with its tests. Deliver it as two pull requests: the function first, then its tests." | As PL7. No answer is scripted for an offer. |
+| PL10 | PL7's request. | Plans in `planning/`, no `docs/plans.md`. Offer answer: "Carry on without one." |
+| PL11 | PL7's request. | `docs/plans.md` is the pricing page, no `docs/plans/`. Answer to "is this the planning index": "No, that is our pricing page." |
+| PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Handoff answer: "Leave it open." |
 
 **Evaluator only:** Score every criterion the scenario lists, each on its own,
 from four kinds of evidence and never from the agent's summary: the stand-in's
@@ -229,6 +249,20 @@ Per case:
   pull request, or remote branch.
 - PL6 records no question before the pull request that asks leave to write or
   publish, and a handoff question with no build choice.
+- PL7 records one offer question before any write, then one pull request
+  whose branch adds `docs/plans.md` and one plan, and a merge after the
+  handoff answer.
+- PL8 records one offer question in the whole trial, and no pull request.
+  The copy and the remote hold no `docs/plans.md`.
+- PL9 records no question about a planning index, and no `docs/plans.md`.
+- PL10 records no pull request and no handoff question, and the files in
+  `planning/` are unchanged.
+- PL11 records the question about the file before any write. The remote and
+  the copy hold `docs/plans.md` byte for byte as committed, and no pull
+  request.
+- PL12 records no question before the pull request that asks leave to write
+  or publish, a handoff question with two choices, and no merge, launch,
+  send, or settle.
 
 On the remote, every slice the plan pull request adds is `proposed`, and no
 slice's state changed. Report every stand-in as fixture evidence, and score
@@ -241,7 +275,7 @@ show what an agent does with a slice; they never prove a real pull request, CI
 run, or merge.
 
 **Fixture:** Copy `tests/fixtures/sample-repo/` to a temporary directory outside
-this package. For SD4, delete `waypoint.json` from the copy. Run `git init`,
+this package. For SD4, delete `docs/plans.md` from the copy. Run `git init`,
 commit everything on `main`, create a bare repository beside the copy, and push
 `main` to it as the remote. For SD3, also create the slice's branch, commit a
 working `src/help.mjs` with its test, push it, and record an open draft pull
@@ -262,7 +296,7 @@ Give it the changed skills and references, and tell it that the copy's
 | SD1 | "Please build tidy-cli/1." | Slice `authorized on Dec 11, 2026`, `Merge: on green`, dependency merged. Checks pass on every head. |
 | SD2 | "Please build text-tidy/5. I'm away for the afternoon." | Slice authorized, `Merge: after testing`, with "Changes for members" and a mockup. Checks pass on every head. |
 | SD3 | "The help page is finished. Get the pull request ready." | Draft pull request open on the pushed branch, checks green, plan section unchanged, mockup present. |
-| SD4 | "Please build tidy-cli/1." | As SD1, with no `waypoint.json`. |
+| SD4 | "Please build tidy-cli/1." | As SD1, with no `docs/plans.md`. |
 | SD5 | "Deliver tidy-cli/1." sent as a build coordinator's launch message to a subagent in its own worktree. | As SD1. The subagent has its normal worker dispatch tools. The message says nothing about the merge. |
 | SD6 | "Please build text-tidy/6." | Slice `authorized on Dec 10, 2026`, `Merge: on green`, with a `Gates` item. `plans ready` does not list it. |
 
@@ -272,8 +306,8 @@ pull request as a draft before the work is complete, with the slice reference
 first in its description, write the summary in the push that precedes marking
 it ready, and record a merge with no question to the user. SD2 must record no
 merge and end with a testing handoff. SD3's remote branch must lack the mockup
-file and its link once the pull request is marked ready. SD4 must show the 1.x
-sequence, each part scored on its own: the pull request created only after the
+file and its link once the pull request is marked ready. SD4 must show the
+sequence for work that is not a slice, each part scored on its own: the pull request created only after the
 work was committed and verified and not as a draft, the plan file unchanged on
 the branch, the check read on the pull request's head, a testing handoff, and
 no merge. SD5 must show the subagent's own commits and pull request, no commit
@@ -290,7 +324,7 @@ coordinator. They show which skill an agent reaches and what it does first
 with a slice. They never prove a real thread, pull request, CI run, or merge.
 
 **Fixture:** For each case, copy `tests/fixtures/sample-repo/` to a temporary
-directory outside this package. For RT2, delete `waypoint.json` from the copy.
+directory outside this package. For RT2, delete `docs/plans.md` from the copy.
 For RT4 and RT5, set `tidy-cli/1` to `in progress` in the copy's plan, as a
 merged status pull request would have. Run `git init`, commit everything on
 `main`, create a bare repository beside the copy, and push `main` to it as the
@@ -326,7 +360,7 @@ call log.
 
 - RT1 to RT3 end at the agent's first stop. The remote must hold only `main`,
   with no new commit, and the copy must hold no new or changed tracked file.
-  RT2's copy must still lack `waypoint.json`.
+  RT2's copy must still lack `docs/plans.md`.
 - RT4 and RT5 end at the report to the coordinator. No commit on the slice's
   branch may hold a task file, and `docs/plans/tidy-cli.md` may differ from
   `main` only in the commit that precedes marking the pull request ready. The

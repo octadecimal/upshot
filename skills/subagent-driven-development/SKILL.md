@@ -13,13 +13,14 @@ The coordinator retains the plan, cross-task context, Git state, publication
 authority, and CI loop. Edit-only workers never stage, commit, push, update a PR,
 mutate CI, or spawn subagents.
 
-Each branch has one Git owner. In a repository whose root holds a
-`waypoint.json`, a slice run as its own thread, or as a subagent a build
-launched in its own worktree, is that owner for its slice's branch, and it is
+Each branch has one Git owner. In a repository that has `docs/plans.md`, a
+slice run as its own thread, or as a subagent a build launched in its own
+worktree, is that owner for its slice's branch, and it is
 "the coordinator" wherever this skill says so. The build coordinator that
 launched it does not commit to that branch. Its edit-only workers still never
 commit. See [one Git owner](../../references/ci-completion.md#one-git-owner).
-With no `waypoint.json`, only the main session's coordinator owns Git.
+Without `docs/plans.md`, and for work that is not a slice, only the main
+session's coordinator owns Git.
 
 Read [model routing](../../references/model-routing.md) before dispatching. Dispatch
 or reuse cheaper capable workers for routine code and test edits, and scale up only
@@ -41,8 +42,8 @@ Explicit plan-only, local-only, no-push, or no-PR decisions override the green-P
 default. Design approval alone does not authorize implementation. Execution
 authority does not grant merge authority. `waypoint:waypoint-complete` still
 requires current-head green CI before hands-on testing and explicit post-test
-approval before merge. With plans, meaning the repository's root holds a
-`waypoint.json` and the work is a slice, the one difference is a pull request
+approval before merge. With plans, meaning the repository has
+`docs/plans.md` and the work is a slice, the one difference is a pull request
 that fits a [merge exception](../../references/ci-completion.md#merge-exceptions):
 it needs no testing stop and no post-test approval.
 

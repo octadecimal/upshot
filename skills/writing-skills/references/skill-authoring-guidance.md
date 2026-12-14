@@ -1,9 +1,8 @@
 # Skill authoring guidance
 
-This is the practical reference for skill structure and content. It adapts useful
-ideas from the upstream Superpowers writing-skills materials. Product paths, model
-names, and runtime guarantees from the upstream source are not documentation for
-any provider; provider facts live in [packaging-codex.md](packaging-codex.md) and
+This is the practical reference for skill structure and content. It names no
+product paths, model names, or runtime guarantees: provider facts live in
+[packaging-codex.md](packaging-codex.md) and
 [packaging-claude-code.md](packaging-claude-code.md).
 
 ## Structure

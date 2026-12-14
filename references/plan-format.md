@@ -30,7 +30,6 @@ The paths are fixed. Nothing configures them.
 | `docs/plans.md` | The planning index: one table row per plan, and the repository's extra [slice fields](#slice-fields) when it has any |
 | `docs/plans/<plan>.md` | One plan. Only files directly in `docs/plans/` are plans |
 | `docs/plans/mockups/<plan>/<slice-id>.html` | A mockup the user approved for one slice |
-| `waypoint.json` | An empty file at the repository's root. Skills look for it; the plan tools do not read it |
 
 A plan's file name is its name in references. Use lowercase letters, digits,
 and hyphens, starting with a letter or digit, such as `search.md` or
@@ -40,14 +39,37 @@ to them are not recognized.
 One plan is one file. A plan never becomes a folder, and a slice never gets
 its own file.
 
-Skills treat the presence of `waypoint.json` as the switch: in a repository
-without it, they behave as they did before plans existed. `{}` is enough. The
-plan tools run without the file and ignore whatever it holds.
-
 The check ignores everything inside fenced code blocks, in plans and in the
 index. A block ends at a fence of the same character as its opening fence, at
 least as long, with nothing after it, so a fence with an info string inside a
 block does not end it.
+
+## When the plan workflow applies
+
+A repository keeps plans when it has `docs/plans.md`. That file's presence is
+the only condition: no settings file turns the workflow on or off, and
+Markdown plans kept somewhere else do not count, even when they look like
+this format. Skills check for the file once, at the start of their work.
+
+- **With `docs/plans.md`:** a request to plan ends in a plan pull request,
+  and a request to build goes to the build skill, whether or not a slice
+  exists yet. The slice delivery rules apply to work that is a slice.
+- **Without it:** a skill skips every paragraph marked "With plans" and every
+  section that opens with this condition, and follows the rest of its text.
+- **Work that is not a slice** is delivered the same way in every repository:
+  verified locally, pushed once, and then opened as a pull request. Only a
+  slice opens a draft pull request at its first commit.
+
+**A `docs/plans.md` that may not be an index.** The tools cannot tell an
+unrelated file from an index: `check` passes on any `docs/plans.md` while
+`docs/plans/` holds no plan. So a skill asks before it trusts the file in two
+cases: before it first writes to a `docs/plans.md` that links no plan as
+`plans/<plan>.md`, and when `check` reports a problem in the index itself. It
+shows the user the file, or the problem, and asks one question: whether this
+file is the planning index. Until the user says yes, it writes nothing to the
+file and treats nothing in it as a plan. On no, it leaves the file as it is
+and works as in a repository without `docs/plans.md`, for the rest of that
+thread.
 
 ## A plan
 
@@ -463,9 +485,8 @@ is not one code span, and a pattern that is not a valid regular expression. A
 field whose pattern is wrong still counts as declared, so only the index is
 reported, not every slice that uses the field.
 
-Nothing else declares a field. The tools read no settings file, so a
-`sliceFields` key in a `waypoint.json` has no effect: a plan that uses such a
-field fails `check` until the index declares it.
+Nothing else declares a field. The tools read no settings file: a plan that
+uses a field fails `check` until the index declares it.
 
 Commands, which checks are fast, and other project rules stay as prose in the
 repository's `AGENTS.md`.

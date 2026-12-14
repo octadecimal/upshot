@@ -1,10 +1,12 @@
 # Planning in a repository with plans
 
-This page applies only when the repository's root holds a `waypoint.json` and
-the planning will write or change a plan in `docs/plans/`. In a repository
-without that file, nothing here applies: follow
+This page applies only when the repository has `docs/plans.md`, the planning
+index, and the planning will write or change a plan in `docs/plans/`. That
+includes a subject no plan or slice covers yet, and a repository where the
+user has just accepted [the offer to start an index](SKILL.md#offer-a-planning-index).
+In a repository without `docs/plans.md`, nothing here applies: follow
 [the skill](SKILL.md) as written, even when the repository keeps Markdown plans
-that look like this format.
+somewhere else that look like this format.
 
 Here planning ends in a merged plan, not in built code. This thread takes a
 subject from a question to a plan pull request, asks the user one question
@@ -79,6 +81,13 @@ Do these in order, once the subject is clear:
 
 Then read the repository's `AGENTS.md`, the planning index `docs/plans.md`, and
 only the plans this subject touches.
+
+**When the index may not be one.** If `docs/plans.md` links no plan as
+`plans/<plan>.md`, or `plans check` reports a problem in the index itself,
+do what [the plan format](../../references/plan-format.md#when-the-plan-workflow-applies)
+says before writing anything: show the user the file or the problem, and ask
+whether it is the planning index. On no, leave the file untouched, stop
+following this page, and carry on under the skill as written.
 
 ## 2. Before writing: work in flight
 

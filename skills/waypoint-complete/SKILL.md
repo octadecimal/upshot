@@ -23,14 +23,15 @@ worktrees, commits, verification, merge method, and runtime safety. Derive repos
 paths and the default/base branch from the actual repository; never assume Mesh,
 `main`, `master`, ports, startup commands, or a billing provider.
 
-**With plans.** A repository whose root holds a `waypoint.json` keeps plans, and
+**With plans.** A repository that has `docs/plans.md` keeps plans, and
 a slice of a plan is delivered under
 [slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans).
 Check for the file once, at the start. When it exists and the work is a slice,
 read that section, and apply each paragraph below marked "With plans". There
 the integration owner is the branch's one Git owner: whoever runs the slice.
-With no `waypoint.json`, skip every such paragraph and follow the rest of this
-skill unchanged.
+Without `docs/plans.md`, or for work that is not a slice, skip every such
+paragraph and follow the rest of this skill unchanged: such work is verified
+first, pushed once, and then opened as a pull request, in every repository.
 
 ## 1. Establish scope and authority
 
