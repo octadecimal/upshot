@@ -903,8 +903,11 @@ unchanged.
 
 ### Slice 13: Slice fields in the planning index
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 12
+
+Picked for a build by the user on Dec 14, 2026.
 
 **Outcome** The plan tools read a repository's extra slice fields from a
 "Slice fields" section of `docs/plans.md`, and nothing in `tools/` reads
@@ -943,8 +946,11 @@ Slice 2 recorded.
 
 ### Slice 14: One workflow, switched by the planning index
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 12, Slice 13
+
+Picked for a build by the user on Dec 14, 2026.
 
 **Outcome** Every skill and reference applies its plan rules when the
 repository has `docs/plans.md` and the work is a slice. No shipped file names
@@ -991,8 +997,11 @@ them. A search of the shipped paths finds no `waypoint.json` and no "1.x".
 
 ### Slice 15: 2.0.0 without the gate
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 14
+
+Picked for a build by the user on Dec 14, 2026.
 
 **Outcome** `main` holds a release-ready 2.0.0 whose README and adoption
 guide describe one workflow with no `waypoint.json` (Decision 19). Tagging
