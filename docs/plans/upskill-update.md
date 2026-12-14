@@ -107,8 +107,11 @@ an installed-plugin update request as a control that leaves the pin alone.
 
 ### Slice 2: Refresh installed Upshot and update the existing project pin
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** `upskill-update` refreshes the user's existing installation and
 uses the same upstream commit for the tracked project pin when one exists
