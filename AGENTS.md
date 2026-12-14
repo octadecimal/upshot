@@ -61,10 +61,32 @@ that other projects install.
   from pieces in a test. The README never holds the name.
 - There is no `bin/` folder: claude.ai does not install a plugin that has one.
   The command is `tools/upshot.mjs`.
+- The README is an overview of at most 300 lines. Reference material lives in
+  pages under `docs/` that it links. The requirements are stated once, in the
+  README's [Requirements](README.md#requirements) section: other documents
+  link it and state no version.
+- A skill's diagram is a Mermaid block in its Markdown. Nothing in the plugin
+  draws one, and no tracked file outside `docs/plans/` names the renderer
+  that 2.0 removed.
+- A pinned command always has the form `github:octadecimal/upshot#<sha>`.
+- No ZIP file is tracked. The ZIP for OpenAI's plugin directory is built with
+  the one command in [docs/install.md](docs/install.md). The Claude manifest
+  gets no privacy, terms, or `network` field until that work has a plan of
+  its own.
 
 ## Validation
 
 - Run the checks in [docs/contributing.md](docs/contributing.md#validate)
   before pushing.
+- A line that `python tests/baseline_lines.py check` reports is reworded, not
+  added to the allowed list. An addition to the list needs its reason beside
+  it and the user's review.
+- A file added under `skills/*/scripts/`, `scripts/`, or `tools/` is added to
+  `HELPERS` in `tests/out_of_box.py`. A helper imports only the standard
+  library or `node:` built-ins, and starts only itself, Git, or, in the
+  preview, the browser opener.
+- A pull request that changes a hook, a helper, a server, or what a skill
+  reaches changes [PRIVACY.md](PRIVACY.md) and its "Last changed" date in the
+  same pull request.
 - Skills and references are prose. Verify a changed decision with the
   [behavior scenarios](tests/scenarios.md), not only with the package tests.

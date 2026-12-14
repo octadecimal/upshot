@@ -6,34 +6,24 @@ Proposed on Dec 13, 2026, from the design record in
 [issue #6](https://github.com/octadecimal/waypoint/issues/6) and the pilot in
 [folkstead/folkstead](https://github.com/folkstead/folkstead). On Dec 13, 2026,
 the user picked Slices 1 to 9 for a build, and all nine merged that day (#9 to
-#17). Slices 10 to 12 are `proposed` and not authorized.
+#17). Slices 10 to 12 merged in a second build (#21, #20, #22).
 
-Slices 13 to 15 were proposed on Dec 13, 2026, after the user decided to
-retire 1.x. They remove the `waypoint.json` switch that Slices 2, 6, 8, 9, and
-11 built, and they are not authorized. See
-[Retiring the 1.x gate](#retiring-the-1x-gate).
+Slices 13 to 21 were added while that second build ran, each through its own
+plan pull request, and the same build merged them by Dec 14, 2026:
 
-Slices 16 and 17 were proposed on Dec 14, 2026, after the user decided to
-rename and merge the skills and to rewrite the code adapted from Superpowers.
-They are not authorized. See
-[Skill names and rewritten code](#skill-names-and-rewritten-code).
+| Slices | Why they were added | Merged in | Design |
+| --- | --- | --- | --- |
+| 13 to 15 | The user retired 1.x and its `waypoint.json` switch | #25, #26, #29 | [Retiring the 1.x gate](#retiring-the-1x-gate) |
+| 16 and 17 | The user renamed and merged the skills and had the code adapted from Superpowers rewritten | #30, #33 | [Skill names and rewritten code](#skill-names-and-rewritten-code) |
+| 18 | The user renamed Waypoint to Upshot | #36 | [The rename to Upshot](#the-rename-to-upshot) |
+| 19 | The plugin works out of the box with Node.js, Python, and Git | #37 | [Works out of the box](#works-out-of-the-box) |
+| 20 | A README that is easier to read and follow | #40 | [A README a newcomer can follow](#a-readme-a-newcomer-can-follow) |
+| 21 | What OpenAI's plugin directory asks for | #43 | [Ready for the plugin directories](#ready-for-the-plugin-directories) |
 
-Slice 18 was proposed on Dec 14, 2026, after the user decided to rename
-Waypoint to Upshot. It is not authorized. See
-[The rename to Upshot](#the-rename-to-upshot).
-
-Slice 19 was proposed on Dec 14, 2026, after the user decided that the
-plugin works out of the box and that expecting Node.js and Python is
-reasonable. It is not authorized. See [Works out of the box](#works-out-of-the-box).
-
-Slice 20 was proposed on Dec 14, 2026, after the user asked for a README
-that is easier to read and follow. It is not authorized. See
-[A README a newcomer can follow](#a-readme-a-newcomer-can-follow).
-
-Slice 21 was proposed on Dec 14, 2026, after the user decided that what
-OpenAI's plugin directory asks for is done in a new slice before the tag.
-It is not authorized. See
-[Ready for the plugin directories](#ready-for-the-plugin-directories).
+All 21 slices are merged. The repository was renamed `octadecimal/upshot` on
+Dec 13, 2026, after Slice 18 merged. Version 2.0.0 is not tagged, released,
+or submitted to a plugin directory: each of those is the user's own step
+(Decisions 30, 39, 41, and 44).
 
 [Planning index](../plans.md)
 
@@ -279,6 +269,93 @@ worktrees under `.worktrees/` were clean.
     and for a plan of its own.
     [Ready for the plugin directories](#ready-for-the-plugin-directories)
     records what the portal found.
+45. **A request to build slices goes to the build skill, even for one
+    slice** (Slice 11, #20; confirmed by the user, Dec 13, 2026). A session
+    enters slice delivery directly only for a slice it owns: a build
+    launched it, or the user asked that session to deliver the slice
+    itself. The skill is `upshot-build` since Slice 18.
+46. **A cross-provider review that has not answered holds nothing in a
+    build, and a real finding in hand is a fix the slice owes** (Slice 10,
+    #21; confirmed by the user, Dec 13, 2026). No head that lacks the fix
+    merges.
+47. **A follow-up found during a build goes in one follow-ups pull request**
+    (Slice 10, #21; confirmed by the user, Dec 13, 2026). Its branch is
+    `plan-<plan>-follow-ups`, and it merges only on the user's answer to a
+    question that names its head.
+48. **A build's report is never held for a late review, but the coordinator
+    does not settle while a review it started is still running** (Slice 10,
+    #21; confirmed by the user, Dec 13, 2026).
+49. **Branches are named exactly, with no prefix, and there is no
+    `branchPrefix` setting** (Slice 12, #22; user, Dec 13, 2026: "Exact
+    names, no prefix"). This replaces the `branchPrefix` part of Decision 2.
+    A launcher passes the exact name to the host. A branch that already
+    exists stands, and work is identified by its pull request's
+    `Slice: <ref>` line, not by a branch name.
+50. **The plugin is MIT licensed, copyright (c) 2026 Dylan Heyes** (Slice
+    12, #22; user, Dec 13, 2026).
+51. **A manifest gets only the fields its provider documents** (Slice 12,
+    #22; confirmed by the user, Dec 13, 2026). Each field is checked against
+    the provider's current documentation when it is added.
+52. **The plan workflow's one condition is `docs/plans.md`, and nothing
+    shipped names what 2.0 retired** (Slice 14, #26; confirmed by the user,
+    Dec 14, 2026). The condition is stated once, in
+    `references/plan-format.md` under "When the plan workflow applies", and
+    `RETIRED_NAMES` in `tests/test_package.py` holds the second rule. The
+    third rule that pull request flagged, that shipped files do not mention
+    Superpowers apart from one notice, is replaced by Decision 24, which
+    removed the notice.
+53. **There are 13 skills, and no shipped file holds an earlier skill
+    name** (Slice 16, #30; confirmed by the user, Dec 14, 2026).
+    `OLD_SKILL_NAMES` in `tests/test_package.py` holds it.
+54. **The tasks skill chooses its way of working in one place, and the
+    review skill has two parts in one file** (Slice 16, #30; confirmed by
+    the user, Dec 14, 2026). A resumed task plan keeps its way, and a
+    no-commit limit covers the handover. A review that nobody asked for
+    enters at the second part.
+55. **A trial fixture holds only the defect its case is about, and its
+    requirements determine the expected fix** (Slice 16, #30; confirmed by
+    the user, Dec 14, 2026).
+56. **A line the baseline check reports is reworded, not added to the
+    allowed list** (Slice 17, #33; confirmed by the user, Dec 14, 2026). An
+    addition to the list needs its reason beside it and the user's review.
+    The rule is in `AGENTS.md`.
+57. **Nobody creates a repository under the earlier name, and no tracked
+    file holds that name outside the four exemptions** (Slice 18, #36;
+    confirmed by the user, Dec 14, 2026). The plan-name exemption covers six
+    written forms in a file's text and never a path. Both rules are in
+    `AGENTS.md`, and Decision 36 moved the fourth exemption to
+    `docs/renamed-in-2.0.md`.
+58. **A pinned command always has the form
+    `github:octadecimal/upshot#<sha>`** (Slice 18, #36; confirmed by the
+    user, Dec 14, 2026).
+59. **The lowest supported versions are Node.js 24 and Python 3.12** (Slice
+    19, #37; user, Dec 14, 2026: "Node.js 24 (Recommended)"). They are
+    stated once, in the README's "Requirements" section. Other documents
+    link it and state no version.
+60. **A skill's diagram is a Mermaid block, and nothing in the plugin draws
+    one** (Slice 19, #37; user, Dec 14, 2026: "Mermaid in Markdown
+    (Recommended)"). No tracked file outside `docs/plans/` names Graphviz or
+    holds a `dot` fenced block.
+61. **Every helper is in the out-of-the-box run** (Slice 19, #37; confirmed
+    by the user, Dec 14, 2026). A file added under `skills/*/scripts/`,
+    `scripts/`, or `tools/` is added to `HELPERS` in `tests/out_of_box.py`.
+    A helper imports only the standard library or `node:` built-ins, and
+    starts only itself, Git, or, in the preview, the browser opener. The
+    rule is in `AGENTS.md`.
+62. **The README is an overview of at most 300 lines, and reference
+    material lives in pages under `docs/` that it links** (Slice 20, #40;
+    confirmed by the user, Dec 14, 2026). The rule is in `AGENTS.md`.
+63. **A pull request that changes a hook, a helper, a server, or what a
+    skill reaches changes `PRIVACY.md` and its "Last changed" date in the
+    same pull request** (Slice 21, #43; confirmed by the user, Dec 14,
+    2026). The rule is in `AGENTS.md`.
+64. **The Claude manifest gets no privacy, terms, or `network` field, and
+    nothing else is done for Claude's directory, until that work has a plan
+    of its own** (Slice 21, #43; confirmed by the user, Dec 14, 2026). This
+    follows Decision 44.
+65. **No ZIP file is tracked** (Slice 21, #43; confirmed by the user,
+    Dec 14, 2026). The ZIP for OpenAI's directory is built with the one
+    command in `docs/install.md`.
 
 ## What is general and what belongs to a repo
 
