@@ -77,7 +77,9 @@ ALLOWED_WINDOWS = {
         "scalar", "tig", "start-ssh-agent", "start-ssh-pageant",
     },
 }
-VERSIONED_PYTHON = re.compile(r"python3\.\d+")  # a Python install's own copy, such as python3.12
+# A Python install's own files: a copy named for its version, such as python3.12, and the installer
+# that a CI runner's tool cache keeps beside the install it made, such as python-3.12.10-amd64.
+PYTHON_OWN = re.compile(r"python3\.\d+|python-3\.\d+\.\d+-\w+")
 # The narrow folder holds one link for each program the run chose, so that is all it may hold.
 ALLOWED_POSIX = {"node": "Node.js", "git": "Git", "python": "Python", "python3": "Python"}
 CANARIES = ("gh", "curl", "tar")
@@ -419,7 +421,7 @@ def unlisted_programs(file_names: Iterable[str], windows: bool = WINDOWS) -> lis
         name
         for name in file_names
         if program_name(name, windows) not in allowed
-        and not (windows and VERSIONED_PYTHON.fullmatch(program_name(name, windows)))
+        and not (windows and PYTHON_OWN.fullmatch(program_name(name, windows)))
     ]
 
 

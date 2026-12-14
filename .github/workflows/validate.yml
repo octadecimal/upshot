@@ -21,6 +21,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      # The Windows runner's Python comes with pipx and the packages pipx needs. The next step fails
+      # when any Python package is installed, so they are removed first.
+      - name: Remove the Python packages the runner image added
+        shell: bash
+        run: python -m pip list --format=freeze --exclude pip | xargs -r python -m pip uninstall -y
       # Keep this before `pip install`: it fails when any Python package is installed.
       - name: Out of the box - every helper runs with only Node.js, Python, and Git
         run: python tests/out_of_box.py --strict

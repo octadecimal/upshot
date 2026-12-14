@@ -240,12 +240,12 @@ class NarrowPathTests(unittest.TestCase):
         self.assertEqual(unlisted_programs(posix, windows=False), [])
         windows = [
             "node.exe", "npm.cmd", "npx.cmd", "corepack.cmd", "nodevars.bat", "install_tools.bat",
-            "python.exe", "pythonw.exe", "python3.exe", "python3.12.exe",
+            "python.exe", "pythonw.exe", "python3.exe", "python3.12.exe", "python-3.12.10-amd64.exe",
             "git.exe", "gitk.exe", "git-gui.exe", "git-lfs.exe", "git-receive-pack.exe", "git-upload-pack.exe",
             "git-upload-archive.exe", "scalar.exe", "tig.exe", "start-ssh-agent.cmd", "start-ssh-pageant.cmd",
         ]
         self.assertEqual(unlisted_programs(windows, windows=True), [])
-        others = ["python3.x.exe", "python2.exe"]
+        others = ["python3.x.exe", "python2.exe", "python-build.exe", "python-3.12-docs.exe"]
         self.assertEqual(unlisted_programs(others, windows=True), others)
 
     def test_no_package_but_the_installer_is_allowed(self) -> None:
