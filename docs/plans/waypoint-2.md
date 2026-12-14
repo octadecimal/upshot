@@ -1915,13 +1915,19 @@ Rules:
 
 - A file added under `skills/*/scripts/`, `scripts/`, or `tools/` is added to
   `HELPERS` in `tests/out_of_box.py`, with the step that runs it. The run and
-  `tests/test_out_of_box.py` fail until it is.
+  `tests/test_out_of_box.py` fail until it is. Listing is not enough: each
+  step fails a Node.js helper that no process of that step loaded, a browser
+  file whose text the running preview does not serve, and a Python helper
+  with no call written for it.
 - A helper imports only Python's standard library, or `node:` built-ins and
   relative files. It starts only itself, Git, or, in the two preview scripts,
   the system's browser opener. The check reads source, so write a started
   program as a list that begins `"git"` or `sys.executable` in Python, and
-  load `node:child_process` by plain names in braces in JavaScript.
-  `find_test_polluter.py` alone may run a command its caller passes.
+  load `node:child_process` by plain names in braces in JavaScript, with
+  no `exec`, no `execSync`, and no `shell` option. No helper calls
+  `os.system` or its relatives, `shutil.which`, or `executable=`.
+  `find_test_polluter.py` alone may run a command, and only one built from
+  its own arguments.
 - The lowest versions are Node.js 24 and Python 3.12. They are stated in the
   README's "Requirements" section, `package.json`, both jobs of the workflow,
   and `LOWEST_NODE` and `LOWEST_PYTHON` in `tests/out_of_box.py`, and a

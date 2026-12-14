@@ -25,6 +25,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import urllib.parse
+import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -144,16 +147,25 @@ def python_import_problems(rel: str, text: str, siblings: Iterable[str]) -> list
                 check(alias.name, node.lineno)
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             check(node.module or "", node.lineno)
-        elif isinstance(node, ast.Call) and (
-            qualified(node.func, names) == "importlib.import_module"
-            or isinstance(node.func, ast.Name) and node.func.id == "__import__"
-        ):
+        elif isinstance(node, ast.Call) and is_importer(node.func, names):
             first = node.args[0] if node.args else None
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 check(first.value, node.lineno)
             else:
                 problems.append(f"{rel}:{node.lineno}: imports a module by a name that is not a constant")
+    called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Name, ast.Attribute)) and is_importer(node, names) and id(node) not in called:
+            problems.append(f"{rel}:{node.lineno}: passes the function that imports by name along without calling it")
     return problems
+
+
+# The functions that import a module by its name, under whatever name a helper gives them.
+IMPORTERS = {"builtins.__import__", "importlib.import_module", "importlib.__import__"}
+
+
+def is_importer(node: ast.AST, names: Mapping[str, str]) -> bool:
+    return qualified(node, names) in IMPORTERS or isinstance(node, ast.Name) and node.id == "__import__"
 
 
 def python_names(tree: ast.AST) -> dict[str, str]:
@@ -189,41 +201,103 @@ def starts_program(name: str) -> bool:
 
 
 def python_program_problems(rel: str, text: str, caller_command: bool) -> list[str]:
-    """Each call that starts a program other than Git or this interpreter, or a command built while running."""
+    """Each call that starts a program other than Git or this interpreter, or a command that is not allowed."""
     tree, problems = parse_python(rel, text)
     if tree is None:
         return problems
     names = python_names(tree)
+    parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
     for node in ast.walk(tree):
         found = qualified(node, names) if isinstance(node, (ast.Name, ast.Attribute)) else None
-        if found and starts_program(found) and id(node) not in called:
+        if found == "shutil.which":
+            problems.append(f"{rel}:{node.lineno}: uses shutil.which, which no helper may use to look for a program")
+        elif found and starts_program(found) and id(node) not in called:
             problems.append(f"{rel}:{node.lineno}: passes {found} along without calling it")
         if not isinstance(node, ast.Call):
             continue
         found = qualified(node.func, names)
         if not found or not starts_program(found):
             continue
-        problem = program_call_problem(node, caller_command)
-        if problem:
+        scope = node
+        while id(scope) in parents and not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            scope = parents[id(scope)]
+        for problem in program_call_problems(rel, found, node, caller_command, scope, names):
             problems.append(f"{rel}:{node.lineno}: {found} {problem}")
     return problems
 
 
-def program_call_problem(call: ast.Call, caller_command: bool) -> str | None:
+def program_call_problems(
+    rel: str, found: str, call: ast.Call, caller_command: bool, scope: ast.AST, names: Mapping[str, str]
+) -> list[str]:
+    """What is wrong with a call that starts a program, as the end of a sentence that starts with its name."""
+    if found.startswith("os."):
+        return ["starts a program in a way no helper may use"]
+    problems = []
     for keyword in call.keywords:
         if keyword.arg == "shell" and not (isinstance(keyword.value, ast.Constant) and not keyword.value.value):
-            return "runs a shell"
+            problems.append("runs a shell")
+        if keyword.arg == "executable" and ast.unparse(keyword.value) != "sys.executable":
+            problems.append(f"sets executable to {ast.unparse(keyword.value)}, which is not the interpreter")
     argument = call.args[0] if call.args else next((k.value for k in call.keywords if k.arg == "args"), None)
     if isinstance(argument, (ast.List, ast.Tuple)) and argument.elts:
         first = argument.elts[0]
         if isinstance(first, ast.Constant) and isinstance(first.value, str):
-            return None if first.value == "git" else f"starts the program {first.value!r}, which is not allowed"
+            if first.value != "git":
+                problems.append(f"starts the program {first.value!r}, which is not allowed")
+            return problems
         if ast.unparse(first) == "sys.executable":
-            return None
+            return problems + interpreter_code_problems(rel, argument.elts)
     if isinstance(argument, ast.Constant):
-        return f"starts the command {argument.value!r}, which is not allowed"
-    return None if caller_command else "starts a command built while running"
+        problems.append(f"starts the command {argument.value!r}, which is not allowed")
+    elif not (caller_command and argument is not None and from_arguments(argument, scope, names, set())):
+        problems.append(
+            "starts a command that does not come from the helper's own arguments"
+            if caller_command else "starts a command built while running"
+        )
+    return problems
+
+
+def interpreter_code_problems(rel: str, elements: list[ast.expr]) -> list[str]:
+    """The problems in the code or module a helper gives the interpreter it starts with `-c` or `-m`."""
+    for index, element in enumerate(elements):
+        if not (isinstance(element, ast.Constant) and element.value in ("-c", "-m")):
+            continue
+        following = elements[index + 1] if index + 1 < len(elements) else None
+        if not (isinstance(following, ast.Constant) and isinstance(following.value, str)):
+            return [f"runs the interpreter with {element.value} and something that is not a constant"]
+        code = following.value if element.value == "-c" else f"import {following.value}"
+        inner = python_import_problems(rel, code, []) + python_program_problems(rel, code, False)
+        return [f"runs code that is not allowed: {problem}" for problem in inner]
+    return []
+
+
+def from_arguments(node: ast.AST, scope: ast.AST, names: Mapping[str, str], seen: set[str]) -> bool:
+    """Whether a command is built on the helper's own arguments: `args.x`, `sys.argv`, or a name made so."""
+    if isinstance(node, ast.Attribute):
+        return isinstance(node.value, ast.Name) and node.value.id == "args" or qualified(node, names) == "sys.argv"
+    if isinstance(node, (ast.Subscript, ast.Starred)):
+        return from_arguments(node.value, scope, names, seen)
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return bool(node.elts) and from_arguments(node.elts[0], scope, names, seen)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("list", "tuple"):
+        return len(node.args) == 1 and from_arguments(node.args[0], scope, names, seen)
+    if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
+        shown = node.elt.body if isinstance(node.elt, ast.IfExp) else node.elt
+        shown_else = node.elt.orelse if isinstance(node.elt, ast.IfExp) else node.elt
+        return (
+            not isinstance(shown, ast.Constant) and not isinstance(shown_else, ast.Constant)
+            and from_arguments(node.generators[0].iter, scope, names, seen)
+        )
+    if isinstance(node, ast.Name) and node.id not in seen:
+        values = [
+            assignment.value
+            for assignment in ast.walk(scope)
+            if isinstance(assignment, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == node.id for target in assignment.targets)
+        ]
+        return bool(values) and all(from_arguments(value, scope, names, seen | {node.id}) for value in values)
+    return False
 
 
 def blanked(piece: str, fill: str) -> str:
@@ -312,6 +386,18 @@ PLAIN_NAME = re.compile(r"[A-Za-z_$][\w$]*")
 DECLARATION = re.compile(r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=([^;]*);")
 FIRST_ARGUMENT = re.compile(r"""\s*(?:(['"])([^'"\\\n]*)\1\s*(?=[,)])|([^,()]*))""")
 BROWSER_OPENERS = {"open", "xdg-open", "rundll32.exe"}
+SHELL_OPTION = re.compile(r"(?<![\w$.])shell(?![\w$])")
+
+
+def call_arguments(text: str, opening: int) -> str:
+    """The text between a call's opening parenthesis and the one that closes it."""
+    depth = 0
+    for index in range(opening, len(text)):
+        depth += text[index] in "([{"
+        depth -= text[index] in ")]}"
+        if depth == 0:
+            return text[opening + 1 : index]
+    return text[opening + 1 :]
 
 
 def javascript_program_problems(rel: str, text: str, browser_opener: bool) -> list[str]:
@@ -330,6 +416,8 @@ def javascript_program_problems(rel: str, text: str, browser_opener: bool) -> li
     loads = list(CHILD_PROCESS_LOAD.finditer(code))
     for load in loads:
         listed = [name.strip() for name in (load[1] or load[3]).split(",") if name.strip()]
+        if {"exec", "execSync"} & set(listed):
+            report(load.start(), "loads exec or execSync, which always run a shell")
         if all(PLAIN_NAME.fullmatch(name) for name in listed):
             names.update(listed)
         else:
@@ -354,7 +442,12 @@ def javascript_program_problems(rel: str, text: str, browser_opener: bool) -> li
                 allowed_spans += [declaration.span(1), *(use.span() for use in plain)]
     for use in name_pattern(names | aliases).finditer(bare):
         if is_call(bare, use):
-            argument = FIRST_ARGUMENT.match(code, use.end() + bare[use.end():].index("(") + 1)
+            opening = use.end() + bare[use.end():].index("(")
+            inside = call_arguments(bare, opening)
+            for option in SHELL_OPTION.finditer(inside):
+                if not re.match(r"\s*:\s*false(?![\w$])", inside[option.end():]):
+                    report(opening + 1 + option.start(), "sets the shell option to something other than false")
+            argument = FIRST_ARGUMENT.match(code, opening + 1)
             literal, expression = argument[2] if argument[1] else None, (argument[3] or "").strip()
             if literal is not None:
                 if literal != "git":
@@ -613,6 +706,113 @@ def python_helpers(narrow: Narrow, launcher: list[str], scratch: Path, problems:
         settle(problems, run_step(PurePosixPath(rel).name, command, env, cwd, expected, check))
 
 
+# ---- Proof that each helper really ran --------------------------------------------------------------
+
+
+def node_helpers(step: str) -> list[str]:
+    """The Node.js helpers a step is declared to run."""
+    return [rel for rel, helper in HELPERS.items() if helper.step == step and rel.endswith((".cjs", ".mjs"))]
+
+
+def browser_helpers() -> list[str]:
+    """The files the preview server reads and serves to a browser."""
+    return [rel for rel, helper in HELPERS.items() if helper.step == "preview" and not rel.endswith((".cjs", ".mjs"))]
+
+
+def comparable(path: str | Path) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+def loaded_scripts(folder: Path) -> set[str]:
+    """The files that any Node.js process loaded, read from the coverage files the processes wrote."""
+    loaded: set[str] = set()
+    for file in folder.glob("coverage-*.json"):
+        try:
+            scripts = json.loads(file.read_text(encoding="utf-8")).get("result", [])
+        except ValueError:
+            continue
+        for script in scripts:
+            url = script.get("url", "")
+            if url.startswith("file://"):
+                loaded.add(comparable(urllib.request.url2pathname(urllib.parse.urlparse(url).path)))
+    return loaded
+
+
+def unreached_problems(step: str, listed: Iterable[str], loaded: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Each listed helper that no process of the step loaded."""
+    seen = {comparable(path) for path in loaded}
+    return [
+        f"{rel}: is listed under the {step} step, but that step never loaded it"
+        for rel in listed
+        if comparable(root / rel) not in seen
+    ]
+
+
+def distinctive_line(text: str) -> str:
+    """The first line of 40 characters or more, which a page that holds the file holds too."""
+    return next((line.strip() for line in text.splitlines() if len(line.strip()) >= 40), "")
+
+
+def browser_file_problems(texts: Mapping[str, str], page: str) -> list[str]:
+    """Each browser file whose distinctive line the page does not hold."""
+    return [
+        f"{rel}: is listed under the preview step, but the page the preview serves does not hold its text"
+        for rel, text in texts.items()
+        if not (line := distinctive_line(text)) or line not in page
+    ]
+
+
+def fetch_preview_page(url: str) -> str:
+    """The screen the preview serves: the keyed address sets the cookie that the plain address needs."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(url, timeout=15) as first:
+        cookie = first.headers.get("Set-Cookie", "").split(";")[0]
+    request = urllib.request.Request(url.split("?")[0], headers={"Cookie": cookie})
+    with opener.open(request, timeout=15) as response:
+        return response.read().decode("utf-8")
+
+
+def preview_page_problems(narrow: Narrow) -> list[str]:
+    """Start the preview, read the page it serves, and require the browser files' text in it. Then stop it."""
+    texts = {rel: (ROOT / rel).read_text(encoding="utf-8") for rel in browser_helpers()}
+    script = str(ROOT / "skills" / "upshot-plan" / "scripts" / "start-server.cjs")
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory() as session:
+        command = [narrow.node, script, "start", "--session-dir", session]
+        print(f"-- preview page: {subprocess.list2cmdline(command)}")
+        process = subprocess.Popen(
+            command, cwd=ROOT, env=narrow.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        timer = threading.Timer(60, process.kill)
+        timer.start()
+        try:
+            started = None
+            for line in process.stdout:
+                if line.startswith("{") and '"server-started"' in line:
+                    started = json.loads(line)
+                    break
+            if started is None:
+                return ["preview page: the preview printed no server-started line"]
+            (Path(started["screen_dir"]) / "proof.html").write_text("<p>proof</p>\n", encoding="utf-8")
+            print(f"-- preview page: GET {started['url'].split('?')[0]}")
+            problems += browser_file_problems(texts, fetch_preview_page(started["url"]))
+        except (OSError, ValueError, KeyError) as error:
+            problems.append(f"preview page: could not read the page: {error}")
+        finally:
+            timer.cancel()
+            if stop := run_step("preview stop", [narrow.node, script, "stop", "--session-dir", session], narrow.env, ROOT):
+                problems.append(stop)
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                problems.append("preview page: the preview did not end after it was told to stop")
+            process.stdout.close()
+    return problems
+
+
 # ---- The parts of the run --------------------------------------------------------------------------
 
 
@@ -770,31 +970,45 @@ def narrow_proof_part(narrow: Narrow, strict: bool, problems: list[str]) -> None
     settle(problems, *sample_helper_problems(narrow))
 
 
+def with_coverage(env: Mapping[str, str], folder: str) -> dict[str, str]:
+    """The environment with Node.js told to write what each process loaded into the folder."""
+    return {**env, "NODE_V8_COVERAGE": folder}
+
+
 def helpers_part(narrow: Narrow, problems: list[str]) -> None:
     heading("The helpers")
-    env, node = narrow.env, narrow.node
+    node = narrow.node
     preview = ["tests/preview-companion.test.cjs", "tests/preview-server-edges.test.cjs"]
-    settle(problems, run_step("preview", [node, "--test", *preview], env, ROOT))
-    sample = ROOT / "tests" / "fixtures" / "sample-repo"
-    expected = ROOT / "tests" / "fixtures" / "sample-repo-expected"
-    for query in ("check", "status", "ready"):
-        command = [node, str(ROOT / "tools" / "upshot.mjs"), "plans", query]
-        check = same_text(expected / f"{query}.txt")
-        settle(problems, run_step(f"plan tools: plans {query}", command, env, sample, check=check))
+    with tempfile.TemporaryDirectory() as folder:
+        env = with_coverage(narrow.env, folder)
+        settle(problems, run_step("preview", [node, "--test", *preview], env, ROOT))
+        settle(problems, *preview_page_problems(Narrow(env, narrow.folders, node, narrow.git, narrow.launchers)))
+        settle(problems, *unreached_problems("preview", node_helpers("preview"), loaded_scripts(Path(folder))))
+    with tempfile.TemporaryDirectory() as folder:
+        env = with_coverage(narrow.env, folder)
+        sample = ROOT / "tests" / "fixtures" / "sample-repo"
+        expected = ROOT / "tests" / "fixtures" / "sample-repo-expected"
+        for query in ("check", "status", "ready"):
+            command = [node, str(ROOT / "tools" / "upshot.mjs"), "plans", query]
+            check = same_text(expected / f"{query}.txt")
+            settle(problems, run_step(f"plan tools: plans {query}", command, env, sample, check=check))
+        settle(problems, *unreached_problems("plan tools", node_helpers("plan tools"), loaded_scripts(Path(folder))))
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     hook = manifest["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     words = shlex.split(hook.replace("${CLAUDE_PLUGIN_ROOT}", ROOT.as_posix()))
-    if (program := shutil.which(words[0], path=env["PATH"])) is None:
+    if (program := shutil.which(words[0], path=narrow.env["PATH"])) is None:
         settle(problems, f"hook: {words[0]} was not found on the narrow search path")
     else:
-        hook_env = {**env, "CLAUDE_PLUGIN_ROOT": str(ROOT)}
-        settle(problems, run_step("hook", [program, *words[1:]], hook_env, ROOT, check=hook_check))
+        with tempfile.TemporaryDirectory() as folder:
+            hook_env = {**with_coverage(narrow.env, folder), "CLAUDE_PLUGIN_ROOT": str(ROOT)}
+            settle(problems, run_step("hook", [program, *words[1:]], hook_env, ROOT, check=hook_check))
+            settle(problems, *unreached_problems("hook", node_helpers("hook"), loaded_scripts(Path(folder))))
     for name, launcher in narrow.launchers.items():
         print(f"\nPython helpers through {name}")
         with tempfile.TemporaryDirectory() as scratch:
             python_helpers(narrow, launcher, Path(scratch), problems)
     tests = ["-m", "unittest", "tests.test_task_helpers", "tests.test_quality_helpers", "-v"]
-    settle(problems, run_step("python helper tests", [*next(iter(narrow.launchers.values())), *tests], env, ROOT))
+    settle(problems, run_step("python helper tests", [*next(iter(narrow.launchers.values())), *tests], narrow.env, ROOT))
 
 
 def main(arguments: list[str]) -> int:

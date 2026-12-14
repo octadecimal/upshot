@@ -3,8 +3,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 import out_of_box
 from out_of_box import (
@@ -100,15 +104,122 @@ class PythonCheckTests(unittest.TestCase):
         self.assertEqual(python_program("import subprocess, sys\nsubprocess.Popen([sys.executable, 'x'])\n"), [])
         self.assertEqual(python_program('import subprocess\nsubprocess.check_output(args=["git", "log"])\n'), [])
 
-    def test_a_command_built_while_running_fails_unless_the_caller_gives_it(self) -> None:
+    def test_a_command_built_while_running_fails_unless_it_comes_from_the_helpers_arguments(self) -> None:
         text = "import subprocess\nsubprocess.run(command, check=False)\n"
         self.assertEqual(len(python_program(text)), 1)
-        self.assertEqual(python_program(text, caller_command=True), [])
+        self.assertEqual(len(python_program(text, caller_command=True)), 1)
         self.assertEqual(len(python_program("import subprocess\nsubprocess.run([*command])\n")), 1)
+        for body in (
+            "command = args.command",
+            "command = [part for part in args.command]",
+            "command = [str(test) if part == '{test}' else part for part in args.command]",
+            "command = sys.argv[1:]",
+            "command = list(args.command)",
+            "command = args.command[1:]",
+        ):
+            with self.subTest(body=body):
+                text = f"import subprocess, sys\ndef main(args):\n    {body}\n    subprocess.run(command)\n"
+                self.assertEqual(python_program(text, caller_command=True), [])
+                self.assertEqual(len(python_program(text)), 1)
+        direct = "import subprocess\ndef main(args):\n    subprocess.run(args.command)\n"
+        self.assertEqual(python_program(direct, caller_command=True), [])
+
+    def test_a_caller_command_that_does_not_come_from_the_arguments_fails(self) -> None:
+        for text in (
+            'import subprocess\ndef main():\n    command = "curl --version"\n    subprocess.run(command)\n',
+            'import subprocess\ndef main(args):\n    command = ["curl", args.x]\n    subprocess.run(command)\n',
+            "import subprocess\ndef main(command):\n    subprocess.run(command)\n",
+            "import subprocess\ndef a(args):\n    command = args.c\ndef b():\n    subprocess.run(command)\n",
+            'import subprocess\ndef main(args):\n    command = args.c\n    command = "curl"\n    subprocess.run(command)\n',
+            "import subprocess\ndef main(args):\n    command = [program, args.c]\n    subprocess.run(command)\n",
+            'import subprocess\ndef main(args):\n    subprocess.run(["curl"] + args.c)\n',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(len(python_program(text, caller_command=True)), 1)
+
+    def test_no_form_of_the_os_calls_that_start_programs_is_allowed(self) -> None:
+        for call in (
+            'os.system("curl --version")', "os.popen(command)", "os.startfile(path)", "os.execv(path, args)",
+            "os.execvp('curl', ['curl'])", "os.spawnl(os.P_WAIT, 'curl', 'curl')", "os.posix_spawn(path, args, env)",
+            "os.spawnvp(os.P_WAIT, 'git', ['git'])",
+        ):
+            for caller_command in (False, True):
+                with self.subTest(call=call, caller_command=caller_command):
+                    self.assertGreaterEqual(len(python_program(f"import os\n{call}\n", caller_command)), 1)
+        text = 'import os\ncommand = "curl --version"\nos.system(command)\n'
+        self.assertEqual(len(python_program(text, caller_command=True)), 1)
+
+    def test_shutil_which_is_not_allowed_under_any_name(self) -> None:
+        for text in (
+            'import shutil\nshutil.which("npm")\n',
+            'import shutil as sh\nsh.which("npm")\n',
+            'from shutil import which\nwhich("npm")\n',
+            'from shutil import which as find\nfind("npm")\n',
+            "import shutil\nfind = shutil.which\n",
+        ):
+            for caller_command in (False, True):
+                with self.subTest(text=text, caller_command=caller_command):
+                    self.assertEqual(len(python_program(text, caller_command)), 1)
+        text = 'import shutil, subprocess\nprogram = shutil.which("npm")\nsubprocess.run([program])\n'
+        for caller_command in (False, True):
+            with self.subTest(caller_command=caller_command):
+                self.assertGreaterEqual(len(python_program(text, caller_command)), 2)
+        self.assertEqual(python_program("import shutil\nshutil.copy('a', 'b')\n"), [])
+
+    def test_the_executable_keyword_must_be_the_interpreter(self) -> None:
+        for text in (
+            'import subprocess\nsubprocess.run(["git", "--version"], executable="curl")\n',
+            'import subprocess\nsubprocess.run(["git", "--version"], executable=program)\n',
+            'import subprocess\nsubprocess.run(["git"], executable=None)\n',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(len(python_program(text)), 1)
+        text = 'import subprocess, sys\nsubprocess.run(["git", "--version"], executable=sys.executable)\n'
+        self.assertEqual(python_program(text), [])
+
+    def test_every_way_to_import_a_module_by_name_is_checked(self) -> None:
+        for text in (
+            'from builtins import __import__ as load\nload("yaml")\n',
+            'import builtins\nbuiltins.__import__("yaml")\n',
+            'import builtins as b\nb.__import__("yaml")\n',
+            'import importlib as il\nil.__import__("yaml")\n',
+            'from importlib import import_module as load\nload("yaml")\n',
+            'from importlib import __import__\n__import__("yaml")\n',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(len(python_import_problems("x.py", text, [])), 1)
+        for text in (
+            'from builtins import __import__ as load\nload("json")\n',
+            'import importlib as il\nil.import_module("json")\n',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(python_import_problems("x.py", text, []), [])
+        self.assertEqual(len(python_import_problems("x.py", "from builtins import __import__ as load\nload(name)\n", [])), 1)
+        self.assertEqual(len(python_import_problems("x.py", "load = __import__\n", [])), 1)
+
+    def test_the_code_a_helper_gives_the_interpreter_is_checked_too(self) -> None:
+        start = "import subprocess, sys\nsubprocess.run([sys.executable, %s])\n"
+        for arguments in (
+            '"-c", "import yaml"',
+            '"-I", "-c", "import yaml"',
+            '"-c", "import subprocess\\nsubprocess.run([\'curl\'])"',
+            '"-c", "import os\\nos.system(\'curl\')"',
+            '"-c", code',
+            '"-c"',
+            '"-m", "yaml"',
+            '"-m", module',
+            '"-m", "webbrowser"',
+        ):
+            with self.subTest(arguments=arguments):
+                self.assertGreaterEqual(len(python_program(start % arguments)), 1)
+        for arguments in ('"-c", "import json"', '"-c", "print(1)"', '"-m", "unittest", "-v"', '"x.py"'):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(python_program(start % arguments), [])
 
     def test_a_shell_fails_even_for_a_command_the_caller_gives(self) -> None:
         self.assertEqual(len(python_program('import subprocess\nsubprocess.run(["git"], shell=True)\n')), 1)
-        self.assertEqual(len(python_program("import subprocess\nsubprocess.run(command, shell=True)\n", True)), 1)
+        text = "import subprocess\ndef main(args):\n    subprocess.run(args.command, shell=True)\n"
+        self.assertEqual(len(python_program(text, True)), 1)
         self.assertEqual(len(python_program('import os\nos.system("x --flag")\n', True)), 1)
 
     def test_other_ways_to_start_a_program_fail(self) -> None:
@@ -197,6 +308,41 @@ class JavaScriptCheckTests(unittest.TestCase):
         chain = alias + "const go = run;\n"
         self.assertEqual(len(javascript_program(chain + f"go('{DIAGRAM_PROGRAM}');")), 1)
 
+    def test_a_shell_option_fails_unless_it_is_false(self) -> None:
+        load = "const { spawn, spawnSync, execFile, execFileSync } = require('node:child_process');\n"
+        for text in (
+            "spawnSync('git', ['--version && curl --version'], {shell: true});",
+            "spawn('git', [], { stdio: 'inherit', shell: true });",
+            "spawn('git', [], { shell: flag });",
+            "spawn('git', [], { shell });",
+            "spawn('git', [], { shell: 'bash' });",
+            "execFile('git', [], { shell: true }, () => {});",
+            "spawn(process.execPath, [SERVER], {\n  env,\n  shell: true\n});",
+            "execFileSync('git', ['x'], options, { shell: true });",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(len(javascript_program_problems("x.cjs", load + text, False)), 1)
+        for text in (
+            "spawn('git', [], { shell: false });",
+            "spawn('git', ['shell'], { stdio: 'inherit', shell : false });",
+            "spawn(process.execPath, [SERVER], {\n  env: serverEnvironment(),\n  shell: false\n});",
+            "spawn('git', ['--shell']);\nconst shell = true;",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(javascript_program_problems("x.cjs", load + text, False), [])
+
+    def test_exec_and_exec_sync_are_not_allowed_in_any_form(self) -> None:
+        for load in (
+            "const { exec } = require('node:child_process');",
+            "const { execSync, spawn } = require('node:child_process');",
+            "import { exec } from 'node:child_process';",
+        ):
+            for use in ("exec('git status');", "execSync('git status');", "exec(command);", "const run = exec;"):
+                with self.subTest(load=load, use=use):
+                    self.assertNotEqual(javascript_program_problems("x.cjs", f"{load}\n{use}\n", False), [])
+        load = "const { execFile } = require('node:child_process');\n"
+        self.assertEqual(javascript_program_problems("x.cjs", load, False), [])
+
     def test_a_name_that_is_not_called_fails(self) -> None:
         for text in (
             "promisify(execFile);", "const x = { run: spawn };\nx.run('git');", "spawn.call(null, 'git');",
@@ -229,6 +375,71 @@ class JavaScriptCheckTests(unittest.TestCase):
         problems = javascript_program_problems(START_SERVER, added, browser_opener=True)
         self.assertEqual(len(problems), 1)
         self.assertIn(f"'{DIAGRAM_PROGRAM}'", problems[0])
+
+
+def node_available() -> str | None:
+    return shutil.which("node")
+
+
+class RunProofTests(unittest.TestCase):
+    def test_a_listed_helper_that_no_step_loaded_is_reported(self) -> None:
+        listed = ["tools/upshot.mjs", "tools/unused.mjs"]
+        loaded = [str(ROOT / "tools" / "upshot.mjs"), str(ROOT / "tools" / "other.mjs")]
+        self.assertEqual(
+            out_of_box.unreached_problems("plan tools", listed, loaded),
+            ["tools/unused.mjs: is listed under the plan tools step, but that step never loaded it"],
+        )
+        self.assertEqual(out_of_box.unreached_problems("plan tools", listed[:1], loaded), [])
+        self.assertEqual(len(out_of_box.unreached_problems("plan tools", listed, [])), 2)
+
+    def test_loaded_paths_compare_by_resolved_path(self) -> None:
+        loaded = [str(ROOT / "tools" / "plans" / ".." / "upshot.mjs")]
+        self.assertEqual(out_of_box.unreached_problems("plan tools", ["tools/upshot.mjs"], loaded), [])
+        if out_of_box.WINDOWS:
+            upper = [str(ROOT / "TOOLS" / "UPSHOT.MJS")]
+            self.assertEqual(out_of_box.unreached_problems("x", ["tools/upshot.mjs"], upper), [])
+
+    def test_every_node_helper_and_browser_file_belongs_to_a_step_that_proves_it(self) -> None:
+        node = [rel for rel in HELPERS if rel.endswith((".cjs", ".mjs"))]
+        by_step = [rel for step in out_of_box.STEPS for rel in out_of_box.node_helpers(step)]
+        self.assertEqual(sorted(by_step), sorted(node))
+        self.assertEqual(
+            sorted(out_of_box.browser_helpers()),
+            ["skills/upshot-plan/scripts/frame-template.html", "skills/upshot-plan/scripts/helper.js"],
+        )
+
+    @unittest.skipUnless(node_available(), "node is not on the PATH")
+    def test_a_script_loaded_by_a_child_process_shows_up_in_the_coverage_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve()
+            (folder / "child.cjs").write_text("process.stdout.write('child');\n", encoding="utf-8")
+            (folder / "never.cjs").write_text("throw new Error('never loaded');\n", encoding="utf-8")
+            (folder / "parent.cjs").write_text(
+                "const { execFileSync } = require('node:child_process');\n"
+                "execFileSync(process.execPath, [require('node:path').join(__dirname, 'child.cjs')]);\n",
+                encoding="utf-8",
+            )
+            coverage = folder / "coverage"
+            env = {**os.environ, "NODE_V8_COVERAGE": str(coverage)}
+            subprocess.run([node_available(), str(folder / "parent.cjs")], env=env, check=True, cwd=folder)
+            loaded = out_of_box.loaded_scripts(coverage)
+            self.assertEqual(out_of_box.unreached_problems("x", ["child.cjs", "parent.cjs"], loaded, folder), [])
+            self.assertEqual(len(out_of_box.unreached_problems("x", ["never.cjs"], loaded, folder)), 1)
+
+    def test_the_browser_files_must_appear_in_the_page(self) -> None:
+        texts = {"a.js": "// a distinctive first line of the helper script\nx();\n", "b.html": "<p>short</p>\n"}
+        self.assertEqual(len(out_of_box.browser_file_problems(texts, "<html>nothing</html>")), 2)
+        page = "<html>// a distinctive first line of the helper script\n</html>"
+        problems = out_of_box.browser_file_problems(texts, page)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("b.html", problems[0])
+        texts["b.html"] = "<meta name='viewport' content='width=device-width, initial-scale=1'>\n"
+        self.assertEqual(out_of_box.browser_file_problems(texts, page + texts["b.html"]), [])
+
+    @unittest.skipUnless(node_available(), "node is not on the PATH")
+    def test_the_running_preview_serves_both_browser_files(self) -> None:
+        narrow = out_of_box.Narrow(dict(os.environ), [], node_available(), "", {})
+        self.assertEqual(out_of_box.preview_page_problems(narrow), [])
 
 
 class NarrowPathTests(unittest.TestCase):
