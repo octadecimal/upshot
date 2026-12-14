@@ -102,6 +102,11 @@ files.
 
 ## Existing installations and artifacts
 
+Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to refresh supported
+existing user installations and the calling project's existing pin together.
+Ask for `local-only` to refresh without inspecting the project, or `check-only`
+to report availability without writes. A pin-only request skips refresh.
+
 After updating or reinstalling the plugin, verify all 14 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded
 instructions. An install from before 2.0.0 is not updated: it is replaced, as

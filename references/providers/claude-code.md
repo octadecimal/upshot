@@ -1,5 +1,15 @@
 # Claude Code provider
 
+## Refresh an installed plugin
+
+Use `claude plugin list --json` and `claude plugin marketplace list --json`
+to inspect existing installations and marketplace registrations. For a
+verified existing user installation, use `claude plugin update
+upshot@<registered-marketplace> --scope user`. Verify the actual installed
+artifact independently as the calling skill requires. A local marketplace may
+read the registered folder directly. A fresh session or `/reload-plugins`
+loads the refreshed plugin; preserve running sessions.
+
 How the provider-neutral [model routing](../model-routing.md) policy maps onto
 Claude Code. The live `Agent` tool schema and its `model` enum remain
 authoritative.

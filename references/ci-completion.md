@@ -28,7 +28,10 @@ not implementation authority, and authority for one task or repository does not
 extend to another.
 
 Merge and deployment remain separate. Merge requires hands-on testing and explicit
-approval of the exact revision. The only exceptions are the three
+approval of the exact revision. An explicit combined
+[`upskill-update`](../skills/upskill-update/SKILL.md) invocation also grants
+narrow authority for its eligible pin-only merge, subject to caller rules,
+testing, holds, and separate deployment authority. The other exceptions are the three
 [merge exceptions](#merge-exceptions), which exist only in a repository with
 plans. Missing remote access, credentials, or usable CI is
 a concrete blocker to green-PR delivery, not a successful local handoff.

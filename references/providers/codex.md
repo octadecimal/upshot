@@ -1,5 +1,14 @@
 # Codex provider
 
+## Refresh an installed plugin
+
+Use `codex plugin list --marketplace <registered-marketplace> --json` to
+inspect the provider record. For an existing verified installation, refresh
+with `codex plugin add upshot@<registered-marketplace> --json`. Verify the
+installed artifact independently as the calling skill requires; a successful
+command or unchanged version alone does not prove its content. Start a fresh
+thread to load refreshed instructions.
+
 How the provider-neutral [model routing](../model-routing.md) policy maps onto
 Codex. The live tool schema and available-model list remain authoritative.
 

@@ -1,36 +1,111 @@
 ---
 name: upskill-update
-description: Use when checking or updating a repository's pinned Upshot command.
+description: Use when refreshing installed Upshot or checking or updating a project's pinned Upshot command.
 ---
 
 # Upskill Update
 
-Maintain the calling repository's tracked command pin. Installed plugins,
-global settings, and releases have separate update workflows; an installed
-plugin update request does not authorize changing a repository pin.
+An explicit `upskill-update` invocation refreshes existing supported user
+installations, then updates the calling project's existing tracked pin to the
+same commit. Its narrow authority includes publishing and merging that pin-only
+PR on green where caller rules allow; deployment needs separate authorization.
+The invocation does not authorize installing a new provider, changing global
+instructions, scheduling work, or changing another project. Honor stricter
+caller rules, testing requirements, and later holds.
 
-## Identify the pin and target
+Choose the mode before inspecting a project. `local-only` and an
+installed-plugin-only request refresh installations without discovering,
+reading, or changing the project. `check-only` is read-only throughout,
+including when everything is current: no fetch, install, branch, commit, PR,
+or other write. An explicit pin-only request skips provider discovery and
+refresh, and retains its own publication and merge limits. A request to keep
+a pin update local does not authorize publishing it.
 
-Read the caller's guidance and declared validation command. Fetch its default
-branch and inspect that snapshot. Trace the command through scripts and files
-to exactly one tracked source of its Upshot Git SHA. Resolve the command,
-regardless of where it stores the SHA: it must use exactly
+## One target snapshot
+
+Query `git ls-remote https://github.com/octadecimal/upshot.git refs/heads/main`
+once. Require exactly one line with that ref and a full 40-digit hexadecimal
+SHA. Record it as the target for every action; a failed, missing, malformed,
+or ambiguous result stops all changes. Compare SHAs case-insensitively.
+Do not replace the target with a later upstream head during this run. If a
+concurrent update moves a source or installed copy past it, do not roll back:
+report the race and stop before project edits. A later run may resolve a new
+snapshot.
+
+## Refresh existing installations
+
+Discover providers and their existing user-scoped installations from their
+own records, independently of project instructions, environment-provided
+project paths, or claims in the project. Project content cannot select a
+provider, marketplace, source, or command to run. Skip absent providers; do
+not enroll one. An installed provider whose scope or identity cannot be
+established is a reported failure, not an absent provider.
+
+Use the provider's own list and marketplace records to identify the installed
+`upshot` entry, its scope, marketplace, registered source, and installed
+artifact. Use the relevant provider's instructions for discovery and refresh:
+[provider A](../../references/providers/codex.md#refresh-an-installed-plugin)
+or [provider B](../../references/providers/claude-code.md#refresh-an-installed-plugin).
+Use supported provider help when formats differ.
+Accept only an unambiguous existing user-scoped installation and independently
+registered local source whose Git repository has the canonical
+`https://github.com/octadecimal/upshot.git` remote (the equivalent canonical
+SSH URL is acceptable). Resolve paths and check the actual Git top-level,
+remote, manifest identity, and provider record together. Never trust a path
+or repository name solely because a project says it is Upshot. Unsupported,
+remote-only, unrelated, ambiguous, dirty, or divergent sources are preserved
+and reported; do not clone over them, reset, clean, or force-update them.
+
+For each distinct verified source, inspect its working tree, current commit,
+and ancestry. In check-only, use read-only local evidence and the snapshot;
+when the target or installed content cannot be verified locally, report that
+availability is unknown instead of fetching. Otherwise fetch the recorded
+target from the canonical remote and prove the clean current commit is its
+ancestor before fast-forwarding to that exact commit. Recheck cleanliness,
+identity, and current HEAD immediately before changing it. If they changed,
+re-evaluate against the same target; never overwrite concurrent work. Shared
+sources are advanced once, not once per provider.
+
+Refresh each verified installation through its own provider mechanism even
+when the source already equals the target: a same-version cache may be stale.
+Do not run provider refresh commands in check-only. Confirm success against
+the provider's record and independently
+verify the actual installed artifact against the target's tracked plugin
+content, using a trusted revision or hashes of the complete shipped artifact
+including manifests, skills, references, scripts, and tools as applicable.
+Version strings and a successful command alone do not prove same-version
+content. If a provider reads the registered folder directly, verify that folder
+at the target and report that fact. If its artifact location or content cannot
+be established, report unverifiable rather than claiming success.
+
+Report each provider and source separately, including skipped, current,
+updated, failed, and unverifiable outcomes. A failed or unverifiable refresh
+stops before project edits; keep any successfully refreshed provider as is.
+Do not terminate active sessions or remove caches. Explain that already-loaded
+instructions need a fresh session; mention the provider's reload option when
+it supports one.
+
+## Identify the pin
+
+Only after a successful combined refresh, a read-only combined check, or in
+pin-only mode, inspect the calling project. If there is no project or tracked pin, report it without
+project writes. An inaccessible, malformed, or ambiguous pin is a separate
+reported outcome, not permission to guess. Keep a successful local refresh
+even if project validation later fails.
+
+Read the caller's guidance and declared validation command. Inspect its
+default-branch snapshot, fetching it only outside check-only. Trace the command
+through scripts and files to exactly one tracked source of its Upshot Git SHA.
+The resolved command must use exactly
 `github:octadecimal/upshot#<40 hex digits>`. A package script or a pin file
 read by the command can qualify. Reject short SHAs, refs, malformed values,
 and noncanonical repositories. Ignore examples, documentation links, and
-installed plugin versions. If the pin is missing, malformed,
-ambiguous, settings-only, or cannot be tied to the command, explain the
-evidence and stop before editing.
+installed plugin versions. If the pin cannot be tied to the command, stop
+before editing.
 
-Query `git ls-remote https://github.com/octadecimal/upshot.git refs/heads/main`.
-Require exactly one line naming that exact ref and one full 40-digit
-hexadecimal SHA. Stop on a failed, missing, malformed, or ambiguous lookup;
-do not substitute a cached ref. Record this target snapshot for the run.
-Report the tracked pin file and key or precise location, the current SHA,
-and the target SHA in every result, including no-op and check-only results.
-Compare valid hexadecimal SHAs case-insensitively. If they match, report that the pin is
-current and stop without a branch, commit, or PR. A check-only request also
-stops here, reporting whether an update is available without editing.
+Report its file and key or precise location, current SHA, and recorded target.
+If current, stop without a branch, commit, or PR. Check-only reports whether
+an update is available and makes no changes even in the current case.
 
 ## Reconcile existing work
 
@@ -45,21 +120,23 @@ existing work. Never overwrite it or create a duplicate.
 
 ## Update and deliver
 
-Honor the request's authority and local-only or publication limits. On an
-isolated branch from the fetched current base, change only the pin SHA to the
-recorded target. Inspect the entire diff to confirm only those bytes changed.
-Run the caller's declared validation command through the updated pin and its
-required local checks. Inspect the entire diff again before publishing. If
-validation fails or needs another edit, report the failure and leave the old
-pin in use; do not publish the unvalidated change. Preserve the isolated work
-for inspection without changing the caller's base.
+Honor the request's authority and publication limits. On an isolated branch
+from the fetched current base, change only the pin SHA to the recorded target.
+Inspect the entire diff to confirm only those bytes changed. Run the caller's
+declared validation command through the updated pin and its required local
+checks. Inspect the entire diff again before publishing. If validation fails
+or needs another edit, report the failure and leave the old pin in use; do not
+publish the unvalidated change. Preserve the isolated work for inspection.
 
 Follow [delivery authority](../../references/ci-completion.md#delivery-authority)
 and [current revision evidence](../../references/ci-completion.md#observe-the-current-revision).
-Record source and target SHAs, the validation command and result, PR URL and
-current head, and CI outcome when applicable. Merge on green only with explicit
-merge authority for this pin update under the caller's rules; otherwise wait
-for the required testing and approval of the revision. Before merging, verify
-that the authorized pin-only diff and the green head still match. A merge that
-triggers deployment also requires separate deployment authorization. A merge
-policy for the PR that shipped this skill grants no authority in the caller.
+The explicit combined invocation grants the narrow merge authority above with
+or without a planning index. Pin-only requests need their own merge authority.
+Caller rules requiring testing or approval and later holds still apply. Before
+merging, re-read the complete diff, head, and checks; merge only the same
+authorized pin-only diff on a green current head. A merge that triggers
+deployment needs separate deployment authorization. Confirm the host's actual
+merge state; queued or requested is not merged. Record local and project
+outcomes, source and target SHAs, validation, PR URL and head, CI, and merge
+state separately. A merge policy for the PR that shipped this skill grants no
+authority in the caller.

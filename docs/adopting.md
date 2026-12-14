@@ -432,10 +432,12 @@ Ubuntu and Windows, in its `npx` job.
 
 ### Moving the pin
 
-Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to check or update
-the tracked command pin. It reports the current and target commits and, when
-authorized, validates a pin-only pull request. The installed plugin has its
-own update process.
+Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to refresh existing
+installed copies and update the tracked command pin to the same snapshot.
+Use `check-only` for a read-only report, `local-only` for installation alone,
+or ask for pin-only when the installed plugin should not change. The skill
+reports local and project outcomes separately and respects this repository's
+delivery rules and any separate deployment boundary.
 
 1. Pick a commit on `octadecimal/upshot`, for example the head of `main`:
    `git ls-remote https://github.com/octadecimal/upshot main`.
