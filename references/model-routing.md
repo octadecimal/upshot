@@ -10,6 +10,22 @@ harness: [codex.md](providers/codex.md) or [claude-code.md](providers/claude-cod
 It maps each role and tier to models, and the dispatch header to the actual
 dispatch and follow-up tools.
 
+## T3 Code model discovery
+
+Before the first `delegate_task`, use `orchestrator_capabilities` without
+`search` when the thread needs to check several model families or providers.
+For planning, include the reviewer as well as the planner in that check.
+Reuse the result for dispatch. T3's default response is a shortlist, and
+`search` filters models while provider capability flags can remain visible.
+An empty `models` list from an unrelated search, or a model missing from a
+shortlist with omitted entries, leaves that model's availability unknown.
+
+If the result leaves a needed model unresolved, search for its family or exact
+id only when the live host permits another call. Follow the host's call limits.
+Use a confirmed model under the provider's fallback rules when applicable. If
+no eligible model can be confirmed, say what the catalog did and did not show
+and follow the fallback for that role. Use only live model ids for dispatch.
+
 ## Roles
 
 - **Planner**: architecture, task decomposition, material replanning, visual

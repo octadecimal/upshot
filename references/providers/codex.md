@@ -79,13 +79,10 @@ Anthropic.
 | --- | --- |
 | `other.provider` | Anthropic, through Claude Code |
 | `other.model` | Its planner: Fable when the live list has it, otherwise Opus. Use the id the live list gives, and record the id that ran |
-| `other.check` | `orchestrator_capabilities` lists that provider as able to run a cross-provider child task, with the model. Call it once per thread, before the first `delegate_task` |
+| `other.check` | The [T3 catalog](../model-routing.md#t3-code-model-discovery) lists the model under a provider with `canRunCrossProviderChildTask: true` |
 | `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
 
-The other provider cannot be reached when `orchestrator_capabilities` or
-`delegate_task` is missing from the live tool schema, or when the list lacks
-the provider or the model. A subagent on a Codex model is not the other
-provider.
+A subagent on a Codex model is not the other provider.
 
 ## Follow-ups
 
