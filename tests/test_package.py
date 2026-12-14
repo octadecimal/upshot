@@ -297,48 +297,90 @@ def old_skill_name_hits(files: dict[str, str]) -> list[str]:
 #   4. the text of the README section headed "Renamed in 2.0".
 OLD_NAME_TEXT = "way" + "point"
 OLD_NAME = re.compile(OLD_NAME_TEXT, re.IGNORECASE)
-OLD_PLAN_NAME = re.compile(r"(?<![A-Za-z0-9_])" + OLD_NAME_TEXT + r"-2(?![\w]|\.\d)")
+# Exemption 3, form by form: the plan's file, a slice reference, a slice's branch, the build
+# coordinator's branch, the follow-ups branch, and the plan's mockup folder. The bare plan name is
+# not one of them, and neither is the name with anything else joined to it.
+OLD_PLAN_NAME = OLD_NAME_TEXT + "-2"
+OLD_PLAN_REFERENCE = re.compile(
+    r"(?<![\w-])(?:"
+    + OLD_PLAN_NAME + r"\.md(?![\w-]|\.\w)"
+    + "|" + OLD_PLAN_NAME + r"/\d+(?![\w-])"
+    + "|" + OLD_PLAN_NAME + r"-\d+(?![\w-])"
+    + "|build-" + OLD_PLAN_NAME + r"(?![\w-]|\.\w)"
+    + "|plan-" + OLD_PLAN_NAME + r"-follow-ups(?![\w-])"
+    + "|mockups/" + OLD_PLAN_NAME + "/"
+    + ")"
+)
+# Exemption 2: a table row of the index whose first cell is the link to that plan.
+OLD_PLAN_INDEX_ROW = re.compile(r"^\|\s*\[[^\]]*\]\(plans/" + OLD_PLAN_NAME + r"\.md\)\s*\|")
 OLD_NAME_SECTION = ("README.md", "Renamed in 2.0")
 PLANNING_INDEX_FILE = "docs/plans.md"
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+ATX_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+PARAGRAPH_LINE = re.compile(r"^ {0,3}[^\s|>#`~*+-]")
 
 
-def section_lines(text: str, heading: str) -> set[int]:
-    """The line numbers under a heading with that exact title, up to the next heading of the same
-    or a higher level. The heading's own line is not one of them, and a fenced block ends nothing."""
-    inside: set[int] = set()
-    level = 0
+def markdown_lines(text: str) -> list[tuple[int, str, bool, tuple[int, str] | None]]:
+    """Each line as (number, text, fenced, heading). `fenced` is true for a fence line and the lines
+    inside it. `heading` is (level, title) on the line that completes a heading: an ATX heading's
+    own line, indented by up to three spaces, or the underline of a setext heading."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    rows = []
     fence = None
-    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
-        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+    for index, line in enumerate(lines):
+        marker = FENCE.match(line)
+        fenced = fence is not None or marker is not None
         if marker:
             if fence is None:
                 fence = marker[1]
             elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
                 fence = None
-        title = re.match(r"^(#{1,6})\s+(.*?)\s*$", line) if fence is None and not marker else None
-        if title and level and len(title[1]) <= level:
+        heading = None
+        if not fenced:
+            atx = ATX_HEADING.match(line)
+            underline = SETEXT_UNDERLINE.match(line)
+            if atx:
+                heading = (len(atx[1]), atx[2])
+            elif underline and index and not rows[-1][2] and PARAGRAPH_LINE.match(lines[index - 1]):
+                heading = (1 if underline[1][0] == "=" else 2, lines[index - 1].strip())
+        rows.append((index + 1, line, fenced, heading))
+    return rows
+
+
+def section_lines(text: str, heading: str) -> set[int]:
+    """The line numbers under a heading with that exact title, up to the next heading of the same
+    or a higher level. No heading's own line is one of them, and a fenced block ends nothing."""
+    rows = markdown_lines(text)
+    inside: set[int] = set()
+    level = 0
+    for position, (number, _, _, found) in enumerate(rows):
+        if found and level and found[0] <= level:
             level = 0
+            if not ATX_HEADING.match(rows[position][1]):
+                inside.discard(number - 1)  # the text line of a setext heading that ends the section
         if level:
             inside.add(number)
-        elif title and title[2] == heading:
-            level = len(title[1])
+        elif found and found[1] == heading:
+            level = found[0]
     return inside
 
 
 def old_name_hits(files: dict[str, str]) -> list[str]:
     """Each tracked file that holds the plugin's earlier name, as `path: the path` or `path:line`."""
-    index_row = re.compile(r"\]\(plans/" + OLD_NAME_TEXT + r"-2\.md\)")
     hits: list[str] = []
     for rel, text in files.items():
         if rel.startswith(PLANS_FOLDER):
             continue
-        if OLD_NAME.search(OLD_PLAN_NAME.sub("", rel)):
+        if OLD_NAME.search(OLD_PLAN_REFERENCE.sub("", rel)):
             hits.append(f"{rel}: the path")
         exempt = section_lines(text, OLD_NAME_SECTION[1]) if rel == OLD_NAME_SECTION[0] else set()
-        for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
-            if number in exempt or (rel == PLANNING_INDEX_FILE and index_row.search(line)):
+        for number, line, fenced, _ in markdown_lines(text):
+            if number in exempt:
                 continue
-            if OLD_NAME.search(OLD_PLAN_NAME.sub("", line)):
+            if rel == PLANNING_INDEX_FILE and not fenced and OLD_PLAN_INDEX_ROW.match(line):
+                continue
+            if OLD_NAME.search(OLD_PLAN_REFERENCE.sub("", line)):
                 hits.append(f"{rel}:{number}")
     return hits
 
@@ -621,7 +663,7 @@ class PackageTests(unittest.TestCase):
                 if new not in text:
                     continue
                 with self.subTest(file=name, form=put_back):
-                    self.assertNotEqual(old_name_hits({name: text.replace(new, put_back, 1)}), [])
+                    self.assertNotEqual(old_name_hits({name: text.replace(new, put_back)}), [])
         # The same file under its earlier path.
         skill = tracked_text("skills/upshot-start/SKILL.md", PLUGIN_ROOT)
         self.assertEqual(old_name_hits({f"skills/{old}-start/SKILL.md": skill}), [f"skills/{old}-start/SKILL.md: the path"])
@@ -641,13 +683,33 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(old_name_hits({"docs/plans.md": f"# Planning index\n\n{row}\n"}), [])
         self.assertEqual(old_name_hits({"docs/plans.md": f"{row}\n| [Other](plans/other.md) | {title} |\n"}), ["docs/plans.md:2"])
         self.assertEqual(old_name_hits({"README.md": row}), ["README.md:1"])
+        # Only the index's own entry: not a fenced example, not prose, not a row that links it later.
+        fenced = f"# Planning index\n\n```markdown\n{row}\n```\n\n~~~\n{row}\n~~~\n"
+        self.assertEqual(old_name_hits({"docs/plans.md": fenced}), ["docs/plans.md:4", "docs/plans.md:8"])
+        prose = f"See [{title} 2.0](plans/{old}-2.md), once called {title}.\n\n{row}\n"
+        self.assertEqual(old_name_hits({"docs/plans.md": prose}), ["docs/plans.md:1"])
+        later = f"| [Other](plans/other.md) | {title}, see [it](plans/{old}-2.md) |\n"
+        self.assertEqual(old_name_hits({"docs/plans.md": later}), ["docs/plans.md:1"])
         # 3. The plan's own name, where a file links the plan or names a slice or a branch of it.
         for text in (f"[the plan](docs/plans/{old}-2.md#the-rename-to-upshot)", f"Slice: {old}-2/18", f"`{old}-2-18`", f"build-{old}-2", f"plan-{old}-2-follow-ups"):
             with self.subTest(allowed=text):
                 self.assertEqual(old_name_hits({"AGENTS.md": text}), [])
-        for text in (f"{old}-20", f"{old}-2.0", f"{title}-2", f"{old}-3", f"{old}-2x", f"my{old}-2", f"{old}-2 and {old}"):
+        for text in (f"docs/plans/mockups/{old}-2/18.html", f"origin/{old}-2-18", f"See {old}-2/18.", f"`build-{old}-2`."):
+            with self.subTest(allowed=text):
+                self.assertEqual(old_name_hits({"AGENTS.md": text}), [])
+        # The plan's name anywhere else is the earlier name like any other.
+        refused = (
+            f"{old}-20", f"{old}-2.0", f"{title}-2", f"{old}-3", f"{old}-2x", f"my{old}-2", f"{old}-2 and {old}",
+            f"{old}-2", f"npm install {old}-2-plugin", f"{old}-2-logo.svg", f"{old}-2-18-x", f"{old}-2-18x",
+            f"{old}-2/x", f"{old}-2.mdx", f"{old}-2.md.bak", f"build-{old}-2-x", f"build-{old}-2.0", f"rebuild-{old}-2",
+            f"x-{old}-2-18", f"plan-{old}-2-follow", f"mockups/{old}-2", f"{old.upper()}-2/18", f"Build-{title}-2",
+        )
+        for text in refused:
             with self.subTest(refused=text):
                 self.assertEqual(old_name_hits({"AGENTS.md": text}), ["AGENTS.md:1"])
+        for rel in (f"assets/{old}-2-logo.svg", f"tools/{old}-2.mjs", f"docs/{old}-2/x.md"):
+            with self.subTest(path=rel):
+                self.assertEqual(old_name_hits({rel: "x\n"}), [f"{rel}: the path"])
         # 4. The text of one README section, to the next heading of its level, and in no other file.
         section = f"# Readme\n\nIntro.\n\n## Renamed in 2.0\n\n{title} is the earlier name.\n\n```text\n# {old}\n```\n\n### Steps\n\n`{old}@{old}`\n\n## Next\n\nAfter.\n"
         self.assertEqual(old_name_hits({"README.md": section}), [])
@@ -655,6 +717,18 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(old_name_hits({"README.md": section.replace("Intro.", title)}), ["README.md:3"])
         self.assertEqual(old_name_hits({"README.md": section.replace("## Renamed in 2.0", f"## Renamed in 2.0 from {title}")}), ["README.md:5", "README.md:7", "README.md:10", "README.md:15"])
         self.assertEqual(old_name_hits({"docs/adopting.md": section}), ["docs/adopting.md:7", "docs/adopting.md:10", "docs/adopting.md:15"])
+        # A heading may be indented by up to three spaces, close with hashes, or be underlined.
+        for ending in ("  ## Install", "   # Install", "## Install ##", "Install\n-------", "Install\n==="):
+            with self.subTest(ending=ending):
+                text = f"## Renamed in 2.0\n\n{title}\n\n{ending}\n\n{old}\n"
+                self.assertEqual(old_name_hits({"README.md": text}), [f"README.md:{len(text.splitlines())}"])
+        for opening in ("   ## Renamed in 2.0", "## Renamed in 2.0 ##", "Renamed in 2.0\n---"):
+            with self.subTest(opening=opening):
+                self.assertEqual(old_name_hits({"README.md": f"{opening}\n\n{title}\n\n### Steps\n\n{old}\n"}), [])
+        # Four spaces make a code block, a deeper heading stays inside, and a rule or a table ends nothing.
+        inside = f"## Renamed in 2.0\n\n    ## Not a heading\n\n{old}\n\n### Deeper\n\n{old}\n\n---\n\n| a |\n| --- |\n| {old} |\n"
+        self.assertEqual(old_name_hits({"README.md": inside}), [])
+        self.assertEqual(old_name_hits({"README.md": f"## Renamed in 2.0 and more\n\n{old}\n"}), ["README.md:3"])
 
     def test_link_validation_excludes_examples_but_keeps_real_links(self) -> None:
         document = "[real](real.md)\n````md\n[example](missing.md)\n```\n````\n[after](after.md)"
@@ -979,6 +1053,49 @@ class PackageTests(unittest.TestCase):
         marketplace = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
         for entry in marketplace["plugins"]:
             self.assertNotIn("icon", entry)  # the directory reads it only from plugin.json
+
+    def test_manifests_name_the_plugin_and_its_repository(self) -> None:
+        repository = "https://github.com/octadecimal/upshot"
+        claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(claude["displayName"], "Upshot")
+        self.assertEqual(claude["homepage"], repository)
+        self.assertEqual(claude["repository"], repository)
+        self.assertEqual(self.manifest["repository"], repository)
+        interface = self.manifest["interface"]
+        self.assertEqual(interface["displayName"], "Upshot")
+        self.assertEqual(interface["websiteURL"], repository)
+        self.assertEqual(interface["supportURL"], repository + "/issues")
+        self.assertEqual(interface["capabilities"], [])
+        # The plugin has no privacy policy or terms page, so no manifest names one.
+        for key in ("privacyPolicyURL", "termsOfServiceURL"):
+            self.assertNotIn(key, interface)
+        for key in ("privacyPolicyUrl", "termsOfServiceUrl"):
+            self.assertNotIn(key, claude)
+        # A skills-only Codex submission declares no hook, app, or MCP server.
+        for key in ("hooks", "apps", "mcpServers", "extensions"):
+            self.assertNotIn(key, self.manifest)
+        for name in (".mcp.json", "mcp.json", ".app.json"):
+            self.assertFalse((PLUGIN_ROOT / name).exists(), name)
+
+    def test_tracked_files_fit_the_directory_limits(self) -> None:
+        # Anthropic's pre-submission checklist: 512 files or fewer, each file that is not an image
+        # or a font under 256 KiB, and a README of at least 40 words outside code blocks.
+        names = tracked_files(PLUGIN_ROOT)
+        self.assertLessEqual(len(names), 512)
+        images = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+        large = sorted(
+            name for name in names
+            if PurePosixPath(name).suffix.lower() not in images and (PLUGIN_ROOT / name).is_file()
+            and (PLUGIN_ROOT / name).stat().st_size >= 256 * 1024
+        )
+        # The hash file is over the limit, which holds a submission for a reviewer and does not
+        # block it. Splitting it would change the baseline check, so it waits for a decision.
+        self.assertEqual(large, ["tests/baseline-line-hashes.txt"])
+        readme = prose_markdown((PLUGIN_ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(readme.split()), 40)
+        attributes = (PLUGIN_ROOT / ".gitattributes").read_text(encoding="utf-8")
+        self.assertNotIn("export-ignore", attributes)
+        self.assertNotIn("export-subst", attributes)
 
     def test_readme_states_the_version_and_the_skill_count(self) -> None:
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")

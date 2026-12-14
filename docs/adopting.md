@@ -179,6 +179,13 @@ Replace `<commit>` with a full 40-character commit SHA from
 `octadecimal/upshot`. Use `plans status` or `plans ready` in place of
 `plans check` for the other queries.
 
+Keep the `github:` prefix. The package is not published to the npm registry,
+so `npx upshot` alone would run an unrelated package.
+
+A pin, an install, or an instruction file from before 2.0.0 uses earlier
+names. [Renamed in 2.0](../README.md#renamed-in-20) lists them and the steps
+for moving.
+
 **The pin is a full commit SHA, not a branch or a tag.** A branch moves under
 the repo without a change in its history, and a short SHA can become ambiguous.
 With a full SHA, the same command runs the same tools every time, on every

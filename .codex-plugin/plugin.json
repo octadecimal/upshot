@@ -16,6 +16,8 @@
     "developerName": "octadecimal",
     "category": "Productivity",
     "capabilities": [],
+    "websiteURL": "https://github.com/octadecimal/upshot",
+    "supportURL": "https://github.com/octadecimal/upshot/issues",
     "defaultPrompt": [
       "Use $upshot-plan to brainstorm this change.",
       "Use $upshot-plan in auto mode to deliver this change through a green PR.",

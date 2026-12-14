@@ -38,7 +38,7 @@ building a plan slice by slice. [The skills](#the-skills) lists them.
 | **Skills** | 13, the same in Codex and Claude Code |
 | **New in 2.0** | [Plans, slices, and builds](#plans-slices-and-builds): a repo keeps its plans as checked Markdown, you pick slices, and Upshot builds them through to merged pull requests |
 | **Turned on by** | The repository having `docs/plans.md`, the planning index. No settings file, and one workflow for every repository |
-| **Coming from 1.x** | Every skill except `upshot-plan` and `upshot-build` has a new name, and two pairs are now one skill each: [Skill names before 2.0](#skill-names-before-20) lists them, and the old names no longer work. Nothing else needs migrating. You will notice that `upshot-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
+| **Coming from 1.x** | The plugin has a new name, every skill has a new name, and two pairs of skills are now one skill each. [Renamed in 2.0](#renamed-in-20) lists the names and the steps for moving an install, and the old names no longer work. Nothing else needs migrating. You will notice that `upshot-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
 
 ## How it works
 
@@ -306,33 +306,9 @@ the need in a natural prompt.
 | [`upshot-verify`](skills/upshot-verify/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
 | [`upshot-author-skills`](skills/upshot-author-skills/SKILL.md) | Create, edit, and test agent skills |
 
-In Claude Code a skill is called `upshot:<name>`, and in Codex `$<name>`.
-
-### Skill names before 2.0
-
-2.0 gave thirteen skills new names and merged two pairs of them, so 15 skills
-became 13. The old names no longer work: there is no alias. If your personal
-instructions or a repository's `AGENTS.md` name a skill, change the name there.
-
-| Before 2.0 | In 2.0 |
-| --- | --- |
-| `using-upshot` | `upshot-start` |
-| `upshot-plan` | `upshot-plan`, unchanged |
-| `upshot-build` | `upshot-build`, unchanged |
-| `upshot-complete` | `upshot-deliver` |
-| `writing-plans` | `upshot-task-plan` |
-| `executing-plans` and `subagent-driven-development` | `upshot-tasks` |
-| `dispatching-parallel-agents` | `upshot-parallel` |
-| `systematic-debugging` | `upshot-debug` |
-| `test-driven-development` | `upshot-tdd` |
-| `requesting-code-review` and `receiving-code-review` | `upshot-review` |
-| `using-git-worktrees` | `upshot-worktrees` |
-| `verification-before-completion` | `upshot-verify` |
-| `writing-skills` | `upshot-author-skills` |
-
-The task workspace moved with its skill, from `.upshot/sdd/` to
-`.upshot/tasks/`. An existing workspace is not migrated: a thread that is
-partway through a plan finishes with the skills it loaded.
+In Claude Code a skill is called `upshot:<name>`, such as
+`upshot:upshot-plan`, and in Codex `$<name>`, such as `$upshot-plan`. Every
+name starts with `upshot-` because Codex mentions a skill by its bare name.
 
 ## Control how far it goes
 
@@ -556,20 +532,138 @@ files.
 
 After updating or reinstalling the plugin, verify all 13 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded
-instructions. When updating from a version with the
-[earlier skill names](#skill-names-before-20), change your personal
-instructions to name `upshot-start` first: the earlier entry skill no longer
-exists, and Codex starts from those instructions alone.
+instructions. An install from before 2.0.0 is not updated: it is replaced, as
+[Renamed in 2.0](#renamed-in-20) describes.
 
 Use `git worktree move` for a linked marketplace source. If moving the primary
 checkout, run `git worktree repair` from its new location and verify every linked
 worktree. Update the Git remote to the repository URL above.
 
 New checkpoints use `<git-common-dir>/upshot/`, and new execution artifacts use
-`.upshot/tasks/`. Preserve existing checkpoints, preview sessions, and artifact
-directories at their recorded locations when resuming earlier work. Do not rewrite
-historical logs, Git history, or old plugin caches. Keep caches needed by running
-previews intact when retiring the previous plugin.
+`.upshot/tasks/`. Both folders ignore themselves in Git. Preserve existing
+checkpoints, preview sessions, and artifact directories at their recorded
+locations when resuming earlier work. Do not rewrite historical logs, Git
+history, or old plugin caches. Keep caches needed by running previews intact
+when retiring a previous copy of the plugin.
+
+### Package for a plugin directory
+
+Nothing here submits the plugin anywhere. A directory takes either the public
+repository or a ZIP file, and both come from one tagged commit:
+
+```text
+git archive --format=zip --prefix=upshot/ --output=upshot-2.0.0.zip <tag>
+```
+
+`git archive` packs only tracked files, so the ZIP holds no cache, worktree,
+or local state. The manifests are `.claude-plugin/plugin.json` for Claude Code
+and `.codex-plugin/plugin.json` for Codex, and each holds only the fields its
+provider documents. Check a copy before sending it with
+`claude plugin validate <path>`. The plugin has no privacy policy or terms of
+service page, so those fields are unset.
+
+What the plugin runs, for a directory's review:
+
+- **One hook, in Claude Code only.** At session start, a Node script reads
+  `skills/upshot-start/SKILL.md` from the plugin's own folder and prints it as
+  context. It reaches no network. The Codex manifest declares no hook, app, or
+  MCP server.
+- **The mockup preview**, only when a skill starts it. A Node server, on the
+  loopback address by default, serves one task-owned folder and records clicks to a file
+  in it. It sends nothing elsewhere.
+- **Helper scripts** in `skills/*/scripts/` and the plan tools in `tools/`,
+  which read and write files in the working directory. One optionally runs a
+  local Graphviz.
+
+The plugin has no telemetry and bundles no credentials. Its skills direct the
+agent to use Git and the host's own tools, such as `gh`, with your account.
+
+## Renamed in 2.0
+
+Upshot was called Waypoint until 2.0.0, its first release. The rename covers
+the repository, the plugin id, the skills, the command, the environment
+variables, and the state folders. Nothing was ever released under the old
+names, so there is no alias and no redirect: the old plugin id, the old skill
+names, and the old command stop working.
+
+| Kind | Before | In 2.0 |
+| --- | --- | --- |
+| Repository | `octadecimal/waypoint` | `octadecimal/upshot` |
+| Plugin id in Claude Code | `waypoint@waypoint` | `upshot@upshot` |
+| Plugin id in a personal Codex marketplace | `waypoint@personal` | `upshot@personal` |
+| Skill in Claude Code | `waypoint:<name>` | `upshot:<name>` |
+| Command | `waypoint plans check`, `bin/waypoint.mjs` | `upshot plans check`, `tools/upshot.mjs` |
+| Pinned command | `github:octadecimal/waypoint#<sha>` | `github:octadecimal/upshot#<sha>` |
+| Environment variables | `WAYPOINT_…` | `UPSHOT_…` |
+| Task workspaces | `.waypoint/sdd/`, later `.waypoint/tasks/` | `.upshot/tasks/` |
+| Checkpoints | `<git-common-dir>/waypoint/` | `<git-common-dir>/upshot/` |
+| Suggested checkout | `~/plugins/waypoint` | `~/plugins/upshot` |
+
+### Move an install
+
+An installed copy cannot update across the rename, because the new marketplace
+holds no plugin with the old name. Remove the old plugin and add the new one.
+First stop any running mockup preview, and let a thread that is partway
+through a task plan finish with the skills it loaded.
+
+In Claude Code:
+
+```text
+claude plugin uninstall waypoint@waypoint
+claude plugin marketplace remove waypoint
+claude plugin marketplace add <path-or-octadecimal/upshot>
+claude plugin install upshot@upshot
+```
+
+In Codex, with the personal marketplace from
+[Install locally in Codex](#install-locally-in-codex):
+
+1. Run `codex plugin remove waypoint@personal`.
+2. Move the checkout from `~/plugins/waypoint` to `~/plugins/upshot`: with
+   `git worktree move` when it is a linked worktree, or by renaming the folder
+   of a plain clone. Check out the revision to load, and set a clone's
+   `origin` to `https://github.com/octadecimal/upshot.git`.
+3. In `~/.agents/plugins/marketplace.json`, change the entry to
+   `"name": "upshot"` with the path `./plugins/upshot`.
+4. Run `codex plugin add upshot@personal`.
+
+Codex also lists a plugin from the repository's Claude marketplace file when
+that marketplace was added to it. If `codex plugin list` shows
+`waypoint@waypoint`, remove that plugin and its marketplace as well.
+
+Then, in both:
+
+1. Change your personal instructions, and any repository's `AGENTS.md` that
+   names a skill, to the new names. The entry skill is `upshot:upshot-start`,
+   as [Personal instructions](#personal-instructions) shows. Codex has no
+   session hook, so it starts from those instructions alone.
+2. Change a pinned command to name `octadecimal/upshot`, and a variable that
+   starts `WAYPOINT_` to start `UPSHOT_`.
+3. Start a new thread and verify 13 skills, each named `upshot-…`.
+
+State is not migrated. Nothing reads, moves, or deletes a `.waypoint/` folder
+or a checkpoint under `<git-common-dir>/waypoint/`. They ignore themselves in
+Git, so delete them whenever no thread uses them.
+
+### Skill names
+
+2.0 also merged two pairs of skills, so 15 skills became 13.
+
+| Before 2.0 | In 2.0 |
+| --- | --- |
+| `using-waypoint` | `upshot-start` |
+| `waypoint-plan` | `upshot-plan` |
+| `waypoint-build` | `upshot-build` |
+| `waypoint-complete` | `upshot-deliver` |
+| `writing-plans` | `upshot-task-plan` |
+| `executing-plans` and `subagent-driven-development` | `upshot-tasks` |
+| `dispatching-parallel-agents` | `upshot-parallel` |
+| `systematic-debugging` | `upshot-debug` |
+| `test-driven-development` | `upshot-tdd` |
+| `requesting-code-review` and `receiving-code-review` | `upshot-review` |
+| `using-git-worktrees` | `upshot-worktrees` |
+| `verification-before-completion` | `upshot-verify` |
+| `writing-skills` | `upshot-author-skills` |
 
 ## Validate
 
@@ -603,8 +697,13 @@ the check fetches nothing. The check has a short list of exact lines it
 allows, each with its reason. Reword any other line it reports.
 
 `tests/test_package.py` also fails when a shipped file names a project that
-uses Upshot or a skill name from before 2.0, when the version differs between the two manifests and
-`package.json`, and when this README's skill count or version drifts from them.
+uses Upshot or a skill name from before 2.0, when the version differs between
+the two manifests and `package.json`, and when this README's skill count or
+version drifts from them. It fails the plugin's earlier name, in any letter
+case, in the text or the path of any tracked file. Four things are exempt:
+`docs/plans/`, the row of `docs/plans.md` that links the 2.0 plan, that plan's
+own name in a link or a slice reference, and the text of
+[Renamed in 2.0](#renamed-in-20).
 
 GitHub Actions runs those checks on Ubuntu and Windows for pushes and pull requests.
 They validate the complete skill catalogue, metadata, local references, and runnable

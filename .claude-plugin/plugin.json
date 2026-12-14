@@ -1,11 +1,13 @@
 {
   "name": "upshot",
+  "displayName": "Upshot",
   "version": "2.0.0",
   "description": "Planner-led workflow: planning, repo plans built slice by slice, economical workers, UI previews, TDD, debugging, reviews, worktrees, and green PR completion.",
   "author": {
     "name": "octadecimal",
     "url": "https://github.com/octadecimal"
   },
+  "homepage": "https://github.com/octadecimal/upshot",
   "repository": "https://github.com/octadecimal/upshot",
   "license": "MIT",
   "icon": "./assets/icon.png",
