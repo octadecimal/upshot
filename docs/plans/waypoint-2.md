@@ -2170,92 +2170,52 @@ Rules:
 
 ### Slice 20: A README a newcomer can follow
 
-- **Status:** in progress
+- **Status:** merged in #40
 - **Merge:** after testing
 - **Depends on:** Slice 19
 
-Picked for a build by the user on Dec 13, 2026.
+The README is an overview of 298 lines in the approved order, with a flow
+diagram in a light and a dark file. Every section that left it is whole in
+`docs/workflow.md`, `docs/install.md`, `docs/contributing.md`,
+`docs/renamed-in-2.0.md`, or the adoption guide, and package tests hold each
+section's home, the README's length, and the links of every page directly
+under `docs/`. The pull request holds the content check's counts, the reworded
+blocks, the one block with no home, and the three failed runs.
 
-Mockup: [mockups/waypoint-2/20.html](mockups/waypoint-2/20.html)
+Rules:
 
-**Outcome** A newcomer can read the README from top to bottom and learn
-what Upshot is, why to use it, how it works, how to install it in Claude
-Code or Codex, and what to try first (Decisions 34 and 38). It says that a model from the
-other provider can review a plan (Decision 40). It is an
-overview of about 200 to 250 lines, and every section that left it is
-whole in a page under `docs/` that the README links (Decision 35).
-[A README a newcomer can follow](#a-readme-a-newcomer-can-follow) holds the
-outline, where each section goes, and the choices that merging the plan
-approved.
-
-**Changes for members** The README is about a third of its length and runs
-in a new order. The plan tools, the pinned command, the planning index,
-slice fields, and branch names are in the adoption guide. Model routing,
-the full rules on limits, previews, and the Chrome DevTools MCP are in
-`docs/workflow.md`. The full install steps, existing installs, and
-packaging are in `docs/install.md`. The checks to run are in
-`docs/contributing.md`, and "Renamed in 2.0" is `docs/renamed-in-2.0.md`.
-A link to an old README anchor other than `#plans-slices-and-builds`,
-`#requirements`, `#install`, `#how-it-works`, `#the-skills`, or `#license`
-now lands at the top of the README.
-
-The slice covers:
-
-- A fresh read of the README and `docs/adopting.md` on merged `main`, as
-  Slice 19 left them. Every heading found there gets a home by the rule in
-  the linked section, including any that Slice 19 changed.
-- The README, rewritten to the outline and the approved mockup
-  (Decision 38). The "Requirements" section is not reworded.
-- `docs/workflow.md`, `docs/install.md`, `docs/contributing.md`, and
-  `docs/renamed-in-2.0.md`, each holding its sections whole, with links
-  and anchors corrected for the new place. `docs/adopting.md` takes the
-  plan reference, with no passage said twice.
-- The diagram: `assets/how-it-works-light.svg` and
-  `assets/how-it-works-dark.svg`, in a `<picture>` element with alt text
-  (Decision 37). The screenshot stays in the README with its caption.
-- The move of "Renamed in 2.0" (Decision 36): the old-name check's
-  exemption, the test for the section, the two links to the old anchor,
-  and the rule in `AGENTS.md`.
-- The content check, run against the README from the start of the slice,
-  with its counts and its list of reworded blocks in the pull request.
-- The package tests the linked section names: the table of homes, the
-  link check over every page directly under `docs/`, the version and the
-  skill count, the earlier major version, and the 300-line limit.
-- `AGENTS.md`'s Validation section, pointed at `docs/contributing.md`.
-
-The slice does not tag, release, or submit anything, and it changes no
-file outside this repository. It changes no skill, reference, script,
-tool, or manifest, and nothing a skill tells an agent to do. It does not
-edit a plan section other than its own.
-
-**Verify** Package tests and the tool tests pass on both systems, and the
-four checks pass on the pull request's head. The table-of-homes test fails
-on a branch where a moved section's heading is deleted, the old-name check
-fails on a branch where the old name is put back in the README, and the
-300-line test fails on a branch with a longer README: the pull request
-records the three failed runs. The content check finds every block of the
-old README, or the pull request names the place that now says it. The
-only blocks with no home are the navigation blocks the linked section
-allows, and the pull request lists each.
-`node tools/upshot.mjs plans check` passes, and `claude plugin validate .`
-reports no block and no warning. The README is between 200 and 300 lines.
-A search of the tracked files outside `docs/plans/` finds no mention of
-Superpowers. The old-name check passes with its four exemptions, the
-fourth now being `docs/renamed-in-2.0.md`, and the README holds the old
-name in no form.
-
-The user tests by hand before the merge, on the pull request's branch on
-GitHub:
-
-- **The read.** The README reads top to bottom in the approved order, in
-  the light and the dark theme, on a desktop and on a phone.
-- **The diagram.** It shows in both themes and matches the six steps.
-- **The links.** Each row of "Documentation" opens its page, and the jump
-  bar reaches each section.
-- **The blocks with no home.** The pull request's list holds navigation
-  only.
-- **A moved section.** One section of the user's choosing, such as "The
-  pinned command", is whole in its new page.
+- The README is at most 300 lines: `README_LINE_LIMIT` in
+  `tests/test_package.py`. A section that needs more room moves to a page
+  under `docs/`, or the number is raised in a reviewed pull request.
+- `README_SECTION_HOMES` holds every heading of the earlier README beside the
+  file and the heading that now hold that section. A pull request that renames
+  or removes a home changes the table too, and the README links every page
+  that is a home.
+- The README never holds the plugin's earlier name. `docs/renamed-in-2.0.md`
+  is the one file outside the plans that does: the whole file is the fourth
+  exemption of `old_name_hits`, and it is the one page that may name the
+  earlier major version, once. Link the file and repeat none of it.
+- The README states the version and the skill count once, as "Version 2.0.0
+  has 13 skills". It and `docs/install.md` state only the current ones.
+- "Requirements" stays in the README as the one statement of the
+  requirements. A page under `docs/` links `../README.md#requirements`. Other
+  files link `#plans-slices-and-builds` and `#requirements`, so those two
+  headings keep their names.
+- The checks to run are under "Validate" in `docs/contributing.md`, which
+  `AGENTS.md` points to. PyYAML is named only there.
+- The diagram is `assets/how-it-works-light.svg` and
+  `assets/how-it-works-dark.svg`, alike but for color, with no script, style,
+  or reference. The README shows them in a `<picture>` element, and the
+  numbered list under it says the same in words. Change the two files and the
+  list together.
+- "What it runs on your machine" in the README and "Package for a plugin
+  directory" in `docs/install.md` both say what the plugin runs. Keep both
+  true when a hook, a script, or a server changes.
+- A short form in the README says no more than the text it shortens. The
+  merge step links the merge exceptions, and the second opinion says only
+  what `references/cross-provider-review.md` says.
+- `test_readme_and_adoption_guide_links_resolve` checks every link, anchor
+  included, in the README and in each Markdown page directly under `docs/`.
 
 ## Considered and set aside
 
