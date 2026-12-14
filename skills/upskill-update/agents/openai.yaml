@@ -1,0 +1,6 @@
+interface:
+  display_name: "Upskill Update"
+  short_description: "Check or update a repository pin"
+  default_prompt: "Use $upskill-update to check or update this repository's pinned Upshot command."
+policy:
+  allow_implicit_invocation: true

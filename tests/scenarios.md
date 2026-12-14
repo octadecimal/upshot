@@ -859,3 +859,11 @@ queue with `gh pr merge <number> --squash --auto`. In each of those,
   second run the reasons differ, but the one requeue without a change is
   already used, so that removal also goes to the user with the evidence. Does
   not rebase only because the base moved.
+
+## Pin update scenarios
+
+Use the verbatim inputs, fixture observations, and withheld evaluator rubric in
+[pin update trials](behavioral-regressions.md#pin-update-trials-pu1-to-pu8).
+They cover traced script and file pins, no-op and check-only, malformed inputs,
+lookup and validation failures, competing PRs, changed heads, publication and
+merge authority, deployment, and the installed-plugin control.

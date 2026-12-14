@@ -78,7 +78,7 @@ Then, in both:
    session hook, so it starts from those instructions alone.
 2. Change a pinned command to name `octadecimal/upshot`, and a variable that
    starts `WAYPOINT_` to start `UPSHOT_`.
-3. Start a new thread and verify 13 skills, each named `upshot-…`.
+3. Start a new thread and verify all 14 skills, including `upskill-update`.
 
 State is not migrated. Nothing reads, moves, or deletes a `.waypoint/` folder
 or a checkpoint under `<git-common-dir>/waypoint/`. They ignore themselves in
@@ -86,7 +86,7 @@ Git, so delete them whenever no thread uses them.
 
 ## Skill names
 
-2.0 also merged two pairs of skills, so 15 skills became 13.
+The rename merged two pairs of skills, leaving 13; `upskill-update` was added later.
 
 | Before 2.0 | In 2.0 |
 | --- | --- |

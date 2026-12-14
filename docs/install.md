@@ -12,7 +12,7 @@ plugin is packaged for a plugin directory.
 First check the [requirements](../README.md#requirements). Then add the
 [personal instructions](#personal-instructions) in either harness.
 
-Both run the same 13 skills, gates, and delivery rules, with the model mapping
+Both run the same 14 skills, gates, and delivery rules, with the model mapping
 in [Model routing](workflow.md#model-routing).
 
 ## Install in Claude Code
@@ -26,7 +26,7 @@ claude plugin marketplace add <path-or-octadecimal/upshot>
 claude plugin install upshot@upshot
 ```
 
-Start a fresh session and verify all 13 `upshot:` skills appear. Then add the
+Start a fresh session and verify all 14 `upshot:` skills appear, including `upshot:upskill-update`. Then add the
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 
@@ -94,7 +94,7 @@ to your personal instructions, `~/.codex/AGENTS.md` for Codex and
 `~/.claude/CLAUDE.md` for Claude Code, preserving any existing content. The
 text is the same in both.
 
-Start a new thread and verify all 13 Upshot skills are available. Existing
+Start a new thread and verify all 14 Upshot skills are available. Existing
 threads retain already-loaded instructions. If another workflow plugin with
 overlapping skills is installed, remove it through its harness's own plugin
 command, so that one set of gates runs. Do not manually remove plugin-cache
@@ -102,7 +102,7 @@ files.
 
 ## Existing installations and artifacts
 
-After updating or reinstalling the plugin, verify all 13 skills through fresh
+After updating or reinstalling the plugin, verify all 14 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded
 instructions. An install from before 2.0.0 is not updated: it is replaced, as
 [Renamed in 2.0](renamed-in-2.0.md) describes.
