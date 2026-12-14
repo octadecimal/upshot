@@ -306,9 +306,12 @@ one disagree, this one holds once its slices merge. It replaces
 | To adopt: add `waypoint.json`, the index, a plan, commands, a CI step | The same list without `waypoint.json` |
 
 **What stays** The "With plans" paragraphs and sections, each rule's one
-home, the merge exceptions, and what a slice is. A plan rule still applies
-only to work that is a slice. Work that is not a slice, in any repository,
-is delivered as it is today (Decision 18).
+home, the merge exceptions, and what a slice is. The index alone turns on
+planning with plans and builds: a request to plan opens a plan pull request,
+and a request to build goes to `waypoint-build`, whether or not a slice
+exists yet. The slice delivery rules need both the index and work that is a
+slice. Work that is not a slice, in any repository, is delivered as it is
+today (Decision 18).
 
 **Choices this section makes that the user has not confirmed.** Merging the
 plan pull request approves them:
@@ -342,8 +345,11 @@ plan pull request approves them:
   repository keeps no plans and that `waypoint-plan` can start them, and
   stops, as it does today without `waypoint.json`.
 - **A `docs/plans.md` that is not this format.** The file's presence is the
-  only condition. When `plans check` shows that the file is something else, a
-  skill tells the user and asks before it changes the file.
+  only condition for reading it. `plans check` cannot tell: it passes on any
+  index when `docs/plans/` holds no plan. So before a skill first writes to a
+  `docs/plans.md` that links no plan as `plans/<plan>.md`, it shows the user
+  the file and asks whether it is the planning index. It also asks when
+  `plans check` fails on the index.
 - **Slice 15 edits Slice 12's README and adoption guide**, after Slice 12 has
   merged. It does not edit Slice 12's section of this plan.
 
@@ -920,8 +926,11 @@ The slice covers:
 - `references/plan-format.md`: a "Slice fields" section replaces
   "waypoint.json", "Files" and "Configured fields" follow, and
   `plan-format.test.mjs` checks the new example block.
-- The README's paragraph on configuring the tools, under "Validate",
-  describes the section. The rest of the README waits for Slice 15.
+- Every passage of the README and `docs/adopting.md` that tells a reader how
+  to configure slice fields, wherever Slice 12 left it, describes the section
+  instead, and no link points at the removed "waypoint.json" heading of the
+  plan format. What those two files say about the switch and about 1.x waits
+  for Slice 15.
 - The sample repo: a test shows that a copy with a declared field passes
   `check` and that the same copy without the declaration fails.
 - This repository's `waypoint.json` and the fixture's stay until Slice 14,
@@ -970,8 +979,11 @@ The slice covers:
   PL5, SD4, RT2, and BD6 are set up by removing `docs/plans.md`, not
   `waypoint.json`, and expect ordinary work described without "1.x". RT1
   checks for the index. New scenarios cover the offer accepted, the offer
-  declined, bounded work with no offer, and a repository that keeps Markdown
-  plans elsewhere and has no `docs/plans.md`.
+  declined, bounded work with no offer, a repository that keeps Markdown
+  plans elsewhere and has no `docs/plans.md`, a repository whose
+  `docs/plans.md` is an unrelated file, and a plan-only request in a
+  repository with the index and no slice for the subject, which still opens
+  a plan pull request.
 
 **Verify** Package tests pass on both systems. The changed and new scenarios
 run as trials on copies of the sample repo, and the pull request records
@@ -1037,8 +1049,9 @@ the guide resolves. The trial's recorded actions match the scenarios.
 ## Risks
 
 - **A repository that already has a `docs/plans.md` of another kind** now
-  counts as one with plans. `plans check` fails on it, and a skill asks
-  before it changes the file.
+  counts as one with plans. `plans check` does not always fail on it, so a
+  skill asks before it first writes to an index that links no plan. Slice 14
+  has a scenario for it.
 - **2.0.0 tagged after Slice 12 and before Slice 15** would ship the switch.
   Decision 19 forbids the tag until Slice 15 merges, and a tag always needs
   the user's own authorization.
