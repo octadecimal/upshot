@@ -26,7 +26,7 @@ claude plugin marketplace add <path-or-octadecimal/upshot>
 claude plugin install upshot@upshot
 ```
 
-Start a fresh session and verify all 14 Upshot skills appear. Then add the
+Start a fresh session and verify all 14 `upshot:` skills appear, including `upshot:upskill-update`. Then add the
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 

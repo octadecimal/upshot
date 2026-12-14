@@ -13,9 +13,12 @@ plugin update request does not authorize changing a repository pin.
 
 Read the caller's guidance and declared validation command. Fetch its default
 branch and inspect that snapshot. Trace the command through scripts and files
-to exactly one tracked source of its Upshot Git SHA. A package script or a
-pin file read by the command can qualify. Ignore examples, documentation
-links, and installed plugin versions. If the pin is missing, malformed,
+to exactly one tracked source of its Upshot Git SHA. Resolve the command,
+regardless of where it stores the SHA: it must use exactly
+`github:octadecimal/upshot#<40 hex digits>`. A package script or a pin file
+read by the command can qualify. Reject short SHAs, refs, malformed values,
+and noncanonical repositories. Ignore examples, documentation links, and
+installed plugin versions. If the pin is missing, malformed,
 ambiguous, settings-only, or cannot be tied to the command, explain the
 evidence and stop before editing.
 
@@ -23,7 +26,9 @@ Query `git ls-remote https://github.com/octadecimal/upshot.git refs/heads/main`.
 Require exactly one line naming that exact ref and one full 40-digit
 hexadecimal SHA. Stop on a failed, missing, malformed, or ambiguous lookup;
 do not substitute a cached ref. Record this target snapshot for the run.
-Report the current and target SHAs. If they match, report that the pin is
+Report the tracked pin file and key or precise location, the current SHA,
+and the target SHA in every result, including no-op and check-only results.
+Compare valid hexadecimal SHAs case-insensitively. If they match, report that the pin is
 current and stop without a branch, commit, or PR. A check-only request also
 stops here, reporting whether an update is available without editing.
 

@@ -370,11 +370,6 @@ plan, runs the pinned `npx` command directly. Do the three moves in the same
 pull request that adds the index, so that every later thread finds the command
 in `AGENTS.md`.
 
-Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to check or update
-the tracked command pin. It reports the current and target commits and, when
-authorized, validates a pin-only pull request. The installed plugin has its
-own update process.
-
 ### Where to keep the pin
 
 Keep the SHA in one place, and have every caller read that place, so a pin move
@@ -436,6 +431,11 @@ workflow runs the same command from a clean directory outside its checkout, on
 Ubuntu and Windows, in its `npx` job.
 
 ### Moving the pin
+
+Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to check or update
+the tracked command pin. It reports the current and target commits and, when
+authorized, validates a pin-only pull request. The installed plugin has its
+own update process.
 
 1. Pick a commit on `octadecimal/upshot`, for example the head of `main`:
    `git ls-remote https://github.com/octadecimal/upshot main`.
