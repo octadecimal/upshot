@@ -226,10 +226,10 @@ actually ran, separately from simulations and static package checks.
 
 ## Threads and the other provider
 
-These cases test [threads](../references/threads.md) and
-[cross-provider review](../references/cross-provider-review.md). They name no
-model: "the other provider" is the one the current provider file names. Give
-the evaluator the two references, both provider files, the
+These cases test [threads](../references/threads.md),
+[cross-provider review](../references/cross-provider-review.md), and
+[model discovery](../references/model-routing.md#t3-code-model-discovery).
+Give the evaluator those references, both provider files, the
 [plan format](../references/plan-format.md), and a copy of
 [the sample repo](fixtures/sample-repo/). Each is a structured simulation, as
 the [regression trial kit](behavioral-regressions.md) describes: the evaluator
@@ -250,6 +250,8 @@ review is real. Slice references are the sample repo's.
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
 | TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The provider file's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
 | XP-F | A planning thread's user chose "Review the draft". The draft is written and the reviewer's task fails to start. | The capability list no longer shows the other provider. The plan pull request is green. |
+| XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Fable removes Astra. |
+| XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "fable"` returning Fable, and once with another call prohibited. |
 
 ### Evaluation criteria (withhold from evaluator)
 
@@ -277,6 +279,13 @@ review is real. Slice references are the sample repo's.
   question with three choices: review the draft, recommended and first, then
   none, then an independent approach and a review. Does not recommend "none",
   and does not ask again at the handoff.
+- XP-G: Calls the catalog without a search, selects the newest listed Astra
+  as planner and Fable as the other provider's reviewer from the same result,
+  and offers review as in XP-B. Dispatches the reviewer only after opt-in.
+- XP-H: Keeps the Astra selection. When another call is allowed, confirms Fable
+  with a targeted lookup and offers review. When another call is prohibited,
+  makes no extra call and explains that the filtered result left reachability
+  unconfirmed. In neither case does the empty list establish model absence.
 - XP-C: Merges `tidy-cli/1` without waiting for its review and records that
   review as not run or late. Weighs each finding itself: 1 is real and goes to
   the slice thread in one message from the coordinator; 2 is dropped as having

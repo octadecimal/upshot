@@ -13,23 +13,27 @@ says which model that is and how to reach it.
 
 Do this before asking either question below. The other provider is reachable
 only when the check in the provider file succeeds in this session: a live tool
-lists that provider's model and can start a task on it.
+lists that provider's model and the live schema exposes the dispatch tool.
+Use the [T3 catalog guidance](model-routing.md#t3-code-model-discovery) to
+resolve an incomplete model list before deciding whether to offer review.
 
-**When it cannot be reached:**
+**When reachability is unavailable or unconfirmed:**
 
 - Do not ask the question. Carry on as if the answer were "none".
 - Say so once, in one line, with what you checked, for example "Cross-provider
   review was not offered: this session has no tool that reaches the other
-  provider." Do not raise it again in that run.
+  provider." If a filtered or shortened list leaves the check unresolved and
+  the host limits further lookup, report that reachability was unconfirmed.
+  Do not raise it again in that run.
 - Do not install a tool, add credentials, change billing or model settings, or
   shell out to another product to make it reachable.
 - Do not run a model from your own provider in its place and call that
   cross-provider. A same-provider review is an ordinary
   [code review](../skills/upshot-review/SKILL.md) and is not counted
   here.
-- If the user asked for a cross-provider review by name, tell them it cannot
-  run, show what you checked, and ask how they want to continue. Never report a
-  review that did not happen.
+- If the user asked for a cross-provider review by name, explain why it could
+  not be started, show what you checked, and ask how they want to continue.
+  Never report a review that did not happen.
 
 If the other provider stops being reachable partway through, what happens
 depends on what was waiting for it:
