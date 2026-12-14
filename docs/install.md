@@ -120,20 +120,53 @@ when retiring a previous copy of the plugin.
 
 ## Package for a plugin directory
 
-Nothing here submits the plugin anywhere. A directory takes either the public
-repository or a ZIP file, and both come from one tagged commit:
+Nothing here submits the plugin anywhere. Each directory takes the plugin in
+its own form, and both forms come from one tagged commit. The manifests are
+`.claude-plugin/plugin.json` for Claude Code and `.codex-plugin/plugin.json`
+for Codex, and each holds only the fields its provider documents.
+
+The plugin has a [privacy policy](../PRIVACY.md) and
+[terms of service](../TERMS.md), both at the repository's root. The Codex
+manifest links them in `interface.privacyPolicyURL` and
+`interface.termsOfServiceURL`, at their addresses on `main`, so a correction
+to either page reaches a listing without a release. The Claude manifest names
+neither page.
+
+### For Claude's directory
+
+Claude's directory takes the public repository at a branch or a tag, and never
+a ZIP file. Check a copy with `claude plugin validate <path>`. That command
+runs only part of what the directory checks, so a pass there promises no
+listing.
+
+### For OpenAI's directory
+
+OpenAI's directory takes a ZIP file, and it refuses one that holds a lifecycle
+hook. Build the ZIP from the tag, at the repository's root:
 
 ```text
-git archive --format=zip --output=upshot-2.0.0.zip <tag>
+git archive --format=zip --output=upshot-codex-2.0.0.zip <tag> -- . ':!.claude-plugin' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs'
 ```
 
-`git archive` packs only tracked files, so the ZIP holds no cache, worktree,
-or local state, and with no `--prefix` the manifests sit at the ZIP's root,
-where a directory looks for them. The manifests are `.claude-plugin/plugin.json` for Claude Code
-and `.codex-plugin/plugin.json` for Codex, and each holds only the fields its
-provider documents. Check a copy before sending it with
-`claude plugin validate <path>`. The plugin has no privacy policy or terms of
-service page, so those fields are unset.
+Type it as one line in PowerShell or a POSIX shell. `cmd.exe` does not read
+single quotes, so use one of those two.
+
+- `git archive` packs only tracked files, so the ZIP holds no cache, worktree,
+  or local state. With no `--prefix`, `.codex-plugin/plugin.json` sits where
+  Codex looks for it, and the ZIP has no `plugin.json` at its root.
+- The command leaves out three paths: `.claude-plugin/`, which holds the
+  manifest that declares the hook and the Claude marketplace file; the hook's
+  script; and the test of that script. The ZIP then holds no hook and nothing
+  that declares one.
+- Everything else stays, because skills and references link into the rest of
+  the tree.
+- The tests that stay in the ZIP are for contributors and expect the whole
+  repository. The package tests and the out-of-the-box run read the Claude
+  manifest, so they do not pass from the ZIP and are not meant to.
+
+No ZIP is tracked: `.gitignore` lists `*.zip`. A package test builds this ZIP
+with the command above and fails when it holds a hook, lacks a file the Codex
+manifest names, or differs from the tracked files without those three paths.
 
 What the plugin runs, for a directory's review:
 
@@ -152,3 +185,6 @@ What the plugin runs, for a directory's review:
 
 The plugin has no telemetry and bundles no credentials. Its skills direct the
 agent to use Git and the host's own tools, such as `gh`, with your account.
+The [privacy policy](../PRIVACY.md) lists what reaches a network. Keep it true
+in the same pull request that changes a hook, a helper, a server, or what a
+skill reaches.

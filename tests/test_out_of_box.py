@@ -18,9 +18,11 @@ from out_of_box import (
     coverage_problems,
     helper_files,
     javascript_import_problems,
+    javascript_network_problems,
     javascript_program_problems,
     package_problems,
     python_import_problems,
+    python_network_problems,
     python_program_problems,
     source_problems,
     unlisted_programs,
@@ -375,6 +377,149 @@ class JavaScriptCheckTests(unittest.TestCase):
         problems = javascript_program_problems(START_SERVER, added, browser_opener=True)
         self.assertEqual(len(problems), 1)
         self.assertIn(f"'{DIAGRAM_PROGRAM}'", problems[0])
+
+
+class NetworkCheckTests(unittest.TestCase):
+    NONE = Helper("preview")
+    ONE = Helper("preview", http_requests=1)
+    NO_REQUEST = Helper("preview", http_requests=0)
+    PAGE = Helper("preview", page_socket=True)
+    LOAD_FORMS = (
+        "const m = require('{}');", "import m from '{}';", "import('{}');", "import '{}';", "export * from '{}';",
+    )
+    SOCKET_URL = "function socketUrl() {\n  return 'ws://' + window.location.host + path;\n}\n"
+
+    def js(self, text: str, helper: Helper | None = None) -> list[str]:
+        return javascript_network_problems("x.cjs", text + "\n", helper or self.NONE)
+
+    def test_the_real_helpers_declare_what_they_reach(self) -> None:
+        self.assertEqual(HELPERS[SERVER].http_requests, 0)
+        self.assertEqual(HELPERS[START_SERVER].http_requests, 1)
+        self.assertTrue(HELPERS["skills/upshot-plan/scripts/helper.js"].page_socket)
+        self.assertIsNone(HELPERS["tools/upshot.mjs"].http_requests)
+
+    def test_a_module_that_reaches_a_network_fails_in_every_form_with_or_without_the_prefix(self) -> None:
+        for module in ("https", "http2", "net", "tls", "dgram", "dns", "dns/promises", "inspector", "inspector/promises"):
+            for prefix in ("node:", ""):
+                for form in self.LOAD_FORMS:
+                    text = form.format(prefix + module)
+                    with self.subTest(text=text):
+                        problems = self.js(text, self.ONE)
+                        self.assertTrue(any(f"node:{module}" in problem for problem in problems), problems)
+        for module in ("fs", "path", "crypto"):
+            with self.subTest(module=module):
+                self.assertEqual(self.js(f"const m = require('node:{module}');"), [])
+
+    def test_node_http_needs_a_declared_count(self) -> None:
+        text = "const http = require('node:http');\nhttp.createServer(f);"
+        self.assertEqual(len(self.js(text)), 1)
+        self.assertNotEqual(self.js(text.replace("node:http", "http"), self.NO_REQUEST), [])
+        self.assertEqual(self.js(text, self.NO_REQUEST), [])
+
+    def test_the_request_count_is_exact(self) -> None:
+        load = "const http = require('node:http');\n"
+        one = load + "function r() { return http.request({ host }, f); }"
+        self.assertEqual(self.js(one, self.ONE), [])
+        self.assertEqual(self.js(one + "\nhttp.createServer(f);", self.ONE), [])
+        problems = self.js(one + "\nhttp.request({}, g);", self.ONE)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("2 outbound requests", problems[0])
+        self.assertIn("only 1 is allowed", problems[0])
+        self.assertEqual(len(self.js(load + "http.createServer(f);", self.ONE)), 1)
+        self.assertEqual(len(self.js(one, self.NO_REQUEST)), 1)
+
+    def test_node_http_is_allowed_only_in_one_form_and_for_two_uses(self) -> None:
+        load = "const http = require('node:http');\n"
+        for text in (
+            load + "http.get(u, f);",
+            load + "const agent = http.globalAgent;",
+            load + "use(http);",
+            load + "const other = http;",
+            load + "promisify(http.request)",
+            load + "const { request } = http;",
+            "const { request } = require('node:http');",
+            "const h = require('node:http');",
+            "import http from 'node:http';",
+            load + load.replace("http", "http", 1),
+        ):
+            with self.subTest(text=text):
+                self.assertNotEqual(self.js(text, self.ONE), [])
+        self.assertTrue(any("form other than" in problem for problem in self.js("const h = require('node:http');", self.ONE)))
+
+    def test_a_comment_or_a_string_is_not_a_use_of_http(self) -> None:
+        text = "const http = require('node:http');\n// http.request(a)\nconst s = 'http.get(b)';\n/* use(http) */\nhttp.createServer(f);"
+        self.assertEqual(self.js(text, self.NO_REQUEST), [])
+        self.assertEqual(self.js("// const h = require('node:https');\nconst s = \"require('node:net')\";"), [])
+        self.assertEqual(self.js("const m = { http: 1 }; m.http.get(x);"), [])
+
+    def test_fetch_and_the_other_page_requests_fail(self) -> None:
+        for text in (
+            "fetch('https://x.example')", "globalThis.fetch(u)", "await fetch(u)", "window.fetch(u)", "self.fetch(u)",
+            "new XMLHttpRequest()", "new EventSource(u)", "navigator.sendBeacon(u)", "importScripts(u)",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(len(self.js(text)), 1)
+        for text in ("cache.fetch(key)", "// fetch(u)", "const s = 'fetch(u)';", "refetch(u)", "const fetched = 1;"):
+            with self.subTest(text=text):
+                self.assertEqual(self.js(text), [])
+
+    def test_a_web_socket_goes_only_to_the_pages_own_address(self) -> None:
+        good = self.SOCKET_URL + "var s = new WebSocket(socketUrl());"
+        self.assertEqual(self.js(good, self.PAGE), [])
+        self.assertEqual(len(self.js(good, self.NONE)), 1)
+        self.assertEqual(len(self.js(good + "\nvar t = new WebSocket(socketUrl());", self.PAGE)), 1)
+        self.assertEqual(len(self.js(self.SOCKET_URL + "new WebSocket('wss://x.example');", self.PAGE)), 1)
+        self.assertEqual(len(self.js("new WebSocket(socketUrl());", self.PAGE)), 1)
+        self.assertEqual(self.js(self.SOCKET_URL + "var o = WebSocket.OPEN; // new WebSocket(u)\nnew WebSocket(socketUrl());", self.PAGE), [])
+        self.assertEqual(len(self.js(self.SOCKET_URL, self.PAGE)), 1)
+        for body in ("return 'wss://x.example/ws';", "return 'ws://' + 'x.example';"):
+            with self.subTest(body=body):
+                text = "function socketUrl() {\n  " + body + "\n}\nnew WebSocket(socketUrl());"
+                self.assertNotEqual(self.js(text, self.PAGE), [])
+        literal = "function socketUrl() {\n  return window.location.host + 'wss://x.example';\n}\nnew WebSocket(socketUrl());"
+        self.assertNotEqual(self.js(literal, self.PAGE), [])
+
+    def test_a_page_checks_the_script_inside_it(self) -> None:
+        page = "<html><script>fetch('/x');</script><p>fetch(u)</p></html>\n"
+        self.assertEqual(len(javascript_network_problems("x.html", page, self.NONE)), 1)
+
+    def test_the_real_files_with_a_network_reach_added_fail(self) -> None:
+        added = real_text(START_SERVER) + "\nconst https = require('node:https');\n"
+        problems = javascript_network_problems(START_SERVER, added, HELPERS[START_SERVER])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("node:https", problems[0])
+        added = real_text(SERVER) + "\nhttp.request({});\n"
+        self.assertNotEqual(javascript_network_problems(SERVER, added, HELPERS[SERVER]), [])
+        page = "skills/upshot-plan/scripts/helper.js"
+        added = real_text(page) + "\nfetch('/x');\n"
+        self.assertNotEqual(javascript_network_problems(page, added, HELPERS[page]), [])
+        for rel in (SERVER, START_SERVER, page):
+            with self.subTest(rel=rel):
+                self.assertEqual(javascript_network_problems(rel, real_text(rel), HELPERS[rel]), [])
+        brief = "skills/upshot-tasks/scripts/task_brief.py"
+        self.assertNotEqual(python_network_problems(brief, real_text(brief) + "\nimport socket\n"), [])
+        self.assertEqual(python_network_problems(brief, real_text(brief)), [])
+
+    def test_each_python_module_that_reaches_a_network_fails_in_every_form(self) -> None:
+        modules = (
+            "socket", "socketserver", "ssl", "http", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "nntplib",
+            "xmlrpc", "asyncio", "urllib.request", "http.client", "xmlrpc.client",
+        )
+        for module in modules:
+            top = module.split(".")[0]
+            for text in (
+                f"import {module}\n", f"import {module} as y\n", f"from {module} import z\n",
+                f'import importlib\nimportlib.import_module("{module}")\n',
+            ):
+                with self.subTest(text=text):
+                    problems = python_network_problems("x.py", text)
+                    self.assertEqual(len(problems), 1, problems)
+                    self.assertIn(f"imports {module}, which reaches a network", problems[0])
+        for text in ("import urllib.parse\n", "from urllib.parse import quote\n", "import json\n", "import urllib\n", "import os, sys\n"):
+            with self.subTest(text=text):
+                self.assertEqual(python_network_problems("x.py", text), [])
+        self.assertEqual(len(python_network_problems("x.py", "from urllib import request\n")), 1)
+        self.assertEqual(len(python_network_problems("x.py", "from urllib import parse, request\n")), 1)
 
 
 def node_available() -> str | None:

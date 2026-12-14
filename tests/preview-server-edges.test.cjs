@@ -107,3 +107,81 @@ test('a screen written several times in quick succession is reported once, after
     await run.exited;
   }
 });
+
+// ---- Where the launcher's one request goes ---------------------------------
+
+const http = require('node:http');
+const { requestServer, runningServer } = require(path.resolve(__dirname, '..', 'skills', 'upshot-plan', 'scripts', 'start-server.cjs'));
+
+// A plain server on the loopback address that records each request it gets.
+async function standIn() {
+  const seen = [];
+  const server = http.createServer((request, response) => {
+    seen.push({ method: request.method, url: request.url });
+    response.end('ok');
+  });
+  await new Promise(resolve => { server.listen(0, '127.0.0.1', resolve); });
+  const port = server.address().port;
+  return { seen, port, close: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }) };
+}
+
+function removeFolder(folder) {
+  fs.rmSync(folder, { recursive: true, force: true });
+}
+
+test('a preview started with no host records the loopback address and the launcher reaches it', { timeout: 10000 }, async () => {
+  const sessionDir = newSessionDir('loopback-record');
+  const preview = createPreviewServer({ sessionDir, port: 0 });
+  try {
+    await preview.start();
+    const record = JSON.parse(fs.readFileSync(path.join(sessionDir, 'state', 'server-info'), 'utf8'));
+    assert.equal(record.host, '127.0.0.1');
+    const running = await runningServer(sessionDir);
+    assert.deepEqual(running, record);
+  } finally {
+    preview.stop('test finished');
+    removeFolder(sessionDir);
+  }
+});
+
+test('the launcher sends its one request to the host the record names and nowhere else', { timeout: 10000 }, async () => {
+  const target = await standIn();
+  try {
+    const info = { host: '127.0.0.1', port: target.port, url: `http://localhost:${target.port}/?key=abc` };
+    const answer = await requestServer(info, 'GET', '/__health');
+    assert.equal(answer.status, 200);
+    assert.deepEqual(target.seen, [{ method: 'GET', url: '/__health?key=abc' }]);
+  } finally {
+    await target.close();
+  }
+});
+
+test('a record with no host, or a wildcard host, goes to the loopback address', { timeout: 10000 }, async () => {
+  const target = await standIn();
+  try {
+    const url = `http://localhost:${target.port}/?key=abc`;
+    await requestServer({ port: target.port, url }, 'GET', '/__health');
+    await requestServer({ host: '0.0.0.0', port: target.port, url }, 'GET', '/__health');
+    assert.deepEqual(target.seen.map(request => request.url), ['/__health?key=abc', '/__health?key=abc']);
+  } finally {
+    await target.close();
+  }
+});
+
+test('a record whose host does not answer is reported as not running, with no other address tried', { timeout: 10000 }, async () => {
+  const closed = await standIn();
+  const { port } = closed;
+  await closed.close();
+  const other = await standIn();
+  const sessionDir = newSessionDir('no-answer');
+  try {
+    fs.mkdirSync(path.join(sessionDir, 'state'), { recursive: true });
+    const record = { host: '127.0.0.1', port, url: `http://localhost:${port}/?key=abc` };
+    fs.writeFileSync(path.join(sessionDir, 'state', 'server-info'), JSON.stringify(record));
+    assert.equal(await runningServer(sessionDir), null);
+    assert.deepEqual(other.seen, []);
+  } finally {
+    await other.close();
+    removeFolder(sessionDir);
+  }
+});

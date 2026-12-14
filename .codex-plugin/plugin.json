@@ -18,6 +18,8 @@
     "capabilities": [],
     "websiteURL": "https://github.com/octadecimal/upshot",
     "supportURL": "https://github.com/octadecimal/upshot/issues",
+    "privacyPolicyURL": "https://github.com/octadecimal/upshot/blob/main/PRIVACY.md",
+    "termsOfServiceURL": "https://github.com/octadecimal/upshot/blob/main/TERMS.md",
     "defaultPrompt": [
       "Use $upshot-plan to brainstorm this change.",
       "Use $upshot-plan in auto mode to deliver this change through a green PR.",

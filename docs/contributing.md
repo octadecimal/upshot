@@ -76,6 +76,32 @@ planning, slice delivery, routing, and builds. Use the
 [regression trial kit](../tests/behavioral-regressions.md) for repeatable agent trials
 with recorded tool evidence and explicit simulation limits.
 
+`requirements-test.txt` pins PyYAML for the package tests and nothing else.
+Only the `test` jobs and a contributor install it. The plugin never does, and
+no helper imports it.
+
+The source check also fails a helper that reaches a network. No helper loads
+an HTTPS or socket module or calls `fetch`. `node:http` is loaded only by the
+two preview scripts: the server listens and makes no request, and the launcher
+makes one, to the address in its session's own server record. The browser
+helper opens one WebSocket, to the page's own address. `HELPERS` in
+`tests/out_of_box.py` states each of those allowances, and a second request
+call fails the check. It reads source, so it holds the modules and the call
+sites, not every address a later edit could compute.
+
+[PRIVACY.md](../PRIVACY.md) says what the plugin runs, writes, and reaches. A
+pull request that changes a hook, a helper, a server, or what a skill reaches
+changes that page too, and its "Last changed" date. `tests/test_package.py`
+holds the Codex manifest to the addresses of that page and of
+[TERMS.md](../TERMS.md) on `main`, and holds both files at the repository's
+root. It also builds [the ZIP for OpenAI's
+directory](install.md#for-openais-directory) with the command the install
+guide prints, and fails when the ZIP holds the Claude manifest, the hook's
+script, or anything else that declares a hook, an app, or an MCP server, when
+a file the Codex manifest names is missing, when a Markdown file in it links a
+path that was left out, or when its file list differs from the tracked files
+without the three paths left out. No ZIP file is tracked.
+
 The `npx` job in the same workflow runs
 [the pinned command](adopting.md#3-the-pinned-command-and-ci) on a copy of the
 sample repository outside the checkout, with no install step and no npm cache.

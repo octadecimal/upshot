@@ -275,9 +275,9 @@ checklist of what to try.
 - **Helper scripts** that read and write files in the working directory. Three
   call Git, and one runs the test command it is given.
 
-Upshot has no telemetry and bundles no credentials. It uses Git and your
-harness's own tools with your account. The [install
-guide](docs/install.md#package-for-a-plugin-directory) has the full account.
+Upshot has no telemetry and bundles no credentials, as its [privacy
+policy](PRIVACY.md) sets out. It uses Git and your harness's own tools with your
+account. The [install guide](docs/install.md#package-for-a-plugin-directory) has the full account.
 
 ## Documentation
 
@@ -295,4 +295,4 @@ guide](docs/install.md#package-for-a-plugin-directory) has the full account.
 
 Upshot is released under the [MIT License](LICENSE), copyright (c) 2026
 Dylan Heyes. You may use, copy, change, and share it, in private or commercial
-work, as long as the copyright and permission notice stay with it.
+work, as long as the copyright and permission notice stay with it. See the [terms](TERMS.md).
