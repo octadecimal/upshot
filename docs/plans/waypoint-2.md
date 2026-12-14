@@ -26,6 +26,10 @@ Slice 19 was proposed on Dec 14, 2026, after the user decided that the
 plugin works out of the box and that expecting Node.js and Python is
 reasonable. It is not authorized. See [Works out of the box](#works-out-of-the-box).
 
+Slice 20 was proposed on Dec 14, 2026, after the user asked for a README
+that is easier to read and follow. It is not authorized. See
+[A README a newcomer can follow](#a-readme-a-newcomer-can-follow).
+
 [Planning index](../plans.md)
 
 **Goal** A project can keep its plans as checked Markdown in its own repo, pick
@@ -170,7 +174,8 @@ worktrees under `.worktrees/` were clean.
     (user, Dec 14, 2026). This extends Decision 19, so no released version
     has the old skill names or the adapted code.
     [The rename to Upshot](#the-rename-to-upshot) proposes holding the tag
-    for Slice 18 too.
+    for Slice 18 too. Extended by Decision 39: the hold also covers
+    Slice 20.
 26. **Waypoint is renamed Upshot, everywhere** (user, Dec 14, 2026): "a full
     brand rename/update, including repo name, references, icons, branding --
     everything". The repository becomes `octadecimal/upshot`.
@@ -198,6 +203,41 @@ worktrees under `.worktrees/` were clean.
     [Works out of the box](#works-out-of-the-box) proposes those.
 33. **This is a new slice, Slice 19, after Slice 18** (user, Dec 14, 2026).
     Slices 17 and 18 go ahead unchanged.
+34. **The README is written for a newcomer, who understands before
+    installing** (user, Dec 14, 2026): "Newcomer, understand first". The
+    order is what Upshot is and why to use it, how it works, the plan
+    workflow, the skills, and staying in control, then the requirements,
+    the install, and the first thing to try, then where the details live,
+    then the license.
+35. **The README is an overview of about 200 to 250 lines, and reference
+    material moves to `docs/`** (user, Dec 14, 2026). Every section that
+    moves goes whole and is linked from the README, so nothing is lost.
+36. **"Renamed in 2.0" moves to `docs/renamed-in-2.0.md`** (user, Dec 14,
+    2026). The README links it in a line that does not hold the old name,
+    so the README never holds it. Once Slice 20 merges, that file takes the
+    place of the README section in the old-name check's exemptions and in
+    the `AGENTS.md` rule that Slice 18 wrote.
+37. **The README carries one flow diagram and keeps the mockup-preview
+    screenshot** (user, Dec 14, 2026): "Diagram and the screenshot". The
+    diagram sits under "How it works" and is an SVG image in `assets/`, in
+    a light and a dark version, so that it also shows where Mermaid is not
+    drawn.
+38. **The README mockup, revision 1, is the approved design** (user,
+    Dec 14, 2026): "Approve this design". Revision 2 adds only what
+    Decision 40 asks for, and is saved as
+    [mockups/waypoint-2/20.html](mockups/waypoint-2/20.html).
+39. **2.0.0 is not tagged or published until Slice 20 has merged** (user,
+    Dec 14, 2026): "Yes, hold the tag for Slice 20". This extends
+    Decisions 19 and 25 and the holds for Slices 18 and 19. The plugin
+    directories point at the README, and a tagged commit is what is
+    submitted to them.
+40. **The README says that a model from the other provider can review a
+    plan adversarially** (user, Dec 14, 2026): "I feel like supporting
+    multi-modal adversarial plan reviews is worth mentioning too". The
+    plan reads "multi-modal" as more than one model, which is the
+    cross-provider review of Slices 7 and 10. It is named under "Why use
+    it" and in "Plans, slices, and builds", and
+    `references/cross-provider-review.md` is a row of "Documentation".
 
 ## What is general and what belongs to a repo
 
@@ -823,7 +863,7 @@ plugin, or only for the submission, is the user's call when step 3 is done.
 
 Slice 19 merges before step 2 and does not wait for step 1.
 [Works out of the box](#works-out-of-the-box) proposes holding the tag until
-it has merged.
+it has merged. Slice 20 also merges before step 2 (Decision 39).
 
 ### Works out of the box
 
@@ -1019,6 +1059,154 @@ app, or MCP server. A CI step is not part of the package.
 `claude plugin validate .` still reports no block and no warning, and the
 slice runs it again to confirm. Slice 19's new files hold no old name, so
 Slice 18's check passes on them.
+
+### A README a newcomer can follow
+
+Added on Dec 14, 2026, for Slice 20. The user's words are in the thread
+"Plan: a README that is easy to follow" and are dated in UTC. Slice 20
+follows Slice 19, so it starts from the README that Slice 19 leaves.
+
+**Why** The README grew one slice at a time: the redesign in Slice 12, the
+gate's removal in Slice 15, the renames in Slices 16 and 18, and the
+requirements in Slice 19. On Dec 14, 2026, on `main` at commit `c595669`,
+it was 742 lines. A reader met a summary table, the six steps, the whole
+plan workflow with its tools and fields, the prompts, the limits, model
+routing, previews, and an optional MCP server before reaching "Install" at
+about line 425. About 100 lines were for people who installed the plugin
+under its earlier name, and only the user ever did. The README is what a
+plugin directory's reviewers and users land on (Decision 30), so it should
+say what Upshot is, why to use it, how to install it, and what to try
+first, and link the rest.
+
+**The README's outline.** The approved mockup shows it as GitHub renders
+it, in light and dark and at a phone's width (Decision 38). In order
+(Decision 34):
+
+| Section | Holds |
+| --- | --- |
+| Header | The icon, the name, the one-line promise, the CI badge, and a jump bar |
+| Opening | What Upshot is, in one paragraph, a "Why use it" list that includes the cross-provider review (Decision 40), and one line with the version and the skill count |
+| How it works | The flow diagram, the six steps at a line or two each, and what work with nothing to run gets |
+| Preview UI designs | The screenshot with its caption, one example prompt, and one paragraph |
+| Plans, slices, and builds | What turns the workflow on, the three words, the steps from a plan to a merge, the two merge policies, the optional second opinion (Decision 40), and how to start |
+| The skills | Example prompts, the table of all 13 skills, and how to name a skill in each harness |
+| Stay in control | A table of what to say and what happens, and that merging and deploying stay the user's |
+| Requirements | Slice 19's section, unchanged |
+| Install | Claude Code's two commands, the short path for Codex, the personal instructions, and "Try it": a first prompt and what to expect |
+| What it runs on your machine | The hook, the preview server, the helper scripts, and that there is no telemetry |
+| Documentation | A table of the pages under `docs/`, the plan format, and the cross-provider review, with what each is for |
+| License | As today |
+
+The mockup fixes the order, the sections, what each holds, and the visuals.
+Its wording is a draft: the builder may tighten a sentence, and a change to
+what the README promises goes to the user first.
+
+**Where every section goes.** The headings are those of the README on
+Dec 14, 2026. "Both" means the README keeps a short form and the section's
+full text moves, so the longer wording is not lost.
+
+| Today's section | Goes | Where |
+| --- | --- | --- |
+| Header, tagline, badge, jump bar | Stays | README, with the jump bar's links renewed |
+| Opening paragraphs and the summary table | Stays | README opening and "Why use it". The "Coming from 1.x" cell becomes the last row of "Documentation" |
+| How it works | Both | `docs/workflow.md`, with the checkpoint paragraph |
+| Plans, slices, and builds: the words, the steps, the merge policy, the slice example, how slices run | Both | `docs/adopting.md` |
+| An optional second opinion | Stays | README, in "Plans, slices, and builds" and under "Why use it" (Decision 40). It says only what `references/cross-provider-review.md` says: opt-in, offered once at planning and once at a build, three kinds of finding, and never holding a build |
+| The plan tools, The pinned command, The planning index, Slice fields, Branch names, Adopt plans in a repository | Moves | `docs/adopting.md`, joined with what it already says, with no passage twice |
+| Use natural prompts, with its entry-point table | Both | `docs/workflow.md` |
+| The skills | Stays | README, each skill linked to its file |
+| Control how far it goes | Both | `docs/workflow.md` |
+| Model routing | Moves | `docs/workflow.md`. The README keeps one line under "Why use it" |
+| Preview UI designs | Both | `docs/workflow.md` |
+| Optional Chrome DevTools MCP | Moves | `docs/workflow.md` |
+| Requirements | Stays | README. It stays the one statement of the requirements, and the new pages link to it |
+| Install in Claude Code, Install locally in Codex | Both | `docs/install.md` |
+| Personal instructions | Stays | README, under "Make it your default" |
+| Existing installations and artifacts | Moves | `docs/install.md` |
+| Package for a plugin directory | Both | `docs/install.md`. The README's "What it runs on your machine" is its short form |
+| Renamed in 2.0, with Move an install and Skill names | Moves | `docs/renamed-in-2.0.md` (Decision 36) |
+| Validate | Moves | `docs/contributing.md`. `AGENTS.md` points there |
+| License | Stays | README |
+
+A section that Slice 19 adds, renames, or removes is placed by the same
+rule: the builder takes the headings from merged `main` and gives each a
+home.
+
+**The diagram.** One picture of the six steps, in two rows of three, with a
+mark on the four steps that wait for the user: plan, preview, test, and
+merge (Decision 37). It is two files, `assets/how-it-works-light.svg` and
+`assets/how-it-works-dark.svg`, chosen with a `<picture>` element, which
+GitHub follows for its own theme. Each file holds no script and no
+external reference, and the image has alt text that names the steps. The
+numbered list under it says the same in words, so a reader who cannot see
+the picture, or who sees it small on a phone, loses nothing.
+
+**Nothing is lost.** Three things hold that:
+
+- *A check of the content, run in the slice.* A script takes the README as
+  it stood on merged `main` when the slice started and splits it into
+  blocks: paragraphs, list items, table rows, and code blocks. It looks for
+  each block in the README and the pages under `docs/` as the slice leaves
+  them, comparing the words only, so that a link's new target or a new line
+  wrap is not a difference. The pull request records the count of blocks
+  found, and lists every block that was reworded with the place that now
+  says it. No block is dropped without a line in that list that says why.
+  The script needs the old README, which the tree no longer holds after
+  the slice, so it is not shipped.
+- *A package test that stays.* It holds a table of every heading of the
+  old README beside its home: a file and a heading. It fails when a home
+  is missing, and when the README does not link a page that is a home.
+  A later slice that deletes a moved section then fails the test.
+- *The link check.* `test_readme_and_adoption_guide_links_resolve` covers
+  every Markdown file directly under `docs/`, so a link that moved with
+  its section still resolves, anchor included.
+
+**What else the slice changes, because sections move:**
+
+- **The old-name check.** `OLD_NAME_SECTION` in `tests/test_package.py`
+  becomes an exemption for the file `docs/renamed-in-2.0.md`, and the
+  README section's exemption goes. There are still four exemptions. The
+  test that expects the heading "Renamed in 2.0" once in the README
+  expects the file, and a link to it from the README and the adoption
+  guide. `AGENTS.md` names the file in its old-name rule and
+  `docs/contributing.md` in its Validation section.
+- **The version and the skill count.** The README states each once, and
+  `test_readme_states_the_version_and_the_skill_count` checks what the
+  README and `docs/install.md` state, not a number of mentions.
+- **The earlier major version.** The test that allows the README one
+  mention of it covers the new pages too, with `docs/renamed-in-2.0.md`
+  as the one page that may name it.
+- **Slice 19's requirements test** still reads the README's
+  "Requirements" section, which does not move.
+- **Anchors that other files link** are kept: `#plans-slices-and-builds`
+  and `#requirements`.
+
+**Choices this section makes that the user has not confirmed.** Merging the
+plan pull request approves them:
+
+- **This is a slice of this plan, not a plan of its own.** The index row
+  already covers what ships in 2.0.0, and the tag waits for it
+  (Decision 39).
+- **Four new pages**, named `docs/workflow.md`, `docs/install.md`,
+  `docs/contributing.md`, and `docs/renamed-in-2.0.md`. The adoption guide
+  takes the plan reference and gets no new file.
+- **The README shows the Codex install as three steps** and leaves the
+  marketplace entry's JSON to `docs/install.md`, as the mockup shows.
+- **A package test fails a README of more than 300 lines**, so the page
+  does not grow back one slice at a time. A slice that needs more room
+  moves text to `docs/` or raises the number in a reviewed pull request.
+- **The diagram's file names and its two-file form**, as above.
+- **"Try it" uses a small, real request**, and says what the reader should
+  get back: a short plan, a pull request with passing checks, and a
+  checklist.
+
+**The directories.** Slice 20 changes no manifest field, no hook, and no
+script, and it adds six tracked files, each far under the size limit
+[The rename to Upshot](#the-rename-to-upshot) records.
+"What it runs on your machine" and the full section in `docs/install.md`
+both stay true to what the plugin runs: Slice 18's rule now covers both.
+`claude plugin validate .` still reports no block and no warning. Nothing
+outside `docs/plans/` mentions Superpowers, before or after.
 
 ## Slices
 
@@ -1983,6 +2171,86 @@ The user tests by hand before the merge:
 - **The run.** The `test` jobs' log lists the programs the narrow search
   path reached, and they are only Node.js, Python, and Git.
 
+### Slice 20: A README a newcomer can follow
+
+- **Status:** proposed
+- **Depends on:** Slice 19
+
+Mockup: [mockups/waypoint-2/20.html](mockups/waypoint-2/20.html)
+
+**Outcome** A newcomer can read the README from top to bottom and learn
+what Upshot is, why to use it, how it works, how to install it in Claude
+Code or Codex, and what to try first (Decisions 34 and 38). It says that a model from the
+other provider can review a plan (Decision 40). It is an
+overview of about 200 to 250 lines, and every section that left it is
+whole in a page under `docs/` that the README links (Decision 35).
+[A README a newcomer can follow](#a-readme-a-newcomer-can-follow) holds the
+outline, where each section goes, and the choices that merging the plan
+approved.
+
+**Changes for members** The README is about a third of its length and runs
+in a new order. The plan tools, the pinned command, the planning index,
+slice fields, and branch names are in the adoption guide. Model routing,
+the full rules on limits, previews, and the Chrome DevTools MCP are in
+`docs/workflow.md`. The full install steps, existing installs, and
+packaging are in `docs/install.md`. The checks to run are in
+`docs/contributing.md`, and "Renamed in 2.0" is `docs/renamed-in-2.0.md`.
+A link to an old README anchor other than `#plans-slices-and-builds`,
+`#requirements`, `#install`, `#how-it-works`, `#the-skills`, or `#license`
+now lands at the top of the README.
+
+The slice covers:
+
+- A fresh read of the README and `docs/adopting.md` on merged `main`, as
+  Slice 19 left them. Every heading found there gets a home by the rule in
+  the linked section, including any that Slice 19 changed.
+- The README, rewritten to the outline and the approved mockup
+  (Decision 38). The "Requirements" section is not reworded.
+- `docs/workflow.md`, `docs/install.md`, `docs/contributing.md`, and
+  `docs/renamed-in-2.0.md`, each holding its sections whole, with links
+  and anchors corrected for the new place. `docs/adopting.md` takes the
+  plan reference, with no passage said twice.
+- The diagram: `assets/how-it-works-light.svg` and
+  `assets/how-it-works-dark.svg`, in a `<picture>` element with alt text
+  (Decision 37). The screenshot stays in the README with its caption.
+- The move of "Renamed in 2.0" (Decision 36): the old-name check's
+  exemption, the test for the section, the two links to the old anchor,
+  and the rule in `AGENTS.md`.
+- The content check, run against the README from the start of the slice,
+  with its counts and its list of reworded blocks in the pull request.
+- The package tests the linked section names: the table of homes, the
+  link check over every page directly under `docs/`, the version and the
+  skill count, the earlier major version, and the 300-line limit.
+- `AGENTS.md`'s Validation section, pointed at `docs/contributing.md`.
+
+The slice does not tag, release, or submit anything, and it changes no
+file outside this repository. It changes no skill, reference, script,
+tool, or manifest, and nothing a skill tells an agent to do. It does not
+edit a plan section other than its own.
+
+**Verify** Package tests and the tool tests pass on both systems, and the
+four checks pass on the pull request's head. The table-of-homes test fails
+on a branch where a moved section's heading is deleted, the old-name check
+fails on a branch where the old name is put back in the README, and the
+300-line test fails on a branch with a longer README: the pull request
+records the three failed runs. The content check reports no dropped block
+beyond those the pull request lists with a reason.
+`node tools/upshot.mjs plans check` passes, and `claude plugin validate .`
+reports no block and no warning. The README is between 200 and 300 lines.
+A search of the tracked files outside `docs/plans/` finds no mention of
+Superpowers and finds the old name only in `docs/renamed-in-2.0.md`.
+
+The user tests by hand before the merge, on the pull request's branch on
+GitHub:
+
+- **The read.** The README reads top to bottom in the approved order, in
+  the light and the dark theme, on a desktop and on a phone.
+- **The diagram.** It shows in both themes and matches the six steps.
+- **The links.** Each row of "Documentation" opens its page, and the jump
+  bar reaches each section.
+- **A moved section.** One section of the user's choosing, such as "The
+  pinned command", is whole in its new page.
+
 ## Considered and set aside
 
 - **Config only in `AGENTS.md`, with `Parity` built into the parser.** It adds
@@ -2068,6 +2336,23 @@ The user tests by hand before the merge:
 - **A separate CI job for the proof.** Its result would not be a required
   check unless branch protection changed, and a fifth check would not match
   what `AGENTS.md` describes.
+- **One page, with the reference folded in `<details>` blocks.** Nothing
+  would move, but the page would stay about 700 lines, and a directory
+  page that does not draw `<details>` would show all of it (Decision 35).
+- **A README of about 100 lines**, with how it works and the skill table in
+  `docs/` too. A reviewer would have to click through to learn what the
+  plugin does (Decision 35).
+- **"Renamed in 2.0" kept in the README**, last or folded. No rule would
+  change, but the old name would stay on the page a directory's reviewers
+  read (Decision 36).
+- **The diagram as a Mermaid block.** It needs no image file, but outside
+  GitHub a reader sees its source (Decision 37). Slice 19's choice of
+  Mermaid is for diagrams in skills, which are read on GitHub.
+- **Install first, before how it works.** The user chose to explain first
+  (Decision 34).
+- **A copy of the old README kept as a test fixture**, so the content
+  check could run for good. It would hold the old name outside the
+  exemptions, and it would check a file that no longer changes.
 
 ## Risks
 
@@ -2136,6 +2421,25 @@ The user tests by hand before the merge:
 - **Mermaid's syntax is not checked.** No parser ships, so a broken block
   is caught when someone looks at it on GitHub, in the pull request that
   adds it.
+
+- **Slice 20 is written before Slice 19 has merged.** Slice 19 changes the
+  README's requirements and the lines that name Graphviz. Whoever builds
+  Slice 20 reads merged `main` first and places every heading it finds.
+- **A moved section could be reworded on the way.** The content check
+  compares block by block, and the pull request lists every block that
+  differs.
+- **A link from outside to an old README anchor** lands at the top of the
+  page, not at the section. Nothing is released yet, only the user's own
+  notes can hold such a link, and the six anchors that stay are listed in
+  Slice 20.
+- **The diagram's text is small on a phone.** GitHub opens an image when
+  it is tapped, and the numbered list under it says the same.
+- **The diagram could drift from the six steps.** It is two files to keep
+  in step with the list. The user's test before the merge compares them,
+  and a later change to the steps changes all three in one pull request.
+- **A directory may show the README without GitHub's rendering.** The
+  README uses only what it uses today, plus one `<picture>` element, whose
+  fallback is an ordinary image.
 
 - **Stale installed guidance.** A thread keeps the skills it loaded. Stage 2 of
   the bootstrap confirms the loaded version before it starts.
