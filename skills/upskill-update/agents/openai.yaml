@@ -1,6 +1,0 @@
-interface:
-  display_name: "Upskill Update"
-  short_description: "Refresh Upshot and update its pin"
-  default_prompt: "Use $upskill-update to refresh installed Upshot and update this project's existing pin."
-policy:
-  allow_implicit_invocation: true

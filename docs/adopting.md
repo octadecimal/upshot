@@ -432,7 +432,7 @@ Ubuntu and Windows, in its `npx` job.
 
 ### Moving the pin
 
-Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to refresh existing
+Ask [`upshot-update`](../skills/upshot-update/SKILL.md) to refresh existing
 installed copies and update the tracked command pin to the same snapshot.
 Use `check-only` for a read-only report, `local-only` for installation alone,
 or ask for pin-only when the installed plugin should not change. The skill

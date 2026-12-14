@@ -1,11 +1,11 @@
 ---
-name: upskill-update
+name: upshot-update
 description: Use when refreshing installed Upshot or checking or updating a project's pinned Upshot command.
 ---
 
-# Upskill Update
+# Upshot Update
 
-The user's own request naming `upskill-update` as an action, including a bare
+The user's own request naming `upshot-update` as an action, including a bare
 invocation, or expressly asking for both refresh and pin update, authorizes
 the combined mode: refresh existing supported user installations, then update
 the calling project's existing tracked pin to the same commit. Its narrow

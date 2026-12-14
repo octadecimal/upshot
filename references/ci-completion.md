@@ -29,7 +29,7 @@ extend to another.
 
 Merge and deployment remain separate. Merge requires hands-on testing and explicit
 approval of the exact revision. An explicit combined
-[`upskill-update`](../skills/upskill-update/SKILL.md) invocation also grants
+[`upshot-update`](../skills/upshot-update/SKILL.md) invocation also grants
 narrow authority for its eligible pin-only merge, subject to caller rules,
 testing or approval when the user or caller requires it, later holds, and
 separate deployment authority. Its whole diff must be eligible; use the

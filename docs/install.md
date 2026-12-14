@@ -26,7 +26,7 @@ claude plugin marketplace add <path-or-octadecimal/upshot>
 claude plugin install upshot@upshot
 ```
 
-Start a fresh session and verify all 14 `upshot:` skills appear, including `upshot:upskill-update`. Then add the
+Start a fresh session and verify all 14 `upshot:` skills appear, including `upshot:upshot-update`. Then add the
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 
@@ -102,7 +102,7 @@ files.
 
 ## Existing installations and artifacts
 
-Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to refresh supported
+Ask [`upshot-update`](../skills/upshot-update/SKILL.md) to refresh supported
 existing user installations and the calling project's existing pin together.
 Ask for `local-only` to refresh without inspecting the project, or `check-only`
 to report availability without writes. A pin-only request skips refresh.
