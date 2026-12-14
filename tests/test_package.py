@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlparse
 
 import yaml
 
-from baseline_lines import tracked_files
+from baseline_lines import tracked_files, tracked_text
 
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
@@ -487,8 +487,7 @@ class PackageTests(unittest.TestCase):
         names = [name for name in tracked_files(PLUGIN_ROOT) if not name.startswith(PLANS_FOLDER)]
         self.assertGreater(len(names), 100)
         for name in names:
-            path = PLUGIN_ROOT / name
-            text = path.read_bytes().decode("utf-8", errors="replace") if path.is_file() else ""
+            text = tracked_text(name, PLUGIN_ROOT)  # from the index when the working tree lacks the file
             with self.subTest(file=name):
                 self.assertIsNone(pattern.search(name), "the path names the earlier workflow plugin")
                 self.assertIsNone(pattern.search(text), "the file names the earlier workflow plugin")

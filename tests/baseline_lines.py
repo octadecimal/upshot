@@ -1,19 +1,26 @@
 """Compare this repository's lines with a committed baseline of line hashes.
 
     python tests/baseline_lines.py check [FILE ...]
-    python tests/baseline_lines.py write CLONE COMMIT [COMMIT ...]
+    python tests/baseline_lines.py write CLONE COMMIT COMMIT
 
 `check` reads `tests/baseline-line-hashes.txt` and fails when a line of a tracked file, or of each
-FILE when any is given, has a hash the baseline holds. It fetches nothing. `write` builds that file
-from a local clone of the baseline project at the given full commit ids. It reads each file from
-Git at that commit, never from the working tree, and writes nothing unless every commit was read.
+FILE when any is given, has a hash the baseline holds. It fetches nothing. A tracked file that is
+missing from the working tree, as in a sparse checkout, is read from Git's index, so no tracked
+file is skipped. `write` builds the hash file from a local clone of the baseline project at two
+different full commit ids. It reads each file from Git at that commit, never from the working tree,
+and writes nothing unless both commits were read.
 
 A line counts when it has 30 characters or more once the space at its ends is trimmed. Its runs of
 space are collapsed only after that, and then it is hashed. The baseline file holds the first 12
 hexadecimal digits of each SHA-256 hash, so it holds none of the baseline's text.
+
+Text is read as UTF-8, or as UTF-16 when the file starts with a UTF-16 byte-order mark. A leading
+byte-order mark is dropped, so it cannot hide a file's first line. Bytes that are not valid text
+are replaced, so a binary file is read without an error and matches nothing.
 """
 from __future__ import annotations
 
+import codecs
 import hashlib
 import subprocess
 import sys
@@ -58,6 +65,13 @@ ALLOWED_LICENSE_LINES = (
 
 class BaselineError(Exception):
     """The baseline could not be read or written."""
+
+
+def decode(data: bytes) -> str:
+    """The text of a file's bytes, without a leading byte-order mark."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16", errors="replace")
+    return data.decode("utf-8-sig", errors="replace")
 
 
 def line_hash(line: str) -> str | None:
@@ -109,17 +123,23 @@ def tracked_files(root: Path = ROOT) -> list[str]:
     return [name for name in git(["ls-files", "-z"], root).decode("utf-8").split("\0") if name]
 
 
+def tracked_text(name: str, root: Path = ROOT) -> str:
+    """The text of a tracked file: from the working tree, or from the index when it is not there."""
+    path = root / name
+    return decode(path.read_bytes() if path.is_file() else git(["cat-file", "blob", f":{name}"], root))
+
+
 def check(paths: list[str], root: Path = ROOT, baseline: set[str] | None = None) -> list[str]:
     """Problems as `path:line: text`, for the given files or, with none, every tracked file."""
     baseline = read_baseline() if baseline is None else baseline
     problems = []
     for name in paths or tracked_files(root):
-        path = Path(name) if paths else root / name
-        if not path.is_file():
-            if paths:
+        if paths:
+            if not Path(name).is_file():
                 raise BaselineError(f"{name} is not a file")
-            continue  # deleted in the working tree and not yet committed
-        text = path.read_bytes().decode("utf-8", errors="replace")
+            text = decode(Path(name).read_bytes())
+        else:
+            text = tracked_text(name, root)
         relative = name.replace("\\", "/")
         problems.extend(f"{relative}:{number}: {line}" for number, line in matches(relative, text, baseline))
     return problems
@@ -136,13 +156,13 @@ def commit_hashes(clone: Path, commit: str) -> set[str]:
         mode_type_object, _name = entry.split("\t", 1)
         _mode, kind, object_id = mode_type_object.split(" ")
         if kind == "blob":
-            hashes |= text_hashes(git(["cat-file", "blob", object_id], clone).decode("utf-8", errors="replace"))
+            hashes |= text_hashes(decode(git(["cat-file", "blob", object_id], clone)))
     return hashes
 
 
 def write(clone: Path, commits: list[str], hash_file: Path = HASH_FILE) -> int:
-    if not commits:
-        raise BaselineError("name at least one full commit id")
+    if len(set(commits)) != 2 or len(commits) != 2:
+        raise BaselineError("name two different full commit ids: the baseline holds both releases")
     if not clone.is_dir():
         raise BaselineError(f"{clone} is not a directory")
     hashes: set[str] = set()
@@ -166,7 +186,7 @@ def main(arguments: list[str]) -> int:
                 return 1
             print("No line matches the baseline.")
             return 0
-        if command == "write" and len(rest) >= 2:
+        if command == "write" and len(rest) == 3:
             count = write(Path(rest[0]), rest[1:])
             print(f"Wrote {count} hashes to {HASH_FILE}.")
             return 0

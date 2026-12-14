@@ -10,7 +10,7 @@ from pathlib import Path
 import baseline_lines
 from baseline_lines import (
     ALLOWED_LICENSE_LINES, ALLOWED_LINES, HASH_FILE, LICENSE_FILE, BaselineError,
-    check, line_hash, matches, read_baseline, text_hashes, write,
+    check, decode, line_hash, matches, read_baseline, text_hashes, tracked_text, write,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,6 +76,44 @@ class MatchTests(unittest.TestCase):
         self.assertLessEqual(len(ALLOWED_LINES), 10, "the list of allowed lines is meant to stay short")
 
 
+class EncodingTests(unittest.TestCase):
+    LINE = "const answer = computeTheAnswer(input);"
+
+    def test_a_byte_order_mark_does_not_hide_the_first_line(self) -> None:
+        baseline = text_hashes(self.LINE)
+        encodings = {"utf-8-sig": "UTF-8 with a mark", "utf-16": "UTF-16", "utf-16-be": "UTF-16, big end first"}
+        with tempfile.TemporaryDirectory() as directory:
+            for encoding, label in encodings.items():
+                marked = Path(directory) / f"{encoding}.js"
+                data = (self.LINE + "\nlast\n").encode(encoding)
+                marked.write_bytes(b"\xfe\xff" + data if encoding == "utf-16-be" else data)
+                with self.subTest(encoding=label):
+                    self.assertEqual(check([str(marked)], baseline=baseline), [f"{marked.as_posix()}:1: {self.LINE}"])
+
+    def test_bytes_that_are_not_text_are_read_without_an_error(self) -> None:
+        self.assertEqual(text_hashes(decode(b"\x89PNG\r\n\x1a\n\x00\xff\xfe" * 20)), set())
+
+
+class TrackedFileTests(unittest.TestCase):
+    LINE = "const answer = computeTheAnswer(input);"
+
+    def test_a_tracked_file_missing_from_the_working_tree_is_read_from_the_index(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-q")
+            (root / "kept.js").write_text("nothing in this file matches anything\n", encoding="utf-8")
+            (root / "absent.js").write_text("first line of a file that is absent\n" + self.LINE + "\n", encoding="utf-8")
+            git(root, "add", "kept.js", "absent.js")
+            git(root, "commit", "-q", "-m", "one")
+            (root / "absent.js").unlink()
+            self.assertIn(self.LINE, tracked_text("absent.js", root))
+            self.assertEqual(check([], root=root, baseline=text_hashes(self.LINE)), [f"absent.js:2: {self.LINE}"])
+
+    def test_a_named_file_that_does_not_exist_is_an_error(self) -> None:
+        with self.assertRaises(BaselineError):
+            check(["no-such-file.js"], baseline={"0" * 12})
+
+
 class BaselineFileTests(unittest.TestCase):
     def test_the_committed_file_holds_only_sorted_hashes(self) -> None:
         lines = HASH_FILE.read_text(encoding="ascii").splitlines()
@@ -124,29 +162,34 @@ class WriteTests(unittest.TestCase):
         git(self.clone, "add", "a.txt")
         git(self.clone, "commit", "-q", "-m", "one")
         self.first = git(self.clone, "rev-parse", "HEAD")
-        (self.clone / "b.txt").write_text("another committed line, also long enough\n", encoding="utf-8")
-        git(self.clone, "add", "b.txt")
+        # The second commit drops the first one's line, so each commit holds a line the other lacks.
+        (self.clone / "a.txt").write_text("a line that only the second commit holds\nshort\n", encoding="utf-8")
+        git(self.clone, "add", "a.txt")
         git(self.clone, "commit", "-q", "-m", "two")
         self.second = git(self.clone, "rev-parse", "HEAD")
 
-    def test_it_reads_each_commit_from_git_and_not_from_the_working_tree(self) -> None:
+    def test_it_keeps_the_lines_of_both_commits_and_reads_them_from_git(self) -> None:
         (self.clone / "a.txt").write_text("an uncommitted edit that is long enough to count\n", encoding="utf-8")
-        self.assertEqual(write(self.clone, [self.first, self.second], self.out), 2)
-        hashes = self.out.read_text(encoding="ascii").split()
-        self.assertEqual(sorted(hashes), hashes)
-        self.assertIn(line_hash("a committed line that is long enough to count"), hashes)
-        self.assertIn(line_hash("another committed line, also long enough"), hashes)
-        self.assertNotIn(line_hash("an uncommitted edit that is long enough to count"), hashes)
-        self.assertEqual(write(self.clone, [self.first], self.out), 1)
+        for commits in ([self.first, self.second], [self.second, self.first]):
+            with self.subTest(commits=commits):
+                self.assertEqual(write(self.clone, commits, self.out), 2)
+                hashes = self.out.read_text(encoding="ascii").split()
+                self.assertEqual(sorted(hashes), hashes)
+                self.assertIn(line_hash("a committed line that is long enough to count"), hashes)
+                self.assertIn(line_hash("a line that only the second commit holds"), hashes)
+                self.assertNotIn(line_hash("an uncommitted edit that is long enough to count"), hashes)
 
-    def test_a_missing_commit_or_clone_writes_nothing(self) -> None:
+    def test_anything_but_two_commits_that_exist_writes_nothing(self) -> None:
         self.out.write_text("kept\n", encoding="ascii")
         absent = "0" * 40
         cases = (
             (self.clone, [self.first, absent]),
-            (self.clone, [self.first[:12]]),
+            (self.clone, [self.first[:12], self.second]),
             (self.clone, []),
-            (Path(self.directory.name) / "no-clone", [self.first]),
+            (self.clone, [self.first]),
+            (self.clone, [self.first, self.first]),
+            (self.clone, [self.first, self.second, self.first]),
+            (Path(self.directory.name) / "no-clone", [self.first, self.second]),
         )
         for clone, commits in cases:
             with self.subTest(clone=clone.name, commits=commits):
@@ -156,9 +199,11 @@ class WriteTests(unittest.TestCase):
 
     def test_the_write_command_reports_a_missing_clone(self) -> None:
         before = HASH_FILE.read_bytes()
-        result = run_script("write", str(Path(self.directory.name) / "no-clone"), self.first)
+        result = run_script("write", str(Path(self.directory.name) / "no-clone"), self.first, self.second)
         self.assertEqual(result.returncode, 2)
         self.assertIn("is not a directory", result.stderr)
+        one_commit = run_script("write", str(self.clone), self.first)
+        self.assertEqual(one_commit.returncode, 2)
         self.assertEqual(HASH_FILE.read_bytes(), before)
 
 

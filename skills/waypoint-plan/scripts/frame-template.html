@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waypoint UI Preview</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* light-dark() picks the first value for a light scheme, the second for dark. */
+  :root {
+    color-scheme: light dark;
+    --header-height: 44px;
+    --bg-primary: light-dark(#ffffff, #14161b);
+    --bg-secondary: light-dark(#f5f6f8, #1b1e25);
+    --bg-tertiary: light-dark(#e9ecf1, #252a33);
+    --border: light-dark(#d6dbe3, #343a46);
+    --text-primary: light-dark(#171a20, #eef0f4);
+    --text-secondary: light-dark(#4d5566, #b3bac7);
+    --text-tertiary: light-dark(#7b8496, #858d9c);
+    --accent: light-dark(#2d6bd9, #5b93f0);
+    --success: light-dark(#1d8348, #48c27a);
+    --warning: light-dark(#b26b00, #e0a940);
+    --error: light-dark(#c2362f, #f0706a);
+    --selected-bg: light-dark(#e7effc, #1d2a42);
+    --line: 1px solid var(--border);
+  }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
+  /* Header bar */
+
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: var(--header-height);
+    padding: 0 20px;
+    background-color: var(--bg-secondary);
+    border-bottom: var(--line);
+  }
+
+  .brand {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .status {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--status-color, var(--text-tertiary));
+  }
+
+  .status::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-color, var(--text-tertiary));
+  }
+
+  /* Content area */
+
+  #frame-content {
+    max-width: 1180px;
+    min-height: calc(100vh - var(--header-height));
+    margin: 0 auto;
+    padding: 36px 32px 56px;
+  }
+
+  h2 {
+    font-size: 24px;
+    line-height: 1.3;
+    margin-bottom: 6px;
+  }
+
+  h3 {
+    font-size: 18px;
+    line-height: 1.35;
+    margin-bottom: 8px;
+  }
+
+  .subtitle {
+    color: var(--text-secondary);
+    margin-bottom: 24px;
+  }
+
+  .section {
+    margin-bottom: 36px;
+  }
+
+  .label {
+    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  /* Option rows */
+
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .option {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 16px;
+    border: var(--line);
+    border-radius: 10px;
+    background-color: var(--bg-primary);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .option:hover,
+  .option:focus-within {
+    border-color: var(--accent);
+  }
+
+  .option.selected {
+    border-color: var(--accent);
+    background: var(--selected-bg);
+  }
+
+  .option .letter {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background-color: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .option.selected .letter {
+    background: var(--accent);
+    color: #ffffff;
+  }
+
+  .option .content {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Cards */
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+    gap: 16px;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    overflow: hidden;
+    border: var(--line);
+    border-radius: 12px;
+    background-color: var(--bg-primary);
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  }
+
+  .card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .card-image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background-color: var(--bg-tertiary);
+    color: var(--text-tertiary);
+    font-size: 13px;
+  }
+
+  .card-body {
+    display: block;
+    padding: 14px 16px;
+  }
+
+  .card-body > span {
+    display: block;
+    color: var(--text-secondary);
+  }
+
+  .option:focus-visible,
+  .card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .option p,
+  .card p {
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  /* Mockup panels */
+
+  .mockup {
+    margin-bottom: 24px;
+    overflow: hidden;
+    border: var(--line);
+    border-radius: 12px;
+    background-color: var(--bg-primary);
+  }
+
+  .mockup-header {
+    padding: 10px 16px;
+    border-bottom: var(--line);
+    background-color: var(--bg-tertiary);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .mockup-body {
+    padding: 20px;
+  }
+
+  /* Comparisons */
+
+  .split,
+  .pros-cons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .pros,
+  .cons {
+    padding: 16px 18px;
+    border-radius: 10px;
+    background-color: var(--bg-secondary);
+  }
+
+  .pros h4,
+  .cons h4 {
+    margin-bottom: 8px;
+  }
+
+  .pros h4 {
+    color: var(--success);
+  }
+
+  .cons h4 {
+    color: var(--error);
+  }
+
+  .pros ul,
+  .cons ul {
+    padding-left: 20px;
+    color: var(--text-secondary);
+  }
+
+  .placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 120px;
+    padding: 20px;
+    border: dashed 2px var(--border);
+    border-radius: 10px;
+    background-color: var(--bg-secondary);
+    color: var(--text-tertiary);
+    font-size: 14px;
+    text-align: center;
+  }
+
+  /* Mock product parts */
+
+  .mock-nav {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 12px 20px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 14px;
+  }
+
+  .mock-sidebar {
+    flex: 0 0 auto;
+    min-width: 180px;
+    padding: 16px;
+    background-color: var(--bg-secondary);
+  }
+
+  .mock-content {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 20px;
+  }
+
+  .mock-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mock-input {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    border: var(--line);
+    border-radius: 6px;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+  }
+
+  @media (max-width: 700px) {
+    #frame-content {
+      padding: 20px 16px 36px;
+    }
+
+    .split,
+    .pros-cons {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="header">
+  <span class="brand">Waypoint preview</span>
+  <span class="status">Connecting…</span>
+</div>
+<main id="frame-content"><!-- CONTENT --></main>
+</body>
+</html>
