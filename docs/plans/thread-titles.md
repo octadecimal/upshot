@@ -28,7 +28,10 @@ which work a batch includes.
 
 ### Slice 1: Concise titles for plan and build threads
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** A reader can follow a plan through its build or batch to its
 slice threads (Decision 1).
