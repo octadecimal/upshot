@@ -1,0 +1,6 @@
+interface:
+  display_name: "Waypoint Review"
+  short_description: "Ask for a review and act on its findings"
+  default_prompt: "Use $waypoint-review to get a focused read-only review of this change, or to check review findings against the code before acting on them."
+policy:
+  allow_implicit_invocation: true

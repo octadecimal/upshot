@@ -1,0 +1,6 @@
+interface:
+  display_name: "Waypoint Verify"
+  short_description: "Require current evidence before completion claims"
+  default_prompt: "Use $waypoint-verify to verify this work before handing it back."
+policy:
+  allow_implicit_invocation: true

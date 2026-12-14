@@ -15,11 +15,10 @@ MANIFEST_PATH = PLUGIN_ROOT / ".codex-plugin" / "plugin.json"
 CLAUDE_MANIFEST_PATH = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
 CLAUDE_MARKETPLACE_PATH = PLUGIN_ROOT / ".claude-plugin" / "marketplace.json"
 EXPECTED_SKILLS = {
-    "waypoint-plan", "waypoint-complete", "waypoint-build", "using-waypoint",
-    "dispatching-parallel-agents", "executing-plans", "receiving-code-review",
-    "requesting-code-review", "subagent-driven-development", "systematic-debugging",
-    "test-driven-development", "using-git-worktrees", "verification-before-completion",
-    "writing-plans", "writing-skills",
+    "waypoint-start", "waypoint-plan", "waypoint-build", "waypoint-deliver",
+    "waypoint-task-plan", "waypoint-tasks", "waypoint-parallel", "waypoint-debug",
+    "waypoint-tdd", "waypoint-review", "waypoint-worktrees", "waypoint-verify",
+    "waypoint-author-skills",
 }
 EXPECTED_VERSION = "2.0.0"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
@@ -36,8 +35,8 @@ OTHER_PROVIDER_KEYS = {"other.provider", "other.model", "other.check", "other.re
 
 PROVIDER_ALLOWLIST = {
     "references/providers/*.md",
-    "skills/using-waypoint/references/*-tools.md",
-    "skills/writing-skills/references/packaging-*.md",
+    "skills/waypoint-start/references/*-tools.md",
+    "skills/waypoint-author-skills/references/packaging-*.md",
 }
 ASTRA_ALLOWED = "references/model-routing.md"
 
@@ -250,6 +249,41 @@ def retired_name_hits(files: dict[str, str]) -> list[str]:
         f"{rel}: {kind}"
         for rel, text in files.items()
         for kind, pattern in RETIRED_NAMES.items()
+        if pattern.search(rel) or pattern.search(text)
+    ]
+
+
+# The skill names, the helper script, and the workspace folder that 2.0 renamed. No shipped file
+# names any of them. Each name is built from pieces so that this file does not contain them.
+OLD_SKILL_NAME_PIECES = {
+    "the old entry skill": ("using-", "waypoint"),
+    "the old delivery skill": ("waypoint-", "complete"),
+    "the old task planning skill": ("writing-", "plans"),
+    "the old plan execution skill": ("executing-", "plans"),
+    "the old task worker skill": ("subagent-", "driven-", "development"),
+    "the old parallel work skill": ("dispatching-", "parallel-", "agents"),
+    "the old debugging skill": ("systematic-", "debugging"),
+    "the old test-first skill": ("test-", "driven-", "development"),
+    "the old review request skill": ("requesting-", "code-", "review"),
+    "the old review response skill": ("receiving-", "code-", "review"),
+    "the old worktree skill": ("using-", "git-", "worktrees"),
+    "the old verification skill": ("verification-", "before-", "completion"),
+    "the old skill authoring skill": ("writing-", "skills"),
+    "the old helper script": ("sdd", "_workspace"),
+    "the old workspace folder": (".waypoint/", "sdd"),
+}
+OLD_SKILL_NAMES = {
+    kind: re.compile(r"(?<![\w-])" + re.escape("".join(parts)) + r"(?![\w-])", re.IGNORECASE)
+    for kind, parts in OLD_SKILL_NAME_PIECES.items()
+}
+
+
+def old_skill_name_hits(files: dict[str, str]) -> list[str]:
+    """Each place a file, or its path, names a skill, script, or folder 2.0 renamed, as `path: <kind of name>`."""
+    return [
+        f"{rel}: {kind}"
+        for rel, text in files.items()
+        for kind, pattern in OLD_SKILL_NAMES.items()
         if pattern.search(rel) or pattern.search(text)
     ]
 
@@ -483,6 +517,37 @@ class PackageTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(retired_name_hits({"x.md": text}), [])
 
+    def test_nothing_shipped_names_an_old_skill(self) -> None:
+        files = shipped_files()
+        for manifest in MANIFESTS:
+            files[manifest] = (PLUGIN_ROOT / manifest).read_text(encoding="utf-8")
+        files[".gitattributes"] = (PLUGIN_ROOT / ".gitattributes").read_text(encoding="utf-8")
+        self.assertEqual(old_skill_name_hits(files), [])
+
+    def test_old_skill_name_check_fails_on_each_name(self) -> None:
+        self.assertGreaterEqual(len(OLD_SKILL_NAMES), 15)
+        for kind, parts in OLD_SKILL_NAME_PIECES.items():
+            name = "".join(parts)
+            forms = {
+                "x.md": (f"Use `waypoint:{name}`.\n", f"Run ${name} now.\n", f"See {name.upper()}.\n"),
+                f"skills/{name}/SKILL.md": ("x\n",),
+            }
+            for rel, texts in forms.items():
+                for text in texts:
+                    with self.subTest(kind=kind, rel=rel, text=text):
+                        self.assertEqual(old_skill_name_hits({rel: text}), [f"{rel}: {kind}"])
+        clean = (
+            *EXPECTED_SKILLS,
+            "Use test-driven development and systematic debugging.",
+            "Writing plans and writing skills, then verification before completion.",
+            "A my-" + "".join(OLD_SKILL_NAME_PIECES["the old entry skill"]) + "-x identifier.",
+            "waypoint-" + "completed and waypoint-planning are different words.",
+            "A task_workspace.py helper writes to .waypoint/tasks/.",
+        )
+        for text in clean:
+            with self.subTest(text=text):
+                self.assertEqual(old_skill_name_hits({"x.md": f"See {text}.\n"}), [])
+
     def test_link_validation_excludes_examples_but_keeps_real_links(self) -> None:
         document = "[real](real.md)\n````md\n[example](missing.md)\n```\n````\n[after](after.md)"
         self.assertEqual(MARKDOWN_LINK.findall(prose_markdown(document)), ["real.md", "after.md"])
@@ -546,7 +611,7 @@ class PackageTests(unittest.TestCase):
     def test_merge_exception_check_fails_on_drift(self) -> None:
         files = shared_markdown()
         home = files[MERGE_EXCEPTIONS_HOME]
-        skill = "skills/waypoint-complete/SKILL.md"
+        skill = "skills/waypoint-deliver/SKILL.md"
         entries = re.findall(r"^\d\. \*\*.*?(?=^\d\. |\n\n)", merge_exception_section(home), re.M | re.S)
         self.assertEqual(len(entries), 3)
         for number, entry in enumerate(entries, start=1):
@@ -591,10 +656,10 @@ class PackageTests(unittest.TestCase):
 
     def test_allowlist_matching_respects_path_segments(self) -> None:
         self.assertFalse(is_neutral_scope("references/providers/codex.md"))
-        self.assertFalse(is_neutral_scope("skills/using-waypoint/references/codex-tools.md"))
+        self.assertFalse(is_neutral_scope("skills/waypoint-start/references/codex-tools.md"))
         self.assertTrue(is_neutral_scope("references/providers/nested/extra.md"))
-        self.assertTrue(is_neutral_scope("skills/using-waypoint/references/nested/x-tools.md"))
-        self.assertTrue(is_neutral_scope("skills/writing-skills/references/sub/packaging-x.md"))
+        self.assertTrue(is_neutral_scope("skills/waypoint-start/references/nested/x-tools.md"))
+        self.assertTrue(is_neutral_scope("skills/waypoint-author-skills/references/sub/packaging-x.md"))
 
     def test_shared_text_is_provider_neutral(self) -> None:
         for rel in NEUTRAL_SCOPE:
@@ -632,7 +697,7 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(lint_text(text, "x.md"), terms)
         clean = (
             "See [codex.md](providers/codex.md) and [claude-code.md](providers/claude-code.md).",
-            "Read [tools](../using-waypoint/references/claude-code-tools.md), codex-tools.md.",
+            "Read [tools](../waypoint-start/references/claude-code-tools.md), codex-tools.md.",
             "See packaging-codex.md and references/providers/claude-code.md.",
             "Use [packaging](references/packaging-claude-code.md).",
             "An agent dispatch.",
@@ -691,7 +756,7 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Slice / merge policy:", template.group(1))
 
     def test_entry_skill_routes_to_the_plan_workflow(self) -> None:
-        text = (PLUGIN_ROOT / "skills" / "using-waypoint" / "SKILL.md").read_text(encoding="utf-8")
+        text = (PLUGIN_ROOT / "skills" / "waypoint-start" / "SKILL.md").read_text(encoding="utf-8")
         targets = (
             "](../waypoint-build/SKILL.md)",
             "](../../references/plan-format.md)",
@@ -707,14 +772,14 @@ class PackageTests(unittest.TestCase):
         expected = {
             "references/ci-completion.md",
             "references/delivery-checkpoint.md",
-            "skills/executing-plans/SKILL.md",
-            "skills/using-waypoint/SKILL.md",
-            "skills/verification-before-completion/SKILL.md",
+            "skills/waypoint-tasks/SKILL.md",
+            "skills/waypoint-start/SKILL.md",
+            "skills/waypoint-verify/SKILL.md",
             "skills/waypoint-build/SKILL.md",
-            "skills/waypoint-complete/SKILL.md",
+            "skills/waypoint-deliver/SKILL.md",
             "skills/waypoint-plan/SKILL.md",
             "skills/waypoint-plan/planning-with-plans.md",
-            "skills/writing-plans/SKILL.md",
+            "skills/waypoint-task-plan/SKILL.md",
         }
         self.assertLessEqual(expected, set(conditioned))
         for rel, text in conditioned.items():
@@ -723,9 +788,9 @@ class PackageTests(unittest.TestCase):
 
     def test_plan_condition_says_what_holds_without_the_index(self) -> None:
         paths = (
-            "skills/using-waypoint/SKILL.md",
-            "skills/writing-plans/SKILL.md",
-            "skills/executing-plans/SKILL.md",
+            "skills/waypoint-start/SKILL.md",
+            "skills/waypoint-task-plan/SKILL.md",
+            "skills/waypoint-tasks/SKILL.md",
             "references/delivery-checkpoint.md",
         )
         for rel in paths:
@@ -815,6 +880,7 @@ class PackageTests(unittest.TestCase):
         for count in counts:
             self.assertEqual(int(count), len(EXPECTED_SKILLS))
         self.assertNotIn("all 14", readme)
+        self.assertNotIn("all 15", readme)
         self.assertIn('src="assets/icon.svg"', readme)
         self.assertTrue((PLUGIN_ROOT / "assets" / "icon.svg").is_file())
 

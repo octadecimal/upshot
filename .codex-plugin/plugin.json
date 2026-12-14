@@ -19,7 +19,7 @@
     "defaultPrompt": [
       "Use $waypoint-plan to brainstorm this change.",
       "Use $waypoint-plan in auto mode to deliver this change through a green PR.",
-      "Use $waypoint-complete to prepare this branch for my hands-on testing."
+      "Use $waypoint-deliver to prepare this branch for my hands-on testing."
     ],
     "brandColor": "#16233B",
     "brandColorDark": "#F6A623",
