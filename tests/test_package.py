@@ -411,6 +411,29 @@ def overview_pages() -> list[str]:
     return ["README.md", *sorted(path.relative_to(PLUGIN_ROOT).as_posix() for path in (PLUGIN_ROOT / "docs").glob("*.md"))]
 
 
+def local_link_targets(relative: str, text: str) -> list[str]:
+    """Every link and image in a page, Markdown or HTML, outside fenced examples, that points inside the plugin."""
+    prose = prose_markdown(text)
+    targets = MARKDOWN_LINK.findall(prose) + HTML_LINK_ATTRIBUTE.findall(prose)
+    return [target for target in targets if not urlparse(target).scheme and not target.startswith("//")]
+
+
+def page_link_problems(relative: str, text: str) -> list[str]:
+    """Each link in a page that points outside the plugin, at nothing, or at no heading, as `page: target: problem`."""
+    problems = []
+    source = PLUGIN_ROOT / relative
+    for target in local_link_targets(relative, text):
+        parsed = urlparse(target)
+        linked = (source.parent / unquote(parsed.path)).resolve() if parsed.path else source
+        if not linked.is_relative_to(PLUGIN_ROOT.resolve()):
+            problems.append(f"{relative}: {target}: points outside the plugin")
+        elif not linked.exists():
+            problems.append(f"{relative}: {target}: does not exist")
+        elif parsed.fragment and linked.is_file() and linked.suffix == ".md" and parsed.fragment not in heading_anchors(linked):
+            problems.append(f"{relative}: {target}: names no heading")
+    return problems
+
+
 def section_home_problems(files: dict[str, str]) -> list[str]:
     """Each earlier README section whose home is missing, and each home page the README does not link."""
     problems = []
@@ -872,23 +895,30 @@ class PackageTests(unittest.TestCase):
         for expected in ("docs/adopting.md", "docs/workflow.md", "docs/install.md", "docs/contributing.md", OLD_NAME_FILE, PLANNING_INDEX_FILE):
             self.assertIn(expected, pages)
         for relative in pages:
-            source = PLUGIN_ROOT / relative
-            prose = prose_markdown(source.read_text(encoding="utf-8"))
-            targets = MARKDOWN_LINK.findall(prose)
-            if relative == "README.md":
-                targets += HTML_LINK_ATTRIBUTE.findall(prose)
-            for target in targets:
-                parsed = urlparse(target)
-                if parsed.scheme or target.startswith("//"):
-                    continue
-                checked += 1
-                with self.subTest(source=relative, target=target):
-                    linked = (source.parent / unquote(parsed.path)).resolve() if parsed.path else source
-                    self.assertTrue(linked.is_relative_to(PLUGIN_ROOT.resolve()), "points outside the plugin")
-                    self.assertTrue(linked.exists(), "does not exist")
-                    if parsed.fragment and linked.is_file() and linked.suffix == ".md":
-                        self.assertIn(parsed.fragment, heading_anchors(linked))
+            text = (PLUGIN_ROOT / relative).read_text(encoding="utf-8")
+            checked += len(local_link_targets(relative, text))
+            self.assertEqual(page_link_problems(relative, text), [])
         self.assertGreaterEqual(checked, 100)
+
+    def test_link_check_fails_a_broken_link_in_any_page(self) -> None:
+        """A Markdown link, an HTML link, and an HTML image are each checked in every page, not only in the README."""
+        for relative in ("README.md", "docs/install.md", "docs/workflow.md"):
+            up = "" if relative == "README.md" else "../"
+            good = f'[a]({up}LICENSE) <a href="{up}docs/adopting.md#the-plan-tools">b</a> <img src="{up}assets/icon.svg" alt="c">\n'
+            self.assertEqual(page_link_problems(relative, good), [])
+            broken = {
+                f"[a]({up}gone.md)": f"{up}gone.md: does not exist",
+                f'<a href="{up}gone.md">a</a>': f"{up}gone.md: does not exist",
+                f'<img src="{up}assets/gone.svg" alt="a">': f"{up}assets/gone.svg: does not exist",
+                f'<source srcset="{up}assets/gone.svg">': f"{up}assets/gone.svg: does not exist",
+                f'<a href="{up}docs/adopting.md#no-such-heading">a</a>': f"{up}docs/adopting.md#no-such-heading: names no heading",
+                f'<a href="{up}../outside.md">a</a>': f"{up}../outside.md: points outside the plugin",
+            }
+            for text, problem in broken.items():
+                with self.subTest(page=relative, text=text):
+                    self.assertEqual(page_link_problems(relative, good + text + "\n"), [f"{relative}: {problem}"])
+            # A fenced example is not a link, and neither is an address on another site.
+            self.assertEqual(page_link_problems(relative, '```html\n<a href="gone.md">a</a>\n```\n<a href="https://example.com/x">b</a>\n'), [])
 
     def test_readme_and_adoption_guide_name_nothing_retired_but_the_earlier_version(self) -> None:
         """Only the page for people coming from it may mention the earlier major version, once."""

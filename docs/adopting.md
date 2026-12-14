@@ -13,7 +13,7 @@ page has the whole of it: [how the workflow runs](#plans-slices-and-builds),
 ## Plans, slices, and builds
 
 New in 2.0. A repository can keep its plans as Markdown files that a tool
-checks, and have Upshot build them one slice at a time.
+checks, and have Upshot build each slice as its own pull request.
 
 **The planning index turns this on.** The plan workflow applies when the
 repository has `docs/plans.md`, and on nothing else: no settings file switches
@@ -79,8 +79,9 @@ runs as a subagent, and without subagents the coordinator builds them one after
 another. It tells you which it used. See [threads](../references/threads.md).
 
 **An optional second opinion.** When the session can reach the other provider,
-planning and builds each ask once whether you want a cross-provider review. It
-is opt-in and never holds a build. See
+planning asks once whether you want a cross-provider review, and a build asks
+once per run when its pick holds a slice members will see. It is opt-in and
+never holds a build. See
 [cross-provider review](../references/cross-provider-review.md).
 
 ## The plan tools

@@ -38,9 +38,9 @@ Nothing merges without your approval.
 - **It stops where you said to stop.** “Plan only”, “keep it local”, and
   “no PR” are limits it keeps. Merging and deploying are always your call.
 - **Each job goes to a suitable model.** A planner model plans and designs.
-  Smaller, cheaper models write the tests and the change.
+  Routine tests and changes go to smaller, cheaper models.
 - **Large work stays reviewable.** A repository can keep its plans as checked
-  Markdown, and Upshot builds them one slice, one pull request, at a time.
+  Markdown, and Upshot builds each slice as its own pull request.
 - **A model from the other provider can challenge the plan.** When your session
   can reach both Claude and Codex, Upshot offers an adversarial review: the
   other provider's model reads the plan, or a slice as it is built, and reports
@@ -60,8 +60,8 @@ Version 2.0.0 has 13 skills, the same in Claude Code and Codex.
 
 1. **Plan.** The planner reads the code, asks about the choices that matter,
    and sizes the plan to the change.
-2. **Preview.** For UI work it draws mockups and opens them in your browser.
-   Choosing one picks a design and nothing more.
+2. **Preview.** For UI work it draws mockups and shows them inline or in your
+   browser. Choosing one picks a design and nothing more.
 3. **Build and test.** A worker writes the failing test and then the change.
    The coordinator reviews and integrates it.
 4. **Pull request and CI.** Asking for the work includes the commits, the push,
@@ -89,17 +89,18 @@ Claude Code or Codex interface.*
 Compare two settings-page layouts. Show previews before we decide; do not implement yet.
 ```
 
-Mockups open in your browser from a small local server that runs on Node.js
-alone. You click the one you prefer, ask for a revision, and the same tab
-reloads. A click is a design preference, never permission to build or merge.
-See [previews](docs/workflow.md#preview-ui-designs) for the details.
+Mockups show inline where your client supports it. Otherwise they open in
+your browser from a small local server that runs on Node.js alone: you click
+the one you prefer, ask for a revision, and the same tab reloads. A click is a
+design preference, never permission to build or merge. See
+[previews](docs/workflow.md#preview-ui-designs) for the details.
 
 ## Plans, slices, and builds
 
 For work larger than one pull request, a repository can keep its plans as
-Markdown files that a tool checks, and have Upshot build them one slice at a
-time. This turns on when the repository has `docs/plans.md`, the planning
-index, and on nothing else. There is no settings file.
+Markdown files that a tool checks, and have Upshot build each slice as its own
+pull request. This turns on when the repository has `docs/plans.md`, the
+planning index, and on nothing else. There is no settings file.
 
 | Word | Meaning |
 | --- | --- |
@@ -118,8 +119,9 @@ Ask “What can we build next?” at any time to see which slices are ready. Gre
 CI alone never merges a slice you have not approved.
 
 **An optional second opinion.** When your session can reach the other
-provider, planning and builds each ask once whether you want a
-[cross-provider review](references/cross-provider-review.md). It is opt-in and
+provider, planning asks once whether you want a
+[cross-provider review](references/cross-provider-review.md), and a build asks
+once per run when its pick holds a slice members will see. It is opt-in and
 never holds a build. A reviewer may report only an ambiguity, a case the work
 handles wrongly, or a breach of a boundary the project set, each with its
 source, and Upshot checks every finding before acting on it.
@@ -234,7 +236,7 @@ claude plugin install upshot@upshot
    `~/.agents/plugins/marketplace.json`. The
    [install guide](docs/install.md#install-locally-in-codex) has the entry to
    add, and it also covers updating, existing installs, and local checkouts.
-3. Add the plugin:
+3. Add the plugin, with your marketplace's name if it is not `personal`:
 
    ```text
    codex plugin add upshot@personal
@@ -268,8 +270,8 @@ checklist of what to try.
 
 - **One hook, in Claude Code only.** At session start a Node script prints the
   start skill as context. It reaches no network.
-- **The mockup preview**, only when a skill starts it: a Node server on the
-  loopback address that serves one folder.
+- **The mockup preview**, only when a skill starts it: a Node server, on the
+  loopback address by default, that serves one folder.
 - **Helper scripts** that read and write files in the working directory. Three
   call Git, and one runs the test command it is given.
 

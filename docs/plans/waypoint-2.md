@@ -2174,7 +2174,7 @@ Rules:
 - **Merge:** after testing
 - **Depends on:** Slice 19
 
-The README is an overview of 296 lines in the approved order, with a flow
+The README is an overview of 298 lines in the approved order, with a flow
 diagram in a light and a dark file. Every section that left it is whole in
 `docs/workflow.md`, `docs/install.md`, `docs/contributing.md`,
 `docs/renamed-in-2.0.md`, or the adoption guide, and package tests hold each
