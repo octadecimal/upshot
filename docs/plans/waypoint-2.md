@@ -2197,8 +2197,11 @@ The user tests by hand before the merge:
 
 ### Slice 20: A README a newcomer can follow
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 19
+
+Picked for a build by the user on Dec 13, 2026.
 
 Mockup: [mockups/waypoint-2/20.html](mockups/waypoint-2/20.html)
 
