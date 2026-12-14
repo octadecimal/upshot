@@ -1,6 +1,6 @@
 # Threads
 
-How Waypoint's skills use threads: separate conversations in one harness, each
+How Upshot's skills use threads: separate conversations in one harness, each
 with its own context, that the user can open, read, and answer. A planning
 thread, a build coordinator, and each slice it runs are separate threads when
 the harness allows.

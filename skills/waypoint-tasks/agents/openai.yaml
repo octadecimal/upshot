@@ -1,6 +1,0 @@
-interface:
-  display_name: "Waypoint Tasks"
-  short_description: "Carry out a task plan in order or with task reviews"
-  default_prompt: "Use $waypoint-tasks to carry out this written plan with edit-only workers, in order or with a review of each task, and verify the integrated result."
-policy:
-  allow_implicit_invocation: true

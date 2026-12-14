@@ -1,6 +1,0 @@
-interface:
-  display_name: "Waypoint Build"
-  short_description: "Build picked plan slices to merged PRs"
-  default_prompt: "Use $waypoint-build to find the planned slices that are ready and build the ones I pick."
-policy:
-  allow_implicit_invocation: true

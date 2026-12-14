@@ -2,7 +2,7 @@
 // first used them, and compares the output with the files in tests/fixtures/sample-repo-expected/.
 //
 // To regenerate the expectations after a deliberate change to the tools or the fixture:
-//   WAYPOINT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs
+//   UPSHOT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs
 // then review the diff in tests/fixtures/sample-repo-expected/.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,24 +13,24 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const bin = join(root, "bin", "waypoint.mjs");
+const bin = join(root, "tools", "upshot.mjs");
 const fixture = join(root, "tests", "fixtures", "sample-repo");
 const expectedDir = join(root, "tests", "fixtures", "sample-repo-expected");
-const update = process.env.WAYPOINT_UPDATE_EXPECTED === "1";
+const update = process.env.UPSHOT_UPDATE_EXPECTED === "1";
 const temps = [];
 
 after(() => {
   for (const dir of temps) rmSync(dir, { recursive: true, force: true });
 });
 
-const waypoint = (cwd, ...args) => {
+const upshot = (cwd, ...args) => {
   const result = spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8" });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 };
 
 /** A copy of the fixture in a scratch directory, with each edit applied to a file, keyed by its path under the fixture. */
 function copyFixture(edits = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "waypoint-sample-"));
+  const dir = mkdtempSync(join(tmpdir(), "upshot-sample-"));
   temps.push(dir);
   cpSync(fixture, dir, { recursive: true });
   for (const [name, change] of Object.entries(edits)) {
@@ -65,7 +65,7 @@ describe("the sample repository", () => {
   });
 
   it("holds every state, both merge policies, and each kind of dependency", () => {
-    const rows = JSON.parse(waypoint(fixture, "plans", "status", "--json").stdout);
+    const rows = JSON.parse(upshot(fixture, "plans", "status", "--json").stdout);
     assert.deepEqual([...new Set(rows.map((row) => row.state))].sort(), ["authorized", "in progress", "merged", "not kept", "proposed", "superseded"]);
     assert.deepEqual([...new Set(rows.map((row) => row.merge).filter((merge) => merge !== null))].sort(), ["after testing", "on green"]);
     assert.ok(rows.some((row) => row.gates !== null), "a gated slice");
@@ -90,7 +90,7 @@ describe("the sample repository", () => {
 
   for (const [name, args] of CASES) {
     it(`matches ${name}`, () => {
-      const result = waypoint(fixture, ...args);
+      const result = upshot(fixture, ...args);
       assert.equal(result.code, 0, result.stderr);
       assert.equal(result.stderr, "");
       const file = join(expectedDir, name);
@@ -102,7 +102,7 @@ describe("the sample repository", () => {
 
 describe("a copy of the sample repository", () => {
   it("passes unchanged", () => {
-    const result = waypoint(copyFixture(), "plans", "check");
+    const result = upshot(copyFixture(), "plans", "check");
     assert.equal(result.code, 0, result.stderr);
   });
 
@@ -111,16 +111,16 @@ describe("a copy of the sample repository", () => {
 
   it("passes check when a slice gains a Parity field that the index declares, and reports it under fields", () => {
     const dir = copyFixture({ "docs/plans/text-tidy.md": PARITY_SLICE, "docs/plans.md": DECLARED });
-    const result = waypoint(dir, "plans", "check");
+    const result = upshot(dir, "plans", "check");
     assert.equal(result.code, 0, result.stderr);
     assert.equal(result.stdout, readFileSync(join(expectedDir, "check.txt"), "utf8"));
-    const [slice] = JSON.parse(waypoint(dir, "plans", "status", "text-tidy/7", "--json").stdout);
+    const [slice] = JSON.parse(upshot(dir, "plans", "status", "text-tidy/7", "--json").stdout);
     assert.deepEqual(slice.fields, { Parity: ["M1"] });
   });
 
   it("fails check on the same copy without the declaration", () => {
     const dir = copyFixture({ "docs/plans/text-tidy.md": PARITY_SLICE });
-    const result = waypoint(dir, "plans", "check");
+    const result = upshot(dir, "plans", "check");
     assert.equal(result.code, 1);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /^docs\/plans\/text-tidy\.md:\d+: Slice "7" has a malformed field list: Parity is not a field/m);
@@ -128,7 +128,7 @@ describe("a copy of the sample repository", () => {
 
   it("fails check on a mistake in the declaration, reported in the index", () => {
     const dir = copyFixture({ "docs/plans/text-tidy.md": PARITY_SLICE, "docs/plans.md": (text) => DECLARED(text).replace("d+$`", "d+$") });
-    const result = waypoint(dir, "plans", "check");
+    const result = upshot(dir, "plans", "check");
     assert.equal(result.code, 1);
     assert.match(result.stderr, /^docs\/plans\.md:\d+: The pattern of Parity must be one code span/m);
     assert.match(result.stderr, /^1 plan problem\(s\)\.$/m);

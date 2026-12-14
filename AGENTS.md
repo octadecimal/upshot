@@ -1,4 +1,4 @@
-# Waypoint contributor instructions
+# Upshot contributor instructions
 
 These rules apply to work on this repository. They are not part of the plugin
 that other projects install.
@@ -27,6 +27,10 @@ that other projects install.
     updates plan status, and resets unbuilt slices
 - Publishing a release and changing another repository need separate
   authorization. Never infer either from green CI.
+- The repository is `octadecimal/upshot`. Never create a repository under the
+  name this one had before: GitHub redirects the earlier name here, and a new
+  repository with that name ends the redirect for good. See
+  [the rename to Upshot](docs/plans/waypoint-2.md#the-rename-to-upshot).
 
 ## Planning and implementation
 
@@ -36,9 +40,9 @@ that other projects install.
 - A plan is divided into slices. Each slice section starts with a field list,
   `- **Status:**` first. The format is in
   [references/plan-format.md](references/plan-format.md), and
-  `node bin/waypoint.mjs plans check` checks it.
-- Build slices with the `waypoint-build` skill
-  ([skills/waypoint-build/SKILL.md](skills/waypoint-build/SKILL.md)).
+  `node tools/upshot.mjs plans check` checks it.
+- Build slices with the `upshot-build` skill
+  ([skills/upshot-build/SKILL.md](skills/upshot-build/SKILL.md)).
 - Implementation is authorized only for slices whose `- **Status:**` item says
   `authorized on <date>` or `in progress`. A proposal is not permission to
   implement.
@@ -47,9 +51,16 @@ that other projects install.
   replaces the slice's text with a short summary and a "Rules:" list.
 - Name planning branches `plan-<subject>`, slice branches `<plan>-<id>`,
   and a build coordinator's branch `build-<plan>`.
-- Waypoint's shipped files (`skills/`, `references/`, `scripts/`, `bin/`,
-  `tools/`, `tests/`) never name a project that uses Waypoint. Plans under
-  `docs/plans/` may.
+- Upshot's shipped files (`skills/`, `references/`, `scripts/`, `tools/`,
+  `tests/`) never name a project that uses Upshot. Plans under `docs/plans/`
+  may.
+- No tracked file holds the plugin's earlier name, in its text or its path. A
+  package test fails it, with four exemptions: `docs/plans/`, this plan's row
+  in `docs/plans.md`, the plan's own name in a link or a slice reference, and
+  the README section [Renamed in 2.0](README.md#renamed-in-20). Build the
+  name from pieces in a test.
+- There is no `bin/` folder: claude.ai does not install a plugin that has one.
+  The command is `tools/upshot.mjs`.
 
 ## Validation
 

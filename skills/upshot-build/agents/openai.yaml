@@ -1,0 +1,6 @@
+interface:
+  display_name: "Upshot Build"
+  short_description: "Build picked plan slices to merged PRs"
+  default_prompt: "Use $upshot-build to find the planned slices that are ready and build the ones I pick."
+policy:
+  allow_implicit_invocation: true

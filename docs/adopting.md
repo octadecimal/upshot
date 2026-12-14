@@ -1,7 +1,7 @@
 # Adopting plans
 
-Waypoint's plan workflow lets a repo keep its plans as checked Markdown: the
-user picks slices, and Waypoint builds them through to merged pull requests.
+Upshot's plan workflow lets a repo keep its plans as checked Markdown: the
+user picks slices, and Upshot builds them through to merged pull requests.
 The [README](../README.md#plans-slices-and-builds) describes it.
 
 **One file turns it on: `docs/plans.md`, the planning index.** Skills apply
@@ -19,7 +19,7 @@ There is no migration command. The three steps fit in one ordinary pull
 request, and [what changes once the index is there](#what-changes-once-the-index-is-there)
 says what to expect after it merges.
 
-**Waypoint can start it for you.** In a repo without an index, `waypoint-plan`
+**Upshot can start it for you.** In a repo without an index, `upshot-plan`
 asks once whether to start one, when the work is architectural or its plan
 splits into ordered slices that take more than one pull request. It never asks
 for a spike or for bounded work, however many pull requests the bounded work
@@ -39,10 +39,10 @@ Two paths hold the plans:
 
 The paths are fixed and not configured, and a mockup the user approved for a
 slice is saved as `docs/plans/mockups/<plan>/<slice-id>.html`. Branch names
-are not configured either: Waypoint names a branch for what it is for,
+are not configured either: Upshot names a branch for what it is for,
 `plan-<subject>`, `<plan>-<id>`, or `build-<plan>`, and uses that exact name.
 A prefix such as a person's initials is personal, other contributors do not
-share it, and Waypoint adds none. See
+share it, and Upshot adds none. See
 [branch names](../references/plan-format.md#branch-names).
 
 Start the index like this:
@@ -80,7 +80,7 @@ mistake in the section itself is a check problem reported as
 For the first plan, there are two ways:
 
 - **Ask for it.** Once `docs/plans.md` is on the default branch, ask
-  `waypoint-plan` to plan something. It writes the plan in the format, adds the
+  `upshot-plan` to plan something. It writes the plan in the format, adds the
   index row, and opens the plan's pull request. Its new slices are `proposed`.
   `plans check` needs both the index and a `docs/plans/` folder. With the
   folder there and no plan in it, the check passes with "0 plans, 0 slices".
@@ -107,7 +107,7 @@ Then run the check until it passes. A repo that has just got its index has no
 ([where a new index gets it](#where-a-new-index-gets-the-plans-command)):
 
 ```text
-npx --yes github:octadecimal/waypoint#<commit> plans check
+npx --yes github:octadecimal/upshot#<commit> plans check
 ```
 
 Each problem prints as `path:line: message`, with the expected format in the
@@ -117,13 +117,13 @@ the command and its requirements.
 
 ## 2. The repo's commands in `AGENTS.md`
 
-Waypoint's skills carry the workflow. They carry no project's commands: each
+Upshot's skills carry the workflow. They carry no project's commands: each
 skill reads those from the repo's `AGENTS.md` at run time, and quotes them into
 the prompts it writes for slices. Say these there, in prose:
 
 | What | Why a skill needs it |
 | --- | --- |
-| The `plans` command, such as `npm run waypoint -- plans check` | Planning, builds, and every slice run `plans check`, `plans status`, and `plans ready` with it. Name the command that reads the pin, never the SHA itself |
+| The `plans` command, such as `npm run upshot -- plans check` | Planning, builds, and every slice run `plans check`, `plans status`, and `plans ready` with it. Name the command that reads the pin, never the SHA itself |
 | The fast checks: lint, type checks, the touched unit tests | A slice runs them before each push to its draft pull request |
 | The full local checks, and which slow tests cover which area | A slice runs them before it marks its pull request ready |
 | The merge command and method, and what branch protection requires | The build coordinator merges with the repo's own command and never bypasses protection |
@@ -140,7 +140,7 @@ process does not suit drafts opts out in `AGENTS.md`. The pull request then
 opens once the work is verified.
 
 A short section is enough. This one is from the
-[sample repository](../tests/fixtures/sample-repo/AGENTS.md) that Waypoint's
+[sample repository](../tests/fixtures/sample-repo/AGENTS.md) that Upshot's
 own tests use:
 
 ```markdown
@@ -162,7 +162,7 @@ Start with [the planning index](docs/plans.md), then read only the plans the
 task needs. Plans live in `docs/plans/`, one file per plan.
 ```
 
-If `AGENTS.md` already holds workflow rules that Waypoint now carries, such
+If `AGENTS.md` already holds workflow rules that Upshot now carries, such
 as how to write a plan, when a slice may merge, or how to coordinate a build,
 remove them once the repo has adopted, so that one copy of each rule remains.
 Keep everything that is the repo's own.
@@ -172,12 +172,19 @@ Keep everything that is the repo's own.
 A repo calls the plan tools with one `npx` command:
 
 ```text
-npx --yes github:octadecimal/waypoint#<commit> plans check
+npx --yes github:octadecimal/upshot#<commit> plans check
 ```
 
 Replace `<commit>` with a full 40-character commit SHA from
-`octadecimal/waypoint`. Use `plans status` or `plans ready` in place of
+`octadecimal/upshot`. Use `plans status` or `plans ready` in place of
 `plans check` for the other queries.
+
+Keep the `github:` prefix. The package is not published to the npm registry,
+so `npx upshot` alone would run an unrelated package.
+
+A pin, an install, or an instruction file from before 2.0.0 uses earlier
+names. [Renamed in 2.0](../README.md#renamed-in-20) lists them and the steps
+for moving.
 
 **The pin is a full commit SHA, not a branch or a tag.** A branch moves under
 the repo without a change in its history, and a short SHA can become ambiguous.
@@ -185,8 +192,8 @@ With a full SHA, the same command runs the same tools every time, on every
 machine and in CI.
 
 **It runs before the repo installs anything.** The package has no dependencies
-and no install or build script, and `npx` installs only its `bin/` and `tools/`
-folders. The command works in a fresh checkout before `npm install`, `pnpm
+and no install or build script, and `npx` installs only its `tools/`
+folder. The command works in a fresh checkout before `npm install`, `pnpm
 install`, or any build, and it needs no `node_modules`.
 
 **Requirements.**
@@ -205,18 +212,18 @@ install`, or any build, and it needs no `node_modules`.
 
 ### Where a new index gets the `plans` command
 
-The plan tools ship with Waypoint and nowhere else. A repo does not copy them
-or install a package: it runs them from `octadecimal/waypoint` on GitHub at
+The plan tools ship with Upshot and nowhere else. A repo does not copy them
+or install a package: it runs them from `octadecimal/upshot` on GitHub at
 one commit, with the `npx` command above. So a repo with a new index, whether
-a person or `waypoint-plan` started it, gets its `plans` command in three
+a person or `upshot-plan` started it, gets its `plans` command in three
 moves:
 
-1. Take a full commit SHA of `octadecimal/waypoint`, for example the head of
-   `main`: `git ls-remote https://github.com/octadecimal/waypoint main`.
+1. Take a full commit SHA of `octadecimal/upshot`, for example the head of
+   `main`: `git ls-remote https://github.com/octadecimal/upshot main`.
 2. Put the pinned command in [one place](#where-to-keep-the-pin), such as a
-   `package.json` script named `waypoint`.
+   `package.json` script named `upshot`.
 3. Name the command that reads that place in `AGENTS.md`, such as
-   `npm run waypoint -- plans check`
+   `npm run upshot -- plans check`
    ([step 2](#2-the-repos-commands-in-agentsmd)).
 
 Until those are in the repo, anyone, including an agent writing the first
@@ -236,26 +243,26 @@ is one edit. The choices:
   ```json
   {
     "scripts": {
-      "waypoint": "npx --yes github:octadecimal/waypoint#<commit>"
+      "upshot": "npx --yes github:octadecimal/upshot#<commit>"
     }
   }
   ```
 
-  People, `AGENTS.md`, and CI all run `npm run waypoint -- plans check`. The
+  People, `AGENTS.md`, and CI all run `npm run upshot -- plans check`. The
   `--` passes the rest of the line to the command. Running a script needs no
   install of the repo's own dependencies, so this still runs first in CI.
 - **A single CI variable.** One value in the CI settings, or one `env:` entry at
   the top of the workflow. CI reads it, but package scripts and agents cannot,
   so `AGENTS.md` would repeat the SHA and the two copies can drift. Use this
   only for a repo with no `package.json` and no agents that run the tools.
-- **A pin file.** A one-line file such as `.waypoint-pin` holds the SHA, and
+- **A pin file.** A one-line file such as `.upshot-pin` holds the SHA, and
   each caller reads it, for example with `npx --yes
-  "github:octadecimal/waypoint#$(cat .waypoint-pin)" plans check` in a POSIX
+  "github:octadecimal/upshot#$(cat .upshot-pin)" plans check` in a POSIX
   shell. It suits a repo with no `package.json`, but every caller needs a shell
   that can read the file, and Windows without a POSIX shell cannot.
 
 `AGENTS.md` should name the one place and the command that reads it, such as
-`npm run waypoint -- plans check`, and never hold the SHA itself.
+`npm run upshot -- plans check`, and never hold the SHA itself.
 
 ### In CI
 
@@ -266,18 +273,18 @@ One step runs the command before the repo installs its dependencies:
 - uses: actions/setup-node@v4
   with:
     node-version: "24" # bundles npm 11, which the pinned command needs
-- run: npm run waypoint -- plans check
+- run: npm run upshot -- plans check
 ```
 
 Leave the npm cache off for this job (no `cache:` on `setup-node`), so that
-every run downloads the pinned commit and shows the command works from nothing. Waypoint's own
+every run downloads the pinned commit and shows the command works from nothing. Upshot's own
 workflow runs the same command from a clean directory outside its checkout, on
 Ubuntu and Windows, in its `npx` job.
 
 ### Moving the pin
 
-1. Pick a commit on `octadecimal/waypoint`, for example the head of `main`:
-   `git ls-remote https://github.com/octadecimal/waypoint main`.
+1. Pick a commit on `octadecimal/upshot`, for example the head of `main`:
+   `git ls-remote https://github.com/octadecimal/upshot main`.
 2. Replace the SHA in the one place that holds it.
 3. Run `plans check` locally, then push. CI runs the same command at the new
    pin, so a plan that the newer tools reject shows up in that pull request.
@@ -294,11 +301,11 @@ the index. Then:
 
 - **Planning ends in a merged plan, not in built code.** A request to plan
   writes the plan on a planning branch and opens its pull request, with no
-  separate approval. When that pull request is green, `waypoint-plan` asks one
+  separate approval. When that pull request is green, `upshot-plan` asks one
   question: merge the plan only, merge and build every slice that is ready, or
   merge and build some. "Plan only" means nothing gets built.
 - **A build is its own skill.** Ask "What can we build next?" or name the
-  slices, and `waypoint-build` records the pick in a status pull request, runs
+  slices, and `upshot-build` records the pick in a status pull request, runs
   each slice on its own branch, and merges each pull request in order.
 - **Each slice has a merge policy.** `after testing`, the default, waits for
   your testing and your approval of that revision. `on green` merges once every

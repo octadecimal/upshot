@@ -1840,94 +1840,63 @@ Rules:
 
 ### Slice 18: The rename to Upshot
 
-- **Status:** in progress
+- **Status:** merged in #36
 - **Merge:** after testing
 - **Depends on:** Slice 17
 
-Picked for a build by the user on Dec 13, 2026.
+The plugin, its package, its command, its 13 skills, and its icon are Upshot,
+at version 2.0.0, with no alias for any old name, and the tree is right for
+`octadecimal/upshot`. No tracked file or path holds the old name outside the
+four exemptions, and a package test keeps it so. The pull request holds the
+inventory, the directory pages that were read, the open items, the steps for
+existing installs, and the checks that follow the repository rename.
 
-Mockup: [The Upshot icon](mockups/waypoint-2/18.html)
+Rules:
 
-**Outcome** The plugin, its package, its command, its 13 skills, and its
-icon are Upshot, at version 2.0.0. No tracked file or path holds the old
-name, apart from the four exemptions in
-[The rename to Upshot](#the-rename-to-upshot), and a test keeps it so. The
-tree is right for `octadecimal/upshot` the moment the repository is renamed.
-The package meets what both plugin directories document, apart from the
-open items that section lists, which the pull request reports to the user
-(Decisions 26 to 30).
-
-**Changes for members** The plugin is called Upshot and has a new icon.
-Every skill's name starts `upshot-`, the plugin id is `upshot@upshot` in
-Claude Code and `upshot@personal` in a personal Codex marketplace, and the
-command is `upshot plans check`. The old plugin id, the `waypoint-*` skill
-names, and the old command stop working, with no alias. An install is moved
-by removing the old plugin and adding the new one, and instruction files
-that name a skill, such as a personal `AGENTS.md`, are the member's to
-update. New task workspaces and checkpoints go in `.upshot/` and
-`<git-common-dir>/upshot/`, and old ones are left where they are.
-
-The slice covers:
-
-- A fresh inventory of the old name on `main` as Slices 16 and 17 left it,
-  in file text and in paths, in every letter case. The pull request records
-  it. On Dec 14, 2026, before those slices, the name was on 546 lines of 65
-  tracked files.
-- Every name in the two tables of that section: both manifests and the
-  marketplace file, each skill's folder, `name`, title, and
-  `agents/openai.yaml`, every link and mention in the skills and
-  references, the SessionStart hook and its message, the environment
-  variables, the preview's global and storage key, the state folders, and
-  the tests, scenarios, and sample fixture that name any of them.
-- The command: the entry point at `tools/upshot.mjs`, `package.json`, the
-  usage text, this repository's `AGENTS.md` and workflow, and the plan
-  format reference.
-- The repository's new name in every URL and command, with the workflow's
-  pinned command reading `${{ github.repository }}`.
-- The icon files, drawn from the approved mockup, with the manifest fields
-  that point at them and the README's header.
-- The README and `docs/adopting.md` under the new name, with the one
-  "Renamed in 2.0" section.
-- The check that fails the old name, with its four exemptions, and a test
-  that it fails when the old name is put back into a copy of a file.
-- What each directory documents, as that section lists, with the pages
-  cited in the pull request and the open items reported to the user.
-- In `AGENTS.md`: the new names, and the rule that nobody creates a
-  repository with the old name.
-
-The slice does not rename the repository, tag, release, submit to a
-directory, or change any file outside this repository. Its pull request
-lists the steps for the user's installs and the steps that follow the
-merge.
-
-**Verify** Package tests and the tool tests pass on both systems, and the
-link and anchor checks find no broken link. The old-name check passes, and
-fails on a copy with the name put back. `node tools/upshot.mjs plans check`
-passes, and the four checks pass on the pull request's head.
-`claude plugin validate .` reports no block and no warning. The routing
-scenarios run as trials under the new names, and the pull request records
-them.
-
-The user tests by hand before the merge, on the slice's checkout:
-
-- **Claude Code.** With the old plugin removed and `upshot@upshot`
-  installed from the checkout, a new session lists 13 skills, each
-  `upshot:upshot-…`, and none under the old name. The session opens with
-  `upshot-start` loaded by the hook, and `upshot:upshot-plan` loads by
-  name.
-- **Codex.** With the personal marketplace entry changed, the plugin list
-  shows "Upshot" with the new icon, and the composer shows the new glyph. A
-  new session lists 13 skills, `$upshot-plan` loads by name, and the old
-  `$waypoint-plan` does not resolve. Codex has no session hook, so this
-  trial runs after the user's personal instructions name `upshot-start`.
-- **The mockup preview.** Started from `upshot-plan`, it opens in the
-  browser, reports a click to the agent, and stops. The renamed variables
-  and global are the only change to it.
-- **The icon.** The README's header and both plugin lists show the mark the
-  user picked.
-
-After the merge, the repository rename and its checks follow as that
-section sets out, on the user's go-ahead at that moment.
+- `old_name_hits` in `tests/test_package.py` fails the old name, in any
+  letter case, in the text or path of every tracked file. It exempts
+  `docs/plans/`, the index row whose first cell links this plan, the text of
+  the README section "Renamed in 2.0", and, in a file's text, this plan's
+  name in six forms only: `waypoint-2.md`, `waypoint-2/<n>`, `waypoint-2-<n>`,
+  `build-waypoint-2`, `plan-waypoint-2-follow-ups`, and `mockups/waypoint-2/`.
+  The bare plan name is not exempt, and no path outside `docs/plans/` is
+  exempt in any form. Build the old name from pieces in a test.
+- "Renamed in 2.0" in the README is the one place outside the plans that
+  says what the plugin was called, how to move an install, and which skill
+  had which name. Link it by `#renamed-in-20` and repeat none of it. Its
+  heading never holds the old name.
+- `OLD_SKILL_NAME_PIECES` holds the 12 old skill and script names that do not
+  contain the plugin's old name. The other check covers the rest.
+- The command is `tools/upshot.mjs`, and `package.json` lists only `tools/`
+  in `files`. There is no `bin/` folder, and a test fails one: claude.ai does
+  not install a plugin that has it.
+- The workflow's pinned command reads the repository from
+  `${{ github.repository }}`. No workflow file names the repository.
+- Every documented pinned command has the form
+  `npx --yes github:octadecimal/upshot#<sha>`. `npx upshot` alone would run
+  an unrelated package from the npm registry.
+- A skill is `upshot-<word>`, titled `# Upshot <Word>`, called
+  `upshot:upshot-<word>` in Claude Code and `$upshot-<word>` in Codex. The
+  hook loads `skills/upshot-start/SKILL.md`.
+- State lives in `.upshot/` and `<git-common-dir>/upshot/`, the preview's
+  variables start `UPSHOT_PREVIEW_`, and its global is `window.upshotPreview`.
+  Nothing reads or moves a folder with the old name.
+- `assets/icon.svg` is the Rising U and the source of `assets/icon.png`,
+  which is that file rendered at 512 by 512 with a transparent background.
+  The two glyph files are the one-colour mark. Render the PNG again whenever
+  the SVG changes.
+- The Claude manifest sets `displayName` and `homepage`, and the Codex
+  manifest sets `websiteURL` and `supportURL`. No manifest names a privacy
+  policy or terms page, because none exists, and the Codex manifest declares
+  no hook, app, or MCP server. `test_manifests_name_the_plugin_and_its_repository`
+  holds all of it.
+- `test_tracked_files_fit_the_directory_limits` holds Anthropic's limits and
+  names `tests/baseline-line-hashes.txt` as the one file over 256 KiB, at
+  323,470 bytes. Splitting it waits for the user's decision.
+- "Package for a plugin directory" in the README says what the plugin runs
+  and reaches. Keep it true when a hook, a script, or a server changes.
+- Nobody creates a repository named `octadecimal/waypoint`: `AGENTS.md`
+  holds the rule. This plan keeps its file name and its slice references.
 
 ### Slice 19: Works out of the box
 

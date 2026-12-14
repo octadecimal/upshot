@@ -1,6 +1,0 @@
-interface:
-  display_name: "Waypoint TDD"
-  short_description: "Prove behavior with a focused red-green cycle"
-  default_prompt: "Use $waypoint-tdd to implement this behavior with meaningful red-green evidence."
-policy:
-  allow_implicit_invocation: true

@@ -4,8 +4,8 @@ This is the format for plans that a repository keeps as Markdown files and
 builds slice by slice. Skills link here instead of restating it. It describes
 what the files look like and what each part means, not how to plan or build.
 
-The plan tools read this format: `waypoint plans check` validates it, and
-`waypoint plans status` and `waypoint plans ready` query it. The parser in
+The plan tools read this format: `upshot plans check` validates it, and
+`upshot plans status` and `upshot plans ready` query it. The parser in
 [plan-status.mjs](../tools/plans/plan-status.mjs) is the source of truth for
 syntax. When this page and the parser disagree, the parser wins and this page
 is wrong.
@@ -239,7 +239,7 @@ has passed.
 
 ### Ready
 
-`waypoint plans ready` lists the slices that can start now: state
+`upshot plans ready` lists the slices that can start now: state
 `authorized on <date>`, no `Gates` item, and every `Depends on` item done.
 `ready --all` also lists the authorized slices that wait, with the reasons.
 A slice `in progress` is already started, so `ready` does not list it.
@@ -256,7 +256,7 @@ the field has a pattern, every item must match it:
 ```
 
 A field that is neither built in nor declared fails `check`, with a message
-that names the field. Waypoint's own format has no field that only one
+that names the field. Upshot's own format has no field that only one
 project uses.
 
 ### The slice's text
@@ -287,7 +287,7 @@ Use the reference to name a slice anywhere outside its plan:
 - in branch names, as `<plan>-<id>`, such as `search-2` (see
   [branch names](#branch-names))
 - in `Depends on` items in other plans
-- in queries: `waypoint plans status search/2` shows one slice
+- in queries: `upshot plans status search/2` shows one slice
 
 ### Never renumber
 
@@ -555,7 +555,7 @@ The slice covers:
 ## Example
 
 A small plan with a slice in every state. With the index row shown in
-[The planning index](#the-planning-index), it passes `waypoint plans check`.
+[The planning index](#the-planning-index), it passes `upshot plans check`.
 
 ```markdown
 # Search

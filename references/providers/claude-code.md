@@ -7,8 +7,8 @@ authoritative.
 The `Agent` tool spawns only when the user asks for a subagent, and overrides
 `model` or `effort` only when the user or instructions such as CLAUDE.md or a skill
 ask for it. The personal instruction installed in `~/.claude/CLAUDE.md` (see the
-README) is the user's explicit request for the delegation Waypoint's routing calls
-for. Waypoint's skills request the model and `effort` choices, including a model
+README) is the user's explicit request for the delegation Upshot's routing calls
+for. Upshot's skills request the model and `effort` choices, including a model
 more capable than the session's own where the role mapping calls for one. Not
 delegating outside the routing policy's listed exceptions is a routing failure,
 not a permitted choice.
@@ -106,5 +106,5 @@ context.
 
 ## Skill invocation
 
-Invoke a Waypoint skill with the `Skill` tool and its namespaced name, for example
-`waypoint:waypoint-plan`.
+Invoke an Upshot skill with the `Skill` tool and its namespaced name, for example
+`upshot:upshot-plan`.

@@ -9,15 +9,15 @@ do not manufacture alternatives for an already settled design.
 ## Choose a preview surface
 
 1. When the harness advertises an inline visualization surface (see the tool
-   guide: [codex-tools.md](../skills/waypoint-start/references/codex-tools.md)
-   or [claude-code-tools.md](../skills/waypoint-start/references/claude-code-tools.md)),
+   guide: [codex-tools.md](../skills/upshot-start/references/codex-tools.md)
+   or [claude-code-tools.md](../skills/upshot-start/references/claude-code-tools.md)),
    use it only when the current client is known to render it or the user
    explicitly requests it. A listed `visualize` skill or
    successful artifact creation does not prove device support. When support is
    unknown, use a browser preview instead. Follow the inline tool's instructions
    when using it; this plugin does not depend on it.
 2. For interactive alternatives, recorded selections, or iterative UI design, use
-   the [live visual companion](../skills/waypoint-plan/visual-companion.md) by default.
+   the [live visual companion](../skills/upshot-plan/visual-companion.md) by default.
    Its Node
    launcher serves the task-owned preview directory, authenticates HTTP and
    WebSocket access, records choices, and refreshes revisions. Start the companion

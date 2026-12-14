@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="assets/icon.svg" width="112" height="112" alt="Waypoint icon">
+  <img src="assets/icon.svg" width="112" height="112" alt="Upshot icon">
 </p>
 
-<h1 align="center">Waypoint</h1>
+<h1 align="center">Upshot</h1>
 
 <p align="center">
   <strong>From an idea to a tested pull request, in Codex and Claude Code.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/octadecimal/waypoint/actions/workflows/validate.yml"><img src="https://github.com/octadecimal/waypoint/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate package"></a>
+  <a href="https://github.com/octadecimal/upshot/actions/workflows/validate.yml"><img src="https://github.com/octadecimal/upshot/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate package"></a>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 ---
 
-Waypoint is a plugin for Codex and Claude Code that takes development work from
+Upshot is a plugin for Codex and Claude Code that takes development work from
 an idea to a tested pull request. The planner role owns planning and visual
 design; explicitly selected economical subagents implement and test the changes.
 The coordinator opens the PR, fixes CI failures, and prepares a running
@@ -36,9 +36,9 @@ building a plan slice by slice. [The skills](#the-skills) lists them.
 | | Version 2.0.0 |
 | --- | --- |
 | **Skills** | 13, the same in Codex and Claude Code |
-| **New in 2.0** | [Plans, slices, and builds](#plans-slices-and-builds): a repo keeps its plans as checked Markdown, you pick slices, and Waypoint builds them through to merged pull requests |
+| **New in 2.0** | [Plans, slices, and builds](#plans-slices-and-builds): a repo keeps its plans as checked Markdown, you pick slices, and Upshot builds them through to merged pull requests |
 | **Turned on by** | The repository having `docs/plans.md`, the planning index. No settings file, and one workflow for every repository |
-| **Coming from 1.x** | Every skill except `waypoint-plan` and `waypoint-build` has a new name, and two pairs are now one skill each: [Skill names before 2.0](#skill-names-before-20) lists them, and the old names no longer work. Nothing else needs migrating. You will notice that `waypoint-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
+| **Coming from 1.x** | The plugin has a new name, every skill has a new name, and two pairs of skills are now one skill each. [Renamed in 2.0](#renamed-in-20) lists the names and the steps for moving an install, and the old names no longer work. Nothing else needs migrating. You will notice that `upshot-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
 
 ## How it works
 
@@ -75,7 +75,7 @@ focus on meaningful changes; required host heartbeats stay brief.
 ## Plans, slices, and builds
 
 New in 2.0. A repository can keep its plans as Markdown files that a tool
-checks, and have Waypoint build them one slice at a time.
+checks, and have Upshot build them one slice at a time.
 
 **The planning index turns this on.** The plan workflow applies when the
 repository has `docs/plans.md`, and on nothing else: no settings file switches
@@ -111,14 +111,14 @@ template, and a worked example.
 
 | Step | Skill | What happens |
 | --- | --- | --- |
-| 1. Plan | [`waypoint-plan`](skills/waypoint-plan/SKILL.md) | Asking for a plan gets one: the planner writes it on a planning branch and opens a pull request. Its new slices are `proposed`, which authorizes nothing |
-| 2. Hand off | `waypoint-plan` | Once that pull request is green, you get one question: merge the plan only, merge and build every slice that is ready, or merge and build some. Each slice shows its merge policy beside it |
-| 3. Record the pick | [`waypoint-build`](skills/waypoint-build/SKILL.md) | Picking a slice authorizes it. A docs-only status pull request marks the picked slices `in progress` before any of them starts |
-| 4. Build each slice | `waypoint-build`, then [`waypoint-deliver`](skills/waypoint-deliver/SKILL.md) in each slice | Each slice runs on its own branch with one Git owner. It opens a draft pull request at its first commit, and its last push replaces the slice's text in the plan with a short summary and the rules later work relies on |
-| 5. Merge | `waypoint-build` | The build coordinator checks each pull request itself, keeps the merge order, and merges. Then it reports what merged and what members will notice |
+| 1. Plan | [`upshot-plan`](skills/upshot-plan/SKILL.md) | Asking for a plan gets one: the planner writes it on a planning branch and opens a pull request. Its new slices are `proposed`, which authorizes nothing |
+| 2. Hand off | `upshot-plan` | Once that pull request is green, you get one question: merge the plan only, merge and build every slice that is ready, or merge and build some. Each slice shows its merge policy beside it |
+| 3. Record the pick | [`upshot-build`](skills/upshot-build/SKILL.md) | Picking a slice authorizes it. A docs-only status pull request marks the picked slices `in progress` before any of them starts |
+| 4. Build each slice | `upshot-build`, then [`upshot-deliver`](skills/upshot-deliver/SKILL.md) in each slice | Each slice runs on its own branch with one Git owner. It opens a draft pull request at its first commit, and its last push replaces the slice's text in the plan with a short summary and the rules later work relies on |
+| 5. Merge | `upshot-build` | The build coordinator checks each pull request itself, keeps the merge order, and merges. Then it reports what merged and what members will notice |
 
 A build also starts without a new plan. Ask "What can we build next?" and
-`waypoint-build` lists the slices that are ready, the ones that only wait for
+`upshot-build` lists the slices that are ready, the ones that only wait for
 your pick, and the ones it will not offer, each with its reason.
 
 **The merge policy.** Each slice has one, in its `Merge` item:
@@ -150,9 +150,9 @@ is opt-in and never holds a build. See
 One command checks and queries the plans in `docs/plans/`:
 
 ```text
-waypoint plans check            # validate every plan and the index
-waypoint plans status [--json]  # every slice with its state
-waypoint plans ready [--all]    # the slices that can start now; --all adds the authorized ones that wait
+upshot plans check            # validate every plan and the index
+upshot plans status [--json]  # every slice with its state
+upshot plans ready [--all]    # the slices that can start now; --all adds the authorized ones that wait
 ```
 
 `plans status` on the [sample repository](tests/fixtures/sample-repo/) prints
@@ -174,7 +174,7 @@ A repository and its CI call the tools with one `npx` command at a pinned
 commit, before installing anything:
 
 ```text
-npx --yes github:octadecimal/waypoint#<full 40-character commit SHA> plans check
+npx --yes github:octadecimal/upshot#<full 40-character commit SHA> plans check
 ```
 
 Two version requirements apply, and they differ:
@@ -230,10 +230,10 @@ problem reported as `docs/plans.md:<line>`, with exit code 1. The
 
 ### Branch names
 
-Branch names are not configured. Waypoint names a branch for what it is for:
+Branch names are not configured. Upshot names a branch for what it is for:
 `plan-<subject>`, `<plan>-<id>`, and `build-<plan>`. A prefix such as your
 initials is a personal setting that other contributors do not share, so no
-file in the repository holds one and Waypoint adds none. It passes these exact
+file in the repository holds one and Upshot adds none. It passes these exact
 names to the host. A host such as T3 Code puts your prefix only on the
 branches it names itself, so these branches do not get it. See
 [branch names](references/plan-format.md#branch-names).
@@ -250,7 +250,7 @@ There is no settings file and no migration command. The
 [adoption guide](docs/adopting.md) walks through each step.
 
 You do not have to start by hand. In a repository without an index,
-`waypoint-plan` asks once whether to start one, when the work is architectural
+`upshot-plan` asks once whether to start one, when the work is architectural
 or its plan splits into ordered slices that take more than one pull request.
 It never asks for a spike or for bounded work, however many pull requests the
 bounded work is delivered in. On yes, its plan pull request adds the index and
@@ -263,7 +263,7 @@ skills it already loaded.
 
 No special phrase or skill name is required. The skills allow automatic selection
 for matching development tasks. Add the [personal instructions below](#personal-instructions)
-to make Waypoint your default across repositories, then start a new thread.
+to make Upshot your default across repositories, then start a new thread.
 
 For example:
 
@@ -279,11 +279,11 @@ skill when you want a particular entry point:
 
 | Need | Entry point (Codex; Claude Code) |
 | --- | --- |
-| Brainstorm, plan, or design a UI | [Waypoint Plan](skills/waypoint-plan/SKILL.md): `$waypoint-plan`; `waypoint:waypoint-plan` |
-| Build planned slices, or see which are ready | [Waypoint Build](skills/waypoint-build/SKILL.md): `$waypoint-build`; `waypoint:waypoint-build` |
-| Diagnose a failure before editing | [Waypoint Debug](skills/waypoint-debug/SKILL.md): `$waypoint-debug`; `waypoint:waypoint-debug` |
-| Finish a branch, repair CI, or perform an approved merge | [Waypoint Deliver](skills/waypoint-deliver/SKILL.md): `$waypoint-deliver`; `waypoint:waypoint-deliver` |
-| Select the relevant development workflow | [Waypoint Start](skills/waypoint-start/SKILL.md): `$waypoint-start`; `waypoint:waypoint-start` |
+| Brainstorm, plan, or design a UI | [Upshot Plan](skills/upshot-plan/SKILL.md): `$upshot-plan`; `upshot:upshot-plan` |
+| Build planned slices, or see which are ready | [Upshot Build](skills/upshot-build/SKILL.md): `$upshot-build`; `upshot:upshot-build` |
+| Diagnose a failure before editing | [Upshot Debug](skills/upshot-debug/SKILL.md): `$upshot-debug`; `upshot:upshot-debug` |
+| Finish a branch, repair CI, or perform an approved merge | [Upshot Deliver](skills/upshot-deliver/SKILL.md): `$upshot-deliver`; `upshot:upshot-deliver` |
+| Select the relevant development workflow | [Upshot Start](skills/upshot-start/SKILL.md): `$upshot-start`; `upshot:upshot-start` |
 
 In Claude Code, invoke the namespaced name through the `Skill` tool, or describe
 the need in a natural prompt.
@@ -292,47 +292,23 @@ the need in a natural prompt.
 
 | Skill | Use it to |
 | --- | --- |
-| [`waypoint-start`](skills/waypoint-start/SKILL.md) | Select the skills a development task needs. Sessions start here |
-| [`waypoint-plan`](skills/waypoint-plan/SKILL.md) | Brainstorm, design a UI with mockup previews, and plan. In a repository with plans, write the plan and open its pull request |
-| [`waypoint-build`](skills/waypoint-build/SKILL.md) | See which slices are ready, and build the ones you pick through to merged pull requests |
-| [`waypoint-deliver`](skills/waypoint-deliver/SKILL.md) | Finish a branch: verification, review, an open pull request, green CI, and a testing handoff |
-| [`waypoint-task-plan`](skills/waypoint-task-plan/SKILL.md) | Turn an accepted design into executable tasks |
-| [`waypoint-tasks`](skills/waypoint-tasks/SKILL.md) | Carry out a task plan: in order with one worker per task, or with a fresh worker and a review for each task |
-| [`waypoint-parallel`](skills/waypoint-parallel/SKILL.md) | Run independent tasks at the same time |
-| [`waypoint-debug`](skills/waypoint-debug/SKILL.md) | Find a failure's cause before proposing a fix |
-| [`waypoint-tdd`](skills/waypoint-tdd/SKILL.md) | Write the failing test before the change |
-| [`waypoint-review`](skills/waypoint-review/SKILL.md) | Get an independent review of finished work, and check review findings against the code before acting on them |
-| [`waypoint-worktrees`](skills/waypoint-worktrees/SKILL.md) | Isolate work in its own worktree |
-| [`waypoint-verify`](skills/waypoint-verify/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
-| [`waypoint-author-skills`](skills/waypoint-author-skills/SKILL.md) | Create, edit, and test agent skills |
+| [`upshot-start`](skills/upshot-start/SKILL.md) | Select the skills a development task needs. Sessions start here |
+| [`upshot-plan`](skills/upshot-plan/SKILL.md) | Brainstorm, design a UI with mockup previews, and plan. In a repository with plans, write the plan and open its pull request |
+| [`upshot-build`](skills/upshot-build/SKILL.md) | See which slices are ready, and build the ones you pick through to merged pull requests |
+| [`upshot-deliver`](skills/upshot-deliver/SKILL.md) | Finish a branch: verification, review, an open pull request, green CI, and a testing handoff |
+| [`upshot-task-plan`](skills/upshot-task-plan/SKILL.md) | Turn an accepted design into executable tasks |
+| [`upshot-tasks`](skills/upshot-tasks/SKILL.md) | Carry out a task plan: in order with one worker per task, or with a fresh worker and a review for each task |
+| [`upshot-parallel`](skills/upshot-parallel/SKILL.md) | Run independent tasks at the same time |
+| [`upshot-debug`](skills/upshot-debug/SKILL.md) | Find a failure's cause before proposing a fix |
+| [`upshot-tdd`](skills/upshot-tdd/SKILL.md) | Write the failing test before the change |
+| [`upshot-review`](skills/upshot-review/SKILL.md) | Get an independent review of finished work, and check review findings against the code before acting on them |
+| [`upshot-worktrees`](skills/upshot-worktrees/SKILL.md) | Isolate work in its own worktree |
+| [`upshot-verify`](skills/upshot-verify/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
+| [`upshot-author-skills`](skills/upshot-author-skills/SKILL.md) | Create, edit, and test agent skills |
 
-In Claude Code a skill is called `waypoint:<name>`, and in Codex `$<name>`.
-
-### Skill names before 2.0
-
-2.0 gave thirteen skills new names and merged two pairs of them, so 15 skills
-became 13. The old names no longer work: there is no alias. If your personal
-instructions or a repository's `AGENTS.md` name a skill, change the name there.
-
-| Before 2.0 | In 2.0 |
-| --- | --- |
-| `using-waypoint` | `waypoint-start` |
-| `waypoint-plan` | `waypoint-plan`, unchanged |
-| `waypoint-build` | `waypoint-build`, unchanged |
-| `waypoint-complete` | `waypoint-deliver` |
-| `writing-plans` | `waypoint-task-plan` |
-| `executing-plans` and `subagent-driven-development` | `waypoint-tasks` |
-| `dispatching-parallel-agents` | `waypoint-parallel` |
-| `systematic-debugging` | `waypoint-debug` |
-| `test-driven-development` | `waypoint-tdd` |
-| `requesting-code-review` and `receiving-code-review` | `waypoint-review` |
-| `using-git-worktrees` | `waypoint-worktrees` |
-| `verification-before-completion` | `waypoint-verify` |
-| `writing-skills` | `waypoint-author-skills` |
-
-The task workspace moved with its skill, from `.waypoint/sdd/` to
-`.waypoint/tasks/`. An existing workspace is not migrated: a thread that is
-partway through a plan finishes with the skills it loaded.
+In Claude Code a skill is called `upshot:<name>`, such as
+`upshot:upshot-plan`, and in Codex `$<name>`, such as `$upshot-plan`. Every
+name starts with `upshot-` because Codex mentions a skill by its bare name.
 
 ## Control how far it goes
 
@@ -406,13 +382,13 @@ See [model routing](references/model-routing.md) for the detailed policy.
 
 ## Preview UI designs
 
-![Waypoint navigation-comparison example](assets/screenshots/ui-preview.png)
+![Upshot navigation-comparison example](assets/screenshots/ui-preview.png)
 
 *A capture of the bundled standalone UI comparison example, demonstrating a
 design-review artifact. This is not the Codex application interface.*
 
 ```text
-Use $waypoint-plan to compare two settings-page layouts. Show previews before we
+Use $upshot-plan to compare two settings-page layouts. Show previews before we
 decide; do not implement yet.
 ```
 
@@ -434,7 +410,7 @@ express design preferences, never permission to implement or merge.
 
 ## Optional Chrome DevTools MCP
 
-Waypoint automatically uses an available
+Upshot automatically uses an available
 [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp) for
 evidence-based frontend debugging and applicable browser health checks. It is an
 external MCP configured separately in Codex, not a server bundled or registered by
@@ -460,21 +436,21 @@ in [Model routing](#model-routing).
 
 ### Install in Claude Code
 
-The plugin id is `waypoint@waypoint` (marketplace `waypoint`, defined in
+The plugin id is `upshot@upshot` (marketplace `upshot`, defined in
 `.claude-plugin/marketplace.json`). Add the marketplace from a local clone or from
 GitHub, then install:
 
 ```text
-claude plugin marketplace add <path-or-octadecimal/waypoint>
-claude plugin install waypoint@waypoint
+claude plugin marketplace add <path-or-octadecimal/upshot>
+claude plugin install upshot@upshot
 ```
 
-Start a fresh session and verify all 13 `waypoint:` skills appear. Then add the
+Start a fresh session and verify all 13 `upshot:` skills appear. Then add the
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 
 The Claude plugin declares a SessionStart hook (a Node script in `scripts/`) that
-loads `waypoint-start` at session start; Codex declares no hook. Node.js 22+ is
+loads `upshot-start` at session start; Codex declares no hook. Node.js 22+ is
 needed for this hook as well as the preview companion.
 
 Start a new session; existing sessions retain already-loaded instructions. Validate
@@ -494,14 +470,14 @@ requires authenticated Git/GitHub access; examples use `gh`.
 The standard personal-marketplace layout is:
 
 ```text
-~/plugins/waypoint/                 # this repository or its worktree
+~/plugins/upshot/                 # this repository or its worktree
 ~/.agents/plugins/marketplace.json        # personal catalog, outside this repo
 ```
 
 Clone the repository into that plugin directory if it is not already present:
 
 ```text
-git clone https://github.com/octadecimal/waypoint.git ~/plugins/waypoint
+git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
 ```
 
 A fresh clone uses the default `main` branch. Do not clone over an existing
@@ -512,8 +488,8 @@ preserving existing entries and metadata:
 
 ```json
 {
-  "name": "waypoint",
-  "source": { "source": "local", "path": "./plugins/waypoint" },
+  "name": "upshot",
+  "source": { "source": "local", "path": "./plugins/upshot" },
   "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
   "category": "Productivity"
 }
@@ -523,7 +499,7 @@ For a new personal marketplace, use top-level `name: "personal"`,
 `interface: {"displayName": "Personal"}`, and the `plugins` array. Install with:
 
 ```text
-codex plugin add waypoint@personal
+codex plugin add upshot@personal
 ```
 
 Use the existing marketplace name if yours differs. Codex discovers the standard
@@ -540,13 +516,13 @@ Add this to your personal instructions, `~/.codex/AGENTS.md` for Codex and
 is the same in both:
 
 ```text
-For development work, use waypoint:waypoint-start to select relevant
+For development work, use upshot:upshot-start to select relevant
 skills. Preserve prior decisions and plan-only, local-only, and auto
 execution boundaries.
-I request the subagent delegation and model selection that Waypoint's routing calls for.
+I request the subagent delegation and model selection that Upshot's routing calls for.
 ```
 
-Start a new thread and verify all 13 Waypoint skills are available. Existing
+Start a new thread and verify all 13 Upshot skills are available. Existing
 threads retain already-loaded instructions. If another workflow plugin with
 overlapping skills is installed, remove it through its harness's own plugin
 command, so that one set of gates runs. Do not manually remove plugin-cache
@@ -556,20 +532,150 @@ files.
 
 After updating or reinstalling the plugin, verify all 13 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded
-instructions. When updating from a version with the
-[earlier skill names](#skill-names-before-20), change your personal
-instructions to name `waypoint-start` first: the earlier entry skill no longer
-exists, and Codex starts from those instructions alone.
+instructions. An install from before 2.0.0 is not updated: it is replaced, as
+[Renamed in 2.0](#renamed-in-20) describes.
 
 Use `git worktree move` for a linked marketplace source. If moving the primary
 checkout, run `git worktree repair` from its new location and verify every linked
 worktree. Update the Git remote to the repository URL above.
 
-New checkpoints use `<git-common-dir>/waypoint/`, and new execution artifacts use
-`.waypoint/tasks/`. Preserve existing checkpoints, preview sessions, and artifact
-directories at their recorded locations when resuming earlier work. Do not rewrite
-historical logs, Git history, or old plugin caches. Keep caches needed by running
-previews intact when retiring the previous plugin.
+New checkpoints use `<git-common-dir>/upshot/`, and new execution artifacts use
+`.upshot/tasks/`. Both folders ignore themselves in Git. Preserve existing
+checkpoints, preview sessions, and artifact directories at their recorded
+locations when resuming earlier work. Do not rewrite historical logs, Git
+history, or old plugin caches. Keep caches needed by running previews intact
+when retiring a previous copy of the plugin.
+
+### Package for a plugin directory
+
+Nothing here submits the plugin anywhere. A directory takes either the public
+repository or a ZIP file, and both come from one tagged commit:
+
+```text
+git archive --format=zip --output=upshot-2.0.0.zip <tag>
+```
+
+`git archive` packs only tracked files, so the ZIP holds no cache, worktree,
+or local state, and with no `--prefix` the manifests sit at the ZIP's root,
+where a directory looks for them. The manifests are `.claude-plugin/plugin.json` for Claude Code
+and `.codex-plugin/plugin.json` for Codex, and each holds only the fields its
+provider documents. Check a copy before sending it with
+`claude plugin validate <path>`. The plugin has no privacy policy or terms of
+service page, so those fields are unset.
+
+What the plugin runs, for a directory's review:
+
+- **One hook, in Claude Code only.** At session start, a Node script reads
+  `skills/upshot-start/SKILL.md` from the plugin's own folder and prints it as
+  context. It reaches no network. The Codex manifest declares no hook, app, or
+  MCP server.
+- **The mockup preview**, only when a skill starts it. A Node server, on the
+  loopback address by default, serves one task-owned folder and records clicks to a file
+  in it. It sends nothing elsewhere.
+- **Helper scripts** in `skills/*/scripts/` and the plan tools in `tools/`,
+  which read and write files in the working directory. One optionally runs a
+  local Graphviz.
+
+The plugin has no telemetry and bundles no credentials. Its skills direct the
+agent to use Git and the host's own tools, such as `gh`, with your account.
+
+## Renamed in 2.0
+
+Upshot was called Waypoint until 2.0.0, its first release. The rename covers
+the repository, the plugin id, the skills, the command, the environment
+variables, and the state folders. Nothing was ever released under the old
+names, so there is no alias and no redirect: the old plugin id, the old skill
+names, and the old command stop working.
+
+| Kind | Before | In 2.0 |
+| --- | --- | --- |
+| Repository | `octadecimal/waypoint` | `octadecimal/upshot` |
+| Plugin id in Claude Code | `waypoint@waypoint` | `upshot@upshot` |
+| Plugin id in a personal Codex marketplace | `waypoint@personal` | `upshot@personal` |
+| Skill in Claude Code | `waypoint:<name>` | `upshot:<name>` |
+| Command | `waypoint plans check`, `bin/waypoint.mjs` | `upshot plans check`, `tools/upshot.mjs` |
+| Pinned command | `github:octadecimal/waypoint#<sha>` | `github:octadecimal/upshot#<sha>` |
+| Environment variables | `WAYPOINT_…` | `UPSHOT_…` |
+| Task workspaces | `.waypoint/sdd/`, later `.waypoint/tasks/` | `.upshot/tasks/` |
+| Checkpoints | `<git-common-dir>/waypoint/` | `<git-common-dir>/upshot/` |
+| Suggested checkout | `~/plugins/waypoint` | `~/plugins/upshot` |
+
+### Move an install
+
+An installed copy cannot update across the rename, because the new marketplace
+holds no plugin with the old name. Remove the old plugin and add the new one.
+First stop any running mockup preview, and let a thread that is partway
+through a task plan finish with the skills it loaded.
+
+Follow the steps in this order. Claude Code and Codex often load one local
+checkout, so nothing is added from it until it has moved and holds the new
+revision.
+
+**1. Remove the old plugin from both.**
+
+```text
+claude plugin uninstall waypoint@waypoint
+claude plugin marketplace remove waypoint
+codex plugin remove waypoint@personal
+```
+
+Codex also lists a plugin from the repository's Claude marketplace file when
+that marketplace was added to it. If `codex plugin list` shows
+`waypoint@waypoint`, remove that plugin and its marketplace as well.
+
+**2. Move and update the local checkout.** Move it from `~/plugins/waypoint`
+to `~/plugins/upshot`: with `git worktree move` when it is a linked worktree,
+or by renaming the folder of a plain clone. Set its `origin` to
+`https://github.com/octadecimal/upshot.git`, fetch, and check out the revision
+to load. Then, in `~/.agents/plugins/marketplace.json`, the personal
+marketplace from [Install locally in Codex](#install-locally-in-codex), change
+the entry to `"name": "upshot"` with the path `./plugins/upshot`.
+
+**3. Add the new plugin to both.**
+
+```text
+claude plugin marketplace add ~/plugins/upshot
+claude plugin install upshot@upshot
+codex plugin add upshot@personal
+```
+
+Claude Code needs no checkout: `claude plugin marketplace add
+octadecimal/upshot` takes the marketplace from GitHub, and step 2 is then for
+Codex alone.
+
+Then, in both:
+
+1. Change your personal instructions, and any repository's `AGENTS.md` that
+   names a skill, to the new names. The entry skill is `upshot:upshot-start`,
+   as [Personal instructions](#personal-instructions) shows. Codex has no
+   session hook, so it starts from those instructions alone.
+2. Change a pinned command to name `octadecimal/upshot`, and a variable that
+   starts `WAYPOINT_` to start `UPSHOT_`.
+3. Start a new thread and verify 13 skills, each named `upshot-…`.
+
+State is not migrated. Nothing reads, moves, or deletes a `.waypoint/` folder
+or a checkpoint under `<git-common-dir>/waypoint/`. They ignore themselves in
+Git, so delete them whenever no thread uses them.
+
+### Skill names
+
+2.0 also merged two pairs of skills, so 15 skills became 13.
+
+| Before 2.0 | In 2.0 |
+| --- | --- |
+| `using-waypoint` | `upshot-start` |
+| `waypoint-plan` | `upshot-plan` |
+| `waypoint-build` | `upshot-build` |
+| `waypoint-complete` | `upshot-deliver` |
+| `writing-plans` | `upshot-task-plan` |
+| `executing-plans` and `subagent-driven-development` | `upshot-tasks` |
+| `dispatching-parallel-agents` | `upshot-parallel` |
+| `systematic-debugging` | `upshot-debug` |
+| `test-driven-development` | `upshot-tdd` |
+| `requesting-code-review` and `receiving-code-review` | `upshot-review` |
+| `using-git-worktrees` | `upshot-worktrees` |
+| `verification-before-completion` | `upshot-verify` |
+| `writing-skills` | `upshot-author-skills` |
 
 ## Validate
 
@@ -584,7 +690,7 @@ node --test tests/claude-session-start.test.cjs
 node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
 node --test tests/sample-repo.test.mjs
 (cd tests/fixtures/sample-repo && node --test)
-node bin/waypoint.mjs plans check
+node tools/upshot.mjs plans check
 ```
 
 The last four cover [the plan tools](#the-plan-tools) in `tools/plans/`.
@@ -592,7 +698,7 @@ The last four cover [the plan tools](#the-plan-tools) in `tools/plans/`.
 `tests/sample-repo.test.mjs` compares the tools' output on it with
 `tests/fixtures/sample-repo-expected/`; regenerate those files after a
 deliberate change with
-`WAYPOINT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs` and review
+`UPSHOT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs` and review
 the diff. The next line runs the sample's own tests, and the last one checks
 this repository's own plans; run it from the repository root.
 
@@ -603,8 +709,13 @@ the check fetches nothing. The check has a short list of exact lines it
 allows, each with its reason. Reword any other line it reports.
 
 `tests/test_package.py` also fails when a shipped file names a project that
-uses Waypoint or a skill name from before 2.0, when the version differs between the two manifests and
-`package.json`, and when this README's skill count or version drifts from them.
+uses Upshot or a skill name from before 2.0, when the version differs between
+the two manifests and `package.json`, and when this README's skill count or
+version drifts from them. It fails the plugin's earlier name, in any letter
+case, in the text or the path of any tracked file. Four things are exempt:
+`docs/plans/`, the row of `docs/plans.md` that links the 2.0 plan, that plan's
+own name in a link or a slice reference, and the text of
+[Renamed in 2.0](#renamed-in-20).
 
 GitHub Actions runs those checks on Ubuntu and Windows for pushes and pull requests.
 They validate the complete skill catalogue, metadata, local references, and runnable
@@ -626,6 +737,6 @@ actual actions, and correct demonstrated failures rather than accumulating rules
 
 ## License
 
-Waypoint is released under the [MIT License](LICENSE), copyright (c) 2026
+Upshot is released under the [MIT License](LICENSE), copyright (c) 2026
 Dylan Heyes. You may use, copy, change, and share it, in private or commercial
 work, as long as the copyright and permission notice stay with it.

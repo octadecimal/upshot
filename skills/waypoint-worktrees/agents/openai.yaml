@@ -1,6 +1,0 @@
-interface:
-  display_name: "Waypoint Worktrees"
-  short_description: "Create or verify a safe isolated workspace"
-  default_prompt: "Use $waypoint-worktrees to prepare an isolated workspace for this implementation."
-policy:
-  allow_implicit_invocation: true

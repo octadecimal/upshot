@@ -5,11 +5,11 @@ const path = require('node:path');
 const test = require('node:test');
 const { spawn } = require('node:child_process');
 
-const serverScript = path.resolve(__dirname, '..', 'skills', 'waypoint-plan', 'scripts', 'server.cjs');
+const serverScript = path.resolve(__dirname, '..', 'skills', 'upshot-plan', 'scripts', 'server.cjs');
 const { createPreviewServer } = require(serverScript);
 
 function newSessionDir(label) {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `waypoint-preview-${label}-`));
+  return fs.mkdtempSync(path.join(os.tmpdir(), `upshot-preview-${label}-`));
 }
 
 function pause(ms) {
@@ -19,7 +19,7 @@ function pause(ms) {
 // Runs server.cjs as a program and collects the JSON lines it prints.
 function runServer(sessionDir, extraEnv = {}) {
   const child = spawn(process.execPath, [serverScript], {
-    env: { ...process.env, WAYPOINT_PREVIEW_SESSION_DIR: sessionDir, WAYPOINT_PREVIEW_OPEN: '0', ...extraEnv },
+    env: { ...process.env, UPSHOT_PREVIEW_SESSION_DIR: sessionDir, UPSHOT_PREVIEW_OPEN: '0', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
   });
   const run = { child, stdout: '', stderr: '' };
@@ -42,7 +42,7 @@ function runServer(sessionDir, extraEnv = {}) {
 
 test('a configured port outside the valid range fails the start', { timeout: 10000 }, async () => {
   const sessionDir = newSessionDir('bad-port');
-  const run = runServer(sessionDir, { WAYPOINT_PREVIEW_PORT: '65536' });
+  const run = runServer(sessionDir, { UPSHOT_PREVIEW_PORT: '65536' });
   const killer = setTimeout(() => run.child.kill(), 4000);
   const code = await run.exited;
   clearTimeout(killer);
