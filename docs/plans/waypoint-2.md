@@ -8,6 +8,11 @@ Proposed on Dec 13, 2026, from the design record in
 the user picked Slices 1 to 9 for a build, and all nine merged that day (#9 to
 #17). Slices 10 to 12 are `proposed` and not authorized.
 
+Slices 13 to 15 were proposed on Dec 13, 2026, after the user decided to
+retire 1.x. They remove the `waypoint.json` switch that Slices 2, 6, 8, 9, and
+11 built, and they are not authorized. See
+[Retiring the 1.x gate](#retiring-the-1x-gate).
+
 [Planning index](../plans.md)
 
 **Goal** A project can keep its plans as checked Markdown in its own repo, pick
@@ -49,7 +54,8 @@ worktrees under `.worktrees/` were clean.
 2. **Machine-read settings live in a root `waypoint.json`** (user, Dec 13,
    2026). It holds the branch prefix and any extra slice fields. Commands and
    project rules stay as prose in the repo's `AGENTS.md`. Waypoint's parser
-   knows no field that only one project uses.
+   knows no field that only one project uses. Replaced by Decision 17, once
+   Slice 13 merges.
 3. **Repos and CI call the tools with `npx` at a pinned commit** (user, Dec 13,
    2026): `npx --yes github:octadecimal/waypoint#<commit> plans check`. One
    pin serves package scripts, agents, and CI, and it runs before a repo
@@ -67,7 +73,8 @@ worktrees under `.worktrees/` were clean.
 6. **A skill applies a plan rule only under one condition: the repo's root
    holds a `waypoint.json`** (from Slice 6). The rule sits in a paragraph
    marked "With plans", or in a section that opens with that condition, and
-   each says that without the file nothing changes.
+   each says that without the file nothing changes. Replaced by Decisions 15
+   and 16, once Slice 14 merges.
 7. **The merge exceptions and the merge policy are each stated once** (from
    Slice 6), in `references/ci-completion.md` under "Merge exceptions" and
    "The merge policy". Other skills link there, and a package test fails
@@ -98,6 +105,26 @@ worktrees under `.worktrees/` were clean.
 14. **A follow-up slice, or a decision the user has not confirmed, never goes
     in a Finish pull request** (from Slice 9). It goes in a separate docs-only
     pull request that waits for approval.
+15. **There is no 1.x mode** (user, Dec 13, 2026). Every repository gets the
+    same, latest skills, and no file chooses a version. The user is the only
+    known user of Waypoint and sees no reason to keep 1.x. This replaces
+    Decision 6 and the first item of "Compatibility with 1.x".
+16. **The plan workflow applies when the repository has `docs/plans.md`**
+    (user, Dec 13, 2026). In a repository without it, the skills do ordinary
+    branch-and-PR work, and `waypoint-plan` offers to start a planning index
+    but does not require one.
+17. **Extra slice fields are declared in `docs/plans.md`**, in a "Slice
+    fields" section that the plan tools read (user, Dec 13, 2026). With the
+    switch and the fields both gone from it, `waypoint.json` is removed. This
+    replaces what is left of Decision 2.
+18. **Work that is not a slice keeps "verify, then push"** (user, Dec 13,
+    2026). It is checked locally, pushed once, and then opened as a pull
+    request. Only a slice opens a draft pull request at its first commit.
+19. **The removal ships in 2.0.0** (user, Dec 13, 2026). 2.0.0 is not tagged or
+    published until Slices 13 to 15 have merged, so no released version has a
+    `waypoint.json` switch.
+20. **The removal is planned as new slices that follow Slice 12** (user,
+    Dec 13, 2026). Slice 12 stays as it is and keeps the switch.
 
 ## What is general and what belongs to a repo
 
@@ -261,6 +288,73 @@ approval in every other repo.
 
 **Acceptance:** Folkstead's CI passes with no change to its plans, and an
 ordinary build run goes from pick to merged slices under `waypoint-build`.
+
+### Retiring the 1.x gate
+
+Added on Dec 13, 2026, for Slices 13 to 15. Where this section and an earlier
+one disagree, this one holds once its slices merge. It replaces
+"Per-repo config" and the first two items of "Compatibility with 1.x".
+
+**What changes**
+
+| Today | After Slices 13 to 15 |
+| --- | --- |
+| A root `waypoint.json` turns the plan workflow on | The repository having `docs/plans.md` does (Decision 16) |
+| Without the file, a skill "behaves as 1.x" | There is one behavior. A "With plans" paragraph applies or does not, and nothing names 1.x (Decision 15) |
+| `sliceFields` in `waypoint.json` | A "Slice fields" section in `docs/plans.md` (Decision 17) |
+| `waypoint.json` exists in this repo and the fixture | No such file, no reader for it, and no mention in a shipped file |
+| To adopt: add `waypoint.json`, the index, a plan, commands, a CI step | The same list without `waypoint.json` |
+
+**What stays** The "With plans" paragraphs and sections, each rule's one
+home, the merge exceptions, and what a slice is. The index alone turns on
+planning with plans and builds: a request to plan opens a plan pull request,
+and a request to build goes to `waypoint-build`, whether or not a slice
+exists yet. The slice delivery rules need both the index and work that is a
+slice. Work that is not a slice, in any repository, is delivered as it is
+today (Decision 18).
+
+**Choices this section makes that the user has not confirmed.** Merging the
+plan pull request approves them:
+
+- **The "Slice fields" section.** A level-two heading `## Slice fields` in
+  `docs/plans.md`, followed by a list with one item per field, written like a
+  slice's own field list. The pattern is optional and sits in a code span:
+
+  ```markdown
+  ## Slice fields
+
+  - **Parity:** `^[A-Z]{1,2}\d+$`
+  - **Tier**
+  ```
+
+  A list is used, not a table, because a pattern may hold `|`. The rules for
+  a name and a pattern are the ones `waypoint.json` has today. A mistake in
+  the section is a `check` problem reported as `docs/plans.md:<line>`, with
+  exit code 1, like any other problem in the index.
+- **A leftover `waypoint.json` is ignored**, with no warning. A plan that
+  still uses a field the index does not declare fails `check` with the
+  message it has today, which names the field.
+- **When `waypoint-plan` offers to start an index.** In a repository without
+  `docs/plans.md`, it asks once, as one multi-choice question, and only when
+  the work is architectural or splits into more than one pull request. It
+  does not ask for a spike or for bounded work. On yes, the plan pull request
+  adds `docs/plans.md` and the first plan, and planning with plans applies
+  from there. On no, it carries on as written and does not ask again in that
+  thread.
+- **`waypoint-build` without `docs/plans.md`** says in one line that the
+  repository keeps no plans and that `waypoint-plan` can start them, and
+  stops, as it does today without `waypoint.json`.
+- **A `docs/plans.md` that is not this format.** The file's presence is the
+  only condition for reading it. `plans check` cannot tell: it passes on any
+  index when `docs/plans/` holds no plan. So before a skill first writes to a
+  `docs/plans.md` that links no plan as `plans/<plan>.md`, it shows the user
+  the file and asks whether it is the planning index. It also asks when
+  `plans check` fails on the index.
+- **Slice 15 edits Slice 12's README and adoption guide**, after Slice 12 has
+  merged. It does not edit Slice 12's section of this plan.
+
+**Folkstead** then needs no config file to move to 2.0: it already has
+`docs/plans.md`, and it adds a "Slice fields" section that declares `Parity`.
 
 ## Slices
 
@@ -807,6 +901,121 @@ The slice covers:
 match the scenarios. A 1.x scenario in a repo with no `waypoint.json` is
 unchanged.
 
+### Slice 13: Slice fields in the planning index
+
+- **Status:** proposed
+- **Depends on:** Slice 12
+
+**Outcome** The plan tools read a repository's extra slice fields from a
+"Slice fields" section of `docs/plans.md`, and nothing in `tools/` reads
+`waypoint.json` (Decision 17).
+
+**Changes for members** A repository that declared `sliceFields` in
+`waypoint.json` declares them in `docs/plans.md` instead. The tools no longer
+read `waypoint.json`.
+
+The slice covers:
+
+- The section's format, as "Retiring the 1.x gate" proposes it, parsed in
+  `tools/plans/` and passed to the checker and the queries as
+  `options.fields`, as `sliceFields` is today. `--json` output is unchanged.
+- The index check accepts the section and still requires one row per plan.
+- `tools/plans/config.mjs` no longer reads JSON: it is removed or becomes the
+  section's reader. `plan-config.test.mjs` and `plans-cli.test.mjs` cover the
+  section, with one test per error.
+- `references/plan-format.md`: a "Slice fields" section replaces
+  "waypoint.json", "Files" and "Configured fields" follow, and
+  `plan-format.test.mjs` checks the new example block.
+- Every passage of the README and `docs/adopting.md` that tells a reader how
+  to configure slice fields, wherever Slice 12 left it, describes the section
+  instead, and no link points at the removed "waypoint.json" heading of the
+  plan format. What those two files say about the switch and about 1.x waits
+  for Slice 15.
+- The sample repo: a test shows that a copy with a declared field passes
+  `check` and that the same copy without the declaration fails.
+- This repository's `waypoint.json` and the fixture's stay until Slice 14,
+  because the skills still read them as the switch. The tools ignore both.
+
+**Verify** The tool tests and `plans check` pass on Ubuntu and Windows,
+including the `npx` job. On a shallow checkout of the pilot's plans, with
+`Parity` declared in the index, `check`, `status`, and `ready` match what
+Slice 2 recorded.
+
+### Slice 14: One workflow, switched by the planning index
+
+- **Status:** proposed
+- **Depends on:** Slice 12, Slice 13
+
+**Outcome** Every skill and reference applies its plan rules when the
+repository has `docs/plans.md` and the work is a slice. No shipped file names
+`waypoint.json` or 1.x (Decisions 15 and 16).
+
+**Changes for members** A repository with `docs/plans.md` gets plan pull
+requests, slices, and builds without adding a `waypoint.json`. A repository
+without it works as before, and `waypoint-plan` may offer once to start a
+planning index.
+
+The slice covers:
+
+- The condition in every "With plans" paragraph and conditioned section:
+  `references/ci-completion.md`, `delivery-checkpoint.md`,
+  `model-routing.md`, `plan-format.md`, and the skills `using-waypoint`,
+  `waypoint-plan` with `planning-with-plans.md`, `waypoint-build`,
+  `waypoint-complete`, `verification-before-completion`, `writing-plans`,
+  `executing-plans`, `subagent-driven-development`, and
+  `using-git-worktrees`. Each says only that it does not apply without
+  `docs/plans.md`; none says "as 1.x" or "as before plans existed".
+- Work that is not a slice keeps "verify, then push" in every repository
+  (Decision 18). The draft pull request at the first commit stays a slice
+  rule.
+- `waypoint-plan`'s offer to start an index, and `waypoint-build`'s one line
+  without one, as "Retiring the 1.x gate" proposes them.
+- This repository's `waypoint.json` and the fixture's are deleted.
+- Package tests: `unconditioned_plan_rules` and its two tests are replaced by
+  checks that no shipped file names `waypoint.json` or 1.x, apart from the
+  check's own pieces, and that each "With plans" block names `docs/plans.md`.
+  `references/superpowers-parity.md` stays as the map of legacy skill names.
+- Scenarios in `tests/scenarios.md` and `tests/behavioral-regressions.md`:
+  PL5, SD4, RT2, and BD6 are set up by removing `docs/plans.md`, not
+  `waypoint.json`, and expect ordinary work described without "1.x". RT1
+  checks for the index. New scenarios cover the offer accepted, the offer
+  declined, bounded work with no offer, a repository that keeps Markdown
+  plans elsewhere and has no `docs/plans.md`, a repository whose
+  `docs/plans.md` is an unrelated file, and a plan-only request in a
+  repository with the index and no slice for the subject, which still opens
+  a plan pull request.
+
+**Verify** Package tests pass on both systems. The changed and new scenarios
+run as trials on copies of the sample repo, and the pull request records
+them. A search of the shipped paths finds no `waypoint.json` and no "1.x".
+
+### Slice 15: 2.0.0 without the gate
+
+- **Status:** proposed
+- **Depends on:** Slice 14
+
+**Outcome** `main` holds a release-ready 2.0.0 whose README and adoption
+guide describe one workflow with no `waypoint.json` (Decision 19). Tagging
+and publishing stay a separate step that needs the user's own authorization.
+
+**Changes for members** The README and `docs/adopting.md` no longer mention
+`waypoint.json` or staying on 1.x. Adopting plans is: add `docs/plans.md`, a
+first plan, the repository's commands in `AGENTS.md`, and one CI step.
+
+The slice covers:
+
+- README and `docs/adopting.md`: the `waypoint.json` step and the 1.x
+  compatibility text are removed, and the "Slice fields" section is
+  described. At most one short note says what a 1.x user will notice.
+- The planning index row for this plan, which names `waypoint.json` and 1.x.
+- The version stays `2.0.0` in both manifests and `package.json`.
+- The full trial from Slice 12, run again on the fixture without a
+  `waypoint.json`, from planning to a merged slice, recorded in the pull
+  request.
+
+**Verify** Package tests pass on both systems. Every link in the README and
+the guide resolves. The trial's recorded actions match the scenarios.
+
 ## Considered and set aside
 
 - **Config only in `AGENTS.md`, with `Parity` built into the parser.** It adds
@@ -825,7 +1034,29 @@ unchanged.
   command, configurable paths or states, a draft-PR config key, a fresh
   coordinator for each wave, and CI workflow templates.
 
+- **Keeping an optional `waypoint.json` for slice fields only** (Dec 13,
+  2026). It would leave a file whose presence once meant a version, for one
+  setting that sits better beside the plans it governs.
+- **The plan workflow in every repository**, with the first plan creating the
+  index. Small repositories and small work would get plan pull requests they
+  do not need.
+- **A draft pull request at the first commit for all work.** One delivery
+  flow, but more pushes and CI runs for ordinary work (Decision 18).
+- **Folding the removal into Slice 12.** One pull request would change the
+  tools, most skills, the tests, the README, the icon, and the version
+  (Decision 20).
+
 ## Risks
+
+- **A repository that already has a `docs/plans.md` of another kind** now
+  counts as one with plans. `plans check` does not always fail on it, so a
+  skill asks before it first writes to an index that links no plan. Slice 14
+  has a scenario for it.
+- **2.0.0 tagged after Slice 12 and before Slice 15** would ship the switch.
+  Decision 19 forbids the tag until Slice 15 merges, and a tag always needs
+  the user's own authorization.
+- **Slices 13 to 15 are written against Slice 12 as its pull request stood on
+  Dec 13, 2026.** Whoever builds them reads the merged Slice 12 first.
 
 - **Stale installed guidance.** A thread keeps the skills it loaded. Stage 2 of
   the bootstrap confirms the loaded version before it starts.
