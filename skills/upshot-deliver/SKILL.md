@@ -63,6 +63,12 @@ user's testing and approval are the three
 [merge exceptions](../../references/ci-completion.md#merge-exceptions), stated
 there and nowhere else. Check their limits there before relying on one.
 
+For an authorized slice running in its own thread, align that thread's title
+with the exact title in its launch prompt, following
+[titles](../../references/threads.md#titles). A manually started slice derives
+its title from the plan and slice there. Rename only when available and needed;
+manual title regeneration remains an operator action.
+
 Respect explicit alternative endpoints. For **local-only**, verify and leave the
 intended changes or authorized commits locally; do not create a PR. For **keep as
 is**, report branch/worktree, remaining verification, and how to resume, then

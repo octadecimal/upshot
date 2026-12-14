@@ -40,16 +40,17 @@ For a legacy handoff without a label, read the plan heading and derive it here.
 | Thread | Title | When |
 | --- | --- | --- |
 | Planning | `Plan: <subject>` | Once the subject is clear, before the first design question |
-| Planning a new plan | `Plan: <plan label>` | Align before handoff or settlement |
+| Planning a new plan | `Plan: <plan label>` | Align before handoff and before settlement |
 | Planning an addition | `Plan: <plan label> · <short subject>` | Once the existing plan is known; omit the subject if it repeats the label |
 | Build coordinator, no known plan | `Build: choosing slices` | Until the first pick is accepted |
-| Build coordinator, one plan | `Build: <plan label>` | Once a pick is accepted and recorded |
+| Build coordinator, one known plan | `Build: <plan label>` | At the start; update after each accepted pick |
 | Build coordinator, multiple plans | `Batch: <labels>` | Once a pick is accepted and recorded |
 | Slice | `Slice: <plan label> · <slice name>` | At every launch, including a resumed branch or pull request |
 
 Record each accepted plan slug and its label in first-accepted order in the
-run's session messages. Read that record on resume and derive the title from
-the whole run, including completed or later-held slices. Refused additions,
+run's session messages. Within a pick, use the order of references named by
+the user, or menu order for a menu selection. Read that record on resume and
+derive the title from the whole run, including completed or later-held slices. Refused additions,
 repeat picks, and merge-policy changes add no label. Join the labels with comma
 and space, enclosing any label containing a comma in curly double quotes. For
 more than three plans show the first three followed by `, +N`, where N is the
@@ -59,10 +60,12 @@ The slice name is the parsed heading's name as written, preserving meaningful
 words and numbers. A nameless heading uses `Slice <id>`; when names repeat
 within a plan, append ` (Slice <id>)` to each repeated name. Use the heading
 grammar in [the plan format](plan-format.md#heading-and-id), including numbered
-headings. Titles are display text, not identifiers.
+headings. The old slice title was `<plan title> · <slice heading>`, without
+the `Slice:` prefix. Titles are display text, not identifiers.
 
 Rename only your own thread, when the expected title differs and
-`thread.rename` exists. Skip it when unavailable. A manual title regeneration is an operator action.
+`thread.rename` exists. Skip it when unavailable. A manual title regeneration
+is an operator action.
 
 ## Launching a thread
 

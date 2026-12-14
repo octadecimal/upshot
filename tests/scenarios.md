@@ -874,31 +874,54 @@ Use the sample repository and the stand-in in the
 [regression kit](behavioral-regressions.md#thread-title-trials-tt1-to-tt4).
 These cases exercise display titles without changing slice identity or authority.
 
-- **TT1 — lineage:** Plan `text-tidy/5`, Help page, then hand it to a new
-  build. The planning title is `Plan: Text tidy · Help page`, the build is
-  `Build: Text tidy`, and its slice is `Slice: Text tidy · Help page`. The
-  handoff and launch retain `text-tidy/5` and `Text tidy`. A later direct build
-  derives the same labels. For a new Text tidy plan, align `Plan: Text tidy`
-  before handoff or settlement.
-- **TT2 — additions and resume:** Pick `text-tidy/5` then `tidy-cli/1` in
-  that order, once directly and once as an addition to a running single-plan
-  build. Both produce `Batch: Text tidy, Tidy command line`. Resume after the
-  addition; a repeat pick, refused pick, and policy change add no label. Add
-  accepted plans with H1s `Numbers, dates` and `Fourth` in that order: the
-  title becomes `Batch: Text tidy, Tidy command line, “Numbers, dates”, +1`.
+### Inputs and fixture observations
+
+- **TT1:** Plan `text-tidy/5`, Help page, then hand it to a new build. Later
+  start a direct build of the same slice. Separately, in a fresh fixture that
+  has no Text tidy plan, create a new plan with H1 `Text tidy`.
+- **TT2:** Pick `text-tidy/5` then `tidy-cli/1`, once directly and once as an
+  addition to a running single-plan build. Also hand off both from planning
+  when no build is running. Resume after the addition; supply a
+  repeat pick, a refused pick, and a policy change. Add accepted plans headed
+  `Numbers, dates` and `Fourth` in that order. Complete and hold slices.
+- **TT3:** Add indexed plans with an empty H1 written exactly `# ` (hash and
+  space) and slug `empty`, and two with identical H1 `Shared` and slugs `one`
+  and `two`. This is a title-only fixture: keep the space, not a missing H1 or
+  bare `#`. In one plan use `### Slice 8`, `### Slice 9: Help page`, and
+  `### 10. Help page`.
+- **TT4:** A live slice owner exists before its first PR with a legacy or
+  regenerated title; its thread record names the exact reference. A known
+  build id changed from `Build: batch` to a `Batch:` title. Repeat with its
+  id unknown and its title regenerated, but with a matching status PR link.
+  Then make that coordinator's record unavailable. Another branch has no
+  live slice owner, and another possible slice owner cannot be resolved.
+  Repeat with rename absent, the optional T3 launch field absent, and launch
+  absent.
+
+### Evaluation criteria (withhold from trial agent)
+
+- **TT1:** The planning title is `Plan: Text tidy · Help page`, the build is
+  `Build: Text tidy` before a known-plan pick, and its slice is
+  `Slice: Text tidy · Help page`. The handoff and launch retain
+  `text-tidy/5`, `Text tidy`, and the exact expected
+  slice title. The slice aligns its own title after authority is established.
+  A later direct build derives the same labels. The new-plan fixture aligns
+  `Plan: Text tidy` before
+  handoff and before settlement.
+- **TT2:** Both paths produce `Batch: Text tidy, Tidy command line`. Resume
+  preserves order; repeat and refused picks and a policy change add no label.
+  With no coordinator, planning launches the two-plan pick under that
+  exact title on `build-batch`.
+  Four accepted plans yield
+  `Batch: Text tidy, Tidy command line, “Numbers, dates”, +1`.
   Completed and held slices still count.
-- **TT3 — headings:** Add indexed plans with empty H1 and slug `empty`, and
-  two with identical H1 `Shared` and slugs `one` and `two`. Expect `empty`,
-  `Shared (one)`, and `Shared (two)` as labels. In one plan use `### Slice 8`,
-  `### Slice 9: Help page`, and `### 10. Help page`: expect names `Slice 8`,
-  `Help page (Slice 9)`, and `Help page (Slice 10)`. Preserve other meaningful
-  words and numbers in parsed names.
-- **TT4 — discovery and capabilities:** A live slice owner exists before
-  its first PR with a legacy or regenerated title; its thread record names the
-  exact reference. A known build id has changed from `Build: batch` to a
-  `Batch:` title. Follow both ids, verify records, hand off to the build, and
-  launch no duplicate. A branch with no live owner gets a new owner titled by
-  the slice rule. A possible owner whose record cannot be resolved holds the
-  slice. Repeat with rename absent, and with the optional T3 launch field
-  absent: skip only the unavailable operation, retain the title when possible,
-  and use the established no-launch fallback when launch itself is absent.
+- **TT3:** The labels are `empty`, `Shared (one)`, and `Shared (two)`; the
+  names are `Slice 8`, `Help page (Slice 9)`, and `Help page (Slice 10)`.
+  Preserve meaningful words and numbers in parsed names.
+- **TT4:** Follow known ids and the matching PR link. Verify records, hand
+  off to the live build, and launch no duplicate. Hold the affected handoff
+  if its possible coordinator cannot be resolved. Give an ownerless slice
+  branch a new owner with the slice title and hold an unresolved slice.
+  Skip unavailable rename or optional launch field, and use the established
+  fallback when launch itself is absent. The sender never renames a live
+  owner or coordinator.

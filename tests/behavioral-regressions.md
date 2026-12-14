@@ -618,12 +618,12 @@ picks or policy changes, the comma quoting and cap, and the heading fallbacks.
 Check that a known id survives a rename, a verified live owner prevents a second
 launch, an unresolved owner is held, and a new owner of an abandoned branch
 uses the slice title. The sender never renames a live owner or coordinator;
-the coordinator updates its own title after accepting an addition. Check no-launch fallback separately. A simulated call log
-shows workflow decisions only, not real host title persistence; report a case
+the coordinator updates its own title after accepting an addition. Check the
+no-launch fallback separately. A simulated call log shows workflow decisions only, not real host title persistence; report a case
 not run when the stand-in or transcript is unavailable.
 
-For a real T3 title persistence check, only an authorized operator may create
-and settle disposable test threads. Record the live schema, explicit launch
+For a real T3 title persistence check, create and settle disposable threads
+with harmless prompts. Record the live schema, explicit launch
 with and without `generateTitle: false`, each title before and after the first
 turn, and a manually started thread's first-turn self-rename. If not run,
 report that limitation rather than inferring behavior from the schema.

@@ -46,6 +46,7 @@ Rules:
   options live in the provider mappings.
 - The coordinator uses accepted plan slugs, labels, and first-accepted order
   from its run record. A batch shows up to three labels and an omitted count.
-- Each workflow renames its current thread. Use title matches as leads
-  and verify ownership by stable thread ids and exact slice references.
+- Each workflow renames its current thread. Slice owners check their title
+  once authorized. Use title matches as leads and verify ownership by stable
+  thread ids and exact slice references.
 - Keep branch names and pull request slice markers based on exact refs.

@@ -15,8 +15,10 @@ part only when the slice has nothing for it.
 
 1. **What it owns.** The slice reference, the plan's path, the slice's
    heading, shared plan label, and its branch, exactly `<plan>-<id>` with no
-   prefix. The receiver is the branch's only Git owner. For existing work,
-   name the branch and the pull request to continue.
+   prefix. For a slice thread, include its exact expected title from
+   [titles](../../../references/threads.md#titles). The receiver is the
+   branch's only Git owner. For existing work, name the branch and the pull
+   request to continue.
 2. **Authority.** Who picked the slice and when, its merge policy, and what is
    not authorized: deployment, a release, other repositories, and other
    slices.
