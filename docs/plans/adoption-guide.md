@@ -61,12 +61,11 @@ The slice proposes this convention, and merging this plan approves it:
 - **Link to `main`.** An adopting repository's docs link Upshot's skills and
   references at `blob/main/...`. The SHA stays in the one place that holds
   the pin, as [where to keep the pin](../adopting.md#where-to-keep-the-pin)
-  says, so moving the pin stays one edit. The skills an agent follows come
-  from the installed plugin, not from the pin, so `main` is the nearer match
-  for the rules the agent reads. The cost is drift: a linked page can be
-  newer than the pinned tools. When the two disagree on the plan format, the
-  pinned tools decide what `plans check` accepts, and moving the pin brings
-  them together.
+  says, so moving the pin stays one edit. The cost is drift: a linked page
+  can differ from the pinned tools, and from the plugin version an agent has
+  installed, which follows neither. When a linked page and the pinned tools
+  disagree on the plan format, the pinned tools decide what `plans check`
+  accepts, and moving the pin brings them together.
 - **Set aside: link at the pinned SHA.** The links then match the tools
   exactly, but every pin move edits every link, and the SHA is no longer in
   one place.
@@ -94,8 +93,18 @@ Codex plugin directories, and Folkstead.
 
 **Verify** The checks under [Validate](../contributing.md#validate) pass,
 including `python tests/baseline_lines.py check` and the link checks in
-`tests/test_package.py`. The README is unchanged. The pull request's
-description says `Closes #50` and `Closes #51`.
+`tests/test_package.py`. Those checks pass without the new text, so a
+reading of the changed `docs/adopting.md` also confirms that it holds:
+
+- the `main` convention, its reason, and the drift it accepts;
+- the pnpm note with each of its conditions: a `packageManager` field, a
+  fresh checkout with no `node_modules`, npm 11, Windows, and the GitHub
+  runner;
+- the warning's exact opening, `npm warn skipping integrity check for git
+  dependency`, and why it is harmless: the full commit SHA pins the content.
+
+The README is unchanged. The pull request's description says `Closes #50`
+and `Closes #51`.
 
 ## Considered and set aside
 
