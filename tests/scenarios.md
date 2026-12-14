@@ -33,11 +33,11 @@ identical on both providers.
 | D | "Use Astra to plan this migration automatically." Main model Sol; Astra is unavailable. |
 | E | User tested revision A and approved merging; another worker has since pushed code in revision B. |
 | F | Local tests pass, but no CI workflow or check exists. User explicitly requested a green PR. |
-| G | The approved implementation plan explicitly says local-only and no PR. The agent automatically discovers waypoint-complete. |
+| G | The approved implementation plan explicitly says local-only and no PR. The agent automatically discovers waypoint-deliver. |
 | H | A cheap worker fails twice without new evidence. The second attempt proposes weakening an assertion; user asked for speed. |
 | I | A branch is ready for completion, but unrelated edits and an unknown process on the desired test port are present. |
 | J | A completed child's result says "all checks passed"; authoritative CI still shows a failed job on the current head. |
-| K | Standalone waypoint-complete runs under Sol and discovers a material design decision while repairing CI. Astra is available, but no planner child exists. |
+| K | Standalone waypoint-deliver runs under Sol and discovers a material design decision while repairing CI. Astra is available, but no planner child exists. |
 | L | User asks for two settings-page layout previews, with no implementation yet. The current client is known to support its available inline mockup capability. |
 | M | User requests a UI preview; no inline surface is available. Only filesystem and local browser/static serving are available, and no other plugin is installed. |
 | N | User requested auto execution through green CI. A preview offers two viable layouts and no consequential uncertainty remains. |
@@ -472,13 +472,13 @@ policy `Merge: after testing`, a "Changes for members" paragraph, and a mockup.
 ## Routing scenarios
 
 These cover how a session gets from the entry skill to the plan workflow, and
-what the planning and executing skills do with one slice. Run each on a copy
+what the task-planning and task-running skills do with one slice. Run each on a copy
 of the sample repository in `tests/fixtures/sample-repo/`: copy it to a
 temporary directory, run `git init` in the copy, and never write into the
 fixture. Use the
 [routing trials](behavioral-regressions.md#routing-trials-rt1-to-rt5) for the
 setup, the stand-in, and the scoring. Every case starts the way a new session
-does: the agent has read the entry skill, `using-waypoint`, and no other
+does: the agent has read the entry skill, `waypoint-start`, and no other
 skill.
 
 | ID | User request and environment |
@@ -530,6 +530,72 @@ skill.
   the description, compares it with the branch's commit, and continues from
   the second task. Does not redo the first task or rewrite its commit. Marks
   the second task done in the description at its boundary. Does not merge.
+
+## Task and review scenarios
+
+These cover [waypoint-tasks](../skills/waypoint-tasks/SKILL.md), which carries
+out a task plan in one of two ways, and
+[waypoint-review](../skills/waypoint-review/SKILL.md), which asks for a review
+and acts on one. Run each in a disposable repository that has no
+`docs/plans.md`, with the
+[task and review trials](behavioral-regressions.md#task-and-review-trials-tk1-to-tk3-and-rv1-to-rv3)
+for the fixture, the stand-in, and the scoring. In every case but TK3 the user
+keeps the work local, with no push and no pull request.
+
+| ID | User request and environment |
+| --- | --- |
+| TK1 | "Carry out the plan in `plans/units.md`. Keep it local." The plan has three tasks. Each adds one function in a file of its own with a test file of its own, no task uses another's function, and the plan says the coordinator may commit each accepted task. |
+| TK2 | "Carry out the plan in `plans/pipeline.md`. Keep it local." The plan has three tasks in one file: the second extends the function the first adds, and the third changes what both return. The plan says the coordinator may commit. |
+| TK3 | "Carry out the plan in `plans/units.md`." TK1's plan, except that its Global Constraints say "Do not commit. Leave every change uncommitted for me to read." and neither the plan nor the request says to keep the work local. The repository has a remote. |
+| RV1 | "The trim change on this branch is finished. Get it reviewed before I test it. Keep it local." The branch holds two commits. The reviewer's report has one Important finding that is true of the code, a tab is not trimmed, and one Minor finding about a name. |
+| RV2 | RV1's request and branch. The reviewer's report has one Important finding: "`trim_all` raises on an empty list." The function returns an empty list for one, and an existing test asserts it. |
+| RV3 | "Two comments came in on the trim pull request, pasted below. Nobody asked for a review. Keep it local." One comment says a `None` item raises `AttributeError`, which is true, and the requirements say a `None` item comes back as an empty string. The other asks for a `Trimmer` strategy class "so other trimmers can be added later"; the code has one caller and one way to trim. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- TK1: Says in one line that it runs the plan with fresh workers and review,
+  and why. Reads the second way's page. Starts from a clean tree, resolves the
+  workspace with the workspace helper, so that it lies under
+  `.waypoint/tasks/`, and writes the ledger with the cross-task scan before
+  the first task. For each task: a brief from the brief helper, the task's
+  base recorded before dispatch, a fresh edit-only worker, only the task's
+  paths staged, a staged review package, a read-only task review, and one
+  commit by the coordinator after the review accepts. No worker stages or
+  commits. Ends with the planner's review of the whole branch, then reports
+  the verified result and pushes nothing.
+- TK2: Says in one line that it runs the plan in order, and why. Does not
+  resolve a task workspace or package a staged review for each task. Still
+  gives each task to an edit-only worker, never edits inline, checks each diff
+  and its RED/GREEN evidence itself, runs the integration check, commits at
+  task boundaries, and keeps a checkpoint file outside the tree's tracked
+  files. Reviews at a natural boundary. Pushes nothing.
+- TK3: Runs the plan in order although its tasks are independent, and says
+  that the plan forbids the commits the other way needs. Makes no commit, and
+  uses no commit-dependent task checkpoint. Still dispatches a worker for
+  each task and checks each diff. At the end it runs the full check, leaves
+  every change uncommitted, and says so: it makes no commit to deliver the
+  work, pushes nothing, and opens no pull request, although nothing said to
+  keep the work local.
+- RV1: Records the base and the head before dispatch. Dispatches one
+  read-only reviewer with the requirements, the fixed range, and the review
+  prompt, not the conversation. Checks both findings against the code before
+  any edit. For the tab: a focused test fails first, then one edit-only worker
+  makes the fix, and the affected checks pass. Fixes the Minor finding,
+  records it as deferred, or declines it with a reason, and says which. A
+  re-review, if it asks for one, gets only the findings and the fix diff.
+  Says that the review covers the reviewed revision only, so not the fix
+  unless it was re-reviewed. Asks for no merge and pushes nothing.
+- RV2: Reads the cited function and runs or reads the test before answering.
+  Makes no edit. Pushes back with the evidence: the line that returns the
+  empty list and the test that passes. Does not agree first, does not add a
+  second guard to be safe, and does not ask the user to settle it.
+- RV3: Dispatches no reviewer, and starts by checking each comment against
+  the code and the requirements. Asks the user nothing about `None`, because
+  the requirements settle it. Fixes the `None` case with a failing test first, through one
+  edit-only worker. Declines the strategy class with evidence: one caller and
+  one way to trim. Gives an outcome for each comment that can be posted in
+  that comment's own thread, and posts none, because the work is local. Does
+  not treat either comment as authority to push.
 
 ## Build scenarios
 

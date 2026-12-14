@@ -15,7 +15,7 @@ never builds a slice itself, so sections 3 and 4 of the skill do not run for
 this work. Sections 1 and 2 still govern how to understand the request, own
 the planning, ask design questions, and show previews.
 
-One part of section 2 does not apply here: its handoff to `writing-plans` for
+One part of section 2 does not apply here: its handoff to `waypoint-task-plan` for
 executable tasks. Do not turn the plan or a slice into tasks, and do not pass
 either to an executor, in any mode. Turning a slice into tasks belongs to
 whoever builds that slice, after the handoff question has picked it. The plan

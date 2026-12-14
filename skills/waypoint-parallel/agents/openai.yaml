@@ -1,0 +1,6 @@
+interface:
+  display_name: "Waypoint Parallel"
+  short_description: "Run independent bounded work concurrently"
+  default_prompt: "Use $waypoint-parallel to split independent work across focused, economical workers."
+policy:
+  allow_implicit_invocation: true

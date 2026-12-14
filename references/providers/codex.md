@@ -90,7 +90,7 @@ provider.
 ## Follow-ups
 
 Reuse an existing worker for fixes with `followup_task`. The other lifecycle
-tools are described in the [Codex tool guidance](../../skills/using-waypoint/references/codex-tools.md).
+tools are described in the [Codex tool guidance](../../skills/waypoint-start/references/codex-tools.md).
 
 ## Skill invocation
 

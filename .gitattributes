@@ -1,6 +1,6 @@
 *.sh text eol=lf
 *.cjs text eol=lf
 *.js text eol=lf
-skills/subagent-driven-development/scripts/* text eol=lf
+skills/waypoint-tasks/scripts/* text eol=lf
 *.mjs text eol=lf
 tests/fixtures/** text eol=lf
