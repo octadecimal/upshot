@@ -176,7 +176,7 @@ inapplicable checks, and local verification. Required reviews or merge-queue che
 that become available only during merge remain explicit merge gates; they are not
 falsely reported as already satisfied. If the PR is a draft and authorized work is
 ready, mark it ready unless the user requested it remain a draft. Reconfirm live
-state before merging after hands-on testing and explicit approval.
+state before merging under the applicable delivery authority.
 
 ## Merging through a merge queue
 
@@ -459,7 +459,9 @@ then, hold any merge, and do not loosen the policy on the relay.
 
 ### Merge exceptions
 
-Merge needs the user's testing and explicit approval of the revision. In a
+Merge normally needs the user's testing and explicit approval of the revision;
+[delivery authority](#delivery-authority) also covers the narrowly eligible
+explicit combined pin update. In a
 repository with plans, three kinds of pull request instead merge once every
 required check has passed on the current head, because each records an approval
 the user already gave:

@@ -51,15 +51,16 @@ no-push, or no-PR instructions. If implementation or PR authority is genuinely
 absent, finish only already-authorized local work and ask for the concrete missing
 decision.
 
-Merge requires both a user report of hands-on testing of this PR revision and
-explicit approval to merge it. Early implementation approval, green CI, agent
-browser tests, and silence are insufficient. Preserve the worktree while waiting.
+Apply [delivery authority](../../references/ci-completion.md#delivery-authority)
+to determine whether this revision needs the user's testing and merge approval,
+including the narrowly eligible explicit combined pin update with or without
+plans. Early implementation approval, green CI, agent browser tests, and
+silence alone are insufficient. Preserve the worktree while waiting.
 
 **With plans.** Read the slice on a freshly fetched default branch: its
 reference, its `Status`, and its `Merge` item. A slice that is not `authorized
 on <date>` or `in progress` is not authorized, and an authorized slice starts
-only when the repository's `plans ready` command lists it. The only merges that skip the
-user's testing and approval are the three
+only when the repository's `plans ready` command lists it. Also check the three
 [merge exceptions](../../references/ci-completion.md#merge-exceptions), stated
 there and nowhere else. Check their limits there before relying on one.
 
@@ -155,7 +156,7 @@ pattern. A startup failure requires bounded diagnosis and repair or a concrete
 blocked handoff, not an unverified ready claim. For docs or metadata changes,
 provide a file/behavior walkthrough instead of a URL.
 
-Stop at this human testing boundary. Keep progress updates separate from requests
+When testing is required, stop at this human testing boundary. Keep progress updates separate from requests
 for intervention: ordinary CI failures belong to the agent until fixed or blocked.
 
 **With plans.** Before this handoff, pass the ready gate and make the push that
@@ -172,9 +173,12 @@ that section alone defines:
 - `on green`, within the limits of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
   there is no testing handoff. Continue to step 5 without asking.
 
-## 5. Merge only after post-test approval
+## 5. Merge with the applicable authority
 
-Verify that the tested and approved revision is still current. If subsequent code
+Apply [delivery authority](../../references/ci-completion.md#delivery-authority)
+before merging, including for an eligible explicit combined pin update in a
+repository with or without plans. When testing is required, verify that the tested
+and approved revision is still current. If subsequent code
 changes invalidate the user's testing, return to the testing handoff. Recheck CI,
 review requirements, mergeability, and base freshness under repository policy.
 Merge using the project's method only after these gates are satisfied. Confirm
