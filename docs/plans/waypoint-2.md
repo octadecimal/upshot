@@ -1931,8 +1931,11 @@ section sets out, on the user's go-ahead at that moment.
 
 ### Slice 19: Works out of the box
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 18
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** A member with Node.js, Python, and Git, at the versions the
 linked section proposes, can run every helper the skills call, with nothing
