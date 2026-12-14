@@ -6,7 +6,7 @@ import { readySlices, runQuery, statusSlices } from "../tools/plans/plan-queries
 const plan = (body) => `# Plan\n\n**Status:** active\n\n${body}\n`;
 const slice = (title, status, ...fields) => `## ${title}\n\n${[`Status: ${status}`, ...fields].map((field) => `- **${field.replace(": ", ":** ")}`).join("\n")}\n`;
 const doc = (name, ...slices) => ({ name, text: plan(slices.join("\n")) });
-/** The pilot's `Parity` field, configured the way waypoint.json would. */
+/** The pilot's `Parity` field, declared the way a "Slice fields" section would. */
 const parity = { fields: { Parity: { pattern: /^[A-Z]{1,2}\d+$/ } } };
 const infos = (...docs) => parsePlans(docs);
 const readyIds = (...docs) => readySlices(infos(...docs), false).map((row) => `${row.plan}:${row.slice.id}`);

@@ -9,7 +9,7 @@ const problems = (body, options) => planProblems(path, plan(body), names, option
 /** A slice section whose field list holds the given items, written as "Name: value". */
 const section = (title, ...items) => `## ${title}\n\n${items.map((item) => `- **${item.replace(": ", ":** ")}`).join("\n")}\n`;
 const FORMAT = "Expected a field list directly under the heading: - **Status:**";
-/** The pilot's `Parity` field, configured the way waypoint.json would. */
+/** The pilot's `Parity` field, declared the way a "Slice fields" section would. */
 const parity = { Parity: { pattern: /^[A-Z]{1,2}\d+$/ } };
 const matches = (value, pattern) => assert.match(value, pattern);
 
