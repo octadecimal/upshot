@@ -648,10 +648,13 @@ plan pull request approves them:
     `AGENTS.md` describes them;
   - a workflow run on the renamed repository passes all four checks: the
     build's Finish pull request is the first;
-  - from an empty directory, the pinned command with the new name runs
-    `plans check` at the merged commit;
-  - the same command with the old name is tried once, and its result is
-    recorded, because nothing documents whether npm follows the redirect;
+  - in a copy of the sample repository outside any checkout, as the `npx`
+    job makes one, the pinned command with the new name passes `plans
+    check` at the merged commit. An empty directory would not do: `plans
+    check` exits 2 there whatever npm resolved;
+  - the same command with the old name is tried once in that copy, and
+    whether npm resolved the package is recorded, because nothing documents
+    whether npm follows the redirect;
   - the README's badge and links resolve, and the marketplace add command
     for Claude Code finds the plugin `upshot`.
 - **Where GitHub's redirect falls short.** After a rename, GitHub redirects
@@ -669,7 +672,8 @@ plan pull request approves them:
   - *The old name, reused.* The redirect ends for good when the owner
     creates a repository named `octadecimal/waypoint`. Nobody creates one.
     Slice 18 writes that rule into this repository's `AGENTS.md`, worded
-    without the old name, with a link to this section.
+    without the old name, with a link to this section. The link holds this
+    plan's file name, which the check below allows.
 - **What keeps the old name.**
   - This plan stays `docs/plans/waypoint-2.md`, titled "Waypoint 2.0". Its
     slices stay `waypoint-2/<id>`, so Slice 18 is `waypoint-2/18`, on the
@@ -684,14 +688,20 @@ plan pull request approves them:
 - **The check that forbids the old name.** A package test fails the old
   name, in any letter case, in the text or the path of any tracked file.
   The name is built from pieces, as Slice 3's check builds its names. It
-  exempts exactly three things: everything under `docs/plans/`; the row of
-  `docs/plans.md` that links this plan; and one section of the README,
-  "Renamed from Waypoint". That section holds the one sentence that says
-  what the plugin was called, the steps for moving an install, and the
-  table of old skill names from Slice 16, with its new names changed to
-  `upshot-*`. The adoption guide links to that section and does not repeat
-  it. The check replaces Slice 16's check of old skill names where the two
-  overlap.
+  exempts exactly four things:
+  - everything under `docs/plans/`;
+  - the row of `docs/plans.md` that links this plan;
+  - this plan's own name, `waypoint-2`, where a tracked file links the plan
+    or names one of its slices, as in `waypoint-2.md`, `waypoint-2/18`, and
+    `build-waypoint-2`;
+  - the text of one section of the README, headed "Renamed in 2.0".
+
+  That section holds the one sentence that says what the plugin was called,
+  the steps for moving an install, and the table of old skill names from
+  Slice 16, with its new names changed to `upshot-*`. Its heading leaves the
+  old name out, so that its anchor, `#renamed-in-20`, can be linked from
+  anywhere. The adoption guide links to it and does not repeat it. The
+  check replaces Slice 16's check of old skill names where the two overlap.
 - **The command leaves `bin/`.** Claude's plugin reference says of that
   folder: "claude.ai and Cowork don't install a plugin that has this
   directory". The entry point becomes `tools/upshot.mjs`, and `package.json`
@@ -755,9 +765,10 @@ plan pull request approves them:
     built without `.claude-plugin/` and the hook's script, and that is a
     change for the user to approve then.
   - *Slice 17's hash file.* About 22,500 hashes may pass 256 KiB, which
-    Anthropic's checklist holds for a reviewer. Slice 18 measures the file
-    and reports it. Splitting or shortening it would change Slice 17's
-    check, so it is not done without the user.
+    Anthropic's checklist holds for a reviewer and does not block. Slice 18
+    measures the file and reports it. A file over the limit does not stop
+    the slice from being marked ready: splitting or shortening it would
+    change Slice 17's check, so that waits for the user's decision.
   - *The name, at review.* Anthropic's reviewers hold a name that could be
     taken for a known brand, and other products are called Upshot. The name
     is checked in both directories again just before submitting.
@@ -769,14 +780,15 @@ as steps for the user, or for the "Waypoint 2.0" thread on the user's word:
 | Where | Change |
 | --- | --- |
 | Claude Code | Uninstall `waypoint@waypoint` and remove the marketplace `waypoint`. Add the marketplace again, from a local path or `octadecimal/upshot`, and install `upshot@upshot` |
-| Codex | In `~/.agents/plugins/marketplace.json`, the entry becomes `upshot` with the path `./plugins/upshot`. The checkout at `~/plugins/waypoint` moves with `git worktree move`. Remove `waypoint@personal` and add `upshot@personal` |
+| Codex | In `~/.agents/plugins/marketplace.json`, the entry becomes `upshot` with the path `./plugins/upshot`. The checkout at `~/plugins/waypoint` moves with `git worktree move` and is then checked out at the revision to load: it sits on an older commit today, and moving it does not change that. Remove `waypoint@personal` and add `upshot@personal` |
 | Personal instructions | `~/.codex/AGENTS.md`, which `~/.claude/CLAUDE.md` loads, names the `upshot:` skills, starting with `upshot-start` |
 | Local clones | `origin` is set to the new URL. A folder's own name is the user's choice |
 | Folkstead | Nothing here. Its move is its own plan (Decision 30) |
 
-The user makes these changes once, when they test Slice 18, with the
-marketplaces pointed at the slice's checkout. After the merge and the
-repository rename, only the source of each marketplace changes.
+The user makes these changes once, when they test Slice 18, with each
+marketplace loading the slice's head. After the merge and the repository
+rename, only what each marketplace loads changes: the Claude marketplace's
+source, and the commit the Codex checkout is on.
 
 #### After Slice 18
 
@@ -792,7 +804,8 @@ Each of the four needs the user's own go-ahead when it is due. A merge, a
 green check, and this plan give none of them, and no build does any of them
 unasked. Before anything is submitted, the user confirms the exact tagged
 commit. The user verifies their own developer identity and accepts each
-directory's terms.
+directory's terms. Whether Folkstead waits for a directory to accept the
+plugin, or only for the submission, is the user's call when step 3 is done.
 
 ## Slices
 
@@ -1615,11 +1628,12 @@ Mockup: [The Upshot icon](mockups/waypoint-2/18.html)
 
 **Outcome** The plugin, its package, its command, its 13 skills, and its
 icon are Upshot, at version 2.0.0. No tracked file or path holds the old
-name, apart from the three exemptions in
+name, apart from the four exemptions in
 [The rename to Upshot](#the-rename-to-upshot), and a test keeps it so. The
-tree is right for `octadecimal/upshot` the moment the repository is renamed,
-and the package meets what both plugin directories document (Decisions 26
-to 30).
+tree is right for `octadecimal/upshot` the moment the repository is renamed.
+The package meets what both plugin directories document, apart from the
+open items that section lists, which the pull request reports to the user
+(Decisions 26 to 30).
 
 **Changes for members** The plugin is called Upshot and has a new icon.
 Every skill's name starts `upshot-`, the plugin id is `upshot@upshot` in
@@ -1651,8 +1665,8 @@ The slice covers:
 - The icon files, drawn from the approved mockup, with the manifest fields
   that point at them and the README's header.
 - The README and `docs/adopting.md` under the new name, with the one
-  "Renamed from Waypoint" section.
-- The check that fails the old name, with its three exemptions, and a test
+  "Renamed in 2.0" section.
+- The check that fails the old name, with its four exemptions, and a test
   that it fails when the old name is put back into a copy of a file.
 - What each directory documents, as that section lists, with the pages
   cited in the pull request and the open items reported to the user.
