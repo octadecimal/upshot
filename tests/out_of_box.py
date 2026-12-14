@@ -220,6 +220,8 @@ def program_call_problem(call: ast.Call, caller_command: bool) -> str | None:
             return None if first.value == "git" else f"starts the program {first.value!r}, which is not allowed"
         if ast.unparse(first) == "sys.executable":
             return None
+    if isinstance(argument, ast.Constant):
+        return f"starts the command {argument.value!r}, which is not allowed"
     return None if caller_command else "starts a command built while running"
 
 

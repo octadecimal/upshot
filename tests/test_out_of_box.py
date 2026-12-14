@@ -109,6 +109,7 @@ class PythonCheckTests(unittest.TestCase):
     def test_a_shell_fails_even_for_a_command_the_caller_gives(self) -> None:
         self.assertEqual(len(python_program('import subprocess\nsubprocess.run(["git"], shell=True)\n')), 1)
         self.assertEqual(len(python_program("import subprocess\nsubprocess.run(command, shell=True)\n", True)), 1)
+        self.assertEqual(len(python_program('import os\nos.system("x --flag")\n', True)), 1)
 
     def test_other_ways_to_start_a_program_fail(self) -> None:
         for text in (
