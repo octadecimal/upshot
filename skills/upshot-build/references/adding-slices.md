@@ -66,6 +66,12 @@ lists: the user's words with their date and where they were given, the merge
 policy, and what is not authorized. Sort each added slice by
 [who will see it](../SKILL.md#1-choose-the-slices).
 
+Record each newly accepted plan slug and label in first-accepted order, then
+update the title from the full run record as
+[threads](../../../references/threads.md#titles) says. Refused and repeated
+picks and merge-policy changes do not add a plan. Carry exact references and
+labels into delayed launches.
+
 **The cross-provider answer is the run's, not the pick's.** Do not ask again:
 
 | The run's answer so far | For the added slices |
@@ -94,8 +100,7 @@ status pull request of this run:
 
 Launch none of the added slices before their own status pull request has
 merged and the default branch is fetched again. A slice from an earlier pick
-launches on that pick's status pull request and does not wait for this one. When the run now spans several plans, title this session as
-[threads](../../../references/threads.md#titles) says for that.
+launches on that pick's status pull request and does not wait for this one.
 
 ## 4. Fit them into the merge order
 

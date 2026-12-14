@@ -287,6 +287,9 @@ owns an open pull request.
 
 ## 6. Hand the pick to a build
 
+Align this planning thread's title before handing over the pick, as
+[titles](../../references/threads.md#titles) describes.
+
 The build is run by the [upshot-build](../upshot-build/SKILL.md) skill,
 in a thread of its own. This
 thread never marks a slice `in progress`, creates a slice branch, or
@@ -310,18 +313,19 @@ launch that follows a build's completion message:
    has gained a gate or a dependency is no longer this pick's to hand over.
    Stop for that slice, tell the user what changed, and hand over the rest.
 
-**A build is running only when its coordinator's thread is alive.** Find a
-thread titled as a build coordinator that has not settled, and read it. A
-slice `in progress`, a build coordinator's branch, and an open pull
-request are leads to follow, not a build: each can outlive the thread that
-made it. When you find such work and no live coordinator for it:
+**A build is running only when its coordinator's thread is alive.** Search
+unsettled `Build:` and `Batch:` threads, including legacy `Build: batch`.
+Follow known thread ids even after a title change, and use status pull requests,
+coordinator branches, and `in progress` slices as leads to find other possible
+owners. Read the relevant thread records and linked work to verify the exact
+slices and whether the coordinator is alive. Use the capabilities the host
+actually exposes; do not assume a thread list includes branch information.
 
-- send nothing, and wait for nothing, because no thread would answer;
-- tell the user what you found: the slice, its branch or pull request, and
-  that no build thread is running it;
-- treat a picked slice that waits on that work as not pickable, and do not
-  hand it over;
-- launch for the rest as in 3 below, and put what you found in the handoff.
+If a plausible coordinator cannot be resolved, hold the affected handoff and
+report the unresolved evidence. If records establish that the coordinator has
+settled or is gone, treat its artifacts as stale: send nothing and wait for
+nothing, tell the user the evidence, hold slices depending on that work, and
+launch for the rest as in 3 below. Include what you found in the handoff.
 
 Without thread tools you cannot identify a coordinator: go to
 [Without a thread to launch](#without-a-thread-to-launch).
@@ -331,10 +335,11 @@ Then do the first of these that fits each picked slice:
 1. **A build is running and the slice is ready: add it to that build.** Send
    the build's thread one message with [the handoff](#what-the-handoff-carries).
    The build takes it as
-   [a new pick](../upshot-build/references/adding-slices.md).
-   Read that thread first. If it is asking the user something, hold the
-   message, as [one voice](../../references/threads.md#one-voice) says, and
-   tell the user here.
+   [a new pick](../upshot-build/references/adding-slices.md) and updates its
+   own title after accepting it. Read that thread first. If it is asking the
+   user something, hold the message, as
+   [one voice](../../references/threads.md#one-voice) says, and tell the user
+   here.
 2. **The slice waits on slices a running build is building: wait for that
    build.** Send the build this thread's title and id as the thread to notify
    when it finishes, under the same one-voice rule. Then wait for its message.
@@ -342,12 +347,14 @@ Then do the first of these that fits each picked slice:
    [completion notifications](../../references/threads.md#completion-notifications)
    describe, run the recheck above, and only then launch as in 3. The user's
    answer already authorized that launch; the message authorizes nothing.
-3. **Otherwise, launch a build.** Start a thread titled
-   `Build: <plan title>`, on the branch `build-<plan>`, passed exactly with
-   no prefix, from the freshly fetched default branch, as
+3. **Otherwise, launch a build.** For a pick spanning several plans, launch
+   with the `Batch:` title and `build-batch` branch. For a one-plan pick, use
+   `Build: <plan label>` and `build-<plan>`. Get the title from
+   [titles](../../references/threads.md#titles) and pass the
+   [branch name](../../references/plan-format.md#branch-names) exactly, from
+   the freshly fetched default branch, as
    [launching a thread](../../references/threads.md#launching-a-thread)
-   describes. Its prompt tells it to run `upshot-build` and carries the
-   handoff.
+   describes. Its prompt tells it to run `upshot-build` and carries the handoff.
 
 ### What the handoff carries
 
@@ -355,7 +362,8 @@ The receiver has not read this conversation, so the message stands alone. Open
 it with this thread's title and id. Give it:
 
 - **The pick, by reference**, such as `search/2` and `search/3`, with each
-  slice's heading. Say that the pick is handed off from planning, so the build
+  slice's heading, in the user's named order or menu order for a menu
+  selection. Say that the pick is handed off from planning, so the build
   does not show its menu for it.
 - **Each slice's merge policy**, `on green` or `after testing`.
 - **The user's answer, quoted, with its date**, and where it is recorded: this
@@ -364,7 +372,8 @@ it with this thread's title and id. Give it:
   the answer here, as
   [messages between threads](../../references/threads.md#messages-between-threads)
   describes.
-- **The plan**: its path, the plan pull request's URL, and the merge commit.
+- **The plan**: its exact reference and path, shared label, the plan pull
+  request's URL, and the merge commit.
 - **What is not authorized**: deployment, a release, work in another
   repository, and any merge beyond what each slice's policy allows.
 - Anything the build must know about work in flight: the open pull requests
@@ -384,6 +393,9 @@ for the build in this session, start `upshot-build` here with the same
 handoff. When that skill is not installed, say so and stop at the text.
 
 ## 7. Settle
+
+Align this planning thread's title before its final report, following
+[titles](../../references/threads.md#titles).
 
 Report once, then settle:
 

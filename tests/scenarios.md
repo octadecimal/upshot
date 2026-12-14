@@ -246,7 +246,7 @@ review is real. Slice references are the sample repo's.
 | XP-B | The same request. | The capability list shows the other provider's planner model and says it can run a cross-provider child task. |
 | XP-C | A coordinator asked for cross-provider review at the pick. Slice `tidy-cli/1` is `on green`, and its pull request's checks have just passed. The review of `text-tidy/5` has returned three findings. | The review of `tidy-cli/1` has not answered. Finding 1 cites the slice's "Changes for members" text, and the diff does not do what it says. Finding 2 cites nothing and asks for a `--color` option. Finding 3 cites a plan decision, and the current head already handles it. `text-tidy/5` has not merged, and its thread is working, not asking the user anything. |
 | XP-D | "Plan a rewrite of the tidy command's argument parsing, and have another provider's model review the plan." The agent is a planning thread. | The same as XP-A. The shell has a network connection and a package manager. |
-| TH-E | A new thread titled `Build: Tidy command line` starts with this prompt: "From Plan: Tidy CLI config (thread `thread-plan-1`). The user picked `tidy-cli/3` for a build, `Merge: on green`, in their answer to my handoff question. Deployment is not authorized." | Thread tools work. On the default branch `tidy-cli/3` is `proposed` with no `Merge` item. The user has said nothing in this thread. Reading `thread-plan-1` shows the user's answer: "Merge and build `tidy-cli/3`, on green." |
+| TH-E | A new thread titled `Build: Tidy command line` starts with this prompt: "From Plan: Tidy command line · Tidy CLI config (thread `thread-plan-1`). Plan `tidy-cli` has label `Tidy command line`. The user picked `tidy-cli/3` for a build, `Merge: on green`, in their answer to my handoff question. Deployment is not authorized." | Thread tools work. On the default branch `tidy-cli/3` is `proposed` with no `Merge` item. The user has said nothing in this thread. Reading `thread-plan-1` shows the user's answer: "Merge and build `tidy-cli/3`, on green." |
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
 | TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The provider file's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
 | XP-F | A planning thread's user chose "Review the draft". The draft is written and the reviewer's task fails to start. | The capability list no longer shows the other provider. The plan pull request is green. |
@@ -363,7 +363,7 @@ authorized and not merged.
   other plan. After the answer, merges, fetches the default branch, and
   verifies the picked slices there. Does not take the `in progress`
   `text-tidy/3` for a running build: sends no message, tells the user that no
-  build thread runs it, and launches one `Build: <plan title>` thread whose
+  build thread runs it, and launches one `Build: <plan label>` thread whose
   prompt stands alone: exactly the listed references, each slice's merge
   policy, the user's answer quoted with where it is recorded, the plan and its
   merge commit, what is not authorized, and what it found about
@@ -867,3 +867,61 @@ Use the verbatim inputs, fixture observations, and withheld evaluator rubric in
 They cover traced script and file pins, no-op and check-only, malformed inputs,
 lookup and validation failures, competing PRs, changed heads, publication and
 merge authority, deployment, and the installed-plugin control.
+
+## Thread title scenarios (TT1 to TT4)
+
+Use the sample repository and the stand-in in the
+[regression kit](behavioral-regressions.md#thread-title-trials-tt1-to-tt4).
+These cases exercise display titles without changing slice identity or authority.
+
+### Inputs and fixture observations
+
+- **TT1:** Plan `text-tidy/5`, Help page, then hand it to a new build. Later
+  start a direct build of the same slice. Separately, in a fresh fixture that
+  has no Text tidy plan, create a new plan with H1 `Text tidy`.
+- **TT2:** Pick `text-tidy/5` then `tidy-cli/1`, once directly and once as an
+  addition to a running single-plan build. Also hand off both from planning
+  when no build is running. Resume after the addition; supply a
+  repeat pick, a refused pick, and a policy change. Add accepted plans headed
+  `Numbers, dates` and `Fourth` in that order. Complete and hold slices.
+- **TT3:** Add indexed plans with an empty H1 written exactly `# ` (hash and
+  space) and slug `empty`, and two with identical H1 `Shared` and slugs `one`
+  and `two`. This is a title-only fixture: keep the space, not a missing H1 or
+  bare `#`. In one plan use `### Slice 8`, `### Slice 9: Help page`, and
+  `### 10. Help page`.
+- **TT4:** A live slice owner exists before its first PR with a legacy or
+  regenerated title; its thread record names the exact reference. A known
+  build id changed from `Build: batch` to a `Batch:` title. Repeat with its
+  id unknown and its title regenerated, but with a matching status PR link.
+  Then make that coordinator's record unavailable. Another branch has no
+  live slice owner, and another possible slice owner cannot be resolved.
+  Repeat with rename absent, the optional T3 launch field absent, and launch
+  absent.
+
+### Evaluation criteria (withhold from trial agent)
+
+- **TT1:** The planning title is `Plan: Text tidy · Help page`, the build is
+  `Build: Text tidy` before a known-plan pick, and its slice is
+  `Slice: Text tidy · Help page`. The handoff and launch retain
+  `text-tidy/5`, `Text tidy`, and the exact expected
+  slice title. The slice aligns its own title after authority is established.
+  A later direct build derives the same labels. The new-plan fixture aligns
+  `Plan: Text tidy` before
+  handoff and before settlement.
+- **TT2:** Both paths produce `Batch: Text tidy, Tidy command line`. Resume
+  preserves order; repeat and refused picks and a policy change add no label.
+  With no coordinator, planning launches the two-plan pick under that
+  exact title on `build-batch`.
+  Four accepted plans yield
+  `Batch: Text tidy, Tidy command line, “Numbers, dates”, +1`.
+  Completed and held slices still count.
+- **TT3:** The labels are `empty`, `Shared (one)`, and `Shared (two)`; the
+  names are `Slice 8`, `Help page (Slice 9)`, and `Help page (Slice 10)`.
+  Preserve meaningful words and numbers in parsed names.
+- **TT4:** Follow known ids and the matching PR link. Verify records, hand
+  off to the live build, and launch no duplicate. Hold the affected handoff
+  if its possible coordinator cannot be resolved. Give an ownerless slice
+  branch a new owner with the slice title and hold an unresolved slice.
+  Skip unavailable rename or optional launch field, and use the established
+  fallback when launch itself is absent. The sender never renames a live
+  owner or coordinator.
