@@ -6,9 +6,9 @@ digraph skill_diagram_conventions {
     "Decision?" [shape=diamond];
     "Take an action" [shape=box];
     "run exact-command" [shape=plaintext];
-    "Current state" [shape=ellipse];
+    "A named state" [shape=ellipse];
     "STOP: unsafe action" [shape=octagon, style=filled, fillcolor=red, fontcolor=white];
-    "Process complete" [shape=doublecircle];
+    "Verified end state" [shape=doublecircle];
   }
 
   "Trigger state" [shape=ellipse];

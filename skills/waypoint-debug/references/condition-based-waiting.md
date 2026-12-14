@@ -13,12 +13,12 @@ export async function waitFor<T>(
   timeoutMs = 5_000,
   pollMs = 10,
 ): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
+  const giveUpAt = Date.now() + timeoutMs;
 
   while (true) {
     const value = read();
     if (value) return value;
-    if (Date.now() >= deadline) {
+    if (Date.now() >= giveUpAt) {
       throw new Error(`Timed out waiting for ${description} after ${timeoutMs}ms`);
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));

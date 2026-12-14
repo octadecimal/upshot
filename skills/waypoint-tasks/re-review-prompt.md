@@ -1,4 +1,4 @@
-# Scoped Re-Review Prompt Template
+# Scoped Re-Review Prompt
 
 Use after one fix round. The package must contain the staged diff from the prior reviewed index tree to the current staged index.
 

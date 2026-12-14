@@ -12,7 +12,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|clear|compact",
+        "matcher": "startup|compact|clear",
         "hooks": [
           {
             "type": "command",

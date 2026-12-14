@@ -1,152 +1,200 @@
+// Preview page helper: keeps a WebSocket to the preview server, reloads on
+// new screens, records choices, and drives the selection styles. It touches
+// only window, document, WebSocket, setTimeout, clearTimeout, Date, and JSON.
 (function () {
-  const MIN_RECONNECT_MS = 500;
-  const MAX_RECONNECT_MS = 30000;
-  const TOMBSTONE_AFTER_MS = 15000;
+  'use strict';
 
-  function nextReconnectDelay(current, max) {
-    return Math.min(current * 2, max);
+  var MIN_RECONNECT_MS = 500;
+  var MAX_RECONNECT_MS = 30000;
+  var TOMBSTONE_AFTER_MS = 15000;
+  var SESSION_KEY_NAME = 'waypoint-preview-session-key';
+
+  function nextReconnectDelay(currentMs, maxMs) {
+    return Math.min(currentMs * 2, maxMs);
   }
 
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { nextReconnectDelay, MIN_RECONNECT_MS, MAX_RECONNECT_MS, TOMBSTONE_AFTER_MS };
+  // Under Node (tests) expose the timing rules; in a page `module` is absent.
+  var hasModule = typeof module === 'object' && module !== null && Boolean(module.exports);
+  if (hasModule) {
+    module.exports = {
+      nextReconnectDelay: nextReconnectDelay,
+      MIN_RECONNECT_MS: MIN_RECONNECT_MS,
+      MAX_RECONNECT_MS: MAX_RECONNECT_MS,
+      TOMBSTONE_AFTER_MS: TOMBSTONE_AFTER_MS
+    };
   }
-  if (typeof window === 'undefined') return;
+  var inBrowser = typeof window !== 'undefined';
+  if (!inBrowser) return;
 
-  let ws = null;
-  let eventQueue = [];
-  let reconnectDelay = MIN_RECONNECT_MS;
-  let reconnectTimer = null;
-  let disconnectedSince = null;
-  let everConnected = false;
-  let tombstoneShown = false;
+  var sessionKey = readSessionKey();
+  var socket = null;
+  var retryDelayMs = MIN_RECONNECT_MS;
+  var retryTimer = null;
+  var outageStartedAt = null;
+  var pausedShown = false;
+  var pending = [];
 
-  function sessionKey() {
+  function readSessionKey() {
     try {
-      return window.sessionStorage && window.sessionStorage.getItem('waypoint-preview-session-key');
-    } catch (_) {
+      return window.sessionStorage.getItem(SESSION_KEY_NAME) || null;
+    } catch (error) {
       return null;
     }
   }
 
-  function websocketUrl() {
-    const key = sessionKey();
-    const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
-    return protocol + window.location.host + (key ? '/?key=' + encodeURIComponent(key) : '');
+  function keyedPath() {
+    return '/?key=' + encodeURIComponent(sessionKey);
   }
 
-  function reloadAfterRecovery() {
-    const key = sessionKey();
-    if (key) window.location.replace('/?key=' + encodeURIComponent(key));
+  function socketUrl() {
+    var scheme = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+    return scheme + window.location.host + (sessionKey ? keyedPath() : '');
+  }
+
+  // ---- status and paused overlay
+
+  function showStatus(text, color) {
+    var element = document.querySelector('.status');
+    if (!element) return;
+    element.textContent = text;
+    element.style.setProperty('--status-color', color);
+  }
+
+  function showPausedOverlay() {
+    if (pausedShown) return;
+    pausedShown = true;
+    var overlay = document.createElement('div');
+    overlay.id = 'waypoint-preview-paused';
+    overlay.style.cssText = [
+      'position:fixed', 'inset:0', 'z-index:2147483647',
+      'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center',
+      'gap:12px', 'padding:24px', 'text-align:center',
+      'background:rgba(12,14,18,0.86)', 'color:#f3f4f6',
+      'font:16px/1.5 system-ui,sans-serif'
+    ].join(';');
+    var heading = document.createElement('h2');
+    heading.textContent = 'Preview paused';
+    var message = document.createElement('p');
+    message.textContent = 'Ask your coding agent to restart this preview. '
+      + 'This page reconnects automatically once it is back.';
+    overlay.appendChild(heading);
+    overlay.appendChild(message);
+    document.body.appendChild(overlay);
+  }
+
+  // ---- connection
+
+  function reloadForRecovery() {
+    if (sessionKey) window.location.replace(keyedPath());
     else window.location.reload();
   }
 
-  function setStatus(state) {
-    const el = document.querySelector('.status');
-    if (!el) return;
-    const states = {
-      connecting: ['Connecting…', 'var(--text-tertiary)'],
-      connected: ['Connected', 'var(--success)'],
-      reconnecting: ['Reconnecting…', 'var(--warning)'],
-      disconnected: ['Disconnected', 'var(--error)']
-    };
-    const [label, color] = states[state] || states.disconnected;
-    el.textContent = label;
-    el.style.setProperty('--status-color', color);
+  function handleOpen() {
+    retryDelayMs = MIN_RECONNECT_MS;
+    outageStartedAt = null;
+    showStatus('Connected', 'var(--success)');
+    var queued = pending;
+    pending = [];
+    for (var i = 0; i < queued.length; i += 1) socket.send(JSON.stringify(queued[i]));
+    if (pausedShown) reloadForRecovery();
   }
 
-  function showTombstone() {
-    if (tombstoneShown) return;
-    tombstoneShown = true;
-    const el = document.createElement('div');
-    el.id = 'waypoint-preview-paused';
-    el.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;' +
-      'align-items:center;justify-content:center;padding:2rem;text-align:center;' +
-      'background:rgba(20,20,22,.92);color:#f5f5f7;font-family:system-ui,sans-serif';
-    el.innerHTML = '<div style="max-width:480px"><h2 style="margin:0 0 .5rem">Preview paused</h2>' +
-      '<p style="margin:0;opacity:.85">Ask your coding agent to restart this preview. ' +
-      'The page reconnects automatically.</p></div>';
-    if (document.body) document.body.appendChild(el);
+  function handleMessage(message) {
+    var data;
+    try {
+      data = JSON.parse(message.data);
+    } catch (error) {
+      return;
+    }
+    if (data && data.type === 'reload') window.location.reload();
+  }
+
+  function handleClose() {
+    if (outageStartedAt === null) outageStartedAt = Date.now();
+    if (Date.now() - outageStartedAt >= TOMBSTONE_AFTER_MS) {
+      showStatus('Disconnected', 'var(--error)');
+      showPausedOverlay();
+    } else {
+      showStatus('Reconnecting…', 'var(--warning)');
+    }
+    retryTimer = setTimeout(connect, retryDelayMs);
+    retryDelayMs = nextReconnectDelay(retryDelayMs, MAX_RECONNECT_MS);
+  }
+
+  function handleError() {
+    try {
+      socket.close();
+    } catch (error) {
+      // The close event still follows; nothing else to do.
+    }
   }
 
   function connect() {
-    if (reconnectTimer) {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = null;
-    }
-    setStatus(everConnected ? 'reconnecting' : 'connecting');
-    ws = new WebSocket(websocketUrl());
-
-    ws.onopen = () => {
-      const recovered = tombstoneShown;
-      everConnected = true;
-      disconnectedSince = null;
-      reconnectDelay = MIN_RECONNECT_MS;
-      tombstoneShown = false;
-      setStatus('connected');
-      eventQueue.forEach(event => ws.send(JSON.stringify(event)));
-      eventQueue = [];
-      if (recovered) reloadAfterRecovery();
-    };
-
-    ws.onmessage = message => {
-      let data;
-      try { data = JSON.parse(message.data); } catch (_) { return; }
-      if (data.type === 'reload') window.location.reload();
-    };
-
-    ws.onclose = () => {
-      ws = null;
-      if (disconnectedSince === null) disconnectedSince = Date.now();
-      if (Date.now() - disconnectedSince >= TOMBSTONE_AFTER_MS) {
-        setStatus('disconnected');
-        showTombstone();
-      } else {
-        setStatus('reconnecting');
-      }
-      reconnectTimer = setTimeout(connect, reconnectDelay);
-      reconnectDelay = nextReconnectDelay(reconnectDelay, MAX_RECONNECT_MS);
-    };
-    ws.onerror = () => { try { ws.close(); } catch (_) {} };
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    socket = new WebSocket(socketUrl());
+    socket.onopen = handleOpen;
+    socket.onmessage = handleMessage;
+    socket.onclose = handleClose;
+    socket.onerror = handleError;
   }
+
+  // ---- events
 
   function sendEvent(event) {
-    event.timestamp = Date.now();
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(event));
-    else eventQueue.push(event);
+    var stamped = Object.assign({}, event, { timestamp: Date.now() });
+    if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(stamped));
+    else pending.push(stamped);
   }
 
-  document.addEventListener('click', event => {
-    const target = event.target.closest('[data-choice]');
-    if (!target) return;
+  document.addEventListener('click', function (clickEvent) {
+    var target = clickEvent.target;
+    var chosen = target && typeof target.closest === 'function' ? target.closest('[data-choice]') : null;
+    if (!chosen) return;
     sendEvent({
       type: 'click',
-      text: target.textContent.trim(),
-      choice: target.dataset.choice,
-      id: target.id || null
+      text: (chosen.textContent || '').trim(),
+      choice: chosen.getAttribute('data-choice'),
+      id: chosen.id || null
     });
   });
 
-  window.selectedChoice = null;
+  // ---- selection
+
   function setSelected(element, selected) {
     if (selected) element.classList.add('selected');
     else element.classList.remove('selected');
-    if (typeof element.setAttribute === 'function') element.setAttribute('aria-pressed', String(selected));
+    if (typeof element.setAttribute === 'function') {
+      element.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    }
   }
 
+  window.selectedChoice = null;
+
   window.toggleSelect = function (element) {
-    const container = element.closest('.options') || element.closest('.cards');
-    const multi = container && container.dataset.multiselect !== undefined;
-    if (container && !multi) {
-      container.querySelectorAll('.option, .card').forEach(option => setSelected(option, false));
+    var group = element.closest('.options') || element.closest('.cards');
+    if (!group) {
+      setSelected(element, true);
+    } else if (group.dataset && group.dataset.multiselect !== undefined) {
+      setSelected(element, !element.classList.contains('selected'));
+    } else {
+      var members = group.querySelectorAll('.option, .card');
+      for (var i = 0; i < members.length; i += 1) setSelected(members[i], false);
+      setSelected(element, true);
     }
-    setSelected(element, multi ? !element.classList.contains('selected') : true);
-    window.selectedChoice = element.dataset.choice;
+    var choice = element.dataset ? element.dataset.choice : undefined;
+    window.selectedChoice = choice === undefined ? null : choice;
   };
+
+  // ---- API for full documents
 
   window.waypointPreview = {
     send: sendEvent,
-    choice: (choice, metadata = {}) => sendEvent({ ...metadata, type: 'choice', choice })
+    choice: function (choice, metadata) {
+      sendEvent(Object.assign({}, metadata || {}, { type: 'choice', choice: choice }));
+    }
   };
 
+  showStatus('Connecting…', 'var(--text-tertiary)');
   connect();
-})();
+}());

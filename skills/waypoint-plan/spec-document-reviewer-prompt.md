@@ -1,57 +1,63 @@
-# Spec Document Reviewer Prompt Template
+# Spec Review Checklist
 
-Use this template when dispatching a spec document reviewer subagent.
+Dispatch template for a read-only review of a written design before any task
+planning starts.
 
-**Purpose:** Verify the spec is complete, consistent, and ready for implementation planning.
+## Purpose
 
-**Dispatch after:** A substantive design is written to the task checkpoint
-directory, or a repository documentation path when explicitly deliverable.
-Use the shared model-routing guide; this is a read-only review, not approval
-to implement, publish, or merge.
+Confirm that the spec is complete, consistent, and ready to be turned into an
+implementation plan.
 
-```
+## When to dispatch
+
+Send this once a substantive design has been written to the task checkpoint
+directory. Also send it when the design lives at a repository documentation
+path because that document is an explicit deliverable. Pick the model by
+following the shared model-routing guide. The review only reads: it grants no
+approval to implement, publish, or merge.
+
+```text
 dispatch:
-  task: "Review spec document"
+  task: "review_spec"
   role: worker
-  tier: [narrow | routine | difficult, per the routing guide]
-  effort: [SUPPORTED EFFORT]
+  tier: [narrow, routine, or difficult, as the routing guide chooses]
+  effort: [supported effort]
   history: none
   write_scope: read-only
   message: |
-    You are a spec document reviewer. Verify this spec is complete and ready for planning.
+    You are reviewing a design spec. You may read files but must not change
+    anything.
 
-    **Spec to review:** [SPEC_FILE_PATH]
+    Spec to review: [SPEC_FILE_PATH]
 
-    ## What to Check
+    Examine the spec on these five points:
 
-    | Category | What to Look For |
-    |----------|------------------|
-    | Completeness | TODOs, placeholders, "TBD", incomplete sections |
-    | Consistency | Internal contradictions, conflicting requirements |
-    | Clarity | Requirements ambiguous enough to cause someone to build the wrong thing |
-    | Scope | Focused enough for a single plan — not covering multiple independent subsystems |
-    | YAGNI | Unrequested features, over-engineering |
+    | Point | Look for |
+    |-------|----------|
+    | Completeness | TODO markers, placeholders, "TBD", sections left unfinished |
+    | Consistency | Statements that contradict each other, requirements that conflict |
+    | Clarity | A requirement vague enough that someone could build the wrong thing |
+    | Scope | Whether one plan can cover it, or it spans several independent subsystems |
+    | YAGNI | Features nobody requested, over-engineering |
 
-    ## Calibration
+    Calibration: raise only problems that would do real harm when an
+    implementation plan is written from this spec. A missing section, a
+    contradiction, or a requirement open to two readings counts as an issue.
+    Wording tweaks, style preferences, and sections that are simply thinner
+    than their neighbors do not. Approve the spec unless gaps are serious
+    enough to produce a flawed plan.
 
-    **Only flag issues that would cause real problems during implementation planning.**
-    A missing section, a contradiction, or a requirement so ambiguous it could be
-    interpreted two different ways — those are issues. Minor wording improvements,
-    stylistic preferences, and "sections less detailed than others" are not.
-
-    Approve unless there are serious gaps that would lead to a flawed plan.
-
-    ## Output Format
+    Reply in this format:
 
     ## Spec Review
 
-    **Status:** Approved | Issues Found
+    **Verdict:** Approved | Issues Found
 
     **Issues (if any):**
-    - [Section X]: [specific issue] - [why it matters for planning]
+    - [Section X]: [the specific issue] - [why it matters for planning]
 
-    **Recommendations (advisory, do not block approval):**
-    - [suggestions for improvement]
+    **Recommendations (advisory only; they never block approval):**
+    - [optional improvement]
 ```
 
-**Reviewer returns:** Status, Issues (if any), Recommendations
+The reviewer returns the verdict, any issues, and the recommendations.

@@ -1,118 +1,103 @@
+'use strict';
+
+// Launcher for the preview server: starts it in the foreground, reports its
+// status, and stops it through its keyed endpoint.
+
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
 const { browserLauncherForPlatform } = require('./server.cjs');
 
-function usage() {
-  return `Usage:
+const SERVER_SCRIPT = path.join(__dirname, 'server.cjs');
+const REQUEST_TIMEOUT_MS = 1500;
+const COMMANDS = new Set(['start', 'status', 'stop']);
+const VALUE_FLAGS = new Map([
+  ['--session-dir', 'sessionDir'],
+  ['--host', 'host'],
+  ['--url-host', 'urlHost'],
+  ['--idle-timeout-minutes', 'idleTimeoutMinutes']
+]);
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+const WILDCARD_TO_LOOPBACK = new Map([['0.0.0.0', '127.0.0.1'], ['::', '::1'], ['[::]', '::1']]);
+
+const USAGE = `Usage:
   node start-server.cjs start --session-dir PATH [--open] [--host HOST] [--url-host HOST] [--idle-timeout-minutes N]
   node start-server.cjs status --session-dir PATH
-  node start-server.cjs stop --session-dir PATH`;
+  node start-server.cjs stop --session-dir PATH
+`;
+
+function printLine(record) {
+  process.stdout.write(`${JSON.stringify(record)}\n`);
 }
 
+// ---- Arguments -------------------------------------------------------------
+
 function parseArguments(argv) {
-  const args = [...argv];
-  const command = args[0] && !args[0].startsWith('--') ? args.shift() : 'start';
-  const options = { command, open: false };
-  while (args.length) {
-    const flag = args.shift();
-    if (flag === '--open') options.open = true;
-    else if (['--session-dir', '--host', '--url-host', '--idle-timeout-minutes'].includes(flag)) {
-      if (!args.length) throw new Error(`${flag} requires a value`);
-      options[flag.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = args.shift();
-    } else throw new Error(`Unknown argument: ${flag}`);
+  const rest = [...argv];
+  let command = 'start';
+  if (rest.length > 0 && !rest[0].startsWith('--')) {
+    command = rest.shift();
+    if (!COMMANDS.has(command)) throw new Error(`Unknown command: ${command}`);
   }
-  if (!['start', 'status', 'stop'].includes(command)) throw new Error(`Unknown command: ${command}`);
+
+  const options = { command, open: false };
+  while (rest.length > 0) {
+    const flag = rest.shift();
+    if (flag === '--open') {
+      options.open = true;
+      continue;
+    }
+    if (!VALUE_FLAGS.has(flag)) throw new Error(`Unknown argument: ${flag}`);
+    if (rest.length === 0) throw new Error(`${flag} requires a value`);
+    options[VALUE_FLAGS.get(flag)] = rest.shift();
+  }
+
   if (!options.sessionDir) throw new Error('--session-dir is required');
   options.sessionDir = path.resolve(options.sessionDir);
-  if (options.idleTimeoutMinutes !== undefined && (!/^\d+$/.test(options.idleTimeoutMinutes) || Number(options.idleTimeoutMinutes) < 1)) {
+  const minutes = options.idleTimeoutMinutes;
+  if (minutes !== undefined && !(/^\d+$/.test(minutes) && Number(minutes) >= 1)) {
     throw new Error('--idle-timeout-minutes must be a positive integer');
   }
   return options;
 }
 
+// ---- Talking to a running server -------------------------------------------
+
 function readServerInfo(sessionDir) {
-  const file = path.join(sessionDir, 'state', 'server-info');
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
-}
-
-function acquireStartLock(sessionDir) {
-  const stateDir = path.join(sessionDir, 'state');
-  const lockFile = path.join(stateDir, 'start.lock');
-  fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
-  const record = JSON.stringify({ pid: process.pid, instance_id: randomUUID() }) + '\n';
-
-  for (;;) {
-    let handle;
-    try {
-      handle = fs.openSync(lockFile, 'wx', 0o600);
-      fs.writeFileSync(handle, record);
-      fs.closeSync(handle);
-      break;
-    } catch (error) {
-      if (handle !== undefined) fs.closeSync(handle);
-      if (error.code !== 'EEXIST') throw error;
-
-      let existing;
-      let owner;
-      try {
-        existing = fs.readFileSync(lockFile, 'utf8');
-        owner = JSON.parse(existing);
-      } catch (_) {
-        throw new Error(`preview start lock is ambiguous for ${sessionDir}`);
-      }
-      if (!Number.isInteger(owner.pid) || owner.pid <= 0 || typeof owner.instance_id !== 'string' || !owner.instance_id) {
-        throw new Error(`preview start lock is ambiguous for ${sessionDir}`);
-      }
-      let ownerExists = true;
-      try { process.kill(owner.pid, 0); } catch (ownerError) {
-        if (ownerError.code === 'ESRCH') ownerExists = false;
-        else throw new Error(`preview start lock owner cannot be verified for ${sessionDir}`);
-      }
-      if (ownerExists) throw new Error(`preview start already in progress for ${sessionDir}`);
-
-      let unchanged;
-      try { unchanged = fs.readFileSync(lockFile, 'utf8') === existing; } catch (readError) {
-        if (readError.code === 'ENOENT') continue;
-        throw readError;
-      }
-      if (!unchanged) throw new Error(`preview start lock changed while checking ${sessionDir}`);
-      try { fs.unlinkSync(lockFile); } catch (unlinkError) {
-        if (unlinkError.code !== 'ENOENT') throw unlinkError;
-      }
-    }
+  try {
+    return JSON.parse(fs.readFileSync(path.join(sessionDir, 'state', 'server-info'), 'utf8'));
+  } catch {
+    return null;
   }
-
-  return () => {
-    try {
-      if (fs.readFileSync(lockFile, 'utf8') === record) fs.unlinkSync(lockFile);
-    } catch (_) {}
-  };
-}
-
-function localHost(host) {
-  if (host === '0.0.0.0') return '127.0.0.1';
-  if (host === '::' || host === '[::]') return '::1';
-  return host || '127.0.0.1';
 }
 
 function requestServer(info, method, route) {
-  const key = new URL(info.url).searchParams.get('key');
   return new Promise((resolve, reject) => {
-    const request = http.request({
-      host: localHost(info.host), port: info.port, method,
-      path: `${route}?key=${encodeURIComponent(key)}`, timeout: 1500
-    }, response => {
-      let body = '';
-      response.setEncoding('utf8');
-      response.on('data', chunk => { body += chunk; });
-      response.on('end', () => resolve({ status: response.statusCode, body }));
+    const key = new URL(info.url).searchParams.get('key') || '';
+    const host = info.host ? WILDCARD_TO_LOOPBACK.get(info.host) || info.host : '127.0.0.1';
+    const req = http.request({
+      host,
+      port: info.port,
+      method,
+      path: `${route}?key=${encodeURIComponent(key)}`,
+      agent: false
+    }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('error', reject);
+      res.on('end', () => {
+        clearTimeout(timer);
+        resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') });
+      });
     });
-    request.on('timeout', () => request.destroy(new Error('preview request timed out')));
-    request.on('error', reject);
-    request.end();
+    const timer = setTimeout(() => req.destroy(new Error('preview request timed out')), REQUEST_TIMEOUT_MS);
+    req.on('error', error => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    req.end();
   });
 }
 
@@ -120,105 +105,251 @@ async function runningServer(sessionDir) {
   const info = readServerInfo(sessionDir);
   if (!info) return null;
   try {
-    const response = await requestServer(info, 'GET', '/__health');
-    return response.status === 200 ? info : null;
-  } catch (_) {
+    const answer = await requestServer(info, 'GET', '/__health');
+    return answer.status === 200 ? info : null;
+  } catch {
     return null;
   }
 }
 
-function launchBrowser(url, options = {}) {
-  const host = options.host || new URL(url).hostname;
-  if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host)) {
-    return Promise.resolve({ status: 'launch-blocked', reason: 'non-loopback-host' });
+// ---- Start lock ------------------------------------------------------------
+
+function processState(pid) {
+  try {
+    process.kill(pid, 0);
+    return 'alive';
+  } catch (error) {
+    return error.code === 'ESRCH' ? 'gone' : 'unknown';
   }
-  const launcher = browserLauncherForPlatform(url, options);
-  if (!launcher) return Promise.resolve({ status: 'headless' });
-  return new Promise(resolve => {
+}
+
+function parseLockRecord(text) {
+  try {
+    const record = JSON.parse(text);
+    const validPid = Number.isInteger(record.pid) && record.pid > 0;
+    const validId = typeof record.instance_id === 'string' && record.instance_id !== '';
+    return validPid && validId ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+// Returns the lock text, or null when the file is gone. Other read failures
+// leave the lock's owner unknown.
+function readLockText(lockFile, sessionDir) {
+  try {
+    return fs.readFileSync(lockFile, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new Error(`preview start lock is ambiguous for ${sessionDir}`);
+  }
+}
+
+// Removes a lock left by a process that no longer exists; throws otherwise.
+function clearStaleLock(lockFile, sessionDir) {
+  const before = readLockText(lockFile, sessionDir);
+  if (before === null) return;
+  const owner = parseLockRecord(before);
+  if (!owner) throw new Error(`preview start lock is ambiguous for ${sessionDir}`);
+
+  const state = processState(owner.pid);
+  if (state === 'alive') throw new Error(`preview start already in progress for ${sessionDir}`);
+  if (state === 'unknown') throw new Error(`preview start lock owner cannot be verified for ${sessionDir}`);
+
+  const after = readLockText(lockFile, sessionDir);
+  if (after === null) return;
+  if (after !== before) throw new Error(`preview start lock changed while checking ${sessionDir}`);
+  fs.rmSync(lockFile, { force: true });
+}
+
+function acquireStartLock(sessionDir) {
+  const stateDir = path.join(sessionDir, 'state');
+  fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  const lockFile = path.join(stateDir, 'start.lock');
+  const record = `${JSON.stringify({ pid: process.pid, instance_id: crypto.randomUUID() })}\n`;
+
+  for (;;) {
     try {
-      (options.execFile || execFile)(launcher.bin, launcher.args, error => resolve(error
-        ? { status: 'launch-failed', error: error.message }
-        : { status: 'launch-accepted', command: launcher.bin }));
+      fs.writeFileSync(lockFile, record, { flag: 'wx', mode: 0o600 });
+      return () => releaseLock(lockFile, record);
     } catch (error) {
-      resolve({ status: 'launch-failed', error: error.message });
+      if (error.code !== 'EEXIST') throw error;
+    }
+    clearStaleLock(lockFile, sessionDir);
+  }
+}
+
+function releaseLock(lockFile, record) {
+  try {
+    if (fs.readFileSync(lockFile, 'utf8') === record) fs.rmSync(lockFile);
+  } catch {
+    // Releasing is best effort: a missing or replaced lock is left alone.
+  }
+}
+
+// ---- Browser ---------------------------------------------------------------
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+async function launchBrowser(url, options = {}) {
+  const host = options.host || hostOf(url);
+  if (!LOOPBACK_HOSTS.has(host)) return { status: 'launch-blocked', reason: 'non-loopback-host' };
+  const launcher = browserLauncherForPlatform(url, options);
+  if (!launcher) return { status: 'headless' };
+
+  const run = options.execFile || execFile;
+  return new Promise(settle => {
+    const failed = error => settle({ status: 'launch-failed', error: error.message });
+    try {
+      run(launcher.bin, launcher.args, error => {
+        if (error) failed(error);
+        else settle({ status: 'launch-accepted', command: launcher.bin });
+      });
+    } catch (error) {
+      failed(error);
     }
   });
 }
 
-async function start(options, launchOptions = {}) {
-  const existing = await runningServer(options.sessionDir);
-  if (existing) {
-    const result = { ...existing, type: 'server-existing' };
-    if (options.open) result.browser = await launchBrowser(existing.url, { ...launchOptions, host: existing.host });
-    process.stdout.write(JSON.stringify(result) + '\n');
-    return result;
-  }
-  fs.mkdirSync(options.sessionDir, { recursive: true, mode: 0o700 });
-  const releaseStartLock = acquireStartLock(options.sessionDir);
+// ---- Commands --------------------------------------------------------------
+
+function serverEnvironment(sessionDir, options) {
   const env = {
     ...process.env,
-    WAYPOINT_PREVIEW_SESSION_DIR: options.sessionDir,
+    WAYPOINT_PREVIEW_SESSION_DIR: sessionDir,
     WAYPOINT_PREVIEW_OWNER_PID: String(process.pid),
     WAYPOINT_PREVIEW_OPEN: options.open ? '1' : '0'
   };
-  if (options.host) env.WAYPOINT_PREVIEW_HOST = options.host;
-  if (options.urlHost) env.WAYPOINT_PREVIEW_URL_HOST = options.urlHost;
-  if (options.idleTimeoutMinutes) env.WAYPOINT_PREVIEW_IDLE_TIMEOUT_MS = String(Number(options.idleTimeoutMinutes) * 60 * 1000);
+  if (options.host !== undefined) env.WAYPOINT_PREVIEW_HOST = options.host;
+  if (options.urlHost !== undefined) env.WAYPOINT_PREVIEW_URL_HOST = options.urlHost;
+  if (options.idleTimeoutMinutes !== undefined) {
+    env.WAYPOINT_PREVIEW_IDLE_TIMEOUT_MS = String(Number(options.idleTimeoutMinutes) * 60 * 1000);
+  }
+  return env;
+}
 
-  const child = spawn(process.execPath, [path.join(__dirname, 'server.cjs')], { env, stdio: 'inherit', windowsHide: true });
-  const stopOwnedChild = () => { if (!child.killed) child.kill('SIGTERM'); };
-  process.on('SIGINT', stopOwnedChild);
-  process.on('SIGTERM', stopOwnedChild);
-  child.on('error', error => { releaseStartLock(); console.error(error.message); process.exitCode = 1; });
-  child.on('exit', code => { releaseStartLock(); process.exitCode = code === null ? 1 : code; });
+// Runs the server in the foreground and resolves to its exit status.
+function runServerProcess(sessionDir, options, release) {
+  return new Promise(settle => {
+    let child;
+    let killed = false;
+    const forwardSignal = () => {
+      if (killed) return;
+      killed = true;
+      child.kill('SIGTERM');
+    };
+    const finish = status => {
+      process.off('SIGINT', forwardSignal);
+      process.off('SIGTERM', forwardSignal);
+      release();
+      process.exitCode = status;
+      settle(status);
+    };
+    const failedToStart = error => {
+      process.stderr.write(`${error.message}\n`);
+      finish(1);
+    };
+
+    try {
+      child = spawn(process.execPath, [SERVER_SCRIPT], {
+        env: serverEnvironment(sessionDir, options),
+        stdio: 'inherit',
+        windowsHide: true
+      });
+    } catch (error) {
+      failedToStart(error);
+      return;
+    }
+    process.on('SIGINT', forwardSignal);
+    process.on('SIGTERM', forwardSignal);
+    // An error after the child has a pid (such as a failed kill) is not a start failure.
+    child.on('error', error => {
+      if (child.pid === undefined) failedToStart(error);
+    });
+    child.on('exit', code => finish(code === null ? 1 : code));
+  });
+}
+
+async function start(options, launchOptions = {}) {
+  const sessionDir = path.resolve(options.sessionDir);
+  const existing = await runningServer(sessionDir);
+  if (existing) {
+    const report = { ...existing, type: 'server-existing' };
+    if (options.open) {
+      report.browser = await launchBrowser(existing.url, { ...launchOptions, host: existing.host });
+    }
+    printLine(report);
+    return report;
+  }
+
+  fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+  const release = acquireStartLock(sessionDir);
+  return runServerProcess(sessionDir, options, release);
 }
 
 async function status(options) {
   const info = await runningServer(options.sessionDir);
   if (!info) {
-    process.stdout.write(JSON.stringify({ status: 'not_running', session_dir: options.sessionDir }) + '\n');
+    printLine({ status: 'not_running', session_dir: options.sessionDir });
     process.exitCode = 1;
     return;
   }
-  process.stdout.write(JSON.stringify({ status: 'running', ...info }) + '\n');
+  printLine({ status: 'running', ...info });
 }
 
 async function stop(options) {
-  const info = readServerInfo(options.sessionDir);
+  const sessionDir = options.sessionDir;
+  const info = readServerInfo(sessionDir);
   if (!info) {
-    process.stdout.write(JSON.stringify({ status: 'not_running', session_dir: options.sessionDir }) + '\n');
+    printLine({ status: 'not_running', session_dir: sessionDir });
     return;
   }
+  let answer;
   try {
-    const response = await requestServer(info, 'POST', '/__stop');
-    if (response.status !== 202) {
-      process.stdout.write(JSON.stringify({
-        status: 'rejected', session_dir: options.sessionDir,
-        http_status: response.status, error: response.body.trim() || `server returned ${response.status}`
-      }) + '\n');
-      process.exitCode = 1;
-      return;
-    }
-    process.stdout.write(JSON.stringify({ status: 'stopping', session_dir: options.sessionDir }) + '\n');
+    answer = await requestServer(info, 'POST', '/__stop');
   } catch (error) {
-    process.stdout.write(JSON.stringify({ status: 'stale_session', session_dir: options.sessionDir, error: error.message }) + '\n');
+    printLine({ status: 'stale_session', session_dir: sessionDir, error: error.message });
     process.exitCode = 1;
+    return;
   }
+  if (answer.status === 202) {
+    printLine({ status: 'stopping', session_dir: sessionDir });
+    return;
+  }
+  printLine({
+    status: 'rejected',
+    session_dir: sessionDir,
+    http_status: answer.status,
+    error: answer.body.trim() || `server returned ${answer.status}`
+  });
+  process.exitCode = 1;
 }
 
-async function main() {
-  const options = parseArguments(process.argv.slice(2));
-  if (options.command === 'start') await start(options);
-  else if (options.command === 'status') await status(options);
-  else await stop(options);
+async function main(argv) {
+  const options = parseArguments(argv);
+  const commands = { start, status, stop };
+  await commands[options.command](options);
 }
 
 if (require.main === module) {
-  main().catch(error => {
-    console.error(error.message);
-    console.error(usage());
-    process.exit(2);
+  main(process.argv.slice(2)).catch(error => {
+    process.stderr.write(`${error.message}\n\n${USAGE}`);
+    process.exitCode = 2;
   });
 }
 
-module.exports = { parseArguments, readServerInfo, requestServer, runningServer, acquireStartLock, launchBrowser, start };
+module.exports = {
+  parseArguments,
+  readServerInfo,
+  requestServer,
+  runningServer,
+  acquireStartLock,
+  launchBrowser,
+  start
+};

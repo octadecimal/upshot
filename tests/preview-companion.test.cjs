@@ -17,14 +17,14 @@ const helper = require(path.join(scriptsDir, 'helper.js'));
 const launcherModule = require(launcher);
 
 function waitFor(predicate, timeoutMs = 5000) {
-  const deadline = Date.now() + timeoutMs;
+  const giveUpAt = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     const check = () => {
       try {
         const value = predicate();
         if (value) return resolve(value);
       } catch (_) {}
-      if (Date.now() >= deadline) return reject(new Error('timed out waiting for condition'));
+      if (Date.now() >= giveUpAt) return reject(new Error('timed out waiting for condition'));
       setTimeout(check, 25);
     };
     check();
@@ -126,13 +126,13 @@ function stopPreview(sessionDir) {
 
 function maskedTextFrame(text) {
   const payload = Buffer.from(text);
-  const mask = crypto.randomBytes(4);
+  const maskKey = crypto.randomBytes(4);
   assert(payload.length < 126);
   const frame = Buffer.alloc(6 + payload.length);
   frame[0] = 0x81;
   frame[1] = 0x80 | payload.length;
-  mask.copy(frame, 2);
-  for (let index = 0; index < payload.length; index += 1) frame[6 + index] = payload[index] ^ mask[index % 4];
+  maskKey.copy(frame, 2);
+  for (let index = 0; index < payload.length; index += 1) frame[6 + index] = payload[index] ^ maskKey[index % 4];
   return frame;
 }
 

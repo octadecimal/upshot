@@ -1,4 +1,4 @@
-# Plan Document Reviewer Prompt Template
+# Plan Document Reviewer Prompt
 
 Use this after a substantial plan is complete. The reviewer is read-only and uses the planner role because plan assessment is architectural work.
 
