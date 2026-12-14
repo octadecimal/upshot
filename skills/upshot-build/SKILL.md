@@ -406,6 +406,11 @@ again each time, as
   After approval, [recheck](#recheck-immediately-before-every-merge) and
   merge.
 
+When the base branch merges through a queue, the merge command only queues
+the pull request: read it and act on it as
+[merging through a merge queue](../../references/ci-completion.md#merging-through-a-merge-queue)
+says.
+
 ### Recheck immediately before every merge
 
 A check made when the slice reported is old by the time it merges: the slice
@@ -415,7 +420,10 @@ before the merge command, every time:
 1. Fetch the default branch and read the pull request again.
 2. Compare its head with the SHA you checked. When it differs, read what
    changed since and run the four checks above on the new head.
-3. Confirm that every required check has passed on that head.
+3. Confirm that every required check has passed on that head. When a check
+   has several runs on the head, or a required job was skipped, judge it by
+   [which run counts](../../references/ci-completion.md#which-run-counts)
+   and [skipped required checks](../../references/ci-completion.md#skipped-required-checks).
 4. Find the merge policy again. A policy that became `after testing` while
    the slice waited stops an `on green` merge.
 5. For `after testing`, confirm that the user's approval names this head. A
@@ -442,12 +450,18 @@ command yourself. The rest stays with you:
 
 Then wait for the merge report, and treat it as a claim: do everything under
 "After each merge" below. Until the report arrives, the slice is unmerged for
-the merge order and for any slice that waits on it.
+the merge order and for any slice that waits on it. When the base branch
+merges through a queue, a report that the slice is queued is not a merge
+report, as [queued is not merged](../../references/ci-completion.md#queued-is-not-merged)
+says.
 
 ### After each merge
 
 1. Confirm that the host reports it merged, fetch the default branch, and
-   check that the merge commit is on it.
+   check that the merge commit is on it. When the base branch merges through
+   a queue, follow [queued is not merged](../../references/ci-completion.md#queued-is-not-merged),
+   and [when the queue removes a pull request](../../references/ci-completion.md#when-the-queue-removes-a-pull-request)
+   if it leaves the queue unmerged.
 2. Tell the user: the pull request, the merge commit, and the slice's "Changes
    for members", whatever its policy. For a slice members will see that has
    no such callout, say in one line what members can now see or use.
