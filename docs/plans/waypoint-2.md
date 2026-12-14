@@ -2507,9 +2507,11 @@ Rules:
 
 ### Slice 21: Ready for the plugin directories
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** after testing
 - **Depends on:** Slice 20
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** The repository holds a published privacy policy and terms, both
 manifests link them, and one documented command builds a ZIP for OpenAI's
