@@ -76,9 +76,10 @@ Every skill directory needs `SKILL.md` with YAML `name` and `description`.
 
 Read [skill authoring guidance](references/skill-authoring-guidance.md) for
 structure, metadata, examples, scripts, and flowchart decisions.
-When a skill needs Graphviz, follow the
-[diagram conventions](references/graphviz-conventions.dot) and run the
-[`render_graphs.mjs`](scripts/render_graphs.mjs) helper for visual inspection.
+When a skill needs a diagram, write it as a Mermaid block in the skill's
+Markdown, as [diagrams](references/skill-authoring-guidance.md#diagrams)
+describes. Run no renderer: the plugin has none, and the block's own text is
+what an agent reads.
 
 ## 4. Write the minimum effective instruction
 

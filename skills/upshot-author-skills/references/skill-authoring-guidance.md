@@ -84,18 +84,53 @@ Follow [packaging-codex.md](packaging-codex.md) or
 
 ## Examples and visuals
 
-One complete example beats several shallow language variants. Use a flowchart only
-for a non-obvious decision or loop; use prose for linear steps and a table for
-comparisons. See [Graphviz conventions](graphviz-conventions.dot). Render `dot`
-blocks for inspection with:
+One complete example beats several shallow language variants. Use prose for
+linear steps and a table for comparisons.
 
-```bash
-node scripts/render_graphs.mjs path/to/skill
-node scripts/render_graphs.mjs path/to/skill --combine
+## Diagrams
+
+A diagram earns its place only for a decision or a loop that is not obvious
+from the text: several outcomes that lead to different next steps, or a step
+that repeats until a check passes. Leave it out when a numbered list says the
+same thing.
+
+Write the diagram as a `mermaid` block in the skill's Markdown. An agent reads
+the block's text, a line for each arrow, so it must make sense unrendered.
+GitHub draws the block in a pull request and in the file view, and so does an
+editor whose Markdown preview supports Mermaid. Anywhere else a reader sees the
+text. The plugin draws nothing, so there is no renderer to run and no image to
+commit.
+
+Give each kind of step one shape:
+
+| A step that is | Shape | Written as |
+| --- | --- | --- |
+| A decision | Diamond | `id{Did validation pass?}` |
+| An action | Box | `id[Fix the reported issue]` |
+| An exact command | Slanted box | `id[/run validator/]` |
+| A state | Rounded box | `id(Trigger state)` |
+| A stop | Hexagon | `id{{STOP: do not publish}}` |
+| An end | Double circle | `id(((Verified result)))` |
+
+Label every arrow that leaves a decision. Word a decision as a question, an
+action as a verb phrase, and a stop with what must not happen. Use short ids
+that are words, so that a line reads without the drawing.
+
+Add no theme, no `style` or `classDef` line, and no `click` directive. They
+make the text harder to read and change nothing an agent acts on.
+
+```mermaid
+flowchart TD
+    trigger(Trigger state) --> needed{Is a decision needed?}
+    needed -- yes --> act[Perform the named action]
+    needed -- no --> validate[/run validator/]
+    act --> validate
+    validate --> passed{Did validation pass?}
+    passed -- yes --> done(((Verified result)))
+    passed -- repairable --> fix[Fix the reported issue]
+    fix --> validate
+    passed -- blocked --> stop{{STOP: do not publish}}
 ```
-
-The renderer requires Graphviz `dot`. Generated diagrams are review artifacts and
-should not be committed unless they are an explicit deliverable.
 
 ## Review checklist
 
