@@ -1621,8 +1621,11 @@ preview.
 
 ### Slice 18: The rename to Upshot
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 17
+
+Picked for a build by the user on Dec 13, 2026.
 
 Mockup: [The Upshot icon](mockups/waypoint-2/18.html)
 
