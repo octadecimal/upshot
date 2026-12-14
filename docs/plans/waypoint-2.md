@@ -30,6 +30,11 @@ Slice 20 was proposed on Dec 14, 2026, after the user asked for a README
 that is easier to read and follow. It is not authorized. See
 [A README a newcomer can follow](#a-readme-a-newcomer-can-follow).
 
+Slice 21 was proposed on Dec 14, 2026, after the user decided that what
+OpenAI's plugin directory asks for is done in a new slice before the tag.
+It is not authorized. See
+[Ready for the plugin directories](#ready-for-the-plugin-directories).
+
 [Planning index](../plans.md)
 
 **Goal** A project can keep its plans as checked Markdown in its own repo, pick
@@ -232,6 +237,8 @@ worktrees under `.worktrees/` were clean.
     Decisions 19 and 25 and the holds for Slices 18 and 19. The plugin
     directories point at the README, and a tagged commit is what is
     submitted to them.
+    [Ready for the plugin directories](#ready-for-the-plugin-directories)
+    proposes holding the tag for Slice 21 too.
 40. **The README says that a model from the other provider can review a
     plan adversarially** (user, Dec 14, 2026): "I feel like supporting
     multi-modal adversarial plan reviews is worth mentioning too". The
@@ -239,6 +246,28 @@ worktrees under `.worktrees/` were clean.
     cross-provider review of Slices 7 and 10. It is named under "Why use
     it" and in "Plans, slices, and builds", and
     `references/cross-provider-review.md` is a row of "Documentation".
+41. **What OpenAI's directory asks for is done in a new slice, Slice 21,
+    after Slice 20 and before the tag** (user, Dec 14, 2026): "New Slice 21
+    (Recommended)". The user chose it over folding the work into Slice 20
+    and over shipping it in a 2.0.1 after the tag. The chosen option read:
+    "A small slice after Slice 20, before the tag. It adds PRIVACY.md and
+    TERMS.md, sets privacyPolicyURL and termsOfServiceURL in the Codex
+    manifest, and changes the README's packaging steps to build a Codex ZIP
+    without the hook. Merges after testing."
+42. **The privacy policy says that no data is collected, and the terms are
+    the MIT license** (user, Dec 14, 2026): "No data collected
+    (Recommended)". The chosen option read: "Upshot collects and sends
+    nothing. It runs locally, uses git and gh with your own credentials,
+    and its preview server binds to loopback. The terms are the MIT
+    license. Both are plain Markdown files in the repo."
+    [Ready for the plugin directories](#ready-for-the-plugin-directories)
+    holds each statement to what the code does.
+43. **`tests/baseline-line-hashes.txt` stays one file** (user, Dec 14,
+    2026): "Leave it as it is (Recommended)". It is over the 256 KiB that
+    Claude's checklist holds for a reviewer. A reviewer reads the
+    submission in any case, because the same checklist holds a file that is
+    not a shell script when a hook runs it, and the SessionStart hook runs
+    a Node script. This settles the item that Slice 18 left for the user.
 
 ## What is general and what belongs to a repo
 
@@ -865,6 +894,8 @@ plugin, or only for the submission, is the user's call when step 3 is done.
 Slice 19 merges before step 2 and does not wait for step 1.
 [Works out of the box](#works-out-of-the-box) proposes holding the tag until
 it has merged. Slice 20 also merges before step 2 (Decision 39).
+[Ready for the plugin directories](#ready-for-the-plugin-directories)
+proposes the same for Slice 21, and lists what the user does at step 3.
 
 ### Works out of the box
 
@@ -1231,6 +1262,221 @@ script, and it adds six tracked files, each far under the size limit
 both stay true to what the plugin runs: Slice 18's rule now covers both.
 `claude plugin validate .` still reports no block and no warning. Nothing
 outside `docs/plans/` mentions Superpowers, before or after.
+
+### Ready for the plugin directories
+
+Added on Dec 14, 2026, for Slice 21. The user's words are in the threads
+"Waypoint 2.0" (Decisions 41 and 42) and "Plan: ready for the plugin
+directories" (Decision 43), and are dated in UTC. Slice 21 follows
+Slice 20, so it is written against the places Slice 20's design names:
+packaging is in `docs/install.md`, the checks are in `docs/contributing.md`,
+and the README's short form is "What it runs on your machine". Whoever
+builds it takes a fresh read of merged `main` first, and uses the headings
+and test names found there.
+
+**Why** [The rename to Upshot](#the-rename-to-upshot) left two items open
+for the user: a privacy policy and terms, and the Claude hook inside the
+Codex ZIP. Both directories' pages were read again on Dec 14, 2026, and
+OpenAI's settle both against the package as it stands:
+
+| Page | What it says | What follows |
+| --- | --- | --- |
+| OpenAI, `developers.openai.com/plugins/plugin-guidelines`, "4.1. Privacy policy" | "Plugin submissions must include a clear, published privacy policy explaining, at minimum," then "the categories of personal data collected, the purposes of use, the categories of recipients," and "data retention timelines, and any controls offered to your users." | Upshot publishes a privacy policy that answers those five points |
+| The same page, "Which guidelines apply" | "All plugins must meet the applicable quality, safety, privacy, commerce, developer verification, and listing requirements." | 4.1 is read as covering a skills-only plugin |
+| OpenAI, `developers.openai.com/plugins/deploy/submission`, "Listing metadata" | `privacyPolicyURL`: "HTTPS privacy policy, at most 1024 characters." `termsOfServiceURL`: "HTTPS terms of service, at most 1024 characters." Both rows say "Required for MCP review", and "Skills-only metadata validation doesn't require all four URLs." | The fields are how the policy reaches the listing. The upload does not demand them of a skills-only plugin, and the slice sets both |
+| The same page, "Check metadata" | "Public URLs must be accessible and identify the same publisher as the submission." | The URLs are on `github.com/octadecimal/upshot`, the publisher's own repository, and are checked after the merge |
+| The plugin guidelines, "2.2. Support contact details" | "You must provide customer support contact details where end users can reach you for help." | `supportURL` is already the repository's issues page |
+| OpenAI, `developers.openai.com/plugins/build/plugins`, "Bundled MCP servers and lifecycle hooks" | "Plugins containing lifecycle hooks aren't eligible for the public plugin directory." | The Codex ZIP holds no hook |
+| The submission page, "Automatically provide submission and review information" | "Plugin ZIP packages containing app references (`apps` / `.app.json`) or lifecycle hooks cannot currently be submitted." and "Remove lifecycle hooks before public directory submission." | The same |
+| The build page, "Plugin structure" | "OpenAI also accepts legacy and Claude-compatible manifests, but new packages should use this format." | OpenAI may read the Claude manifest, which declares the SessionStart hook. No page says whether it counts, so the ZIP leaves that manifest out |
+| The plugin guidelines, "2.1. Verification" | "All plugin submissions must come from verified individuals or organizations." | The user's own step, below |
+| Claude, `code.claude.com/docs/en/plugins-reference`, "Directory listing fields" | "Anthropic's directory reads the `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, and `termsOfServiceUrl` fields from `plugin.json` for your plugin's listing" | The Claude manifest can link the same two pages. None is required: "`name` is the only required key." |
+| Claude, `claude.com/docs/plugins/pre-submission-checklist`, "Prepare for the security scan" | "Describe in the README everything the plugin runs, sends, or fetches." | Slice 20's "What it runs on your machine" does this, and the privacy policy must agree with it |
+| The same page, "Files in the plugin folder" and "Read a validation result" | "Keep every file that isn't an image or font under 256 KiB", result "Held for a reviewer". "A hold isn't a rejection." | Decision 43 |
+| The same page, "Choices a reviewer always checks" | "the validator follows only plain shell scripts. When a hook, an MCP or LSP server command... runs a non-shell file from the plugin... that file is held." | Claude's reviewers read the Node hook script whatever else the slice does |
+
+Slice 18 recorded that OpenAI "requires them for a plugin with an MCP
+server and not for a skills-only one". That is true of the two URL fields
+and not of the policy itself, which 4.1 asks of every submission.
+
+**What the privacy policy may say.** Decision 42 fixes its message. Each
+statement was checked on `main` at commit `e9e8304`, and three of the
+statements in the chosen option's description need a qualifier to be true:
+
+| Statement | What the code does | What `PRIVACY.md` says |
+| --- | --- | --- |
+| "Upshot collects and sends nothing" | No helper has a server to send to. The only outbound request in the helpers is `start-server.cjs` asking its own preview server, on the machine, for its status | The developer receives nothing: there is no Upshot server, account, telemetry, or analytics |
+| "It runs locally" | The hook, the preview, and the helper scripts run on the member's machine. The skills are instructions to an agent, and the agent's harness sends the conversation to its model provider | Upshot's own code runs locally. The harness that runs it, Claude Code or Codex, handles the conversation under its provider's own terms, and Upshot adds nothing to that |
+| "uses git and gh with your own credentials" | True of what the skills direct. Two more things reach a network on the member's behalf: a repository that keeps plans runs the pinned `npx` command, which downloads the plan tools from GitHub, and a cross-provider review sends the plan or the diff to the other provider's model through the host's tools | Names all three: Git and `gh` against the member's own hosts, the pinned command's download from GitHub, and the cross-provider review, which is opt-in and asked each time |
+| "its preview server binds to loopback" | It binds `127.0.0.1` by default. `--host` or `UPSHOT_PREVIEW_HOST` binds another address, which `visual-companion.md` allows only through a route the operator approves. Every request needs the session's random key | The preview listens on the loopback address unless the operator chooses another, and needs a key that only the session's link holds |
+| The preview "writes only inside its task folder" (the build's wording) | It writes under the session folder it is given: the screens in `content/`, and the port, key, server record, lock, and click events in `state/` | The same, and that the click events stay in that folder until the member deletes it |
+| Contact is through GitHub issues | `supportURL` is the issues page | The same, with a line that an issue is public, so it should hold no personal data |
+
+`PRIVACY.md` answers 4.1's five points by name: the categories of personal
+data collected (none), the purposes of use (none), the recipients (none on
+the developer's side, and the three above on the member's own accounts),
+retention (the developer keeps nothing; the files Upshot writes stay in
+`.upshot/`, `<git-common-dir>/upshot/`, and a preview's session folder
+until the member deletes them), and the controls a member has (deleting
+those folders, starting a preview only when a skill is asked to, and
+declining the cross-provider review). It carries the date it last
+changed. It says nothing the code does not do, and a later slice that
+changes a hook, a helper, a server, or what a skill reaches changes the
+page in the same pull request: Slice 18's rule for the packaging section
+is extended to it.
+
+**The terms.** `TERMS.md` says that Upshot is free software under the MIT
+license, links `LICENSE`, and says that there is no service, account, or
+fee, and that support is through the issues page. It does not copy the
+license's sentences: Slice 17's check allows those in `LICENSE` only. Each
+directory's own terms govern its listing, and the page says so in a line.
+
+**The manifests.**
+
+- *Codex.* `interface.privacyPolicyURL` is
+  `https://github.com/octadecimal/upshot/blob/main/PRIVACY.md` and
+  `interface.termsOfServiceURL` is the same with `TERMS.md` (Decision 41).
+  They name `main`, not a tag, so a correction to either page reaches the
+  listing without a release.
+- *Claude.* The decision names the Codex manifest only. This section
+  proposes the matching fields in the Claude manifest too, listed under the
+  choices below.
+- `test_manifests_name_the_plugin_and_its_repository` today fails a
+  manifest that names either page. It is changed to hold the exact URLs,
+  and a test holds that each URL's file is tracked at the repository's
+  root. Neither URL answers until the slice has merged, so no test fetches
+  one: the build coordinator opens both after the merge and reports it.
+
+**The Codex ZIP.** One `git archive` of the tag served both directories
+until now. Claude takes the public repository at a branch or tag and never
+a ZIP, so the ZIP is for OpenAI only, and it is built to OpenAI's rules:
+
+- It is the tagged tree without three paths: `.claude-plugin/`, which holds
+  the manifest that declares the hook and the Claude marketplace file;
+  `scripts/claude-session-start.cjs`, the hook's script; and
+  `tests/claude-session-start.test.cjs`, which tests only that script.
+- It is built with one command that `docs/install.md` gives, of the form
+  `git archive --format=zip --output=upshot-codex-2.0.0.zip <tag> -- .
+  ':!.claude-plugin' ':!scripts/claude-session-start.cjs'
+  ':!tests/claude-session-start.test.cjs'`. The builder confirms the exact
+  spelling on Ubuntu and Windows.
+- `.codex-plugin/plugin.json` stays the one Codex manifest, at that path.
+  The ZIP has no root `plugin.json`.
+- Everything else in the tree stays in the ZIP, because skills and
+  references link into it: the skill-authoring skill links
+  `tests/behavioral-regressions.md`, and the plan format links the parser
+  in `tools/`. `docs/install.md` says plainly that the remaining tests are
+  for contributors and expect the whole repository. Two of them, the
+  package tests and the out-of-the-box run, read the Claude manifest and
+  list the hook's script as a helper, so they do not pass from the ZIP and
+  are not meant to.
+- A package test builds the ZIP from the tracked files of the checkout,
+  with the command as `docs/install.md` prints it, and fails when:
+  - the ZIP holds `.claude-plugin/`, the hook's script, a `hooks/` folder,
+    a `hooks.json`, an `.app.json`, a `mcp.json`, or a root `plugin.json`;
+  - `.codex-plugin/plugin.json` is missing, declares `hooks`, `apps`,
+    `mcpServers`, or `extensions`, or names a skill folder or an icon that
+    the ZIP does not hold;
+  - a Markdown file in the ZIP links one of the three paths left out;
+  - `PRIVACY.md`, `TERMS.md`, `LICENSE`, or `README.md` is missing.
+
+  It runs in the two required `test` jobs with the other package tests, so
+  no check is added. The test reads the ZIP with Python's standard library.
+- No ZIP is tracked. `.gitignore` gets `*.zip`, and the limits test fails a
+  tracked one: Claude's checklist holds a `.zip` for a reviewer.
+
+**The packaging section**, in `docs/install.md`, gets one part for each
+directory: Claude takes the public repository at the tag, checked with
+`claude plugin validate --strict --profile directory <path>`, and Codex
+takes the ZIP above. The sentence "The plugin has no privacy policy or
+terms of service page, so those fields are unset." is replaced by one that
+names the two pages and the fields that link them. "What it runs on your
+machine" in the README links `PRIVACY.md`, and "License" links `TERMS.md`,
+inside the 300-line limit. The link check covers the two new pages.
+
+**What settles the items earlier slices left open.**
+
+| Item | Left open by | Now |
+| --- | --- | --- |
+| A privacy policy and terms of service | Slice 18 | Decisions 41 and 42 |
+| The Claude hook inside the Codex ZIP | Slice 18 | Left out of the ZIP, with the manifest that declares it (Decision 41) |
+| The hash file over 256 KiB | Slices 17 and 18 | Decision 43. Git stores it as 300,365 bytes. The 323,470 that Slice 18 recorded is a Windows checkout, where each line ends in two bytes |
+| `requirements-test.txt` | The directory check of Dec 14, 2026 | Stays. Claude's checklist says to remove "`requirements.txt`" from a plugin that installs Python packages. This file has another name, pins `PyYAML==6.0.3`, and is installed only by the `test` jobs and by a contributor. `docs/contributing.md` says so. If the portal flags it, that is a hold to answer, not a block |
+| `network.hosts` in the Claude manifest | Slice 18's pull request | Proposed below |
+| The ZIP's form: a root `plugin.json` or `.codex-plugin/plugin.json` | Slice 18's pull request | `.codex-plugin/plugin.json`. OpenAI's pages say "Existing `.codex-plugin/plugin.json` files remain supported as a compatibility fallback" and "Choose the layout that matches your package". A root `plugin.json` would be a third manifest to keep equal, in a folder that Claude's directory also reads as a plugin |
+| Whether the manifest's icon counts under Anthropic's image rule | Slice 18's pull request | The rule is "Don't refer to bundled images or fonts from commands, hooks, or scripts, or write their paths in backticks or a code block", result "Held for a reviewer". The plugin reference tells a manifest to "Set `icon` to the path of an image file inside the plugin", so the `icon` field is the documented use. Tests and docs also write the icon's path in backticks, and only the portal's validation shows whether that is held. A hold is answered at review and changes no file here |
+
+**What the user does, and no slice or build does.** None of these is
+authorized by this plan, a merge, or a green check:
+
+- *OpenAI identity verification.* On Dec 14, 2026, the user's organization
+  showed neither individual nor business verification as done. OpenAI's
+  page says to "Complete individual or business verification in
+  organization settings to publish under your name or a company name."
+- *A trial of each directory's own validation, before the tag.* This is
+  recommended, and it is the user's to run or to ask for. Claude's portal
+  validates one commit of a branch without submitting it. OpenAI's
+  dashboard validates an uploaded ZIP as a draft, and no page says whether
+  that needs the verification first. Either can show a block that no local
+  check does, while a fix still fits in 2.0.0.
+- *Claude's data-handling and compliance steps.* The portal asks "whether
+  the plugin reads or stores personal data, whether it sends data to
+  services other than its declared connectors, how long it keeps data, and
+  whether it's intended for people under 18", and for a contact email and
+  four acknowledgements. Slice 21's pull request lists the facts from
+  `PRIVACY.md` that bear on each question. The answers are the user's.
+- *The tracked tag.* Claude's portal follows "the branch or tag that the
+  directory follows for new versions". The user enters `v2.0.0`.
+- *The tag, the release, and both submissions*, each on the user's own
+  go-ahead, as [After Slice 18](#after-slice-18) says.
+
+**Choices this section makes that the user has not confirmed.** Merging
+the plan pull request approves them:
+
+- **2.0.0 is not tagged or published until Slice 21 has merged.** This
+  extends Decisions 19, 25, and 39 and the holds for Slices 18 and 19.
+  Decision 41 puts the slice "before the tag", and a tag before it would
+  release a package that OpenAI's directory refuses. The user is asked to
+  confirm the hold by name at the plan's handoff.
+- **The Claude manifest links the two pages and the issues page**, as
+  `privacyPolicyUrl`, `termsOfServiceUrl`, and `supportUrl`. Claude's
+  reference documents all three, and Slice 12's rule gives a manifest only
+  the fields its provider documents. Claude Code before version 2.1.281
+  warns that the fields are unknown, so `--strict` fails there:
+  `docs/contributing.md` names the lowest version that validates the tree.
+- **The Claude manifest declares the hosts the skills reach**, as
+  `network.hosts`. Claude's reference says of the field: "The hosts your
+  plugin reaches", "`claude plugin validate` lists them", and "The field
+  doesn't allow or block any host. Requires Claude Code v2.1.328 or
+  later". Today the validator notes "Hosts not declared". The helpers
+  reach no host. The skills direct the agent to GitHub through `git`,
+  `gh`, and the pinned command, so the list is `github.com`,
+  `api.github.com`, and `codeload.github.com`. The builder confirms the
+  list from a run of each, the pull request records how, and `PRIVACY.md`
+  names the same hosts. A member's other Git host cannot be listed, and
+  the page says so.
+- **A test holds that no helper reaches a network.** Slice 19's source
+  check already limits what a helper imports and starts. It gains a rule:
+  a helper names no HTTPS or socket module and no `fetch`, and `node:http`
+  appears only in the two preview scripts. The privacy policy's first
+  statement then fails a pull request that breaks it.
+- **The ZIP leaves out three paths and keeps the rest**, as above. The
+  option not taken is a ZIP of only the manifest, `skills/`,
+  `references/`, and `assets/`, which is smaller and breaks the two links
+  named above.
+- **The file names `PRIVACY.md` and `TERMS.md`, at the repository's
+  root**, as Decision 41's option names them, and the ZIP's name,
+  `upshot-codex-<version>.zip`.
+- **`requirements-test.txt` stays**, and the ZIP keeps the Codex manifest
+  where it is, as the table above says.
+
+**The directories.** Slice 21 adds two tracked files, each far under the
+size limit, and one test. It changes both manifests, no hook, no skill,
+and no reference. `claude plugin validate --strict --profile directory .`
+passes before and after, and the slice runs it again and records the
+notes that are left. No new file holds the old name, and no tracked file
+outside `docs/plans/` mentions Superpowers. The Codex manifest still
+declares no hook, app, or MCP server.
 
 ## Slices
 
@@ -2257,6 +2503,98 @@ GitHub:
 - **A moved section.** One section of the user's choosing, such as "The
   pinned command", is whole in its new page.
 
+### Slice 21: Ready for the plugin directories
+
+- **Status:** proposed
+- **Merge:** after testing
+- **Depends on:** Slice 20
+
+**Outcome** The repository holds a published privacy policy and terms, both
+manifests link them, and one documented command builds a ZIP for OpenAI's
+directory that holds no hook and no Claude manifest (Decisions 41 and 42).
+A test keeps each of those true.
+[Ready for the plugin directories](#ready-for-the-plugin-directories) holds
+the pages that were read, what each file says, and the choices that merging
+the plan approves.
+
+**Changes for members** The repository has two new pages, `PRIVACY.md` and
+`TERMS.md`, and the README links both. A listing in either directory shows
+them. `docs/install.md` gives separate packaging steps for Claude and for
+Codex. Nothing a skill, the hook, or a helper does changes, and an install
+behaves as before.
+
+The slice covers:
+
+- A fresh read of merged `main`, as Slice 20 left it: the headings of
+  `docs/install.md` and `docs/contributing.md`, the README's "What it runs
+  on your machine" and "License", and the names of the tests this slice
+  changes. The linked section names them as Slice 20's design does, and
+  what is on `main` wins.
+- A fresh read of the directories' pages the linked section quotes. Where
+  a page has changed, the pull request quotes the new text with its date,
+  and a change that alters what the slice builds goes to the user first.
+- `PRIVACY.md`, with every statement in the linked section's table and
+  the five points of OpenAI's 4.1, each checked again against the code on
+  the slice's branch (Decision 42).
+- `TERMS.md`, which links `LICENSE` and copies none of its sentences
+  (Decision 42).
+- `interface.privacyPolicyURL` and `interface.termsOfServiceURL` in
+  `.codex-plugin/plugin.json` (Decision 41), and `privacyPolicyUrl`,
+  `termsOfServiceUrl`, `supportUrl`, and `network.hosts` in
+  `.claude-plugin/plugin.json`.
+- The manifest test, changed from failing those fields to holding their
+  values, and a test that each linked page is tracked at the root.
+- The packaging section of `docs/install.md`, with one part for each
+  directory and the Codex ZIP's command, and the corrected sentence about
+  the privacy policy and terms.
+- The package test that builds the Codex ZIP and checks what it holds,
+  `*.zip` in `.gitignore`, and the limits test failing a tracked ZIP.
+- The source check's new rule that no helper reaches a network.
+- The README's two links, inside its 300-line limit, and the link check
+  extended to the two pages.
+- `docs/contributing.md`: what `requirements-test.txt` is for, the lowest
+  Claude Code version that validates the tree, and the rule that
+  `PRIVACY.md` changes with whatever it describes. The comment on the
+  limits test cites Decision 43 and the file's size in Git.
+- In the pull request: the pages read, the facts that bear on each of
+  Claude's four data-handling questions, the steps that are the user's,
+  and the result of `claude plugin validate`.
+
+The slice does not tag, release, submit, upload, or validate anything in
+either directory's portal, and it changes no file outside this repository.
+It does not split or change `tests/baseline-line-hashes.txt` or its check
+(Decision 43). It changes no skill, reference, hook, or helper, and it
+does not edit a plan section other than its own.
+
+**Verify** Package tests and the tool tests pass on both systems, and the
+four checks pass on the pull request's head. The ZIP test fails on a branch
+whose command no longer leaves out `.claude-plugin/`, the manifest test
+fails on a branch with a privacy URL removed, and the source check fails on
+a branch where a helper loads `node:https`: the pull request records the
+three failed runs. `node tools/upshot.mjs plans check` passes.
+`claude plugin validate --strict --profile directory .` passes, and the
+pull request lists each note it prints. `python tests/baseline_lines.py
+check` passes with the two new pages. The old-name check passes, and a
+search of the tracked files outside `docs/plans/` finds no mention of
+Superpowers. After the merge, the build coordinator opens both manifest
+URLs on `main` and reports that each answers.
+
+The user tests by hand before the merge:
+
+- **The two pages.** Read `PRIVACY.md` and `TERMS.md` on the pull
+  request's branch on GitHub. Every statement is true of the plugin, and
+  it is what the user wants published under their name.
+- **The ZIP.** Run the command from `docs/install.md` on the branch's
+  head and open the ZIP. It holds `.codex-plugin/plugin.json` and the
+  skills, and no `.claude-plugin/` and no `scripts/` folder.
+- **A Codex install from the ZIP.** Unpack it, point the personal
+  marketplace at the folder, and add the plugin. `$upshot-start` answers,
+  and a mockup preview opens.
+- **The links.** The README's links to the two pages open them.
+- **Optional, on the user's own accounts.** Validate the branch in
+  Claude's portal without submitting it, and upload the ZIP to OpenAI as a
+  draft. Either shows a block before the tag.
+
 ## Considered and set aside
 
 - **Config only in `AGENTS.md`, with `Parity` built into the parser.** It adds
@@ -2360,6 +2698,34 @@ GitHub:
   check could run for good. It would hold the old name outside the
   exemptions, and it would check a file that no longer changes.
 
+- **Folding the directory work into Slice 20, or shipping it in a 2.0.1**
+  (Dec 14, 2026). Slice 20 was already being built, and a 2.0.1 would tag
+  a 2.0.0 that OpenAI's directory refuses (Decision 41).
+- **Policy and terms that the user writes**, with placeholder files until
+  then. The user chose the plain statement that nothing is collected
+  (Decision 42).
+- **Leaving the hook out with `export-ignore` in `.gitattributes`.** One
+  plain `git archive` would then build the Codex ZIP, but GitHub's own
+  archives honor the attribute too, and Claude's directory reads the
+  repository "as GitHub archives it". It would lose the Claude manifest.
+- **A script that builds the ZIP.** A file under `tools/` or `scripts/`
+  is a helper under Slice 19's rules and would ship to every member, for
+  a step only the publisher takes.
+- **A ZIP of only the manifest, the skills, the references, and the
+  assets.** Smaller, but a skill and a reference link files outside those
+  folders.
+- **A root `plugin.json` in the ZIP**, the layout OpenAI prefers for new
+  packages. It is a third manifest, and the existing one is still
+  supported.
+- **Policy and terms URLs that name the tag.** The listing would show the
+  text as released, and a correction would need a release.
+- **Splitting the hash file in two.** It removes one of two known holds
+  and changes Slice 17's check, and a reviewer reads the submission
+  either way (Decision 43).
+- **Removing `requirements-test.txt` by parsing front matter without
+  PyYAML.** The tests would need nothing installed, but the slice would
+  rewrite test code for a flag that no page says the file draws.
+
 ## Risks
 
 - **A repository that already has a `docs/plans.md` of another kind** now
@@ -2458,3 +2824,23 @@ GitHub:
 - **Branch protection on `main`** was added on Dec 13, 2026, after this plan
   merged. It requires only the two `test` checks, so merge on green still
   relies on the agent observing every check, as `AGENTS.md` says.
+
+- **A directory's own validation can refuse what no local check sees.**
+  OpenAI's pages do not say how a hook is detected or whether the scan
+  reads files outside the skills, and Claude's portal "applies additional
+  directory rules that the CLI doesn't check". The tag waits for Slice 21,
+  and the user can run both validations on merged `main` before it.
+- **A privacy policy can go stale.** A later change to a hook, a helper,
+  or what a skill reaches could make it untrue. The source check fails a
+  helper that reaches a network, and the rule in `docs/contributing.md`
+  ties the page to what it describes.
+- **The manifest URLs do not answer until Slice 21 merges**, and they
+  would break if the repository were renamed or the files moved. A test
+  holds that each file is tracked at the root, and the build coordinator
+  opens both URLs after the merge.
+- **Slice 21 is written before Slice 20 has merged.** It names Slice 20's
+  places as that slice's design names them, and whoever builds it takes a
+  fresh read of merged `main` first.
+- **A directory's rules can change before the submission**, as before.
+  The slice reads the pages again when it is built, and the user checks
+  them once more just before submitting.
