@@ -18,6 +18,10 @@ rename and merge the skills and to rewrite the code adapted from Superpowers.
 They are not authorized. See
 [Skill names and rewritten code](#skill-names-and-rewritten-code).
 
+Slice 18 was proposed on Dec 14, 2026, after the user decided to rename
+Waypoint to Upshot. It is not authorized. See
+[The rename to Upshot](#the-rename-to-upshot).
+
 [Planning index](../plans.md)
 
 **Goal** A project can keep its plans as checked Markdown in its own repo, pick
@@ -64,7 +68,8 @@ worktrees under `.worktrees/` were clean.
 3. **Repos and CI call the tools with `npx` at a pinned commit** (user, Dec 13,
    2026): `npx --yes github:octadecimal/waypoint#<commit> plans check`. One
    pin serves package scripts, agents, and CI, and it runs before a repo
-   installs its dependencies.
+   installs its dependencies. Once Slice 18 merges and the repository is
+   renamed, the command names `octadecimal/upshot` (Decision 26).
 4. **A slice run as a subagent owns its own Git and PR actions** (user, Dec 13,
    2026), as the pilot's build runs did. The build coordinator checks the diff,
    watches the PR, and merges it. The 1.x rule "only the coordinator commits"
@@ -138,7 +143,8 @@ worktrees under `.worktrees/` were clean.
     [Skill names and rewritten code](#skill-names-and-rewritten-code). The
     prefix stays because Codex mentions a skill by its bare name, `$name`,
     with no plugin namespace, so a name such as `plan` or `review` could
-    clash with another plugin's skill.
+    clash with another plugin's skill. Once Slice 18 merges, the prefix is
+    `upshot-` (Decision 28).
 22. **Two pairs of skills are merged** (user, Dec 14, 2026):
     `executing-plans` with `subagent-driven-development`, and
     `requesting-code-review` with `receiving-code-review`. Waypoint then has
@@ -159,6 +165,25 @@ worktrees under `.worktrees/` were clean.
 25. **2.0.0 is not tagged or published until Slices 16 and 17 have merged**
     (user, Dec 14, 2026). This extends Decision 19, so no released version
     has the old skill names or the adapted code.
+    [The rename to Upshot](#the-rename-to-upshot) proposes holding the tag
+    for Slice 18 too.
+26. **Waypoint is renamed Upshot, everywhere** (user, Dec 14, 2026): "a full
+    brand rename/update, including repo name, references, icons, branding --
+    everything". The repository becomes `octadecimal/upshot`.
+27. **The rename is the final slice, Slice 18, and it renames the skills
+    too** (user, Dec 14, 2026). Slices 16 and 17 go ahead unchanged with
+    `waypoint-*` names, so the second rename of the skills only swaps the
+    prefix.
+28. **Every skill keeps a prefix, which becomes `upshot-`** (user, Dec 14,
+    2026): `upshot-start`, `upshot-plan`, `upshot-build`, and so on. The
+    reason is Decision 21's: Codex mentions a skill by its bare name. In
+    Claude Code a skill is called `upshot:upshot-plan`.
+29. **No domain is part of the rename** (user, Dec 14, 2026). The GitHub URL
+    is the homepage. A domain is the user's own later purchase.
+30. **Upshot is registered in the Claude and Codex plugin directories as one
+    of the last steps, before Folkstead moves to it** (user, Dec 14, 2026).
+    Registering is not a slice. See
+    [After Slice 18](#after-slice-18).
 
 ## What is general and what belongs to a repo
 
@@ -537,6 +562,250 @@ plan pull request approves them:
   outside `docs/plans/`. This plan and Git history keep the record, and a
   package test fails the name anywhere else, with the name built from
   pieces as Slice 3's check builds its names.
+
+### The rename to Upshot
+
+Added on Dec 14, 2026, for Slice 18. The user's words are in the threads
+"Check: Waypoint in OpenAI plugin dashboard" and "Waypoint 2.0", and are
+dated in UTC.
+
+**Why** Waypoint has never been released or submitted to a plugin directory.
+It shows in Codex only through the user's own local marketplace. On Dec 14,
+2026, the Codex catalog already held an unrelated plugin named `waypoint`.
+"upshot" had no match in that catalog's cache of about 23,000 plugins or in
+Claude Code's directory cache of about 4,800 entries, and no agent or
+developer-workflow tool on GitHub used it. Renaming before the first release
+costs only the user's own installs.
+
+**The names** (Decision 26). Slice 18 renames by this table. It lists kinds
+of name, not files: Slices 16 and 17 still move and add files, so whoever
+builds Slice 18 takes a fresh inventory on `main` first.
+
+| Kind | Before Slice 18 | After |
+| --- | --- | --- |
+| Display name | Waypoint | Upshot |
+| Repository | `octadecimal/waypoint` | `octadecimal/upshot` |
+| Plugin name, in both manifests | `waypoint` | `upshot` |
+| Claude marketplace and plugin id | `waypoint@waypoint` | `upshot@upshot` |
+| Codex plugin id in a personal marketplace | `waypoint@personal` | `upshot@personal` |
+| Skill prefix and Claude Code namespace | `waypoint-`, `waypoint:` | `upshot-`, `upshot:` |
+| Package name and command | `waypoint`, `waypoint plans check` | `upshot`, `upshot plans check` |
+| Environment variables | `WAYPOINT_…` | `UPSHOT_…` |
+| The preview's browser global and storage key | `window.waypointPreview`, `waypoint-preview-…` | `window.upshotPreview`, `upshot-preview-…` |
+| State in a repository that uses the plugin | `.waypoint/`, `<git-common-dir>/waypoint/` | `.upshot/`, `<git-common-dir>/upshot/` |
+| Paths the docs suggest | `~/plugins/waypoint`, `.waypoint-pin` | `~/plugins/upshot`, `.upshot-pin` |
+| Version | 2.0.0 | 2.0.0, released as Upshot 2.0.0 |
+
+**The skills** (Decisions 27 and 28). The 13 skills that Slice 16 leaves
+keep their second word:
+
+| After Slice 16 | After Slice 18 |
+| --- | --- |
+| `waypoint-start` | `upshot-start` |
+| `waypoint-plan` | `upshot-plan` |
+| `waypoint-build` | `upshot-build` |
+| `waypoint-deliver` | `upshot-deliver` |
+| `waypoint-task-plan` | `upshot-task-plan` |
+| `waypoint-tasks` | `upshot-tasks` |
+| `waypoint-parallel` | `upshot-parallel` |
+| `waypoint-debug` | `upshot-debug` |
+| `waypoint-tdd` | `upshot-tdd` |
+| `waypoint-review` | `upshot-review` |
+| `waypoint-worktrees` | `upshot-worktrees` |
+| `waypoint-verify` | `upshot-verify` |
+| `waypoint-author-skills` | `upshot-author-skills` |
+
+In Claude Code a skill is called `upshot:upshot-plan`, and in Codex
+`$upshot-plan`.
+
+**Choices this section makes that the user has not confirmed.** Merging the
+plan pull request approves them:
+
+- **2.0.0 is not tagged or published until Slice 18 has merged and the
+  repository is renamed.** This extends Decisions 19 and 25. The user called
+  the rename "our final slice" and wants the plugin registered afterwards,
+  and a tag before Slice 18 would release 2.0.0 under the old name.
+- **Who renames the repository, and when.** Renaming is a GitHub setting,
+  not a commit. It happens after Slice 18's pull request has merged, never
+  before. The build coordinator asks the user one question at that moment.
+  On yes, the user renames it in the repository's settings, or the
+  coordinator runs `gh repo rename upshot` when the answer says so. The
+  repository's description is updated in the same step. An earlier approval,
+  including the approval to merge Slice 18, does not cover it.
+- **What Slice 18's pull request already holds**, so that the tree is right
+  the moment the repository is renamed: every URL, badge, clone command,
+  marketplace command, and pinned command names `octadecimal/upshot`. The
+  workflow's own pinned command takes the repository from
+  `${{ github.repository }}`, so the `npx` checks pass on the pull request
+  before the rename and on `main` after it. Between the merge and the
+  rename, the README's links and badge point at a repository that does not
+  exist yet. Nothing is released in that window.
+- **What is checked after the rename**, by the build coordinator, and
+  reported to the user:
+  - `git ls-remote https://github.com/octadecimal/upshot main` answers, and
+    the old URL redirects to it;
+  - branch protection, the two required checks, and auto-merge are as
+    `AGENTS.md` describes them;
+  - a workflow run on the renamed repository passes all four checks: the
+    build's Finish pull request is the first;
+  - in a copy of the sample repository outside any checkout, as the `npx`
+    job makes one, the pinned command with the new name passes `plans
+    check` at the merged commit. An empty directory would not do: `plans
+    check` exits 2 there whatever npm resolved;
+  - the same command with the old name is tried once in that copy, and
+    whether npm resolved the package is recorded, because nothing documents
+    whether npm follows the redirect;
+  - the README's badge and links resolve, and the marketplace add command
+    for Claude Code finds the plugin `upshot`.
+- **Where GitHub's redirect falls short.** After a rename, GitHub redirects
+  web and Git requests for the old name. That is not relied on:
+  - *Pinned commands.* `npx --yes github:octadecimal/waypoint#<sha>` may or
+    may not follow the redirect, and the check above records which. On
+    Dec 14, 2026, the command is in this repository's workflow, the README,
+    and the adoption guide, and no other repository pins it: Folkstead has
+    not moved to 2.0. Every pin written from now on names the new
+    repository.
+  - *Marketplace commands.* A redirected clone still finds a marketplace
+    named `upshot` that holds no plugin named `waypoint`, so an installed
+    `waypoint@waypoint` cannot update. It is removed and `upshot@upshot`
+    is installed.
+  - *The old name, reused.* The redirect ends for good when the owner
+    creates a repository named `octadecimal/waypoint`. Nobody creates one.
+    Slice 18 writes that rule into this repository's `AGENTS.md`, worded
+    without the old name, with a link to this section. The link holds this
+    plan's file name, which the check below allows.
+- **What keeps the old name.**
+  - This plan stays `docs/plans/waypoint-2.md`, titled "Waypoint 2.0". Its
+    slices stay `waypoint-2/<id>`, so Slice 18 is `waypoint-2/18`, on the
+    branch `waypoint-2-18`, in the build branch `build-waypoint-2`. Renaming
+    the file would break the `Slice: waypoint-2/<id>` line in every merged
+    slice's pull request, and the format says a reference keeps pointing at
+    the same slice.
+  - Issue #6, merged pull requests, commit messages, and Git history are
+    left as they are. Nothing is rewritten.
+  - The planning index keeps its one row for this plan, with the plan's
+    title and file name.
+- **The check that forbids the old name.** A package test fails the old
+  name, in any letter case, in the text or the path of any tracked file.
+  The name is built from pieces, as Slice 3's check builds its names. It
+  exempts exactly four things:
+  - everything under `docs/plans/`;
+  - the row of `docs/plans.md` that links this plan;
+  - this plan's own name, `waypoint-2`, where a tracked file links the plan
+    or names one of its slices, as in `waypoint-2.md`, `waypoint-2/18`, and
+    `build-waypoint-2`;
+  - the text of one section of the README, headed "Renamed in 2.0".
+
+  That section holds the one sentence that says what the plugin was called,
+  the steps for moving an install, and the table of old skill names from
+  Slice 16, with its new names changed to `upshot-*`. Its heading leaves the
+  old name out, so that its anchor, `#renamed-in-20`, can be linked from
+  anywhere. The adoption guide links to it and does not repeat it. The
+  check replaces Slice 16's check of old skill names where the two overlap.
+- **The command leaves `bin/`.** Claude's plugin reference says of that
+  folder: "claude.ai and Cowork don't install a plugin that has this
+  directory". The entry point becomes `tools/upshot.mjs`, and `package.json`
+  names it in `bin` and lists only `tools/` in `files`. The pinned command
+  keeps its form, `npx --yes github:octadecimal/upshot#<sha> plans check`,
+  and this repository's own command becomes
+  `node tools/upshot.mjs plans check`. In Claude Code the bare command is no
+  longer on the Bash tool's path. No skill relied on that.
+- **State in a working directory is not migrated.** New work uses
+  `.upshot/` and `<git-common-dir>/upshot/`. Nothing reads, moves, or
+  deletes a `.waypoint/` folder or an old checkpoint. A thread that is
+  partway through a task plan finishes with the skill it loaded, as Slice 16
+  already rules for `.waypoint/sdd/`. A running mockup preview is stopped
+  before the installed plugin is replaced. The old folders ignore
+  themselves in Git, so the user can delete them whenever no thread uses
+  them.
+- **No alias, stub, or redirect for the old plugin or its skills.** The old
+  plugin id and the `waypoint-*` names stop working in the commit that
+  merges Slice 18. 2.0.0 has not been released, so no release ever had them.
+- **The icon.** The "Route W" mark is built from a W, so Upshot gets a new
+  mark in the same navy, cream, and amber. On Dec 14, 2026, the user chose
+  "Rising U" from four candidates in the planning thread: a U whose right
+  arm climbs to the amber dot. The approved mockup is linked from Slice 18.
+  The slice draws the final files from it: the source SVG, its 512 by 512
+  PNG, and the two one-colour glyphs.
+- **Ready for the two directories, and no more.** Slice 18 leaves the
+  package meeting what each provider documents on the day it is built, and
+  its pull request cites the pages it read. It submits nothing. Read for
+  this plan on Dec 14, 2026: `developers.openai.com/codex/plugins/build`,
+  `developers.openai.com/plugins/deploy/submission`,
+  `code.claude.com/docs/en/plugins-reference`,
+  `claude.com/docs/plugins/pre-submission-checklist`, and
+  `claude.com/docs/plugins/submit`.
+  - *Claude.* `claude plugin validate .` reports no block and no warning,
+    and the pull request lists each note that is left. The manifest's
+    `name`, `displayName`, `description`, `author`, `version`, `license`,
+    `homepage`, and `icon` are set. The checklist's limits hold for every
+    tracked file: 512 files or fewer, each file that is not an image under
+    256 KiB, and a README of 40 words or more.
+  - *Codex.* The required `interface` fields are set within their limits:
+    `displayName` and `shortDescription` of at most 30 characters, a square
+    `logo` and `composerIcon` of at least 48 by 48, `developerName`,
+    `category`, and `capabilities`. The Codex manifest declares no hook, no
+    app, and no MCP server, which a skills-only submission requires.
+    `websiteURL` is the GitHub URL (Decision 29) and `supportURL` is the
+    repository's issues page. The README says how to build the ZIP from a
+    tagged commit with `git archive`.
+  - A manifest still gets only the fields its provider documents, as
+    Slice 12 rules.
+- **Open items for the user, which the repository cannot settle.**
+  - *A privacy policy and terms of service.* Both directories have a field
+    for each. OpenAI's page requires them for a plugin with an MCP server
+    and not for a skills-only one, and Anthropic's pages do not require
+    them. Upshot has no such pages, so the fields stay unset. If a form
+    asks for one, the user decides what to give. Nothing invents a page or
+    a URL.
+  - *The Claude hook inside the Codex ZIP.* OpenAI refuses a ZIP that holds
+    lifecycle hooks. The Codex manifest has none, but the repository also
+    holds the Claude manifest, which declares the SessionStart hook. Only
+    an upload shows whether OpenAI's scan counts it. If it does, the ZIP is
+    built without `.claude-plugin/` and the hook's script, and that is a
+    change for the user to approve then.
+  - *Slice 17's hash file.* About 22,500 hashes may pass 256 KiB, which
+    Anthropic's checklist holds for a reviewer and does not block. Slice 18
+    measures the file and reports it. A file over the limit does not stop
+    the slice from being marked ready: splitting or shortening it would
+    change Slice 17's check, so that waits for the user's decision.
+  - *The name, at review.* Anthropic's reviewers hold a name that could be
+    taken for a known brand, and other products are called Upshot. The name
+    is checked in both directories again just before submitting.
+
+**Existing installs.** Only the user has any. Slice 18 changes none of
+these, because they are outside the repository. Its pull request lists them
+as steps for the user, or for the "Waypoint 2.0" thread on the user's word:
+
+| Where | Change |
+| --- | --- |
+| Claude Code | Uninstall `waypoint@waypoint` and remove the marketplace `waypoint`. Add the marketplace again, from a local path or `octadecimal/upshot`, and install `upshot@upshot` |
+| Codex | In `~/.agents/plugins/marketplace.json`, the entry becomes `upshot` with the path `./plugins/upshot`. The checkout at `~/plugins/waypoint` moves with `git worktree move` and is then checked out at the revision to load: it sits on an older commit today, and moving it does not change that. Remove `waypoint@personal` and add `upshot@personal` |
+| Personal instructions | `~/.codex/AGENTS.md`, which `~/.claude/CLAUDE.md` loads, names the `upshot:` skills, starting with `upshot-start` |
+| Local clones | `origin` is set to the new URL. A folder's own name is the user's choice |
+| Folkstead | Nothing here. Its move is its own plan (Decision 30) |
+
+The user makes these changes once, when they test Slice 18, with each
+marketplace loading the slice's head. After the merge and the repository
+rename, only what each marketplace loads changes: the Claude marketplace's
+source, and the commit the Codex checkout is on.
+
+#### After Slice 18
+
+The user's order for the last steps (Decision 30), none of which is a slice
+or a pull request:
+
+1. The repository is renamed, as below.
+2. Upshot 2.0.0 is tagged and released.
+3. Upshot is submitted to Anthropic's plugin directory and to OpenAI's.
+4. Folkstead moves to Upshot, under its own plan.
+
+Each of the four needs the user's own go-ahead when it is due. A merge, a
+green check, and this plan give none of them, and no build does any of them
+unasked. Before anything is submitted, the user confirms the exact tagged
+commit. The user verifies their own developer identity and accepts each
+directory's terms. Whether Folkstead waits for a directory to accept the
+plugin, or only for the submission, is the user's call when step 3 is done.
 
 ## Slices
 
@@ -1350,6 +1619,94 @@ from `waypoint-plan`, sees it in the browser, picks an option and sees the
 agent receive it, sees a revision load in the same tab, and stops the
 preview.
 
+### Slice 18: The rename to Upshot
+
+- **Status:** proposed
+- **Depends on:** Slice 17
+
+Mockup: [The Upshot icon](mockups/waypoint-2/18.html)
+
+**Outcome** The plugin, its package, its command, its 13 skills, and its
+icon are Upshot, at version 2.0.0. No tracked file or path holds the old
+name, apart from the four exemptions in
+[The rename to Upshot](#the-rename-to-upshot), and a test keeps it so. The
+tree is right for `octadecimal/upshot` the moment the repository is renamed.
+The package meets what both plugin directories document, apart from the
+open items that section lists, which the pull request reports to the user
+(Decisions 26 to 30).
+
+**Changes for members** The plugin is called Upshot and has a new icon.
+Every skill's name starts `upshot-`, the plugin id is `upshot@upshot` in
+Claude Code and `upshot@personal` in a personal Codex marketplace, and the
+command is `upshot plans check`. The old plugin id, the `waypoint-*` skill
+names, and the old command stop working, with no alias. An install is moved
+by removing the old plugin and adding the new one, and instruction files
+that name a skill, such as a personal `AGENTS.md`, are the member's to
+update. New task workspaces and checkpoints go in `.upshot/` and
+`<git-common-dir>/upshot/`, and old ones are left where they are.
+
+The slice covers:
+
+- A fresh inventory of the old name on `main` as Slices 16 and 17 left it,
+  in file text and in paths, in every letter case. The pull request records
+  it. On Dec 14, 2026, before those slices, the name was on 546 lines of 65
+  tracked files.
+- Every name in the two tables of that section: both manifests and the
+  marketplace file, each skill's folder, `name`, title, and
+  `agents/openai.yaml`, every link and mention in the skills and
+  references, the SessionStart hook and its message, the environment
+  variables, the preview's global and storage key, the state folders, and
+  the tests, scenarios, and sample fixture that name any of them.
+- The command: the entry point at `tools/upshot.mjs`, `package.json`, the
+  usage text, this repository's `AGENTS.md` and workflow, and the plan
+  format reference.
+- The repository's new name in every URL and command, with the workflow's
+  pinned command reading `${{ github.repository }}`.
+- The icon files, drawn from the approved mockup, with the manifest fields
+  that point at them and the README's header.
+- The README and `docs/adopting.md` under the new name, with the one
+  "Renamed in 2.0" section.
+- The check that fails the old name, with its four exemptions, and a test
+  that it fails when the old name is put back into a copy of a file.
+- What each directory documents, as that section lists, with the pages
+  cited in the pull request and the open items reported to the user.
+- In `AGENTS.md`: the new names, and the rule that nobody creates a
+  repository with the old name.
+
+The slice does not rename the repository, tag, release, submit to a
+directory, or change any file outside this repository. Its pull request
+lists the steps for the user's installs and the steps that follow the
+merge.
+
+**Verify** Package tests and the tool tests pass on both systems, and the
+link and anchor checks find no broken link. The old-name check passes, and
+fails on a copy with the name put back. `node tools/upshot.mjs plans check`
+passes, and the four checks pass on the pull request's head.
+`claude plugin validate .` reports no block and no warning. The routing
+scenarios run as trials under the new names, and the pull request records
+them.
+
+The user tests by hand before the merge, on the slice's checkout:
+
+- **Claude Code.** With the old plugin removed and `upshot@upshot`
+  installed from the checkout, a new session lists 13 skills, each
+  `upshot:upshot-…`, and none under the old name. The session opens with
+  `upshot-start` loaded by the hook, and `upshot:upshot-plan` loads by
+  name.
+- **Codex.** With the personal marketplace entry changed, the plugin list
+  shows "Upshot" with the new icon, and the composer shows the new glyph. A
+  new session lists 13 skills, `$upshot-plan` loads by name, and the old
+  `$waypoint-plan` does not resolve. Codex has no session hook, so this
+  trial runs after the user's personal instructions name `upshot-start`.
+- **The mockup preview.** Started from `upshot-plan`, it opens in the
+  browser, reports a click to the agent, and stops. The renamed variables
+  and global are the only change to it.
+- **The icon.** The README's header and both plugin lists show the mark the
+  user picked.
+
+After the merge, the repository rename and its checks follow as that
+section sets out, on the user's go-ahead at that moment.
+
 ## Considered and set aside
 
 - **Config only in `AGENTS.md`, with `Parity` built into the parser.** It adds
@@ -1394,6 +1751,28 @@ preview.
 - **Aliases for the old skill names.** They would keep old instructions
   working, and keep the old names in every list of skills.
 
+- **The new skill names in Slice 16, or the whole rename there** (Dec 14,
+  2026). One rename fewer, but Slice 16 was already being built, and it
+  would ship skills named Upshot inside a plugin still called Waypoint
+  (Decision 27).
+- **`upshot:plan`, with no prefix.** It reads better in Claude Code and can
+  clash in Codex, as before (Decision 28).
+- **A domain for the homepage.** It is the user's own purchase and can be
+  added later without a slice (Decision 29).
+- **Renaming this plan's file to match.** Every merged slice's pull request
+  names `waypoint-2/<id>`, and so do the branches and thread titles of this
+  build. The plan is nearly complete and is left as it is.
+- **Renaming the repository before Slice 18 merges.** The redirect would
+  keep the old tree working, but the repository would carry the new name
+  while it held a plugin called Waypoint, and it could not be undone
+  cleanly if the slice stalled.
+- **A stub plugin or aliases under the old name.** Nothing was ever
+  released under it, so there is no one to carry over.
+- **Moving old state folders to the new names.** A thread that is partway
+  through its work would lose its place, and the folders are disposable.
+- **Keeping the command in `bin/`.** It keeps the path that Slice 1 chose,
+  and it keeps Upshot out of claude.ai, which Decision 30 rules out.
+
 ## Risks
 
 - **A repository that already has a `docs/plans.md` of another kind** now
@@ -1420,6 +1799,26 @@ preview.
   the rewritten files, so a reproduced line fails the pull request.
 - **Slices 16 and 17 are written against `main` as it stood before Slices 14
   and 15 merged.** Whoever builds them reads both merged slices first.
+
+- **Between the merge and the repository rename, the README's links and
+  badge are broken.** The window is as short as the user's answer, nothing
+  is released in it, and the workflow does not depend on the name.
+- **A pin on the old repository name may stop working.** None exists
+  outside this repository, the check after the rename records what npm
+  does, and nobody creates a repository with the old name.
+- **`npx upshot`, with no `github:` prefix, would run an unrelated package
+  from the npm registry.** The package is never published there, and every
+  documented command gives the full `github:octadecimal/upshot#<sha>` form.
+- **A running thread keeps the names it loaded.** After Slice 18 merges,
+  this build's own threads still hold `waypoint-*` skills and the old
+  command. They read the command from a freshly fetched `AGENTS.md`, and a
+  launch prompt names the skills the installed version has.
+- **Slice 18 is written before Slices 16 and 17 have merged.** It names
+  kinds of name, not files, and whoever builds it takes a fresh inventory
+  first.
+- **A directory's rules can change before the submission.** The slice meets
+  them as documented on the day it is built, and the name and the rules are
+  checked again just before submitting.
 
 - **Stale installed guidance.** A thread keeps the skills it loaded. Stage 2 of
   the bootstrap confirms the loaded version before it starts.
