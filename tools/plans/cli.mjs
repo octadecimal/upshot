@@ -1,10 +1,9 @@
 // The `waypoint plans` command: reads docs/plans.md and docs/plans/*.md under a repository root and
 // runs `check`, `status`, or `ready`. Exit codes: 0 success, 1 the plans have problems, 2 usage or
-// an unreadable plans folder.
+// an unreadable plans folder. Extra slice fields come from the "Slice fields" section of docs/plans.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "./config.mjs";
-import { checkPlanDocs } from "./plan-status.mjs";
+import { checkPlanDocs, sliceFields } from "./plan-status.mjs";
 import { runQuery, usage } from "./plan-queries.mjs";
 
 const COMMANDS = ["check", "status", "ready"];
@@ -22,9 +21,10 @@ function loadPlans(root) {
 }
 
 /**
- * Runs `waypoint <args>` from `root` and returns the exit code and what to print. The checker options
- * come from `root`'s waypoint.json (no file means the defaults); pass `options`, as
- * `{ fields: { <name>: { pattern } } }`, to use them instead and skip the file.
+ * Runs `waypoint <args>` from `root` and returns the exit code and what to print. The extra slice
+ * fields come from the "Slice fields" section of `root`'s docs/plans.md (no section means none); pass
+ * `options`, as `{ fields: { <name>: { pattern } } }`, to use them instead. A mistake in the section
+ * is a check problem either way. No other file is read.
  */
 export function run(args, root = process.cwd(), options = undefined) {
   const [group, command, ...rest] = args;
@@ -32,14 +32,12 @@ export function run(args, root = process.cwd(), options = undefined) {
   if (!COMMANDS.includes(command ?? "")) return usage(command === undefined ? "Missing plans command." : `Unknown plans command: ${command}.`);
   if (command === "check" && rest.length > 0) return usage("check takes no arguments.");
 
-  const configured = options === undefined ? loadConfig(root) : { options };
-  if (configured.error !== undefined) return { code: 2, stdout: "", stderr: configured.error };
-
   const loaded = loadPlans(root);
   if (loaded.error !== undefined) return { code: 2, stdout: "", stderr: loaded.error };
-  if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, configured.options);
+  const checker = options ?? { fields: sliceFields(loaded.indexText).fields };
+  if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, checker);
 
-  const result = checkPlanDocs(loaded.indexText, loaded.plans, configured.options);
+  const result = checkPlanDocs(loaded.indexText, loaded.plans, checker);
   if (result.problems.length > 0) {
     return { code: 1, stdout: "", stderr: `${result.problems.join("\n")}\n${result.problems.length} plan problem(s).` };
   }

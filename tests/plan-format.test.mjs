@@ -85,16 +85,35 @@ describe("references/plan-format.md", () => {
     assert.deepEqual(names, ["Status", "Merge", "Depends on", "Gates"]);
   });
 
-  it("has a waypoint.json example whose configured field passes check", () => {
-    const [config] = blocks("## waypoint.json");
-    const [field] = blocks("### Configured fields");
-    const files = templateRepo("first", { "waypoint.json": config });
+  it("has a Slice fields example whose declared field passes check", () => {
+    const [section] = blocks("## Slice fields");
+    const [field] = blocks("### Declared fields");
+    assert.match(section, /^## Slice fields\n/);
+    const files = templateRepo("first");
+    files["docs/plans.md"] += `\n${section}`;
     files["docs/plans/example-plan.md"] = files["docs/plans/example-plan.md"].replace(/^(- \*\*Gates:\*\*.*)$/m, `$1\n${field.trim()}`);
     const dir = repo(files);
     const result = waypoint(dir, "plans", "check");
     assert.equal(result.code, 0, result.stderr);
     const [slice] = JSON.parse(waypoint(dir, "plans", "status", "--json").stdout);
     assert.deepEqual(slice.fields, { Tier: ["T1", "T2"] });
+  });
+
+  it("has a declared-field example that fails check until the index declares the field, and on an item outside its pattern", () => {
+    const [section] = blocks("## Slice fields");
+    const [field] = blocks("### Declared fields");
+    const withField = (line) => (text) => text.replace(/^(- \*\*Gates:\*\*.*)$/m, `$1\n${line}`);
+    const undeclared = templateRepo("first");
+    undeclared["docs/plans/example-plan.md"] = withField(field.trim())(undeclared["docs/plans/example-plan.md"]);
+    const missing = waypoint(repo(undeclared), "plans", "check");
+    assert.equal(missing.code, 1);
+    assert.match(missing.stderr, /Tier is not a field/);
+    const outside = templateRepo("first");
+    outside["docs/plans.md"] += `\n${section}`;
+    outside["docs/plans/example-plan.md"] = withField("- **Tier:** T1, high")(outside["docs/plans/example-plan.md"]);
+    const bad = waypoint(repo(outside), "plans", "check");
+    assert.equal(bad.code, 1);
+    assert.match(bad.stderr, /Tier items must match .*high/);
   });
 
   it("has an example plan that passes check with its index, in the states it describes", () => {

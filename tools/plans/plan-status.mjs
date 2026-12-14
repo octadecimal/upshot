@@ -3,7 +3,9 @@
 //
 // Extra slice fields come in through `options.fields`, a map of field name to `{ pattern? }`.
 // Each is a list of items, split the way `Depends on` is, and each item must match `pattern` when
-// one is given. This module reads no configuration file; the caller passes the options in.
+// one is given. A repository declares them in the "Slice fields" section of its planning index:
+// `sliceFields` reads that section from the index's text, and the caller passes its `fields` in as
+// `options.fields`. This module reads no file.
 
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
 const PLAN_EXPECTED = "Expected a line **Status:** <proposed | active | complete | superseded>.";
@@ -51,19 +53,27 @@ export function namedSlice(item) {
   return /^Slice (\S+)$/.exec(item)?.[1]?.replace(/[:.,;—–-]+$/, "");
 }
 
-/** The lines with fenced code blocks emptied, so line numbers still match the file. */
+/**
+ * The lines with fenced code blocks emptied, so line numbers still match the file. A block closes
+ * only at a fence of its opening fence's character, at least as long, with nothing after it but
+ * spaces, so a fence with an info string inside a block, such as ~~~markdown, does not close it.
+ */
 function withoutFences(lines) {
   let fence;
   return lines.map((line) => {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence === undefined) {
-      if (marker === undefined) return line;
-      fence = marker;
-      return "";
+      fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+      return fence === undefined ? line : "";
     }
-    if (marker?.startsWith(fence) === true) fence = undefined;
+    const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+    if (closing !== undefined && closing[0] === fence[0] && closing.length >= fence.length) fence = undefined;
     return "";
   });
+}
+
+/** Sets `name` on `object` as an ordinary key. Plain assignment would not for `__proto__`, which changes the prototype instead. */
+function setKey(object, name, value) {
+  Object.defineProperty(object, name, { value, enumerable: true, writable: true, configurable: true });
 }
 
 const SLICE_ID = /^(?:\d+[a-z]?|[A-Z][a-z]?)$/;
@@ -148,10 +158,10 @@ function parseSliceStatus(block, options) {
       merge = value;
     } else {
       const items = splitList(value);
-      const pattern = options?.fields?.[name]?.pattern;
+      const pattern = Object.hasOwn(options?.fields ?? {}, name) ? options.fields[name]?.pattern : undefined;
       const bad = pattern === undefined ? [] : items.filter((item) => !pattern.test(item));
       if (bad.length > 0) return { ok: false, reason: `${name} items must match ${pattern}, not ${bad.join(", ")}` };
-      fields[name] = items;
+      setKey(fields, name, items);
     }
   }
   return { ok: true, ...info, dependsOn, gates, fields, merge };
@@ -289,7 +299,87 @@ export function parsePlans(plans, options) {
   return plans.map((plan) => inspectPlan(`docs/plans/${plan.name}`, plan.text, names, options).info);
 }
 
-/** Problems in the planning index: one table row per plan file, and no row without a file. */
+const FIELDS_EXPECTED =
+  "Expected a level-two heading ## Slice fields, then one list item per field: - **Name**, or - **Name:** `pattern` when every item of the field must match a regular expression.";
+
+/** The text of a value that is exactly one Markdown code span, or undefined for anything else. */
+function codeSpan(value) {
+  const ticks = /^`+/.exec(value)?.[0];
+  if (ticks === undefined || value.length <= ticks.length * 2 || !value.endsWith(ticks)) return undefined;
+  const inner = value.slice(ticks.length, -ticks.length);
+  if (inner.startsWith("`") || inner.endsWith("`")) return undefined;
+  if ((inner.match(/`+/g) ?? []).some((run) => run.length === ticks.length)) return undefined;
+  // As in Markdown, one space on each side is not part of the span, unless the span is only spaces.
+  return inner.trim() !== "" && inner.startsWith(" ") && inner.endsWith(" ") ? inner.slice(1, -1) : inner;
+}
+
+/**
+ * One list item of the "Slice fields" section. Returns `{ name, field, reason }`: `reason` is set when
+ * the item is wrong, and `name` is set whenever the item names a field, so a wrong pattern still
+ * declares its field and the slices that use it are not reported as well.
+ */
+function declaredField(line) {
+  const item = /^- \*\*([^*]*)\*\*(.*)$/.exec(line);
+  if (item === null) return { reason: `"${line.trim()}" does not declare a field.` };
+  const colon = (item[1] ?? "").endsWith(":");
+  const name = colon ? (item[1] ?? "").slice(0, -1) : (item[1] ?? "");
+  const rest = (item[2] ?? "").trim();
+  if (name === "" || name !== name.trim() || name.includes(":")) {
+    return { reason: `"${name}" is not a usable field name; a name cannot be empty, start or end with a space, or hold * or :.` };
+  }
+  if (name === "Status" || BASE_FIELDS.includes(name)) {
+    return { reason: `${name} is already a built-in field (${["Status", ...BASE_FIELDS].join(", ")}); declare only extra fields.` };
+  }
+  if (!colon) {
+    if (rest === "") return { name, field: {} };
+    return { name, field: {}, reason: `${name} is followed by text; a pattern goes after a colon inside the bold name, as - **${name}:** \`pattern\`.` };
+  }
+  if (rest === "") return { name, field: {}, reason: `${name} has a colon but no pattern; write - **${name}** for a field without one.` };
+  const source = codeSpan(rest);
+  if (source === undefined) return { name, field: {}, reason: `The pattern of ${name} must be one code span with nothing after it, such as \`^T\\d+$\`.` };
+  try {
+    return { name, field: { pattern: new RegExp(source) } };
+  } catch (error) {
+    return { name, field: {}, reason: `The pattern of ${name} is not a valid regular expression: ${source} (${error.message}).` };
+  }
+}
+
+/**
+ * The extra slice fields a planning index declares in its "Slice fields" section, as the `fields` of
+ * the checker's options, with the section's problems. An index without the section declares none.
+ * A pattern is compiled with no flags. Fenced code is ignored, and the section ends at the next heading.
+ */
+export function sliceFields(indexText, path = "docs/plans.md") {
+  const fields = {};
+  const problems = [];
+  const report = (index, reason) => problems.push(`${path}:${index + 1}: ${reason} ${FIELDS_EXPECTED}`);
+  let inside = false;
+  let first;
+  withoutFences(indexText.split(/\r?\n/)).forEach((raw, index) => {
+    const line = raw.trimEnd();
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (heading !== null) {
+      inside = (heading[2] ?? "").toLowerCase() === "slice fields";
+      if (!inside) return;
+      if (line !== "## Slice fields") report(index, `The heading "${line}" must be written exactly as ## Slice fields.`);
+      else if (first !== undefined) report(index, `The Slice fields section is already given at line ${first}; keep one.`);
+      else first = index + 1;
+      return;
+    }
+    if (!inside || !/^\s*(?:[-*+]|\d+\.)\s/.test(line)) return;
+    const declared = declaredField(line);
+    if (declared.reason !== undefined) report(index, declared.reason);
+    if (declared.name === undefined) return;
+    if (Object.hasOwn(fields, declared.name)) {
+      if (declared.reason === undefined) report(index, `${declared.name} is declared more than once; keep one item.`);
+      return;
+    }
+    setKey(fields, declared.name, declared.field);
+  });
+  return { fields, problems };
+}
+
+/** Problems in the planning index: one table row per plan file, no row without a file, and a well-formed "Slice fields" section. */
 export function indexProblems(path, text, planNames) {
   const rows = new Map();
   withoutFences(text.split(/\r?\n/)).forEach((line, index) => {
@@ -305,6 +395,7 @@ export function indexProblems(path, text, planNames) {
   for (const name of [...planNames].sort()) {
     if (!rows.has(name)) found.push(`${path}:1: plans/${name} has no row in the planning index. Add one so agents can find it.`);
   }
+  found.push(...sliceFields(text, path).problems);
   return found;
 }
 

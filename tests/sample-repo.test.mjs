@@ -106,9 +106,22 @@ describe("a copy of the sample repository", () => {
     assert.equal(result.code, 0, result.stderr);
   });
 
-  it("fails check when a slice gains a Parity field", () => {
+  const PARITY_SLICE = (text) => text.replace("- **Status:** proposed\n- **Depends on:** Slice 3\n", "- **Status:** proposed\n- **Parity:** M1\n- **Depends on:** Slice 3\n");
+  const DECLARED = (text) => `${text}\n## Slice fields\n\n- **Parity:** \`^[A-Z]{1,2}\\d+$\`\n`;
+
+  it("passes check when a slice gains a Parity field that the index declares, and reports it under fields", () => {
+    const dir = copyFixture({ "docs/plans/text-tidy.md": PARITY_SLICE, "docs/plans.md": DECLARED });
+    const result = waypoint(dir, "plans", "check");
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, readFileSync(join(expectedDir, "check.txt"), "utf8"));
+    const [slice] = JSON.parse(waypoint(dir, "plans", "status", "text-tidy/7", "--json").stdout);
+    assert.deepEqual(slice.fields, { Parity: ["M1"] });
+  });
+
+  it("fails check on the same copy without the declaration, even when a leftover settings file names the field", () => {
     const dir = copyFixture({
-      "docs/plans/text-tidy.md": (text) => text.replace("- **Status:** proposed\n- **Depends on:** Slice 3\n", "- **Status:** proposed\n- **Parity:** M1\n- **Depends on:** Slice 3\n"),
+      "docs/plans/text-tidy.md": PARITY_SLICE,
+      "waypoint.json": () => '{ "sliceFields": { "Parity": { "pattern": "^[A-Z]{1,2}\\\\d+$" } } }',
     });
     const result = waypoint(dir, "plans", "check");
     assert.equal(result.code, 1);
@@ -116,12 +129,11 @@ describe("a copy of the sample repository", () => {
     assert.match(result.stderr, /^docs\/plans\/text-tidy\.md:\d+: Slice "7" has a malformed field list: Parity is not a field/m);
   });
 
-  it("accepts the same field once waypoint.json configures it", () => {
-    const dir = copyFixture({
-      "docs/plans/text-tidy.md": (text) => text.replace("- **Status:** proposed\n- **Depends on:** Slice 3\n", "- **Status:** proposed\n- **Parity:** M1\n- **Depends on:** Slice 3\n"),
-      "waypoint.json": () => '{ "sliceFields": { "Parity": { "pattern": "^[A-Z]{1,2}\\\\d+$" } } }',
-    });
+  it("fails check on a mistake in the declaration, reported in the index", () => {
+    const dir = copyFixture({ "docs/plans/text-tidy.md": PARITY_SLICE, "docs/plans.md": (text) => DECLARED(text).replace("d+$`", "d+$") });
     const result = waypoint(dir, "plans", "check");
-    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /^docs\/plans\.md:\d+: The pattern of Parity must be one code span/m);
+    assert.match(result.stderr, /^1 plan problem\(s\)\.$/m);
   });
 });
