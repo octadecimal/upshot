@@ -11,6 +11,8 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     strategy:
+      # Each system reports its own result: a failure on one does not cancel the other.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
