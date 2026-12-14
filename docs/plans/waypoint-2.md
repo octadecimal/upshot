@@ -22,6 +22,10 @@ Slice 18 was proposed on Dec 14, 2026, after the user decided to rename
 Waypoint to Upshot. It is not authorized. See
 [The rename to Upshot](#the-rename-to-upshot).
 
+Slice 19 was proposed on Dec 14, 2026, after the user decided that the
+plugin works out of the box with only Node.js and Python installed. It is
+not authorized. See [Works out of the box](#works-out-of-the-box).
+
 [Planning index](../plans.md)
 
 **Goal** A project can keep its plans as checked Markdown in its own repo, pick
@@ -184,6 +188,16 @@ worktrees under `.worktrees/` were clean.
     of the last steps, before Folkstead moves to it** (user, Dec 14, 2026).
     Registering is not a slice. See
     [After Slice 18](#after-slice-18).
+31. **The plugin works out of the box, including visualization** (user,
+    Dec 14, 2026): "I want this plugin to work out of the box, including
+    visualization".
+32. **Node.js and Python are the only things a member is expected to
+    install** (user, Dec 14, 2026): "I'm okay with expecting a user to have
+    Node and Python installed, I think that's reasonable?" The versions are
+    the ones the repository already states and tests, Node.js 22 and Python
+    3.12, or later.
+33. **This is a new slice, Slice 19, after Slice 18** (user, Dec 14, 2026).
+    Slices 17 and 18 go ahead unchanged.
 
 ## What is general and what belongs to a repo
 
@@ -806,6 +820,184 @@ unasked. Before anything is submitted, the user confirms the exact tagged
 commit. The user verifies their own developer identity and accepts each
 directory's terms. Whether Folkstead waits for a directory to accept the
 plugin, or only for the submission, is the user's call when step 3 is done.
+
+Slice 19 falls between steps 1 and 2.
+[Works out of the box](#works-out-of-the-box) proposes holding the tag until
+it has merged.
+
+### Works out of the box
+
+Added on Dec 14, 2026, for Slice 19. The user's words are in the thread
+"Waypoint 2.0" and are dated in UTC. Slice 19 follows Slice 18, so this
+section uses the names Slice 18 leaves: the plugin is Upshot, its skills are
+`upshot-*`, and its command is `tools/upshot.mjs`.
+
+**Why** A member who has Node.js and Python should not have to install
+anything else to use the plugin (Decisions 31 and 32). On Dec 14, 2026, on
+`main` at commit `f3baf5a`, the helpers that skills tell an agent to run
+were these:
+
+| Helper | Runs on | Starts another program |
+| --- | --- | --- |
+| The mockup preview: four files in the plan skill's `scripts/` | Node.js, no packages | The system's browser opener, only when asked to open a tab. With none, it prints the link |
+| The plan tools: the command and three modules in `tools/plans/` | Node.js, no packages | None |
+| The Claude SessionStart hook, in the root `scripts/` | Node.js, no packages | None |
+| Three task helpers in the tasks skill: the workspace, the task brief, and the review package | Python, standard library only | Git |
+| The test-polluter finder in the debug skill | Python, standard library only | The test command its caller gives it |
+| The diagram renderer in the skill-authoring skill | Node.js, no packages | Graphviz `dot` |
+
+Four things stand between that and the user's words:
+
+- **Graphviz.** The diagram renderer is the only helper that needs a program
+  beyond Node.js, Python, and Git. No skill or reference holds a `dot`
+  block, so the renderer and its conventions file serve only diagrams that
+  a skill author might draw later.
+- **The name `python`.** The skills call the Python helpers as `python`, in
+  six places. A stock Ubuntu or macOS has only `python3`, and Windows often
+  has only `py`.
+- **Nothing proves it.** The `test` jobs run the helpers' tests, but on
+  runners that have hundreds of programs installed, and after
+  `pip install` has added PyYAML for the package tests. A helper that
+  started to need one of them would still pass.
+- **The requirements are stated in five places**, in different words: three
+  in the README, one in its Validate section, and one in the adoption
+  guide. One of them says Graphviz is optional.
+
+**Diagrams, and what "including visualization" covers.** The user asked for
+visualization that works out of the box, and answered "I'm not sure; what do
+you think is best?" when asked how diagrams should render. That choice is
+open, and the plan recommends one. Under either choice, the mockup preview
+is the plugin's visualization: it shows a design in the browser, runs on
+Node.js alone, and Slice 19 proves that in CI.
+
+| | Mermaid in Markdown (recommended) | A renderer inside the plugin |
+| --- | --- | --- |
+| How a diagram is written | A `mermaid` block in the skill's Markdown | A block in the skill's Markdown, in the renderer's language |
+| What an agent sees | The block's text, which reads as a list of steps and arrows | The same |
+| What the user sees on GitHub | The drawing, in a pull request and in the file view | The drawing only if the language is Mermaid |
+| What the user sees in an editor | The drawing where the editor's Markdown preview supports Mermaid, in some editors through an extension. Otherwise the text | The same |
+| What the user sees in a terminal | The text | The text, and a command that opens the drawing in the mockup preview |
+| Does the plugin draw anything | No. Nothing in the plugin draws a diagram | Yes, offline, on any machine with a browser |
+| What it adds to the package | Nothing | A third-party renderer file of more than 1 MB, a license notice for it, a new helper, and its tests |
+
+The plan recommends Mermaid, for these reasons:
+
+- No skill holds a diagram today, so a renderer would ship for diagrams
+  that do not exist.
+- The user reviews skill changes in pull requests on GitHub, which draws
+  Mermaid.
+- A bundled renderer brings back a third-party notice one slice after
+  Slice 17 deletes the last one (Decision 24). Its file would also pass the
+  256 KiB that Anthropic's checklist holds for a file that is not an image,
+  as [The rename to Upshot](#the-rename-to-upshot) records.
+- An agent that needs to show the user a diagram in the browser can still
+  draw it as a mockup, by hand, like any other preview.
+
+The cost is plain: under Mermaid, a user who reads a skill outside GitHub
+or a Mermaid-aware editor sees the diagram's source, not a drawing.
+
+**The proof in CI.** Slice 19 adds a run that executes every helper with
+only Node.js, Python, and Git reachable, and fails when a helper needs
+anything else. A hosted runner has many programs installed, so the run does
+not trust the runner:
+
+- It runs on Node.js 22 and Python 3.12 exactly, the lowest versions the
+  requirement names, on Ubuntu and Windows.
+- It runs before any `pip install` and with Python's site packages turned
+  off, so only the standard library can be imported. No `node_modules`
+  folder exists, and no `npm install` runs.
+- It starts each helper with a search path that holds only Node.js, Python,
+  and Git. On Ubuntu that is a new folder of links to those programs. On
+  Windows it is the folders those three installs own. The rest of the
+  environment stays, because Windows programs need variables such as
+  `SystemRoot`.
+- It first lists every program the search path can reach, and fails if one
+  is outside a short allowed list: Node.js and the tools that ship with it,
+  Python, and Git.
+- It shows that the search path is really narrow: a lookup of a program the
+  runner has, such as `gh`, finds nothing, and a sample helper that starts
+  a missing program makes the run fail.
+- A package test reads the same kinds of file as the table above and fails
+  when a helper is not in the run, so a helper added later cannot skip it.
+  It also fails a helper that imports a package outside the standard
+  library, or that starts a program outside the allowed list.
+
+What the run does with each helper:
+
+- **The mockup preview** starts, serves a page, records a click, loads a
+  revision, and stops, through Slice 17's headless tests. No browser is
+  needed for that.
+- **The plan tools** run `plans check`, `plans status`, and `plans ready`
+  on the sample repository.
+- **The SessionStart hook** runs as the Claude manifest calls it and prints
+  the start skill.
+- **The Python helpers** each run against a temporary Git repository,
+  through their existing tests or a call of their own.
+
+**Choices this section makes that the user has not confirmed.** Merging the
+plan pull request approves them:
+
+- **Diagrams are written as Mermaid, and the plugin draws none**, as
+  recommended above. The renderer, its conventions file, and its tests are
+  deleted. The skill-authoring guidance gets a short Mermaid section in
+  their place: when a diagram earns its place, which shape means a
+  decision, an action, a command, a state, a stop, and an end, and one
+  example block. It asks for no theme, styling, or click directive, so that
+  a block reads well as text. The user is asked about this choice by name
+  at the plan's handoff.
+- **2.0.0 is not tagged or published until Slice 19 has merged.** This
+  extends Decisions 19 and 25 and the hold for Slice 18, so no released
+  version needs Graphviz. The repository rename stays where it is, right
+  after Slice 18 merges, so Slice 19 is built in the renamed repository,
+  on the branch `waypoint-2-19`. The directory submissions and Folkstead's
+  move follow the tag, as before.
+- **The requirement is stated once**, in a README section headed
+  "Requirements". The install sections and the adoption guide link to it
+  and do not repeat it. The adoption guide keeps its own paragraph on the
+  pinned command. The section says:
+  - *To use the plugin:* Node.js 22 or later and Python 3.12 or later.
+    Nothing else is installed, and no package is fetched from npm or PyPI.
+  - *Git.* The plugin works in Git repositories, and three helpers call
+    it. It is stated, not installed for the plugin: both harnesses already
+    rely on it, and it is how the plugin itself is installed.
+  - *To see a mockup preview:* a browser from mid-2024 or later. The
+    preview's frame uses the CSS `light-dark()` function, which Chrome and
+    Edge have from version 123, Firefox from 120, and Safari from 17.5.
+    The section says what an older browser shows.
+  - *To deliver pull requests on GitHub:* `gh`, signed in, or a GitHub
+    tool that the harness provides. Without either, everything before
+    delivery still works: planning, previews, tasks, debugging, review,
+    and local verification. The work stops at a local branch, and the
+    skill says so.
+  - *To run the pinned command* in a repository that keeps plans: npm 11
+    or later, which Node.js 24 bundles (Decision 5). The plan tools
+    themselves run on Node.js 22.
+  - PyYAML is named only under "Validate", for contributors who run this
+    repository's tests.
+- **Node.js 22 stays the lowest version.** Raising it to 24 would let one
+  number cover the pinned command too, but it would shut out Node.js 22 for
+  the preview, the hook, and the plan tools, which run on it today.
+- **The skills name the Python launcher the machine has.** Where a skill
+  shows a Python command, it says to use `python3`, `python`, or `py -3`,
+  whichever starts Python 3.12 or later. The run calls the helpers through
+  each of those names that the runner has.
+- **The proof runs inside the two required `test` jobs**, before their
+  `pip install` step. No check is added, so the pull request still shows
+  four checks, as `AGENTS.md` and Slice 18's checks after the rename
+  expect.
+- **The claim is proved on Ubuntu and Windows only.** The README says so.
+  macOS is expected to work and is not in CI.
+- **A check keeps Graphviz out.** A package test fails the name, in any
+  letter case, and a `dot` block, in any tracked file outside `docs/plans/`.
+
+**The directories.** Slice 19 changes nothing that
+[The rename to Upshot](#the-rename-to-upshot) lists for the two plugin
+directories. It deletes files, so the count of tracked files falls. It
+changes no manifest field, and the Codex manifest still declares no hook,
+app, or MCP server. A CI step is not part of the package.
+`claude plugin validate .` still reports no block and no warning, and the
+slice runs it again to confirm. Slice 19's new files hold no old name, so
+Slice 18's check passes on them.
 
 ## Slices
 
@@ -1710,6 +1902,86 @@ The user tests by hand before the merge, on the slice's checkout:
 After the merge, the repository rename and its checks follow as that
 section sets out, on the user's go-ahead at that moment.
 
+### Slice 19: Works out of the box
+
+- **Status:** proposed
+- **Depends on:** Slice 18
+
+**Outcome** A member with Node.js 22 or later, Python 3.12 or later, and Git
+can run every helper the skills call, with nothing else installed
+(Decisions 31 and 32). The two `test` jobs prove it on Ubuntu and Windows
+and fail when a helper needs anything more. Nothing in the plugin needs
+Graphviz, and one README section states the requirements.
+[Works out of the box](#works-out-of-the-box) holds the design and the
+choices that merging the plan approved.
+
+**Changes for members** The diagram renderer and the Graphviz conventions
+file are gone from the skill-authoring skill. A skill's diagram is now a
+Mermaid block in its Markdown, which GitHub draws, and nothing in the
+plugin draws one. Skills that show a Python command name `python3`,
+`python`, or `py -3`. The README has one "Requirements" section, and no
+text calls Graphviz optional.
+
+The slice covers:
+
+- A fresh inventory, on merged `main` as Slice 18 left it, of every helper
+  a skill, a reference, or a manifest tells an agent to run: the files in
+  each skill's `scripts/` folder, the root `scripts/` folder, and `tools/`.
+  For each, the pull request records what it runs on, what it imports, and
+  which programs it starts. The table in the linked section is the
+  inventory of Dec 14, 2026, and it is a starting point only: Slices 17
+  and 18 change those files.
+- The diagram renderer, the conventions file, and the tests that exist only
+  for them, deleted. Every Graphviz line in the skill-authoring skill, its
+  guidance, the README, and any other tracked file outside `docs/plans/`
+  goes with them.
+- The Mermaid section in the skill-authoring guidance, as the linked
+  section describes it, with one example block.
+- The out-of-the-box run in both `test` jobs, built as the linked section
+  sets out: the lowest versions, no installed package, the narrow search
+  path, the list of what that path reaches, and the two checks that the
+  path is narrow.
+- The package tests that keep it so: every helper is in the run, a helper
+  imports only the standard library and starts only an allowed program,
+  and Graphviz is named nowhere outside `docs/plans/`. The last test builds
+  the name from pieces, as Slice 3's check builds its names.
+- The Python launcher's name in each skill that shows a Python command.
+- The README's "Requirements" section, with the other statements of
+  requirements replaced by links to it, in the README and the adoption
+  guide. A package test fails when the versions in that section differ from
+  `package.json` or from the workflow.
+- Anything the inventory finds that needs more than the requirement:
+  removed, or replaced with the standard library, in this slice. A finding
+  that would change what a helper does for members is reported to the user
+  before it is changed.
+
+The slice does not tag, release, or submit anything, and it changes no file
+outside this repository. It does not change what the mockup preview or any
+remaining helper does.
+
+**Verify** Package tests and the tool tests pass on both systems, and the
+four checks pass on the pull request's head. The run fails on a branch
+where a helper is made to start `dot`, where a helper imports PyYAML, and
+where a new helper is left out of the run: the pull request records the
+three failed runs. `node tools/upshot.mjs plans check` passes, and
+`claude plugin validate .` reports no block and no warning. The link and
+anchor checks find no broken link, and Slice 18's old-name check passes. The
+skill-authoring scenarios run as trials with a skill that needs a diagram,
+and the pull request records that the agent wrote a Mermaid block and ran
+no renderer.
+
+The user tests by hand before the merge:
+
+- **The diagram.** In the pull request on GitHub, the example block in the
+  skill-authoring guidance shows as a drawing.
+- **The mockup preview.** Started from `upshot-plan` on the slice's
+  checkout, it opens in the browser, reports a click to the agent, and
+  stops.
+- **The requirements.** The README's "Requirements" section reads as the
+  whole list, and the install sections link to it.
+- **The run.** The `test` jobs' log lists the programs the narrow search
+  path reached, and they are only Node.js, Python, and Git.
+
 ## Considered and set aside
 
 - **Config only in `AGENTS.md`, with `Parity` built into the parser.** It adds
@@ -1776,6 +2048,26 @@ section sets out, on the user's go-ahead at that moment.
 - **Keeping the command in `bin/`.** It keeps the path that Slice 1 chose,
   and it keeps Upshot out of claude.ai, which Decision 30 rules out.
 
+- **Drawing diagrams in the mockup preview with a bundled renderer**
+  (Dec 14, 2026). The plugin would draw a diagram itself, offline. It
+  brings back a third-party notice and a file of more than 1 MB, for
+  diagrams that no skill holds. It stays the alternative if the user
+  prefers it at the handoff.
+- **A layout engine written for the plugin.** No notice, but new code to
+  place boxes and arrows, for the same absent diagrams.
+- **Keeping Graphviz and offering to install it.** It is a third thing to
+  install, which Decision 32 rules out.
+- **Node.js only, with the Python helpers ported.** The user accepted
+  Python as a requirement (Decision 32), so the port buys nothing.
+- **Putting this in Slice 17 or Slice 18.** Slice 17 was ready for testing,
+  and Slice 18 is already one large pull request (Decision 33).
+- **A container for the proof.** An image with only Node.js and Python
+  would show the same on Ubuntu, but hosted Windows runners cannot run one,
+  and the claim covers both systems.
+- **A separate CI job for the proof.** Its result would not be a required
+  check unless branch protection changed, and a fifth check would not match
+  what `AGENTS.md` describes.
+
 ## Risks
 
 - **A repository that already has a `docs/plans.md` of another kind** now
@@ -1822,6 +2114,26 @@ section sets out, on the user's go-ahead at that moment.
 - **A directory's rules can change before the submission.** The slice meets
   them as documented on the day it is built, and the name and the rules are
   checked again just before submitting.
+
+- **A narrow search path is not a clean machine.** A helper could reach a
+  program by its full path, or read a file that only a runner has. The
+  package test that reads what each helper starts covers the first, and the
+  inventory in Slice 19's pull request is read by a person.
+- **Slice 19 deletes a file that Slice 17 rewrote.** The renderer's rewrite
+  is spent work of about 90 lines. Slice 17 is not changed for it, because
+  it was ready for the user's testing when Slice 19 was decided.
+- **Slice 19 is written before Slices 17 and 18 have merged.** It names
+  kinds of file, not paths, and whoever builds it takes a fresh inventory
+  first.
+- **Slice 19's pull request may be the first workflow run in the renamed
+  repository.** Slice 18's checks after the rename expect that of the
+  build's Finish pull request. Whichever pull request runs first serves.
+- **Only the lowest versions are tested.** A later Node.js or Python could
+  drop something a helper uses. The helpers use only long-standing parts of
+  each standard library, and the `npx` jobs already run on Node.js 24.
+- **Mermaid's syntax is not checked.** No parser ships, so a broken block
+  is caught when someone looks at it on GitHub, in the pull request that
+  adds it.
 
 - **Stale installed guidance.** A thread keeps the skills it loaded. Stage 2 of
   the bootstrap confirms the loaded version before it starts.
