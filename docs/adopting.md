@@ -2,34 +2,143 @@
 
 Upshot's plan workflow lets a repo keep its plans as checked Markdown: the
 user picks slices, and Upshot builds them through to merged pull requests.
-The [README](../README.md#plans-slices-and-builds) describes it.
+It is turned on by the repository having `docs/plans.md`, the planning index:
+no settings file, and one workflow for every repository.
 
-**One file turns it on: `docs/plans.md`, the planning index.** Skills apply
-the plan workflow in a repo that has it and in no other, and no settings file
-is involved. [When the plan workflow applies](../references/plan-format.md#when-the-plan-workflow-applies)
-states the rule.
+The [README](../README.md#plans-slices-and-builds) has the short form. This
+page has the whole of it: [how the workflow runs](#plans-slices-and-builds),
+[the plan tools](#the-plan-tools), and
+[how a repo adopts it](#adopt-plans-in-a-repository).
 
-To adopt plans, a repo adds:
+## Plans, slices, and builds
+
+New in 2.0. A repository can keep its plans as Markdown files that a tool
+checks, and have Upshot build them one slice at a time.
+
+**The planning index turns this on.** The plan workflow applies when the
+repository has `docs/plans.md`, and on nothing else: no settings file switches
+it on or off. In a repository without that file, nothing in this section
+applies. Work there is verified, pushed once, and opened as a pull request,
+which is also how work that is not a slice is delivered in a repository with
+plans. See
+[when the plan workflow applies](../references/plan-format.md#when-the-plan-workflow-applies).
+
+| Word | Meaning |
+| --- | --- |
+| **Plan** | One Markdown file in `docs/plans/` about one scope of work, listed once in the index `docs/plans.md` |
+| **Slice** | One section of a plan that one pull request delivers. Its reference is `<plan>/<id>`, such as `search/2` |
+| **Build** | One run that takes the slices you picked to merged pull requests |
+
+A slice starts with a field list, and its `Status` says whether anyone may build
+it:
+
+```markdown
+### Slice 2: Search box
+
+- **Status:** authorized on Dec 2, 2026
+- **Merge:** after testing
+- **Depends on:** Slice 1
+
+**Outcome** A reader can find a page by typing part of its title.
+```
+
+The [plan format](../references/plan-format.md) has every state and field, a
+template, and a worked example.
+
+### From a request to merged slices
+
+| Step | Skill | What happens |
+| --- | --- | --- |
+| 1. Plan | [`upshot-plan`](../skills/upshot-plan/SKILL.md) | Asking for a plan gets one: the planner writes it on a planning branch and opens a pull request. Its new slices are `proposed`, which authorizes nothing |
+| 2. Hand off | `upshot-plan` | Once that pull request is green, you get one question: merge the plan only, merge and build every slice that is ready, or merge and build some. Each slice shows its merge policy beside it |
+| 3. Record the pick | [`upshot-build`](../skills/upshot-build/SKILL.md) | Picking a slice authorizes it. A docs-only status pull request marks the picked slices `in progress` before any of them starts |
+| 4. Build each slice | `upshot-build`, then [`upshot-deliver`](../skills/upshot-deliver/SKILL.md) in each slice | Each slice runs on its own branch with one Git owner. It opens a draft pull request at its first commit, and its last push replaces the slice's text in the plan with a short summary and the rules later work relies on |
+| 5. Merge | `upshot-build` | The build coordinator checks each pull request itself, keeps the merge order, and merges. Then it reports what merged and what members will notice |
+
+A build also starts without a new plan. Ask "What can we build next?" and
+`upshot-build` lists the slices that are ready, the ones that only wait for
+your pick, and the ones it will not offer, each with its reason.
+
+**The merge policy.** Each slice has one, in its `Merge` item:
+
+- `after testing` is the default. The slice stops at a green, ready pull
+  request. The coordinator sends you a checklist and one question that names
+  the head, and it merges only the revision you tested and approved.
+- `on green` records your approval ahead of time. The slice merges once every
+  required check has passed on its current head, with no question.
+
+Your own later words win over the plan in either direction. Green CI never
+implies `on green`. The status pull request and a build's Finish pull request,
+which only record what you already decided, also merge on green. The rules are
+stated once, in [merge exceptions](../references/ci-completion.md#merge-exceptions).
+
+**How slices run.** With thread tools, such as those T3 Code provides, a slice
+that members will see runs in its own thread with its own worktree. A small
+slice only contributors see runs as a subagent. Without thread tools every slice
+runs as a subagent, and without subagents the coordinator builds them one after
+another. It tells you which it used. See [threads](../references/threads.md).
+
+**An optional second opinion.** When the session can reach the other provider,
+planning and builds each ask once whether you want a cross-provider review. It
+is opt-in and never holds a build. See
+[cross-provider review](../references/cross-provider-review.md).
+
+## The plan tools
+
+One command checks and queries the plans in `docs/plans/`:
+
+```text
+upshot plans check            # validate every plan and the index
+upshot plans status [--json]  # every slice with its state
+upshot plans ready [--all]    # the slices that can start now; --all adds the authorized ones that wait
+```
+
+`plans status` on the [sample repository](../tests/fixtures/sample-repo/) prints
+lines like these:
+
+```text
+text-tidy/4  authorized on Dec 8, 2026  merge: on green  waits on: Slice 3
+text-tidy/5  authorized on Dec 9, 2026  merge: after testing
+tidy-cli/1  authorized on Dec 11, 2026  merge: on green
+```
+
+It exits 0 on success, 1 when the plans have problems (each reported as
+`path:line`), and 2 on a usage error. The tools are plain JavaScript modules
+with no dependencies. [Requirements](../README.md#requirements) has the
+Node.js version.
+
+## Adopt plans in a repository
+
+A repository adopts the plan workflow by adding:
 
 1. [`docs/plans.md` and a first plan](#1-the-planning-index-and-a-first-plan)
-2. [The repo's commands in `AGENTS.md`](#2-the-repos-commands-in-agentsmd)
+2. [The repo's commands in `AGENTS.md`](#2-the-repos-commands-in-agentsmd),
+   including the one that runs the plan tools
 3. [One CI step that runs `plans check` at a pinned commit](#3-the-pinned-command-and-ci)
 
-There is no migration command. The three steps fit in one ordinary pull
-request, and [what changes once the index is there](#what-changes-once-the-index-is-there)
+There is no settings file and no migration command. The three steps fit in
+one ordinary pull request, and
+[what changes once the index is there](#what-changes-once-the-index-is-there)
 says what to expect after it merges.
 
-**Upshot can start it for you.** In a repo without an index, `upshot-plan`
-asks once whether to start one, when the work is architectural or its plan
-splits into ordered slices that take more than one pull request. It never asks
-for a spike or for bounded work, however many pull requests the bounded work
-is delivered in. On yes, its plan pull request adds `docs/plans.md` and the
-first plan, and that same pull request should add steps 2 and 3: the
+**Upshot can start it for you.** You do not have to start by hand. In a
+repository without an index, `upshot-plan` asks once whether to start one,
+when the work is architectural or its plan splits into ordered slices that
+take more than one pull request. It never asks for a spike or for bounded
+work, however many pull requests the bounded work is delivered in. On yes, its
+plan pull request adds the index and the first plan. On no, it carries on and
+does not ask again in that thread.
+
+That same pull request should add steps 2 and 3: the
 [`plans` command](#where-a-new-index-gets-the-plans-command) and the CI step.
+
+After updating the plugin, start a new thread. An existing thread keeps the
+skills it already loaded.
 
 ## 1. The planning index and a first plan
 
-Two paths hold the plans:
+`docs/plans.md` is the one entry point to a repository's plans, and its
+presence is what turns the plan workflow on. Two paths hold the plans:
 
 - `docs/plans.md` is the index: one table row per plan, saying when to read it.
   It only routes and carries no status.
@@ -38,12 +147,8 @@ Two paths hold the plans:
   Use lowercase letters, digits, and hyphens.
 
 The paths are fixed and not configured, and a mockup the user approved for a
-slice is saved as `docs/plans/mockups/<plan>/<slice-id>.html`. Branch names
-are not configured either: Upshot names a branch for what it is for,
-`plan-<subject>`, `<plan>-<id>`, or `build-<plan>`, and uses that exact name.
-A prefix such as a person's initials is personal, other contributors do not
-share it, and Upshot adds none. See
-[branch names](../references/plan-format.md#branch-names).
+slice is saved as `docs/plans/mockups/<plan>/<slice-id>.html`. The tools read
+no settings file.
 
 Start the index like this:
 
@@ -57,25 +162,6 @@ dependencies. This index only routes: it carries no status.
 | --- | --- |
 | [Search](plans/search.md) | Working on finding pages by title or text |
 ```
-
-**A field of the repo's own.** A slice's built-in fields are `Status`,
-`Merge`, `Depends on`, and `Gates`. When the repo's slices need another, declare
-it in the index, in a "Slice fields" section: one list item per field, with an
-optional pattern in a code span.
-
-```markdown
-## Slice fields
-
-- **Tier:** `^T\d+$`
-- **Area**
-```
-
-With that section, a slice may carry `- **Tier:** T1, T2`, and `plans check`
-fails an item that does not match the pattern. A field that is neither built
-in nor declared fails the check, so a typo in a field name is caught. A
-mistake in the section itself is a check problem reported as
-`docs/plans.md:<line>`. The
-[plan format](../references/plan-format.md#slice-fields) has the full rules.
 
 For the first plan, there are two ways:
 
@@ -114,6 +200,41 @@ Each problem prints as `path:line: message`, with the expected format in the
 message. `plans status` then lists every slice with its state, and `plans ready`
 lists the ones that can start now. [Step 3](#3-the-pinned-command-and-ci) covers
 the command and its requirements.
+
+### Slice fields
+
+The index is also where a repository declares slice fields of its own. A
+slice's built-in fields are `Status`, `Merge`, `Depends on`, and `Gates`. A
+repository whose slices need another declares it in `docs/plans.md`, in a
+"Slice fields" section: one list item per field, with an optional pattern in a
+code span.
+
+```markdown
+## Slice fields
+
+- **Tier:** `^T\d+$`
+- **Area**
+```
+
+That section allows `- **Tier:** T1, T2` in a slice. `plans check` accepts
+each declared field as a list, split like `Depends on` (commas and "and"),
+whose items match the pattern when there is one, and `--json` reports them
+under `fields`. A field that no item declares fails the check. A mistake in
+the section, such as a pattern that is not a regular expression, is a check
+problem reported as `docs/plans.md:<line>`, with exit code 1. The
+[plan format](../references/plan-format.md#slice-fields) has the full rules.
+
+Because an undeclared field fails the check, a typo in a field name is caught.
+
+### Branch names
+
+Branch names are not configured. Upshot names a branch for what it is for:
+`plan-<subject>`, `<plan>-<id>`, and `build-<plan>`. A prefix such as your
+initials is a personal setting that other contributors do not share, so no
+file in the repository holds one and Upshot adds none. It passes these exact
+names to the host. A host such as T3 Code puts your prefix only on the
+branches it names itself, so these branches do not get it. See
+[branch names](../references/plan-format.md#branch-names).
 
 ## 2. The repo's commands in `AGENTS.md`
 
@@ -169,7 +290,8 @@ Keep everything that is the repo's own.
 
 ## 3. The pinned command and CI
 
-A repo calls the plan tools with one `npx` command:
+A repository and its CI call the tools with one `npx` command at a pinned
+commit, before installing anything:
 
 ```text
 npx --yes github:octadecimal/upshot#<commit> plans check
@@ -182,9 +304,12 @@ Replace `<commit>` with a full 40-character commit SHA from
 Keep the `github:` prefix. The package is not published to the npm registry,
 so `npx upshot` alone would run an unrelated package.
 
+The sections below say [where to keep the pin](#where-to-keep-the-pin), how to
+call it [in CI](#in-ci), and [how to move it](#moving-the-pin).
+
 A pin, an install, or an instruction file from before 2.0.0 uses earlier
-names. [Renamed in 2.0](../README.md#renamed-in-20) lists them and the steps
-for moving.
+names. [Renamed in 2.0](renamed-in-2.0.md) lists them and the steps for
+moving.
 
 **The pin is a full commit SHA, not a branch or a tag.** A branch moves under
 the repo without a change in its history, and a short SHA can become ambiguous.

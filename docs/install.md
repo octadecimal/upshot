@@ -1,0 +1,154 @@
+# Install guide
+
+The [README](../README.md#install) has the short path. This page has the full
+steps for both harnesses, what to do with an existing install, and how the
+plugin is packaged for a plugin directory.
+
+| Harness | Start at |
+| --- | --- |
+| Claude Code | [Install in Claude Code](#install-in-claude-code) |
+| Codex | [Install locally in Codex](#install-locally-in-codex) |
+
+First check the [requirements](../README.md#requirements). Then add the
+[personal instructions](#personal-instructions) in either harness.
+
+Both run the same 13 skills, gates, and delivery rules, with the model mapping
+in [Model routing](workflow.md#model-routing).
+
+## Install in Claude Code
+
+The plugin id is `upshot@upshot` (marketplace `upshot`, defined in
+`.claude-plugin/marketplace.json`). Add the marketplace from a local clone or from
+GitHub, then install:
+
+```text
+claude plugin marketplace add <path-or-octadecimal/upshot>
+claude plugin install upshot@upshot
+```
+
+Start a fresh session and verify all 13 `upshot:` skills appear. Then add the
+[personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
+preserving any existing content.
+
+The Claude plugin declares a SessionStart hook (a Node script in `scripts/`) that
+loads `upshot-start` at session start; Codex declares no hook. The hook needs
+nothing beyond the [requirements](../README.md#requirements).
+
+Start a new session; existing sessions retain already-loaded instructions. Validate
+a local copy with `claude plugin validate <path>`.
+
+## Install locally in Codex
+
+This public repository can be cloned without authentication.
+The plugin uses Codex's existing tools and account;
+its Codex manifest declares no MCP server, session hooks, or paid API integration.
+[Requirements](../README.md#requirements) lists what the plugin needs on your machine.
+Subagent model selection requires a Codex session that exposes it.
+
+The standard personal-marketplace layout is:
+
+```text
+~/plugins/upshot/                 # this repository or its worktree
+~/.agents/plugins/marketplace.json        # personal catalog, outside this repo
+```
+
+Clone the repository into that plugin directory if it is not already present:
+
+```text
+git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
+```
+
+A fresh clone uses the default `main` branch. Do not clone over an existing
+checkout or worktree.
+
+Register the following entry in the `plugins` array of the personal marketplace,
+preserving existing entries and metadata:
+
+```json
+{
+  "name": "upshot",
+  "source": { "source": "local", "path": "./plugins/upshot" },
+  "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+  "category": "Productivity"
+}
+```
+
+For a new personal marketplace, use top-level `name: "personal"`,
+`interface: {"displayName": "Personal"}`, and the `plugins` array. Install with:
+
+```text
+codex plugin add upshot@personal
+```
+
+Use the existing marketplace name if yours differs. Codex discovers the standard
+personal marketplace automatically. The source repository is a plugin, not a
+standalone marketplace, so do not pass its GitHub URL to `plugin marketplace add`.
+
+After source updates, follow Codex's plugin cache/reinstall procedure and start a
+new thread. Editing the source does not prove an existing thread loaded it.
+
+## Personal instructions
+
+Add the text under [Make it your default](../README.md#make-it-your-default)
+to your personal instructions, `~/.codex/AGENTS.md` for Codex and
+`~/.claude/CLAUDE.md` for Claude Code, preserving any existing content. The
+text is the same in both.
+
+Start a new thread and verify all 13 Upshot skills are available. Existing
+threads retain already-loaded instructions. If another workflow plugin with
+overlapping skills is installed, remove it through its harness's own plugin
+command, so that one set of gates runs. Do not manually remove plugin-cache
+files.
+
+## Existing installations and artifacts
+
+After updating or reinstalling the plugin, verify all 13 skills through fresh
+skill discovery, then start a new thread; existing threads retain their loaded
+instructions. An install from before 2.0.0 is not updated: it is replaced, as
+[Renamed in 2.0](renamed-in-2.0.md) describes.
+
+Use `git worktree move` for a linked marketplace source. If moving the primary
+checkout, run `git worktree repair` from its new location and verify every linked
+worktree. Update the Git remote to the repository URL above.
+
+New checkpoints use `<git-common-dir>/upshot/`, and new execution artifacts use
+`.upshot/tasks/`. Both folders ignore themselves in Git. Preserve existing
+checkpoints, preview sessions, and artifact directories at their recorded
+locations when resuming earlier work. Do not rewrite historical logs, Git
+history, or old plugin caches. Keep caches needed by running previews intact
+when retiring a previous copy of the plugin.
+
+## Package for a plugin directory
+
+Nothing here submits the plugin anywhere. A directory takes either the public
+repository or a ZIP file, and both come from one tagged commit:
+
+```text
+git archive --format=zip --output=upshot-2.0.0.zip <tag>
+```
+
+`git archive` packs only tracked files, so the ZIP holds no cache, worktree,
+or local state, and with no `--prefix` the manifests sit at the ZIP's root,
+where a directory looks for them. The manifests are `.claude-plugin/plugin.json` for Claude Code
+and `.codex-plugin/plugin.json` for Codex, and each holds only the fields its
+provider documents. Check a copy before sending it with
+`claude plugin validate <path>`. The plugin has no privacy policy or terms of
+service page, so those fields are unset.
+
+What the plugin runs, for a directory's review:
+
+- **One hook, in Claude Code only.** At session start, a Node script reads
+  `skills/upshot-start/SKILL.md` from the plugin's own folder and prints it as
+  context. It reaches no network. The Codex manifest declares no hook, app, or
+  MCP server.
+- **The mockup preview**, only when a skill starts it. A Node server, on the
+  loopback address by default, serves one task-owned folder and records clicks to a file
+  in it. It sends nothing elsewhere.
+- **Helper scripts** in `skills/*/scripts/` and the plan tools in `tools/`,
+  which read and write files in the working directory. Three of them call Git,
+  one runs the test command it is given, and the preview opens a browser tab
+  with the system's opener when asked. None starts any other program, and a
+  check fails one that does.
+
+The plugin has no telemetry and bundles no credentials. Its skills direct the
+agent to use Git and the host's own tools, such as `gh`, with your account.
