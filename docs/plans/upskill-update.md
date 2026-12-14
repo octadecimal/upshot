@@ -25,7 +25,10 @@ the new pin. The installed plugin has its own version and update process.
 
 ### Slice 1: Update a repository's pinned Upshot command
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** `upskill-update` checks the calling repository's pin and, when an
 update is needed and authorized, delivers one PR that changes only the SHA
