@@ -13,6 +13,11 @@ retire 1.x. They remove the `waypoint.json` switch that Slices 2, 6, 8, 9, and
 11 built, and they are not authorized. See
 [Retiring the 1.x gate](#retiring-the-1x-gate).
 
+Slices 16 and 17 were proposed on Dec 14, 2026, after the user decided to
+rename and merge the skills and to rewrite the code adapted from Superpowers.
+They are not authorized. See
+[Skill names and rewritten code](#skill-names-and-rewritten-code).
+
 [Planning index](../plans.md)
 
 **Goal** A project can keep its plans as checked Markdown in its own repo, pick
@@ -122,9 +127,38 @@ worktrees under `.worktrees/` were clean.
     request. Only a slice opens a draft pull request at its first commit.
 19. **The removal ships in 2.0.0** (user, Dec 13, 2026). 2.0.0 is not tagged or
     published until Slices 13 to 15 have merged, so no released version has a
-    `waypoint.json` switch.
+    `waypoint.json` switch. Extended by Decision 25: the hold also covers
+    Slices 16 and 17.
 20. **The removal is planned as new slices that follow Slice 12** (user,
     Dec 13, 2026). Slice 12 stays as it is and keeps the switch.
+21. **The skills get new names, and every skill keeps the `waypoint-`
+    prefix** (user, Dec 14, 2026). Thirteen of the 15 names change;
+    `waypoint-plan` and `waypoint-build` already have their new names. The
+    names are in the table under
+    [Skill names and rewritten code](#skill-names-and-rewritten-code). The
+    prefix stays because Codex mentions a skill by its bare name, `$name`,
+    with no plugin namespace, so a name such as `plan` or `review` could
+    clash with another plugin's skill.
+22. **Two pairs of skills are merged** (user, Dec 14, 2026):
+    `executing-plans` with `subagent-driven-development`, and
+    `requesting-code-review` with `receiving-code-review`. Waypoint then has
+    13 skills.
+23. **The renames and merges are Slice 16, and the rewrite is Slice 17**
+    (user, Dec 14, 2026). Each is its own pull request. Slice 16 follows
+    Slice 15, and Slice 17 follows Slice 16.
+24. **The code adapted from Superpowers is rewritten, and the notice is
+    deleted** (user, Dec 14, 2026). Each adapted file is rewritten from a
+    written description of its behavior, without reading the original. A
+    check then confirms that no line of 30 characters or more matches
+    Superpowers 6.3.0 (commit `b36e0829`) or its latest release, and
+    `licenses/superpowers-MIT.txt` is deleted. The user retests the mockup
+    preview by hand. After Slice 17, nothing in Waypoint mentions
+    Superpowers. This replaces the user's earlier decision of Dec 13, 2026,
+    "Remove all but one notice", which was recorded only in the prompts of
+    Slices 14 and 15 and kept that file.
+25. **2.0.0 is not tagged or published until Slices 16 and 17 have merged**
+    (user, Dec 14, 2026). This extends Decision 19, so no released version
+    has the old skill names or the adapted code.
 
 ## What is general and what belongs to a repo
 
@@ -355,6 +389,154 @@ plan pull request approves them:
 
 **Folkstead** then needs no config file to move to 2.0: it already has
 `docs/plans.md`, and it adds a "Slice fields" section that declares `Parity`.
+
+### Skill names and rewritten code
+
+Added on Dec 14, 2026, for Slices 16 and 17. The user's answers are in the
+thread "Waypoint 2.0" and are dated in UTC.
+
+**Why** Eleven of the 15 skills have the names they had in Superpowers, and
+six files still hold lines adapted from it. On Dec 14, 2026, every tracked
+file was compared with Superpowers 6.3.0 and 7.1.0, line by line, with
+surrounding space trimmed and lines under 30 characters ignored. 171 lines
+matched:
+
+| Where | Matching lines |
+| --- | --- |
+| `skills/waypoint-plan/scripts/`: `server.cjs` 36, `helper.js` 31, `frame-template.html` 4, `start-server.cjs` 3 | 74 |
+| `skills/waypoint-plan/spec-document-reviewer-prompt.md` | 22 |
+| `skills/writing-skills/scripts/render_graphs.mjs` | 7 |
+| `licenses/superpowers-MIT.txt`, which Slice 17 deletes | 15 |
+| `LICENSE`: the standard MIT text, which Waypoint's own license needs | 14 |
+| 30 other files, one or two lines each, and seven in `tests/preview-companion.test.cjs` | 39 |
+
+Most of the last row is lines any author writes the same way, such as
+`import assert from "node:assert/strict";`. The rest are three `name:` lines
+that Slice 16 renames and a few headings and example lines.
+
+**The names** (Decisions 21 and 22). The user chose the 15 new names from a
+table of unprefixed names. They were then shown the 13 prefixed names as a
+list and chose to keep the prefix on all of them. This table is that list:
+
+| Today | After Slice 16 |
+| --- | --- |
+| `using-waypoint` | `waypoint-start` |
+| `waypoint-plan` | `waypoint-plan` |
+| `waypoint-build` | `waypoint-build` |
+| `waypoint-complete` | `waypoint-deliver` |
+| `writing-plans` | `waypoint-task-plan` |
+| `executing-plans` and `subagent-driven-development` | `waypoint-tasks` |
+| `dispatching-parallel-agents` | `waypoint-parallel` |
+| `systematic-debugging` | `waypoint-debug` |
+| `test-driven-development` | `waypoint-tdd` |
+| `requesting-code-review` and `receiving-code-review` | `waypoint-review` |
+| `using-git-worktrees` | `waypoint-worktrees` |
+| `verification-before-completion` | `waypoint-verify` |
+| `writing-skills` | `waypoint-author-skills` |
+
+In Claude Code a skill is called `waypoint:waypoint-plan`, and in Codex
+`$waypoint-plan`.
+
+**What `waypoint-tasks` keeps.** It carries out a task plan in one of two
+ways, and it drops no rule from either source.
+
+| Way | From | Keeps |
+| --- | --- | --- |
+| In order | `executing-plans` | The plan checked against the checkout, one edit-only worker for each task, the coordinator's check of each diff and its evidence, review at natural boundaries, and the checkpoint file |
+| With fresh workers and review | `subagent-driven-development` | The workspace and ledger, the cross-task scan, task briefs, a fresh worker for each task, the staged review package, the task review gate, the fix loop of at most five rounds, the commit for each accepted task, the planner's review of the whole branch, and the three helper scripts and three prompts |
+
+- The skill chooses by the rule the two skills state today. Independent
+  tasks that justify a review of each task run with fresh workers and
+  review. Tightly coupled or sequential tasks, a session with little room to
+  run workers, and a plan that forbids commits run in order. The user can
+  name either way.
+- Mode and authority, the worktree, model routing, replanning by the
+  planner, continuation, and the handover to `waypoint-deliver` are stated
+  once, not once in each skill.
+- "Executing one slice" stays, with its rules for recovering a slice from
+  its pull request's description.
+
+**What `waypoint-review` keeps.** It has two parts, and it drops no rule from
+either source.
+
+| Part | From | Keeps |
+| --- | --- | --- |
+| Asking for a review | `requesting-code-review` | When a review is expected, the fixed base and head, the reviewer's package and prompt, the read-only reviewer, the choice of reviewer model, and the rule that approval covers only the reviewed revision and grants no authority |
+| Acting on a review | `receiving-code-review` | Checking each finding against the code before any edit, asking only about a real ambiguity, the order of fixes, a failing test before a behavior fix, one edit-only worker for each set of fixes, pushing back with evidence, and replying in the original thread |
+
+- Review that nobody asked for, such as a person's comments on a pull
+  request, enters at the second part.
+- How each severity of finding is handled is stated once, in the second
+  part. `requesting-code-review` states it a second time today.
+
+**Choices this section makes that the user has not confirmed.** Merging the
+plan pull request approves them:
+
+- **The old names stop working.** There is no alias and no stub skill, and
+  no skill or reference routes an old name to a new one. 2.0.0 is the
+  release that breaks them. A package test fails an old name in any file
+  under `skills/`, `references/`, `scripts/`, or `tests/`. The README and
+  `docs/adopting.md` are outside that test, and they hold the one table of
+  old names and new ones that Slice 16 adds for readers.
+- **`waypoint-tasks` keeps its second way in a page of its own** inside the
+  skill, so `SKILL.md` holds the shared rules, the choice, and the first
+  way.
+- **The helper names that abbreviate the old skill name change too.**
+  `sdd_workspace.py` becomes `task_workspace.py`, the workspace moves from
+  `.waypoint/sdd/` to `.waypoint/tasks/`, and `tests/test_sdd_helpers.py` is
+  renamed. An existing `.waypoint/sdd/` workspace is not migrated: a thread
+  that is partway through a plan finishes with the skill it loaded.
+- **How the rewrite stays independent.** One agent reads Waypoint's current
+  files and writes, for each, what it does: its inputs, outputs, flags,
+  messages, files, errors, and safety rules, in prose with no code. The old
+  files are then deleted from the branch. A fresh worker that has read
+  neither the old files nor Superpowers writes each new file from that
+  description and the existing tests. The description goes in the pull
+  request, not in a shipped file.
+- **What the rewritten files must still do.** The names, flags, and messages
+  that `visual-companion.md`, `references/ui-previews.md`, and
+  `tests/preview-companion.test.cjs` rely on stay. A file's name may stay.
+- **The baseline is committed as hashes, and the check fetches nothing.**
+  A file under `tests/` holds one shortened SHA-256 hash for each distinct
+  line of 30 characters or more in Superpowers 6.3.0 (commit
+  `b36e0829c6d0140e93cfef2ca599b1b07d4a7797`) and in its latest release on
+  the day Slice 17 is built (7.1.0 on Dec 14, 2026: commit
+  `522986dabe61efd8bee711a6ffe30df679cf6195`). That is about 22,500 hashes.
+  A line counts when it has 30 characters or more after the space at its
+  ends is trimmed. Its runs of space are collapsed only after that, before
+  it is hashed. A hash is not the line, so the file holds none of
+  the text and names nothing. The check hashes every line of every tracked
+  file the same way and fails on a match, with the path and line number. It
+  runs in the required `test` jobs on both systems, with no network.
+- **Where the baseline comes from.** The repository is
+  `github.com/obra/superpowers`. The latest release is the one GitHub marks
+  as latest on the day Slice 17 is built, and the slice's summary records
+  both commits. Whoever builds the slice clones it outside this repository.
+- **When the baseline cannot be fetched.** Only the command that writes the
+  hash file needs Superpowers, and it is given the path of a local clone and
+  the two full commit ids. It reads each file from Git at that commit, never
+  from the working tree, so a local edit cannot change the result. When the
+  clone or a commit is missing, the command fails and writes nothing: a
+  committed file stays as it was, and with no committed file yet the check
+  fails, so Slice 17 cannot be marked ready without the baseline. The check
+  itself never needs a fetch, so it cannot be skipped.
+- **A later Superpowers release is not tracked.** The check guards against
+  adapted lines that are left over, and those can only come from a version
+  that existed when the code was adapted.
+- **Lines the check allows.** A short list in the check holds exact lines
+  that any author writes the same way: an import, a language idiom, and the
+  standard MIT sentences in `LICENSE`. Every other match is reworded, not
+  allowed. Slice 17's pull request lists each allowed line for the user to
+  read, and a later addition gives its reason beside it. This list narrows
+  Decision 24's "no line": without it, Waypoint's own MIT license and
+  ordinary imports would fail the check.
+- **A file with three or more matching lines that the list does not allow**
+  is rewritten from a description by a fresh worker, like the six named
+  files. A file with one or two has those lines reworded where they stand.
+- **"Nothing in Waypoint mentions Superpowers"** means every tracked file
+  outside `docs/plans/`. This plan and Git history keep the record, and a
+  package test fails the name anywhere else, with the name built from
+  pieces as Slice 3's check builds its names.
 
 ## Slices
 
@@ -1049,6 +1231,103 @@ The slice covers:
 **Verify** Package tests pass on both systems. Every link in the README and
 the guide resolves. The trial's recorded actions match the scenarios.
 
+### Slice 16: Skill names and merges
+
+- **Status:** proposed
+- **Depends on:** Slice 15
+
+**Outcome** Waypoint has 13 skills, each named as the table in
+[Skill names and rewritten code](#skill-names-and-rewritten-code) gives, and
+no shipped file holds an old name (Decisions 21 and 22).
+
+**Changes for members** Every skill except `waypoint-plan` and
+`waypoint-build` has a new name, and the old names stop working. Two pairs
+of skills are now one skill each: `waypoint-tasks` carries out a task plan
+in order or with fresh workers and review, and `waypoint-review` covers
+asking for a review and acting on one. Instruction files outside this
+repository that name a skill, such as a personal `AGENTS.md`, are the
+member's to update.
+
+The slice covers:
+
+- Each skill's folder, the `name` and `description` in its `SKILL.md`, its
+  title, and its `agents/openai.yaml`: the display name, the short
+  description, and the `$name` in the default prompt.
+- `waypoint-tasks` and `waypoint-review`, each keeping what that section
+  lists from both of its sources. The helper scripts, the prompts, and
+  `code-reviewer.md` move with them, and the helpers that abbreviate the
+  old skill name are renamed as that section proposes.
+- Every link and mention in `skills/` and `references/`, including both
+  provider files, the two tool guides, `.gitattributes`, and any manifest
+  text that names a skill.
+- The SessionStart hook, `scripts/claude-session-start.cjs`, which loads
+  `waypoint-start`, and its test.
+- Package tests: `EXPECTED_SKILLS` holds the 13 names, the helper tests
+  follow their scripts, and a new check fails an old skill name in any
+  shipped file, with the names built from pieces.
+- `tests/scenarios.md` and `tests/behavioral-regressions.md`: every scenario
+  uses the new names. New scenarios cover a task plan of independent tasks,
+  a task plan of coupled tasks, a task plan that forbids commits, a review
+  that is asked for and then acted on, a wrong finding that is pushed back
+  with evidence, and review comments that arrive when no review was asked
+  for.
+- The README and `docs/adopting.md`: the names, the count of 13, and one
+  table of old names and new ones for people who used the old names.
+
+**Verify** Package tests pass on both systems, and the link and anchor
+checks find no broken link. A search of the shipped paths finds no old
+name. The routing scenarios and the new scenarios run as trials, and the
+pull request records them. In a new Claude Code session and a new Codex
+session on the branch's plugin, the user sees 13 skills, the session starts
+with `waypoint-start`, and `waypoint-plan`, `waypoint-tasks`, and
+`waypoint-review` each load by name. Codex has no session hook, so its
+session starts from the user's personal instructions: that trial runs after
+those instructions name `waypoint-start`.
+
+### Slice 17: Rewritten code and no notice
+
+- **Status:** proposed
+- **Depends on:** Slice 16
+
+**Outcome** No line of 30 characters or more in a tracked file matches
+Superpowers, apart from the allowed lines that the linked section defines.
+A check keeps it so, `licenses/superpowers-MIT.txt` is gone,
+and no tracked file outside `docs/plans/` mentions Superpowers
+(Decision 24).
+
+**Changes for members** The mockup preview is new code that is meant to
+behave as before: it starts the same way, shows a mockup in the browser,
+reports a click, and reloads a revision in the same tab. The `licenses/`
+folder is gone.
+
+The slice covers:
+
+- A written description of the behavior of each of these files, and then a
+  new file written from it, as
+  [Skill names and rewritten code](#skill-names-and-rewritten-code)
+  proposes: `helper.js`, `server.cjs`, `start-server.cjs`, and
+  `frame-template.html` in `skills/waypoint-plan/scripts/`,
+  `skills/waypoint-plan/spec-document-reviewer-prompt.md`, and
+  `scripts/render_graphs.mjs` in the skill that Slice 16 names
+  `waypoint-author-skills`.
+- Every other matching line that the list of allowed lines does not hold:
+  reworded where it stands, or its file rewritten, by the rule of three
+  lines in that section.
+- The command that writes the hash file, the committed hash file, the check,
+  and its short list of allowed lines.
+- `licenses/superpowers-MIT.txt` and its folder deleted, with the README's
+  License section and any manifest field that names the file.
+- A package test that fails the name Superpowers in a tracked file outside
+  `docs/plans/`.
+
+**Verify** Package tests and `tests/preview-companion.test.cjs` pass on both
+systems. The check passes, and it fails when a line from the baseline is
+put back into a copy of a file. The pull request holds the description of
+each file and lists every allowed line. The user starts a mockup preview
+from `waypoint-plan`, sees it in the browser, picks an option and sees the
+agent receive it, sees a revision load in the same tab, and stops the
+preview.
+
 ## Considered and set aside
 
 - **Config only in `AGENTS.md`, with `Parity` built into the parser.** It adds
@@ -1079,6 +1358,20 @@ the guide resolves. The trial's recorded actions match the scenarios.
   tools, most skills, the tests, the README, the icon, and the version
   (Decision 20).
 
+- **Names with no prefix**, such as `plan` and `review` (Dec 14, 2026).
+  They read well in Claude Code, which adds the plugin's name, but in Codex
+  a bare `$review` can clash with another plugin's skill (Decision 21).
+- **Folding the renames into Slice 14, or the rewrite into Slice 16.** Each
+  pull request would be larger to review, and the mockup preview could not
+  be tested by itself (Decision 23).
+- **Keeping one notice and the adapted code.** It was the earlier decision,
+  and it leaves a license file and about 100 adapted lines (Decision 24).
+- **Fetching Superpowers when the check runs.** It would compare against
+  each new release, but a required check would depend on the network, and a
+  workflow file would have to name the project.
+- **Aliases for the old skill names.** They would keep old instructions
+  working, and keep the old names in every list of skills.
+
 ## Risks
 
 - **A repository that already has a `docs/plans.md` of another kind** now
@@ -1090,6 +1383,21 @@ the guide resolves. The trial's recorded actions match the scenarios.
   the user's own authorization.
 - **Slices 13 to 15 are written against Slice 12 as its pull request stood on
   Dec 13, 2026.** Whoever builds them reads the merged Slice 12 first.
+
+- **A thread keeps the skill names it loaded.** After Slice 16 merges and
+  the installed plugin is updated, a launch prompt names the new skills, and
+  before that it names the old ones. Whoever launches a thread checks which
+  version is installed and names the skills that version has.
+- **A merged skill could lose a rule.** Slice 16's pull request lists each
+  section of the four source skills beside where it went, and the new
+  scenarios cover both ways of running tasks and both parts of a review.
+- **The rewritten preview could behave differently.** Its tests are kept and
+  must pass unchanged in what they assert, and the user retests it by hand
+  before Slice 17 merges.
+- **A worker could reproduce a line it has seen before.** The check runs on
+  the rewritten files, so a reproduced line fails the pull request.
+- **Slices 16 and 17 are written against `main` as it stood before Slices 14
+  and 15 merged.** Whoever builds them reads both merged slices first.
 
 - **Stale installed guidance.** A thread keeps the skills it loaded. Stage 2 of
   the bootstrap confirms the loaded version before it starts.
