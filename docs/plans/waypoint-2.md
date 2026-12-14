@@ -1307,19 +1307,21 @@ statements in the chosen option's description need a qualifier to be true:
 | --- | --- | --- |
 | "Upshot collects and sends nothing" | No helper has a server to send to. The only outbound request in the helpers is `start-server.cjs` asking its own preview server, on the machine, for its status | The developer receives nothing: there is no Upshot server, account, telemetry, or analytics |
 | "It runs locally" | The hook, the preview, and the helper scripts run on the member's machine. The skills are instructions to an agent, and the agent's harness sends the conversation to its model provider | Upshot's own code runs locally. The harness that runs it, Claude Code or Codex, handles the conversation under its provider's own terms, and Upshot adds nothing to that |
-| "uses git and gh with your own credentials" | True of what the skills direct. Two more things reach a network on the member's behalf: a repository that keeps plans runs the pinned `npx` command, which downloads the plan tools from GitHub, and a cross-provider review sends the plan or the diff to the other provider's model through the host's tools | Names all three: Git and `gh` against the member's own hosts, the pinned command's download from GitHub, and the cross-provider review, which is opt-in and asked each time |
-| "its preview server binds to loopback" | It binds `127.0.0.1` by default. `--host` or `UPSHOT_PREVIEW_HOST` binds another address, which `visual-companion.md` allows only through a route the operator approves. Every request needs the session's random key | The preview listens on the loopback address unless the operator chooses another, and needs a key that only the session's link holds |
-| The preview "writes only inside its task folder" (the build's wording) | It writes under the session folder it is given: the screens in `content/`, and the port, key, server record, lock, and click events in `state/` | The same, and that the click events stay in that folder until the member deletes it |
+| "uses git and gh with your own credentials" | True of what the skills direct. Two more things reach a network on the member's behalf: a repository that keeps plans runs the pinned `npx` command, which downloads the plan tools from GitHub, and a cross-provider review sends the plan or the diff to the other provider's model through the host's tools | Names all three: Git and `gh` against the member's own hosts, the pinned command's download from GitHub, and the cross-provider review. That review is opt-in. It is asked once for a plan and once for a build, and a build's answer covers every slice of that build, including one added later |
+| "its preview server binds to loopback" | It binds `127.0.0.1` by default. `--host` or `UPSHOT_PREVIEW_HOST` binds another address, which `visual-companion.md` allows only through a route the operator approves. Every request needs the session's random key | The preview listens on the loopback address unless the operator chooses another, and every request needs the session's random key. The key is in the session's link, in the session folder's `state/`, and in the browser's session storage and a cookie for that page |
+| The preview "writes only inside its task folder" (the build's wording) | It writes under the session folder it is given: the screens in `content/`, and the port, key, server record, lock, and click events in `state/` | The same, and that the click events are deleted when the next screen is shown, and the rest stays in that folder until the member deletes it |
 | Contact is through GitHub issues | `supportURL` is the issues page | The same, with a line that an issue is public, so it should hold no personal data |
 
 `PRIVACY.md` answers 4.1's five points by name: the categories of personal
 data collected (none), the purposes of use (none), the recipients (none on
 the developer's side, and the three above on the member's own accounts),
-retention (the developer keeps nothing; the files Upshot writes stay in
-`.upshot/`, `<git-common-dir>/upshot/`, and a preview's session folder
-until the member deletes them), and the controls a member has (deleting
-those folders, starting a preview only when a skill is asked to, and
-declining the cross-provider review). It carries the date it last
+retention (the developer keeps nothing; the files Upshot writes stay on
+the member's machine until the member deletes them: by default in
+`.upshot/`, `<git-common-dir>/upshot/`, and a preview's session folder,
+and wherever else a helper is told to write, since the task brief and the
+review package take an output path), and the controls a member has
+(deleting those files, starting a preview only when a skill is asked to,
+and declining the cross-provider review). It carries the date it last
 changed. It says nothing the code does not do, and a later slice that
 changes a hook, a helper, a server, or what a skill reaches changes the
 page in the same pull request: Slice 18's rule for the packaging section
@@ -1378,7 +1380,10 @@ a ZIP, so the ZIP is for OpenAI only, and it is built to OpenAI's rules:
     `mcpServers`, or `extensions`, or names a skill folder or an icon that
     the ZIP does not hold;
   - a Markdown file in the ZIP links one of the three paths left out;
-  - `PRIVACY.md`, `TERMS.md`, `LICENSE`, or `README.md` is missing.
+  - `PRIVACY.md`, `TERMS.md`, `LICENSE`, or `README.md` is missing;
+  - the ZIP's list of files differs from the tracked files without the
+    three paths, in either direction, so a command that leaves out more
+    fails too.
 
   It runs in the two required `test` jobs with the other package tests, so
   no check is added. The test reads the ZIP with Python's standard library.
@@ -1418,7 +1423,8 @@ authorized by this plan, a merge, or a green check:
   validates one commit of a branch without submitting it. OpenAI's
   dashboard validates an uploaded ZIP as a draft, and no page says whether
   that needs the verification first. Either can show a block that no local
-  check does, while a fix still fits in 2.0.0.
+  check does, while a fix still fits in 2.0.0. Both run on merged `main`,
+  where the two manifest URLs answer.
 - *Claude's data-handling and compliance steps.* The portal asks "whether
   the plugin reads or stores personal data, whether it sends data to
   services other than its declared connectors, how long it keeps data, and
@@ -1458,8 +1464,15 @@ the plan pull request approves them:
 - **A test holds that no helper reaches a network.** Slice 19's source
   check already limits what a helper imports and starts. It gains a rule:
   a helper names no HTTPS or socket module and no `fetch`, and `node:http`
-  appears only in the two preview scripts. The privacy policy's first
-  statement then fails a pull request that breaks it.
+  appears only in the two preview scripts. There, the server only
+  listens, and the one outbound request, in `start-server.cjs`, goes to
+  the host in the session's own server record: the check fails a second
+  request call, and a test holds that a record naming a host that is not
+  a loopback address or the address the server was told to bind is
+  refused. The builder confirms what that code does today and writes the
+  test to it. The check reads source, so it holds the modules and the
+  call sites and not every address a later edit could compute: the
+  inventory in the pull request is read by a person, as Slice 19's is.
 - **The ZIP leaves out three paths and keeps the rest**, as above. The
   option not taken is a ZIP of only the manifest, `skills/`,
   `references/`, and `assets/`, which is smaller and breaks the two links
@@ -2586,14 +2599,17 @@ The user tests by hand before the merge:
   it is what the user wants published under their name.
 - **The ZIP.** Run the command from `docs/install.md` on the branch's
   head and open the ZIP. It holds `.codex-plugin/plugin.json` and the
-  skills, and no `.claude-plugin/` and no `scripts/` folder.
+  skills, with the preview's files in `skills/upshot-plan/scripts/`, and
+  no `.claude-plugin/` and no `scripts/` folder at its root.
 - **A Codex install from the ZIP.** Unpack it, point the personal
   marketplace at the folder, and add the plugin. `$upshot-start` answers,
   and a mockup preview opens.
 - **The links.** The README's links to the two pages open them.
-- **Optional, on the user's own accounts.** Validate the branch in
-  Claude's portal without submitting it, and upload the ZIP to OpenAI as a
-  draft. Either shows a block before the tag.
+- **Optional, on the user's own accounts, after the merge and before the
+  tag.** Validate `main` in Claude's portal without submitting it, and
+  upload a ZIP built from `main` to OpenAI as a draft. Either shows a
+  block before the tag. They wait for the merge because the two manifest
+  URLs do not answer before it, and OpenAI checks that they do.
 
 ## Considered and set aside
 
