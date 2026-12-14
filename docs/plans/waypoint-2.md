@@ -22,7 +22,10 @@ plan pull request, and the same build merged them by Dec 14, 2026:
 
 Slices 1 to 21 are merged. Slice 22 was proposed on Dec 14, 2026, as a
 follow-up that the build of Slice 21 found. It is not authorized, and the
-2.0.0 tag does not wait for it. The repository was renamed `octadecimal/upshot` on
+2.0.0 tag does not wait for it. Slice 23 was proposed on Dec 14, 2026, for
+the CI guidance that Folkstead's merge queue showed was missing
+([CI evidence with a merge queue](#ci-evidence-with-a-merge-queue)). The
+user holds the 2.0.0 tag until it merges (Decision 66). The repository was renamed `octadecimal/upshot` on
 Dec 13, 2026, after Slice 18 merged. Version 2.0.0 is not tagged, released,
 or submitted to a plugin directory: each of those is the user's own step
 (Decisions 30, 39, 41, and 44).
@@ -360,6 +363,22 @@ worktrees under `.worktrees/` were clean.
 65. **No ZIP file is tracked** (Slice 21, #43; confirmed by the user,
     Dec 14, 2026). The ZIP for OpenAI's directory is built with the one
     command in `docs/install.md`.
+66. **Issues #46 to #49 are fixed before 2.0.0 is tagged** (user, Dec 14,
+    2026, in the thread "Upshot 2.0", asked whether to tag v2.0.0 at
+    `4977ddc` now or fix them first: "Fix #46–#49 first"). Slice 23 fixes
+    them. This extends the hold of Decisions 19, 25, and 39 to Slice 23.
+    The tag and the release are still the user's own step, after it
+    merges. Issues #50 and #51 do not hold the tag.
+67. **A skipped required check counts as passed only behind a named
+    aggregate check, or when the workflow plainly skips it for this
+    change** (user, Dec 14, 2026, in the thread "Plan: merge-queue CI
+    guidance": "Aggregate check, else read the workflow (Recommended)").
+    The option read: "If the repo's AGENTS.md names an aggregate check and
+    it passed on the head, skips behind it count. Otherwise a skip counts
+    only when the workflow's filter or `if:` plainly matches this change,
+    with the reason recorded. Anything unclear is not a pass." GitHub
+    treating a skipped required check as satisfied is not evidence by
+    itself.
 
 ## What is general and what belongs to a repo
 
@@ -1601,6 +1620,148 @@ slice runs it again to confirm. No new file holds the old name, and no tracked f
 outside `docs/plans/` mentions Superpowers. The Codex manifest still
 declares no hook, app, or MCP server.
 
+### CI evidence with a merge queue
+
+Added on Dec 14, 2026, for Slice 23. The user's words are in the threads
+"Upshot 2.0" (Decision 66) and "Plan: merge-queue CI guidance" (Decision
+67), and are dated in UTC.
+
+**Why** Folkstead's build "Folkstead on Upshot" ran `upshot-build` against
+a repository that merges through GitHub's merge queue (folkstead/folkstead
+#266 to #272, all merged on Dec 14, 2026). Its coordinator handled each
+case below correctly, but `references/ci-completion.md` did not tell it
+how, so it filed issues #46 to #49. Folkstead's `master` has no classic
+branch protection. Its ruleset "Protected integration branches" requires
+the checks `CI` and `Production release`, and its `merge_queue` rule sets
+the method to `SQUASH` with `ALLGREEN` grouping. Its one workflow,
+`.github/workflows/ci.yml`, runs on `pull_request`, `merge_group`, and
+`push`, and cancels an older `pull_request` run in the same concurrency
+group.
+
+| Issue | What the runs and the host show | What the guidance lacks |
+| --- | --- | --- |
+| [#46](https://github.com/octadecimal/upshot/issues/46) | `gh pr merge <n> --squash --auto` prints `! The merge strategy for master is set by the merge queue` and succeeds. Before the pull request enters the queue, `autoMergeRequest.mergeMethod` reads `MERGE`; once it is in, `autoMergeRequest` is `null`. `gh` 2.97.0 rejects `gh pr view --json isInMergeQueue` with "Unknown JSON field". GraphQL has `isInMergeQueue` and `mergeQueueEntry { position state }`, and #271's timeline holds `AddedToMergeQueueEvent`, then `RemovedFromMergeQueueEvent` with `reason: merged` | How to read the command's output and the fields, and that only a `MERGED` state proves a merge |
+| [#47](https://github.com/octadecimal/upshot/issues/47) | The queue runs the workflow on its own candidate, a `gh-readonly-queue/master/pr-<n>-<sha>` branch. The head's own required checks pass, and the host says so, before that run ends. Every `merge_group` run for #266 to #272 passed, so no pull request was removed for a failure, and the rule rests on GitHub's queue and the removal event's `reason` | What a coordinator does when the queue removes a pull request, and that green checks on the head are neither a merge nor the queue's verdict |
+| [#48](https://github.com/octadecimal/upshot/issues/48) | #267's head `14aebdf` has two `pull_request` runs created in the same second: 49213453500 was cancelled and its `CI` job reports failure, and 49213453904 passed. The pull request's check rollup lists both `CI` failure and `CI` success. #269's head `f77579a` has the same pair, 49214863621 cancelled and 49214864149 passed | Which run counts when one head has several |
+| [#49](https://github.com/octadecimal/upshot/issues/49) | #269 changes only documentation. In run 49214864149, `Hygiene` and `CI` pass, while `Lint, type check, test, and build`, the browser journeys, `Production release`, and `Deploy Folkstead` are skipped. `Production release` is required. The `CI` job covers Hygiene, the checks, and the journeys: it reads Hygiene's `docs_only` output and fails unless exactly the expected ones were skipped. `Production release` needs `CI` and skips through its own `if:` when `docs_only` is true | When a skipped required check counts as passed |
+
+**Proposed rules.** Slice 23 writes these into
+`references/ci-completion.md`, which stays their only home. The skills
+link to them and do not restate them. The wording is the builder's; what
+each rule decides is below. Merging the plan approves these as proposals,
+and Decision 67 is the user's.
+
+- **Which run counts (#48).** A required check can have several runs on
+  one head. List every run for that head, with a limit large enough to
+  show them all, for example
+  `gh run list --commit <sha> --limit 100 --json databaseId,workflowName,event,attempt,status,conclusion,createdAt`.
+  The default lists only 20. The run that counts for a check is the
+  newest run, at its latest attempt, of the workflow and event that
+  produce that check on this head. While that run is queued or running,
+  the check has not passed, even when an older run passed; wait for it.
+  A run that the workflow's `concurrency` group cancelled counts for
+  nothing only when a run of the same workflow and event, created at the
+  same time or later, replaced it and finished. Then it is neither a pass
+  nor a failure, and it is not sent back to a slice or reported as a
+  failure. An older run never stands in for a newer cancelled one, and a
+  run for a different event never stands in for this one: a draft run
+  that passed does not cover a `ready_for_review` run whose journeys were
+  cancelled. If the run that counts failed, the check failed, even when
+  an older run passed. If no run replaced a cancelled one, the check has
+  not passed: make one bounded rerun, as "Repair with evidence" says. A
+  host notice such as "Checks failed" is a reason to read the runs, not a
+  verdict.
+- **Skipped required checks (#49, Decision 67).** This covers a required
+  job whose run started and reports the conclusion `skipped`. A required
+  check with no result at all, for example because a workflow-level
+  `paths` or `paths-ignore` filter kept its workflow from starting, is
+  missing, and a missing check is not a pass. A `neutral` conclusion still
+  needs investigation, as it does today. A repository may name one
+  required aggregate check in its `AGENTS.md`: a job that passes only
+  when the jobs it covers passed or were skipped as expected, such as
+  Folkstead's `CI`, which covers Hygiene, the checks, and the journeys.
+  When that check passed in the run that counts on the current head, each
+  skipped job it covers counts as passed. A skipped job the aggregate does
+  not cover, such as Folkstead's `Production release`, which needs `CI`
+  and runs after it, is read on its own. Read the job's `if:` and the
+  values it tested, and count the skip only when the condition plainly
+  matches this change, as `docs_only` did on #269. Record that condition
+  and the reason with the completion evidence. Any other skip is not a
+  pass: treat it as a failing check and investigate it, and do not ask
+  the user to waive it. That the host accepts a skipped required check
+  proves nothing by itself.
+- **Merging through a merge queue (#46).** A repository merges through a
+  queue when its `AGENTS.md` says so, or when the base branch's rules
+  include `merge_queue` (`gh api repos/<owner>/<repo>/rules/branches/<base>`).
+  There the merge command turns on auto-merge, and the pull request
+  enters the queue once it is eligible. The warning that the queue sets
+  the merge strategy is expected and is not a failure. The queue's method
+  wins over the one the command asked for, so
+  `autoMergeRequest.mergeMethod` can name another method, and
+  `autoMergeRequest` reads `null` once the pull request is in the queue.
+  Neither means the merge was dropped. Read the state with GraphQL,
+  because `gh pr view --json` has no queue field:
+  `pullRequest { state mergeCommit { oid } isInMergeQueue mergeQueueEntry { position state } autoMergeRequest { mergeMethod } }`.
+  `isInMergeQueue` with an entry means queued. Auto-merge on with no
+  entry means waiting to enter the queue, and the report says so, not
+  "queued".
+- **Queued is not merged (#46, #47).** Green required checks on the head,
+  and the host's notice that they passed, are not a merge and not the
+  queue's verdict. The queue's own run on its candidate decides; compare
+  it with the candidate's SHA, not with the head's. Only `state: MERGED`,
+  with the merge commit on the base branch, is a merge. Until then the
+  slice is unmerged for the merge order, for the slices that depend on
+  it, and in every report, which says "queued" or "waiting to enter the
+  queue", never "merged".
+- **When the queue removes a pull request (#47).** Read the current state
+  first. A pull request that is in the queue now, or merged, was not
+  removed, whatever an earlier event says, and is not queued again. One
+  that is open, out of the queue, and without auto-merge was removed only
+  when its timeline holds a `RemovedFromMergeQueueEvent` after its last
+  `AddedToMergeQueueEvent`. A pull request that never entered the queue
+  was not removed: merge it as usual. For a removal, read the event's
+  `reason` and act on it:
+  - **Removed by a person,** or for a reason that names no failure:
+    treat it as a hold. Do not queue it again. Tell the user, and wait
+    for their word.
+  - **A failing or timed-out check:** read the queue's run on the
+    candidate. A failure the pull request causes goes to the slice's
+    owner as a fix, as [one Git
+    owner](../../references/ci-completion.md#one-git-owner) says, and a
+    fix that changes behavior the user tested needs new testing and
+    approval under the slice's policy. A failure that another entry in
+    the same group caused, or an infrastructure failure or timeout shown
+    by the run, needs no change.
+  - **A conflict with the base:** rebase, as "Rebase only when needed"
+    allows.
+  - **A reason with no run and no conflict to read:** it is not a
+    failure to fix. Report it with the reason, and do not queue it
+    again.
+
+  For a failing check or a conflict, once it is fixed or needed no
+  change, queue it again with the same command, after the recheck that
+  comes before every merge. Queue the same head again at most once without a
+  change. A second removal for the same reason goes to the user with the
+  evidence. Do not rebase only because the base moved.
+
+**Where the skills point.** `upshot-build`'s merge steps ("Then act on the
+slice's policy", "Recheck immediately before every merge", "When the slice
+owns the merge", and "After each merge") and `upshot-deliver`'s "Merge only
+after post-test approval" each gain a link to the merge-queue rules, and
+the recheck's "every required check has passed" links to the rules for
+runs and skips. Each link stands in a sentence that says when it applies.
+`docs/adopting.md`'s table of what `AGENTS.md` says gains the required
+aggregate check, when CI has one, and whether the base branch merges
+through a queue. Nothing else on that page changes: issues #50 and #51 are
+not part of this work.
+
+**Out of scope.** Issues #50 and #51, Slice 22, anything for Claude's
+directory, and Folkstead itself, whose `AGENTS.md` already names its
+merge command and can name its aggregate check later, in its own pull
+request. No hook, helper, or server changes, and no skill reaches a new
+host: `gh` already reaches `api.github.com`, which `PRIVACY.md` names, so
+that page does not change.
+
 ## Slices
 
 ### Slice 1: Plan tools in the plugin
@@ -2705,6 +2866,64 @@ a click, and stop as before.
 
 The user tests by hand before the merge: a mockup preview started from
 `upshot-plan` opens, reports a click, and stops.
+
+### Slice 23: CI evidence with a merge queue
+
+- **Status:** proposed
+- **Depends on:** Slice 21
+
+Proposed on Dec 14, 2026, for issues #46 to #49, which Folkstead's build
+filed. The user holds the 2.0.0 tag until this slice merges (Decision 66).
+It does not depend on Slice 22. It is not authorized, and no merge policy
+is chosen.
+
+**Outcome** A coordinator in a repository with a merge queue reads a
+queued pull request as queued, never as merged or dropped, and knows what
+to do when the queue removes one. On any repository, a coordinator knows
+which of several runs on one head counts, and when a skipped required
+check counts as passed. The rules are in
+[CI evidence with a merge queue](#ci-evidence-with-a-merge-queue).
+
+The slice covers:
+
+- `references/ci-completion.md`: the rules for runs and skipped checks in
+  "Observe the current revision", where they replace what its sentence on
+  skipped and neutral required checks says about skips and keep its
+  investigation of `neutral`, and a new section for merging through a
+  merge queue, with the removal rule. Nothing about
+  these rules is written anywhere else.
+- `skills/upshot-build/SKILL.md` and `skills/upshot-deliver/SKILL.md`:
+  links to those sections at the places the design names, with no rule
+  restated.
+- `docs/adopting.md`: the required aggregate check and the merge queue in
+  the table of what `AGENTS.md` says.
+- `tests/scenarios.md`: new behavior scenarios, with the next unused ids,
+  for a cancelled duplicate run beside a passing one on the same head, an
+  older pass beside a newer run still going, a docs-only change with
+  skipped required jobs behind a named aggregate check and with none, a
+  required workflow a path filter kept from starting, a pull request
+  waiting to enter the queue and one in it whose `autoMergeRequest` reads
+  `null`, a pull request the queue removed for a failing check, one a
+  person removed, and one queued again after an earlier removal. Scenario C's expected behavior is
+  checked against Decision 67 and changed only if it conflicts.
+
+It changes no hook, helper, server, or tool, and the README only if a link
+it holds would break.
+
+**Verify** The package tests, the baseline check, and `plans check` pass,
+and the required checks pass on the pull request's head. The link check
+finds every new anchor. Each new scenario is walked against the changed
+text, and against the Folkstead runs and pull requests the design names:
+the rule for runs picks run 49213453904 on #267's head and ignores
+49213453500; the rule for skips accepts #269's skipped checks and journeys
+because `CI` passed, and its skipped `Production release` through its own
+`if:` on `docs_only`; and the GraphQL query reads #271 as `MERGED` with
+merge commit `4423952`, which is on Folkstead's `master`.
+The pull request closes #46, #47, #48, and #49.
+
+The user reviews before the merge: the changed sections of
+`references/ci-completion.md`, the links in the two skills, and the
+scenarios.
 
 ## Considered and set aside
 
