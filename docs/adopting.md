@@ -1,54 +1,33 @@
-# Adopting Waypoint 2.0
+# Adopting plans
 
-Waypoint 2.0 adds a plan workflow: a repo keeps its plans as checked Markdown,
-the user picks slices, and Waypoint builds them through to merged pull
-requests. The [README](../README.md#plans-slices-and-builds) describes it, and
-[Compatibility with 1.x](plans/waypoint-2.md#compatibility-with-1x) is the
-decision this guide follows.
+Waypoint's plan workflow lets a repo keep its plans as checked Markdown: the
+user picks slices, and Waypoint builds them through to merged pull requests.
+The [README](../README.md#plans-slices-and-builds) describes it.
 
-**Nothing here is needed to stay on 1.x.** A repo with no `waypoint.json` keeps
-working as it does under 1.x: every skill behaves there as it did, and updating
-the plugin to 2.0 changes two things only. `waypoint-plan` asks design questions
-as multi-choice prompts by default, and it names its thread `Plan: <subject>`
-when the harness allows.
+**One file turns it on: `docs/plans.md`, the planning index.** Skills apply
+the plan workflow in a repo that has it and in no other, and no settings file
+is involved. [When the plan workflow applies](../references/plan-format.md#when-the-plan-workflow-applies)
+states the rule.
 
-To adopt 2.0, a repo adds:
+To adopt plans, a repo adds:
 
-1. [`waypoint.json`](#1-waypointjson)
-2. [`docs/plans.md` and a first plan](#2-the-planning-index-and-a-first-plan)
-3. [The repo's commands in `AGENTS.md`](#3-the-repos-commands-in-agentsmd)
-4. [One CI step that runs `plans check` at a pinned commit](#4-the-pinned-command-and-ci)
+1. [`docs/plans.md` and a first plan](#1-the-planning-index-and-a-first-plan)
+2. [The repo's commands in `AGENTS.md`](#2-the-repos-commands-in-agentsmd)
+3. [One CI step that runs `plans check` at a pinned commit](#3-the-pinned-command-and-ci)
 
-There is no migration command. The four steps fit in one ordinary pull request,
-and [what changes once the file is there](#what-changes-once-the-file-is-there)
+There is no migration command. The three steps fit in one ordinary pull
+request, and [what changes once the index is there](#what-changes-once-the-index-is-there)
 says what to expect after it merges.
 
-## 1. `waypoint.json`
+**Waypoint can start it for you.** In a repo without an index, `waypoint-plan`
+asks once whether to start one, when the work is architectural or its plan
+splits into ordered slices that take more than one pull request. It never asks
+for a spike or for bounded work, however many pull requests the bounded work
+is delivered in. On yes, its plan pull request adds `docs/plans.md` and the
+first plan, and that same pull request should add steps 2 and 3: the
+[`plans` command](#where-a-new-index-gets-the-plans-command) and the CI step.
 
-Add a `waypoint.json` to the repo's root. Its presence is the switch: skills
-apply the plan workflow only in a repo that has it. An empty object is enough:
-
-```json
-{}
-```
-
-The file holds no settings, and the plan tools do not read it. Extra slice
-fields are declared in the planning index
-([step 2](#2-the-planning-index-and-a-first-plan)), and a `sliceFields` key
-here has no effect.
-
-No file holds a branch prefix. Waypoint names a branch for what it is for,
-`plan-<subject>`, `<plan>-<id>`, or `build-<plan>`, and uses that exact name. A
-prefix such as a person's initials is personal, other contributors do not
-share it, and Waypoint adds none. See
-[branch names](../references/plan-format.md#branch-names).
-
-Commands and project rules stay as prose in `AGENTS.md`
-([step 3](#3-the-repos-commands-in-agentsmd)). Paths are fixed and not
-configured: `docs/plans/`, `docs/plans.md`, and
-`docs/plans/mockups/<plan>/<slice-id>.html`.
-
-## 2. The planning index and a first plan
+## 1. The planning index and a first plan
 
 Two paths hold the plans:
 
@@ -57,6 +36,14 @@ Two paths hold the plans:
 - `docs/plans/<plan>.md` is one plan. The file name is the plan's name in
   references, so `docs/plans/search.md` holds `search/1`, `search/2`, and so on.
   Use lowercase letters, digits, and hyphens.
+
+The paths are fixed and not configured, and a mockup the user approved for a
+slice is saved as `docs/plans/mockups/<plan>/<slice-id>.html`. Branch names
+are not configured either: Waypoint names a branch for what it is for,
+`plan-<subject>`, `<plan>-<id>`, or `build-<plan>`, and uses that exact name.
+A prefix such as a person's initials is personal, other contributors do not
+share it, and Waypoint adds none. See
+[branch names](../references/plan-format.md#branch-names).
 
 Start the index like this:
 
@@ -92,9 +79,14 @@ mistake in the section itself is a check problem reported as
 
 For the first plan, there are two ways:
 
-- **Ask for it.** Once `waypoint.json` is on the default branch, ask
+- **Ask for it.** Once `docs/plans.md` is on the default branch, ask
   `waypoint-plan` to plan something. It writes the plan in the format, adds the
   index row, and opens the plan's pull request. Its new slices are `proposed`.
+  `plans check` needs both the index and a `docs/plans/` folder. With the
+  folder there and no plan in it, the check passes with "0 plans, 0 slices".
+  With no folder it exits 2 with "No plans found", and that is what a checkout
+  has before the first plan, because Git keeps no empty folder. So add the CI
+  step in the pull request that adds the first plan, not before it.
 - **Write it by hand.** Copy the
   [template](../references/plan-format.md#template) into `docs/plans/<plan>.md`,
   fill it in, and add the row to the index. The
@@ -110,7 +102,9 @@ directly in `docs/plans/` is checked, whatever its plan status, so a finished
 plan kept there is rewritten in the format too, with a plan status of
 `complete`.
 
-Then run the check until it passes:
+Then run the check until it passes. A repo that has just got its index has no
+`plans` command of its own yet, so run the pinned one directly
+([where a new index gets it](#where-a-new-index-gets-the-plans-command)):
 
 ```text
 npx --yes github:octadecimal/waypoint#<commit> plans check
@@ -118,10 +112,10 @@ npx --yes github:octadecimal/waypoint#<commit> plans check
 
 Each problem prints as `path:line: message`, with the expected format in the
 message. `plans status` then lists every slice with its state, and `plans ready`
-lists the ones that can start now. [Step 4](#4-the-pinned-command-and-ci) covers
+lists the ones that can start now. [Step 3](#3-the-pinned-command-and-ci) covers
 the command and its requirements.
 
-## 3. The repo's commands in `AGENTS.md`
+## 2. The repo's commands in `AGENTS.md`
 
 Waypoint's skills carry the workflow. They carry no project's commands: each
 skill reads those from the repo's `AGENTS.md` at run time, and quotes them into
@@ -168,12 +162,12 @@ Start with [the planning index](docs/plans.md), then read only the plans the
 task needs. Plans live in `docs/plans/`, one file per plan.
 ```
 
-If `AGENTS.md` already holds workflow rules that Waypoint 2.0 now carries, such
+If `AGENTS.md` already holds workflow rules that Waypoint now carries, such
 as how to write a plan, when a slice may merge, or how to coordinate a build,
 remove them once the repo has adopted, so that one copy of each rule remains.
 Keep everything that is the repo's own.
 
-## 4. The pinned command and CI
+## 3. The pinned command and CI
 
 A repo calls the plan tools with one `npx` command:
 
@@ -208,6 +202,27 @@ install`, or any build, and it needs no `node_modules`.
 - Network access to `github.com`, because a cold npm cache downloads the commit.
   After the first run, the npm cache serves it, but a CI runner usually starts
   cold. A machine with no network and no cached copy cannot run the command.
+
+### Where a new index gets the `plans` command
+
+The plan tools ship with Waypoint and nowhere else. A repo does not copy them
+or install a package: it runs them from `octadecimal/waypoint` on GitHub at
+one commit, with the `npx` command above. So a repo with a new index, whether
+a person or `waypoint-plan` started it, gets its `plans` command in three
+moves:
+
+1. Take a full commit SHA of `octadecimal/waypoint`, for example the head of
+   `main`: `git ls-remote https://github.com/octadecimal/waypoint main`.
+2. Put the pinned command in [one place](#where-to-keep-the-pin), such as a
+   `package.json` script named `waypoint`.
+3. Name the command that reads that place in `AGENTS.md`, such as
+   `npm run waypoint -- plans check`
+   ([step 2](#2-the-repos-commands-in-agentsmd)).
+
+Until those are in the repo, anyone, including an agent writing the first
+plan, runs the pinned `npx` command directly. Do the three moves in the same
+pull request that adds the index, so that every later thread finds the command
+in `AGENTS.md`.
 
 ### Where to keep the pin
 
@@ -272,10 +287,10 @@ Ubuntu and Windows, in its `npx` job.
 A pin move is an ordinary pull request, and the SHA in it is the only thing that
 changes the tools a repo runs.
 
-## What changes once the file is there
+## What changes once the index is there
 
-After the adopting pull request merges, start a new thread, so that it loads
-the 2.0 skills and sees the file. Then:
+After the adopting pull request merges, start a new thread, so that it sees
+the index. Then:
 
 - **Planning ends in a merged plan, not in built code.** A request to plan
   writes the plan on a planning branch and opens its pull request, with no
@@ -288,9 +303,11 @@ the 2.0 skills and sees the file. Then:
 - **Each slice has a merge policy.** `after testing`, the default, waits for
   your testing and your approval of that revision. `on green` merges once every
   required check passes, because you approved it when you set the policy.
-- **Everything else is as it was.** Work that is not a slice of a plan, such as
-  a quick fix or a branch to finish, follows the same skills and the same rules
-  as under 1.x.
+- **Work that is not a slice is delivered as before.** A quick fix or a branch
+  to finish follows the same skills in every repo: it is verified locally,
+  pushed once, and then opened as a pull request. Only a slice opens a draft
+  pull request at its first commit.
 
-To go back, remove `waypoint.json`. The plans stay as ordinary Markdown, and
-the skills return to their 1.x behavior in the next new thread.
+To go back, remove `docs/plans.md` and the CI step that runs `plans check`,
+which fails without the index. The plans stay as ordinary Markdown, and from
+the next new thread the skills treat the repo as one without plans.

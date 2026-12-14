@@ -16,7 +16,7 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#plans-slices-and-builds">Plans, slices, and builds</a> ·
   <a href="#install">Install</a> ·
-  <a href="docs/adopting.md">Adopt 2.0</a> ·
+  <a href="docs/adopting.md">Adopt plans</a> ·
   <a href="#validate">Validate</a> ·
   <a href="#license">License</a>
 </p>
@@ -29,17 +29,16 @@ design; explicitly selected economical subagents implement and test the changes.
 The coordinator opens the PR, fixes CI failures, and prepares a running
 application for your hands-on testing.
 
-It replaces each of the 14 Superpowers skills: brainstorming, planning,
-execution, delegation, TDD, debugging, reviews, worktrees, verification, skill
-authoring, and completion. A fifteenth skill, `waypoint-build`, is Waypoint's
-own. See the [replacement map](references/superpowers-parity.md) for the
-complete skill inventory and preserved helpers.
+Its 15 skills cover brainstorming, planning, execution, delegation, TDD,
+debugging, reviews, worktrees, verification, skill authoring, completion, and
+building a plan slice by slice. [The skills](#the-skills) lists them.
 
 | | Version 2.0.0 |
 | --- | --- |
 | **Skills** | 15, the same in Codex and Claude Code |
 | **New in 2.0** | [Plans, slices, and builds](#plans-slices-and-builds): a repo keeps its plans as checked Markdown, you pick slices, and Waypoint builds them through to merged pull requests |
-| **Coming from 1.x** | Nothing changes until a repo adds a `waypoint.json`. See [Adopt 2.0 from 1.x](#adopt-20-from-1x) |
+| **Turned on by** | The repository having `docs/plans.md`, the planning index. No settings file, and one workflow for every repository |
+| **Coming from 1.x** | There is nothing to migrate. You will notice that `waypoint-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
 
 ## How it works
 
@@ -78,8 +77,13 @@ focus on meaningful changes; required host heartbeats stay brief.
 New in 2.0. A repository can keep its plans as Markdown files that a tool
 checks, and have Waypoint build them one slice at a time.
 
-**A root `waypoint.json` turns this on.** In a repository without that file,
-nothing in this section applies, and every skill behaves as it did in 1.x.
+**The planning index turns this on.** The plan workflow applies when the
+repository has `docs/plans.md`, and on nothing else: no settings file switches
+it on or off. In a repository without that file, nothing in this section
+applies. Work there is verified, pushed once, and opened as a pull request,
+which is also how work that is not a slice is delivered in a repository with
+plans. See
+[when the plan workflow applies](references/plan-format.md#when-the-plan-workflow-applies).
 
 | Word | Meaning |
 | --- | --- |
@@ -181,22 +185,33 @@ Two version requirements apply, and they differ:
 - **The tools themselves run on Node.js 22 or later.** Only the `npx` launcher
   needs npm 11.
 
-The [adoption guide](docs/adopting.md#4-the-pinned-command-and-ci) says where to
+The [adoption guide](docs/adopting.md#3-the-pinned-command-and-ci) says where to
 keep the pin, how to call it in CI, and how to move it.
 
-### `waypoint.json`
+### The planning index
 
-The file sits in the repository root. Its presence turns on the plan workflow,
-and an empty `{}` is enough. The plan tools do not read it. Paths are fixed,
-not configured: `docs/plans/`, `docs/plans.md`, and
-`docs/plans/mockups/<plan>/<slice-id>.html`.
+`docs/plans.md` is the one entry point to a repository's plans, and its
+presence is what turns the plan workflow on. It holds one table row per plan,
+saying when to read it, and carries no status:
+
+```markdown
+# Planning index
+
+| Document | Read when |
+| --- | --- |
+| [Search](plans/search.md) | Working on finding pages by title or text |
+```
+
+Paths are fixed, not configured: `docs/plans.md`, `docs/plans/<plan>.md`, and
+`docs/plans/mockups/<plan>/<slice-id>.html`. The tools read no settings file.
 
 ### Slice fields
 
-A slice's built-in fields are `Status`, `Merge`, `Depends on`, and `Gates`. A
-repository whose slices need a field of their own declares it in
-`docs/plans.md`, in a "Slice fields" section: one list item per field, with an
-optional pattern in a code span.
+The index is also where a repository declares slice fields of its own. A
+slice's built-in fields are `Status`, `Merge`, `Depends on`, and `Gates`. A
+repository whose slices need another declares it in `docs/plans.md`, in a
+"Slice fields" section: one list item per field, with an optional pattern in a
+code span.
 
 ```markdown
 ## Slice fields
@@ -213,26 +228,33 @@ the section, such as a pattern that is not a regular expression, is a check
 problem reported as `docs/plans.md:<line>`, with exit code 1. The
 [plan format](references/plan-format.md#slice-fields) has the full rules.
 
-**Branch names are not configured either.** Waypoint names a branch for what
-it is for: `plan-<subject>`, `<plan>-<id>`, and `build-<plan>`. A prefix such
-as your initials is a personal setting that other contributors do not share,
-so no file in the repository holds one and Waypoint adds none. It passes these
-exact names to the host. A host such as T3 Code puts your prefix only on the
+### Branch names
+
+Branch names are not configured. Waypoint names a branch for what it is for:
+`plan-<subject>`, `<plan>-<id>`, and `build-<plan>`. A prefix such as your
+initials is a personal setting that other contributors do not share, so no
+file in the repository holds one and Waypoint adds none. It passes these exact
+names to the host. A host such as T3 Code puts your prefix only on the
 branches it names itself, so these branches do not get it. See
 [branch names](references/plan-format.md#branch-names).
 
-### Adopt 2.0 from 1.x
+### Adopt plans in a repository
 
-- **To stay as you are, do nothing.** A repository with no `waypoint.json` needs
-  no change, and every 1.x skill behaves there as it did.
-- **To adopt the plan workflow,** a repository adds four things: a
-  `waypoint.json`, the index `docs/plans.md` with a first plan, its own commands
-  in `AGENTS.md`, and one CI step that runs `plans check` at a pinned commit.
-  There is no migration command. The [adoption guide](docs/adopting.md) walks
-  through each.
-- **Changed for everyone:** `waypoint-plan` asks design questions as
-  multi-choice prompts by default, and names its thread `Plan: <subject>` when
-  the harness allows.
+A repository adopts the plan workflow by adding:
+
+1. the index `docs/plans.md`, with a first plan in `docs/plans/`
+2. its own commands in `AGENTS.md`, including the one that runs the plan tools
+3. one CI step that runs `plans check` at a pinned commit
+
+There is no settings file and no migration command. The
+[adoption guide](docs/adopting.md) walks through each step.
+
+You do not have to start by hand. In a repository without an index,
+`waypoint-plan` asks once whether to start one, when the work is architectural
+or its plan splits into ordered slices that take more than one pull request.
+It never asks for a spike or for bounded work, however many pull requests the
+bounded work is delivered in. On yes, its plan pull request adds the index and
+the first plan. On no, it carries on and does not ask again in that thread.
 
 After updating the plugin, start a new thread. An existing thread keeps the
 skills it already loaded.
@@ -240,7 +262,7 @@ skills it already loaded.
 ## Use natural prompts
 
 No special phrase or skill name is required. The skills allow automatic selection
-for matching development tasks. Add the [personal instructions below](#replace-superpowers)
+for matching development tasks. Add the [personal instructions below](#personal-instructions)
 to make Waypoint your default across repositories, then start a new thread.
 
 For example:
@@ -265,6 +287,26 @@ skill when you want a particular entry point:
 
 In Claude Code, invoke the namespaced name through the `Skill` tool, or describe
 the need in a natural prompt.
+
+### The skills
+
+| Skill | Use it to |
+| --- | --- |
+| [`using-waypoint`](skills/using-waypoint/SKILL.md) | Select the skills a development task needs. Sessions start here |
+| [`waypoint-plan`](skills/waypoint-plan/SKILL.md) | Brainstorm, design a UI with mockup previews, and plan. In a repository with plans, write the plan and open its pull request |
+| [`waypoint-build`](skills/waypoint-build/SKILL.md) | See which slices are ready, and build the ones you pick through to merged pull requests |
+| [`waypoint-complete`](skills/waypoint-complete/SKILL.md) | Finish a branch: verification, review, an open pull request, green CI, and a testing handoff |
+| [`writing-plans`](skills/writing-plans/SKILL.md) | Turn an accepted design into executable tasks |
+| [`executing-plans`](skills/executing-plans/SKILL.md) | Carry out a task plan in order, one worker per task |
+| [`subagent-driven-development`](skills/subagent-driven-development/SKILL.md) | Carry out a task plan with a fresh worker and a review for each task |
+| [`dispatching-parallel-agents`](skills/dispatching-parallel-agents/SKILL.md) | Run independent tasks at the same time |
+| [`systematic-debugging`](skills/systematic-debugging/SKILL.md) | Find a failure's cause before proposing a fix |
+| [`test-driven-development`](skills/test-driven-development/SKILL.md) | Write the failing test before the change |
+| [`requesting-code-review`](skills/requesting-code-review/SKILL.md) | Get an independent review of finished work |
+| [`receiving-code-review`](skills/receiving-code-review/SKILL.md) | Check review findings against the code before acting on them |
+| [`using-git-worktrees`](skills/using-git-worktrees/SKILL.md) | Isolate work in its own worktree |
+| [`verification-before-completion`](skills/verification-before-completion/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
+| [`writing-skills`](skills/writing-skills/SKILL.md) | Create, edit, and test agent skills |
 
 ## Control how far it goes
 
@@ -383,7 +425,9 @@ for one.
 | Harness | Start at |
 | --- | --- |
 | Claude Code | [Install in Claude Code](#install-in-claude-code) |
-| Codex | [Install locally in Codex](#install-locally-in-codex), then [Replace Superpowers](#replace-superpowers) |
+| Codex | [Install locally in Codex](#install-locally-in-codex) |
+
+Then add the [personal instructions](#personal-instructions) in either harness.
 
 Both run the same 15 skills, gates, and delivery rules, with the model mapping
 in [Model routing](#model-routing).
@@ -399,16 +443,8 @@ claude plugin marketplace add <path-or-octadecimal/waypoint>
 claude plugin install waypoint@waypoint
 ```
 
-Start a fresh session and verify all 15 `waypoint:` skills appear. Then uninstall
-the original through Claude Code:
-
-```text
-claude plugin uninstall superpowers@claude-plugins-official
-```
-
-Use the actual installed marketplace identifier if different. Do not manually
-remove plugin-cache files. Then add the
-[personal instruction text](#replace-superpowers) to `~/.claude/CLAUDE.md`,
+Start a fresh session and verify all 15 `waypoint:` skills appear. Then add the
+[personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 
 The Claude plugin declares a SessionStart hook (a Node script in `scripts/`) that
@@ -471,21 +507,7 @@ standalone marketplace, so do not pass its GitHub URL to `plugin marketplace add
 After source updates, follow Codex's plugin cache/reinstall procedure and start a
 new thread. Editing the source does not prove an existing thread loaded it.
 
-### Replace Superpowers
-
-Install and validate this plugin first, then uninstall the original. In Codex:
-
-```text
-codex plugin remove superpowers@claude-plugins-official
-```
-
-For Claude Code, the command is in [Install in Claude Code](#install-in-claude-code).
-Use the actual installed marketplace identifier if different. Do not manually
-remove plugin-cache files. Preserve unrelated plugins and personal instructions.
-Route legacy names through the [replacement map](references/superpowers-parity.md):
-`brainstorming` becomes `waypoint-plan`, `finishing-a-development-branch` becomes
-`waypoint-complete`, and `using-superpowers` becomes `using-waypoint`; all other
-skill names retain their names under the `waypoint` namespace.
+### Personal instructions
 
 Add this to your personal instructions, `~/.codex/AGENTS.md` for Codex and
 `~/.claude/CLAUDE.md` for Claude Code, preserving any existing content. The text
@@ -493,22 +515,22 @@ is the same in both:
 
 ```text
 For development work, use waypoint:using-waypoint to select relevant
-skills. Waypoint fully replaces Superpowers; route legacy skill references
-through its replacement map. Preserve prior decisions and plan-only, local-only,
-and auto execution boundaries. Do not reinstall Superpowers or duplicate its gates.
+skills. Preserve prior decisions and plan-only, local-only, and auto
+execution boundaries.
 I request the subagent delegation and model selection that Waypoint's routing calls for.
 ```
 
-Start a new thread and verify all 15 Waypoint skills are available and the original
-plugin's skills are absent. Existing threads retain already-loaded instructions.
-The original MIT notice is retained in [licenses/superpowers-MIT.txt](licenses/superpowers-MIT.txt);
-see the replacement map for source version and derivation scope.
+Start a new thread and verify all 15 Waypoint skills are available. Existing
+threads retain already-loaded instructions. If another workflow plugin with
+overlapping skills is installed, remove it through its harness's own plugin
+command, so that one set of gates runs. Do not manually remove plugin-cache
+files.
 
 ### Existing installations and artifacts
 
-When changing plugin names, install and validate the replacement before retiring
-the previous installation. Verify all 15 skills through fresh Codex skill discovery,
-then start a new thread; existing threads retain their loaded instructions.
+After updating or reinstalling the plugin, verify all 15 skills through fresh
+skill discovery, then start a new thread; existing threads retain their loaded
+instructions.
 
 Use `git worktree move` for a linked marketplace source. If moving the primary
 checkout, run `git worktree repair` from its new location and verify every linked
@@ -571,7 +593,3 @@ actual actions, and correct demonstrated failures rather than accumulating rules
 Waypoint is released under the [MIT License](LICENSE), copyright (c) 2026
 Dylan Heyes. You may use, copy, change, and share it, in private or commercial
 work, as long as the copyright and permission notice stay with it.
-
-Waypoint replaces the Superpowers plugin and derives from it. That plugin's own
-MIT notice is kept in
-[licenses/superpowers-MIT.txt](licenses/superpowers-MIT.txt).

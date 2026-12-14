@@ -23,6 +23,7 @@ EXPECTED_SKILLS = {
 }
 EXPECTED_VERSION = "2.0.0"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+HTML_LINK_ATTRIBUTE = re.compile(r"""\b(?:href|src)=["']([^"']+)["']""")
 MARKDOWN_LINK = re.compile(r"!?\[[^]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)")
 PROVIDER_FILES = (
     PLUGIN_ROOT / "references" / "providers" / "codex.md",
@@ -176,6 +177,17 @@ def prose_markdown(text: str) -> str:
         if fence is None:
             lines.append(line)
     return "\n".join(lines)
+
+
+def heading_anchors(path: Path) -> set[str]:
+    """Name the GitHub anchor of every heading outside fenced examples."""
+    found: set[str] = set()
+    for line in prose_markdown(path.read_text(encoding="utf-8")).splitlines():
+        match = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
+        if match:
+            kept = re.sub(r"[^\w\- ]", "", match[1].lower())
+            found.add(kept.replace(" ", "-"))
+    return found
 
 
 def lint_text(text: str, rel_path: str) -> list[str]:
@@ -476,15 +488,6 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(MARKDOWN_LINK.findall(prose_markdown(document)), ["real.md", "after.md"])
 
     def test_markdown_link_anchors_name_a_heading(self) -> None:
-        def anchors(path: Path) -> set[str]:
-            found: set[str] = set()
-            for line in prose_markdown(path.read_text(encoding="utf-8")).splitlines():
-                match = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
-                if match:
-                    kept = re.sub(r"[^\w\- ]", "", match[1].lower())
-                    found.add(kept.replace(" ", "-"))
-            return found
-
         checked = 0
         for top in ("skills", "references"):
             for markdown_path in (PLUGIN_ROOT / top).rglob("*.md"):
@@ -497,8 +500,40 @@ class PackageTests(unittest.TestCase):
                         continue
                     checked += 1
                     with self.subTest(source=markdown_path.name, target=target):
-                        self.assertIn(parsed.fragment, anchors(linked))
+                        self.assertIn(parsed.fragment, heading_anchors(linked))
         self.assertTrue(checked)
+
+    def test_readme_and_adoption_guide_links_resolve(self) -> None:
+        """The README and adoption guide hold their links, images, and HTML attributes to the same rules."""
+        checked = 0
+        for relative in ("README.md", "docs/adopting.md"):
+            source = PLUGIN_ROOT / relative
+            prose = prose_markdown(source.read_text(encoding="utf-8"))
+            targets = MARKDOWN_LINK.findall(prose)
+            if relative == "README.md":
+                targets += HTML_LINK_ATTRIBUTE.findall(prose)
+            for target in targets:
+                parsed = urlparse(target)
+                if parsed.scheme or target.startswith("//"):
+                    continue
+                checked += 1
+                with self.subTest(source=relative, target=target):
+                    linked = (source.parent / unquote(parsed.path)).resolve() if parsed.path else source
+                    self.assertTrue(linked.is_relative_to(PLUGIN_ROOT.resolve()), "points outside the plugin")
+                    self.assertTrue(linked.exists(), "does not exist")
+                    if parsed.fragment and linked.is_file() and linked.suffix == ".md":
+                        self.assertIn(parsed.fragment, heading_anchors(linked))
+        self.assertGreaterEqual(checked, 20)
+
+    def test_readme_and_adoption_guide_name_nothing_retired_but_the_earlier_version(self) -> None:
+        """Only the README may mention the earlier major version, once, as a note for people coming from it."""
+        for relative in ("README.md", "docs/adopting.md"):
+            text = (PLUGIN_ROOT / relative).read_text(encoding="utf-8")
+            for kind in ("the retired settings file", "the earlier workflow plugin"):
+                self.assertEqual(RETIRED_NAMES[kind].findall(text), [], f"{relative} names {kind}")
+            mentions = len(RETIRED_NAMES["the earlier major version"].findall(text))
+            allowed = 1 if relative == "README.md" else 0
+            self.assertLessEqual(mentions, allowed, f"{relative} names the earlier major version {mentions} times")
 
     def test_merge_exceptions_are_stated_once(self) -> None:
         """Skills link the merge exceptions in ci-completion.md instead of restating them."""

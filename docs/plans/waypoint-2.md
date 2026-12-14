@@ -1206,33 +1206,46 @@ Rules:
 
 ### Slice 15: 2.0.0 without the gate
 
-- **Status:** in progress
+- **Status:** merged in #29
 - **Merge:** after testing
 - **Depends on:** Slice 14
 
-Picked for a build by the user on Dec 13, 2026.
+The README and `docs/adopting.md` describe one workflow that the planning
+index turns on, with no settings file, and the planning index row says so too.
+At the user's request neither file mentions Superpowers any more. The version
+stays `2.0.0`, nothing is tagged or published, and the full trial from a
+planning request to a merged slice is recorded in the pull request.
 
-**Outcome** `main` holds a release-ready 2.0.0 whose README and adoption
-guide describe one workflow with no `waypoint.json` (Decision 19). Tagging
-and publishing stay a separate step that needs the user's own authorization.
+Rules:
 
-**Changes for members** The README and `docs/adopting.md` no longer mention
-`waypoint.json` or staying on 1.x. Adopting plans is: add `docs/plans.md`, a
-first plan, the repository's commands in `AGENTS.md`, and one CI step.
-
-The slice covers:
-
-- README and `docs/adopting.md`: the `waypoint.json` step and the 1.x
-  compatibility text are removed, and the "Slice fields" section is
-  described. At most one short note says what a 1.x user will notice.
-- The planning index row for this plan, which names `waypoint.json` and 1.x.
-- The version stays `2.0.0` in both manifests and `package.json`.
-- The full trial from Slice 12, run again on the fixture without a
-  `waypoint.json`, from planning to a merged slice, recorded in the pull
-  request.
-
-**Verify** Package tests pass on both systems. Every link in the README and
-the guide resolves. The trial's recorded actions match the scenarios.
+- Package tests hold every link, image, and anchor in the README and
+  `docs/adopting.md` to a file and heading that exist
+  (`test_readme_and_adoption_guide_links_resolve`). Renaming a heading in
+  either file, or in a file they link, means updating the links in the same
+  pull request.
+- The README and the guide name neither the retired settings file nor
+  Superpowers, and a package test fails either name. The README has one note
+  for people coming from 1.x, in its opening table, and the test allows that
+  one mention and no other.
+- Adopting plans is three steps, numbered in the guide's headings: the index
+  with a first plan, the repository's commands in `AGENTS.md`, and one CI step
+  at a pinned commit. The README links the third by its anchor.
+- "Where a new index gets the `plans` command" in `docs/adopting.md` is the
+  one place that says a repository runs the tools from `octadecimal/waypoint`
+  at a pinned commit until its own `AGENTS.md` names a command. No skill says
+  this yet.
+- `plans check` needs `docs/plans.md` and a `docs/plans/` folder: with an
+  empty folder it passes, and with no folder or no index it exits 2. A
+  checkout has no folder before the first plan, so the guide adds the CI step
+  with the first plan.
+- The README still requires the phrase "all 15 ... skills" three times and
+  lists the skills by today's names in "The skills". Slice 16 changes the
+  count and that table together with `EXPECTED_SKILLS`.
+- `licenses/superpowers-MIT.txt` is still in the repository, with no link to
+  it. Slice 17 deletes it.
+- A trial's stand-in user must match a merge answer only to a question that
+  names a full head SHA while a ready pull request is open. A looser match
+  answered a design question with "Tested, merge." in this slice's trial.
 
 ### Slice 16: Skill names and merges
 
