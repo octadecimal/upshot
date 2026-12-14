@@ -86,7 +86,7 @@ svg.fig .youdot { fill: var(--d-you); }
 <div class="wrap">
 <header>
   <h1 class="page">Upshot: a README a newcomer can read top to bottom</h1>
-  <p class="frame-note">Approved by the user on Dec 14, 2026 · Slice <code>waypoint-2/20</code> · Revision 2 · A mockup, not the shipped file. Links inside the README frame only jump within it.</p>
+  <p class="frame-note">Approved by the user on Dec 14, 2026 · Slice <code>waypoint-2/20</code> · Revision 3 · A mockup, not the shipped file. Links inside the README frame only jump within it.</p>
   <div class="decision">
     <strong>The approved shape of the README</strong>
     <ul>
@@ -140,7 +140,7 @@ svg.fig .youdot { fill: var(--d-you); }
 </p>
 <hr>
 
-<p>Upshot is a plugin for Claude Code and Codex. You describe the work in plain words. Upshot plans it with you, builds it with tests, opens the pull request, repairs CI, and hands you a running app with a short checklist of what to try. It merges only the revision you tested and approved.</p>
+<p>Upshot is a plugin for Claude Code and Codex. You describe the work in plain words. Upshot plans it with you, builds it with tests, opens the pull request, repairs CI, and hands you a running app with a short checklist of what to try. Nothing merges without your approval.</p>
 
 <p><strong>Why use it</strong></p>
 <ul>
@@ -200,8 +200,8 @@ svg.fig .youdot { fill: var(--d-you); }
     <circle class="num" cx="554" cy="164" r="12"/><text class="numt" x="554" y="168.5" text-anchor="middle">6</text>
     <text class="ttl" x="574" y="170">Merge</text>
     <circle class="youdot" cx="725" cy="164" r="4"/><text class="you" x="733" y="168">you</text>
-    <text class="sub" x="542" y="196">Only the revision you tested</text>
-    <text class="sub" x="542" y="215">and approved.</text>
+    <text class="sub" x="542" y="196">Only with your approval</text>
+    <text class="sub" x="542" y="215">of that revision.</text>
   </g>
   <path class="arrow" d="M240 54H262"/><path class="head" d="M270 54l-9-5v10z"/>
   <path class="arrow" d="M500 54H522"/><path class="head" d="M530 54l-9-5v10z"/>
@@ -218,7 +218,7 @@ svg.fig .youdot { fill: var(--d-you); }
   <li><strong>Build and test.</strong> A worker writes the failing test and then the change. The coordinator reviews and integrates it.</li>
   <li><strong>Pull request and CI.</strong> Asking for the work includes the commits, the push, and the pull request. Ordinary CI failures are fixed until the current head is green.</li>
   <li><strong>You test.</strong> While CI runs, Upshot starts the app from the feature branch and writes a short checklist with the results to expect.</li>
-  <li><strong>Merge.</strong> It merges after your hands-on test and your explicit approval of that revision.</li>
+  <li><strong>Merge.</strong> It merges after your hands-on test and your explicit approval of that revision. The one exception is yours to set: in a build, a slice you marked <code>on green</code> ahead of time merges when its checks pass.</li>
 </ol>
 
 <p>Work with nothing to run, such as docs, gets a walkthrough of the files in place of a URL. A real blocker is reported as one. <a href="#documentation">The workflow in depth</a> covers checkpoints, resuming, and the rules for continuing without being asked twice.</p>
@@ -299,7 +299,8 @@ svg.fig .youdot { fill: var(--d-you); }
 <tbody>
 <tr><td>Nothing special</td><td>Upshot discusses the choices that matter, shows a plan, and asks once before it builds</td></tr>
 <tr><td>“Go ahead” or “auto”</td><td>It states the plan and carries on to a green pull request</td></tr>
-<tr><td>“Brainstorm only” or “plan only”</td><td>It stops at a proposal. In a repository with plans, the plan's pull request still opens and nothing is built</td></tr>
+<tr><td>“Brainstorm only”</td><td>It stops at a proposal in the conversation. Nothing is pushed</td></tr>
+<tr><td>“Plan only”</td><td>Nothing is built. In a repository with plans, the plan's pull request still opens</td></tr>
 <tr><td>“Keep it local”, “no push”, “no PR”</td><td>Nothing is published</td></tr>
 <tr><td>“Do not run it”</td><td>No local app is started</td></tr>
 </tbody>
@@ -323,10 +324,14 @@ svg.fig .youdot { fill: var(--d-you); }
 claude plugin install upshot@upshot</code></pre>
 
 <h3>Codex</h3>
-<p>Clone the repository, register it in your personal marketplace, and add it:</p>
-<pre><code>git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
-codex plugin add upshot@personal</code></pre>
-<p>The marketplace entry to register is in the <a href="#documentation">install guide</a>, with updating, existing installs, and local checkouts.</p>
+<ol>
+<li>Clone the repository:
+<pre><code>git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot</code></pre></li>
+<li>Register it in your personal marketplace, <code>~/.agents/plugins/marketplace.json</code>. The <a href="#documentation">install guide</a> has the entry to add.</li>
+<li>Add the plugin:
+<pre><code>codex plugin add upshot@personal</code></pre></li>
+</ol>
+<p>The install guide also covers updating, existing installs, and local checkouts.</p>
 
 <h3>Make it your default</h3>
 <p>Add this to <code>~/.claude/CLAUDE.md</code> for Claude Code or <code>~/.codex/AGENTS.md</code> for Codex, keeping what is already there:</p>

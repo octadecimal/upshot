@@ -224,8 +224,9 @@ worktrees under `.worktrees/` were clean.
     drawn.
 38. **The README mockup, revision 1, is the approved design** (user,
     Dec 14, 2026): "Approve this design". Revision 2 adds only what
-    Decision 40 asks for, and is saved as
-    [mockups/waypoint-2/20.html](mockups/waypoint-2/20.html).
+    Decision 40 asks for. Revision 3 corrects four statements that the
+    draft review found untrue to the rules, and changes no section. It is
+    saved as [mockups/waypoint-2/20.html](mockups/waypoint-2/20.html).
 39. **2.0.0 is not tagged or published until Slice 20 has merged** (user,
     Dec 14, 2026): "Yes, hold the tag for Slice 20". This extends
     Decisions 19 and 25 and the holds for Slices 18 and 19. The plugin
@@ -1101,6 +1102,24 @@ The mockup fixes the order, the sections, what each holds, and the visuals.
 Its wording is a draft: the builder may tighten a sentence, and a change to
 what the README promises goes to the user first.
 
+**The README promises only what the rules say.** A short form must not say
+more than the text it shortens. Four places need care, and the mockup
+shows each:
+
+- *Merging.* The README says nothing merges without the user's approval.
+  It does not say every merge waits for a hands-on test, because a slice
+  marked `on green` merges on an approval given ahead of time. The merge
+  exceptions stay stated once, in `references/ci-completion.md`
+  (Decision 7), and the README links them.
+- *"Brainstorm only" and "plan only"* are two rows of "Stay in control".
+  The first stops before any push. The second builds nothing, and in a
+  repository with plans its pull request still opens (Decision 9).
+- *The Codex install* is three numbered steps in the order they are done:
+  clone, register the marketplace entry, add the plugin. No command block
+  runs the last before the second.
+- *The second opinion* says only what
+  `references/cross-provider-review.md` says.
+
 **Where every section goes.** The headings are those of the README on
 Dec 14, 2026. "Both" means the README keeps a short form and the section's
 full text moves, so the longer wording is not lost.
@@ -1150,13 +1169,17 @@ the picture, or who sees it small on a phone, loses nothing.
   them, comparing the words only, so that a link's new target or a new line
   wrap is not a difference. The pull request records the count of blocks
   found, and lists every block that was reworded with the place that now
-  says it. No block is dropped without a line in that list that says why.
-  The script needs the old README, which the tree no longer holds after
+  says it. No block's content is dropped. The only blocks with no home
+  are navigation: the jump bar, and a sentence whose whole purpose was to
+  point at a section of the same page. The pull request lists each of
+  those, and the user reads the list before the merge. The script needs the old README, which the tree no longer holds after
   the slice, so it is not shipped.
 - *A package test that stays.* It holds a table of every heading of the
   old README beside its home: a file and a heading. It fails when a home
   is missing, and when the README does not link a page that is a home.
-  A later slice that deletes a moved section then fails the test.
+  A later slice that deletes a moved section then fails the test. This
+  test holds headings and links, not wording: the content check above is
+  what holds the wording, once, when it moves.
 - *The link check.* `test_readme_and_adoption_guide_links_resolve` covers
   every Markdown file directly under `docs/`, so a link that moved with
   its section still resolves, anchor included.
@@ -1190,8 +1213,9 @@ plan pull request approves them:
 - **Four new pages**, named `docs/workflow.md`, `docs/install.md`,
   `docs/contributing.md`, and `docs/renamed-in-2.0.md`. The adoption guide
   takes the plan reference and gets no new file.
-- **The README shows the Codex install as three steps** and leaves the
-  marketplace entry's JSON to `docs/install.md`, as the mockup shows.
+- **The README shows the Codex install as three numbered steps** and
+  leaves the marketplace entry's JSON to `docs/install.md`, as the mockup
+  shows.
 - **A package test fails a README of more than 300 lines**, so the page
   does not grow back one slice at a time. A slice that needs more room
   moves text to `docs/` or raises the number in a reviewed pull request.
@@ -2233,12 +2257,16 @@ four checks pass on the pull request's head. The table-of-homes test fails
 on a branch where a moved section's heading is deleted, the old-name check
 fails on a branch where the old name is put back in the README, and the
 300-line test fails on a branch with a longer README: the pull request
-records the three failed runs. The content check reports no dropped block
-beyond those the pull request lists with a reason.
+records the three failed runs. The content check finds every block of the
+old README, or the pull request names the place that now says it. The
+only blocks with no home are the navigation blocks the linked section
+allows, and the pull request lists each.
 `node tools/upshot.mjs plans check` passes, and `claude plugin validate .`
 reports no block and no warning. The README is between 200 and 300 lines.
 A search of the tracked files outside `docs/plans/` finds no mention of
-Superpowers and finds the old name only in `docs/renamed-in-2.0.md`.
+Superpowers. The old-name check passes with its four exemptions, the
+fourth now being `docs/renamed-in-2.0.md`, and the README holds the old
+name in no form.
 
 The user tests by hand before the merge, on the pull request's branch on
 GitHub:
@@ -2248,6 +2276,8 @@ GitHub:
 - **The diagram.** It shows in both themes and matches the six steps.
 - **The links.** Each row of "Documentation" opens its page, and the jump
   bar reaches each section.
+- **The blocks with no home.** The pull request's list holds navigation
+  only.
 - **A moved section.** One section of the user's choosing, such as "The
   pinned command", is whole in its new page.
 
