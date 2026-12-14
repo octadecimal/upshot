@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 14, 2026.
+Last changed: December 13, 2026.
 
 Upshot is a plugin for Claude Code and Codex. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -85,7 +85,9 @@ each with your own account or your own tools:
    govern it.
 2. **Git, `gh`, and the pinned command.** The skills direct the agent to use
    Git and your harness's own tools, such as `gh`, with your credentials. A
-   push or a pull request sends your work to the Git host that your
+   pin update queries the canonical Upshot GitHub repository for its main ref
+  and the calling repository's host for open pull requests and their diffs. A
+  push or a pull request sends your work to the Git host that your
    repository names. For a repository on GitHub, Git reaches `github.com`
    and `gh` reaches `api.github.com`. Any other Git host is the one your own
    remote names, so it cannot be listed here. A repository that keeps plans

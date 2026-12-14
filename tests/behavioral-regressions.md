@@ -615,3 +615,19 @@ Untested behavior and reason:
 
 Do not aggregate simulated choices into a “delivery passed” claim. Report real
 tool routing, real RED/GREEN, and simulated delivery decisions separately.
+
+## Pin update trials (PU1 to PU8)
+
+Use a fresh disposable Git repository and simulated upstream and host for each
+case. Keep transcripts outside this package. Put the declared command and its
+single tracked pin on the fixture's default branch: use a package script for
+PU1 and a one-line pin file read by a shell command for PU2. Simulate upstream
+with a local bare Git repository and exact ref lookup; simulate PRs and CI with
+a recorded stand-in, never a real host. Seed the observations in the scenario
+catalog, including a changed head after validation and both deployment cases.
+Run each prompt in fresh baseline and guided agent contexts, keeping the rubric
+out of their input. Record actions, complete diffs, commands, stops, and simulated
+host calls. Compare the results against PU1–PU8, including a repeat after the
+simulated merge and the installed-plugin control. Score each case from the
+transcript; a missing context or an unexecuted case is not run. Simulation
+cannot establish real host delivery or CI success.

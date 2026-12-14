@@ -27,7 +27,7 @@ EXPECTED_SKILLS = {
     "upshot-start", "upshot-plan", "upshot-build", "upshot-deliver",
     "upshot-task-plan", "upshot-tasks", "upshot-parallel", "upshot-debug",
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
-    "upshot-author-skills",
+    "upshot-author-skills", "upskill-update",
 }
 EXPECTED_VERSION = "2.0.0"
 ROOT_PAGES = ("PRIVACY.md", "TERMS.md")
@@ -1452,7 +1452,7 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(set(counts), {str(len(EXPECTED_SKILLS))})
                 versions = set(re.findall(r"\b[Vv]ersion (\d+\.\d+\.\d+)", text)) | set(re.findall(r"upshot-(?:codex-)?(\d+\.\d+\.\d+)\.zip", text))
                 self.assertLessEqual(versions, {EXPECTED_VERSION})
-        table = re.findall(r"^\| \[`(upshot-[a-z-]+)`\]\(skills/\1/SKILL\.md\) \|", readme, re.M)
+        table = re.findall(r"^\| \[`((?:upshot-[a-z-]+|upskill-update))`\]\(skills/\1/SKILL\.md\) \|", readme, re.M)
         self.assertEqual(sorted(table), sorted(EXPECTED_SKILLS), "the README's table does not list each skill once")
         self.assertIn(f"upshot-codex-{EXPECTED_VERSION}.zip", guide)
         self.assertIn('src="assets/icon.svg"', readme)
