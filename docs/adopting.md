@@ -438,6 +438,8 @@ Use `check-only` for a read-only report, `local-only` for installation alone,
 or ask for pin-only when the installed plugin should not change. The skill
 reports local and project outcomes separately and respects this repository's
 delivery rules and any separate deployment boundary.
+The caller may require hands-on testing or explicit approval before a pin
+merge in its repository instructions; the skill honors those requirements.
 
 1. Pick a commit on `octadecimal/upshot`, for example the head of `main`:
    `git ls-remote https://github.com/octadecimal/upshot main`.

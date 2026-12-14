@@ -106,6 +106,8 @@ Ask [`upskill-update`](../skills/upskill-update/SKILL.md) to refresh supported
 existing user installations and the calling project's existing pin together.
 Ask for `local-only` to refresh without inspecting the project, or `check-only`
 to report availability without writes. A pin-only request skips refresh.
+Remote-only installations are unsupported by this refresh; the skill reports
+them and leaves them unchanged.
 
 After updating or reinstalling the plugin, verify all 14 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded

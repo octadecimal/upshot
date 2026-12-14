@@ -1,16 +1,27 @@
 # Codex provider
 
-## Refresh an installed plugin
-
-Use `codex plugin list --marketplace <registered-marketplace> --json` to
-inspect the provider record. For an existing verified installation, refresh
-with `codex plugin add upshot@<registered-marketplace> --json`. Verify the
-installed artifact independently as the calling skill requires; a successful
-command or unchanged version alone does not prove its content. Start a fresh
-thread to load refreshed instructions.
-
 How the provider-neutral [model routing](../model-routing.md) policy maps onto
 Codex. The live tool schema and available-model list remain authoritative.
+
+## Refresh an installed plugin
+
+From a neutral directory inspect `codex plugin list --json` and the provider's
+marketplace list. Independently establish a trusted user-owned marketplace
+root, including the personal root under the user's home, and resolve its
+registered source. The list can show `source.path`, `installed`, and `enabled`
+without scope or `installedPath`; do not invent those fields. Confirm the
+existing user installation and expected cache under the resolved user Codex
+home using supported provider records. In read-only mode, use supported
+recorded cache discovery; if the artifact cannot be located, report its
+verification unknown without running add.
+
+For an existing verified installation, `codex plugin add
+upshot@<registered-marketplace> --json` refreshes it and returns the actual
+`installedPath`. Independently validate that path and hash the complete
+artifact as the calling skill requires. Never use Git inside the cache: a
+copied worktree `.git` file can resolve to the changed source. A successful
+command, provider revision, or unchanged version does not prove cache content.
+Start a fresh thread to load refreshed instructions.
 
 ## Role mapping
 

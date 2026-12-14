@@ -1,18 +1,24 @@
 # Claude Code provider
 
-## Refresh an installed plugin
-
-Use `claude plugin list --json` and `claude plugin marketplace list --json`
-to inspect existing installations and marketplace registrations. For a
-verified existing user installation, use `claude plugin update
-upshot@<registered-marketplace> --scope user`. Verify the actual installed
-artifact independently as the calling skill requires. A local marketplace may
-read the registered folder directly. A fresh session or `/reload-plugins`
-loads the refreshed plugin; preserve running sessions.
-
 How the provider-neutral [model routing](../model-routing.md) policy maps onto
 Claude Code. The live `Agent` tool schema and its `model` enum remain
 authoritative.
+
+## Refresh an installed plugin
+
+From a neutral directory use `claude plugin list --json` and `claude plugin
+marketplace list --json` to inspect installations and registrations. A personal
+record can have `scope: user`, a stale cache `installPath`, and
+`readFromFolder` naming the registered source. When registration confirms
+load-in-place, `readFromFolder` is the effective artifact; independently hash
+its complete content. A stale cache and `up_to_date` response are neither proof
+nor failure for a direct-folder install. For a verified existing user install,
+use `claude plugin update upshot@<registered-marketplace> --scope user` and
+verify the effective artifact as the calling skill requires.
+
+Already-loaded skill text may be old while references read on demand reflect
+the changed folder. A fresh session or `/reload-plugins` loads a consistent
+refreshed context; preserve running sessions.
 
 The `Agent` tool spawns only when the user asks for a subagent, and overrides
 `model` or `effort` only when the user or instructions such as CLAUDE.md or a skill
