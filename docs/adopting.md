@@ -324,6 +324,18 @@ and no install or build script, and `npx` installs only its `tools/`
 folder. The command works in a fresh checkout before `npm install`, `pnpm
 install`, or any build, and it needs no `node_modules`.
 
+**It works in a pnpm repository.** A pnpm repository with a `packageManager`
+field runs `npm run upshot -- plans check` like any other, in a fresh checkout
+with no `node_modules`, with npm 11, on Windows and on the GitHub runner. npm
+does not refuse the script, so there is no need for a `pnpm upshot` fallback.
+[Requirements](../README.md#requirements) has the Node.js version.
+
+**The integrity warning is expected.** Each run prints a line that starts
+`npm warn skipping integrity check for git dependency`, followed by the
+upshot repository's URL. npm has no registry checksum for a Git dependency,
+so it says it skipped one. The warning is harmless: the full commit SHA pins
+the content, and the command still exits 0 when the plans pass.
+
 **Requirements.**
 
 - **The Node.js version in Upshot's
@@ -390,6 +402,16 @@ is one edit. The choices:
 
 `AGENTS.md` should name the one place and the command that reads it, such as
 `npm run upshot -- plans check`, and never hold the SHA itself.
+
+**Link to Upshot's docs at `main`.** When the repo's own docs link Upshot's
+skills and references, they link them at `blob/main/...`, not at the pinned
+SHA. The SHA then stays in the one place above, and moving the pin stays one
+edit. The cost is drift: a linked page can be newer than the pinned tools, and
+than the plugin version an agent has installed, which follows neither. When a
+linked page and the pinned tools disagree on the plan format, the pinned tools
+decide what `plans check` accepts, and [moving the pin](#moving-the-pin)
+brings them together. Linking at the pinned SHA would match the tools
+exactly, but every pin move would edit every link.
 
 ### In CI
 
