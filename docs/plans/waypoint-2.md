@@ -875,31 +875,52 @@ Rules:
 
 ### Slice 12: Release-ready 2.0.0
 
-- **Status:** in progress
+- **Status:** merged in #22
 - **Merge:** after testing
 - **Depends on:** Slice 4, Slice 10, Slice 11
 
-Picked for a build by the user on Dec 13, 2026.
+Both manifests and `package.json` report version `2.0.0`, the README is
+rewritten around plans, slices, and builds, and `docs/adopting.md` is filled
+in. At the user's request the slice also added a plugin icon, the MIT license,
+and exact branch names with no `branchPrefix` key. Slices 13 to 15 follow
+before 2.0.0 is tagged or published; the trial's record is in the pull
+request.
 
-**Outcome** `main` holds a release-ready 2.0.0, with a guide for adopting it.
-Tagging and publishing the release is a separate step that needs the user's
-own authorization, as `AGENTS.md` says.
+Rules:
 
-**Changes for members** The plugin reports version `2.0.0`, and the README
-describes plans, slices, and builds.
-
-The slice covers:
-
-- Version `2.0.0` in both manifests and `package.json`, with a test that all
-  three match.
-- README: the plan workflow, `waypoint.json`, the pinned command, adopting 2.0
-  from 1.x, and the skill count.
-- A full trial on the fixture, from planning to a merged slice, recorded in
-  the PR.
-
-**Verify** Package tests pass on both systems. The trial's recorded actions
-match the scenarios. A 1.x scenario in a repo with no `waypoint.json` is
-unchanged.
+- The version lives in `.codex-plugin/plugin.json`,
+  `.claude-plugin/plugin.json`, and `package.json`. Package tests hold the
+  three equal and hold the README to that version and to the skill count, so
+  change all of them together.
+- `waypoint.json` has no `branchPrefix` key. The `REMOVED` map in
+  `tools/plans/config.mjs` makes every `plans` command exit 2 for a removed
+  key, with a message that says to remove it. Add a key there when one is
+  retired, so an old file gets a reason and not "unknown key".
+- Branches are named exactly `plan-<subject>`, `<plan>-<id>`, `build-<plan>`
+  or `build-batch`, and `plan-<plan>-follow-ups`, with no prefix. A launcher
+  passes the exact name to the host and never leaves the name to the host to
+  get a prefix. "Branch names" in `references/plan-format.md` is the one
+  place that states this; other files link to it.
+- A branch that already exists stands, whatever it is called. Work is
+  identified by the `Slice: <ref>` line of its pull request and by its
+  thread's title, and a branch name is only a lead, so a search for existing
+  work accepts a prefixed name.
+- The `thread.launch` row of each provider file says how the host treats a
+  passed branch name. Shared references name the capability only.
+- `assets/icon.svg` is the icon's source. `assets/icon.png` is its 512 by 512
+  raster, and the two glyph files are one-colour versions for Codex's
+  composer. Regenerate the PNG whenever the SVG changes. A manifest gets only
+  the icon and license fields its provider documents: package tests check the
+  paths, sizes, and Codex's length limits.
+- Waypoint is MIT licensed, copyright (c) 2026 Dylan Heyes: `LICENSE`, the
+  `license` field of the three manifests, and the README's License section.
+  `licenses/superpowers-MIT.txt` is the upstream notice and stays as it is.
+- Nothing is published by a merge. `claude plugin validate .` warns that
+  Claude's directory refuses a plugin with files in `bin/`, which the pinned
+  command runs from, so a directory submission needs that settled first.
+- The stand-in for the host and the harness that the trial used is not
+  shipped. A trial runs on a copy of the sample repository, with each
+  thread's launch message given to a fresh agent as its first input.
 
 ### Slice 13: Slice fields in the planning index
 

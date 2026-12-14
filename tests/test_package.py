@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 import unittest
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlparse
@@ -20,6 +21,7 @@ EXPECTED_SKILLS = {
     "test-driven-development", "using-git-worktrees", "verification-before-completion",
     "writing-plans", "writing-skills",
 }
+EXPECTED_VERSION = "2.0.0"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 MARKDOWN_LINK = re.compile(r"!?\[[^]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)")
 PROVIDER_FILES = (
@@ -246,6 +248,21 @@ def unconditioned_plan_rules(text: str) -> list[str]:
     return hits
 
 
+def image_size(path: Path) -> tuple[int, int]:
+    """Return (width, height) of a PNG (IHDR) or an SVG (root viewBox)."""
+    if path.suffix == ".png":
+        head = path.read_bytes()[:24]
+        assert head[:8] == b"\x89PNG\r\n\x1a\n", f"{path} is not a PNG"
+        width, height = struct.unpack(">II", head[16:24])
+        assert width <= 4096 and height <= 4096, f"{path} exceeds 4096 pixels"
+        return width, height
+    root = re.search(r"<svg\b[^>]*>", path.read_text(encoding="utf-8"))
+    assert root, f"{path} has no <svg> tag"
+    box = re.search(r'viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"', root.group(0))
+    assert box, f"{path} has no viewBox"
+    return int(float(box.group(1))), int(float(box.group(2)))
+
+
 class PackageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -284,11 +301,17 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((PLUGIN_ROOT / "hooks").exists())
         self.assertTrue((PLUGIN_ROOT / "skills").is_dir())
 
-    def test_manifest_base_versions_match(self) -> None:
+    def test_versions_match_in_both_manifests_and_package_json(self) -> None:
         claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
-        base = lambda v: v.split("+", 1)[0]
-        self.assertEqual(base(claude["version"]), base(self.manifest["version"]))
-        self.assertEqual(base(claude["version"]), "0.2.0")
+        package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
+        versions = {
+            ".codex-plugin/plugin.json": self.manifest["version"],
+            ".claude-plugin/plugin.json": claude["version"],
+            "package.json": package["version"],
+        }
+        for version in versions.values():
+            self.assertRegex(version, SEMVER)
+        self.assertEqual(versions, {path: EXPECTED_VERSION for path in versions})
 
     def test_npm_package_holds_only_the_tools(self) -> None:
         # A Git install packs the repository, so `files` decides what a pinned `npx` installs.
@@ -300,7 +323,7 @@ class PackageTests(unittest.TestCase):
         # Git installs run these, so none may exist.
         for script in ("prepare", "prepack", "install", "preinstall", "postinstall"):
             self.assertNotIn(script, package.get("scripts", {}))
-        self.assertEqual(package["version"], self.manifest["version"].split("+", 1)[0])
+        self.assertEqual(package["version"], self.manifest["version"])
 
     def test_claude_marketplace_lists_repo_plugin(self) -> None:
         market = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
@@ -374,6 +397,20 @@ class PackageTests(unittest.TestCase):
                 if "allow_implicit_invocation" in policy:
                     self.assertIsInstance(policy["allow_implicit_invocation"], bool)
                     self.assertTrue(policy["allow_implicit_invocation"])
+
+    def test_the_mit_license_is_stated_everywhere_it_is_read(self) -> None:
+        license_text = (PLUGIN_ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertTrue(license_text.startswith("MIT License\n\nCopyright (c) 2026 "), license_text[:60])
+        self.assertIn("Permission is hereby granted, free of charge", license_text)
+        self.assertIn('THE SOFTWARE IS PROVIDED "AS IS"', license_text)
+        for manifest in ("package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+            with self.subTest(manifest=manifest):
+                data = json.loads((PLUGIN_ROOT / manifest).read_text(encoding="utf-8"))
+                self.assertEqual(data.get("license"), "MIT")
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("## License", readme)
+        self.assertIn("](LICENSE)", readme)
+        self.assertIn("](licenses/superpowers-MIT.txt)", readme)
 
     def test_full_replacement_has_no_legacy_skill_dependency(self) -> None:
         for skill_path in (PLUGIN_ROOT / "skills").rglob("SKILL.md"):
@@ -622,6 +659,79 @@ class PackageTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("](../waypoint-build/SKILL.md)", text)
+
+    def test_codex_manifest_points_at_the_icon(self) -> None:
+        interface = self.manifest["interface"]
+        self.assertEqual(interface["logo"], "./assets/icon.png")
+        self.assertEqual(interface["composerIcon"], "./assets/icon-glyph.svg")
+        self.assertEqual(interface["composerIconDark"], "./assets/icon-glyph-dark.svg")
+        self.assertEqual(interface["brandColor"], "#16233B")
+        self.assertEqual(interface["brandColorDark"], "#F6A623")
+        for key in ("brandColor", "brandColorDark"):
+            self.assertRegex(interface[key], r"^#[0-9A-Fa-f]{6}$")
+        for key in ("logo", "logoDark", "composerIcon", "composerIconDark"):
+            if key not in interface:
+                continue
+            with self.subTest(field=key):
+                value = interface[key]
+                self.assertTrue(value.startswith("./"))
+                path = (PLUGIN_ROOT / value).resolve()
+                self.assertTrue(path.is_relative_to(PLUGIN_ROOT.resolve()))
+                self.assertTrue(path.is_file())
+                width, height = image_size(path)
+                self.assertEqual(width, height)
+                self.assertGreaterEqual(width, 48)
+                self.assertLessEqual(path.stat().st_size, 5 * 1024 * 1024)
+
+    def test_codex_listing_text_fits_the_directory_limits(self) -> None:
+        interface = self.manifest["interface"]
+        self.assertLessEqual(len(interface["displayName"]), 30)
+        self.assertEqual(interface["shortDescription"], "Plan, build, deliver green PRs")
+        self.assertLessEqual(len(interface["shortDescription"]), 30)
+        self.assertLessEqual(len(interface["longDescription"]), 4000)
+        self.assertLessEqual(len(interface["developerName"]), 80)
+        prompts = interface["defaultPrompt"]
+        self.assertLessEqual(len(prompts), 3)
+        self.assertEqual(len(set(prompts)), len(prompts))
+        for prompt in prompts:
+            self.assertIsInstance(prompt, str)
+            self.assertLessEqual(len(prompt), 128)
+
+    def test_claude_manifest_points_at_the_icon(self) -> None:
+        manifest = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["icon"], "./assets/icon.png")
+        path = (PLUGIN_ROOT / manifest["icon"]).resolve()
+        self.assertTrue(path.is_relative_to(PLUGIN_ROOT.resolve()))
+        self.assertTrue(path.is_file())
+        width, height = image_size(path)
+        self.assertEqual(width, height)
+        marketplace = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
+        for entry in marketplace["plugins"]:
+            self.assertNotIn("icon", entry)  # the directory reads it only from plugin.json
+
+    def test_readme_states_the_version_and_the_skill_count(self) -> None:
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"Version {EXPECTED_VERSION}", readme)
+        counts = re.findall(r"all (\d+) (?:Waypoint |`waypoint:` )?skills", readme)
+        self.assertGreaterEqual(len(counts), 3)
+        for count in counts:
+            self.assertEqual(int(count), len(EXPECTED_SKILLS))
+        self.assertNotIn("all 14", readme)
+        self.assertIn('src="assets/icon.svg"', readme)
+        self.assertTrue((PLUGIN_ROOT / "assets" / "icon.svg").is_file())
+
+    def test_manifest_descriptions_name_the_plan_workflow(self) -> None:
+        claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
+        marketplace = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
+        texts = {
+            "codex description": self.manifest["description"],
+            "codex longDescription": self.manifest["interface"]["longDescription"],
+            "claude description": claude["description"],
+            "marketplace description": marketplace["plugins"][0]["description"],
+        }
+        for label, text in texts.items():
+            with self.subTest(text=label):
+                self.assertIn("slice", text.lower())
 
 
 if __name__ == "__main__":

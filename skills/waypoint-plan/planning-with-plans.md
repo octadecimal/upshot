@@ -122,12 +122,14 @@ around it.
 
 ## 3. Writing the plan
 
-Write on a planning branch named `<branchPrefix>plan-<subject>`, with the
-prefix from `waypoint.json` and the subject in lowercase words joined by
-hyphens. Start it from the freshly fetched default branch, in a worktree of
-its own when the repository's policy calls for one. `<branchPrefix><plan>-<id>`
-is a slice's branch: never use that shape for planning. This thread is the
-branch's one Git owner.
+Write on a planning branch, as
+[branch names](../../references/plan-format.md#branch-names) says. When this
+thread's worktree is already on a branch its launcher or the host made for it,
+use that branch. Otherwise create `plan-<subject>`, with the subject in
+lowercase words joined by hyphens and no prefix, in a worktree of its own when the
+repository's policy calls for one. Either way the work starts from the freshly
+fetched default branch. `<plan>-<id>` is a slice's branch: never use that
+shape for planning. This thread is the branch's one Git owner.
 
 - **The format.** Follow [the plan format](../../references/plan-format.md)
   and start a new plan from its
@@ -301,7 +303,7 @@ launch that follows a build's completion message:
 
 **A build is running only when its coordinator's thread is alive.** Find a
 thread titled as a build coordinator that has not settled, and read it. A
-slice `in progress`, a `<branchPrefix>build-<plan>` branch, and an open pull
+slice `in progress`, a build coordinator's branch, and an open pull
 request are leads to follow, not a build: each can outlive the thread that
 made it. When you find such work and no live coordinator for it:
 
@@ -332,8 +334,8 @@ Then do the first of these that fits each picked slice:
    describe, run the recheck above, and only then launch as in 3. The user's
    answer already authorized that launch; the message authorizes nothing.
 3. **Otherwise, launch a build.** Start a thread titled
-   `Build: <plan title>`, on the branch `<branchPrefix>build-<plan>`, from the
-   freshly fetched default branch, as
+   `Build: <plan title>`, on the branch `build-<plan>`, passed exactly with
+   no prefix, from the freshly fetched default branch, as
    [launching a thread](../../references/threads.md#launching-a-thread)
    describes. Its prompt tells it to run `waypoint-build` and carries the
    handoff.

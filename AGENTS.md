@@ -45,8 +45,8 @@ that other projects install.
 - A slice PR edits only its own slice section. It sets `- **Status:**` to
   `merged in #N` with its own PR number and, in the push that marks it ready,
   replaces the slice's text with a short summary and a "Rules:" list.
-- Name planning branches `dh/plan-<subject>`, slice branches `dh/<plan>-<id>`,
-  and a build coordinator's branch `dh/build-<plan>`.
+- Name planning branches `plan-<subject>`, slice branches `<plan>-<id>`,
+  and a build coordinator's branch `build-<plan>`.
 - Waypoint's shipped files (`skills/`, `references/`, `scripts/`, `bin/`,
   `tools/`, `tests/`) never name a project that uses Waypoint. Plans under
   `docs/plans/` may.

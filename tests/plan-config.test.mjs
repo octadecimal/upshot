@@ -22,32 +22,32 @@ const errorOf = (value) => parseConfig(typeof value === "string" ? value : JSON.
 
 describe("defaults", () => {
   it("applies to a repo with no waypoint.json", () => {
-    assert.deepEqual(loadConfig(repo()), { config: { branchPrefix: "", sliceFields: {} }, options: { fields: {} } });
+    assert.deepEqual(loadConfig(repo()), { config: { sliceFields: {} }, options: { fields: {} } });
   });
 
   it("applies to an empty object", () => {
-    assert.deepEqual(parseConfig("{}"), { config: { branchPrefix: "", sliceFields: {} }, options: { fields: {} } });
+    assert.deepEqual(parseConfig("{}"), { config: { sliceFields: {} }, options: { fields: {} } });
   });
 
   it("ignores a leading byte order mark", () => {
-    assert.equal(parseConfig('\uFEFF{ "branchPrefix": "x/" }').config.branchPrefix, "x/");
+    const parsed = parseConfig('\uFEFF{ "sliceFields": {} }');
+    assert.equal(parsed.error, undefined);
+    assert.deepEqual(parsed.config.sliceFields, {});
   });
 });
 
-describe("branchPrefix", () => {
-  it("is read as given, including the empty string", () => {
-    assert.equal(parseConfig('{ "branchPrefix": "work/" }').config.branchPrefix, "work/");
-    assert.equal(parseConfig('{ "branchPrefix": "" }').config.branchPrefix, "");
-  });
-
-  it("does not reach the checker options", () => {
-    assert.deepEqual(parseConfig('{ "branchPrefix": "work/" }').options, { fields: {} });
-  });
-
-  it("rejects a value that is not a string and names the key", () => {
-    for (const value of [1, true, null, ["a/"], { a: 1 }]) {
-      assert.match(errorOf({ branchPrefix: value }), /^waypoint\.json: branchPrefix must be a string/, JSON.stringify(value));
+describe("a removed key", () => {
+  it("reports branchPrefix as no longer a key, saying to remove it and naming the remaining key", () => {
+    for (const value of ["work/", "", 3, null]) {
+      const message = errorOf({ branchPrefix: value });
+      assert.match(message, /^waypoint\.json: branchPrefix is no longer a key\. /, JSON.stringify(value));
+      assert.ok(message.includes("remove the key"), JSON.stringify(value));
+      assert.ok(message.includes("sliceFields"), JSON.stringify(value));
     }
+  });
+
+  it("reports it even when the rest of the file is valid", () => {
+    assert.match(errorOf({ sliceFields: {}, branchPrefix: "work/" }), /^waypoint\.json: branchPrefix is no longer a key\. /);
   });
 });
 
@@ -113,9 +113,10 @@ describe("file errors", () => {
   });
 
   it("rejects an unknown key, names it, and lists the known keys", () => {
-    const message = errorOf({ branchPrefix: "a/", prefix: "x", sliceFields: {} });
+    const message = errorOf({ prefix: "x", sliceFields: {} });
     assert.match(message, /^waypoint\.json: prefix is not a key\. /);
-    assert.ok(message.includes("branchPrefix") && message.includes("sliceFields"));
+    assert.ok(message.includes("sliceFields"));
+    assert.ok(!message.includes("branchPrefix"));
   });
 
   it("reports an unreadable file", () => {
@@ -125,9 +126,8 @@ describe("file errors", () => {
   });
 
   it("loads a file from disk", () => {
-    const loaded = loadConfig(repo('{ "branchPrefix": "work/", "sliceFields": { "Parity": { "pattern": "^[A-Z]{1,2}\\\\d+$" } } }'));
+    const loaded = loadConfig(repo('{ "sliceFields": { "Parity": { "pattern": "^[A-Z]{1,2}\\\\d+$" } } }'));
     assert.equal(loaded.error, undefined);
-    assert.equal(loaded.config.branchPrefix, "work/");
     assert.ok(loaded.options.fields.Parity.pattern.test("AD1"));
   });
 });

@@ -9,7 +9,7 @@
     {
       "name": "waypoint",
       "source": "./",
-      "description": "Planner-led workflow: planning, economical workers, UI previews, TDD, debugging, reviews, worktrees, and green PR completion."
+      "description": "Planner-led workflow: planning, repo plans built slice by slice, economical workers, UI previews, TDD, debugging, reviews, worktrees, and green PR completion."
     }
   ]
 }

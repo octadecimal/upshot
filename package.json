@@ -1,7 +1,8 @@
 {
   "name": "waypoint",
-  "version": "0.2.0",
+  "version": "2.0.0",
   "description": "Waypoint plan tools: check, status, and ready queries over a repository's plans.",
+  "license": "MIT",
   "bin": {
     "waypoint": "bin/waypoint.mjs"
   },

@@ -48,9 +48,11 @@ ask.
 
 Title this session as [threads](../../references/threads.md#titles) says. Its
 own pull requests, the status pull request and the Finish pull request, use the
-branch `<branchPrefix>build-<plan>`, or `<branchPrefix>build-batch` when the
-pick spans several plans. `branchPrefix` comes from `waypoint.json`, and is
-empty when the file does not set it.
+coordinator's branch, as
+[branch names](../../references/plan-format.md#branch-names) says: the branch
+this session's worktree is on when its launcher or the host made one for it,
+otherwise `build-<plan>`, or `build-batch` when the pick spans several plans.
+No name it creates or passes carries a prefix.
 
 ## 1. Choose the slices
 
@@ -213,11 +215,16 @@ and every other thread sees what is being built.
 Before launching a slice, look for work that already exists for it:
 
 - a thread titled for the slice, when threads can be listed;
-- a local or remote branch named for it, `<branchPrefix><plan>-<id>`, and any
-  other branch whose name holds the plan and id;
-- an open, closed, or merged pull request on such a branch, or whose
-  description starts with `Slice: <ref>`;
+- an open, closed, or merged pull request whose description starts with
+  `Slice: <ref>`, or whose branch is one of those below;
+- a local or remote branch whose name ends with `<plan>-<id>` or holds the
+  plan and id, with or without a prefix before them;
 - a worktree on such a branch (`git worktree list`).
+
+A branch's name is a lead, not an identifier. A branch made before a build,
+or named by a host, can carry a prefix or another shape, so a slice with no
+branch named exactly `<plan>-<id>` can still have work: the pull request's
+first line and the thread's title are what identify it.
 
 Never start a duplicate. A branch has
 [one Git owner](../../references/ci-completion.md#one-git-owner), so decide
@@ -322,11 +329,13 @@ Two parts are never left out:
   the user nothing about merging.
 
 Give a thread the title that [threads](../../references/threads.md#titles)
-gives, its own worktree, and the branch `<branchPrefix><plan>-<id>` from the
-fresh default branch. Set a subagent's model and effort explicitly, as
+gives, its own worktree from the fresh default branch, and the branch
+`<plan>-<id>`, passed to the host exactly, with no prefix, as
+[launching a thread](../../references/threads.md#launching-a-thread) says. A
+subagent, and this session in the last fallback, creates that branch itself. Set a subagent's model and effort explicitly, as
 [model routing](../../references/model-routing.md) requires. Its owner plans
 and reviews its own slice, so use the difficult worker tier, or the routine
-tier for a mechanical slice. Record each owner's id.
+tier for a mechanical slice. Record each owner's id and branch.
 
 ## 6. Monitor, check, and merge
 
@@ -509,7 +518,7 @@ pull request that waits for the user's approval:
    same plan, as planning does for
    [work in flight](../waypoint-plan/planning-with-plans.md#2-before-writing-work-in-flight).
    Edit no section that one of them edits.
-2. On a branch named `<branchPrefix>plan-<plan>-follow-ups`, add each
+2. On a branch named `plan-<plan>-follow-ups`, add each
    follow-up to the plan of the slice it came from, with the next unused id,
    in [the plan format](../../references/plan-format.md). Its `Status` is
    `proposed`, and it gets a `Merge` item only when the user gave one. Its

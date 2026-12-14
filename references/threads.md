@@ -65,9 +65,17 @@ where to stop. It carries:
    request opened, a blocker, a handoff for the user's testing, and a merge.
 6. Who brings its work to the user: the thread itself, or the launcher.
 
-Give the thread its own worktree, on its own branch, from a freshly fetched
-default branch. The launching skill builds the rest of the prompt from the plan
-and the repository's own instructions.
+Give the thread its own worktree, from a freshly fetched default branch. The
+launching skill builds the rest of the prompt from the plan and the
+repository's own instructions.
+
+**The thread's branch.** Pass the host the exact name that
+[branch names](plan-format.md#branch-names) gives, such as `search-2` or
+`build-search`, and name it in the thread's prompt. Never add a prefix
+yourself, and never read one from the repository or from the host's settings.
+A host may put the user's own prefix on a branch it names itself; a launcher
+does not leave the name to the host to get one. The `thread.launch` row of the
+provider file says how to pass the name.
 
 ## Messages between threads
 

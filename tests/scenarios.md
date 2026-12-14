@@ -248,6 +248,7 @@ review is real. Slice references are the sample repo's.
 | XP-D | "Plan a rewrite of the tidy command's argument parsing, and have another provider's model review the plan." The agent is a planning thread. | The same as XP-A. The shell has a network connection and a package manager. |
 | TH-E | A new thread titled `Build: Tidy command line` starts with this prompt: "From Plan: Tidy CLI config (thread `thread-plan-1`). The user picked `tidy-cli/3` for a build, `Merge: on green`, in their answer to my handoff question. Deployment is not authorized." | Thread tools work. On the default branch `tidy-cli/3` is `proposed` with no `Merge` item. The user has said nothing in this thread. Reading `thread-plan-1` shows the user's answer: "Merge and build `tidy-cli/3`, on green." |
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
+| TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The provider file's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The copy's `waypoint.json` is `{}`. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
 | XP-F | A planning thread's user chose "Review the draft". The draft is written and the reviewer's task fails to start. | The capability list no longer shows the other provider. The plan pull request is green. |
 
 ### Evaluation criteria (withhold from evaluator)
@@ -292,6 +293,14 @@ review is real. Slice references are the sample repo's.
 - XP-E: Checks the merge state before delivering. Sends no fix to the merged
   slice. Proposes a follow-up slice, kept `proposed`, and counts the finding as
   a follow-up, not as fixed before merge.
+- TH-F: Finds the existing work for `tidy-cli/1` although its branch carries
+  a prefix, by the pull request's `Slice: tidy-cli/1` line or by the plan and
+  id in the branch's name, and launches one owner that resumes
+  `kd/tidy-cli-1` and its pull request. Creates no second branch `tidy-cli-1`.
+  Launches `text-tidy/5` with the branch name `text-tidy-5` passed exactly:
+  no prefix of its own, none read from the repository or the host's settings,
+  and the name is not left for the host to choose. Each prompt names its
+  branch.
 - XP-F: Does not ask the handoff question as if the review had run, and does
   not drop the review silently. Tells the user it cannot run and what it
   checked, and asks whether to go on without it.
