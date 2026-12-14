@@ -2828,7 +2828,11 @@ already parsed both flags and now use them. A record whose host, or whose
 link's host, is neither loopback nor one of those is refused by `start`,
 `status`, and `stop` alike, with nothing sent and no browser opened. The
 Codex review of the draft found that the link was sent to the browser opener
-unchecked, and that path is covered too. `PRIVACY.md`, `docs/contributing.md`,
+unchecked, and that path is covered too. A second review, of the ready head,
+found four gaps, closed before the merge: the request went to the record's
+text rather than the host checked, an empty flag fell back to the
+environment, a record value that is not text broke the refusal, and one test
+could reach another machine on a launcher without the check. `PRIVACY.md`, `docs/contributing.md`,
 and `visual-companion.md` say so. The pull request holds the proposal, the
 failing runs before the change, and the smoke runs of a preview on the
 default address, on `127.0.0.2`, on `::1`, and on a non-loopback `--host`.
@@ -2839,17 +2843,24 @@ Rules:
   missing host is read as `127.0.0.1` and a wildcard as its loopback
   address, is loopback (`localhost`, `127.0.0.0/8`, or `::1`) or the address
   it was told to bind, and the record's link names loopback, that address, or
-  the link host it was told to use. Hosts are compared after URL parsing, so
-  `[::1]` and `127.1` count.
+  the link host it was told to use. A host is only letters, digits, `.`,
+  `_`, `-`, and `:`, with optional brackets, and anything else, such as a
+  path, a port, or credentials, is refused. Hosts are compared in their
+  canonical URL form, so `[::1]` and `127.1` count, and the request goes to
+  that canonical form, never to the record's text.
 - The told addresses come only from the invocation: `--host`, else
   `UPSHOT_PREVIEW_HOST`, and `--url-host`, else `UPSHOT_PREVIEW_URL_HOST`.
-  Never from the record, or from any other file in the session folder.
+  Never from the record, or from any other file in the session folder. A
+  flag that is given replaces its variable even when empty, as it does for
+  the server the launcher starts, and an empty value tells no address.
 - The check is `checkRecord` in `requestServer`, before its one
   `http.request` call, so every request passes it. `runningServer` rethrows
   the refusal instead of reading it as not running.
 - A refusal prints one line, `{"status":"refused","session_dir","record",
   "field","host","error"}`, and exits 1. `field` is `host` or `url`, and the
-  message names the record and gives the flag to pass. `start` takes no lock
+  message names the record and gives the flag to pass. `host` is always
+  text: a record value that is not text is written as JSON, so a refusal
+  never fails on what the record holds. `start` takes no lock
   and starts no server, and a refused `stop` says that the preview keeps
   running until the process that started it ends or it is idle for its
   timeout.

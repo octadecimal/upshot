@@ -74,29 +74,35 @@ function readServerInfo(sessionDir) {
 }
 
 // The address the launcher was told to bind comes only from its own invocation:
-// the --host flag, else UPSHOT_PREVIEW_HOST. A record never supplies it.
+// the --host flag, else UPSHOT_PREVIEW_HOST. A record never supplies it. A flag that is
+// given replaces the variable even when empty, as it does for the server it starts, and
+// an empty value means no address was told.
+function toldValue(flagValue, variable) {
+  const value = flagValue !== undefined ? flagValue : process.env[variable];
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
 function boundHostOf(options) {
-  if (typeof options.host === 'string' && options.host !== '') return options.host;
-  const fromEnvironment = process.env.UPSHOT_PREVIEW_HOST;
-  return fromEnvironment ? fromEnvironment : undefined;
+  return toldValue(options.host, 'UPSHOT_PREVIEW_HOST');
 }
 
 // The link host the launcher was told to use comes only from its own invocation too:
 // the --url-host flag, else UPSHOT_PREVIEW_URL_HOST.
 function urlHostOf(options) {
-  if (typeof options.urlHost === 'string' && options.urlHost !== '') return options.urlHost;
-  const fromEnvironment = process.env.UPSHOT_PREVIEW_URL_HOST;
-  return fromEnvironment ? fromEnvironment : undefined;
+  return toldValue(options.urlHost, 'UPSHOT_PREVIEW_URL_HOST');
 }
 
 function withoutBrackets(host) {
   return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
 }
 
-// Returns the canonical form of a host name or address, or null when it cannot be parsed.
+// Returns the canonical form of a host name or address (no brackets), or null when the
+// text is anything else: a path, port, credentials, fragment, space and so on.
 function canonicalHost(host) {
+  if (typeof host !== 'string') return null;
+  const bare = withoutBrackets(host.toLowerCase());
+  if (bare === '' || !/^[a-z0-9._:-]+$/.test(bare)) return null;
   try {
-    const bare = withoutBrackets(String(host).toLowerCase());
     const url = new URL(`http://${bare.includes(':') ? `[${bare}]` : bare}/`);
     return withoutBrackets(url.hostname);
   } catch {
@@ -113,8 +119,21 @@ function isLoopback(canonical) {
   return canonical === 'localhost' || canonical === '::1' || /^127\.\d+\.\d+\.\d+$/.test(canonical);
 }
 
-function refuseRecord(field, host) {
-  const error = new Error(`the preview record names a ${field} this launcher was not told to use: ${String(host)}`);
+// Text for a value read from a record, which can be any JSON. It never throws.
+function printable(value) {
+  if (typeof value === 'string') return value;
+  if (value === undefined) return '<missing>';
+  try {
+    const text = JSON.stringify(value);
+    return typeof text === 'string' ? text : '<unprintable>';
+  } catch {
+    return '<unprintable>';
+  }
+}
+
+function refuseRecord(field, value) {
+  const host = printable(value);
+  const error = new Error(`the preview record names a ${field} this launcher was not told to use: ${host}`);
   error.code = 'RECORD_REFUSED';
   error.field = field;
   error.host = host;
@@ -126,8 +145,8 @@ function isTold(canonical, told) {
   return toldCanonical !== null && toldCanonical === canonical;
 }
 
-// Throws the refusal when the record's host or the host in its link is neither loopback
-// nor an address this launcher was told to use.
+// Returns the canonical host to send to when the record's host and the host in its link are
+// each loopback or an address this launcher was told to use. Throws the refusal otherwise.
 function checkRecord(info, told) {
   const recordedHost = info.host;
   if (recordedHost !== undefined && typeof recordedHost !== 'string') throw refuseRecord('host', recordedHost);
@@ -136,23 +155,26 @@ function checkRecord(info, told) {
   if (!isLoopback(destination) && !isTold(destination, told.boundHost)) throw refuseRecord('host', recordedHost);
 
   let linkHost = null;
-  try {
-    linkHost = new URL(info.url).hostname;
-  } catch {
-    linkHost = null;
+  if (typeof info.url === 'string') {
+    try {
+      linkHost = new URL(info.url).hostname;
+    } catch {
+      linkHost = null;
+    }
   }
   if (linkHost === null) throw refuseRecord('url', info.url);
   const link = canonicalHost(destinationOf(linkHost));
   if (link === null) throw refuseRecord('url', linkHost);
-  if (isLoopback(link) || isTold(link, told.boundHost) || isTold(link, told.urlHost)) return;
-  throw refuseRecord('url', withoutBrackets(linkHost));
+  if (!isLoopback(link) && !isTold(link, told.boundHost) && !isTold(link, told.urlHost)) {
+    throw refuseRecord('url', withoutBrackets(linkHost));
+  }
+  return destination;
 }
 
 function requestServer(info, method, route, told = {}) {
   return new Promise((resolve, reject) => {
-    checkRecord(info, told);
+    const host = checkRecord(info, told);
     const key = new URL(info.url).searchParams.get('key') || '';
-    const host = destinationOf(info.host);
     const req = http.request({
       host,
       port: info.port,
@@ -360,7 +382,7 @@ function toldBy(options) {
 function printRefusal(options, error, extra) {
   const record = path.join(options.sessionDir, 'state', 'server-info');
   const host = error.host;
-  const spelled = typeof host === 'string' ? host : JSON.stringify(host);
+  const spelled = host;
   const isLink = error.field === 'url';
   const flag = isLink ? '--url-host' : '--host';
   printLine({
