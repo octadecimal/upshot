@@ -57,13 +57,14 @@ that other projects install.
 - No tracked file holds the plugin's earlier name, in its text or its path. A
   package test fails it, with four exemptions: `docs/plans/`, this plan's row
   in `docs/plans.md`, the plan's own name in a link or a slice reference, and
-  the README section [Renamed in 2.0](README.md#renamed-in-20). Build the
-  name from pieces in a test.
+  the file [docs/renamed-in-2.0.md](docs/renamed-in-2.0.md). Build the name
+  from pieces in a test. The README never holds the name.
 - There is no `bin/` folder: claude.ai does not install a plugin that has one.
   The command is `tools/upshot.mjs`.
 
 ## Validation
 
-- Run the checks in the README's "Validate" section before pushing.
+- Run the checks in [docs/contributing.md](docs/contributing.md#validate)
+  before pushing.
 - Skills and references are prose. Verify a changed decision with the
   [behavior scenarios](tests/scenarios.md), not only with the package tests.

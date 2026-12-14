@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 770 268" width="770" height="268" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+  <title id="t">How Upshot works</title>
+  <desc id="d">Six steps in two rows of three: 1 Plan, 2 Preview, 3 Build and test, 4 Pull request and CI, 5 You test, 6 Merge. Plan, Preview, You test, and Merge are marked as steps that wait for you.</desc>
+  <g>
+    <rect x="10" y="8" width="230" height="92" rx="10" fill="#151b23" stroke="#7d8590" stroke-width="1.5"/>
+    <circle cx="34" cy="32" r="12" fill="#F4F1EA"/>
+    <text x="34" y="36.5" text-anchor="middle" font-size="13" font-weight="700" fill="#16233B">1</text>
+    <text x="54" y="38" font-size="17" font-weight="600" fill="#f0f6fc">Plan</text>
+    <circle cx="205" cy="32" r="4" fill="#F6A623"/>
+    <text x="213" y="36" font-size="12" font-weight="700" fill="#F6A623">you</text>
+    <text x="22" y="64" font-size="13.5" fill="#9198a1">You describe the work.</text>
+    <text x="22" y="83" font-size="13.5" fill="#9198a1">The planner asks, then plans.</text>
+  </g>
+  <g>
+    <rect x="270" y="8" width="230" height="92" rx="10" fill="#151b23" stroke="#7d8590" stroke-width="1.5"/>
+    <circle cx="294" cy="32" r="12" fill="#F4F1EA"/>
+    <text x="294" y="36.5" text-anchor="middle" font-size="13" font-weight="700" fill="#16233B">2</text>
+    <text x="314" y="38" font-size="17" font-weight="600" fill="#f0f6fc">Preview</text>
+    <circle cx="465" cy="32" r="4" fill="#F6A623"/>
+    <text x="473" y="36" font-size="12" font-weight="700" fill="#F6A623">you</text>
+    <text x="282" y="64" font-size="13.5" fill="#9198a1">For UI work, mockups show inline</text>
+    <text x="282" y="83" font-size="13.5" fill="#9198a1">or in your browser. You choose.</text>
+  </g>
+  <g>
+    <rect x="530" y="8" width="230" height="92" rx="10" fill="#151b23" stroke="#7d8590" stroke-width="1.5"/>
+    <circle cx="554" cy="32" r="12" fill="#F4F1EA"/>
+    <text x="554" y="36.5" text-anchor="middle" font-size="13" font-weight="700" fill="#16233B">3</text>
+    <text x="574" y="38" font-size="17" font-weight="600" fill="#f0f6fc">Build and test</text>
+    <text x="542" y="64" font-size="13.5" fill="#9198a1">Workers write the failing test,</text>
+    <text x="542" y="83" font-size="13.5" fill="#9198a1">then the change.</text>
+  </g>
+  <g>
+    <rect x="10" y="140" width="230" height="92" rx="10" fill="#151b23" stroke="#7d8590" stroke-width="1.5"/>
+    <circle cx="34" cy="164" r="12" fill="#F4F1EA"/>
+    <text x="34" y="168.5" text-anchor="middle" font-size="13" font-weight="700" fill="#16233B">4</text>
+    <text x="54" y="170" font-size="17" font-weight="600" fill="#f0f6fc">Pull request and CI</text>
+    <text x="22" y="196" font-size="13.5" fill="#9198a1">Opened for you, and repaired</text>
+    <text x="22" y="215" font-size="13.5" fill="#9198a1">until every check passes.</text>
+  </g>
+  <g>
+    <rect x="270" y="140" width="230" height="92" rx="10" fill="#151b23" stroke="#7d8590" stroke-width="1.5"/>
+    <circle cx="294" cy="164" r="12" fill="#F4F1EA"/>
+    <text x="294" y="168.5" text-anchor="middle" font-size="13" font-weight="700" fill="#16233B">5</text>
+    <text x="314" y="170" font-size="17" font-weight="600" fill="#f0f6fc">You test</text>
+    <circle cx="465" cy="164" r="4" fill="#F6A623"/>
+    <text x="473" y="168" font-size="12" font-weight="700" fill="#F6A623">you</text>
+    <text x="282" y="196" font-size="13.5" fill="#9198a1">A running app and a short</text>
+    <text x="282" y="215" font-size="13.5" fill="#9198a1">checklist of what to try.</text>
+  </g>
+  <g>
+    <rect x="530" y="140" width="230" height="92" rx="10" fill="#151b23" stroke="#7d8590" stroke-width="1.5"/>
+    <circle cx="554" cy="164" r="12" fill="#F4F1EA"/>
+    <text x="554" y="168.5" text-anchor="middle" font-size="13" font-weight="700" fill="#16233B">6</text>
+    <text x="574" y="170" font-size="17" font-weight="600" fill="#f0f6fc">Merge</text>
+    <circle cx="725" cy="164" r="4" fill="#F6A623"/>
+    <text x="733" y="168" font-size="12" font-weight="700" fill="#F6A623">you</text>
+    <text x="542" y="196" font-size="13.5" fill="#9198a1">Only with your approval</text>
+    <text x="542" y="215" font-size="13.5" fill="#9198a1">of that revision.</text>
+  </g>
+  <path d="M240 54H262" fill="none" stroke="#7d8590" stroke-width="2"/><path d="M270 54l-9-5v10z" fill="#7d8590"/>
+  <path d="M500 54H522" fill="none" stroke="#7d8590" stroke-width="2"/><path d="M530 54l-9-5v10z" fill="#7d8590"/>
+  <path d="M645 100V112a8 8 0 0 1-8 8H133a8 8 0 0 0-8 8V132" fill="none" stroke="#7d8590" stroke-width="2"/><path d="M125 140l-5-9h10z" fill="#7d8590"/>
+  <path d="M240 186H262" fill="none" stroke="#7d8590" stroke-width="2"/><path d="M270 186l-9-5v10z" fill="#7d8590"/>
+  <path d="M500 186H522" fill="none" stroke="#7d8590" stroke-width="2"/><path d="M530 186l-9-5v10z" fill="#7d8590"/>
+  <circle cx="16" cy="256" r="4" fill="#F6A623"/>
+  <text x="26" y="260.5" font-size="13.5" fill="#9198a1">A step that waits for you</text>
+</svg>

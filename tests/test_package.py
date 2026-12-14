@@ -25,7 +25,7 @@ EXPECTED_SKILLS = {
 }
 EXPECTED_VERSION = "2.0.0"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
-HTML_LINK_ATTRIBUTE = re.compile(r"""\b(?:href|src)=["']([^"']+)["']""")
+HTML_LINK_ATTRIBUTE = re.compile(r"""\b(?:href|src|srcset)=["']([^"']+)["']""")
 MARKDOWN_LINK = re.compile(r"!?\[[^]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)")
 PROVIDER_FILES = (
     PLUGIN_ROOT / "references" / "providers" / "codex.md",
@@ -296,7 +296,8 @@ def old_skill_name_hits(files: dict[str, str]) -> list[str]:
 #   2. the row of docs/plans.md that links the plan whose file is named after it;
 #   3. that plan's own name, where a file's text links the plan or names one of its slices or
 #      branches. A path is never exempt by this;
-#   4. the text of the README section headed "Renamed in 2.0".
+#   4. the file docs/renamed-in-2.0.md, which says what the plugin was called. The README holds
+#      the name in no form.
 OLD_NAME_TEXT = "way" + "point"
 OLD_NAME = re.compile(OLD_NAME_TEXT, re.IGNORECASE)
 # Exemption 3, form by form: the plan's file, a slice reference, a slice's branch, the build
@@ -315,8 +316,43 @@ OLD_PLAN_REFERENCE = re.compile(
 )
 # Exemption 2: a table row of the index whose first cell is the link to that plan.
 OLD_PLAN_INDEX_ROW = re.compile(r"^\|\s*\[[^\]]*\]\(plans/" + OLD_PLAN_NAME + r"\.md\)\s*\|")
-OLD_NAME_SECTION = ("README.md", "Renamed in 2.0")
+OLD_NAME_FILE = "docs/renamed-in-2.0.md"
 PLANNING_INDEX_FILE = "docs/plans.md"
+README_LINE_LIMIT = 300
+# Every heading the README had before it became an overview, beside the file and the heading that
+# now hold that section. A section that left the README is whole in its home. Deleting a home, or
+# the README's link to its page, fails `test_every_earlier_readme_section_has_a_home`.
+README_SECTION_HOMES = (
+    ("How it works", "docs/workflow.md", "How it works"),
+    ("Plans, slices, and builds", "docs/adopting.md", "Plans, slices, and builds"),
+    ("From a request to merged slices", "docs/adopting.md", "From a request to merged slices"),
+    ("The plan tools", "docs/adopting.md", "The plan tools"),
+    ("The pinned command", "docs/adopting.md", "3. The pinned command and CI"),
+    ("The planning index", "docs/adopting.md", "1. The planning index and a first plan"),
+    ("Slice fields", "docs/adopting.md", "Slice fields"),
+    ("Branch names", "docs/adopting.md", "Branch names"),
+    ("Adopt plans in a repository", "docs/adopting.md", "Adopt plans in a repository"),
+    ("Use natural prompts", "docs/workflow.md", "Use natural prompts"),
+    ("The skills", "README.md", "The skills"),
+    ("Control how far it goes", "docs/workflow.md", "Control how far it goes"),
+    ("Model routing", "docs/workflow.md", "Model routing"),
+    ("Preview UI designs", "docs/workflow.md", "Preview UI designs"),
+    ("Optional Chrome DevTools MCP", "docs/workflow.md", "Optional Chrome DevTools MCP"),
+    ("Requirements", "README.md", "Requirements"),
+    ("Install", "README.md", "Install"),
+    ("Install in Claude Code", "docs/install.md", "Install in Claude Code"),
+    ("Install locally in Codex", "docs/install.md", "Install locally in Codex"),
+    ("Personal instructions", "README.md", "Make it your default"),
+    ("Existing installations and artifacts", "docs/install.md", "Existing installations and artifacts"),
+    ("Package for a plugin directory", "docs/install.md", "Package for a plugin directory"),
+    ("Renamed in 2.0", OLD_NAME_FILE, "Renamed in 2.0"),
+    ("Move an install", OLD_NAME_FILE, "Move an install"),
+    ("Skill names", OLD_NAME_FILE, "Skill names"),
+    ("Validate", "docs/contributing.md", "Validate"),
+    ("License", "README.md", "License"),
+)
+DIAGRAMS = ("assets/how-it-works-light.svg", "assets/how-it-works-dark.svg")
+DIAGRAM_STEPS = ("Plan", "Preview", "Build and test", "Pull request and CI", "You test", "Merge")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
@@ -370,18 +406,59 @@ def section_lines(text: str, heading: str) -> set[int]:
     return inside
 
 
+def overview_pages() -> list[str]:
+    """The README and every Markdown page directly under docs/, as paths from the plugin root."""
+    return ["README.md", *sorted(path.relative_to(PLUGIN_ROOT).as_posix() for path in (PLUGIN_ROOT / "docs").glob("*.md"))]
+
+
+def local_link_targets(relative: str, text: str) -> list[str]:
+    """Every link and image in a page, Markdown or HTML, outside fenced examples, that points inside the plugin."""
+    prose = prose_markdown(text)
+    targets = MARKDOWN_LINK.findall(prose) + HTML_LINK_ATTRIBUTE.findall(prose)
+    return [target for target in targets if not urlparse(target).scheme and not target.startswith("//")]
+
+
+def page_link_problems(relative: str, text: str) -> list[str]:
+    """Each link in a page that points outside the plugin, at nothing, or at no heading, as `page: target: problem`."""
+    problems = []
+    source = PLUGIN_ROOT / relative
+    for target in local_link_targets(relative, text):
+        parsed = urlparse(target)
+        linked = (source.parent / unquote(parsed.path)).resolve() if parsed.path else source
+        if not linked.is_relative_to(PLUGIN_ROOT.resolve()):
+            problems.append(f"{relative}: {target}: points outside the plugin")
+        elif not linked.exists():
+            problems.append(f"{relative}: {target}: does not exist")
+        elif parsed.fragment and linked.is_file() and linked.suffix == ".md" and parsed.fragment not in heading_anchors(linked):
+            problems.append(f"{relative}: {target}: names no heading")
+    return problems
+
+
+def section_home_problems(files: dict[str, str]) -> list[str]:
+    """Each earlier README section whose home is missing, and each home page the README does not link."""
+    problems = []
+    readme_links = {urlparse(target).path for target in MARKDOWN_LINK.findall(prose_markdown(files.get("README.md", "")))}
+    for section, rel, heading in README_SECTION_HOMES:
+        if rel not in files:
+            problems.append(f"{section}: {rel} is missing")
+            continue
+        titles = [found[1] for _, _, _, found in markdown_lines(files[rel]) if found]
+        if titles.count(heading) != 1:
+            problems.append(f"{section}: {rel} has {titles.count(heading)} headings named {heading!r}")
+        if rel != "README.md" and rel not in readme_links:
+            problems.append(f"{section}: the README does not link {rel}")
+    return problems
+
+
 def old_name_hits(files: dict[str, str]) -> list[str]:
     """Each tracked file that holds the plugin's earlier name, as `path: the path` or `path:line`."""
     hits: list[str] = []
     for rel, text in files.items():
-        if rel.startswith(PLANS_FOLDER):
+        if rel.startswith(PLANS_FOLDER) or rel == OLD_NAME_FILE:
             continue
         if OLD_NAME.search(rel):  # exemption 3 is about a file's text: no path outside the plans is exempt
             hits.append(f"{rel}: the path")
-        exempt = section_lines(text, OLD_NAME_SECTION[1]) if rel == OLD_NAME_SECTION[0] else set()
         for number, line, fenced, _ in markdown_lines(text):
-            if number in exempt:
-                continue
             if rel == PLANNING_INDEX_FILE and not fenced and OLD_PLAN_INDEX_ROW.match(line):
                 continue
             if OLD_NAME.search(OLD_PLAN_REFERENCE.sub("", line)):
@@ -675,9 +752,18 @@ class PackageTests(unittest.TestCase):
         names = tracked_files(PLUGIN_ROOT)
         self.assertGreater(len(names), 100)
         self.assertEqual(old_name_hits({name: tracked_text(name, PLUGIN_ROOT) for name in names}), [])
+        # The one page that says what the plugin was called. The README and the adoption guide link
+        # it, and the README holds the name in no form and has no section of that title.
+        page = (PLUGIN_ROOT / OLD_NAME_FILE).read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^# Renamed in 2\.0$", page, re.M)), 1)
+        self.assertIsNotNone(OLD_NAME.search(page), "the page no longer says what the plugin was called")
+        self.assertIsNone(OLD_NAME.search(OLD_NAME_FILE))
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(len(re.findall(r"^#{1,6} Renamed in 2\.0$", readme, re.M)), 1)
-        self.assertIn("renamed-in-20", heading_anchors(PLUGIN_ROOT / "README.md"))
+        self.assertIsNone(OLD_NAME.search(readme), "the README holds the earlier name")
+        self.assertEqual(re.findall(r"^#{1,6} Renamed in 2\.0\s*$", readme, re.M), [])
+        self.assertTrue("](docs/renamed-in-2.0.md)" in readme, "the README does not link the page")
+        guide = (PLUGIN_ROOT / "docs" / "adopting.md").read_text(encoding="utf-8")
+        self.assertTrue("](renamed-in-2.0.md)" in guide, "the adoption guide does not link the page")
 
     def test_earlier_name_check_fails_when_the_name_is_put_back(self) -> None:
         old = OLD_NAME_TEXT
@@ -740,33 +826,47 @@ class PackageTests(unittest.TestCase):
         ):
             with self.subTest(path=rel):
                 self.assertEqual(old_name_hits({rel: "x\n"}), [f"{rel}: the path"])
-        # 4. The text of one README section, to the next heading of its level, and in no other file.
-        section = f"# Readme\n\nIntro.\n\n## Renamed in 2.0\n\n{title} is the earlier name.\n\n```text\n# {old}\n```\n\n### Steps\n\n`{old}@{old}`\n\n## Next\n\nAfter.\n"
-        self.assertEqual(old_name_hits({"README.md": section}), [])
-        self.assertEqual(old_name_hits({"README.md": section + f"{old}\n"}), ["README.md:20"])
-        self.assertEqual(old_name_hits({"README.md": section.replace("Intro.", title)}), ["README.md:3"])
-        self.assertEqual(old_name_hits({"README.md": section.replace("## Renamed in 2.0", f"## Renamed in 2.0 from {title}")}), ["README.md:5", "README.md:7", "README.md:10", "README.md:15"])
-        self.assertEqual(old_name_hits({"docs/adopting.md": section}), ["docs/adopting.md:7", "docs/adopting.md:10", "docs/adopting.md:15"])
+        # 4. The one file that says what the plugin was called, whole, and no other file.
+        page = f"# Renamed in 2.0\n\n{title} is the earlier name.\n\n```text\n# {old}\n```\n\n## Steps\n\n`{old}@{old}`\n"
+        self.assertEqual(old_name_hits({OLD_NAME_FILE: page}), [])
+        self.assertEqual(old_name_hits({"README.md": page}), ["README.md:3", "README.md:6", "README.md:11"])
+        self.assertEqual(old_name_hits({"docs/adopting.md": page}), ["docs/adopting.md:3", "docs/adopting.md:6", "docs/adopting.md:11"])
+        for rel in ("docs/renamed-in-2.0.md.bak", "docs/renamed-in-2.0/x.md", "renamed-in-2.0.md", "docs/Renamed-in-2.0.md"):
+            with self.subTest(path=rel):
+                self.assertEqual(old_name_hits({rel: f"{old}\n"}), [f"{rel}:1"])
+
+    def test_section_lines_follow_markdown_headings(self) -> None:
+        """`section_lines` reads the README's "Requirements" section. A section runs to the next heading of its level."""
+        word = "marker"
+
+        def outside(text: str, heading: str = "Requirements") -> list[int]:
+            inside = section_lines(text, heading)
+            return [number for number, line, _, _ in markdown_lines(text) if word in line and number not in inside]
+
+        section = f"# Readme\n\nIntro.\n\n## Requirements\n\nA {word}.\n\n```text\n# {word}\n```\n\n### Steps\n\n`{word}`\n\n## Next\n\nAfter.\n"
+        self.assertEqual(outside(section), [])
+        self.assertEqual(outside(section + f"{word}\n"), [20])
+        self.assertEqual(outside(section.replace("Intro.", word)), [3])
+        self.assertEqual(outside(section.replace("## Requirements", "## Requirements and more")), [7, 10, 15])
         # A heading may be indented by up to three spaces, close with hashes, or be underlined.
         for ending in ("  ## Install", "   # Install", "## Install ##", "Install\n-------", "Install\n==="):
             with self.subTest(ending=ending):
-                text = f"## Renamed in 2.0\n\n{title}\n\n{ending}\n\n{old}\n"
-                self.assertEqual(old_name_hits({"README.md": text}), [f"README.md:{len(text.splitlines())}"])
+                text = f"## Requirements\n\nText\n\n{ending}\n\n{word}\n"
+                self.assertEqual(outside(text), [len(text.splitlines())])
         # A setext heading whose text starts with emphasis ends the section; a list item is no heading text.
         for ending in ("**Installation**\n---", "*Installation*\n---", "_Installation_\n===", "__Installation__\n---"):
             with self.subTest(ending=ending):
-                text = f"## Renamed in 2.0\n\n{title}\n\n{ending}\n\n{old}\n"
-                self.assertEqual(old_name_hits({"README.md": text}), [f"README.md:{len(text.splitlines())}"])
+                text = f"## Requirements\n\nText\n\n{ending}\n\n{word}\n"
+                self.assertEqual(outside(text), [len(text.splitlines())])
         for item in ("* item", "- item", "+ item", "*\titem"):
             with self.subTest(item=item):
-                self.assertEqual(old_name_hits({"README.md": f"## Renamed in 2.0\n\n{item}\n---\n\n{old}\n"}), [])
-        for opening in ("   ## Renamed in 2.0", "## Renamed in 2.0 ##", "Renamed in 2.0\n---"):
+                self.assertEqual(outside(f"## Requirements\n\n{item}\n---\n\n{word}\n"), [])
+        for opening in ("   ## Requirements", "## Requirements ##", "Requirements\n---"):
             with self.subTest(opening=opening):
-                self.assertEqual(old_name_hits({"README.md": f"{opening}\n\n{title}\n\n### Steps\n\n{old}\n"}), [])
+                self.assertEqual(outside(f"{opening}\n\nText\n\n### Steps\n\n{word}\n"), [])
         # Four spaces make a code block, a deeper heading stays inside, and a rule or a table ends nothing.
-        inside = f"## Renamed in 2.0\n\n    ## Not a heading\n\n{old}\n\n### Deeper\n\n{old}\n\n---\n\n| a |\n| --- |\n| {old} |\n"
-        self.assertEqual(old_name_hits({"README.md": inside}), [])
-        self.assertEqual(old_name_hits({"README.md": f"## Renamed in 2.0 and more\n\n{old}\n"}), ["README.md:3"])
+        inside = f"## Requirements\n\n    ## Not a heading\n\n{word}\n\n### Deeper\n\n{word}\n\n---\n\n| a |\n| --- |\n| {word} |\n"
+        self.assertEqual(outside(inside), [])
 
     def test_link_validation_excludes_examples_but_keeps_real_links(self) -> None:
         document = "[real](real.md)\n````md\n[example](missing.md)\n```\n````\n[after](after.md)"
@@ -789,36 +889,99 @@ class PackageTests(unittest.TestCase):
         self.assertTrue(checked)
 
     def test_readme_and_adoption_guide_links_resolve(self) -> None:
-        """The README and adoption guide hold their links, images, and HTML attributes to the same rules."""
+        """The README and every page directly under docs/ hold their links, images, and HTML attributes to the same rules."""
         checked = 0
-        for relative in ("README.md", "docs/adopting.md"):
-            source = PLUGIN_ROOT / relative
-            prose = prose_markdown(source.read_text(encoding="utf-8"))
-            targets = MARKDOWN_LINK.findall(prose)
-            if relative == "README.md":
-                targets += HTML_LINK_ATTRIBUTE.findall(prose)
-            for target in targets:
-                parsed = urlparse(target)
-                if parsed.scheme or target.startswith("//"):
-                    continue
-                checked += 1
-                with self.subTest(source=relative, target=target):
-                    linked = (source.parent / unquote(parsed.path)).resolve() if parsed.path else source
-                    self.assertTrue(linked.is_relative_to(PLUGIN_ROOT.resolve()), "points outside the plugin")
-                    self.assertTrue(linked.exists(), "does not exist")
-                    if parsed.fragment and linked.is_file() and linked.suffix == ".md":
-                        self.assertIn(parsed.fragment, heading_anchors(linked))
-        self.assertGreaterEqual(checked, 20)
+        pages = overview_pages()
+        for expected in ("docs/adopting.md", "docs/workflow.md", "docs/install.md", "docs/contributing.md", OLD_NAME_FILE, PLANNING_INDEX_FILE):
+            self.assertIn(expected, pages)
+        for relative in pages:
+            text = (PLUGIN_ROOT / relative).read_text(encoding="utf-8")
+            checked += len(local_link_targets(relative, text))
+            self.assertEqual(page_link_problems(relative, text), [])
+        self.assertGreaterEqual(checked, 100)
+
+    def test_link_check_fails_a_broken_link_in_any_page(self) -> None:
+        """A Markdown link, an HTML link, and an HTML image are each checked in every page, not only in the README."""
+        for relative in ("README.md", "docs/install.md", "docs/workflow.md"):
+            up = "" if relative == "README.md" else "../"
+            good = f'[a]({up}LICENSE) <a href="{up}docs/adopting.md#the-plan-tools">b</a> <img src="{up}assets/icon.svg" alt="c">\n'
+            self.assertEqual(page_link_problems(relative, good), [])
+            broken = {
+                f"[a]({up}gone.md)": f"{up}gone.md: does not exist",
+                f'<a href="{up}gone.md">a</a>': f"{up}gone.md: does not exist",
+                f'<img src="{up}assets/gone.svg" alt="a">': f"{up}assets/gone.svg: does not exist",
+                f'<source srcset="{up}assets/gone.svg">': f"{up}assets/gone.svg: does not exist",
+                f'<a href="{up}docs/adopting.md#no-such-heading">a</a>': f"{up}docs/adopting.md#no-such-heading: names no heading",
+                f'<a href="{up}../outside.md">a</a>': f"{up}../outside.md: points outside the plugin",
+            }
+            for text, problem in broken.items():
+                with self.subTest(page=relative, text=text):
+                    self.assertEqual(page_link_problems(relative, good + text + "\n"), [f"{relative}: {problem}"])
+            # A fenced example is not a link, and neither is an address on another site.
+            self.assertEqual(page_link_problems(relative, '```html\n<a href="gone.md">a</a>\n```\n<a href="https://example.com/x">b</a>\n'), [])
 
     def test_readme_and_adoption_guide_name_nothing_retired_but_the_earlier_version(self) -> None:
-        """Only the README may mention the earlier major version, once, as a note for people coming from it."""
-        for relative in ("README.md", "docs/adopting.md"):
+        """Only the page for people coming from it may mention the earlier major version, once."""
+        for relative in overview_pages():
             text = (PLUGIN_ROOT / relative).read_text(encoding="utf-8")
             for kind in ("the retired settings file", "the earlier workflow plugin"):
                 self.assertEqual(RETIRED_NAMES[kind].findall(text), [], f"{relative} names {kind}")
             mentions = len(RETIRED_NAMES["the earlier major version"].findall(text))
-            allowed = 1 if relative == "README.md" else 0
+            allowed = 1 if relative == OLD_NAME_FILE else 0
             self.assertLessEqual(mentions, allowed, f"{relative} names the earlier major version {mentions} times")
+
+    def test_every_earlier_readme_section_has_a_home(self) -> None:
+        files = {rel: (PLUGIN_ROOT / rel).read_text(encoding="utf-8") for rel in overview_pages()}
+        self.assertEqual(len(README_SECTION_HOMES), 27)
+        self.assertEqual(len({section for section, _, _ in README_SECTION_HOMES}), 27)
+        self.assertEqual(section_home_problems(files), [])
+
+    def test_section_home_check_fails_when_a_home_or_its_link_goes(self) -> None:
+        files = {rel: (PLUGIN_ROOT / rel).read_text(encoding="utf-8") for rel in overview_pages()}
+        for section, rel, heading in README_SECTION_HOMES:
+            with self.subTest(section=section):
+                rows = markdown_lines(files[rel])
+                lines = [line for _, line, _, found in rows if not (found and found[1] == heading)]
+                self.assertEqual(len(lines), len(rows) - 1)
+                problems = section_home_problems({**files, rel: "\n".join(lines)})
+                self.assertEqual(problems, [f"{section}: {rel} has 0 headings named {heading!r}"])
+        without_page = {rel: text for rel, text in files.items() if rel != "docs/workflow.md"}
+        self.assertIn("Model routing: docs/workflow.md is missing", section_home_problems(without_page))
+        unlinked = {**files, "README.md": files["README.md"].replace("](docs/contributing.md", "](docs/gone.md")}
+        self.assertEqual(section_home_problems(unlinked), ["Validate: the README does not link docs/contributing.md"])
+        # A heading inside a fenced example is not a home.
+        fenced = {**files, "docs/contributing.md": "# Contributing\n\n```markdown\n## Validate\n```\n"}
+        self.assertEqual(section_home_problems(fenced), ["Validate: docs/contributing.md has 0 headings named 'Validate'"])
+
+    def test_readme_is_an_overview(self) -> None:
+        """The README stays short: a section that needs more room moves to docs/, or this number is raised in review."""
+        lines = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+        self.assertLessEqual(len(lines), README_LINE_LIMIT, "move text to a page under docs/")
+
+    def test_readme_diagram_is_two_plain_svg_files(self) -> None:
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        picture = re.search(r"<picture>(.*?)</picture>", readme, re.S)
+        self.assertIsNotNone(picture, "the README has no <picture> element")
+        light, dark = DIAGRAMS
+        self.assertRegex(picture[1], r'<source media="\(prefers-color-scheme: dark\)" srcset="' + re.escape(dark) + '">')
+        image = re.search(r'<img src="' + re.escape(light) + r'"[^>]*\balt="([^"]+)"', picture[1])
+        self.assertIsNotNone(image, "the picture's image is not the light diagram with alt text")
+        for step in DIAGRAM_STEPS:
+            self.assertIn(step.lower(), image[1].lower())
+        texts = {}
+        for rel in DIAGRAMS:
+            with self.subTest(diagram=rel):
+                text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
+                self.assertEqual(image_size(PLUGIN_ROOT / rel), (770, 268))
+                self.assertNotRegex(text, r"(?i)<script|<foreignObject|<image|<use|<style|\bon\w+=|javascript:|@import|url\(")
+                # The namespace is a name, not a fetch. Nothing else in the file is a reference.
+                self.assertEqual(re.findall(r"""(?:href|src)=|https?://[^"'\s]+""", text), ["http://www.w3.org/2000/svg"])
+                texts[rel] = re.findall(r"<text[^>]*>([^<]*)</text>", text)
+                for number, step in enumerate(DIAGRAM_STEPS, start=1):
+                    self.assertIn(str(number), texts[rel])
+                    self.assertIn(step, texts[rel])
+                self.assertEqual(texts[rel].count("you"), 4)
+        self.assertEqual(texts[light], texts[dark], "the two diagrams differ in more than color")
 
     def test_merge_exceptions_are_stated_once(self) -> None:
         """Skills link the merge exceptions in ci-completion.md instead of restating them."""
@@ -1136,14 +1299,19 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("export-subst", attributes)
 
     def test_readme_states_the_version_and_the_skill_count(self) -> None:
+        """What the README and the install guide state, not how often: every version and every count is the current one."""
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn(f"Version {EXPECTED_VERSION}", readme)
-        counts = re.findall(r"all (\d+) (?:Upshot |`upshot:` )?skills", readme)
-        self.assertGreaterEqual(len(counts), 3)
-        for count in counts:
-            self.assertEqual(int(count), len(EXPECTED_SKILLS))
-        self.assertNotIn("all 14", readme)
-        self.assertNotIn("all 15", readme)
+        guide = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8")
+        self.assertIn(f"Version {EXPECTED_VERSION} has {len(EXPECTED_SKILLS)} skills", readme)
+        for name, text in (("README.md", readme), ("docs/install.md", guide)):
+            with self.subTest(file=name):
+                counts = re.findall(r"\b(\d+) (?:Upshot |`upshot:` )?skills\b", text)
+                self.assertTrue(counts, "states no skill count")
+                self.assertEqual(set(counts), {str(len(EXPECTED_SKILLS))})
+                versions = set(re.findall(r"\b[Vv]ersion (\d+\.\d+\.\d+)", text)) | set(re.findall(r"upshot-(\d+\.\d+\.\d+)\.zip", text))
+                self.assertLessEqual(versions, {EXPECTED_VERSION})
+        table = re.findall(r"^\| \[`(upshot-[a-z-]+)`\]\(skills/\1/SKILL\.md\) \|", readme, re.M)
+        self.assertEqual(sorted(table), sorted(EXPECTED_SKILLS), "the README's table does not list each skill once")
         self.assertIn('src="assets/icon.svg"', readme)
         self.assertTrue((PLUGIN_ROOT / "assets" / "icon.svg").is_file())
 
