@@ -93,10 +93,12 @@ can cross several trust boundaries.
 For async failures and flaky tests, read
 [condition-based waiting](references/condition-based-waiting.md). For tests that
 leave files or directories behind, run the portable
-[`find_test_polluter.py`](scripts/find_test_polluter.py) helper.
+[`find_test_polluter.py`](scripts/find_test_polluter.py) helper. Start it with
+`python3`, `python`, or `py -3`, whichever starts Python 3.12 or later on this
+machine: the command below is written with `python3`.
 
 ```bash
-python scripts/find_test_polluter.py ".git" "src/**/*.test.ts" -- npm test "{test}"
+python3 scripts/find_test_polluter.py ".git" "src/**/*.test.ts" -- npm test "{test}"
 ```
 
 Start from a clean state. The helper runs matching files in sorted order and stops

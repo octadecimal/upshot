@@ -17,10 +17,12 @@ This page is the second way of [upshot-tasks](SKILL.md): a fresh edit-only imple
 
 In the worktree the skill's rules require, start from a clean index and working tree. Preserve ambiguous changes instead of absorbing or deleting them.
 
+The helpers below run on Python 3.12 or later with nothing installed. The commands are written with `python3`. Use `python3`, `python`, or `py -3`, whichever starts that Python on this machine, and use the same one every time.
+
 Resolve this plan's artifact workspace:
 
 ```text
-python <skill-dir>/scripts/task_workspace.py <plan-file>
+python3 <skill-dir>/scripts/task_workspace.py <plan-file>
 ```
 
 The helper creates a plan-specific directory under `<worktree>/.upshot/tasks/` with a marker containing the exact plan and repository root. Its parent is self-ignored. It refuses to overwrite an ambiguous ignore file or reuse a workspace whose marker does not match. The helper never deletes artifacts.
@@ -72,7 +74,7 @@ The skill's [model routing](SKILL.md#model-routing) rule chooses each worker. Th
 Extract a task without copying the whole plan through coordinator context:
 
 ```text
-python <skill-dir>/scripts/task_brief.py <plan-file> <task-number>
+python3 <skill-dir>/scripts/task_brief.py <plan-file> <task-number>
 ```
 
 It prepends the plan's complete `Global Constraints` section to the extracted task,
@@ -130,7 +132,7 @@ After a worker returns, the coordinator:
 6. Generates a staged package against the `TASK_BASE` recorded before dispatch:
 
 ```text
-python <skill-dir>/scripts/review_package.py <plan-file> <TASK_BASE> --staged
+python3 <skill-dir>/scripts/review_package.py <plan-file> <TASK_BASE> --staged
 ```
 
 The package includes staged file status, stat, and binary-capable diff. The helper hashes the staged diff into the filename so fix rounds cannot overwrite prior evidence. If nothing is staged, it fails.
@@ -181,7 +183,7 @@ git write-tree
 Use the prior reviewed tree as `FIX_BASE`, then generate only the fix diff:
 
 ```text
-python <skill-dir>/scripts/review_package.py <plan-file> <FIX_BASE> --staged
+python3 <skill-dir>/scripts/review_package.py <plan-file> <FIX_BASE> --staged
 ```
 
 Dispatch [scoped re-review prompt](re-review-prompt.md) with the open findings, brief, report, and package. Each finding receives `ADDRESSED` or `NOT ADDRESSED`; new Critical/Important breakage in the fix diff joins the open list. Out-of-scope observations become deferred ledger items and do not expand the loop.
@@ -223,7 +225,7 @@ Never begin a dependent task while the prior task has unresolved load-bearing fi
 After all task commits and integrated local checks pass:
 
 ```text
-python <skill-dir>/scripts/review_package.py <plan-file> <MERGE_BASE> <HEAD>
+python3 <skill-dir>/scripts/review_package.py <plan-file> <MERGE_BASE> <HEAD>
 ```
 
 Dispatch a planner reviewer as [upshot-review](../upshot-review/SKILL.md#asking-for-a-review) describes, with its [reviewer template](../upshot-review/code-reviewer.md). Include the plan/spec, Global Constraints, full branch package, and every deferred minor and parked ruling. Confirm the head SHA has not changed before acting on the verdict.

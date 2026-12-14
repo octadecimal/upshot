@@ -15,6 +15,7 @@
 <p align="center">
   <a href="#how-it-works">How it works</a> ·
   <a href="#plans-slices-and-builds">Plans, slices, and builds</a> ·
+  <a href="#requirements">Requirements</a> ·
   <a href="#install">Install</a> ·
   <a href="docs/adopting.md">Adopt plans</a> ·
   <a href="#validate">Validate</a> ·
@@ -166,7 +167,7 @@ tidy-cli/1  authorized on Dec 11, 2026  merge: on green
 
 It exits 0 on success, 1 when the plans have problems (each reported as
 `path:line`), and 2 on a usage error. The tools are plain JavaScript modules
-with no dependencies, and they run on Node.js 22 or later.
+with no dependencies. [Requirements](#requirements) has the Node.js version.
 
 ### The pinned command
 
@@ -177,13 +178,9 @@ commit, before installing anything:
 npx --yes github:octadecimal/upshot#<full 40-character commit SHA> plans check
 ```
 
-Two version requirements apply, and they differ:
-
-- **The pinned command needs npm 11 or later**, which Node 24 bundles. On Node
-  22's bundled npm 10 it fails with `GitFetcher requires an Arborist constructor
-  to pack a tarball`.
-- **The tools themselves run on Node.js 22 or later.** Only the `npx` launcher
-  needs npm 11.
+The pinned command needs npm 11 or later, which the Node.js version under
+[Requirements](#requirements) bundles. On npm 10 it fails with `GitFetcher
+requires an Arborist constructor to pack a tarball`.
 
 The [adoption guide](docs/adopting.md#3-the-pinned-command-and-ci) says where to
 keep the pin, how to call it in CI, and how to move it.
@@ -422,6 +419,47 @@ data. They do not attach to normal browser profiles or consume provider quota, a
 a headless check does not replace opening a visible preview when the workflow calls
 for one.
 
+## Requirements
+
+This is the whole list. Nothing else is installed for the plugin, and it
+fetches no package from npm or PyPI.
+
+| To | You need |
+| --- | --- |
+| Use the plugin | Node.js 24 or later and Python 3.12 or later |
+| Work in a repository | Git |
+| See a mockup preview | A browser from mid-2024 or later: Chrome or Edge 123, Firefox 120, or Safari 17.5 |
+| Deliver pull requests on GitHub | `gh`, signed in, or a GitHub tool that the harness provides |
+
+**Node.js and Python.** The mockup preview, the session hook, and the plan
+tools run on Node.js with no packages. The task and debugging helpers run on
+Python with its standard library alone. Start Python with `python3`, `python`,
+or `py -3`, whichever starts that version or a later one on your machine. One
+Node.js version covers everything, [the pinned command](#the-pinned-command)
+included.
+
+**Git.** The plugin works in Git repositories, and three helpers call it. It is
+not installed for the plugin: both harnesses already rely on it, and it is how
+the plugin itself is installed.
+
+**The browser.** The preview's frame sets its colors with the CSS
+`light-dark()` function. An older browser still shows the mockup and still
+reports clicks, but the frame around the mockup loses its colors.
+
+**Without `gh` or a GitHub tool.** A repository that keeps no plans still gets
+everything before delivery: planning, previews, tasks, debugging, review, and
+local verification. The work stops at a local branch, and the agent says so.
+The [plan workflow](#plans-slices-and-builds) is made of pull requests, so a
+plan pull request and a build cannot run without one of the two.
+
+**What proves it.** In CI, the `test` jobs run every helper with only Node.js,
+Python, and Git on the search path, on exactly the versions above, before any
+package is installed. A helper that needs anything more fails them. They run
+on Ubuntu and Windows. macOS is expected to work and is not in CI.
+
+Running this repository's own tests needs one more package, named under
+[Validate](#validate).
+
 ## Install
 
 | Harness | Start at |
@@ -429,7 +467,8 @@ for one.
 | Claude Code | [Install in Claude Code](#install-in-claude-code) |
 | Codex | [Install locally in Codex](#install-locally-in-codex) |
 
-Then add the [personal instructions](#personal-instructions) in either harness.
+First check the [requirements](#requirements). Then add the
+[personal instructions](#personal-instructions) in either harness.
 
 Both run the same 13 skills, gates, and delivery rules, with the model mapping
 in [Model routing](#model-routing).
@@ -450,8 +489,8 @@ Start a fresh session and verify all 13 `upshot:` skills appear. Then add the
 preserving any existing content.
 
 The Claude plugin declares a SessionStart hook (a Node script in `scripts/`) that
-loads `upshot-start` at session start; Codex declares no hook. Node.js 22+ is
-needed for this hook as well as the preview companion.
+loads `upshot-start` at session start; Codex declares no hook. The hook needs
+nothing beyond the [requirements](#requirements).
 
 Start a new session; existing sessions retain already-loaded instructions. Validate
 a local copy with `claude plugin validate <path>`.
@@ -460,12 +499,9 @@ a local copy with `claude plugin validate <path>`.
 
 This public repository can be cloned without authentication.
 The plugin uses Codex's existing tools and account;
-its Codex manifest declares no MCP server, session hooks, or paid API integration. Node.js 22+ is
-needed only for the live preview companion and JavaScript helper tools. Python
-3.12+ supports validation and the portable execution/debugging helpers. Graphviz
-is optional and needed only to render skill-authoring diagrams.
-Subagent model selection requires a Codex session that exposes it. PR delivery
-requires authenticated Git/GitHub access; examples use `gh`.
+its Codex manifest declares no MCP server, session hooks, or paid API integration.
+[Requirements](#requirements) lists what the plugin needs on your machine.
+Subagent model selection requires a Codex session that exposes it.
 
 The standard personal-marketplace layout is:
 
@@ -573,8 +609,10 @@ What the plugin runs, for a directory's review:
   loopback address by default, serves one task-owned folder and records clicks to a file
   in it. It sends nothing elsewhere.
 - **Helper scripts** in `skills/*/scripts/` and the plan tools in `tools/`,
-  which read and write files in the working directory. One optionally runs a
-  local Graphviz.
+  which read and write files in the working directory. Three of them call Git,
+  one runs the test command it is given, and the preview opens a browser tab
+  with the system's opener when asked. None starts any other program, and a
+  check fails one that does.
 
 The plugin has no telemetry and bundles no credentials. Its skills direct the
 agent to use Git and the host's own tools, such as `gh`, with your account.
@@ -679,9 +717,11 @@ Git, so delete them whenever no thread uses them.
 
 ## Validate
 
-Validation uses Python 3.12+, development-only PyYAML, and Node.js 22+:
+Validation uses the Node.js and Python under [Requirements](#requirements),
+and development-only PyYAML:
 
 ```text
+python tests/out_of_box.py
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python tests/baseline_lines.py check
@@ -701,6 +741,18 @@ deliberate change with
 `UPSHOT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs` and review
 the diff. The next line runs the sample's own tests, and the last one checks
 this repository's own plans; run it from the repository root.
+
+`python tests/out_of_box.py` runs every helper with a search path that holds
+only Node.js, Python, and Git, and prints each program that path reaches. It
+also reads each helper's source and fails one that imports a package, or that
+names a program to start other than itself, Git, or, in the preview, the
+system's browser opener. A file added to `skills/*/scripts/`, `scripts/`, or
+`tools/` fails it until the run covers that file. The `test` jobs pass
+`--strict`, which also needs exactly the lowest supported versions and a
+Python install that holds no package, so they run it before `pip install`.
+When Python starts a program on Windows, the system folders are searched
+whatever the search path holds, so there the source check is what stops a
+Python helper from starting a system program.
 
 `python tests/baseline_lines.py check` hashes every line of 30 characters or
 more in every tracked file and fails, with the path and line number, when a
@@ -728,7 +780,7 @@ planning, slice delivery, routing, and builds. Use the
 with recorded tool evidence and explicit simulation limits.
 
 The `npx` job in the same workflow runs [the pinned command](#the-pinned-command)
-on Node 24 (npm 11 or later, which that command needs) on a copy of the sample
+on a copy of the sample
 repository outside the checkout, with no install step and no npm cache.
 
 When modifying the skills, also use the Codex plugin-creator and skill-creator

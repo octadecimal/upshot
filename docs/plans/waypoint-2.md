@@ -2112,88 +2112,61 @@ Rules:
 
 ### Slice 19: Works out of the box
 
-- **Status:** in progress
+- **Status:** merged in #37
 - **Merge:** after testing
 - **Depends on:** Slice 18
 
-Picked for a build by the user on Dec 13, 2026.
+Every helper runs with only Node.js 24, Python 3.12, and Git, and
+`python tests/out_of_box.py --strict` proves it in both `test` jobs before
+`pip install`. The diagram renderer, its conventions file, and its tests are
+deleted, and a skill's diagram is a Mermaid block. The README states the
+requirements once, under "Requirements". The pull request holds the inventory
+of helpers, the three failed proof runs, and the skill-authoring trial.
 
-**Outcome** A member with Node.js, Python, and Git, at the versions the
-linked section proposes, can run every helper the skills call, with nothing
-else installed (Decisions 31 and 32). The two `test` jobs prove it on Ubuntu and Windows
-and fail when a helper needs anything more. Nothing in the plugin needs
-Graphviz, and one README section states the requirements.
-[Works out of the box](#works-out-of-the-box) holds the design and the
-choices that merging the plan approved.
+Rules:
 
-**Changes for members** The diagram renderer and the Graphviz conventions
-file are gone from the skill-authoring skill. A skill's diagram is now a
-Mermaid block in its Markdown, which GitHub draws, and nothing in the
-plugin draws one. Skills that show a Python command name `python3`,
-`python`, or `py -3`. The README has one "Requirements" section, and no
-text calls Graphviz optional.
-
-The slice covers:
-
-- A fresh inventory, on merged `main` as Slice 18 left it, of every helper
-  a skill, a reference, or a manifest tells an agent to run: the files in
-  each skill's `scripts/` folder, the root `scripts/` folder, and `tools/`.
-  For each, the pull request records what it runs on, what it imports, and
-  which programs it starts. The table in the linked section is the
-  inventory of Dec 14, 2026, and it is a starting point only: Slices 17
-  and 18 change those files.
-- The diagram renderer, the conventions file, and the tests that exist only
-  for them, deleted. Every Graphviz line in the skill-authoring skill, its
-  guidance, the README, and any other tracked file outside `docs/plans/`
-  goes with them.
-- The Mermaid section in the skill-authoring guidance, as the linked
-  section describes it, with one example block.
-- The out-of-the-box run in both `test` jobs, built as the linked section
-  sets out: the lowest versions, the check that no Python package is
-  installed, the narrow search path, the list of what that path reaches, and the two checks that the
-  path is narrow.
-- The package tests that keep it so: every helper is in the run, a helper
-  imports only the standard library and names only a program the linked
-  section allows, and Graphviz is named nowhere outside `docs/plans/`. The last test builds
-  the name from pieces, as Slice 3's check builds its names.
-- The Python launcher's name in each skill that shows a Python command.
-- The lowest Node.js version, as the user answered at the plan's handoff,
-  in `package.json`, the workflow, and every place that states it.
-- The README's "Requirements" section, with the other statements of
-  requirements replaced by links to it, in the README and the adoption
-  guide. A package test fails when the versions in that section differ from
-  `package.json` or from the workflow.
-- Anything the inventory finds that needs more than the requirement:
-  removed, or replaced with the standard library, in this slice. A finding
-  that would change what a helper does for members is reported to the user
-  before it is changed.
-
-The slice does not tag, release, or submit anything, and it changes no file
-outside this repository. It does not change what the mockup preview or any
-remaining helper does.
-
-**Verify** Package tests and the tool tests pass on both systems, and the
-four checks pass on the pull request's head. The run fails on a branch
-where a helper is made to start `dot`, where a helper imports PyYAML, and
-where a new helper is left out of the run: the pull request records the
-three failed runs. `node tools/upshot.mjs plans check` passes, and
-`claude plugin validate .` reports no block and no warning. The link and
-anchor checks find no broken link, and Slice 18's old-name check passes. The
-skill-authoring scenarios run as trials with a skill that needs a diagram,
-and the pull request records that the agent wrote a Mermaid block and ran
-no renderer.
-
-The user tests by hand before the merge:
-
-- **The diagram.** In the pull request on GitHub, the example block in the
-  skill-authoring guidance shows as a drawing.
-- **The mockup preview.** Started from `upshot-plan` on the slice's
-  checkout, it opens in the browser, reports a click to the agent, and
-  stops.
-- **The requirements.** The README's "Requirements" section reads as the
-  whole list, and the install sections link to it.
-- **The run.** The `test` jobs' log lists the programs the narrow search
-  path reached, and they are only Node.js, Python, and Git.
+- A file added under `skills/*/scripts/`, `scripts/`, or `tools/` is added to
+  `HELPERS` in `tests/out_of_box.py`, with the step that runs it. The run and
+  `tests/test_out_of_box.py` fail until it is. Listing is not enough: each
+  step fails a Node.js helper that no process of that step loaded, a browser
+  file whose text the running preview does not serve, and a Python helper
+  with no call written for it.
+- A helper imports only Python's standard library, or `node:` built-ins and
+  relative files. It starts only itself, Git, or, in the two preview scripts,
+  the system's browser opener. The check reads source, so write a started
+  program as a list that begins `"git"` or `sys.executable` in Python, and
+  load `node:child_process` by plain names in braces in JavaScript, with
+  no `exec`, no `execSync`, and no `shell` option. No helper calls
+  `os.system` or its relatives, `shutil.which`, or `executable=`.
+  `find_test_polluter.py` alone may run a command, and only one built from
+  its own arguments.
+- The lowest versions are Node.js 24 and Python 3.12. They are stated in the
+  README's "Requirements" section, `package.json`, both jobs of the workflow,
+  and `LOWEST_NODE` and `LOWEST_PYTHON` in `tests/out_of_box.py`, and a
+  package test fails when they differ. Every other document links
+  `README.md#requirements` and states no version. PyYAML is named only under
+  "Validate".
+- The run uses `--strict` only in CI: exact lowest versions, and no Python
+  package but pip. It stays before `pip install`. The Windows runner's Python
+  comes with pipx, so a workflow step removes every package first.
+- On Windows the narrow search path is the three installs' folders, and
+  `ALLOWED_WINDOWS` in `tests/out_of_box.py` names each program they may
+  hold. A program a runner adds there fails the run until it is named.
+  When Python starts a program, Windows also searches its system folders
+  whatever the search path holds, so there the source check is what stops a
+  Python helper from starting a system program.
+- The Windows runner's `py` launcher starts another Python install, so the
+  run skips it. `python3` and `python` are run on both systems.
+- No tracked file outside `docs/plans/` names Graphviz, in any letter case,
+  or holds a `dot` fenced block: `diagram_program_hits` in
+  `tests/test_package.py` fails both. Build the name from pieces in a test.
+- A skill's diagram is a `mermaid` block with the shapes in the "Diagrams"
+  section of the skill-authoring guidance, with no theme, style, or click
+  line. Nothing in the plugin draws a diagram.
+- A skill writes a Python command with `python3` and says to use `python3`,
+  `python`, or `py -3`, whichever starts Python 3.12 or later.
+- The `test` jobs set `fail-fast: false`, so each system reports its own
+  result.
 
 ### Slice 20: A README a newcomer can follow
 
