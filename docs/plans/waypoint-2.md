@@ -1,6 +1,6 @@
 # Waypoint 2.0
 
-**Status:** active
+**Status:** complete
 
 Proposed on Dec 13, 2026, from the design record in
 [issue #6](https://github.com/octadecimal/waypoint/issues/6) and the pilot in
@@ -20,12 +20,15 @@ plan pull request, and the same build merged them by Dec 14, 2026:
 | 20 | A README that is easier to read and follow | #40 | [A README a newcomer can follow](#a-readme-a-newcomer-can-follow) |
 | 21 | What OpenAI's plugin directory asks for | #43 | [Ready for the plugin directories](#ready-for-the-plugin-directories) |
 
-Slices 1 to 21 are merged. Slice 22 was proposed on Dec 14, 2026, as a
-follow-up that the build of Slice 21 found. It is not authorized, and the
-2.0.0 tag does not wait for it. Slice 23 was proposed on Dec 14, 2026, for
-the CI guidance that Folkstead's merge queue showed was missing
-([CI evidence with a merge queue](#ci-evidence-with-a-merge-queue)). The
-user holds the 2.0.0 tag until it merges (Decision 66). The repository was renamed `octadecimal/upshot` on
+Slices 22 and 23 were proposed on Dec 14, 2026, and a third build merged
+them that day:
+
+| Slice | Why it was added | Merged in | Design |
+| --- | --- | --- | --- |
+| 22 | A follow-up the build of Slice 21 found: the preview launcher sent its key to whatever host the session's record named | #54 | [Ready for the plugin directories](#ready-for-the-plugin-directories) |
+| 23 | The CI guidance that Folkstead's merge queue showed was missing (issues #46 to #49, Decision 66) | #55 | [CI evidence with a merge queue](#ci-evidence-with-a-merge-queue) |
+
+All 23 slices are merged. The repository was renamed `octadecimal/upshot` on
 Dec 13, 2026, after Slice 18 merged. Version 2.0.0 is not tagged, released,
 or submitted to a plugin directory: each of those is the user's own step
 (Decisions 30, 39, 41, and 44).
@@ -379,6 +382,22 @@ worktrees under `.worktrees/` were clean.
     with the reason recorded. Anything unclear is not a pass." GitHub
     treating a skipped required check as satisfied is not evidence by
     itself.
+68. **The rules for CI runs, skipped required checks, and merge queues live
+    only in `references/ci-completion.md`** (Slice 23, #55), under "Which
+    run counts", "Skipped required checks", and "Merging through a merge
+    queue". Skills and docs link those anchors and restate nothing. The rule
+    is in `AGENTS.md`.
+69. **A helper that sends a preview's key takes the addresses it may send to
+    only from its own invocation** (Slice 22, #54): its flags or its
+    environment, never a file in the session folder. It checks every request
+    against them in one place, before the request call.
+70. **A check on a value from an untrusted file hands on the exact value it
+    checked, in canonical form, never the file's own text** (Slice 22, #54).
+    Building the refusal message never throws on what the file holds.
+71. **A test that names a host off the machine stubs the request call, and
+    the browser opener where one applies** (Slice 22, #54), so it contacts
+    no other machine even on a branch without the check under test. The rule
+    is in `AGENTS.md`.
 
 ## What is general and what belongs to a repo
 

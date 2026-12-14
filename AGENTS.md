@@ -88,5 +88,11 @@ that other projects install.
 - A pull request that changes a hook, a helper, a server, or what a skill
   reaches changes [PRIVACY.md](PRIVACY.md) and its "Last changed" date in the
   same pull request.
+- A test that names a host off the machine stubs the request call, and the
+  browser opener where one applies, so it contacts no other machine even on
+  a branch without the check under test.
+- The rules for CI runs, skipped required checks, and merge queues live only
+  in `references/ci-completion.md`. Skills and docs link its anchors and
+  restate nothing.
 - Skills and references are prose. Verify a changed decision with the
   [behavior scenarios](tests/scenarios.md), not only with the package tests.
