@@ -588,6 +588,18 @@ def is_left_out(name: str) -> bool:
     return any(name == left or left.endswith("/") and name.startswith(left) for left in CODEX_ZIP_LEFT_OUT)
 
 
+INLINE_DESTINATION = re.compile(r"!?\[[^\]]*\]\(\s*(?:<([^>\n]*)>|([^)\s]+))(?:\s+[^)]*)?\)")
+REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[[^\]]+\]:[ \t]*(?:<([^>\n]*)>|(\S+))(?:[ \t]+.*)?$", re.M)
+
+
+def zip_link_destinations(text: str) -> list[str]:
+    """Every destination a Markdown page links outside fenced blocks: inline, angle-bracket, reference, and HTML."""
+    prose = prose_markdown(text)
+    found = [match[1] or match[2] for match in INLINE_DESTINATION.finditer(prose)]
+    found += [match[1] or match[2] for match in REFERENCE_DEFINITION.finditer(prose)]
+    return found + HTML_LINK_ATTRIBUTE.findall(prose)
+
+
 def codex_zip_problems(files: dict[str, bytes], tracked: Iterable[str]) -> list[str]:
     """Each way the files of a Codex ZIP are not the skills-only package: a hook, a bad manifest, a dead link, a wrong list."""
     problems: list[str] = []
@@ -630,7 +642,7 @@ def codex_zip_problems(files: dict[str, bytes], tracked: Iterable[str]) -> list[
     for name in sorted(files):
         if not name.endswith(".md"):
             continue
-        for target in MARKDOWN_LINK.findall(prose_markdown(files[name].decode("utf-8", errors="replace"))):
+        for target in zip_link_destinations(files[name].decode("utf-8", errors="replace")):
             parsed = urlparse(target)
             if parsed.scheme or target.startswith(("//", "#")) or not parsed.path:
                 continue
@@ -1511,6 +1523,32 @@ class PackageTests(unittest.TestCase):
             {**real, "README.md": real["README.md"] + b"\n[x](scripts/claude-session-start.cjs)\n"},
             ("README.md", "scripts/claude-session-start.cjs"),
         )
+        cases["reference-style link to the Claude hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[hook][h]\n\n[h]: scripts/claude-session-start.cjs\n"},
+            ("README.md", "scripts/claude-session-start.cjs"),
+        )
+        cases["angle-bracket definition of the Claude manifest"] = (
+            {**real, "docs/install.md": real["docs/install.md"] + b"\n[hook][h]\n\n   [h]: <../.claude-plugin/plugin.json> 'x'\n"},
+            ("docs/install.md", ".claude-plugin"),
+        )
+        cases["angle-bracket inline link to the Claude hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[hook](<scripts/claude-session-start.cjs>)\n"},
+            ("README.md", "scripts/claude-session-start.cjs"),
+        )
+        cases["HTML link to the Claude hook"] = (
+            {**real, "README.md": real["README.md"] + b'\n<a href="scripts/claude-session-start.cjs">hook</a>\n'},
+            ("README.md", "scripts/claude-session-start.cjs"),
+        )
+        cases["link to the Claude hook's test"] = (
+            {**real, "README.md": real["README.md"] + b"\n[t](tests/claude-session-start.test.cjs)\n"},
+            ("README.md", "tests/claude-session-start.test.cjs"),
+        )
+        # A link inside a fenced block, an address on another site, and an autolink are not local links.
+        harmless = (
+            b"\n```md\n[hook](scripts/claude-session-start.cjs)\n[h]: .claude-plugin/plugin.json\n```\n"
+            b"[x][e]\n\n[e]: https://example.com/.claude-plugin/x\n<https://example.com/.claude-plugin/y>\n"
+        )
+        self.assertEqual(codex_zip_problems({**real, "README.md": real["README.md"] + harmless}, tracked), [])
         for label, (files, named) in cases.items():
             with self.subTest(case=label):
                 must_fail(files, *named)

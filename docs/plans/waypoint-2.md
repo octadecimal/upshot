@@ -2538,6 +2538,9 @@ Rules:
   Claude manifest names neither and has no `network` key.
   `test_manifests_name_the_plugin_and_its_repository` holds both, and
   `test_each_page_a_manifest_links_is_tracked_at_the_root` holds the files.
+- `PRIVACY.md` says when a preview starts, where its key is kept, and which
+  files in the session folder last, each as the code has it. The preview's
+  one control the skills document is an instruction not to open a browser.
 - The ZIP for OpenAI's directory is built by the one line of
   `docs/install.md` that starts `git archive`, which the package test reads
   and runs. It is named `upshot-codex-<version>.zip` and leaves out the three
@@ -2551,14 +2554,16 @@ Rules:
   not the tracked files without the three paths.
 - No ZIP is tracked: `.gitignore` lists `*.zip`, and the limits test fails
   one.
-- No helper loads an HTTPS or socket module or calls `fetch`. `HELPERS` in
+- No helper loads an HTTPS or socket module, and none names `fetch`,
+  `WebSocket`, or `getBuiltinModule`. `HELPERS` in
   `tests/out_of_box.py` states the only allowances: `http_requests` is the
   exact number of `http.request` calls a file that loads `node:http` makes,
   0 for the preview server and 1 for its launcher, and `page_socket` allows
   the browser helper one WebSocket to the page's own address.
-- The launcher sends its one request to the host in the session's
-  `state/server-info`, with a wildcard address read as loopback, and to
-  `127.0.0.1` when the record names none. It does not refuse a record.
+- The launcher sends its status and stop requests, each with the session's
+  key, to the host in the session's `state/server-info`, with a wildcard
+  address read as loopback, and to `127.0.0.1` when the record names none. It
+  does not check the record or what answers there.
   `tests/preview-server-edges.test.cjs` holds that, and `PRIVACY.md` says it.
   Refusing a record would be a change to the helper.
 - `overview_pages()` holds `PRIVACY.md` and `TERMS.md`, so the link check and

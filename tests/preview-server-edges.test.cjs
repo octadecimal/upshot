@@ -185,3 +185,39 @@ test('a record whose host does not answer is reported as not running, with no ot
     removeFolder(sessionDir);
   }
 });
+
+test('the request goes to the host the record names, with the key, unchecked', { timeout: 10000 }, async () => {
+  // http.request is stubbed, so the documentation-only address below is never contacted. A launcher that
+  // always called the loopback address would record 127.0.0.1 for it, and fail the first row.
+  const { EventEmitter } = require('node:events');
+  const original = http.request;
+  const calls = [];
+  http.request = options => {
+    calls.push(options);
+    const fake = new EventEmitter();
+    fake.end = () => { process.nextTick(() => fake.emit('error', new Error('stubbed request'))); };
+    fake.destroy = error => { fake.emit('error', error); };
+    return fake;
+  };
+  try {
+    const rows = [
+      [{ host: '203.0.113.7' }, '203.0.113.7'],
+      [{ host: 'preview.example' }, 'preview.example'],
+      [{ host: '0.0.0.0' }, '127.0.0.1'],
+      [{ host: '::' }, '::1'],
+      [{}, '127.0.0.1']
+    ];
+    for (const [named, expected] of rows) {
+      calls.length = 0;
+      const info = { ...named, port: 4321, url: 'http://203.0.113.7:4321/?key=abc' };
+      await assert.rejects(requestServer(info, 'POST', '/__stop'), /stubbed request/);
+      assert.equal(calls.length, 1, `one request for ${JSON.stringify(named)}`);
+      assert.equal(calls[0].host, expected, `host for ${JSON.stringify(named)}`);
+      assert.equal(calls[0].port, 4321);
+      assert.equal(calls[0].method, 'POST');
+      assert.equal(calls[0].path, '/__stop?key=abc');
+    }
+  } finally {
+    http.request = original;
+  }
+});

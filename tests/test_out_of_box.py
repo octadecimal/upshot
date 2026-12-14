@@ -479,6 +479,36 @@ class NetworkCheckTests(unittest.TestCase):
         literal = "function socketUrl() {\n  return window.location.host + 'wss://x.example';\n}\nnew WebSocket(socketUrl());"
         self.assertNotEqual(self.js(literal, self.PAGE), [])
 
+    def test_a_name_that_could_reach_a_network_fails_however_it_is_held_or_called(self) -> None:
+        for text in (
+            "const send = fetch; send(url)", "fetch?.(url)", "const f = globalThis.fetch;", "window.fetch?.(u)",
+            "globalThis['fetch'](u)", 'self["fetch"](u)', "const { fetch } = globalThis;",
+            "new globalThis.WebSocket(url)", "const W = WebSocket;", "WebSocket.prototype", "globalThis['WebSocket']",
+            "process.getBuiltinModule('node:https')", "const { getBuiltinModule } = process;",
+            "process.getBuiltinModule?.('node:net')", "process['getBuiltinModule']('node:net')",
+        ):
+            with self.subTest(text=text):
+                self.assertNotEqual(self.js(text), [])
+                self.assertNotEqual(self.js(text, self.PAGE), [])
+        for text in (
+            "// fetch(u) globalThis.fetch getBuiltinModule new WebSocket(u)", "const s = 'fetch WebSocket getBuiltinModule';",
+            "cache.fetch(key)", "const fetched = 1; prefetch(); refetch();", "const a = ['fetch'.length];", "x['fetched']",
+            "const secWebSocketKey = 1;",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.js(text), [])
+
+    def test_a_page_socket_file_may_name_web_socket_only_to_open_the_one_socket_and_read_open(self) -> None:
+        good = self.SOCKET_URL + "new WebSocket(socketUrl()); if (s.readyState === WebSocket.OPEN) {}"
+        self.assertEqual(self.js(good, self.PAGE), [])
+        for extra in (
+            "new globalThis.WebSocket(socketUrl());", "const W = WebSocket;", "WebSocket.prototype;", "window.WebSocket.OPEN;",
+            "new WebSocket(socketUrl());",
+        ):
+            with self.subTest(extra=extra):
+                self.assertNotEqual(self.js(good + "\n" + extra, self.PAGE), [])
+        self.assertNotEqual(self.js(self.SOCKET_URL + "new WebSocket(socketUrl()); WebSocket.OPEN;", self.NONE), [])
+
     def test_a_page_checks_the_script_inside_it(self) -> None:
         page = "<html><script>fetch('/x');</script><p>fetch(u)</p></html>\n"
         self.assertEqual(len(javascript_network_problems("x.html", page, self.NONE)), 1)
@@ -518,6 +548,9 @@ class NetworkCheckTests(unittest.TestCase):
         for text in ("import urllib.parse\n", "from urllib.parse import quote\n", "import json\n", "import urllib\n", "import os, sys\n"):
             with self.subTest(text=text):
                 self.assertEqual(python_network_problems("x.py", text), [])
+        for text in ("import _ssl\n", "from _socket import socket\n", "import _asyncio\n", 'import importlib\nimportlib.import_module("_socket")\n', '__import__("_ssl")\n'):
+            with self.subTest(text=text):
+                self.assertEqual(len(python_network_problems("x.py", text)), 1)
         self.assertEqual(len(python_network_problems("x.py", "from urllib import request\n")), 1)
         self.assertEqual(len(python_network_problems("x.py", "from urllib import parse, request\n")), 1)
 

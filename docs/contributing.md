@@ -81,10 +81,11 @@ Only the `test` jobs and a contributor install it. The plugin never does, and
 no helper imports it.
 
 The source check also fails a helper that reaches a network. No helper loads
-an HTTPS or socket module or calls `fetch`. `node:http` is loaded only by the
-two preview scripts: the server listens and makes no request, and the launcher
-makes one, to the address in its session's own server record. The browser
-helper opens one WebSocket, to the page's own address. `HELPERS` in
+an HTTPS or socket module, and none names `fetch`, `WebSocket`, or
+`getBuiltinModule`. `node:http` is loaded only by the two preview scripts: the
+server listens and makes no request, and the launcher holds one request call,
+to the host in its session's server record. The browser helper opens one
+WebSocket, to the page's own address. `HELPERS` in
 `tests/out_of_box.py` states each of those allowances, and a second request
 call fails the check. It reads source, so it holds the modules and the call
 sites, not every address a later edit could compute.

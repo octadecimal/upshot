@@ -487,9 +487,15 @@ def is_call(text: str, use: re.Match[str]) -> bool:
 NETWORK_MODULES = {"https", "http2", "net", "tls", "dgram", "dns", "dns/promises", "inspector", "inspector/promises"}
 HTTP_LOAD = re.compile(r"const http = require\('node:http'\);")
 HTTP_USE = re.compile(r"\s*\.\s*(createServer|request)\s*\(")
-FETCH_CALL = re.compile(r"(?<![\w$.])fetch\s*\(|(?<![\w$.])(?:globalThis|window|self)\s*\.\s*fetch(?![\w$])")
-PAGE_REQUEST = re.compile(r"(?<![\w$])(XMLHttpRequest|EventSource|sendBeacon|importScripts)(?![\w$])")
-NEW_WEB_SOCKET = re.compile(r"(?<![\w$.])new\s+WebSocket\s*\(")
+FETCH_NAME = re.compile(r"(?<![\w$])fetch(?![\w$])")
+GLOBAL_OBJECT_BEFORE = re.compile(r"(?<![\w$])(?:globalThis|window|self)\s*\??\.\s*$")
+PAGE_REQUEST = re.compile(r"(?<![\w$])(XMLHttpRequest|EventSource|sendBeacon|importScripts|getBuiltinModule)(?![\w$])")
+WEB_SOCKET_NAME = re.compile(r"(?<![\w$])WebSocket(?![\w$])")
+NEW_BEFORE = re.compile(r"(?<![\w$.])new\s*$")
+OPEN_AFTER = re.compile(r"\s*\.\s*OPEN(?![\w$])")
+# A string used as a property key: the one way left to name these without writing the name as an identifier.
+# A source check goes no further than this: a name built from pieces at run time is out of its reach.
+KEYED_NAME = re.compile(r"""\[\s*(['"`])(fetch|WebSocket|getBuiltinModule)\1\s*\]""")
 SOCKET_URL_FUNCTION = re.compile(r"function\s+socketUrl\s*\(\s*\)\s*\{")
 PAGE_HOST = re.compile(r"window\s*\.\s*location\s*\.\s*host(?![\w$])")
 STRING_LITERAL = re.compile(r"""(['"`])((?:\\.|(?!\1).)*)\1""")
@@ -540,19 +546,35 @@ def javascript_network_problems(rel: str, text: str, helper: Helper) -> list[str
         elif requests < helper.http_requests:
             report(http_loads[0], f"makes {requests} outbound requests, but the helper table allows {helper.http_requests}")
 
-    for use in FETCH_CALL.finditer(bare):
-        report(use.start(), "calls fetch, which reaches a network")
+    for use in FETCH_NAME.finditer(bare):
+        # A property of some other object, such as cache.fetch, is not the global.
+        dotted = bare[: use.start()].rstrip().endswith(".")
+        if not dotted or GLOBAL_OBJECT_BEFORE.search(bare[: use.start()]):
+            report(use.start(), "names fetch, which reaches a network")
     for use in PAGE_REQUEST.finditer(bare):
-        report(use.start(), f"uses {use[1]}, which reaches a network")
+        report(use.start(), f"names {use[1]}, which reaches a network")
+    for use in KEYED_NAME.finditer(code):
+        if bare[use.start()] == "[":
+            report(use.start(), f"looks up {use[2]} by a string, which reaches a network or hides a module load")
 
-    sockets = list(NEW_WEB_SOCKET.finditer(bare))
+    sockets: list[re.Match[str]] = []
+    for use in WEB_SOCKET_NAME.finditer(bare):
+        before, after = bare[: use.start()], bare[use.end():]
+        if NEW_BEFORE.search(before) and after.lstrip().startswith("("):
+            sockets.append(use)
+        elif helper.page_socket and not before.rstrip().endswith(".") and OPEN_AFTER.match(after):
+            continue
+        elif helper.page_socket:
+            report(use.start(), "names WebSocket other than to open the one socket or read WebSocket.OPEN")
+        else:
+            report(use.start(), "names WebSocket, which this file is not declared to use")
     if not helper.page_socket:
         for use in sockets:
             report(use.start(), "opens a WebSocket, which this file is not declared to do")
     elif len(sockets) != 1:
         problems.append(f"{rel}: opens {len(sockets)} WebSockets, and exactly 1 is allowed")
     else:
-        opening = sockets[0].end() - 1
+        opening = sockets[0].end() + bare[sockets[0].end():].index("(")
         if call_arguments(code, opening).strip() != "socketUrl()":
             report(sockets[0].start(), "opens a WebSocket to something other than socketUrl()")
         problems += socket_url_problems(rel, code, bare)
@@ -580,7 +602,7 @@ def socket_url_problems(rel: str, code: str, bare: str) -> list[str]:
 
 NETWORK_PYTHON_MODULES = {
     "socket", "socketserver", "ssl", "http", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "nntplib",
-    "xmlrpc", "asyncio",
+    "xmlrpc", "asyncio", "_socket", "_ssl", "_asyncio",
 }
 
 

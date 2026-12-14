@@ -16,7 +16,9 @@ reaches the developer.
 
 Upshot's own code runs on your machine. The harness that runs it, Claude Code
 or Codex, handles your conversation under its provider's own terms and privacy
-policy, and Upshot adds no other recipient to that.
+policy. Upshot adds one other recipient, and only if you choose it: an accepted
+cross-provider review sends the plan, a diff, or your request to the other
+provider's model, as [What reaches a network](#what-reaches-a-network) says.
 
 | Question | Answer |
 | --- | --- |
@@ -33,25 +35,38 @@ policy, and Upshot adds no other recipient to that.
 - **One hook, in Claude Code only.** At session start, a Node.js script reads
   the start skill from the plugin's own folder and prints it as context. It
   opens no network connection.
-- **The mockup preview**, only when a skill starts it. A Node.js server
-  listens on the loopback address, `127.0.0.1`, unless the operator chooses
-  another address with `--host` or `UPSHOT_PREVIEW_HOST`. Every request needs
-  the session's random key. The server serves the files in its session
-  folder to a browser that holds the key, and nothing else.
+- **The mockup preview**, when design work calls for one. The agent starts
+  it for interactive UI design without asking first, because a preview is
+  reversible, and it opens the page in your browser unless you said not to.
+  A Node.js server listens on the loopback address, `127.0.0.1`, unless the
+  operator chooses another address with `--host` or `UPSHOT_PREVIEW_HOST`.
+  Every request needs the session's key. The key is random unless
+  `UPSHOT_PREVIEW_TOKEN` sets it, and a session that starts again reuses the
+  key it stored. The server serves the files in the session's `content/`
+  folder to whoever holds the key, and nothing else. For a single screen, a skill may
+  instead have the agent open an HTML file, or serve its folder with Python's
+  built-in server on the loopback address.
 - **Helper scripts and the plan tools**, which read and write files in the
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository
   fails a helper that loads a network module.
 
-The preview's launcher makes the plugin's one outbound request. To check or
-stop a preview, it asks that preview's server for its status at the address
-written in the session's own server record. That is the address the server
-listens on, which is on your machine by default.
+The preview's launcher holds the plugin's one outbound request call. It uses
+it to ask a preview's server for its status, when starting or checking a
+session, and to tell that server to stop. Each request carries the session's
+key. It goes to the host and port written in the server record in the session
+folder. A wildcard address there is read as the loopback address, and a record
+that names no host means `127.0.0.1`. The server writes that record with the
+address it listens on, which is on your machine by default. The launcher does
+not check the record or what answers there: a record that someone else wrote
+into the session folder would send the request, with the key, to the host it
+names.
 
 When you click a choice in a preview, the page sends the choice, the clicked
-element's text and id, and the time to the preview server on your machine.
-The server prints it for the agent and appends it to a file in the session
-folder. The agent reads it as part of your conversation.
+element's text and id, and the time to the preview server. A mockup can send
+an event of its own the same way. The server prints each event for the agent
+and appends each choice to a file in the session folder. The agent reads them
+as part of your conversation.
 
 ## What reaches a network
 
@@ -99,18 +114,27 @@ Upshot writes these, and the developer never receives them:
   package each accept an output path.
 
 The preview's key is in the session's link, in the session folder's `state/`,
-and, for that page, in the browser's session storage and a cookie. The click
-events are deleted when a new screen is added, and the server record is
-removed when the preview stops. Everything else stays where it was written
-until you delete it. The plans, code, commits, and pull requests that the
+and in the browser: in that tab's session storage, and in a cookie named for
+the preview's port, which the browser keeps for the preview's host name and
+every path on it.
+
+Four of the `state/` files do not last. The click events are deleted when a
+new screen is added. The server record is removed when the preview stops. The
+launcher removes its start lock when the server it started ends, and a new
+start removes the earlier stop record. The screens, the port, and the key stay
+in the session folder, and everything outside it stays where it was written,
+until you delete them. The plans, code, commits, and pull requests that the
 agent makes for you are your own work, in your own repository.
 
 ## Your controls
 
 - Delete any of the files above at any time. Stop a preview before deleting
   its session folder.
-- A preview starts only when a skill is asked for one. Say “do not run it”
-  and none is started.
+- Tell the agent not to open a browser, or not to start a preview, before
+  design work begins. The skills tell it to respect an instruction not to
+  open one, and to follow your instructions in general. Without one, design
+  work may start a preview and open it. “Do not run it” is a different
+  limit: it stops the agent from starting your own app for testing.
 - Decline the cross-provider review. It is opt-in each time it is offered.
 - Say “keep it local”, “no push”, or “no PR”, and nothing is published to
   your Git host.
