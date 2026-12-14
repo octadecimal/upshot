@@ -293,11 +293,24 @@ itself.
 **A branch that already exists stands.** A session whose worktree is already
 on a branch that its launcher or the host made for it uses that branch,
 whatever it is called. It does not rename it or create a second branch beside
-it. A session is on such a branch when its launch prompt names it, or when its
-worktree is on a branch that is not the default branch and holds no commit the
-default branch lacks. It brings that branch up to the freshly fetched default
-branch before its first commit. Any other session creates the branch the table
-names, from the freshly fetched default branch.
+it. It brings that branch up to the freshly fetched default branch before its
+first commit.
+
+A session adopts a branch only on evidence that the branch was made for this
+session's work:
+
+- its launch prompt names the branch;
+- the host's record of this thread says the host created the branch with the
+  thread's worktree; or
+- the branch holds the open pull request for this work, the one whose
+  description starts with this slice's `Slice: <ref>` line.
+
+Being on a branch is not evidence. A branch that only happens to sit at the
+default branch's commit may be one the user made for other work, and each
+branch has one Git owner. With none of the three, the session creates the
+branch the table names, from the freshly fetched default branch, and leaves
+the other branch as it found it. When the worktree holds changes that are not
+its own, it asks the user before it switches.
 
 So a branch's name is a strong lead, not an identifier. A slice's work is
 identified by the `Slice: <ref>` line that opens its pull request's

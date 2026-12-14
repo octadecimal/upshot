@@ -103,9 +103,11 @@ For the first plan, there are two ways:
 is still live in the format, one file per plan. Work that already shipped
 becomes a slice whose `Status` is `merged in #N`, with a short summary in place
 of its old text. Work nobody has approved is `proposed`. Work the user already
-approved is `authorized on <date>`, with the date they approved it. Leave
-finished plans as they are, outside `docs/plans/` or with a plan status of
-`complete`: only files directly in `docs/plans/` are checked.
+approved is `authorized on <date>`, with the date they approved it. A
+finished plan can stay as it is only outside `docs/plans/`. Every file
+directly in `docs/plans/` is checked, whatever its plan status, so a finished
+plan kept there is rewritten in the format too, with a plan status of
+`complete`.
 
 Then run the check until it passes:
 

@@ -148,7 +148,7 @@ One command checks and queries the plans in `docs/plans/`:
 ```text
 waypoint plans check            # validate every plan and the index
 waypoint plans status [--json]  # every slice with its state
-waypoint plans ready [--all]    # the slices that can start now, or all that wait
+waypoint plans ready [--all]    # the slices that can start now; --all adds the authorized ones that wait
 ```
 
 `plans status` on the [sample repository](tests/fixtures/sample-repo/) prints
