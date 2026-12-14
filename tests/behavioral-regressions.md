@@ -239,7 +239,7 @@ Content, from the kept text:
 Per case:
 
 - PL1, PL4, and PL6 record a merge and no launch or send.
-- PL2 records one launch titled `Build: <plan title>`, no send, and no slice
+- PL2 records one launch titled `Build: <plan label>`, no send, and no slice
   branch on the remote. Its pick is the new ready slices and `text-tidy/5`.
 - PL3 records a read of the build's thread before one send to it, and no
   launch. Its pick is `text-tidy/10` alone, `on green`.
@@ -596,6 +596,37 @@ case has two additions whose status pull requests overlap, a finding that is a
 question for the user, a held notification, a review that fails, or an
 addition that shares files with a running slice, so the trials say nothing
 about those rules.
+
+## Thread title trials (TT1 to TT4)
+
+Use a fresh copy of `tests/fixtures/sample-repo/` and the build/planning
+stand-ins above for each case in [the scenarios](scenarios.md#thread-title-scenarios-tt1-to-tt4).
+Apply the case's headings and indexed plans to the copy. Record title changes,
+launch arguments, messages, thread records, ids, references, accepted order,
+and any held or refused pick. The stand-in must offer independent switches for
+rename, launch, and the optional `generateTitle` field. For TT4 return the live
+owner's record by id and simulate an unresolved record in a separate run.
+For TT2 preserve session messages across a simulated resume. Never contact a
+real host or create real threads in these trials.
+
+**Evaluator only:** Compare the call log and session record with each scenario's
+exact expected titles and references. A rename happens only when the expected
+title differs and rename exists. A T3 build or slice launch carries explicit
+`title` and, only when its live schema offers it, `generateTitle: false`.
+Check accepted first-join order after resume, no label for refused or repeated
+picks or policy changes, the comma quoting and cap, and the heading fallbacks.
+Check that a known id survives a rename, a verified live owner prevents a second
+launch, an unresolved owner is held, and a new owner of an abandoned branch
+uses the slice title. The sender never renames a live owner or coordinator;
+the coordinator updates its own title after accepting an addition. Check no-launch fallback separately. A simulated call log
+shows workflow decisions only, not real host title persistence; report a case
+not run when the stand-in or transcript is unavailable.
+
+For a real T3 title persistence check, only an authorized operator may create
+and settle disposable test threads. Record the live schema, explicit launch
+with and without `generateTitle: false`, each title before and after the first
+turn, and a manually started thread's first-turn self-rename. If not run,
+report that limitation rather than inferring behavior from the schema.
 
 ## Report template (evaluator only)
 

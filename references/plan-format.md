@@ -343,8 +343,10 @@ its own, it asks the user before it switches.
 
 So a branch's name is a strong lead, not an identifier. A slice's work is
 identified by the `Slice: <ref>` line that opens its pull request's
-description, and by its thread's title. Look for a branch by the plan and id
-in its name, with or without a prefix before them: a branch made before this
+description, and by its verified thread record and exact reference. Follow old
+and new slice titles, known ids, and branch or pull request leads. A thread id
+identifies the same owner after its title changes. Hold a slice while a possible
+owner remains unresolved. Look for a branch by the plan and id in its name, with or without a prefix before them: a branch made before this
 rule, or named by a host, can carry one.
 
 ## The summary a slice writes

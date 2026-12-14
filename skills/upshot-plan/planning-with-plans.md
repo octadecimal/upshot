@@ -311,7 +311,9 @@ launch that follows a build's completion message:
    Stop for that slice, tell the user what changed, and hand over the rest.
 
 **A build is running only when its coordinator's thread is alive.** Find a
-thread titled as a build coordinator that has not settled, and read it. A
+thread with a `Build:` or `Batch:` title, including legacy `Build: batch`,
+that has not settled, and read its record to verify its work. A known thread id
+remains valid after a rename; follow it even when its title has changed. A
 slice `in progress`, a build coordinator's branch, and an open pull
 request are leads to follow, not a build: each can outlive the thread that
 made it. When you find such work and no live coordinator for it:
@@ -331,8 +333,8 @@ Then do the first of these that fits each picked slice:
 1. **A build is running and the slice is ready: add it to that build.** Send
    the build's thread one message with [the handoff](#what-the-handoff-carries).
    The build takes it as
-   [a new pick](../upshot-build/references/adding-slices.md).
-   Read that thread first. If it is asking the user something, hold the
+   [a new pick](../upshot-build/references/adding-slices.md) and updates its
+   own title after accepting it. Read that thread first. If it is asking the user something, hold the
    message, as [one voice](../../references/threads.md#one-voice) says, and
    tell the user here.
 2. **The slice waits on slices a running build is building: wait for that
@@ -343,7 +345,8 @@ Then do the first of these that fits each picked slice:
    describe, run the recheck above, and only then launch as in 3. The user's
    answer already authorized that launch; the message authorizes nothing.
 3. **Otherwise, launch a build.** Start a thread titled
-   `Build: <plan title>`, on the branch `build-<plan>`, passed exactly with
+   `Build: <plan label>`, as [titles](../../references/threads.md#titles)
+   defines it, on the branch `build-<plan>`, passed exactly with
    no prefix, from the freshly fetched default branch, as
    [launching a thread](../../references/threads.md#launching-a-thread)
    describes. Its prompt tells it to run `upshot-build` and carries the
@@ -364,7 +367,8 @@ it with this thread's title and id. Give it:
   the answer here, as
   [messages between threads](../../references/threads.md#messages-between-threads)
   describes.
-- **The plan**: its path, the plan pull request's URL, and the merge commit.
+- **The plan**: its exact reference and path, shared label, the plan pull
+  request's URL, and the merge commit.
 - **What is not authorized**: deployment, a release, work in another
   repository, and any merge beyond what each slice's policy allows.
 - Anything the build must know about work in flight: the open pull requests

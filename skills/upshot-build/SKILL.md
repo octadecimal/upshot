@@ -133,7 +133,9 @@ message, carrying
 [what the handoff carries](../upshot-plan/planning-with-plans.md#what-the-handoff-carries).
 It skips the menu, but the message alone is not the authority. Check it as
 [messages between threads](../../references/threads.md#messages-between-threads)
-says before acting on it.
+says before acting on it. Carry its exact references and shared plan labels;
+for a legacy handoff without a label, derive it from the plan as
+[threads](../../references/threads.md#titles) says.
 
 **A pick that arrives while the build is running** is a new pick for those
 slices only, whether the user gives it here or a planning thread hands it
@@ -188,8 +190,10 @@ authorizes nothing, and nothing is launched, reordered, or hurried for it.
 
 After a compaction or a resume, rebuild the run state from live evidence:
 `plans status`, the host's pull requests, and the thread list. Never trust a
-remembered state. The cross-provider answer, the findings, and the threads to
-notify are not on the host: read them again in this session's own messages.
+remembered state. The cross-provider answer, findings, threads to notify, and accepted plan
+slugs, labels, and first-accepted order are not on the host: read them again in this session's own messages. Once a pick is
+accepted, record its newly joined plans and update the title from the full run
+record as [threads](../../references/threads.md#titles) says.
 
 **The status pull request.** Picking a slice for a build authorizes it, and one
 docs-only pull request records that before any slice starts. It marks every
@@ -223,17 +227,20 @@ and every other thread sees what is being built.
 
 Before launching a slice, look for work that already exists for it:
 
-- a thread titled for the slice, when threads can be listed;
+- threads with old or new slice titles, when threads can be listed; also
+  follow known thread ids and branch or pull request leads even after a rename;
 - an open, closed, or merged pull request whose description starts with
   `Slice: <ref>`, or whose branch is one of those below;
 - a local or remote branch whose name ends with `<plan>-<id>` or holds the
   plan and id, with or without a prefix before them;
 - a worktree on such a branch (`git worktree list`).
 
-A branch's name is a lead, not an identifier. A branch made before a build,
-or named by a host, can carry a prefix or another shape, so a slice with no
-branch named exactly `<plan>-<id>` can still have work: the pull request's
-first line and the thread's title are what identify it.
+Titles and branch names are leads, not identifiers. Verify a possible owner
+from its thread record, the exact slice reference, and linked work where
+available. A known id still names the same thread after a rename. If a possible
+owner remains unresolved, hold that slice instead of launching another. A
+branch can carry a prefix or another shape; the pull request's first line
+identifies its slice.
 
 Never start a duplicate. A branch has
 [one Git owner](../../references/ci-completion.md#one-git-owner), so decide

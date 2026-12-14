@@ -18,9 +18,9 @@ restart this workflow, create another planner, or broaden your authority.
 
 **Name the thread.** Once the subject is clear, rename this thread
 `Plan: <subject>`, as [thread titles](../../references/threads.md#titles)
-describe, when the live tool schema has that capability. Do it once, before
-the first design question. Without the capability, skip the rename and say
-nothing about it. A dispatched worker or planner child never renames a thread.
+describe, when the live tool schema has that capability. Do it before the
+first design question, then align it as the plan becomes known. Without the
+capability, skip the rename and say nothing about it. A dispatched worker or planner child never renames a thread.
 
 **With plans.** A repository that has `docs/plans.md`, the planning index,
 keeps its plans as checked files and builds them slice by slice. Check for the
