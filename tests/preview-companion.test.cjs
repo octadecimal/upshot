@@ -84,7 +84,9 @@ async function stopOwnedPreview(sessionDir, running) {
   }
   if (running.child.exitCode === null && running.child.signalCode === null) {
     if (process.platform === 'win32') {
-      spawnSync('taskkill', ['/PID', String(running.child.pid), '/T', '/F'], {
+      // By its full path: the out-of-the-box run's search path does not hold the Windows folders.
+      const taskkill = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+      spawnSync(taskkill, ['/PID', String(running.child.pid), '/T', '/F'], {
         encoding: 'utf8', timeout: 5000, windowsHide: true
       });
     } else {

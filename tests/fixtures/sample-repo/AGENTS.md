@@ -6,7 +6,7 @@ metadata.
 
 ## Commands
 
-- Test: `node --test` (Node 22 or later, no install step).
+- Test: `node --test` (Node 24 or later, no install step).
 - There is no build or lint step.
 
 ## Branches and pull requests

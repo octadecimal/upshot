@@ -146,7 +146,7 @@ own tests use:
 ```markdown
 ## Commands
 
-- Test: `node --test` (Node 22 or later, no install step).
+- Test: `node --test` (Node 24 or later, no install step).
 - There is no build or lint step.
 
 ## Branches and pull requests
@@ -198,14 +198,13 @@ install`, or any build, and it needs no `node_modules`.
 
 **Requirements.**
 
-- **npm 11 or later for the pinned command.** Node 24 bundles npm 11. On Node 22
-  with its bundled npm 10, a full-SHA Git pin fails with `npm error GitFetcher
-  requires an Arborist constructor to pack a tarball`. If you see that error, the
-  cause is the npm version, not the repo or the pin. Run `npm install -g npm@11`
-  or use Node 24, and the same command works. In CI, use Node 24 for the step
-  that runs it.
-- The tools themselves run on Node.js 22 or later. Only the `npx` launcher needs
-  npm 11.
+- **The Node.js version in Upshot's
+  [requirements](../README.md#requirements)**, which bundles npm 11. The
+  pinned command needs npm 11 or later. On npm 10, a full-SHA Git pin fails
+  with `npm error GitFetcher requires an Arborist constructor to pack a
+  tarball`. If you see that error, the cause is the npm version, not the repo
+  or the pin: move to that Node.js version, and the same command works. In CI,
+  use it for the step that runs the command.
 - Network access to `github.com`, because a cold npm cache downloads the commit.
   After the first run, the npm cache serves it, but a CI runner usually starts
   cold. A machine with no network and no cached copy cannot run the command.

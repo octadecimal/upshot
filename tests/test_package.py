@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlparse
 
 import yaml
 
+import out_of_box
 from baseline_lines import tracked_files, tracked_text
 
 
@@ -430,6 +431,28 @@ def image_size(path: Path) -> tuple[int, int]:
     box = re.search(r'viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"', root.group(0))
     assert box, f"{path} has no viewBox"
     return int(float(box.group(1))), int(float(box.group(2)))
+
+
+# No tracked file outside the plans names the diagram program or holds a fenced block in its language.
+# The name is built from pieces so that this file does not contain it. The program is not a
+# requirement, so a diagram is written as Mermaid.
+DIAGRAM_PROGRAM = re.compile("graph" + "viz", re.IGNORECASE)
+DIAGRAM_FENCE = re.compile(r"^[ \t]*(?:`{3,}|~{3,})[ \t]*dot(?![\w-])", re.IGNORECASE | re.MULTILINE)
+
+
+def diagram_program_hits(files: dict[str, str]) -> list[str]:
+    """Each file outside the plans whose path or text names the diagram program, or that has a `dot` fence."""
+    hits = []
+    for rel, text in files.items():
+        if rel.startswith(PLANS_FOLDER):
+            continue
+        if DIAGRAM_PROGRAM.search(rel):
+            hits.append(f"{rel}: the path names the diagram program")
+        if DIAGRAM_PROGRAM.search(text):
+            hits.append(f"{rel}: the text names the diagram program")
+        if DIAGRAM_FENCE.search(text):
+            hits.append(f"{rel}: the text has a dot fenced block")
+    return hits
 
 
 class PackageTests(unittest.TestCase):
@@ -1136,6 +1159,43 @@ class PackageTests(unittest.TestCase):
         for label, text in texts.items():
             with self.subTest(text=label):
                 self.assertIn("slice", text.lower())
+
+    def test_no_tracked_file_outside_the_plans_names_the_diagram_program(self) -> None:
+        names = [name for name in tracked_files(PLUGIN_ROOT) if not name.startswith(PLANS_FOLDER)]
+        self.assertGreater(len(names), 100)
+        self.assertEqual(diagram_program_hits({name: tracked_text(name, PLUGIN_ROOT) for name in names}), [])
+
+    def test_diagram_program_check_fails_on_the_name_and_on_a_dot_fence(self) -> None:
+        name = "graph" + "viz"
+        for text in (name, name.upper(), name.capitalize(), "Graph" + "VIZ", f"Install {name}.", f"x{name}x"):
+            with self.subTest(text=text):
+                self.assertEqual(diagram_program_hits({"x.md": text}), ["x.md: the text names the diagram program"])
+        self.assertEqual(diagram_program_hits({f"{name}.md": "x"}), [f"{name}.md: the path names the diagram program"])
+        fence = "`" * 3 + "dot"
+        for text in (f"{fence}\na -> b\n```", f"   {fence}\n", f"\t{fence} title\n", "~~~dot\n", "~" * 4 + "DOT\n", "`" * 4 + "dot\n"):
+            with self.subTest(text=text):
+                self.assertEqual(diagram_program_hits({"x.md": text}), ["x.md: the text has a dot fenced block"])
+        for text in ("a dot, a hyphen", "```mermaid\nflowchart LR\n```", "```dotnet\n```", "```text\ndot\n```", "a ```dot``` span"):
+            with self.subTest(text=text):
+                self.assertEqual(diagram_program_hits({"x.md": text}), [])
+        self.assertEqual(diagram_program_hits({"docs/plans/x.md": f"{name}\n{fence}\n"}), [])
+
+    def test_requirements_section_states_the_versions_the_package_and_workflow_use(self) -> None:
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^## Requirements$", readme, re.M)), 1)
+        inside = section_lines(readme, "Requirements")
+        section = "\n".join(line for number, line, _, _ in markdown_lines(readme) if number in inside)
+        node, python = set(re.findall(r"Node\.js (\d+)", section)), set(re.findall(r"Python (\d+\.\d+)", section))
+        self.assertEqual(len(node), 1, f"the section must state one Node.js version, not {sorted(node)}")
+        self.assertEqual(len(python), 1, f"the section must state one Python version, not {sorted(python)}")
+        (node,), (python,) = node, python
+        workflow = (PLUGIN_ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
+        package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(package["engines"]["node"], f">={node}")
+        self.assertEqual(set(re.findall(r'node-version: "(\d+)"', workflow)), {node})
+        self.assertEqual(set(re.findall(r'python-version: "(\d+\.\d+)"', workflow)), {python})
+        self.assertEqual(out_of_box.LOWEST_NODE, int(node))
+        self.assertEqual(out_of_box.LOWEST_PYTHON, tuple(int(part) for part in python.split(".")))
 
 
 if __name__ == "__main__":
