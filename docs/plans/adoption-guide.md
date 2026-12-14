@@ -1,11 +1,12 @@
 # Adoption guide
 
-**Status:** proposed
+**Status:** complete
 
 Proposed on Dec 14, 2026, from issues
 [#50](https://github.com/octadecimal/upshot/issues/50) and
 [#51](https://github.com/octadecimal/upshot/issues/51), which came from moving
-folkstead/folkstead onto Upshot. No slice is authorized.
+folkstead/folkstead onto Upshot. On Dec 14, 2026, the user picked Slice 1
+for a build, and it merged that day (#59).
 
 [Planning index](../plans.md)
 
