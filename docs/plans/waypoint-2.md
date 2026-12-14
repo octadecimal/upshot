@@ -131,8 +131,10 @@ worktrees under `.worktrees/` were clean.
     Slices 16 and 17.
 20. **The removal is planned as new slices that follow Slice 12** (user,
     Dec 13, 2026). Slice 12 stays as it is and keeps the switch.
-21. **Every skill is renamed, and every skill keeps the `waypoint-` prefix**
-    (user, Dec 14, 2026). The names are in the table under
+21. **The skills get new names, and every skill keeps the `waypoint-`
+    prefix** (user, Dec 14, 2026). Thirteen of the 15 names change;
+    `waypoint-plan` and `waypoint-build` already have their new names. The
+    names are in the table under
     [Skill names and rewritten code](#skill-names-and-rewritten-code). The
     prefix stays because Codex mentions a skill by its bare name, `$name`,
     with no plugin namespace, so a name such as `plan` or `review` could
@@ -470,9 +472,12 @@ either source.
 **Choices this section makes that the user has not confirmed.** Merging the
 plan pull request approves them:
 
-- **The old names stop working.** There is no alias, no stub skill, and no
-  map from old names to new ones. 2.0.0 is the release that breaks them. A
-  package test fails any shipped file that holds an old name.
+- **The old names stop working.** There is no alias and no stub skill, and
+  no skill or reference routes an old name to a new one. 2.0.0 is the
+  release that breaks them. A package test fails an old name in any file
+  under `skills/`, `references/`, `scripts/`, or `tests/`. The README and
+  `docs/adopting.md` are outside that test, and they hold the one table of
+  old names and new ones that Slice 16 adds for readers.
 - **`waypoint-tasks` keeps its second way in a page of its own** inside the
   skill, so `SKILL.md` holds the shared rules, the choice, and the first
   way.
@@ -497,16 +502,24 @@ plan pull request approves them:
   `b36e0829c6d0140e93cfef2ca599b1b07d4a7797`) and in its latest release on
   the day Slice 17 is built (7.1.0 on Dec 14, 2026: commit
   `522986dabe61efd8bee711a6ffe30df679cf6195`). That is about 22,500 hashes.
-  A line is trimmed and its runs of space are collapsed before it is
-  measured and hashed. A hash is not the line, so the file holds none of
+  A line counts when it has 30 characters or more after the space at its
+  ends is trimmed. Its runs of space are collapsed only after that, before
+  it is hashed. A hash is not the line, so the file holds none of
   the text and names nothing. The check hashes every line of every tracked
   file the same way and fails on a match, with the path and line number. It
   runs in the required `test` jobs on both systems, with no network.
+- **Where the baseline comes from.** The repository is
+  `github.com/obra/superpowers`. The latest release is the one GitHub marks
+  as latest on the day Slice 17 is built, and the slice's summary records
+  both commits. Whoever builds the slice clones it outside this repository.
 - **When the baseline cannot be fetched.** Only the command that writes the
-  hash file needs Superpowers, and it reads two local checkouts whose paths
-  it is given. When a checkout is missing or is not at the commit it was
-  told to expect, the command fails and leaves the committed file as it was.
-  The check itself never needs a fetch, so it cannot be skipped.
+  hash file needs Superpowers, and it is given the path of a local clone and
+  the two full commit ids. It reads each file from Git at that commit, never
+  from the working tree, so a local edit cannot change the result. When the
+  clone or a commit is missing, the command fails and writes nothing: a
+  committed file stays as it was, and with no committed file yet the check
+  fails, so Slice 17 cannot be marked ready without the baseline. The check
+  itself never needs a fetch, so it cannot be skipped.
 - **A later Superpowers release is not tracked.** The check guards against
   adapted lines that are left over, and those can only come from a version
   that existed when the code was adapted.
@@ -514,7 +527,12 @@ plan pull request approves them:
   that any author writes the same way: an import, a language idiom, and the
   standard MIT sentences in `LICENSE`. Every other match is reworded, not
   allowed. Slice 17's pull request lists each allowed line for the user to
-  read, and a later addition gives its reason beside it.
+  read, and a later addition gives its reason beside it. This list narrows
+  Decision 24's "no line": without it, Waypoint's own MIT license and
+  ordinary imports would fail the check.
+- **A file with three or more matching lines that the list does not allow**
+  is rewritten from a description by a fresh worker, like the six named
+  files. A file with one or two has those lines reworded where they stand.
 - **"Nothing in Waypoint mentions Superpowers"** means every tracked file
   outside `docs/plans/`. This plan and Git history keep the record, and a
   package test fails the name anywhere else, with the name built from
@@ -1262,7 +1280,9 @@ name. The routing scenarios and the new scenarios run as trials, and the
 pull request records them. In a new Claude Code session and a new Codex
 session on the branch's plugin, the user sees 13 skills, the session starts
 with `waypoint-start`, and `waypoint-plan`, `waypoint-tasks`, and
-`waypoint-review` each load by name.
+`waypoint-review` each load by name. Codex has no session hook, so its
+session starts from the user's personal instructions: that trial runs after
+those instructions name `waypoint-start`.
 
 ### Slice 17: Rewritten code and no notice
 
@@ -1270,7 +1290,8 @@ with `waypoint-start`, and `waypoint-plan`, `waypoint-tasks`, and
 - **Depends on:** Slice 16
 
 **Outcome** No line of 30 characters or more in a tracked file matches
-Superpowers, a check keeps it so, `licenses/superpowers-MIT.txt` is gone,
+Superpowers, apart from the allowed lines that the linked section defines.
+A check keeps it so, `licenses/superpowers-MIT.txt` is gone,
 and no tracked file outside `docs/plans/` mentions Superpowers
 (Decision 24).
 
@@ -1289,8 +1310,9 @@ The slice covers:
   `skills/waypoint-plan/spec-document-reviewer-prompt.md`, and
   `scripts/render_graphs.mjs` in the skill that Slice 16 names
   `waypoint-author-skills`.
-- Every other matching line that the list of allowed lines does not hold,
-  reworded where it stands.
+- Every other matching line that the list of allowed lines does not hold:
+  reworded where it stands, or its file rewritten, by the rule of three
+  lines in that section.
 - The command that writes the hash file, the committed hash file, the check,
   and its short list of allowed lines.
 - `licenses/superpowers-MIT.txt` and its folder deleted, with the README's
