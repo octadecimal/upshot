@@ -205,15 +205,16 @@ function isScreenName(name) {
   return typeof name === 'string' && name.endsWith('.html') && !name.startsWith('.');
 }
 
-// A regular, single-link, non-symlink file whose real path stays inside dir.
-function isRegularContentFile(dir, file) {
+// The stats of a regular, single-link, non-symlink file whose real path stays
+// inside dir; null for anything else, including a file that has vanished.
+function regularContentStat(dir, file) {
   try {
     const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.nlink !== 1) return false;
+    if (!stat.isFile() || stat.nlink !== 1) return null;
     const realDir = fs.realpathSync(dir);
-    return fs.realpathSync(file).startsWith(realDir + path.sep);
+    return fs.realpathSync(file).startsWith(realDir + path.sep) ? stat : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -257,7 +258,7 @@ function createPreviewServer(options) {
   fs.rmSync(stoppedFile, { force: true });
 
   const bindHost = options.host || '127.0.0.1';
-  const shownHost = bracketForUrl(options.urlHost || (bindHost === '127.0.0.1' ? 'localhost' : bindHost));
+  const displayHost = options.urlHost || (bindHost === '127.0.0.1' ? 'localhost' : bindHost);
   const idleTimeoutMs = positiveNumber(options.idleTimeoutMs, FOUR_HOURS_MS);
   const lifecycleCheckMs = positiveNumber(options.lifecycleCheckMs, ONE_MINUTE_MS);
   const ownerPid = positiveNumber(options.ownerPid, null);
@@ -286,10 +287,16 @@ function createPreviewServer(options) {
     return /^[0-9a-f]{32,}$/i.test(text) ? text : null;
   }
 
+  // A configured port wins over the stored one; a non-integer means any port.
   function requestedPort() {
-    if (isPortNumber(options.port)) return options.port;
-    const stored = Number((readTextOrNull(portFile) || '').trim());
-    return isPortNumber(stored) ? stored : 0;
+    const configured = options.port;
+    if (configured === undefined) {
+      const stored = Number((readTextOrNull(portFile) || '').trim());
+      return isPortNumber(stored) ? stored : 0;
+    }
+    if (!Number.isInteger(configured)) return 0;
+    if (!isPortNumber(configured)) throw new Error(`Port ${configured} is outside 0 to 65535`);
+    return configured;
   }
 
   function markActive() {
@@ -298,14 +305,27 @@ function createPreviewServer(options) {
 
   // -- screens
 
+  // Every screen now in the content directory, with its modification time.
+  function listScreens() {
+    let names;
+    try {
+      names = fs.readdirSync(contentDir);
+    } catch {
+      return [];
+    }
+    const screens = [];
+    for (const name of names.filter(isScreenName)) {
+      const file = path.join(contentDir, name);
+      const stat = regularContentStat(contentDir, file);
+      if (stat) screens.push({ name, file, modified: stat.mtimeMs });
+    }
+    return screens;
+  }
+
   function newestScreen() {
     let newest = null;
-    for (const name of fs.readdirSync(contentDir)) {
-      if (!isScreenName(name)) continue;
-      const file = path.join(contentDir, name);
-      if (!isRegularContentFile(contentDir, file)) continue;
-      const modified = fs.statSync(file).mtimeMs;
-      if (!newest || modified > newest.modified) newest = { file, modified };
+    for (const screen of listScreens()) {
+      if (!newest || screen.modified > newest.modified) newest = screen;
     }
     return newest && newest.file;
   }
@@ -320,8 +340,10 @@ function createPreviewServer(options) {
     return injectScript(page, helperSource);
   }
 
+  // Each report restarts the name's wait, so only a quiet file is handled.
   function onWatchEvent(_eventType, name) {
-    if (!isScreenName(name) || settleTimers.has(name)) return;
+    if (!isScreenName(name)) return;
+    clearTimeout(settleTimers.get(name));
     settleTimers.set(name, setTimeout(() => {
       settleTimers.delete(name);
       screenChanged(name);
@@ -421,7 +443,7 @@ function createPreviewServer(options) {
     }
     const file = path.join(contentDir, name);
     const allowed = name && !name.startsWith('.') && !/[\\/]/.test(name);
-    const body = allowed && isRegularContentFile(contentDir, file) ? readBufferOrNull(file) : null;
+    const body = allowed && regularContentStat(contentDir, file) ? readBufferOrNull(file) : null;
     if (!body) return reply(404, TEXT_TYPE, 'Not found');
     const type = FILE_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
     return reply(200, type, body);
@@ -440,9 +462,7 @@ function createPreviewServer(options) {
   function onUpgradeRequest(request, socket, head) {
     const url = parseRequestUrl(request);
     const clientKey = request.headers['sec-websocket-key'];
-    const wantsWebSocket = String(request.headers.upgrade || '').toLowerCase() === 'websocket';
-    if (!url || url.pathname !== '/' || !wantsWebSocket || !clientKey
-      || !isAuthorized(url, request) || !originAllowed(request)) {
+    if (!url || url.pathname !== '/' || !clientKey || !isAuthorized(url, request) || !originAllowed(request)) {
       socket.destroy();
       return;
     }
@@ -522,8 +542,8 @@ function createPreviewServer(options) {
     } catch {
       return;
     }
-    if (!event || typeof event !== 'object' || Array.isArray(event)) return;
     markActive();
+    if (!event || typeof event !== 'object' || Array.isArray(event)) return;
     const printed = { source: 'user-event', ...event };
     printed.source = 'user-event';
     emitLine(printed);
@@ -557,9 +577,9 @@ function createPreviewServer(options) {
     });
   }
 
-  async function listenWithRetry() {
+  async function listenWithRetry(firstPort) {
     try {
-      await listenOn(requestedPort());
+      await listenOn(firstPort);
     } catch (error) {
       if (error.code !== 'EADDRINUSE') throw error;
       await listenOn(0);
@@ -575,15 +595,15 @@ function createPreviewServer(options) {
   }
 
   async function start() {
-    for (const name of fs.readdirSync(contentDir)) {
-      if (isScreenName(name)) seenScreens.add(name);
-    }
+    // Checked first, so a bad port rejects before anything is watched.
+    const firstPort = requestedPort();
+    for (const screen of listScreens()) seenScreens.add(screen.name);
     watcher = fs.watch(contentDir, onWatchEvent);
     // A vanished content directory should not crash the server.
     watcher.on('error', () => {});
 
     try {
-      await listenWithRetry();
+      await listenWithRetry(firstPort);
     } catch (error) {
       watcher.close();
       throw error;
@@ -591,7 +611,7 @@ function createPreviewServer(options) {
 
     port = server.address().port;
     cookieName = `waypoint-preview-key-${port}`;
-    previewUrl = `http://${shownHost}:${port}/?key=${token}`;
+    previewUrl = `http://${bracketForUrl(displayHost)}:${port}/?key=${token}`;
     writePrivateFile(portFile, `${port}\n`);
     writePrivateFile(tokenFile, `${token}\n`);
 
@@ -599,7 +619,7 @@ function createPreviewServer(options) {
       type: 'server-started',
       port,
       host: bindHost,
-      url_host: shownHost,
+      url_host: displayHost,
       url: previewUrl,
       screen_dir: contentDir,
       state_dir: stateDir,

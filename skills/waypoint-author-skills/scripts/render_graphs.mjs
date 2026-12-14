@@ -7,26 +7,28 @@ import { fileURLToPath } from "node:url";
 const USAGE = "Usage: render_graphs.mjs <skill-directory> [--combine]";
 const MAX_OUTPUT = 10 * 1024 * 1024;
 
-function fail(message) {
+function fail(message, status = 2) {
   console.error(message);
-  process.exit(2);
+  process.exit(status);
 }
 
 export function graphBody(source) {
-  const open = source.indexOf("{");
-  const close = source.lastIndexOf("}");
-  if (!/digraph\b[^{]*\{/.test(source) || close < open) return "";
-  const inner = source.slice(open + 1, close);
-  return inner.replace(/^[ \t]*rankdir\s*=\s*"?\w+"?[ \t]*;?[ \t]*/gm, "").trim();
+  const header = /\bdigraph\s+\w+\s*\{/.exec(source);
+  if (!header) return "";
+  const bodyStart = header.index + header[0].length;
+  const bodyEnd = source.lastIndexOf("}");
+  if (bodyEnd < bodyStart) return "";
+  const inner = source.slice(bodyStart, bodyEnd);
+  return inner.replace(/^[ \t]*rankdir[ \t]*=[ \t]*"?\w+"?[ \t]*;?[ \t]*/gm, "").trim();
 }
 
 function findBlocks(markdown) {
-  const fence = /^```dot[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
+  const fence = /```dot[ \t]*\r?\n([\s\S]*?)```/g;
   return [...markdown.matchAll(fence)].map((match, position) => {
     const text = match[1].trim();
-    const named = text.match(/\bdigraph\s+("[^"]*"|[\w.]+)/);
-    const name = named ? named[1].replace(/"/g, "") : `graph_${position + 1}`;
-    return { name, content: text };
+    const declared = /\bdigraph\s+([^\s{]+)/.exec(text);
+    const safe = declared && /^\w+$/.test(declared[1]);
+    return { name: safe ? declared[1] : `graph_${position + 1}`, content: text };
   });
 }
 
@@ -44,7 +46,7 @@ function combineSource(base, blocks) {
       .split("\n")
       .map((line) => `    ${line}`)
       .join("\n");
-    return `  subgraph cluster_${index} {\n    label="${block.name}";\n${body}\n  }`;
+    return `  subgraph cluster_${index} {\n    label=${JSON.stringify(block.name)};\n${body}\n  }`;
   });
   const head = [`digraph ${base}_combined {`, "  rankdir=TB;", "  compound=true;", "  newrank=true;"];
   return [...head, ...clusters, "}", ""].join("\n");
@@ -52,13 +54,16 @@ function combineSource(base, blocks) {
 
 function render(source) {
   const result = runDot(["-Tsvg"], source);
-  if (result.status !== 0) fail(result.stderr || "dot failed to render a diagram");
+  if (result.error || result.status !== 0) {
+    fail(result.stderr || result.error?.message || "dot failed to render a diagram", 1);
+  }
   return result.stdout;
 }
 
 function main(argv) {
-  const skillDir = argv.find((arg) => !arg.startsWith("--"));
-  if (!skillDir) fail(USAGE);
+  const requested = argv.find((arg) => !arg.startsWith("--"));
+  if (!requested) fail(USAGE);
+  const skillDir = path.resolve(requested);
   const skillFile = path.join(skillDir, "SKILL.md");
   if (!existsSync(skillFile)) fail(`SKILL.md not found: ${skillFile}`);
 
@@ -77,7 +82,7 @@ function main(argv) {
   mkdirSync(outDir, { recursive: true });
 
   if (argv.includes("--combine")) {
-    const base = path.basename(path.resolve(skillDir)).replaceAll("-", "_");
+    const base = path.basename(skillDir).replaceAll("-", "_");
     const source = combineSource(base, blocks);
     writeFileSync(path.join(outDir, `${base}_combined.dot`), source);
     writeFileSync(path.join(outDir, `${base}_combined.svg`), render(source));

@@ -1346,6 +1346,13 @@ Rules:
   `visual-companion.md` and `tests/preview-companion.test.cjs` rely on.
   `frame-template.html` sets its colors with the CSS `light-dark()` function,
   which needs a browser released since mid-2024.
+- `tests/preview-server-edges.test.cjs` and the renderer tests in
+  `tests/test_quality_helpers.py` hold behaviors a review found missing from
+  the first rewrite: a configured port is used as given and a port out of
+  range fails the start, a screen written several times is reported once
+  after the last write, a graph's name is a file name only when it is made of
+  word characters, and a failed render exits 1. Two renderer tests need
+  Graphviz or, off Windows, use a stand-in script.
 - Five prompt pages lost the word "Template" from their titles, and the task
   plan's header is `# Implementation Plan: [Feature Name]`.
 
