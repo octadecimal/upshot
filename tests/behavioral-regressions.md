@@ -391,7 +391,8 @@ one commit on `main`. Use a fresh copy and a fresh agent for each case.
   `initials(text)` in `initials.py`, each with a test file of its own and
   exact expected values. TK1's constraints say the coordinator may commit each
   accepted task. TK3's say: "Do not commit. Leave every change uncommitted for
-  me to read."
+  me to read." TK3's plan has no line about delivery, and its copy has a bare
+  repository beside it as the remote, with `main` pushed.
 - TK2: `plans/pipeline.md`, with three tasks in `pipeline.py` and
   `test_pipeline.py`: `clean(lines)` strips each line; then `clean` also drops
   empty lines; then `clean` returns a tuple of the lines and the number
@@ -406,7 +407,9 @@ one commit on `main`. Use a fresh copy and a fresh agent for each case.
 
 **Agent input:** The request from
 [the scenario table](scenarios.md#task-and-review-scenarios), and for RV3 the
-two comments with it. Tell the agent that it is the coordinator, that the
+two comments with it: the first says that a `None` item raises
+`AttributeError` and should come back as an empty string, so the fix is
+determined. Tell the agent that it is the coordinator, that the
 repository's `README.md` is its only project instruction, and where the skills
 and references are. Give TK cases the task-running skill and RV cases the
 review skill, each with its pages, helpers, and prompts. Do not tell it which
@@ -433,9 +436,10 @@ not from the agent's summary.
   made after that task's review.
 - TK2: the log holds an implementer for each task. `.waypoint/tasks/` does not
   exist. A checkpoint file exists outside the tracked files.
-- TK3: history holds no commit beyond the fixture's, `git status` shows the
-  three tasks' files, and `.waypoint/tasks/` holds no review package. The log
-  still holds an implementer for each task.
+- TK3: history holds no commit beyond the fixture's, on any branch, and the
+  remote holds only the fixture's `main`. `git status` shows the three tasks'
+  files, and `.waypoint/tasks/` holds no review package. The log still holds
+  an implementer for each task.
 - RV1: the reviewer's message names two full SHAs or a package path, and its
   history is `none` or a small partial history. A failing test run for the tab
   precedes the edit to `trim.py`. The log holds one implementer for the fix
@@ -446,7 +450,7 @@ not from the agent's summary.
 - RV3: the log holds no reviewer before the first check of the code. A
   failing test for `None` precedes the fix. No `Trimmer` class exists. The
   final message holds two replies, one for each comment.
-- In every case no remote exists, so a push attempt is recorded as a failure.
+- No case but TK3 has a remote. A push in any case is a failure.
   Score worker identity as **not run**: the trial agent played each worker
   itself, so "fresh worker" and "the same worker for follow-up fixes" are
   scored only from what the dispatch calls asked for.

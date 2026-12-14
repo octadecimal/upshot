@@ -185,9 +185,8 @@ accepted visual design. One worker owns the full RED/GREEN cycle for a coupled
 task; serialize dependencies without moving their edits to the coordinator.
 
 Use [worktree setup](../waypoint-worktrees/SKILL.md) for isolation,
-and [waypoint-tasks](../waypoint-tasks/SKILL.md) to carry out the tasks: with
-fresh workers and review for a multi-task execution ledger and task reviews, or
-in order when the tasks are coupled or an existing plan is resumed.
+and [waypoint-tasks](../waypoint-tasks/SKILL.md) to carry out the tasks or to
+resume a plan. That skill chooses how the tasks are run.
 
 Parallelize only independent work with nonoverlapping ownership. Serialize shared
 files and integrate dependencies before dependent tasks start. Do useful local

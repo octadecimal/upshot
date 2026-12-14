@@ -126,7 +126,12 @@ while the prior task has an unresolved load-bearing problem.
 
 ## Choose the way
 
-The user can name either way, and that settles it. Otherwise:
+The user can name either way, and that settles it. A plan that is resumed
+continues in the way it was being run: a task workspace with a ledger for this
+plan under `.waypoint/tasks/` means fresh workers and review, and
+[fresh-workers.md](fresh-workers.md) says how to recover from the ledger. Do
+not move a resumed plan to the other way to save its remaining reviews.
+Otherwise:
 
 - **With fresh workers and review** when the tasks are independent and justify
   a review of each task. Read [fresh-workers.md](fresh-workers.md) and follow it
@@ -162,7 +167,8 @@ For each task:
 4. Run the relevant integration check and inspect its output.
 5. Let the coordinator alone stage and create any authorized checkpoint
    commit. Use explicit paths, inspect the staged diff, and follow repository
-   commit conventions.
+   commit conventions. When the plan or the user forbids commits, make none:
+   the checkpoint file records the task instead.
 6. Mark the task complete and update the durable checkpoint in the same turn.
 
 ### 3. Review at natural boundaries
@@ -184,10 +190,19 @@ invalidate the design return to the planner for replanning.
 
 Run the plan's focused checks and the repository's appropriate integrated gate on the current contents. Record exact commands, results, and the revision they cover. Do not claim success from stale output.
 
-If an explicit local-only, no-push, or no-PR instruction applies, stop at that
-boundary after reporting the verified result and the preserved workspace.
-Otherwise, approved implementation includes coordinator commit, push, and PR
-delivery: invoke `waypoint:waypoint-deliver` and continue through CI repair
+A limit from the user or from the plan sets where this ends, and the narrowest
+one wins:
+
+- **No commits.** Make no commit, at a task boundary or here, and so no push
+  and no pull request either. Stop with the verified changes uncommitted, list
+  the changed files, and say that nothing was committed. Delivery needs a
+  commit, so it waits for the user to lift the limit: do not commit "just for
+  the PR", and do not stash or discard the work.
+- **Local-only, no-push, or no-PR.** Stop at that boundary after reporting
+  the verified result and the preserved workspace.
+
+With no such limit, approved implementation includes coordinator commit, push,
+and PR delivery: invoke `waypoint:waypoint-deliver` and continue through CI repair
 without another permission prompt. The PR is ready for hands-on testing only
 when expected CI checks pass for its current head SHA. Stop for user testing at
 that point: merge requires the user's post-test report and explicit approval
@@ -256,6 +271,8 @@ holds the rules. This section says where each one meets the work.
 | Ask the user about every reversible detail | Make a ruling, record it, and continue. |
 | Treat coupled or one-file work as inline | Give its complete RED/GREEN cycle to one worker. |
 | Run a plan that forbids commits with fresh workers and review | That way commits each accepted task. Run it in order, or replan. |
+| Commit at the end of a plan that forbids commits, to open the PR | The limit covers delivery too. Stop with the changes uncommitted and say so. |
+| Resume a plan that has a ledger by running the rest in order | It continues with fresh workers and review, from the ledger. |
 | Continue after a failed acceptance check | Diagnose and restore green before the next task. |
 | Let a worker stage or commit | The coordinator owns Git mutation and CI. |
 | Hand off while current-SHA CI is pending | Continue through `waypoint-deliver` until green or concretely blocked. |
