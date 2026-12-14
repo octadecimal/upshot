@@ -1,7 +1,7 @@
 // The "Slice fields" section of docs/plans.md: the one place a repository declares extra slice fields.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkPlanDocs, indexProblems, sliceFields } from "../tools/plans/plan-status.mjs";
+import { checkPlanDocs, indexProblems, parsePlans, sliceFields } from "../tools/plans/plan-status.mjs";
 
 const HEAD = "# Planning index\n\n| Document | Read when |\n| --- | --- |\n| [One](plans/one.md) | Always |\n";
 /** An index whose "Slice fields" section holds the given lines. The heading is line 7, and the first line under it is line 9. */
@@ -53,6 +53,20 @@ describe("the Slice fields section", () => {
     const { fields, problems } = sliceFields(index("- **Mark:** `` ^`\\w+`$ ``"));
     assert.deepEqual(problems, []);
     assert.equal(fields.Mark.pattern.source, "^`\\w+`$");
+  });
+
+  it("reads a pattern that is only a space, as any string that compiles is a pattern", () => {
+    const { fields, problems } = sliceFields(index("- **Gap:** ` `", "- **Wide:** `  `"));
+    assert.deepEqual(problems, []);
+    assert.equal(fields.Gap.pattern.source, " ");
+    assert.equal(fields.Wide.pattern.source, "  ");
+  });
+
+  it("ignores a section inside a fenced block that holds a nested opening fence", () => {
+    for (const fence of ["~~~", "```"]) {
+      const text = `${HEAD}\n${fence}\n${fence}markdown\n## Slice fields\n- **Tier**\n${fence}\n`;
+      assert.deepEqual(sliceFields(text), { fields: {}, problems: [] }, fence);
+    }
   });
 
   it("allows prose around the list and a field name with a space", () => {
@@ -147,7 +161,7 @@ describe("a mistake in the section", () => {
   });
 
   it("reports a pattern that is not one code span", () => {
-    for (const value of ["^T\\d$", "`^T\\d$` for tiers", "`^T\\d$", "`^T` or `^U`", "``", "` `", "\"^T\\d$\""]) {
+    for (const value of ["^T\\d$", "`^T\\d$` for tiers", "`^T\\d$", "`^T` or `^U`", "``", "\"^T\\d$\""]) {
       assert.ok(problemOf([`- **Tier:** ${value}`]).includes("The pattern of Tier must be one code span with nothing after it, such as `^T\\d+$`."), value);
     }
   });
@@ -171,6 +185,57 @@ describe("a mistake in the section", () => {
       problems.map((problem) => /^docs\/plans\.md:(\d+): /.exec(problem)?.[1]),
       ["9", "10", "12"],
     );
+  });
+});
+
+describe("a field named like something every object has", () => {
+  const NAMES = ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"];
+  const plan = (name, value) => ({ name: "one.md", text: `# One\n\n**Status:** active\n\n## Slice 1: First\n\n- **Status:** proposed\n- **${name}:** ${value}\n` });
+
+  it("is declared as an ordinary field, with its pattern", () => {
+    for (const name of NAMES) {
+      const { fields, problems } = sliceFields(index(`- **${name}:** \`^T\\d$\``, "- **Area**"));
+      assert.deepEqual(problems, [], name);
+      assert.deepEqual(Object.keys(fields), [name, "Area"], name);
+      assert.ok(Object.hasOwn(fields, name), name);
+      assert.ok(fields[name].pattern.test("T1"), name);
+      assert.equal(Object.getPrototypeOf(fields), Object.prototype, name);
+    }
+  });
+
+  it("is reported when declared twice", () => {
+    for (const name of NAMES) {
+      const { fields, problems } = sliceFields(index(`- **${name}**`, `- **${name}**`));
+      assert.equal(problems.length, 1, name);
+      assert.ok(problems[0].startsWith(`docs/plans.md:10: ${name} is declared more than once; keep one item. `), problems[0]);
+      assert.deepEqual(Object.keys(fields), [name], name);
+    }
+  });
+
+  it("is not a field until the index declares it", () => {
+    for (const name of NAMES) {
+      const found = checkPlanDocs(HEAD, [plan(name, "T1")], { fields: sliceFields(HEAD).fields }).problems;
+      assert.equal(found.length, 1, name);
+      assert.ok(found[0].includes(`${name} is not a field; fields are Status, Merge, Depends on, and Gates`), found[0]);
+    }
+  });
+
+  it("is checked against its pattern and reported under fields, in JSON too", () => {
+    for (const name of NAMES) {
+      const text = index(`- **${name}:** \`^T\\d$\``);
+      const options = { fields: sliceFields(text).fields };
+      assert.deepEqual(checkPlanDocs(text, [plan(name, "T1, T2")], options).problems, [], name);
+      const bad = checkPlanDocs(text, [plan(name, "T1, high")], options).problems;
+      assert.equal(bad.length, 1, name);
+      assert.ok(bad[0].includes(`${name} items must match /^T\\d$/, not high`), bad[0]);
+      assert.ok(bad[0].includes(`and - **${name}:** … items`), bad[0]);
+      const [info] = parsePlans([plan(name, "T1, T2")], options);
+      const { fields } = info.slices[0];
+      assert.deepEqual(Object.keys(fields), [name], name);
+      assert.deepEqual(fields[name], ["T1", "T2"], name);
+      assert.deepEqual(JSON.parse(JSON.stringify(fields)), JSON.parse(`{ "${name}": ["T1", "T2"] }`), name);
+      assert.equal(JSON.stringify(fields), `{"${name}":["T1","T2"]}`, name);
+    }
   });
 });
 

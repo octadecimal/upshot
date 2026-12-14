@@ -320,6 +320,23 @@ describe("status tables", () => {
 });
 
 describe("fenced code", () => {
+  it("closes a block only at a fence of the same character, at least as long, with nothing after it", () => {
+    const slice = "## Slice 1: Example\n\n- **Status:** bogus\n";
+    const inside = [
+      ["~~~", "~~~markdown", "~~~"],
+      ["```", "```js", "```"],
+      ["````", "```", "````"],
+      ["~~~", "```", "~~~"],
+      ["~~~", "~~~ not a close", "~~~~  "],
+    ];
+    for (const [open, nested, close] of inside) {
+      assert.deepEqual(problems(`${open}\n${nested}\n${slice}${close}\n`), [], [open, nested, close].join(" / "));
+    }
+    const after = problems(`~~~\n~~~~  \n${slice}`);
+    assert.equal(after.length, 1, "a longer fence with trailing spaces closes the block");
+    matches(after[0], /^docs\/plans\/x\.md:9: Slice "1" has a malformed field list/);
+  });
+
   it("ignores headings, status lines, and tables inside fences", () => {
     const body = "```\n## Slice 1: Example\n\n- **Status:** bogus\n\n| A | Status |\n| - | - |\n```\n\n~~~md\n## 9. Example\n~~~\n";
     assert.deepEqual(problems(body), []);

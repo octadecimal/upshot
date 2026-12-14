@@ -27,10 +27,10 @@ The paths are fixed. Nothing configures them.
 
 | Path | Holds |
 | --- | --- |
-| `docs/plans.md` | The planning index: one table row per plan |
+| `docs/plans.md` | The planning index: one table row per plan, and the repository's extra [slice fields](#slice-fields) when it has any |
 | `docs/plans/<plan>.md` | One plan. Only files directly in `docs/plans/` are plans |
 | `docs/plans/mockups/<plan>/<slice-id>.html` | A mockup the user approved for one slice |
-| `waypoint.json` | Settings for the repository, at its root |
+| `waypoint.json` | An empty file at the repository's root. Skills look for it; the plan tools do not read it |
 
 A plan's file name is its name in references. Use lowercase letters, digits,
 and hyphens, starting with a letter or digit, such as `search.md` or
@@ -40,8 +40,14 @@ to them are not recognized.
 One plan is one file. A plan never becomes a folder, and a slice never gets
 its own file.
 
+Skills treat the presence of `waypoint.json` as the switch: in a repository
+without it, they behave as they did before plans existed. `{}` is enough. The
+plan tools run without the file and ignore whatever it holds.
+
 The check ignores everything inside fenced code blocks, in plans and in the
-index.
+index. A block ends at a fence of the same character as its opening fence, at
+least as long, with nothing after it, so a fence with an info string inside a
+block does not end it.
 
 ## A plan
 
@@ -120,7 +126,7 @@ is `- **<Name>:** <value>` on its own line:
 
 - `Status` comes first and is required. The other fields are optional and
   may come in any order: `Merge`, `Depends on`, `Gates`, and any field that
-  `waypoint.json` configures.
+  the planning index declares.
 - Each field appears at most once, and no value is empty.
 - A long value may wrap onto indented continuation lines.
 - Any other line in the list fails `check`, including a list item that is not
@@ -216,19 +222,20 @@ has passed.
 `ready --all` also lists the authorized slices that wait, with the reasons.
 A slice `in progress` is already started, so `ready` does not list it.
 
-### Configured fields
+### Declared fields
 
-A repository can add its own slice fields in `waypoint.json` (see
-[waypoint.json](#waypointjson)). A configured field is written like the
-others, and its value is a list split the same way as `Depends on`. When the
-field has a pattern, every item must match it:
+A repository can add its own slice fields by declaring them in its planning
+index (see [Slice fields](#slice-fields)). A declared field is written like
+the others, and its value is a list split the same way as `Depends on`. When
+the field has a pattern, every item must match it:
 
 ```markdown
 - **Tier:** T1, T2
 ```
 
-A field that is neither built in nor configured fails `check`. Waypoint's own
-format has no field that only one project uses.
+A field that is neither built in nor declared fails `check`, with a message
+that names the field. Waypoint's own format has no field that only one
+project uses.
 
 ### The slice's text
 
@@ -283,8 +290,8 @@ A branch that a skill creates is named for what it is for:
 
 The names carry no prefix, and nothing adds one: not a skill, and not a
 setting in the repository. A prefix such as a person's initials is a personal
-setting, and other contributors do not share it, so `waypoint.json` has no key
-for it. A skill that creates a branch uses the exact name, and a launcher
+setting, and other contributors do not share it, so no file in the
+repository holds one. A skill that creates a branch uses the exact name, and a launcher
 passes the exact name to the host, as
 [launching a thread](threads.md#launching-a-thread) says. This holds in every
 host, including one that puts the user's prefix on the branches it names
@@ -373,7 +380,8 @@ keeps it.
 
 `docs/plans.md` is the one entry point. Agents read it first, then only the
 plans the task needs. It only routes: it carries no status, and changes only
-when a plan is added, renamed, or removed, or when to read it changes.
+when a plan is added, renamed, or removed, when to read it changes, or when a
+[slice field](#slice-fields) is declared.
 
 ```markdown
 # Planning index
@@ -408,43 +416,59 @@ A slice that moves to another plan gets an id there. Mark the old section
 
 Plans whose state is `complete` or `superseded` are left as they are.
 
-## waypoint.json
+## Slice fields
 
-A repository that uses this format has a `waypoint.json` at its root. Skills
-treat the file's presence as the switch: in a repository without it, they
-behave as they did before plans existed. The plan tools run without it and
-use the defaults.
+A repository whose slices need a field of their own declares it in
+`docs/plans.md`, under a level-two heading written exactly `## Slice fields`.
+The section holds a list with one item per field, written like a slice's own
+field list:
 
-```json
-{
-  "sliceFields": {
-    "Tier": { "pattern": "^T\\d+$" }
-  }
-}
+```markdown
+## Slice fields
+
+- **Tier:** `^T\d+$`
+- **Area**
 ```
 
-The file may be an empty object, `{}`, which only turns the plan workflow on.
-Its one key is optional, and an unknown key is an error.
+- `- **<Name>**` declares a field whose items may be anything.
+- `- **<Name>:** ` followed by a pattern in a code span declares a field
+  whose every item must match the pattern.
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `sliceFields` | `{}` | Extra slice fields. Each key is a field name, and each value is an object with an optional `pattern` |
+A pattern is a regular expression, compiled with no flags. Anchor it with `^`
+and `$` to match whole items. It is written as it is, with no extra
+escaping, and it is one code span with nothing after it. A pattern that holds
+a backtick goes in a code span with two backticks on each side and a space
+inside each, which Markdown drops. Any text that compiles is a pattern. A
+field name
+cannot be empty, start or end with a space, contain `*` or `:`, or repeat a
+built-in field (`Status`, `Merge`, `Depends on`, `Gates`), and each name is
+declared once.
 
-A `pattern` is a regular expression, compiled with no flags, that every item
-of the field must match. Anchor it with `^` and `$` to match whole items. A
-field name cannot be empty, start or end with a space, contain `*` or `:`, or
-repeat a built-in field (`Status`, `Merge`, `Depends on`, `Gates`).
-`status --json` and `ready --json` report configured fields under
-`fields`, such as `"fields": { "Tier": ["T1", "T2"] }`.
+The section may sit anywhere in the index, once, and ends at the next
+heading. Prose around the list is allowed, but every list item in the section
+must declare a field. An index without the section declares no fields. A list
+is used, not a table, because a pattern may hold `|`.
 
-Malformed JSON, an unknown key, a value of the wrong type, an invalid
-pattern, or a built-in field name makes every `waypoint plans` command exit 2
-with a message that starts `waypoint.json:` and names the key. So does a
-`branchPrefix` key, which the file once had: the message says that a branch
-prefix does not belong in this file. [Branch names](#branch-names) explains.
+[Declared fields](#declared-fields) shows how a slice uses one.
+`status --json` and `ready --json` report them under `fields`, such as
+`"fields": { "Tier": ["T1", "T2"] }`.
+
+A mistake in the section is a `check` problem like any other in the index:
+it is reported as `docs/plans.md:<line>` and `check` exits 1, and `status`
+and `ready` answer only once it is fixed. The mistakes are a heading at
+another level or in other capitals, a second section, a list item that does
+not declare a field, an unusable or built-in name, a name declared twice,
+text after a name that has no colon, a colon with no pattern, a pattern that
+is not one code span, and a pattern that is not a valid regular expression. A
+field whose pattern is wrong still counts as declared, so only the index is
+reported, not every slice that uses the field.
+
+Nothing else declares a field. The tools read no settings file, so a
+`sliceFields` key in a `waypoint.json` has no effect: a plan that uses such a
+field fails `check` until the index declares it.
 
 Commands, which checks are fast, and other project rules stay as prose in the
-repository's `AGENTS.md`, not in this file.
+repository's `AGENTS.md`.
 
 ## Template
 

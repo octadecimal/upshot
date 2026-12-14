@@ -924,46 +924,49 @@ Rules:
 
 ### Slice 13: Slice fields in the planning index
 
-- **Status:** in progress
+- **Status:** merged in #25
 - **Merge:** after testing
 - **Depends on:** Slice 12
 
-Picked for a build by the user on Dec 13, 2026.
+The plan tools read a repository's extra slice fields from a "Slice fields"
+section of `docs/plans.md`, and nothing in `tools/` reads `waypoint.json`.
+`tools/plans/config.mjs` is removed. On the pilot's plans, with `Parity`
+declared in the index, `check`, `status`, and `ready` match what Slice 2
+recorded; the comparison is in the pull request.
 
-**Outcome** The plan tools read a repository's extra slice fields from a
-"Slice fields" section of `docs/plans.md`, and nothing in `tools/` reads
-`waypoint.json` (Decision 17).
+Rules:
 
-**Changes for members** A repository that declared `sliceFields` in
-`waypoint.json` declares them in `docs/plans.md` instead. The tools no longer
-read `waypoint.json`.
-
-The slice covers:
-
-- The section's format, as "Retiring the 1.x gate" proposes it, parsed in
-  `tools/plans/` and passed to the checker and the queries as
-  `options.fields`, as `sliceFields` is today. `--json` output is unchanged.
-- The index check accepts the section and still requires one row per plan.
-- `tools/plans/config.mjs` no longer reads JSON: it is removed or becomes the
-  section's reader. `plan-config.test.mjs` and `plans-cli.test.mjs` cover the
-  section, with one test per error.
-- `references/plan-format.md`: a "Slice fields" section replaces
-  "waypoint.json", "Files" and "Configured fields" follow, and
-  `plan-format.test.mjs` checks the new example block.
-- Every passage of the README and `docs/adopting.md` that tells a reader how
-  to configure slice fields, wherever Slice 12 left it, describes the section
-  instead, and no link points at the removed "waypoint.json" heading of the
-  plan format. What those two files say about the switch and about 1.x waits
-  for Slice 15.
-- The sample repo: a test shows that a copy with a declared field passes
-  `check` and that the same copy without the declaration fails.
-- This repository's `waypoint.json` and the fixture's stay until Slice 14,
-  because the skills still read them as the switch. The tools ignore both.
-
-**Verify** The tool tests and `plans check` pass on Ubuntu and Windows,
-including the `npx` job. On a shallow checkout of the pilot's plans, with
-`Parity` declared in the index, `check`, `status`, and `ready` match what
-Slice 2 recorded.
+- Extra slice fields are declared only in the index, under a level-two
+  heading written exactly `## Slice fields`: one list item per field,
+  `- **Name**` or `- **Name:** ` then a pattern in one code span.
+  "Slice fields" in `references/plan-format.md` is the one place that states
+  the format.
+- `sliceFields(indexText, path)` in `tools/plans/plan-status.mjs` reads the
+  section and returns `{ fields, problems }`. `cli.run` passes `fields` to
+  the checker and the queries as `options.fields` when its caller gives no
+  options. `--json` output is unchanged.
+- A mistake in the section is an index problem: `indexProblems` reports it as
+  `docs/plans.md:<line>` with the expected format, `check` exits 1, and
+  `status` and `ready` refuse to answer. A field whose pattern is wrong still
+  counts as declared, so its slices are not reported too. A new mistake gets a
+  reason in `declaredField` or `sliceFields`, a test in
+  `tests/plan-config.test.mjs`, and a place in the reference's list.
+- The tools read no settings file. A `waypoint.json` is ignored with no
+  warning, whatever it holds, so exit code 2 means only a usage error or
+  missing plan files. Slice 2's rules about `config.mjs` and Slice 12's
+  `REMOVED` map no longer apply.
+- A field may have any name a field list can write, including `__proto__`.
+  Field maps are filled with `setKey`, never by plain assignment, and read
+  with `Object.hasOwn`.
+- A fenced block closes only at a fence of its opening fence's character, at
+  least as long, with nothing after it. This holds for plans and the index.
+- The reference's "Slice fields" and "Declared fields" blocks are tested by
+  heading in `tests/plan-format.test.mjs`. The sample repo's own index
+  declares no field: tests add the section to a copy.
+- Left for Slice 14: both `waypoint.json` files, the sentences in the
+  reference, the README, and `docs/adopting.md` that call the file the
+  switch, and the tests that still name it (`plans-cli.test.mjs` and
+  `sample-repo.test.mjs`, which show that the tools ignore it).
 
 ### Slice 14: One workflow, switched by the planning index
 

@@ -53,19 +53,27 @@ export function namedSlice(item) {
   return /^Slice (\S+)$/.exec(item)?.[1]?.replace(/[:.,;—–-]+$/, "");
 }
 
-/** The lines with fenced code blocks emptied, so line numbers still match the file. */
+/**
+ * The lines with fenced code blocks emptied, so line numbers still match the file. A block closes
+ * only at a fence of its opening fence's character, at least as long, with nothing after it but
+ * spaces, so a fence with an info string inside a block, such as ~~~markdown, does not close it.
+ */
 function withoutFences(lines) {
   let fence;
   return lines.map((line) => {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence === undefined) {
-      if (marker === undefined) return line;
-      fence = marker;
-      return "";
+      fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+      return fence === undefined ? line : "";
     }
-    if (marker?.startsWith(fence) === true) fence = undefined;
+    const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+    if (closing !== undefined && closing[0] === fence[0] && closing.length >= fence.length) fence = undefined;
     return "";
   });
+}
+
+/** Sets `name` on `object` as an ordinary key. Plain assignment would not for `__proto__`, which changes the prototype instead. */
+function setKey(object, name, value) {
+  Object.defineProperty(object, name, { value, enumerable: true, writable: true, configurable: true });
 }
 
 const SLICE_ID = /^(?:\d+[a-z]?|[A-Z][a-z]?)$/;
@@ -150,10 +158,10 @@ function parseSliceStatus(block, options) {
       merge = value;
     } else {
       const items = splitList(value);
-      const pattern = options?.fields?.[name]?.pattern;
+      const pattern = Object.hasOwn(options?.fields ?? {}, name) ? options.fields[name]?.pattern : undefined;
       const bad = pattern === undefined ? [] : items.filter((item) => !pattern.test(item));
       if (bad.length > 0) return { ok: false, reason: `${name} items must match ${pattern}, not ${bad.join(", ")}` };
-      fields[name] = items;
+      setKey(fields, name, items);
     }
   }
   return { ok: true, ...info, dependsOn, gates, fields, merge };
@@ -301,8 +309,8 @@ function codeSpan(value) {
   const inner = value.slice(ticks.length, -ticks.length);
   if (inner.startsWith("`") || inner.endsWith("`")) return undefined;
   if ((inner.match(/`+/g) ?? []).some((run) => run.length === ticks.length)) return undefined;
-  if (inner.trim() === "") return undefined;
-  return inner.startsWith(" ") && inner.endsWith(" ") ? inner.slice(1, -1) : inner;
+  // As in Markdown, one space on each side is not part of the span, unless the span is only spaces.
+  return inner.trim() !== "" && inner.startsWith(" ") && inner.endsWith(" ") ? inner.slice(1, -1) : inner;
 }
 
 /**
@@ -366,7 +374,7 @@ export function sliceFields(indexText, path = "docs/plans.md") {
       if (declared.reason === undefined) report(index, `${declared.name} is declared more than once; keep one item.`);
       return;
     }
-    fields[declared.name] = declared.field;
+    setKey(fields, declared.name, declared.field);
   });
   return { fields, problems };
 }

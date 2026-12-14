@@ -187,22 +187,31 @@ keep the pin, how to call it in CI, and how to move it.
 ### `waypoint.json`
 
 The file sits in the repository root. Its presence turns on the plan workflow,
-an empty `{}` is enough, and an unknown key is an error.
+and an empty `{}` is enough. The plan tools do not read it. Paths are fixed,
+not configured: `docs/plans/`, `docs/plans.md`, and
+`docs/plans/mockups/<plan>/<slice-id>.html`.
 
-| Key | Default | What it does |
-| --- | --- | --- |
-| `sliceFields` | `{}` | Extra slice field names, each mapped to `{ "pattern": "<regular expression>" }`. `plans check` accepts each as a list, split like `Depends on` (commas and "and"), whose items match `pattern`, and `--json` reports them under `fields` |
+### Slice fields
 
-```json
-{
-  "sliceFields": { "Tier": { "pattern": "^T\\d+$" } }
-}
+A slice's built-in fields are `Status`, `Merge`, `Depends on`, and `Gates`. A
+repository whose slices need a field of their own declares it in
+`docs/plans.md`, in a "Slice fields" section: one list item per field, with an
+optional pattern in a code span.
+
+```markdown
+## Slice fields
+
+- **Tier:** `^T\d+$`
+- **Area**
 ```
 
-That file allows `- **Tier:** T1, T2` in a slice. Malformed JSON, an unknown
-key, a value of the wrong type, or a pattern that is not a regular expression
-exits 2 with a message that names the key. Paths are fixed, not configured:
-`docs/plans/`, `docs/plans.md`, and `docs/plans/mockups/<plan>/<slice-id>.html`.
+That section allows `- **Tier:** T1, T2` in a slice. `plans check` accepts
+each declared field as a list, split like `Depends on` (commas and "and"),
+whose items match the pattern when there is one, and `--json` reports them
+under `fields`. A field that no item declares fails the check. A mistake in
+the section, such as a pattern that is not a regular expression, is a check
+problem reported as `docs/plans.md:<line>`, with exit code 1. The
+[plan format](references/plan-format.md#slice-fields) has the full rules.
 
 **Branch names are not configured either.** Waypoint names a branch for what
 it is for: `plan-<subject>`, `<plan>-<id>`, and `build-<plan>`. A prefix such

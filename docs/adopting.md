@@ -32,39 +32,21 @@ apply the plan workflow only in a repo that has it. An empty object is enough:
 {}
 ```
 
-The file has one key. It is optional, and an unknown key is an error.
+The file holds no settings, and the plan tools do not read it. Extra slice
+fields are declared in the planning index
+([step 2](#2-the-planning-index-and-a-first-plan)), and a `sliceFields` key
+here has no effect.
 
-| Key | Default | Set it when |
-| --- | --- | --- |
-| `sliceFields` | `{}` | The repo's slices need a field of their own, beyond `Status`, `Merge`, `Depends on`, and `Gates`. Each name maps to `{ "pattern": "<regular expression>" }`, and the pattern is optional |
-
-```json
-{
-  "sliceFields": {
-    "Tier": { "pattern": "^T\\d+$" }
-  }
-}
-```
-
-With that file, a slice may carry `- **Tier:** T1, T2`, and `plans check` fails
-an item that does not match the pattern. A field that is neither built in nor
-configured fails the check, so a typo in a field name is caught.
-
-The file holds no branch prefix. Waypoint names a branch for what it is for,
+No file holds a branch prefix. Waypoint names a branch for what it is for,
 `plan-<subject>`, `<plan>-<id>`, or `build-<plan>`, and uses that exact name. A
 prefix such as a person's initials is personal, other contributors do not
-share it, and Waypoint adds none. A `waypoint.json` that still has a
-`branchPrefix` key, from before 2.0.0 shipped, fails every `plans` command
-with a message that says to remove it. See
+share it, and Waypoint adds none. See
 [branch names](../references/plan-format.md#branch-names).
 
-The file holds only what a tool must read. Commands and project rules stay as
-prose in `AGENTS.md` ([step 3](#3-the-repos-commands-in-agentsmd)). Paths are
-fixed and not configured: `docs/plans/`, `docs/plans.md`, and
-`docs/plans/mockups/<plan>/<slice-id>.html`. Malformed JSON, an unknown key, a
-value of the wrong type, or a bad pattern makes every `plans` command exit 2
-with a message that starts `waypoint.json:` and names the key. The
-[plan format](../references/plan-format.md#waypointjson) has the full rules.
+Commands and project rules stay as prose in `AGENTS.md`
+([step 3](#3-the-repos-commands-in-agentsmd)). Paths are fixed and not
+configured: `docs/plans/`, `docs/plans.md`, and
+`docs/plans/mockups/<plan>/<slice-id>.html`.
 
 ## 2. The planning index and a first plan
 
@@ -88,6 +70,25 @@ dependencies. This index only routes: it carries no status.
 | --- | --- |
 | [Search](plans/search.md) | Working on finding pages by title or text |
 ```
+
+**A field of the repo's own.** A slice's built-in fields are `Status`,
+`Merge`, `Depends on`, and `Gates`. When the repo's slices need another, declare
+it in the index, in a "Slice fields" section: one list item per field, with an
+optional pattern in a code span.
+
+```markdown
+## Slice fields
+
+- **Tier:** `^T\d+$`
+- **Area**
+```
+
+With that section, a slice may carry `- **Tier:** T1, T2`, and `plans check`
+fails an item that does not match the pattern. A field that is neither built
+in nor declared fails the check, so a typo in a field name is caught. A
+mistake in the section itself is a check problem reported as
+`docs/plans.md:<line>`. The
+[plan format](../references/plan-format.md#slice-fields) has the full rules.
 
 For the first plan, there are two ways:
 
