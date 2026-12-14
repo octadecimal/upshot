@@ -750,8 +750,9 @@ system's browser opener. A file added to `skills/*/scripts/`, `scripts/`, or
 `tools/` fails it until the run covers that file. The `test` jobs pass
 `--strict`, which also needs exactly the lowest supported versions and a
 Python install that holds no package, so they run it before `pip install`.
-On Windows the system folders are searched whatever the search path holds, so
-there the source check is what stops a helper from starting a system program.
+When Python starts a program on Windows, the system folders are searched
+whatever the search path holds, so there the source check is what stops a
+Python helper from starting a system program.
 
 `python tests/baseline_lines.py check` hashes every line of 30 characters or
 more in every tracked file and fails, with the path and line number, when a

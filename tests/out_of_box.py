@@ -84,8 +84,9 @@ PYTHON_OWN = re.compile(r"python3\.\d+|python-3\.\d+\.\d+-\w+")
 ALLOWED_POSIX = {"node": "Node.js", "git": "Git", "python": "Python", "python3": "Python"}
 CANARIES = ("gh", "curl", "tar")
 WINDOWS_NOTE = (
-    "Windows also searches its own system folders for a program whatever PATH holds, so on Windows the source "
-    "checks, not the search path, are what stop a helper from starting a system program."
+    "When Python starts a program, Windows also searches its own system folders whatever PATH holds. Node.js "
+    "searches PATH alone. So on Windows the source checks, not the search path, are what stop a Python helper "
+    "from starting a system program."
 )
 MISSING_PROGRAM = "upshot-missing-program"
 

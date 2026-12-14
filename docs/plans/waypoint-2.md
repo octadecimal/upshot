@@ -1934,9 +1934,9 @@ Rules:
 - On Windows the narrow search path is the three installs' folders, and
   `ALLOWED_WINDOWS` in `tests/out_of_box.py` names each program they may
   hold. A program a runner adds there fails the run until it is named.
-  Windows searches its system folders whatever the search path holds, so
-  there the source check is what stops a helper from starting a system
-  program.
+  When Python starts a program, Windows also searches its system folders
+  whatever the search path holds, so there the source check is what stops a
+  Python helper from starting a system program.
 - The Windows runner's `py` launcher starts another Python install, so the
   run skips it. `python3` and `python` are run on both systems.
 - No tracked file outside `docs/plans/` names Graphviz, in any letter case,
