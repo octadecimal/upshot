@@ -29,16 +29,16 @@ design; explicitly selected economical subagents implement and test the changes.
 The coordinator opens the PR, fixes CI failures, and prepares a running
 application for your hands-on testing.
 
-Its 15 skills cover brainstorming, planning, execution, delegation, TDD,
+Its 13 skills cover brainstorming, planning, execution, delegation, TDD,
 debugging, reviews, worktrees, verification, skill authoring, completion, and
 building a plan slice by slice. [The skills](#the-skills) lists them.
 
 | | Version 2.0.0 |
 | --- | --- |
-| **Skills** | 15, the same in Codex and Claude Code |
+| **Skills** | 13, the same in Codex and Claude Code |
 | **New in 2.0** | [Plans, slices, and builds](#plans-slices-and-builds): a repo keeps its plans as checked Markdown, you pick slices, and Waypoint builds them through to merged pull requests |
 | **Turned on by** | The repository having `docs/plans.md`, the planning index. No settings file, and one workflow for every repository |
-| **Coming from 1.x** | There is nothing to migrate. You will notice that `waypoint-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
+| **Coming from 1.x** | Every skill except `waypoint-plan` and `waypoint-build` has a new name, and two pairs are now one skill each: [Skill names before 2.0](#skill-names-before-20) lists them, and the old names no longer work. Nothing else needs migrating. You will notice that `waypoint-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
 
 ## How it works
 
@@ -114,7 +114,7 @@ template, and a worked example.
 | 1. Plan | [`waypoint-plan`](skills/waypoint-plan/SKILL.md) | Asking for a plan gets one: the planner writes it on a planning branch and opens a pull request. Its new slices are `proposed`, which authorizes nothing |
 | 2. Hand off | `waypoint-plan` | Once that pull request is green, you get one question: merge the plan only, merge and build every slice that is ready, or merge and build some. Each slice shows its merge policy beside it |
 | 3. Record the pick | [`waypoint-build`](skills/waypoint-build/SKILL.md) | Picking a slice authorizes it. A docs-only status pull request marks the picked slices `in progress` before any of them starts |
-| 4. Build each slice | `waypoint-build`, then [`waypoint-complete`](skills/waypoint-complete/SKILL.md) in each slice | Each slice runs on its own branch with one Git owner. It opens a draft pull request at its first commit, and its last push replaces the slice's text in the plan with a short summary and the rules later work relies on |
+| 4. Build each slice | `waypoint-build`, then [`waypoint-deliver`](skills/waypoint-deliver/SKILL.md) in each slice | Each slice runs on its own branch with one Git owner. It opens a draft pull request at its first commit, and its last push replaces the slice's text in the plan with a short summary and the rules later work relies on |
 | 5. Merge | `waypoint-build` | The build coordinator checks each pull request itself, keeps the merge order, and merges. Then it reports what merged and what members will notice |
 
 A build also starts without a new plan. Ask "What can we build next?" and
@@ -281,9 +281,9 @@ skill when you want a particular entry point:
 | --- | --- |
 | Brainstorm, plan, or design a UI | [Waypoint Plan](skills/waypoint-plan/SKILL.md): `$waypoint-plan`; `waypoint:waypoint-plan` |
 | Build planned slices, or see which are ready | [Waypoint Build](skills/waypoint-build/SKILL.md): `$waypoint-build`; `waypoint:waypoint-build` |
-| Diagnose a failure before editing | [Systematic Debugging](skills/systematic-debugging/SKILL.md): `$systematic-debugging`; `waypoint:systematic-debugging` |
-| Finish a branch, repair CI, or perform an approved merge | [Waypoint Complete](skills/waypoint-complete/SKILL.md): `$waypoint-complete`; `waypoint:waypoint-complete` |
-| Select the relevant development workflow | [Using Waypoint](skills/using-waypoint/SKILL.md): `$using-waypoint`; `waypoint:using-waypoint` |
+| Diagnose a failure before editing | [Waypoint Debug](skills/waypoint-debug/SKILL.md): `$waypoint-debug`; `waypoint:waypoint-debug` |
+| Finish a branch, repair CI, or perform an approved merge | [Waypoint Deliver](skills/waypoint-deliver/SKILL.md): `$waypoint-deliver`; `waypoint:waypoint-deliver` |
+| Select the relevant development workflow | [Waypoint Start](skills/waypoint-start/SKILL.md): `$waypoint-start`; `waypoint:waypoint-start` |
 
 In Claude Code, invoke the namespaced name through the `Skill` tool, or describe
 the need in a natural prompt.
@@ -292,21 +292,47 @@ the need in a natural prompt.
 
 | Skill | Use it to |
 | --- | --- |
-| [`using-waypoint`](skills/using-waypoint/SKILL.md) | Select the skills a development task needs. Sessions start here |
+| [`waypoint-start`](skills/waypoint-start/SKILL.md) | Select the skills a development task needs. Sessions start here |
 | [`waypoint-plan`](skills/waypoint-plan/SKILL.md) | Brainstorm, design a UI with mockup previews, and plan. In a repository with plans, write the plan and open its pull request |
 | [`waypoint-build`](skills/waypoint-build/SKILL.md) | See which slices are ready, and build the ones you pick through to merged pull requests |
-| [`waypoint-complete`](skills/waypoint-complete/SKILL.md) | Finish a branch: verification, review, an open pull request, green CI, and a testing handoff |
-| [`writing-plans`](skills/writing-plans/SKILL.md) | Turn an accepted design into executable tasks |
-| [`executing-plans`](skills/executing-plans/SKILL.md) | Carry out a task plan in order, one worker per task |
-| [`subagent-driven-development`](skills/subagent-driven-development/SKILL.md) | Carry out a task plan with a fresh worker and a review for each task |
-| [`dispatching-parallel-agents`](skills/dispatching-parallel-agents/SKILL.md) | Run independent tasks at the same time |
-| [`systematic-debugging`](skills/systematic-debugging/SKILL.md) | Find a failure's cause before proposing a fix |
-| [`test-driven-development`](skills/test-driven-development/SKILL.md) | Write the failing test before the change |
-| [`requesting-code-review`](skills/requesting-code-review/SKILL.md) | Get an independent review of finished work |
-| [`receiving-code-review`](skills/receiving-code-review/SKILL.md) | Check review findings against the code before acting on them |
-| [`using-git-worktrees`](skills/using-git-worktrees/SKILL.md) | Isolate work in its own worktree |
-| [`verification-before-completion`](skills/verification-before-completion/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
-| [`writing-skills`](skills/writing-skills/SKILL.md) | Create, edit, and test agent skills |
+| [`waypoint-deliver`](skills/waypoint-deliver/SKILL.md) | Finish a branch: verification, review, an open pull request, green CI, and a testing handoff |
+| [`waypoint-task-plan`](skills/waypoint-task-plan/SKILL.md) | Turn an accepted design into executable tasks |
+| [`waypoint-tasks`](skills/waypoint-tasks/SKILL.md) | Carry out a task plan: in order with one worker per task, or with a fresh worker and a review for each task |
+| [`waypoint-parallel`](skills/waypoint-parallel/SKILL.md) | Run independent tasks at the same time |
+| [`waypoint-debug`](skills/waypoint-debug/SKILL.md) | Find a failure's cause before proposing a fix |
+| [`waypoint-tdd`](skills/waypoint-tdd/SKILL.md) | Write the failing test before the change |
+| [`waypoint-review`](skills/waypoint-review/SKILL.md) | Get an independent review of finished work, and check review findings against the code before acting on them |
+| [`waypoint-worktrees`](skills/waypoint-worktrees/SKILL.md) | Isolate work in its own worktree |
+| [`waypoint-verify`](skills/waypoint-verify/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
+| [`waypoint-author-skills`](skills/waypoint-author-skills/SKILL.md) | Create, edit, and test agent skills |
+
+In Claude Code a skill is called `waypoint:<name>`, and in Codex `$<name>`.
+
+### Skill names before 2.0
+
+2.0 gave thirteen skills new names and merged two pairs of them, so 15 skills
+became 13. The old names no longer work: there is no alias. If your personal
+instructions or a repository's `AGENTS.md` name a skill, change the name there.
+
+| Before 2.0 | In 2.0 |
+| --- | --- |
+| `using-waypoint` | `waypoint-start` |
+| `waypoint-plan` | `waypoint-plan`, unchanged |
+| `waypoint-build` | `waypoint-build`, unchanged |
+| `waypoint-complete` | `waypoint-deliver` |
+| `writing-plans` | `waypoint-task-plan` |
+| `executing-plans` and `subagent-driven-development` | `waypoint-tasks` |
+| `dispatching-parallel-agents` | `waypoint-parallel` |
+| `systematic-debugging` | `waypoint-debug` |
+| `test-driven-development` | `waypoint-tdd` |
+| `requesting-code-review` and `receiving-code-review` | `waypoint-review` |
+| `using-git-worktrees` | `waypoint-worktrees` |
+| `verification-before-completion` | `waypoint-verify` |
+| `writing-skills` | `waypoint-author-skills` |
+
+The task workspace moved with its skill, from `.waypoint/sdd/` to
+`.waypoint/tasks/`. An existing workspace is not migrated: a thread that is
+partway through a plan finishes with the skills it loaded.
 
 ## Control how far it goes
 
@@ -429,7 +455,7 @@ for one.
 
 Then add the [personal instructions](#personal-instructions) in either harness.
 
-Both run the same 15 skills, gates, and delivery rules, with the model mapping
+Both run the same 13 skills, gates, and delivery rules, with the model mapping
 in [Model routing](#model-routing).
 
 ### Install in Claude Code
@@ -443,12 +469,12 @@ claude plugin marketplace add <path-or-octadecimal/waypoint>
 claude plugin install waypoint@waypoint
 ```
 
-Start a fresh session and verify all 15 `waypoint:` skills appear. Then add the
+Start a fresh session and verify all 13 `waypoint:` skills appear. Then add the
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 
 The Claude plugin declares a SessionStart hook (a Node script in `scripts/`) that
-loads `using-waypoint` at session start; Codex declares no hook. Node.js 22+ is
+loads `waypoint-start` at session start; Codex declares no hook. Node.js 22+ is
 needed for this hook as well as the preview companion.
 
 Start a new session; existing sessions retain already-loaded instructions. Validate
@@ -514,13 +540,13 @@ Add this to your personal instructions, `~/.codex/AGENTS.md` for Codex and
 is the same in both:
 
 ```text
-For development work, use waypoint:using-waypoint to select relevant
+For development work, use waypoint:waypoint-start to select relevant
 skills. Preserve prior decisions and plan-only, local-only, and auto
 execution boundaries.
 I request the subagent delegation and model selection that Waypoint's routing calls for.
 ```
 
-Start a new thread and verify all 15 Waypoint skills are available. Existing
+Start a new thread and verify all 13 Waypoint skills are available. Existing
 threads retain already-loaded instructions. If another workflow plugin with
 overlapping skills is installed, remove it through its harness's own plugin
 command, so that one set of gates runs. Do not manually remove plugin-cache
@@ -528,16 +554,19 @@ files.
 
 ### Existing installations and artifacts
 
-After updating or reinstalling the plugin, verify all 15 skills through fresh
+After updating or reinstalling the plugin, verify all 13 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded
-instructions.
+instructions. When updating from a version with the
+[earlier skill names](#skill-names-before-20), change your personal
+instructions to name `waypoint-start` first: the earlier entry skill no longer
+exists, and Codex starts from those instructions alone.
 
 Use `git worktree move` for a linked marketplace source. If moving the primary
 checkout, run `git worktree repair` from its new location and verify every linked
 worktree. Update the Git remote to the repository URL above.
 
 New checkpoints use `<git-common-dir>/waypoint/`, and new execution artifacts use
-`.waypoint/sdd/`. Preserve existing checkpoints, preview sessions, and artifact
+`.waypoint/tasks/`. Preserve existing checkpoints, preview sessions, and artifact
 directories at their recorded locations when resuming earlier work. Do not rewrite
 historical logs, Git history, or old plugin caches. Keep caches needed by running
 previews intact when retiring the previous plugin.
@@ -567,7 +596,7 @@ the diff. The next line runs the sample's own tests, and the last one checks
 this repository's own plans; run it from the repository root.
 
 `tests/test_package.py` also fails when a shipped file names a project that
-uses Waypoint, when the version differs between the two manifests and
+uses Waypoint or a skill name from before 2.0, when the version differs between the two manifests and
 `package.json`, and when this README's skill count or version drifts from them.
 
 GitHub Actions runs those checks on Ubuntu and Windows for pushes and pull requests.

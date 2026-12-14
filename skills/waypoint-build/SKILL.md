@@ -316,7 +316,7 @@ and how you checked. A full set of worker slots is not a missing capability.
 
 **In this session, one after another.** Only here does the coordinator write
 slice code. Deliver each slice with
-[waypoint-complete](../waypoint-complete/SKILL.md) as its one Git owner, on its
+[waypoint-deliver](../waypoint-deliver/SKILL.md) as its one Git owner, on its
 own branch with its own pull request, and route edits to workers as
 [model routing](../../references/model-routing.md) requires when any worker
 exists. Finish a slice, or park it at a green, ready pull request that waits

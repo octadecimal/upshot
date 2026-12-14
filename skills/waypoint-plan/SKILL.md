@@ -1,6 +1,6 @@
 ---
 name: waypoint-plan
-description: Brainstorm and plan new projects, features, UI designs, components, and behavior changes with the planner before implementation. Includes UI mockup previews, economical workers, and optional execution through a green PR. In a repository that keeps plans, writes the plan, opens its pull request, and hands it to a build with one question. For finishing an existing branch, use waypoint-complete.
+description: Brainstorm and plan new projects, features, UI designs, components, and behavior changes with the planner before implementation. Includes UI mockup previews, economical workers, and optional execution through a green PR. In a repository that keeps plans, writes the plan, opens its pull request, and hands it to a build with one question. For finishing an existing branch, use waypoint-deliver.
 ---
 
 # Waypoint Plan
@@ -28,7 +28,7 @@ file once, at the start. When it exists and this work will write or change a
 plan, read [planning in a repository with plans](planning-with-plans.md) now
 and follow it. A subject that no plan or slice covers yet still counts: the
 plan pull request adds it. Sections 1 and 2 still apply, except that section
-2's handoff to writing-plans for executable tasks does not: that page replaces
+2's handoff to waypoint-task-plan for executable tasks does not: that page replaces
 it, and sections 3 and 4, for that work. Without `docs/plans.md`, do not read
 that page and apply none of it: follow this skill as written, even when the
 repository keeps Markdown plans somewhere else. The one thing to add is
@@ -136,7 +136,7 @@ contradictions, ambiguity, scope, and unrequested features using the
 [spec review checklist](spec-document-reviewer-prompt.md). Use independent review
 where the risk warrants it. Refine the concrete proposal before its one approval;
 auto mode does not introduce a spec approval gate. Then use
-[writing-plans](../writing-plans/SKILL.md) for executable tasks.
+[waypoint-task-plan](../waypoint-task-plan/SKILL.md) for executable tasks.
 
 For visual decisions about layout, navigation, hierarchy, or interaction, use
 [UI mockup previews](../../references/ui-previews.md) at the point they help the
@@ -184,10 +184,9 @@ test task under the routing guide, including production implementation of an
 accepted visual design. One worker owns the full RED/GREEN cycle for a coupled
 task; serialize dependencies without moving their edits to the coordinator.
 
-Use [worktree setup](../using-git-worktrees/SKILL.md) for isolation,
-[subagent-driven development](../subagent-driven-development/SKILL.md) for a
-multi-task execution ledger and task reviews, or
-[executing plans](../executing-plans/SKILL.md) when resuming an existing plan.
+Use [worktree setup](../waypoint-worktrees/SKILL.md) for isolation,
+and [waypoint-tasks](../waypoint-tasks/SKILL.md) to carry out the tasks or to
+resume a plan. That skill chooses how the tasks are run.
 
 Parallelize only independent work with nonoverlapping ownership. Serialize shared
 files and integrate dependencies before dependent tasks start. Do useful local
@@ -199,8 +198,8 @@ regression tests can supply the red step when their failure is observed. Keep re
 and green command/result evidence. For behavior-preserving refactors, establish
 coverage before edits. For prose and metadata, use relevant validation rather than
 manufacturing behavioral tests. Follow stricter project requirements.
-Use [TDD](../test-driven-development/SKILL.md) for its full red/green discipline
-and [systematic debugging](../systematic-debugging/SKILL.md) for unknown failures.
+Use [TDD](../waypoint-tdd/SKILL.md) for its full red/green discipline
+and [waypoint-debug](../waypoint-debug/SKILL.md) for unknown failures.
 
 Inspect worker output and run integration checks. Use independent review when
 cross-component behavior, security, persistence, concurrency, or other material
@@ -214,7 +213,7 @@ turn. An approved review, finished plan, or worker result leads to the next
 authorized task; ask only consequential questions and preserve pending decisions
 in the checkpoint so short replies still resolve them after compaction.
 
-For approved implementation, invoke [Waypoint Complete](../waypoint-complete/SKILL.md)
+For approved implementation, invoke [Waypoint Deliver](../waypoint-deliver/SKILL.md)
 and continue through green-PR delivery without another routine permission prompt.
 An explicit plan-only, local-only, no-push, or no-PR request keeps its stated
 boundary.

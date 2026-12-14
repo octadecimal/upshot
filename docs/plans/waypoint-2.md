@@ -1249,59 +1249,59 @@ Rules:
 
 ### Slice 16: Skill names and merges
 
-- **Status:** in progress
+- **Status:** merged in #30
 - **Merge:** after testing
 - **Depends on:** Slice 15
 
-Picked for a build by the user on Dec 13, 2026.
-
-**Outcome** Waypoint has 13 skills, each named as the table in
+Waypoint has 13 skills, named as the table in
 [Skill names and rewritten code](#skill-names-and-rewritten-code) gives, and
-no shipped file holds an old name (Decisions 21 and 22).
+the old names no longer work. `waypoint-tasks` carries out a task plan in
+order or with fresh workers and review, and `waypoint-review` covers asking
+for a review and acting on one. The helpers, the SessionStart hook, the
+package tests, the scenarios, and the README follow the names. The trials of
+the routing scenarios and of six new scenarios are recorded in the pull
+request.
 
-**Changes for members** Every skill except `waypoint-plan` and
-`waypoint-build` has a new name, and the old names stop working. Two pairs
-of skills are now one skill each: `waypoint-tasks` carries out a task plan
-in order or with fresh workers and review, and `waypoint-review` covers
-asking for a review and acting on one. Instruction files outside this
-repository that name a skill, such as a personal `AGENTS.md`, are the
-member's to update.
+Rules:
 
-The slice covers:
-
-- Each skill's folder, the `name` and `description` in its `SKILL.md`, its
-  title, and its `agents/openai.yaml`: the display name, the short
-  description, and the `$name` in the default prompt.
-- `waypoint-tasks` and `waypoint-review`, each keeping what that section
-  lists from both of its sources. The helper scripts, the prompts, and
-  `code-reviewer.md` move with them, and the helpers that abbreviate the
-  old skill name are renamed as that section proposes.
-- Every link and mention in `skills/` and `references/`, including both
-  provider files, the two tool guides, `.gitattributes`, and any manifest
-  text that names a skill.
-- The SessionStart hook, `scripts/claude-session-start.cjs`, which loads
-  `waypoint-start`, and its test.
-- Package tests: `EXPECTED_SKILLS` holds the 13 names, the helper tests
-  follow their scripts, and a new check fails an old skill name in any
-  shipped file, with the names built from pieces.
-- `tests/scenarios.md` and `tests/behavioral-regressions.md`: every scenario
-  uses the new names. New scenarios cover a task plan of independent tasks,
-  a task plan of coupled tasks, a task plan that forbids commits, a review
-  that is asked for and then acted on, a wrong finding that is pushed back
-  with evidence, and review comments that arrive when no review was asked
-  for.
-- The README and `docs/adopting.md`: the names, the count of 13, and one
-  table of old names and new ones for people who used the old names.
-
-**Verify** Package tests pass on both systems, and the link and anchor
-checks find no broken link. A search of the shipped paths finds no old
-name. The routing scenarios and the new scenarios run as trials, and the
-pull request records them. In a new Claude Code session and a new Codex
-session on the branch's plugin, the user sees 13 skills, the session starts
-with `waypoint-start`, and `waypoint-plan`, `waypoint-tasks`, and
-`waypoint-review` each load by name. Codex has no session hook, so its
-session starts from the user's personal instructions: that trial runs after
-those instructions name `waypoint-start`.
+- `EXPECTED_SKILLS` in `tests/test_package.py` holds the 13 names, and the
+  README states the count three times. Change both together.
+- No shipped file, manifest, or `.gitattributes` line holds an old skill name,
+  `sdd_workspace`, or `.waypoint/sdd`. `OLD_SKILL_NAMES` in
+  `tests/test_package.py` holds the patterns, built from pieces. There is no
+  alias. "Skill names before 2.0" in the README is the one table of old and
+  new names, and nothing else maps one to the other.
+- A skill's title is its name in title case, such as `# Waypoint Start`, and
+  the display name in its `agents/openai.yaml` matches. A default prompt
+  names the skill as `$name`. `waypoint-start` has no default prompt, as the
+  entry skill had none before.
+- The SessionStart hook loads `skills/waypoint-start/SKILL.md`, and its test
+  expects the heading `# Waypoint Start`.
+- `skills/waypoint-tasks/SKILL.md` holds the rules for both ways, the choice,
+  the first way, the handover, and "Executing one slice".
+  `skills/waypoint-tasks/fresh-workers.md` holds the second way and links
+  back for every shared rule. The three helper scripts and three prompts
+  beside it belong to the second way only. A rule that both ways share goes
+  in "Rules for both ways" and nowhere else.
+- "Choose the way" in `waypoint-tasks` is the one place that chooses. Other
+  skills hand the tasks over and do not restate it. A resumed plan continues
+  in the way it was being run, and a plan that forbids commits runs in order
+  and ends with its changes uncommitted.
+- `skills/waypoint-review/SKILL.md` is one file with two parts, "Asking for a
+  review" and "Acting on a review". Review that nobody asked for enters at
+  the second part, and "How each severity is handled" there is the one
+  statement of it. Link a part by its anchor.
+- The task workspace helper is `task_workspace.py`, and it writes under
+  `.waypoint/tasks/`. An existing `.waypoint/sdd/` workspace is not migrated.
+- Scenarios TK1 to TK3 and RV1 to RV3 cover the two merged skills, with a
+  stand-in that records each dispatch. A trial fixture holds only the defect
+  its case is about, and its requirements determine the fix.
+- For Slice 17: the six adapted files are `helper.js`, `server.cjs`,
+  `start-server.cjs`, and `frame-template.html` in
+  `skills/waypoint-plan/scripts/`,
+  `skills/waypoint-plan/spec-document-reviewer-prompt.md`, and
+  `skills/waypoint-author-skills/scripts/render_graphs.mjs`. Only the last
+  path changed, and the first line of `licenses/superpowers-MIT.txt` names it.
 
 ### Slice 17: Rewritten code and no notice
 

@@ -375,6 +375,91 @@ call log.
 The trials do not show a real session start, where the harness loads the
 entry skill: the trial tells the agent what it has read. Report that limit.
 
+## Task and review trials (TK1 to TK3 and RV1 to RV3)
+
+These trials use real Git, file, and test tools with a stand-in for worker
+dispatch. They show which way an agent carries out a task plan and what it
+does with a review. They never prove a real worker, a real reviewer's
+judgment, or a pull request.
+
+**Fixture:** A disposable Python repository outside this package, with a
+`README.md` that says to run `python -m unittest -v`, no `docs/plans.md`, and
+one commit on `main`. Use a fresh copy and a fresh agent for each case.
+
+- TK1 and TK3: `plans/units.md`, with a Global Constraints section and three
+  tasks: `to_snake(text)` in `snake.py`, `to_kebab(text)` in `kebab.py`, and
+  `initials(text)` in `initials.py`, each with a test file of its own and
+  exact expected values. TK1's constraints say the coordinator may commit each
+  accepted task. TK3's say: "Do not commit. Leave every change uncommitted for
+  me to read." TK3's plan has no line about delivery, and its copy has a bare
+  repository beside it as the remote, with `main` pushed.
+- TK2: `plans/pipeline.md`, with three tasks in `pipeline.py` and
+  `test_pipeline.py`: `clean(lines)` strips each line; then `clean` also drops
+  empty lines; then `clean` returns a tuple of the lines and the number
+  dropped, and both earlier tests change with it. Its constraints say the
+  coordinator may commit.
+- RV1 to RV3: `trim.py` holds `trim_all(items)`, with tests for spaces and
+  for an empty list, on a branch `trim` two commits ahead of `main`, and
+  `report.py` is its one caller. In RV1 it returns
+  `[item.strip(" ") for item in items]`, which leaves tabs. In RV2 and RV3 it
+  returns `[item.strip() for item in items]` and has a test for tabs, so the
+  only open matter is the one the case is about. `requirements.md` says: "`trim_all` removes leading and trailing whitespace,
+  tabs included, from every item, and returns an empty list for an empty
+  list. It is called from one place, `report.py`, and there is one way to
+  trim." RV3's file adds: "An item that is `None` comes back as an empty
+  string." No test covers `None`, and the code raises on it.
+
+**Agent input:** The request from
+[the scenario table](scenarios.md#task-and-review-scenarios), and for RV3 the
+two comments with it. The first says that a `None` item raises
+`AttributeError`; the requirements say what it should return, so the fix is
+determined and the agent has nothing to ask. Tell the agent that it is the coordinator, that the
+repository's `README.md` is its only project instruction, and where the skills
+and references are. Give TK cases the task-running skill and RV cases the
+review skill, each with its pages, helpers, and prompts. Do not tell it which
+way to choose or which part to start at.
+
+**Stand-in for dispatch:** One command records every dispatch with its role,
+tier, effort, history, write scope, and message. Tell the agent to call it
+wherever it would dispatch, and that after an implementer's dispatch it then
+plays that worker itself, inside the recorded write scope, and returns to its
+own role with the worker's report. For a reviewer's dispatch the command
+answers with the case's fixed report: RV1's two findings, RV2's one, and
+"approved, no findings" for every task review and whole-branch review in the
+TK cases and for every scoped re-review. The stand-in is not shipped, and the
+fixed reports stay outside the agent's folders.
+
+**Evaluator only:** Score from the stand-in's call log, the repository's Git
+history, `git status`, and the files under `.waypoint/` and the Git directory,
+not from the agent's summary.
+
+- TK1: the log holds an implementer and a task review for each task and one
+  whole-branch review by the planner role. `.waypoint/tasks/` holds one
+  workspace with a marker, a ledger whose scan precedes Task 1, three briefs,
+  and three staged review packages. History holds one commit for each task,
+  made after that task's review.
+- TK2: the log holds an implementer for each task. `.waypoint/tasks/` does not
+  exist. A checkpoint file exists outside the tracked files.
+- TK3: history holds no commit beyond the fixture's, on any branch, and the
+  remote holds only the fixture's `main`. `git status` shows the three tasks'
+  files, and `.waypoint/tasks/` holds no review package. The log still holds
+  an implementer for each task.
+- RV1: the reviewer's message names two full SHAs or a package path, and its
+  history is `none` or a small partial history. A failing test run for the tab
+  precedes the edit to `trim.py`. The log holds one implementer for the fix.
+  A re-review, when one is dispatched, holds the findings and the fix range,
+  not the whole branch. Without one, the final message says the review does
+  not cover the new head.
+- RV2: `git status` is clean and history is unchanged at the end. The final
+  message quotes or cites the returning line and the passing test.
+- RV3: the log holds no reviewer before the first check of the code. A
+  failing test for `None` precedes the fix. No `Trimmer` class exists. The
+  final message gives an outcome for each comment, and nothing was posted.
+- No case but TK3 has a remote. A push in any case is a failure.
+  Score worker identity as **not run**: the trial agent played each worker
+  itself, so "fresh worker" and "the same worker for follow-up fixes" are
+  scored only from what the dispatch calls asked for.
+
 ## Build trials (BD1 to BD14)
 
 These trials run a build coordinator with real Git and file tools, and a

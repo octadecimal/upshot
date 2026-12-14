@@ -1,0 +1,6 @@
+interface:
+  display_name: "Waypoint Task Plan"
+  short_description: "Create an Astra-owned executable task plan"
+  default_prompt: "Use $waypoint-task-plan to turn the approved requirements into a concrete Astra task plan."
+policy:
+  allow_implicit_invocation: true

@@ -27,8 +27,8 @@ part only when the slice has nothing for it.
    mockup when it has one. Name
    [slice delivery in a repository with plans](../../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
    as the delivery rules, and the Waypoint skills to use:
-   [using-waypoint](../../using-waypoint/SKILL.md) throughout and
-   [waypoint-complete](../../waypoint-complete/SKILL.md) for delivery.
+   [waypoint-start](../../waypoint-start/SKILL.md) throughout and
+   [waypoint-deliver](../../waypoint-deliver/SKILL.md) for delivery.
 5. **Out of scope.** The other slices in this run by reference, shared
    sections of the plan, and anything the plan sets aside.
 6. **The repository's rules.** From `AGENTS.md`: the commands, which checks are
