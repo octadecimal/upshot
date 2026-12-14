@@ -47,18 +47,82 @@ a concrete blocker to green-PR delivery, not a successful local handoff.
 3. Inspect run details and failed logs with `gh run view <run-id>` and
    `gh run view <run-id> --log-failed`. Confirm the run belongs to the current PR
    revision. Account for PR merge refs and merge-queue checks; do not compare a
-   merge-ref SHA naively to the source head SHA.
+   merge-ref SHA naively to the source head SHA. When one head has several
+   runs, [which run counts](#which-run-counts) decides between them.
 4. Wait on supported check notifications or bounded watches, using the progress
    guidance below. Re-read the PR head after completion. A new push, base update,
    or changed merge candidate invalidates prior applicable evidence.
 
-Queued, in-progress, cancelled, timed-out, missing, and failed checks are not passes.
-A skipped or neutral required check requires investigation. An optional conditional
-check may be legitimately inapplicable; verify and state why. An empty check list
-does not prove green CI. If the repository has no CI, state that explicitly and
-resolve the requested CI requirement rather than inventing success. If permissions
-hide rules or checks, disclose the evidence limit and resolve it before claiming
-all required checks passed.
+Queued, in-progress, timed-out, missing, and failed checks are not passes. A
+cancelled run is not a pass either; it counts for nothing only when a newer run
+replaced it, as [which run counts](#which-run-counts) says. A neutral required
+check requires investigation. A skipped required check counts as passed only as
+[skipped required checks](#skipped-required-checks) allows. An optional
+conditional check may be legitimately inapplicable; verify and state why. An
+empty check list does not prove green CI. If the repository has no CI, state that
+explicitly and resolve the requested CI requirement rather than inventing
+success. If permissions hide rules or checks, disclose the evidence limit and
+resolve it before claiming all required checks passed.
+
+### Which run counts
+
+One head can carry several runs of the workflow behind a required check: a
+rerun, a run for another event, or two runs that one push started together.
+The host's check list can then show the same check twice, once failed and once
+passed. List every run for the head, by its full SHA, with a limit large
+enough to show them all, because the default shows only 20:
+
+```text
+gh run list --commit <full-sha> --limit 100 --json databaseId,workflowName,event,attempt,status,conclusion,createdAt
+```
+
+- The run that counts for a check is the newest run, at its latest attempt, of
+  the workflow and event that produce that check on this head. Newest means
+  the latest `createdAt`, and the higher `databaseId` when two runs share a
+  time. The order of the list is not evidence.
+- While that run is queued or in progress, the check has not passed, even when
+  an older run passed. Wait for it.
+- If that run failed, the check failed, even when an older run passed.
+- A run that the workflow's `concurrency` group cancelled counts for nothing
+  only when a run of the same workflow and event, created at the same time or
+  later, replaced it and finished. Such a run is neither a pass nor a failure:
+  do not report it as a failure or send it back as a fix.
+- An older run never stands in for a newer cancelled one, and a run for
+  another event never stands in for this one. A run on a draft that passed
+  does not cover a `ready_for_review` run whose jobs were cancelled.
+- If nothing replaced a cancelled run, the check has not passed. Make one
+  bounded rerun, as [repair with evidence](#repair-with-evidence) says.
+
+A host notice such as "Checks failed" is a reason to read the runs, not a
+verdict.
+
+### Skipped required checks
+
+This covers a required job whose run started and that reports the conclusion
+`skipped`. A required check with no result at all is missing, and a missing
+check is not a pass: for example, a workflow-level `paths` or `paths-ignore`
+filter can keep its whole workflow from starting. That the host accepts a
+skipped required check, or lets the pull request merge with one, proves
+nothing by itself.
+
+A skipped required job counts as passed in only two cases:
+
+1. **Behind a named aggregate check.** A repository may name one required
+   aggregate check in its `AGENTS.md`: a job that passes only when the jobs it
+   covers passed or were skipped as expected. When that check passed in
+   [the run that counts](#which-run-counts) on the current head, each skipped
+   job it covers counts as passed.
+2. **Plainly skipped for this change.** Any other skipped job is read on its
+   own: one the aggregate does not cover, such as a release job that needs the
+   aggregate and runs after it, and every skipped job in a repository that
+   names no aggregate. Read the job's `if:` and the values it tested, such as
+   an earlier job's output. Count the skip only when that condition plainly
+   matches this change, as when an `if:` skips the job for a documentation-only
+   change and the pull request changes only documentation. Record the
+   condition and the reason with the [completion evidence](#completion-evidence).
+
+Any other skip, and any case that is unclear, is not a pass. Treat it as a
+failing check and investigate it, and do not ask the user to waive it.
 
 ## Progress without repetition
 
@@ -110,6 +174,84 @@ that become available only during merge remain explicit merge gates; they are no
 falsely reported as already satisfied. If the PR is a draft and authorized work is
 ready, mark it ready unless the user requested it remain a draft. Reconfirm live
 state before merging after hands-on testing and explicit approval.
+
+## Merging through a merge queue
+
+A repository merges through a queue when its `AGENTS.md` says so, or when the
+base branch's rules include `merge_queue`:
+
+```text
+gh api repos/<owner>/<repo>/rules/branches/<base>
+```
+
+There the repository's merge command turns on auto-merge, and the pull request
+enters the queue once it is eligible. The queue tests its own candidate, a
+branch such as `gh-readonly-queue/<base>/pr-<number>-<sha>`, and merges the
+pull request only when the required checks pass on that candidate.
+
+- The command's warning that the queue sets the merge strategy is expected,
+  and is not a failure.
+- The queue's method wins over the one the command asked for, so
+  `autoMergeRequest.mergeMethod` can name another method, and
+  `autoMergeRequest` reads `null` once the pull request is in the queue.
+  Neither means the merge was dropped.
+- `gh pr view --json` has no queue field. Read the state with GraphQL:
+
+```text
+gh api graphql -F n=<number> -f o=<owner> -f r=<repo> -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeCommit{oid} isInMergeQueue mergeQueueEntry{position state} autoMergeRequest{mergeMethod}}}}'
+```
+
+| What the query returns | Report it as |
+| --- | --- |
+| `state: MERGED`, with a `mergeCommit` that is on the base branch | Merged, with the merge commit |
+| `isInMergeQueue: true`, with a `mergeQueueEntry` | Queued, with its position |
+| Open, no queue entry, `autoMergeRequest` set | Waiting to enter the queue, not queued |
+| Open, no queue entry, no `autoMergeRequest` | Not queued: read [when the queue removes a pull request](#when-the-queue-removes-a-pull-request) |
+
+### Queued is not merged
+
+Green required checks on the head, and the host's notice that they passed, are
+neither a merge nor the queue's verdict. The queue's own run on its candidate
+decides: compare that run with the candidate's SHA, not with the head's. Only
+`state: MERGED`, with the merge commit on the base branch, is a merge. Until
+then the pull request is unmerged for any merge order, for the work that
+depends on it, and in every report, which says "queued" or "waiting to enter
+the queue", never "merged".
+
+### When the queue removes a pull request
+
+Read the current state first, with the query above. A pull request that is in
+the queue now, or merged, was not removed, whatever an earlier event says, and
+is not queued again. One that is open, out of the queue, and without auto-merge
+was removed only when its timeline holds a `RemovedFromMergeQueueEvent` after
+its last `AddedToMergeQueueEvent`:
+
+```text
+gh api graphql -F n=<number> -f o=<owner> -f r=<repo> -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){timelineItems(last:20,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{__typename ... on AddedToMergeQueueEvent{createdAt} ... on RemovedFromMergeQueueEvent{createdAt reason actor{login}}}}}}}'
+```
+
+A pull request that never entered the queue was not removed: merge it as
+usual. For a removal, read the event's `reason` and act on it:
+
+- **Removed by a person, or for a reason that names no failure:** treat it as
+  a hold. Do not queue it again. Tell the user, and wait for their word.
+- **A failing or timed-out check:** read the queue's run on the candidate. A
+  failure the pull request causes goes to the branch's owner as a fix; in a
+  repository with plans that is the slice's [one Git owner](#one-git-owner).
+  A fix that changes behavior the user tested needs new testing and approval,
+  under the slice's [merge policy](#the-merge-policy) when there is one. A
+  failure that another entry in the same group caused, or an infrastructure
+  failure or timeout that the run shows, needs no change.
+- **A conflict with the base:** rebase, as
+  [rebase only when needed](#rebase-only-when-needed) allows.
+- **A reason with no run and no conflict to read:** it is not a failure to
+  fix. Report it with the reason, and do not queue it again.
+
+After a failing check or a conflict is fixed, or needed no change, queue the
+pull request again with the same command, after the same live recheck that
+comes before any merge. Queue the same head again at most once without a
+change. A second removal for the same reason goes to the user with the
+evidence. Do not rebase only because the base moved.
 
 ## Runnable testing preparation
 
