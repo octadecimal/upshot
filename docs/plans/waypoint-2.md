@@ -268,6 +268,17 @@ worktrees under `.worktrees/` were clean.
     submission in any case, because the same checklist holds a file that is
     not a shell script when a hook runs it, and the SessionStart hook runs
     a Node script. This settles the item that Slice 18 left for the user.
+44. **Claude's directory waits for Anthropic's answer on publisher
+    verification, and Slice 21 does only what OpenAI's directory needs**
+    (user, Dec 14, 2026): "For now, I'd rather just wait to see if
+    Anthropic approves my verification before jumping through any hoops to
+    get it submitted to the Claude marketplace. The Codex marketplace is
+    sufficient for now." The user said it after a trial validation in
+    Claude's portal refused the package as it stands. Of Decision 30's two
+    submissions, OpenAI's goes first, and Claude's waits for that answer
+    and for a plan of its own.
+    [Ready for the plugin directories](#ready-for-the-plugin-directories)
+    records what the portal found.
 
 ## What is general and what belongs to a repo
 
@@ -1266,7 +1277,7 @@ outside `docs/plans/` mentions Superpowers, before or after.
 ### Ready for the plugin directories
 
 Added on Dec 14, 2026, for Slice 21. The user's words are in the threads
-"Waypoint 2.0" (Decisions 41 and 42) and "Plan: ready for the plugin
+"Waypoint 2.0" (Decisions 41, 42, and 44) and "Plan: ready for the plugin
 directories" (Decision 43), and are dated in UTC. Slice 21 follows
 Slice 20, so it is written against the places Slice 20's design names:
 packaging is in `docs/install.md`, the checks are in `docs/contributing.md`,
@@ -1290,7 +1301,7 @@ OpenAI's settle both against the package as it stands:
 | The submission page, "Automatically provide submission and review information" | "Plugin ZIP packages containing app references (`apps` / `.app.json`) or lifecycle hooks cannot currently be submitted." and "Remove lifecycle hooks before public directory submission." | The same |
 | The build page, "Plugin structure" | "OpenAI also accepts legacy and Claude-compatible manifests, but new packages should use this format." | OpenAI may read the Claude manifest, which declares the SessionStart hook. No page says whether it counts, so the ZIP leaves that manifest out |
 | The plugin guidelines, "2.1. Verification" | "All plugin submissions must come from verified individuals or organizations." | The user's own step, below |
-| Claude, `code.claude.com/docs/en/plugins-reference`, "Directory listing fields" | "Anthropic's directory reads the `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, and `termsOfServiceUrl` fields from `plugin.json` for your plugin's listing" | The Claude manifest can link the same two pages. None is required: "`name` is the only required key." |
+| Claude, `code.claude.com/docs/en/plugins-reference`, "Directory listing fields" | "Anthropic's directory reads the `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, and `termsOfServiceUrl` fields from `plugin.json` for your plugin's listing" | The Claude manifest could link the same two pages. None is required: "`name` is the only required key." It is left as it is (Decision 44) |
 | Claude, `claude.com/docs/plugins/pre-submission-checklist`, "Prepare for the security scan" | "Describe in the README everything the plugin runs, sends, or fetches." | Slice 20's "What it runs on your machine" does this, and the privacy policy must agree with it |
 | The same page, "Files in the plugin folder" and "Read a validation result" | "Keep every file that isn't an image or font under 256 KiB", result "Held for a reviewer". "A hold isn't a rejection." | Decision 43 |
 | The same page, "Choices a reviewer always checks" | "the validator follows only plain shell scripts. When a hook, an MCP or LSP server command... runs a non-shell file from the plugin... that file is held." | Claude's reviewers read the Node hook script whatever else the slice does |
@@ -1340,11 +1351,11 @@ directory's own terms govern its listing, and the page says so in a line.
   `interface.termsOfServiceURL` is the same with `TERMS.md` (Decision 41).
   They name `main`, not a tag, so a correction to either page reaches the
   listing without a release.
-- *Claude.* The decision names the Codex manifest only. This section
-  proposes the matching fields in the Claude manifest too, listed under the
-  choices below.
+- *Claude.* The Claude manifest is not changed (Decision 44). It still
+  names neither page, and the test still holds that.
 - `test_manifests_name_the_plugin_and_its_repository` today fails a
-  manifest that names either page. It is changed to hold the exact URLs,
+  manifest that names either page. For the Codex manifest it is changed to
+  hold the exact URLs,
   and a test holds that each URL's file is tracked at the repository's
   root. Neither URL answers until the slice has merged, so no test fetches
   one: the build coordinator opens both after the merge and reports it.
@@ -1391,9 +1402,9 @@ a ZIP, so the ZIP is for OpenAI only, and it is built to OpenAI's rules:
   tracked one: Claude's checklist holds a `.zip` for a reviewer.
 
 **The packaging section**, in `docs/install.md`, gets one part for each
-directory: Claude takes the public repository at the tag, checked with
-`claude plugin validate --strict --profile directory <path>`, and Codex
-takes the ZIP above. The sentence "The plugin has no privacy policy or
+directory. Claude's part keeps what the section says today: the public
+repository at the tag, checked with `claude plugin validate <path>`. It
+promises no listing there. Codex's part is the ZIP above. The sentence "The plugin has no privacy policy or
 terms of service page, so those fields are unset." is replaced by one that
 names the two pages and the fields that link them. "What it runs on your
 machine" in the README links `PRIVACY.md`, and "License" links `TERMS.md`,
@@ -1407,34 +1418,63 @@ inside the 300-line limit. The link check covers the two new pages.
 | The Claude hook inside the Codex ZIP | Slice 18 | Left out of the ZIP, with the manifest that declares it (Decision 41) |
 | The hash file over 256 KiB | Slices 17 and 18 | Decision 43. Git stores it as 300,365 bytes. The 323,470 that Slice 18 recorded is a Windows checkout, where each line ends in two bytes |
 | `requirements-test.txt` | The directory check of Dec 14, 2026 | Stays. Claude's checklist says to remove "`requirements.txt`" from a plugin that installs Python packages. This file has another name, pins `PyYAML==6.0.3`, and is installed only by the `test` jobs and by a contributor. `docs/contributing.md` says so. If the portal flags it, that is a hold to answer, not a block |
-| `network.hosts` in the Claude manifest | Slice 18's pull request | Proposed below |
+| `network.hosts` in the Claude manifest | Slice 18's pull request | Not set. It waits with the rest of the work for Claude's directory (Decision 44) |
 | The ZIP's form: a root `plugin.json` or `.codex-plugin/plugin.json` | Slice 18's pull request | `.codex-plugin/plugin.json`. OpenAI's pages say "Existing `.codex-plugin/plugin.json` files remain supported as a compatibility fallback" and "Choose the layout that matches your package". A root `plugin.json` would be a third manifest to keep equal, in a folder that Claude's directory also reads as a plugin |
-| Whether the manifest's icon counts under Anthropic's image rule | Slice 18's pull request | The rule is "Don't refer to bundled images or fonts from commands, hooks, or scripts, or write their paths in backticks or a code block", result "Held for a reviewer". The plugin reference tells a manifest to "Set `icon` to the path of an image file inside the plugin", so the `icon` field is the documented use. Tests and docs also write the icon's path in backticks, and only the portal's validation shows whether that is held. A hold is answered at review and changes no file here |
+| Whether the manifest's icon counts under Anthropic's image rule | Slice 18's pull request | The rule is "Don't refer to bundled images or fonts from commands, hooks, or scripts, or write their paths in backticks or a code block", result "Held for a reviewer". The plugin reference tells a manifest to "Set `icon` to the path of an image file inside the plugin", so the `icon` field is the documented use. Tests and docs also write the icon's path in backticks, and the portal's trial refused those, as the note below records. Nothing changes here (Decision 44) |
 
 **What the user does, and no slice or build does.** None of these is
 authorized by this plan, a merge, or a green check:
 
-- *OpenAI identity verification.* On Dec 14, 2026, the user's organization
-  showed neither individual nor business verification as done. OpenAI's
-  page says to "Complete individual or business verification in
-  organization settings to publish under your name or a company name."
-- *A trial of each directory's own validation, before the tag.* This is
-  recommended, and it is the user's to run or to ask for. Claude's portal
-  validates one commit of a branch without submitting it. OpenAI's
-  dashboard validates an uploaded ZIP as a draft, and no page says whether
-  that needs the verification first. Either can show a block that no local
-  check does, while a fix still fits in 2.0.0. Both run on merged `main`,
-  where the two manifest URLs answer.
-- *Claude's data-handling and compliance steps.* The portal asks "whether
-  the plugin reads or stores personal data, whether it sends data to
-  services other than its declared connectors, how long it keeps data, and
-  whether it's intended for people under 18", and for a contact email and
-  four acknowledgements. Slice 21's pull request lists the facts from
-  `PRIVACY.md` that bear on each question. The answers are the user's.
-- *The tracked tag.* Claude's portal follows "the branch or tag that the
-  directory follows for new versions". The user enters `v2.0.0`.
-- *The tag, the release, and both submissions*, each on the user's own
-  go-ahead, as [After Slice 18](#after-slice-18) says.
+- *OpenAI identity verification.* OpenAI's page says to "Complete
+  individual or business verification in organization settings to publish
+  under your name or a company name." When first checked on Dec 14, 2026,
+  the user's organization showed neither as done, and the "Waypoint 2.0"
+  thread later reported it done. The user confirms it at submission.
+- *A trial upload to OpenAI, before the tag.* This is recommended, and it
+  is the user's to run or to ask for. OpenAI's dashboard validates an
+  uploaded ZIP as a draft, which can show a block that no local check
+  does, while a fix still fits in 2.0.0. It runs on a ZIP built from
+  merged `main`, where the two manifest URLs answer.
+- *The tag, the release, and the submission to OpenAI*, each on the
+  user's own go-ahead, as [After Slice 18](#after-slice-18) says.
+- *Everything for Claude's directory* (Decision 44): the verification
+  request, any later submission, its data-handling and compliance steps
+  with the contact email, and the tracked tag, `v2.0.0`.
+
+**Claude's directory, for later.** This is a record, and Slice 21 acts on
+none of it (Decision 44). On Dec 14, 2026, with the user's go-ahead, the
+"Waypoint 2.0" thread ran the trial validation in Claude's developer
+portal on `main` at commit `e9e8304`. Nothing was submitted. The portal
+runs checks that `claude plugin validate` does not, and that command
+passes. It reported 3 blocks, 11 findings it would refuse, and 6
+warnings. The thread's report of them, which this plan has not checked
+against the portal itself:
+
+- *It accepts scripts, hooks, and files outside an allowed list "only
+  from Verified organizations".* The three blocks are of this kind: the
+  SessionStart hook, files such as `AGENTS.md`, the helper scripts, and
+  `requirements-test.txt`, and the `bin` field of `package.json`. The
+  user's request for that status is open as case CASE-947FACBD, with no
+  stated timeline.
+- *It would refuse, verified or not:* paths of bundled images written
+  where code could run them, as in this plan and `tests/test_package.py`;
+  four files that "may use a credential from the user's machine", among
+  them the preview server's URL built from a variable host and two test
+  files; the hash file, for its size; and the hook's Node script, which
+  the validator could not follow.
+- *Warnings:* text that reads as a download-and-run instruction, in the
+  README, the preview server, and a review prompt; the icon's place,
+  which it expects at `.claude-plugin/icon.png`; and the hook, which it
+  expects as a command with separate arguments.
+- *Its own advice:* "If your repository needs other files, or holds other
+  plugins, put the plugin in a subfolder and submit that folder."
+
+Most of what it would refuse is in `tests/` and `docs/`, outside the
+plugin itself. If the status is granted, that work is planned then, as its
+own slice or plan, starting from a fresh run of the portal's validation.
+The portal's rules differ from the checklist page quoted above, which
+calls an oversized file and the hook's script holds, so the portal is
+what to go by.
 
 **Choices this section makes that the user has not confirmed.** Merging
 the plan pull request approves them:
@@ -1444,23 +1484,11 @@ the plan pull request approves them:
   Decision 41 puts the slice "before the tag", and a tag before it would
   release a package that OpenAI's directory refuses. The user is asked to
   confirm the hold by name at the plan's handoff.
-- **The Claude manifest links the two pages and the issues page**, as
-  `privacyPolicyUrl`, `termsOfServiceUrl`, and `supportUrl`. Claude's
-  reference documents all three, and Slice 12's rule gives a manifest only
-  the fields its provider documents. Claude Code before version 2.1.281
-  warns that the fields are unknown, so `--strict` fails there:
-  `docs/contributing.md` names the lowest version that validates the tree.
-- **The Claude manifest declares the hosts the skills reach**, as
-  `network.hosts`. Claude's reference says of the field: "The hosts your
-  plugin reaches", "`claude plugin validate` lists them", and "The field
-  doesn't allow or block any host. Requires Claude Code v2.1.328 or
-  later". Today the validator notes "Hosts not declared". The helpers
-  reach no host. The skills direct the agent to GitHub through `git`,
-  `gh`, and the pinned command, so the list is `github.com`,
-  `api.github.com`, and `codeload.github.com`. The builder confirms the
-  list from a run of each, the pull request records how, and `PRIVACY.md`
-  names the same hosts. A member's other Git host cannot be listed, and
-  the page says so.
+- **`PRIVACY.md` names the hosts the skills reach.** The helpers reach no
+  host. The skills direct the agent to GitHub through `git`, `gh`, and
+  the pinned command. The builder confirms the hosts from a run of each,
+  the pull request records how, and the page names them. A member's
+  other Git host cannot be listed, and the page says so.
 - **A test holds that no helper reaches a network.** Slice 19's source
   check already limits what a helper imports and starts. It gains a rule:
   a helper names no HTTPS or socket module and no `fetch`, and `node:http`
@@ -1484,10 +1512,10 @@ the plan pull request approves them:
   where it is, as the table above says.
 
 **The directories.** Slice 21 adds two tracked files, each far under the
-size limit, and one test. It changes both manifests, no hook, no skill,
-and no reference. `claude plugin validate --strict --profile directory .`
-passes before and after, and the slice runs it again and records the
-notes that are left. No new file holds the old name, and no tracked file
+size limit, and one test. It changes the Codex manifest, and no hook, no
+skill, no reference, and nothing in `.claude-plugin/`. `claude plugin
+validate .` reports no block and no warning before and after, and the
+slice runs it again to confirm. No new file holds the old name, and no tracked file
 outside `docs/plans/` mentions Superpowers. The Codex manifest still
 declares no hook, app, or MCP server.
 
@@ -2531,8 +2559,8 @@ the pages that were read, what each file says, and the choices that merging
 the plan approves.
 
 **Changes for members** The repository has two new pages, `PRIVACY.md` and
-`TERMS.md`, and the README links both. A listing in either directory shows
-them. `docs/install.md` gives separate packaging steps for Claude and for
+`TERMS.md`, and the README links both. A listing in OpenAI's directory
+shows them. `docs/install.md` gives separate packaging steps for Claude and for
 Codex. Nothing a skill, the hook, or a helper does changes, and an install
 behaves as before.
 
@@ -2552,11 +2580,10 @@ The slice covers:
 - `TERMS.md`, which links `LICENSE` and copies none of its sentences
   (Decision 42).
 - `interface.privacyPolicyURL` and `interface.termsOfServiceURL` in
-  `.codex-plugin/plugin.json` (Decision 41), and `privacyPolicyUrl`,
-  `termsOfServiceUrl`, `supportUrl`, and `network.hosts` in
-  `.claude-plugin/plugin.json`.
-- The manifest test, changed from failing those fields to holding their
-  values, and a test that each linked page is tracked at the root.
+  `.codex-plugin/plugin.json` (Decision 41).
+- The manifest test, changed for the Codex manifest from failing those
+  fields to holding their values, and a test that each linked page is
+  tracked at the root.
 - The packaging section of `docs/install.md`, with one part for each
   directory and the Codex ZIP's command, and the corrected sentence about
   the privacy policy and terms.
@@ -2565,16 +2592,17 @@ The slice covers:
 - The source check's new rule that no helper reaches a network.
 - The README's two links, inside its 300-line limit, and the link check
   extended to the two pages.
-- `docs/contributing.md`: what `requirements-test.txt` is for, the lowest
-  Claude Code version that validates the tree, and the rule that
-  `PRIVACY.md` changes with whatever it describes. The comment on the
+- `docs/contributing.md`: what `requirements-test.txt` is for, and the
+  rule that `PRIVACY.md` changes with whatever it describes. The comment on the
   limits test cites Decision 43 and the file's size in Git.
-- In the pull request: the pages read, the facts that bear on each of
-  Claude's four data-handling questions, the steps that are the user's,
-  and the result of `claude plugin validate`.
+- In the pull request: the pages read, the steps that are the user's, and
+  the result of `claude plugin validate`.
 
 The slice does not tag, release, submit, upload, or validate anything in
 either directory's portal, and it changes no file outside this repository.
+It does nothing for Claude's directory (Decision 44): no file moves into a
+subfolder, the hook, the icon, and `.claude-plugin/` stay as they are, and
+no text is reworded for the portal's findings.
 It does not split or change `tests/baseline-line-hashes.txt` or its check
 (Decision 43). It changes no skill, reference, hook, or helper, and it
 does not edit a plan section other than its own.
@@ -2585,8 +2613,7 @@ whose command no longer leaves out `.claude-plugin/`, the manifest test
 fails on a branch with a privacy URL removed, and the source check fails on
 a branch where a helper loads `node:https`: the pull request records the
 three failed runs. `node tools/upshot.mjs plans check` passes.
-`claude plugin validate --strict --profile directory .` passes, and the
-pull request lists each note it prints. `python tests/baseline_lines.py
+`claude plugin validate .` reports no block and no warning. `python tests/baseline_lines.py
 check` passes with the two new pages. The old-name check passes, and a
 search of the tracked files outside `docs/plans/` finds no mention of
 Superpowers. After the merge, the build coordinator opens both manifest
@@ -2605,10 +2632,9 @@ The user tests by hand before the merge:
   marketplace at the folder, and add the plugin. `$upshot-start` answers,
   and a mockup preview opens.
 - **The links.** The README's links to the two pages open them.
-- **Optional, on the user's own accounts, after the merge and before the
-  tag.** Validate `main` in Claude's portal without submitting it, and
-  upload a ZIP built from `main` to OpenAI as a draft. Either shows a
-  block before the tag. They wait for the merge because the two manifest
+- **Optional, on the user's own account, after the merge and before the
+  tag.** Upload a ZIP built from `main` to OpenAI as a draft, which shows
+  a block before the tag. It waits for the merge because the two manifest
   URLs do not answer before it, and OpenAI checks that they do.
 
 ## Considered and set aside
@@ -2738,6 +2764,12 @@ The user tests by hand before the merge:
 - **Splitting the hash file in two.** It removes one of two known holds
   and changes Slice 17's check, and a reviewer reads the submission
   either way (Decision 43).
+- **Moving the plugin into a subfolder now**, with the icon, the hook,
+  and the flagged wording changed for Claude's portal. It is the portal's
+  own advice, and it is spent work if Anthropic declines the verification
+  request (Decision 44).
+- **Linking the two pages and declaring `network.hosts` in the Claude
+  manifest.** Both are for Claude's listing, which waits (Decision 44).
 - **Removing `requirements-test.txt` by parsing front matter without
   PyYAML.** The tests would need nothing installed, but the slice would
   rewrite test code for a flag that no page says the file draws.
@@ -2843,9 +2875,13 @@ The user tests by hand before the merge:
 
 - **A directory's own validation can refuse what no local check sees.**
   OpenAI's pages do not say how a hook is detected or whether the scan
-  reads files outside the skills, and Claude's portal "applies additional
-  directory rules that the CLI doesn't check". The tag waits for Slice 21,
-  and the user can run both validations on merged `main` before it.
+  reads files outside the skills, and Claude's portal refused a tree that
+  `claude plugin validate` passes. The tag waits for Slice 21, and the
+  user can upload a draft built from merged `main` before it.
+- **2.0.0 is tagged in a layout that Claude's directory refuses.** If the
+  verification is granted, the work for that directory may move files and
+  so change install paths in a later release. The user chose to wait
+  (Decision 44).
 - **A privacy policy can go stale.** A later change to a hook, a helper,
   or what a skill reaches could make it untrue. The source check fails a
   helper that reaches a network, and the rule in `docs/contributing.md`
