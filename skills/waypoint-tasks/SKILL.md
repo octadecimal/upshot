@@ -148,12 +148,16 @@ boundary, with what is already committed left as it is.
 
 ## In order
 
+This way uses none of the second way's parts: no task workspace or ledger, no
+helper script from `scripts/`, and none of the three prompts beside this file.
+Its record is the checkpoint file of step 1.
+
 ### 1. Load and check the plan
 
 1. Read the plan, its referenced spec, repository instructions, affected code, callers, tests, and relevant CI definitions.
 2. Compare paths, symbols, commands, assumptions, and dependencies with the current checkout.
 3. Create task tracking from the plan and mark already completed work only when Git state and verification evidence prove it.
-4. Record a short durable checkpoint when work spans tasks or turns. Use the repository's established checkpoint location; otherwise use `<git-common-dir>/waypoint/<safe-task-id>.md`. Include plan path, mode, authorization source, branch/worktree, current task, verification revision, and pending work. Do not store secrets or commit the checkpoint.
+4. Record a short durable checkpoint when the plan has more than one task or the work spans turns. Use the repository's established checkpoint location; otherwise use `<git-common-dir>/waypoint/<safe-task-id>.md`. Include plan path, mode, authorization source, branch/worktree, current task, verification revision, and pending work. Do not store secrets or commit the checkpoint.
 
 ### 2. Carry out each task
 
