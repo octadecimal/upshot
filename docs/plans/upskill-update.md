@@ -1,6 +1,6 @@
 # Upskill update
 
-**Status:** proposed
+**Status:** complete
 
 First proposed on Dec 13, 2026 at the user's request.
 
@@ -26,6 +26,10 @@ the new pin. The installed plugin has its own version and update process.
    necessary deployment authorization allow it. Keep a local-only option
    that refreshes the installation without touching the project (user,
    Dec 13, 2026).
+3. The explicit combined invocation's merge authority applies to an eligible
+   pin-only PR. Follow [delivery authority](../../references/ci-completion.md#delivery-authority)
+   for caller policy, testing, later holds, and separate deployment authority
+   (PR #71).
 
 ## Slices
 

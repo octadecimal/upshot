@@ -54,6 +54,8 @@ that other projects install.
 - Upshot's shipped files (`skills/`, `references/`, `scripts/`, `tools/`,
   `tests/`) never name a project that uses Upshot. Plans under `docs/plans/`
   may.
+- Use the `upshot-` prefix for skill names. `upskill-update` is the sole
+  exception ([Upskill update, Slice 1](docs/plans/upskill-update.md#slice-1-update-a-repositorys-pinned-upshot-command)).
 - No tracked file holds the plugin's earlier name, in its text or its path. A
   package test fails it, with four exemptions: `docs/plans/`, this plan's row
   in `docs/plans.md`, the plan's own name in a link or a slice reference, and
