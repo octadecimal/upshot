@@ -23,8 +23,8 @@ Waypoint to Upshot. It is not authorized. See
 [The rename to Upshot](#the-rename-to-upshot).
 
 Slice 19 was proposed on Dec 14, 2026, after the user decided that the
-plugin works out of the box with only Node.js and Python installed. It is
-not authorized. See [Works out of the box](#works-out-of-the-box).
+plugin works out of the box and that expecting Node.js and Python is
+reasonable. It is not authorized. See [Works out of the box](#works-out-of-the-box).
 
 [Planning index](../plans.md)
 
@@ -191,11 +191,11 @@ worktrees under `.worktrees/` were clean.
 31. **The plugin works out of the box, including visualization** (user,
     Dec 14, 2026): "I want this plugin to work out of the box, including
     visualization".
-32. **Node.js and Python are the only things a member is expected to
-    install** (user, Dec 14, 2026): "I'm okay with expecting a user to have
-    Node and Python installed, I think that's reasonable?" The versions are
-    the ones the repository already states and tests, Node.js 22 and Python
-    3.12, or later.
+32. **A member can be expected to have Node.js and Python installed**
+    (user, Dec 14, 2026): "I'm okay with expecting a user to have Node and
+    Python installed, I think that's reasonable?" The user named no
+    version, and did not speak of Git or `gh`.
+    [Works out of the box](#works-out-of-the-box) proposes those.
 33. **This is a new slice, Slice 19, after Slice 18** (user, Dec 14, 2026).
     Slices 17 and 18 go ahead unchanged.
 
@@ -821,7 +821,7 @@ commit. The user verifies their own developer identity and accepts each
 directory's terms. Whether Folkstead waits for a directory to accept the
 plugin, or only for the submission, is the user's call when step 3 is done.
 
-Slice 19 falls between steps 1 and 2.
+Slice 19 merges before step 2 and does not wait for step 1.
 [Works out of the box](#works-out-of-the-box) proposes holding the tag until
 it has merged.
 
@@ -859,9 +859,12 @@ Four things stand between that and the user's words:
   runners that have hundreds of programs installed, and after
   `pip install` has added PyYAML for the package tests. A helper that
   started to need one of them would still pass.
-- **The requirements are stated in five places**, in different words: three
+- **The requirements are stated in six places**, in different words: four
   in the README, one in its Validate section, and one in the adoption
   guide. One of them says Graphviz is optional.
+- **Node.js 22 is not enough in a repository that keeps plans.** There the
+  skills run the repository's pinned `npx` command, which needs npm 11
+  (Decision 5). Node.js 22 bundles npm 10, and Node.js 24 bundles npm 11.
 
 **Diagrams, and what "including visualization" covers.** The user asked for
 visualization that works out of the box, and answered "I'm not sure; what do
@@ -901,26 +904,34 @@ only Node.js, Python, and Git reachable, and fails when a helper needs
 anything else. A hosted runner has many programs installed, so the run does
 not trust the runner:
 
-- It runs on Node.js 22 and Python 3.12 exactly, the lowest versions the
+- It runs on exactly the lowest Node.js and Python versions the
   requirement names, on Ubuntu and Windows.
-- It runs before any `pip install` and with Python's site packages turned
-  off, so only the standard library can be imported. No `node_modules`
-  folder exists, and no `npm install` runs.
+- It runs before any `pip install`. It first lists the packages the Python
+  install holds and fails if one is there beyond the installer's own, so a
+  helper, and any Python process a helper or a test starts, can import
+  only the standard library. No `node_modules` folder exists, and no
+  `npm install` runs.
 - It starts each helper with a search path that holds only Node.js, Python,
   and Git. On Ubuntu that is a new folder of links to those programs. On
-  Windows it is the folders those three installs own. The rest of the
-  environment stays, because Windows programs need variables such as
-  `SystemRoot`.
+  Windows it is the folders those three installs own, which also hold
+  other programs: npm beside Node.js, and tools such as `git-lfs` and
+  `gitk` beside Git. The rest of the environment stays, because Windows
+  programs need variables such as `SystemRoot`.
 - It first lists every program the search path can reach, and fails if one
-  is outside a short allowed list: Node.js and the tools that ship with it,
-  Python, and Git.
+  is outside an allowed list that names each of them. A program on that
+  list that came along with an install is still not one a helper may
+  start: the package test below fails that.
 - It shows that the search path is really narrow: a lookup of a program the
   runner has, such as `gh`, finds nothing, and a sample helper that starts
   a missing program makes the run fail.
 - A package test reads the same kinds of file as the table above and fails
   when a helper is not in the run, so a helper added later cannot skip it.
   It also fails a helper that imports a package outside the standard
-  library, or that starts a program outside the allowed list.
+  library, or that names a program to start other than these: itself, Git,
+  and the system's browser opener in the preview's code that opens a tab.
+  A command that a caller passes to a helper as arguments, as the
+  test-polluter finder takes its test command, is the caller's and is not
+  counted.
 
 What the run does with each helper:
 
@@ -944,19 +955,24 @@ plan pull request approves them:
   decision, an action, a command, a state, a stop, and an end, and one
   example block. It asks for no theme, styling, or click directive, so that
   a block reads well as text. The user is asked about this choice by name
-  at the plan's handoff.
+  at the plan's handoff. If the answer is the bundled renderer, the slice
+  is planned again before it is built.
 - **2.0.0 is not tagged or published until Slice 19 has merged.** This
   extends Decisions 19 and 25 and the hold for Slice 18, so no released
   version needs Graphviz. The repository rename stays where it is, right
-  after Slice 18 merges, so Slice 19 is built in the renamed repository,
-  on the branch `waypoint-2-19`. The directory submissions and Folkstead's
-  move follow the tag, as before.
+  after Slice 18 merges, on the user's go-ahead. Slice 19 does not wait
+  for it: the workflow reads the repository's name, so the slice builds
+  under either name, on the branch `waypoint-2-19`. The directory
+  submissions and Folkstead's move follow the tag, as before.
 - **The requirement is stated once**, in a README section headed
   "Requirements". The install sections and the adoption guide link to it
   and do not repeat it. The adoption guide keeps its own paragraph on the
   pinned command. The section says:
-  - *To use the plugin:* Node.js 22 or later and Python 3.12 or later.
-    Nothing else is installed, and no package is fetched from npm or PyPI.
+  - *To use the plugin:* Node.js and Python, at the versions below.
+    Nothing else is installed for the plugin, and no package is fetched
+    from npm or PyPI. The user's words cover Node.js and Python
+    (Decision 32). That nothing else is installed is this plan's reading
+    of "out of the box" (Decision 31).
   - *Git.* The plugin works in Git repositories, and three helpers call
     it. It is stated, not installed for the plugin: both harnesses already
     rely on it, and it is how the plugin itself is installed.
@@ -965,18 +981,23 @@ plan pull request approves them:
     Edge have from version 123, Firefox from 120, and Safari from 17.5.
     The section says what an older browser shows.
   - *To deliver pull requests on GitHub:* `gh`, signed in, or a GitHub
-    tool that the harness provides. Without either, everything before
-    delivery still works: planning, previews, tasks, debugging, review,
-    and local verification. The work stops at a local branch, and the
-    skill says so.
-  - *To run the pinned command* in a repository that keeps plans: npm 11
-    or later, which Node.js 24 bundles (Decision 5). The plan tools
-    themselves run on Node.js 22.
+    tool that the harness provides. Without either, a repository that
+    keeps no plans still gets everything before delivery: planning,
+    previews, tasks, debugging, review, and local verification. The work
+    stops at a local branch, and the skill says so. The plan workflow is
+    made of pull requests, so a plan pull request and a build cannot run
+    without one of the two.
   - PyYAML is named only under "Validate", for contributors who run this
     repository's tests.
-- **Node.js 22 stays the lowest version.** Raising it to 24 would let one
-  number cover the pinned command too, but it would shut out Node.js 22 for
-  the preview, the hook, and the plan tools, which run on it today.
+- **The lowest versions are Node.js 24 and Python 3.12.** One number then
+  covers everything, the pinned command included, and the statement needs
+  no exception. The cost is that Node.js 22 is no longer supported for the
+  preview, the hook, and the plan tools, which run on it today. Slice 19
+  moves `package.json`, the `test` jobs, and every stated version to 24.
+  The alternative keeps Node.js 22 and states the exception: npm 11 or
+  later, or Node.js 24, in a repository that keeps plans. The user is
+  asked about this choice by name at the plan's handoff. If the answer is
+  22, the slice keeps 22 and writes the exception into the section.
 - **The skills name the Python launcher the machine has.** Where a skill
   shows a Python command, it says to use `python3`, `python`, or `py -3`,
   whichever starts Python 3.12 or later. The run calls the helpers through
@@ -1907,9 +1928,9 @@ section sets out, on the user's go-ahead at that moment.
 - **Status:** proposed
 - **Depends on:** Slice 18
 
-**Outcome** A member with Node.js 22 or later, Python 3.12 or later, and Git
-can run every helper the skills call, with nothing else installed
-(Decisions 31 and 32). The two `test` jobs prove it on Ubuntu and Windows
+**Outcome** A member with Node.js, Python, and Git, at the versions the
+linked section proposes, can run every helper the skills call, with nothing
+else installed (Decisions 31 and 32). The two `test` jobs prove it on Ubuntu and Windows
 and fail when a helper needs anything more. Nothing in the plugin needs
 Graphviz, and one README section states the requirements.
 [Works out of the box](#works-out-of-the-box) holds the design and the
@@ -1938,14 +1959,16 @@ The slice covers:
 - The Mermaid section in the skill-authoring guidance, as the linked
   section describes it, with one example block.
 - The out-of-the-box run in both `test` jobs, built as the linked section
-  sets out: the lowest versions, no installed package, the narrow search
-  path, the list of what that path reaches, and the two checks that the
+  sets out: the lowest versions, the check that no Python package is
+  installed, the narrow search path, the list of what that path reaches, and the two checks that the
   path is narrow.
 - The package tests that keep it so: every helper is in the run, a helper
-  imports only the standard library and starts only an allowed program,
-  and Graphviz is named nowhere outside `docs/plans/`. The last test builds
+  imports only the standard library and names only a program the linked
+  section allows, and Graphviz is named nowhere outside `docs/plans/`. The last test builds
   the name from pieces, as Slice 3's check builds its names.
 - The Python launcher's name in each skill that shows a Python command.
+- The lowest Node.js version, as the user answered at the plan's handoff,
+  in `package.json`, the workflow, and every place that states it.
 - The README's "Requirements" section, with the other statements of
   requirements replaced by links to it, in the README and the adoption
   guide. A package test fails when the versions in that section differ from
@@ -2126,11 +2149,12 @@ The user tests by hand before the merge:
   kinds of file, not paths, and whoever builds it takes a fresh inventory
   first.
 - **Slice 19's pull request may be the first workflow run in the renamed
-  repository.** Slice 18's checks after the rename expect that of the
+  repository**, or the last in the old one, since it does not wait for the
+  rename. Slice 18's checks after the rename expect the first run of the
   build's Finish pull request. Whichever pull request runs first serves.
 - **Only the lowest versions are tested.** A later Node.js or Python could
   drop something a helper uses. The helpers use only long-standing parts of
-  each standard library, and the `npx` jobs already run on Node.js 24.
+  each standard library.
 - **Mermaid's syntax is not checked.** No parser ships, so a broken block
   is caught when someone looks at it on GitHub, in the pull request that
   adds it.
