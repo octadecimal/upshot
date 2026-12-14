@@ -1408,7 +1408,8 @@ promises no listing there. Codex's part is the ZIP above. The sentence "The plug
 terms of service page, so those fields are unset." is replaced by one that
 names the two pages and the fields that link them. "What it runs on your
 machine" in the README links `PRIVACY.md`, and "License" links `TERMS.md`,
-inside the 300-line limit. The link check covers the two new pages.
+inside the 300-line limit. Slice 20 left the README at 298 lines, so the
+two links go into sentences that are already there. The link check covers the two new pages.
 
 **What settles the items earlier slices left open.**
 
