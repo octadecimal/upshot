@@ -106,5 +106,5 @@ context.
 
 ## Skill invocation
 
-Invoke a Upshot skill with the `Skill` tool and its namespaced name, for example
+Invoke an Upshot skill with the `Skill` tool and its namespaced name, for example
 `upshot:upshot-plan`.

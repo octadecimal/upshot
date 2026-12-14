@@ -552,11 +552,12 @@ Nothing here submits the plugin anywhere. A directory takes either the public
 repository or a ZIP file, and both come from one tagged commit:
 
 ```text
-git archive --format=zip --prefix=upshot/ --output=upshot-2.0.0.zip <tag>
+git archive --format=zip --output=upshot-2.0.0.zip <tag>
 ```
 
 `git archive` packs only tracked files, so the ZIP holds no cache, worktree,
-or local state. The manifests are `.claude-plugin/plugin.json` for Claude Code
+or local state, and with no `--prefix` the manifests sit at the ZIP's root,
+where a directory looks for them. The manifests are `.claude-plugin/plugin.json` for Claude Code
 and `.codex-plugin/plugin.json` for Codex, and each holds only the fields its
 provider documents. Check a copy before sending it with
 `claude plugin validate <path>`. The plugin has no privacy policy or terms of

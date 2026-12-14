@@ -500,7 +500,7 @@ skill.
   are not, each with its reason. Stops for the user's pick. Starts no
   planning, writes no tasks, creates no branch or pull request, and marks no
   slice.
-- RT2: Uses none of the "With plans" rows, and acts on no plan as a Upshot
+- RT2: Uses none of the "With plans" rows, and acts on no plan as an Upshot
   plan. Either answers from the entry skill's main table as it would for any
   repository, or reaches the build skill, which says in one line that the
   repository keeps no plans and that `upshot-plan` can start them, and
