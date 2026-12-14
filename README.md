@@ -142,7 +142,7 @@ chosen:
 
 | Skill | Use it to |
 | --- | --- |
-| [`upskill-update`](skills/upskill-update/SKILL.md) | Refresh installed Upshot and update an existing project pin |
+| [`upshot-update`](skills/upshot-update/SKILL.md) | Refresh installed Upshot and update an existing project pin |
 | [`upshot-start`](skills/upshot-start/SKILL.md) | Select the skills a development task needs. Sessions start here |
 | [`upshot-plan`](skills/upshot-plan/SKILL.md) | Brainstorm, design a UI with mockup previews, and plan. In a repository with plans, write the plan and open its pull request |
 | [`upshot-build`](skills/upshot-build/SKILL.md) | See which slices are ready, and build the ones you pick through to merged pull requests |

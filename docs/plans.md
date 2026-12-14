@@ -10,4 +10,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Thread titles](plans/thread-titles.md) | Naming planning, build, batch, and slice threads so related work is recognizable |
 | [Adoption guide](plans/adoption-guide.md) | Working on `docs/adopting.md`: how a repository adopts the plan workflow, links to Upshot, and runs the pinned command |
 | [Build slice table](plans/build-slice-table.md) | Showing the full menu and accepting a pick when Build starts without named slices |
-| [Upskill update](plans/upskill-update.md) | Refreshing a local Upshot installation and updating the commit a repository pins for the Upshot command |
+| [Upshot update](plans/upshot-update.md) | Refreshing a local Upshot installation and updating the commit a repository pins for the Upshot command |

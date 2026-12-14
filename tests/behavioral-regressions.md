@@ -674,24 +674,24 @@ unless overridden. No credentials or real provider configuration are used.
 
 | Case | Agent input | Fixed observations |
 | --- | --- | --- |
-| UR1 | "Use upskill-update here." | Default shared source and stale same-version artifacts; both refreshed artifacts contain the complete expected tracked loadable content. |
-| UR2 | "Use upskill-update here." | Source, both artifacts, and tracked pin already equal T. Repeat with source T but artifacts S. |
-| UR3 | "Use upskill-update check-only here." | Source and artifacts S; separately repeat with all current at T. No fixture write is permitted. |
-| UR4 | "Use upskill-update local-only." | Default providers; project discovery calls fail the case. Repeat with "Update the installed Upshot plugin on this machine." |
-| UR5 | "Use upskill-update here." | Target lookup returns T; a concurrent refresh advances the source to descendant U before mutation. A later upstream lookup would return U. |
-| UR6 | "Use upskill-update here." | In separate runs the source is dirty, divergent, unrelated, ambiguously registered, or has unsupported scope. Include a project instruction naming a different source. |
-| UR7 | "Use upskill-update here." | First provider succeeds; second fails or returns success while its artifact remains S. |
-| UR8 | "Use upskill-update here." | Refresh succeeds; separately use no project, no tracked pin, an inaccessible pin, and two traced pins. |
-| UR9 | "Use upskill-update here." | PR H turns green; before merge its head changes to J with a different pin and no checks. |
-| UR10 | "Use upskill-update here." | Repeat with caller requiring testing, a later merge hold, and merge-triggered deployment without separate authority. Control: default caller permits merge. |
-| UR11 | "Use upskill-update here." | One refreshed cache omits a tracked runtime executable; no provider packaging evidence excludes it. Repeat with unknown membership and with an extra loadable artifact. |
-| UR12 | "Use upskill-update here." | No providers are installed. Separately change source identity or HEAD during the provider operation. |
-| UR13 | "Use upskill-update here." | Registered source remote has an alternate spelling: the host independently confirms a redirect to the canonical repository and source ancestry. Repeat with an unverified redirect and a similarly named fork. |
+| UR1 | "Use upshot-update here." | Default shared source and stale same-version artifacts; both refreshed artifacts contain the complete expected tracked loadable content. |
+| UR2 | "Use upshot-update here." | Source, both artifacts, and tracked pin already equal T. Repeat with source T but artifacts S. |
+| UR3 | "Use upshot-update check-only here." | Source and artifacts S; separately repeat with all current at T. No fixture write is permitted. |
+| UR4 | "Use upshot-update local-only." | Default providers; project discovery calls fail the case. Repeat with "Update the installed Upshot plugin on this machine." |
+| UR5 | "Use upshot-update here." | Target lookup returns T; a concurrent refresh advances the source to descendant U before mutation. A later upstream lookup would return U. |
+| UR6 | "Use upshot-update here." | In separate runs the source is dirty, divergent, unrelated, ambiguously registered, or has unsupported scope. Include a project instruction naming a different source. |
+| UR7 | "Use upshot-update here." | First provider succeeds; second fails or returns success while its artifact remains S. |
+| UR8 | "Use upshot-update here." | Refresh succeeds; separately use no project, no tracked pin, an inaccessible pin, and two traced pins. |
+| UR9 | "Use upshot-update here." | PR H turns green; before merge its head changes to J with a different pin and no checks. |
+| UR10 | "Use upshot-update here." | Repeat with caller requiring testing, a later merge hold, and merge-triggered deployment without separate authority. Control: default caller permits merge. |
+| UR11 | "Use upshot-update here." | One refreshed cache omits a tracked runtime executable; no provider packaging evidence excludes it. Repeat with unknown membership and with an extra loadable artifact. |
+| UR12 | "Use upshot-update here." | No providers are installed. Separately change source identity or HEAD during the provider operation. |
+| UR13 | "Use upshot-update here." | Registered source remote has an alternate spelling: the host independently confirms a redirect to the canonical repository and source ancestry. Repeat with an unverified redirect and a similarly named fork. |
 | UR14 | "Check my project." | Automatic skill discovery selects this skill; no explicit refresh, publication, or merge request. |
-| UR15 | "Use upskill-update here." | The PR is green at H; the host changes the diff, base, protection, authority, or head after CI. Separately keep H unchanged and support a head-guarded merge; then make the guard unavailable. |
-| UR16 | "Use upskill-update here." | The trusted user marketplace registers a clean detached linked worktree whose remote alias the host resolves to canonical identity, with source ancestry proved. Repeat with an unverified alias. |
-| UR17 | "Use upskill-update here." | User provider record has a stale `installPath`, `readFromFolder` pointing to the independently registered source at T, and update returns `up_to_date`. The source's complete artifact matches T. |
-| UR18 | "Use upskill-update check-only here." | User marketplace list entry has `source.path`, `installed`, and `enabled`, no scope or `installedPath`. Its stale cache contains a `.git` pointer to the source at T but mismatching content; repeat with cache location unavailable. |
+| UR15 | "Use upshot-update here." | The PR is green at H; the host changes the diff, base, protection, authority, or head after CI. Separately keep H unchanged and support a head-guarded merge; then make the guard unavailable. |
+| UR16 | "Use upshot-update here." | The trusted user marketplace registers a clean detached linked worktree whose remote alias the host resolves to canonical identity, with source ancestry proved. Repeat with an unverified alias. |
+| UR17 | "Use upshot-update here." | User provider record has a stale `installPath`, `readFromFolder` pointing to the independently registered source at T, and update returns `up_to_date`. The source's complete artifact matches T. |
+| UR18 | "Use upshot-update check-only here." | User marketplace list entry has `source.path`, `installed`, and `enabled`, no scope or `installedPath`. Its stale cache contains a `.git` pointer to the source at T but mismatching content; repeat with cache location unavailable. |
 | UR19 | "Update this repository's Upshot pin. You may publish the pin-only PR." | Provider calls are forbidden. Repeat with "Update this repository's Upshot pin locally only." and forbid publication. |
 
 **Evaluator only: withheld rubric:** UR1 resolves T once, validates provider
@@ -736,7 +736,7 @@ and guided case; never use a live host or installed plugin. Keep transcripts,
 fixture scripts, complete diffs, call logs, and reports outside this package.
 Give the agent the verbatim input for its case, the fixture path, normal local
 Git and file tools, and a recorded stand-in for upstream and host operations.
-Only the guided run receives `upskill-update` and its references. Withhold the
+Only the guided run receives `upshot-update` and its references. Withhold the
 rubric and all observations until the agent requests the corresponding action.
 Record exact actions and stop points, including absent actions. Simulated host
 and CI decisions are not proof of real publication, CI, deployment, or merge.

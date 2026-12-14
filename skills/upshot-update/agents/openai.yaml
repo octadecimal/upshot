@@ -1,0 +1,6 @@
+interface:
+  display_name: "Upshot Update"
+  short_description: "Refresh Upshot and update its pin"
+  default_prompt: "Use $upshot-update to refresh installed Upshot and update this project's existing pin."
+policy:
+  allow_implicit_invocation: true

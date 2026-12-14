@@ -1,4 +1,4 @@
-# Upskill update
+# Upshot update
 
 **Status:** complete
 
@@ -18,9 +18,9 @@ the new pin. The installed plugin has its own version and update process.
 
 ## Decisions
 
-1. Provide one reusable skill named `upskill-update` for projects that use
+1. Provide one reusable skill named `upshot-update` for projects that use
    Upshot (user, Dec 13, 2026).
-2. An explicit `upskill-update` request refreshes the user's installed Upshot
+2. An explicit `upshot-update` request refreshes the user's installed Upshot
    first, then updates the calling repository's existing pin, opens or reuses
    its pin-only PR, and merges on green where the caller's policy and any
    necessary deployment authorization allow it. Keep a local-only option
@@ -38,12 +38,11 @@ the new pin. The installed plugin has its own version and update process.
 - **Status:** merged in #66
 - **Merge:** on green
 
-Added `upskill-update` to check and update a repository's pinned command,
+Added `upshot-update` to check and update a repository's pinned command,
 with validation and delivery boundaries, documentation, and trial cases.
 
 Rules:
 
-- `upskill-update` is the single exception to the `upshot-` skill naming convention.
 - Pin updates change only the tracked SHA and retain the caller's delivery and deployment boundaries.
 
 ### Slice 2: Refresh installed Upshot and update the existing project pin
