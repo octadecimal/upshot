@@ -1643,10 +1643,11 @@ Rules:
 - `old_name_hits` in `tests/test_package.py` fails the old name, in any
   letter case, in the text or path of every tracked file. It exempts
   `docs/plans/`, the index row whose first cell links this plan, the text of
-  the README section "Renamed in 2.0", and this plan's name in six forms
-  only: `waypoint-2.md`, `waypoint-2/<n>`, `waypoint-2-<n>`,
+  the README section "Renamed in 2.0", and, in a file's text, this plan's
+  name in six forms only: `waypoint-2.md`, `waypoint-2/<n>`, `waypoint-2-<n>`,
   `build-waypoint-2`, `plan-waypoint-2-follow-ups`, and `mockups/waypoint-2/`.
-  The bare plan name is not exempt. Build the old name from pieces in a test.
+  The bare plan name is not exempt, and no path outside `docs/plans/` is
+  exempt in any form. Build the old name from pieces in a test.
 - "Renamed in 2.0" in the README is the one place outside the plans that
   says what the plugin was called, how to move an install, and which skill
   had which name. Link it by `#renamed-in-20` and repeat none of it. Its
