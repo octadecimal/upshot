@@ -1233,8 +1233,11 @@ the guide resolves. The trial's recorded actions match the scenarios.
 
 ### Slice 16: Skill names and merges
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 15
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** Waypoint has 13 skills, each named as the table in
 [Skill names and rewritten code](#skill-names-and-rewritten-code) gives, and
@@ -1286,8 +1289,11 @@ those instructions name `waypoint-start`.
 
 ### Slice 17: Rewritten code and no notice
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 16
+
+Picked for a build by the user on Dec 13, 2026.
 
 **Outcome** No line of 30 characters or more in a tracked file matches
 Superpowers, apart from the allowed lines that the linked section defines.
