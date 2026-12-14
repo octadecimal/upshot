@@ -712,11 +712,11 @@ plan pull request approves them:
   plugin id and the `waypoint-*` names stop working in the commit that
   merges Slice 18. 2.0.0 has not been released, so no release ever had them.
 - **The icon.** The "Route W" mark is built from a W, so Upshot gets a new
-  mark in the same navy, cream, and amber. The user picks it from a mockup
-  in the planning thread, before this plan is handed to a build. The
-  approved mockup is saved beside this plan and linked from Slice 18. The
-  slice draws the final files from it: the source SVG, its 512 by 512 PNG,
-  and the two one-colour glyphs.
+  mark in the same navy, cream, and amber. On Dec 14, 2026, the user chose
+  "Rising U" from four candidates in the planning thread: a U whose right
+  arm climbs to the amber dot. The approved mockup is linked from Slice 18.
+  The slice draws the final files from it: the source SVG, its 512 by 512
+  PNG, and the two one-colour glyphs.
 - **Ready for the two directories, and no more.** Slice 18 leaves the
   package meeting what each provider documents on the day it is built, and
   its pull request cites the pages it read. It submits nothing. Read for
@@ -1610,6 +1610,8 @@ preview.
 
 - **Status:** proposed
 - **Depends on:** Slice 17
+
+Mockup: [The Upshot icon](mockups/waypoint-2/18.html)
 
 **Outcome** The plugin, its package, its command, its 13 skills, and its
 icon are Upshot, at version 2.0.0. No tracked file or path holds the old
