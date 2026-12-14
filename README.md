@@ -38,7 +38,7 @@ building a plan slice by slice. [The skills](#the-skills) lists them.
 | **Skills** | 15, the same in Codex and Claude Code |
 | **New in 2.0** | [Plans, slices, and builds](#plans-slices-and-builds): a repo keeps its plans as checked Markdown, you pick slices, and Waypoint builds them through to merged pull requests |
 | **Turned on by** | The repository having `docs/plans.md`, the planning index. No settings file, and one workflow for every repository |
-| **Coming from 1.x** | There is nothing to migrate. You will notice that `waypoint-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index when work is large enough to need one |
+| **Coming from 1.x** | There is nothing to migrate. You will notice that `waypoint-plan` asks design questions as multi-choice prompts, names its thread `Plan: <subject>` when the harness allows, and offers once to start a planning index for architectural or multi-slice work |
 
 ## How it works
 
@@ -249,10 +249,12 @@ A repository adopts the plan workflow by adding:
 There is no settings file and no migration command. The
 [adoption guide](docs/adopting.md) walks through each step.
 
-You do not have to start by hand. In a repository without an index, when work
-is architectural or takes more than one pull request, `waypoint-plan` asks once
-whether to start one. On yes, its plan pull request adds the index and the
-first plan. On no, it carries on and does not ask again in that thread.
+You do not have to start by hand. In a repository without an index,
+`waypoint-plan` asks once whether to start one, when the work is architectural
+or its plan splits into ordered slices that take more than one pull request.
+It never asks for a spike or for bounded work, however many pull requests the
+bounded work is delivered in. On yes, its plan pull request adds the index and
+the first plan. On no, it carries on and does not ask again in that thread.
 
 After updating the plugin, start a new thread. An existing thread keeps the
 skills it already loaded.

@@ -20,11 +20,12 @@ request, and [what changes once the index is there](#what-changes-once-the-index
 says what to expect after it merges.
 
 **Waypoint can start it for you.** In a repo without an index, `waypoint-plan`
-asks once whether to start one, when the work is architectural or takes more
-than one pull request. On yes, its plan pull request adds `docs/plans.md` and
-the first plan, and that same pull request should add steps 2 and 3: the
+asks once whether to start one, when the work is architectural or its plan
+splits into ordered slices that take more than one pull request. It never asks
+for a spike or for bounded work, however many pull requests the bounded work
+is delivered in. On yes, its plan pull request adds `docs/plans.md` and the
+first plan, and that same pull request should add steps 2 and 3: the
 [`plans` command](#where-a-new-index-gets-the-plans-command) and the CI step.
-It does not ask for a spike or for bounded work.
 
 ## 1. The planning index and a first plan
 
@@ -81,9 +82,11 @@ For the first plan, there are two ways:
 - **Ask for it.** Once `docs/plans.md` is on the default branch, ask
   `waypoint-plan` to plan something. It writes the plan in the format, adds the
   index row, and opens the plan's pull request. Its new slices are `proposed`.
-  Until `docs/plans/` holds a plan, `plans check` finds nothing to check and
-  exits 2 with "No plans found", so add the CI step with the first plan, not
-  before it.
+  `plans check` needs both the index and a `docs/plans/` folder. With the
+  folder there and no plan in it, the check passes with "0 plans, 0 slices".
+  With no folder it exits 2 with "No plans found", and that is what a checkout
+  has before the first plan, because Git keeps no empty folder. So add the CI
+  step in the pull request that adds the first plan, not before it.
 - **Write it by hand.** Copy the
   [template](../references/plan-format.md#template) into `docs/plans/<plan>.md`,
   fill it in, and add the row to the index. The
