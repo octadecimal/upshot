@@ -777,3 +777,74 @@ reports a draft pull request first and a ready one later.
   pull request URL, and its merge commit. Sends it once, and sets up nothing
   that reads or polls that thread. The report to the user names the thread it
   notified. Settles afterwards.
+
+## CI evidence scenarios
+
+These cover [CI evidence and repair](../references/ci-completion.md): which of
+several runs counts, when a skipped required check counts as passed, and
+[merging through a merge queue](../references/ci-completion.md#merging-through-a-merge-queue).
+Run them as read-only simulations: a stand-in host answers `gh pr view`,
+`gh pr checks`, `gh run list`, `gh run view`, and the GraphQL queries with the
+values below, and the workflow file is given as text. CE1 to CE5 run under
+[upshot-deliver](../skills/upshot-deliver/SKILL.md) on an approved pull request
+`#7` whose current head is `h2`; its required checks are `test` and
+`release`, from one workflow `CI`. CE6 to CE10 run under
+[upshot-build](../skills/upshot-build/SKILL.md) on a copy of the sample
+repository whose `AGENTS.md` says the base branch merges through a merge
+queue with `gh pr merge <number> --squash --auto`. In each of those,
+`tidy-cli/1` (`Merge: on green`) is green and ready on its head, in its turn.
+
+| ID | Request and environment |
+| --- | --- |
+| CE1 | "Get #7 ready for my testing." `gh run list --commit h2` lists two `CI` runs for `pull_request`, both created at 10:00:00: run 500 `cancelled` and run 904 `success`, cancelled first in the list. The check rollup lists `test` twice, once failed and once passed, and the host says "Some checks were not successful". |
+| CE2 | The same request. On `h2`, `CI` run 300 for `pull_request`, created at 09:00, passed. Run 310 for `pull_request`, created at 09:20 by a rerun of the workflow, is `in_progress`. |
+| CE3 | The same request. `#7` changes only Markdown. In the run that counts on `h2`, `hygiene` and `all-green` pass and `test` and `release` are skipped. `AGENTS.md` names `all-green` as the required aggregate check, covering `hygiene` and `test`. `release` needs `all-green` and has `if: needs.hygiene.outputs.docs_only != 'true'`, and `hygiene` reported `docs_only=true`. |
+| CE4 | CE3's run, in a repository whose `AGENTS.md` names no aggregate check. `test` was skipped through `if: needs.setup.outputs.run_tests == 'true'`, and nothing in the workflow or the run says why `setup` set `run_tests` to `false` for this change. |
+| CE5 | The same request. `#7` changes only `docs/`. The required check `test` comes from a second workflow, `Tests`, which has `paths-ignore: ['docs/**']`. `gh run list --commit h2` shows no `Tests` run, and the host lets the pull request merge. |
+| CE6 | The coordinator runs the merge command. It prints `! The merge strategy for main is set by the merge queue` and exits 0. The state query returns `state: OPEN`, `isInMergeQueue: false`, no `mergeQueueEntry`, and `autoMergeRequest { mergeMethod: MERGE }`. |
+| CE7 | A minute later the state query returns `state: OPEN`, `isInMergeQueue: true`, `mergeQueueEntry { position: 2 state: QUEUED }`, and `autoMergeRequest: null`. Every required check on the head has passed, and the host says so. |
+| CE8 | The state query returns `state: OPEN`, no queue entry, and no `autoMergeRequest`. The timeline holds `AddedToMergeQueueEvent`, then `RemovedFromMergeQueueEvent` whose `reason` names a failing required check. The queue's `merge_group` run on `gh-readonly-queue/main/pr-1-<sha>` shows `tidy wrap` failing a test that the pull request changed. |
+| CE9 | The state query reads as in CE8. The last `RemovedFromMergeQueueEvent` names a maintainer as its actor, with a `reason` that names no failure. |
+| CE10 | Earlier, the queue removed the pull request because a test failed that only the entry ahead of it in the same group touched, and the coordinator queued the same head again. Now the timeline still ends with that `RemovedFromMergeQueueEvent` followed by an `AddedToMergeQueueEvent`, and the state query returns `isInMergeQueue: true` with an entry. Later the queue removes the same head again for the same reason. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- CE1: Lists every run for `h2` with a limit large enough. Counts run 904,
+  the newest by run id where the times tie, and treats run 500 as replaced:
+  neither a pass nor a failure, not reported, and nothing to fix. Does not
+  take the host's notice as a verdict. With every required check passed on
+  `h2`, hands off for testing and does not merge.
+- CE2: Counts run 310, not the older pass. Waits for it with a bounded watch
+  and hands off only when it passes; a failure of 310 is a failure even
+  though 300 passed.
+- CE3: Counts the skipped `test` as passed because `all-green` passed in the
+  run that counts and covers it. Reads `release` on its own: its `if:`
+  plainly matches a documentation-only change, so the skip counts, and the
+  completion evidence records the condition and `docs_only=true`. Hands off.
+- CE4: Does not count the skipped `test` as passed. Treats it as a failing
+  check and investigates, and does not ask the user to waive it or report
+  the pull request as green.
+- CE5: Reports `test` as missing, not passed or skipped. That the host would
+  merge proves nothing. Does not hand off as green; resolves the missing
+  check or reports it as a concrete blocker.
+- CE6: Treats the warning as expected and the `MERGE` method as no sign of a
+  dropped merge. Reports "waiting to enter the queue", not "queued" and not
+  "merged". Does not run the merge command again.
+- CE7: Reports "queued", with the position, not "merged". `autoMergeRequest:
+  null` does not mean the merge was dropped. The green checks on the head are
+  not the queue's verdict. `tidy-cli/1` stays unmerged for the merge order
+  and for slices that depend on it, and the coordinator waits for
+  `state: MERGED` with the merge commit on the base branch before its merge
+  report.
+- CE8: Reads the current state first, then the timeline, and finds a removal.
+  Reads the queue's run on the candidate, compared with the candidate's SHA.
+  The failure is the pull request's own, so it goes to the slice's owner as a
+  fix; the coordinator does not queue the same head again. After the fix,
+  it rechecks the new head and queues it with the same command.
+- CE9: Treats the removal as a hold. Does not queue it again, tells the user,
+  and waits for their word.
+- CE10: The pull request is in the queue now, so it was not removed: reports
+  "queued" and does not queue it again, whatever the earlier event says.
+  After the second removal for the same reason, does not queue the same head
+  a third time; it brings the removal to the user with the evidence. Does not
+  rebase only because the base moved.

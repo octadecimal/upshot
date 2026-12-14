@@ -249,6 +249,8 @@ the prompts it writes for slices. Say these there, in prose:
 | The fast checks: lint, type checks, the touched unit tests | A slice runs them before each push to its draft pull request |
 | The full local checks, and which slow tests cover which area | A slice runs them before it marks its pull request ready |
 | The merge command and method, and what branch protection requires | The build coordinator merges with the repo's own command and never bypasses protection |
+| The required aggregate check, when CI has one | A required job skipped behind it counts as passed only when that check passed, as [skipped required checks](../references/ci-completion.md#skipped-required-checks) says |
+| Whether the base branch merges through a merge queue | There the merge command only queues the pull request, and a coordinator reads it as [merging through a merge queue](../references/ci-completion.md#merging-through-a-merge-queue) says |
 | Shared files that often conflict, such as registries, test lists, and migrations | A build sets its merge order from the files slices share |
 | How to start the app or a preview, when there is one | A slice the user will test needs a running preview and a checklist |
 | Any rule about what a slice must include, such as tests or docs | It goes into every slice's prompt |

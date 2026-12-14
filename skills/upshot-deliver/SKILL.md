@@ -172,7 +172,10 @@ Verify that the tested and approved revision is still current. If subsequent cod
 changes invalidate the user's testing, return to the testing handoff. Recheck CI,
 review requirements, mergeability, and base freshness under repository policy.
 Merge using the project's method only after these gates are satisfied. Confirm
-the remote reports the PR merged before cleanup.
+the remote reports the PR merged before cleanup. When the base branch merges
+through a queue, the merge command only queues the PR: follow
+[merging through a merge queue](../../references/ci-completion.md#merging-through-a-merge-queue)
+until the host reports it merged or removed.
 
 **With plans.** When a [merge exception](../../references/ci-completion.md#merge-exceptions)
 applies, the approval it records stands in for the post-test approval, so do not
