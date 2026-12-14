@@ -12,9 +12,9 @@ from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 POLLUTER = (
-    PLUGIN_ROOT / "skills" / "waypoint-debug" / "scripts" / "find_test_polluter.py"
+    PLUGIN_ROOT / "skills" / "upshot-debug" / "scripts" / "find_test_polluter.py"
 )
-RENDERER = PLUGIN_ROOT / "skills" / "waypoint-author-skills" / "scripts" / "render_graphs.mjs"
+RENDERER = PLUGIN_ROOT / "skills" / "upshot-author-skills" / "scripts" / "render_graphs.mjs"
 
 
 class QualityHelperTests(unittest.TestCase):

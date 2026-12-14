@@ -1,7 +1,7 @@
 # tidy-text instructions
 
 A small Node utility for text: `slugify` and `wrap`. This folder is a sample
-repository for Waypoint's own tests, so it holds plain files and no Git
+repository for Upshot's own tests, so it holds plain files and no Git
 metadata.
 
 ## Commands

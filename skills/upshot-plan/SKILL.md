@@ -1,0 +1,224 @@
+---
+name: upshot-plan
+description: Brainstorm and plan new projects, features, UI designs, components, and behavior changes with the planner before implementation. Includes UI mockup previews, economical workers, and optional execution through a green PR. In a repository that keeps plans, writes the plan, opens its pull request, and hands it to a build with one question. For finishing an existing branch, use upshot-deliver.
+---
+
+# Upshot Plan
+
+Turn the user's goal into verified work. The planner owns planning; one coordinator
+owns integration. Follow the repository's instructions and permissions. This
+skill explicitly permits bounded subagent delegation and model selection.
+
+This is the brainstorming entry point, not a second design gate after another
+brainstorming skill. Carry existing decisions and approvals forward. A feasibility
+request can end with findings; do not turn a throwaway probe into product work.
+
+If you are already a dispatched worker, perform only your assigned task. Do not
+restart this workflow, create another planner, or broaden your authority.
+
+**Name the thread.** Once the subject is clear, rename this thread
+`Plan: <subject>`, as [thread titles](../../references/threads.md#titles)
+describe, when the live tool schema has that capability. Do it once, before
+the first design question. Without the capability, skip the rename and say
+nothing about it. A dispatched worker or planner child never renames a thread.
+
+**With plans.** A repository that has `docs/plans.md`, the planning index,
+keeps its plans as checked files and builds them slice by slice. Check for the
+file once, at the start. When it exists and this work will write or change a
+plan, read [planning in a repository with plans](planning-with-plans.md) now
+and follow it. A subject that no plan or slice covers yet still counts: the
+plan pull request adds it. Sections 1 and 2 still apply, except that section
+2's handoff to upshot-task-plan for executable tasks does not: that page replaces
+it, and sections 3 and 4, for that work. Without `docs/plans.md`, do not read
+that page and apply none of it: follow this skill as written, even when the
+repository keeps Markdown plans somewhere else. The one thing to add is
+[the offer below](#offer-a-planning-index).
+
+### Offer a planning index
+
+In a repository without `docs/plans.md`, offer once to start one, and only
+for work that would use it:
+
+- **When.** Section 2 has set the depth, and the work is architectural, or
+  section 2 decomposed it into ordered slices that take more than one pull
+  request. Never offer for a spike or for bounded work, however many pull
+  requests the bounded work is delivered in, and never under a
+  brainstorm-only or explore-only limit.
+- **How.** One multi-choice question, with the choice you recommend first:
+  start a planning index and write this work as its first plan, or carry on
+  without one. Say in a line what a yes adds: `docs/plans.md`, one plan file
+  in `docs/plans/`, and a plan pull request that is built one slice at a
+  time.
+- **On yes.** Read [planning in a repository with plans](planning-with-plans.md)
+  and follow it from its start. Its plan pull request adds `docs/plans.md`
+  and the first plan, both from [the plan format](../../references/plan-format.md)'s
+  template, and the repository's `plans` command when its `AGENTS.md` names
+  none. Nothing is written before the answer.
+- **On no,** or with no answer: carry on with this skill as written, create
+  no `docs/plans.md`, and do not ask again in this thread.
+
+A `docs/plans.md` that already exists is never this offer's to replace. When
+it does not look like a planning index, ask what
+[the plan format](../../references/plan-format.md#when-the-plan-workflow-applies)
+says to ask.
+
+## 1. Establish mode and planning ownership
+
+Read [model routing](../../references/model-routing.md) before any edit or dispatch.
+If the coordinator runs on the provider's planner model, plan and make visual
+design decisions here. Otherwise automatically dispatch an available planner
+model as a read-only planner
+with a focused brief and reuse it as the designer when visual work is needed.
+Design assignments may grant that planner child write access only to task-owned
+preview files; the planner remains read-only elsewhere. Relay user answers and
+evidence to that same planner; use its plan for execution. Return material plan
+changes and the integrated result to the planner for review. A planner child returns
+questions to the coordinator, performs its own assigned preview work, and never
+starts a second planner.
+
+Use the user's latest intent:
+
+| Intent | Behavior |
+| --- | --- |
+| Brainstorm, explore options, or explicitly plan only | Research and discuss; stop with a proposal. |
+| Collaborative execution (default) | Present a concrete plan. Ask once only if implementation has not already been requested or approved; then deliver through a green PR. |
+| Auto, proceed autonomously, or work through to a green PR | State the plan and proceed within the authorized scope; do not request the same approval again. |
+
+Read [delivery authority and CI completion](../../references/ci-completion.md). An
+explicit plan-only, local-only, no-push, or no-PR request overrides the green-PR
+default and remains in force unless the user changes it. A normal "yes" or "go
+ahead" to the concrete implementation plan authorizes implementation and green-PR
+delivery. Approval of a design or mockup alone does not. Skill discovery grants no
+authority by itself. Ask about a material unresolved design choice when needed,
+but do not turn planning into a second implementation or publication gate. Neither
+mode grants merge or deployment approval.
+
+Distinguish a needed design review from an execution handoff. Label a human review
+clearly and state what approval will unlock. When the user approves that checkpoint
+inside an already-authorized implementation task, acknowledge in commentary and
+perform the next action in the same turn. Do not finish with a recap or "next is
+implementing" when that work is authorized and unblocked. Preserve explicit
+brainstorm-only, design-only, and plan-only limits.
+
+## 2. Understand and plan proportionally
+
+Inspect relevant code, callers, tests, project guidance, and CI definitions before
+choosing a solution. Use the repository's required navigation tools. Reuse existing
+behavior. Ask only questions whose answers materially affect the result; ask one
+at a time when brainstorming. For clear requests, propose a short plan. For real
+ambiguity, compare plausible approaches and recommend one. Avoid compulsory specs,
+ceremonial questions, or unrelated refactors.
+
+**Ask design questions as multi-choice prompts.** Put each question that has
+answers to choose between as one prompt with two to four distinct options. The
+option you recommend comes first, is marked as recommended, and says why in a
+line. Give each other option the tradeoff that would make someone pick it, and
+leave room for an answer of the user's own. Use the harness's question prompt
+when the live tool schema has one, so the user answers with a click; otherwise
+write a numbered list in the message. Ask one question at a time, and wait for
+the answer before work that depends on it. A question with no set of answers
+to choose between, such as what a name should be, stays an open question. This
+changes how a question is put, not how many are asked.
+
+Choose the depth explicitly: a **spike** answers a feasibility question with
+clearly disposable artifacts; **bounded** work changes an existing understood
+flow with a short in-chat design; **architectural** work introduces or changes
+component boundaries and needs a durable design and executable plan. Upgrade
+the depth when evidence exposes hidden complexity, preserving existing authority
+unless the intended outcome changes. Decompose several independent subsystems
+into ordered slices before designing all of them in detail.
+
+For architectural work, compare two or three plausible approaches, then describe
+architecture, components, data flow, errors, boundaries, and verification. Keep
+the design in the task checkpoint directory unless it is an explicit repository
+deliverable; do not commit scratch specs by default. Self-review for completeness,
+contradictions, ambiguity, scope, and unrequested features using the
+[spec review checklist](spec-document-reviewer-prompt.md). Use independent review
+where the risk warrants it. Refine the concrete proposal before its one approval;
+auto mode does not introduce a spec approval gate. Then use
+[upshot-task-plan](../upshot-task-plan/SKILL.md) for executable tasks.
+
+For visual decisions about layout, navigation, hierarchy, or interaction, use
+[UI mockup previews](../../references/ui-previews.md) at the point they help the
+user decide. Visual design, layout, interaction, mockup authoring, revision, and
+interpretation of visual feedback are planner work even when the preview uses HTML,
+CSS, or JavaScript. A coordinator running on the planner model may author it
+directly; a coordinator not running on the planner model reuses its
+planner/designer with the scoped preview-file authority above. Cheaper workers may do bounded lookup or mechanical checks, not original
+design or feedback interpretation. A requested preview is part of brainstorming,
+not production implementation. Keep conceptual questions in chat. In auto mode,
+choose a justified visual direction and continue; do not invent a new approval gate
+for every mockup. Use a browser preview when inline rendering support on the user's
+device is unknown, open its first desktop view automatically unless the user says
+not to, and reuse the same tab for revisions. An advertised visualization skill is
+not proof of display support, while missing browser automation is not proof that no
+OS browser can open. Recover failed embeds to an automatically opened preview or,
+when opening truly is unavailable, a verified browser/file link before asking for
+visual feedback. Report opening and visual inspection only when actually observed.
+
+Present:
+
+- Outcome, scope, exclusions, and observable acceptance criteria.
+- Chosen approach, significant assumptions, and unresolved decisions.
+- For UI work, the current preview revision and the user's selected direction,
+  distinguishing visual preferences from implementation authorization.
+- Tasks, dependencies, file ownership, selected worker model and effort, and a
+  short routing rationale.
+- TDD checks, integration verification, expected CI checks, and delivery target.
+
+In auto mode, choose reasonable defaults for reversible implementation details.
+Ask for missing information only when it blocks safe progress or materially changes
+the authorized outcome; continue independent work while awaiting the answer.
+
+## 3. Execute and integrate
+
+Use an isolated worktree according to repository policy. The coordinator owns
+staging, commits, pushes, PR updates, and CI decisions. Give each worker a bounded
+task, relevant evidence, file ownership, dependencies, acceptance checks, and
+instructions to return changed paths, commands/results, and unresolved risks.
+Workers edit only their assigned files and do not commit, push, or spawn more
+workers.
+
+Dispatch or reuse a cheaper capable edit-only worker for every routine code or
+test task under the routing guide, including production implementation of an
+accepted visual design. One worker owns the full RED/GREEN cycle for a coupled
+task; serialize dependencies without moving their edits to the coordinator.
+
+Use [worktree setup](../upshot-worktrees/SKILL.md) for isolation,
+and [upshot-tasks](../upshot-tasks/SKILL.md) to carry out the tasks or to
+resume a plan. That skill chooses how the tasks are run.
+
+Parallelize only independent work with nonoverlapping ownership. Serialize shared
+files and integrate dependencies before dependent tasks start. Do useful local
+work while workers run; do not duplicate their investigation.
+
+For behavior changes, observe a focused test fail for the intended missing behavior
+before implementing the smallest passing change; refactor with tests green. Existing
+regression tests can supply the red step when their failure is observed. Keep red
+and green command/result evidence. For behavior-preserving refactors, establish
+coverage before edits. For prose and metadata, use relevant validation rather than
+manufacturing behavioral tests. Follow stricter project requirements.
+Use [TDD](../upshot-tdd/SKILL.md) for its full red/green discipline
+and [upshot-debug](../upshot-debug/SKILL.md) for unknown failures.
+
+Inspect worker output and run integration checks. Use independent review when
+cross-component behavior, security, persistence, concurrency, or other material
+risk warrants it. Review against the request and acceptance criteria, including
+test adequacy. Fix concrete findings; do not add ritual review rounds.
+
+## 4. Finish or resume
+
+Apply the [continuation check](../../references/continuation.md) before ending the
+turn. An approved review, finished plan, or worker result leads to the next
+authorized task; ask only consequential questions and preserve pending decisions
+in the checkpoint so short replies still resolve them after compaction.
+
+For approved implementation, invoke [Upshot Deliver](../upshot-deliver/SKILL.md)
+and continue through green-PR delivery without another routine permission prompt.
+An explicit plan-only, local-only, no-push, or no-PR request keeps its stated
+boundary.
+
+For work spanning multiple tasks or turns, maintain the
+[delivery checkpoint](../../references/delivery-checkpoint.md), including runtime
+ownership, data source, URL, and served revision when applicable. Keep it out of
+commits and reconcile live evidence on resume. Update it before handing off.

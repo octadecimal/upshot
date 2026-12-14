@@ -1,7 +1,7 @@
 # Cross-provider review
 
 Models from different providers share fewer blind spots than one model checking
-its own work. Waypoint can ask a model from the other provider to help with a
+its own work. Upshot can ask a model from the other provider to help with a
 plan or to review slices during a build. The help is opt-in, it is offered at
 two set points, and it never blocks a build.
 
@@ -25,7 +25,7 @@ lists that provider's model and can start a task on it.
   shell out to another product to make it reachable.
 - Do not run a model from your own provider in its place and call that
   cross-provider. A same-provider review is an ordinary
-  [code review](../skills/waypoint-review/SKILL.md) and is not counted
+  [code review](../skills/upshot-review/SKILL.md) and is not counted
   here.
 - If the user asked for a cross-provider review by name, tell them it cannot
   run, show what you checked, and ask how they want to continue. Never report a
@@ -166,7 +166,7 @@ Check: <the test or observation that would show it>
 ## Weighing findings
 
 The coordinator weighs every finding as
-[waypoint-review](../skills/waypoint-review/SKILL.md#acting-on-a-review) describes. A
+[upshot-review](../skills/upshot-review/SKILL.md#acting-on-a-review) describes. A
 reviewer's report is evidence to check, not a verdict. A finding is **real**
 when all three hold:
 

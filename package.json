@@ -1,13 +1,12 @@
 {
-  "name": "waypoint",
+  "name": "upshot",
   "version": "2.0.0",
-  "description": "Waypoint plan tools: check, status, and ready queries over a repository's plans.",
+  "description": "Upshot plan tools: check, status, and ready queries over a repository's plans.",
   "license": "MIT",
   "bin": {
-    "waypoint": "bin/waypoint.mjs"
+    "upshot": "tools/upshot.mjs"
   },
   "files": [
-    "bin/",
     "tools/"
   ],
   "engines": {

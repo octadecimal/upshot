@@ -8,7 +8,7 @@ const test = require('node:test');
 const pluginRoot = path.resolve(__dirname, '..');
 const script = path.join(pluginRoot, 'scripts', 'claude-session-start.cjs');
 const PREAMBLE =
-  'Waypoint is active in this session (harness: Claude Code). Before acting on development work, use the Skill tool to invoke the relevant `waypoint:` skill, starting with `waypoint:waypoint-start`. Its full text follows.';
+  'Upshot is active in this session (harness: Claude Code). Before acting on development work, use the Skill tool to invoke the relevant `upshot:` skill, starting with `upshot:upshot-start`. Its full text follows.';
 
 test('prints SessionStart context from a different cwd', () => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-cwd-'));
@@ -20,9 +20,9 @@ test('prints SessionStart context from a different cwd', () => {
     assert.equal(output.hookSpecificOutput.hookEventName, 'SessionStart');
     const context = output.hookSpecificOutput.additionalContext;
     assert.ok(context.startsWith(PREAMBLE));
-    assert.ok(context.includes('# Waypoint Start'));
+    assert.ok(context.includes('# Upshot Start'));
     assert.ok(!context.includes('description:'));
-    assert.ok(!context.includes('name: waypoint-start'));
+    assert.ok(!context.includes('name: upshot-start'));
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true });
   }

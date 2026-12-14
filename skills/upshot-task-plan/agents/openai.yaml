@@ -1,0 +1,6 @@
+interface:
+  display_name: "Upshot Task Plan"
+  short_description: "Create an Astra-owned executable task plan"
+  default_prompt: "Use $upshot-task-plan to turn the approved requirements into a concrete Astra task plan."
+policy:
+  allow_implicit_invocation: true

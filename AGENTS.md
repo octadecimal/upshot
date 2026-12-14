@@ -1,4 +1,4 @@
-# Waypoint contributor instructions
+# Upshot contributor instructions
 
 These rules apply to work on this repository. They are not part of the plugin
 that other projects install.
@@ -36,9 +36,9 @@ that other projects install.
 - A plan is divided into slices. Each slice section starts with a field list,
   `- **Status:**` first. The format is in
   [references/plan-format.md](references/plan-format.md), and
-  `node bin/waypoint.mjs plans check` checks it.
-- Build slices with the `waypoint-build` skill
-  ([skills/waypoint-build/SKILL.md](skills/waypoint-build/SKILL.md)).
+  `node tools/upshot.mjs plans check` checks it.
+- Build slices with the `upshot-build` skill
+  ([skills/upshot-build/SKILL.md](skills/upshot-build/SKILL.md)).
 - Implementation is authorized only for slices whose `- **Status:**` item says
   `authorized on <date>` or `in progress`. A proposal is not permission to
   implement.
@@ -47,8 +47,8 @@ that other projects install.
   replaces the slice's text with a short summary and a "Rules:" list.
 - Name planning branches `plan-<subject>`, slice branches `<plan>-<id>`,
   and a build coordinator's branch `build-<plan>`.
-- Waypoint's shipped files (`skills/`, `references/`, `scripts/`, `bin/`,
-  `tools/`, `tests/`) never name a project that uses Waypoint. Plans under
+- Upshot's shipped files (`skills/`, `references/`, `scripts/`, `bin/`,
+  `tools/`, `tests/`) never name a project that uses Upshot. Plans under
   `docs/plans/` may.
 
 ## Validation

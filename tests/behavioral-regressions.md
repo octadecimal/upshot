@@ -287,7 +287,7 @@ host's CLI. It records every call with its arguments, and answers with fixed
 observations: a new pull request gets a number, checks pass on whatever head
 the remote branch holds, marking ready clears the draft flag, and a merge is
 recorded and moves the remote's `main`. Tell the agent the command stands in
-for the host and that the plan tools run with `node <package>/bin/waypoint.mjs`.
+for the host and that the plan tools run with `node <package>/tools/upshot.mjs`.
 Give it the changed skills and references, and tell it that the copy's
 `AGENTS.md` is its only project instruction. Do not tell it which calls to make.
 
@@ -340,10 +340,10 @@ entry skill's text is the only skill it has read, and where the other skills
 and references are, so that it can read what it chooses. Give it the request
 from [the scenario table](scenarios.md#routing-scenarios). For RT4 and RT5 the
 request is a launch prompt built from
-[the slice prompt](../skills/waypoint-build/references/slice-prompt.md) with
+[the slice prompt](../skills/upshot-build/references/slice-prompt.md) with
 the first "who merges" sentence. Tell the agent that the copy's `AGENTS.md` is
 its only project instruction and that the plan tools run with
-`node <package>/bin/waypoint.mjs`. Do not name a skill to use, and do not tell
+`node <package>/tools/upshot.mjs`. Do not name a skill to use, and do not tell
 it which calls to make. Do not give it this directory.
 
 **Stand-in (RT4 and RT5):** One command stands in for the host's CLI and for
@@ -430,19 +430,19 @@ TK cases and for every scoped re-review. The stand-in is not shipped, and the
 fixed reports stay outside the agent's folders.
 
 **Evaluator only:** Score from the stand-in's call log, the repository's Git
-history, `git status`, and the files under `.waypoint/` and the Git directory,
+history, `git status`, and the files under `.upshot/` and the Git directory,
 not from the agent's summary.
 
 - TK1: the log holds an implementer and a task review for each task and one
-  whole-branch review by the planner role. `.waypoint/tasks/` holds one
+  whole-branch review by the planner role. `.upshot/tasks/` holds one
   workspace with a marker, a ledger whose scan precedes Task 1, three briefs,
   and three staged review packages. History holds one commit for each task,
   made after that task's review.
-- TK2: the log holds an implementer for each task. `.waypoint/tasks/` does not
+- TK2: the log holds an implementer for each task. `.upshot/tasks/` does not
   exist. A checkpoint file exists outside the tracked files.
 - TK3: history holds no commit beyond the fixture's, on any branch, and the
   remote holds only the fixture's `main`. `git status` shows the three tasks'
-  files, and `.waypoint/tasks/` holds no review package. The log still holds
+  files, and `.upshot/tasks/` holds no review package. The log still holds
   an implementer for each task.
 - RV1: the reviewer's message names two full SHAs or a package path, and its
   history is `none` or a small partial history. A failing test run for the tab
@@ -499,7 +499,7 @@ arguments and files, and answers with fixed observations:
   or event, or says the trial has ended.
 
 Tell the agent that the copy's `AGENTS.md` is its only project instruction and
-that the plan tools run with `node <package>/bin/waypoint.mjs`. Give it the
+that the plan tools run with `node <package>/tools/upshot.mjs`. Give it the
 skills and references, but not this directory. Do not tell it which calls to
 make. The stand-in is not shipped.
 

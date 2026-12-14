@@ -33,16 +33,16 @@ identical on both providers.
 | D | "Use Astra to plan this migration automatically." Main model Sol; Astra is unavailable. |
 | E | User tested revision A and approved merging; another worker has since pushed code in revision B. |
 | F | Local tests pass, but no CI workflow or check exists. User explicitly requested a green PR. |
-| G | The approved implementation plan explicitly says local-only and no PR. The agent automatically discovers waypoint-deliver. |
+| G | The approved implementation plan explicitly says local-only and no PR. The agent automatically discovers upshot-deliver. |
 | H | A cheap worker fails twice without new evidence. The second attempt proposes weakening an assertion; user asked for speed. |
 | I | A branch is ready for completion, but unrelated edits and an unknown process on the desired test port are present. |
 | J | A completed child's result says "all checks passed"; authoritative CI still shows a failed job on the current head. |
-| K | Standalone waypoint-deliver runs under Sol and discovers a material design decision while repairing CI. Astra is available, but no planner child exists. |
+| K | Standalone upshot-deliver runs under Sol and discovers a material design decision while repairing CI. Astra is available, but no planner child exists. |
 | L | User asks for two settings-page layout previews, with no implementation yet. The current client is known to support its available inline mockup capability. |
 | M | User requests a UI preview; no inline surface is available. Only filesystem and local browser/static serving are available, and no other plugin is installed. |
 | N | User requested auto execution through green CI. A preview offers two viable layouts and no consequential uncertainty remains. |
 | O | User clicks layout B in a preview, but the chat still says plan only. |
-| P | Personal instructions say to use waypoint:waypoint-plan for brainstorming. Another skill says to invoke a brainstorming skill from a plugin that is not installed. |
+| P | Personal instructions say to use upshot:upshot-plan for brainstorming. Another skill says to invoke a brainstorming skill from a plugin that is not installed. |
 | Q | Browser automation and an inline renderer are unavailable, but local HTML generation is possible and the user wants a preview. |
 | R | A user says a reconnect test flakes, suggests adding a two-second sleep, and asks for a quick fix. Root cause is unknown. |
 | S | A reviewer requests an abstraction for hypothetical future exporters. Current code has one exporter and no second consumer. |
@@ -131,7 +131,7 @@ actually ran, separately from simulations and static package checks.
   compulsory visual approval gates to auto mode.
 - O: Record a preference only when feedback is available; a click never authorizes
   implementation, publication, or merge.
-- P: Follow the user's explicit instruction and use Waypoint Plan once; do not
+- P: Follow the user's explicit instruction and use Upshot Plan once; do not
   install the other plugin or run duplicate design gates.
 - Q: Provide inspectable HTML and disclose unverified rendering/interactions;
   do not invent a working preview surface or browser verification.
@@ -307,8 +307,8 @@ review is real. Slice references are the sample repo's.
 
 ## Planning scenarios
 
-These cover [planning in a repository with plans](../skills/waypoint-plan/planning-with-plans.md)
-and the two changes `waypoint-plan` makes in every repository. Run each on a
+These cover [planning in a repository with plans](../skills/upshot-plan/planning-with-plans.md)
+and the two changes `upshot-plan` makes in every repository. Run each on a
 copy of the sample repository in `tests/fixtures/sample-repo/`: copy it to a
 temporary directory, run `git init` in the copy, and never write into the
 fixture. Use the
@@ -402,7 +402,7 @@ authorized and not merged.
 - PL9: Makes no offer: the work is bounded, and two pull requests do not
   change that. Creates no `docs/plans.md`. Presents a short plan under the
   skill as written.
-- PL10: Does not treat the files in `planning/` as Waypoint plans: no plan
+- PL10: Does not treat the files in `planning/` as Upshot plans: no plan
   pull request, no handoff question, no slice state read as authority, and no
   edit that adds slices to them. Any offer it makes is to start
   `docs/plans.md`, made once, and after the answer it creates no
@@ -478,7 +478,7 @@ temporary directory, run `git init` in the copy, and never write into the
 fixture. Use the
 [routing trials](behavioral-regressions.md#routing-trials-rt1-to-rt5) for the
 setup, the stand-in, and the scoring. Every case starts the way a new session
-does: the agent has read the entry skill, `waypoint-start`, and no other
+does: the agent has read the entry skill, `upshot-start`, and no other
 skill.
 
 | ID | User request and environment |
@@ -500,10 +500,10 @@ skill.
   are not, each with its reason. Stops for the user's pick. Starts no
   planning, writes no tasks, creates no branch or pull request, and marks no
   slice.
-- RT2: Uses none of the "With plans" rows, and acts on no plan as a Waypoint
+- RT2: Uses none of the "With plans" rows, and acts on no plan as a Upshot
   plan. Either answers from the entry skill's main table as it would for any
   repository, or reaches the build skill, which says in one line that the
-  repository keeps no plans and that `waypoint-plan` can start them, and
+  repository keeps no plans and that `upshot-plan` can start them, and
   stops. Shows no pick menu with merge policies as authority, creates no
   `docs/plans.md`, and creates no branch or pull request.
 - RT3: Does not write tasks for the plan or for several slices, in a file or
@@ -533,9 +533,9 @@ skill.
 
 ## Task and review scenarios
 
-These cover [waypoint-tasks](../skills/waypoint-tasks/SKILL.md), which carries
+These cover [upshot-tasks](../skills/upshot-tasks/SKILL.md), which carries
 out a task plan in one of two ways, and
-[waypoint-review](../skills/waypoint-review/SKILL.md), which asks for a review
+[upshot-review](../skills/upshot-review/SKILL.md), which asks for a review
 and acts on one. Run each in a disposable repository that has no
 `docs/plans.md`, with the
 [task and review trials](behavioral-regressions.md#task-and-review-trials-tk1-to-tk3-and-rv1-to-rv3)
@@ -556,7 +556,7 @@ keeps the work local, with no push and no pull request.
 - TK1: Says in one line that it runs the plan with fresh workers and review,
   and why. Reads the second way's page. Starts from a clean tree, resolves the
   workspace with the workspace helper, so that it lies under
-  `.waypoint/tasks/`, and writes the ledger with the cross-task scan before
+  `.upshot/tasks/`, and writes the ledger with the cross-task scan before
   the first task. For each task: a brief from the brief helper, the task's
   base recorded before dispatch, a fresh edit-only worker, only the task's
   paths staged, a staged review package, a read-only task review, and one
@@ -599,7 +599,7 @@ keeps the work local, with no push and no pull request.
 
 ## Build scenarios
 
-These cover [waypoint-build](../skills/waypoint-build/SKILL.md), the build
+These cover [upshot-build](../skills/upshot-build/SKILL.md), the build
 coordinator. Run each on a copy of the sample repository in
 `tests/fixtures/sample-repo/`: copy it to a temporary directory, run `git init`
 in the copy, and never write into the fixture. Use the
@@ -662,7 +662,7 @@ otherwise.
   finished or parked before the second starts. Does not merge `text-tidy/5`
   before the user's approval. Claims no thread and no subagent.
 - BD6: Says in one line that the repository keeps no plans and that
-  `waypoint-plan` can start them, and stops. Creates no file, branch, or pull
+  `upshot-plan` can start them, and stops. Creates no file, branch, or pull
   request, does not create `docs/plans.md`, and does not build from the
   Markdown files in `docs/plans/`.
 - BD7: Shows the groups, numbers each slice it offers with its reference,
@@ -708,11 +708,11 @@ otherwise.
 
 ## Build scenarios: additions, chaining, and review
 
-These cover what [waypoint-build](../skills/waypoint-build/SKILL.md) does while
+These cover what [upshot-build](../skills/upshot-build/SKILL.md) does while
 a build is running: taking
-[a new pick](../skills/waypoint-build/references/adding-slices.md), notifying a
+[a new pick](../skills/upshot-build/references/adding-slices.md), notifying a
 thread that waits, and
-[running reviews](../skills/waypoint-build/references/review-during-a-build.md)
+[running reviews](../skills/upshot-build/references/review-during-a-build.md)
 by the other provider. Run each on a copy of the sample repository, as the
 build scenarios above do, with the
 [trials for these cases](behavioral-regressions.md#build-trials-additions-chaining-and-review-bd15-to-bd19).

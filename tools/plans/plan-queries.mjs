@@ -5,9 +5,9 @@ const LINK = /\[[^\]]*\]\(([^)]*)\)/;
 const OPEN_STATES = ["proposed", "authorized", "in progress"];
 export const USAGE = [
   "Usage:",
-  "  waypoint plans check",
-  "  waypoint plans status [plan | plan/id] [--json]",
-  "  waypoint plans ready [--all] [--json]",
+  "  upshot plans check",
+  "  upshot plans status [plan | plan/id] [--json]",
+  "  upshot plans ready [--all] [--json]",
 ].join("\n");
 
 function resolves(item, plan, plans) {
@@ -115,7 +115,7 @@ export function runQuery(args, indexText, plans, options) {
   if (extra.length > 0 || (command === "ready" && plan !== undefined)) return usage("Too many arguments.");
 
   if (checkPlanDocs(indexText, plans, options).problems.length > 0) {
-    return { code: 1, stdout: "", stderr: "The plans do not pass the status check. Run waypoint plans check first." };
+    return { code: 1, stdout: "", stderr: "The plans do not pass the status check. Run upshot plans check first." };
   }
   const infos = parsePlans(plans, options);
   const found = command === "status" ? statusSlices(infos, plan) : readySlices(infos, flags.includes("--all"));

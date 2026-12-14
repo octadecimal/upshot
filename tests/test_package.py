@@ -17,10 +17,10 @@ MANIFEST_PATH = PLUGIN_ROOT / ".codex-plugin" / "plugin.json"
 CLAUDE_MANIFEST_PATH = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
 CLAUDE_MARKETPLACE_PATH = PLUGIN_ROOT / ".claude-plugin" / "marketplace.json"
 EXPECTED_SKILLS = {
-    "waypoint-start", "waypoint-plan", "waypoint-build", "waypoint-deliver",
-    "waypoint-task-plan", "waypoint-tasks", "waypoint-parallel", "waypoint-debug",
-    "waypoint-tdd", "waypoint-review", "waypoint-worktrees", "waypoint-verify",
-    "waypoint-author-skills",
+    "upshot-start", "upshot-plan", "upshot-build", "upshot-deliver",
+    "upshot-task-plan", "upshot-tasks", "upshot-parallel", "upshot-debug",
+    "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
+    "upshot-author-skills",
 }
 EXPECTED_VERSION = "2.0.0"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
@@ -37,8 +37,8 @@ OTHER_PROVIDER_KEYS = {"other.provider", "other.model", "other.check", "other.re
 
 PROVIDER_ALLOWLIST = {
     "references/providers/*.md",
-    "skills/waypoint-start/references/*-tools.md",
-    "skills/waypoint-author-skills/references/packaging-*.md",
+    "skills/upshot-start/references/*-tools.md",
+    "skills/upshot-author-skills/references/packaging-*.md",
 }
 ASTRA_ALLOWED = "references/model-routing.md"
 
@@ -79,9 +79,9 @@ PROVIDER_FILE_NAME = re.compile(
 ASTRA_TERM = re.compile(r"\bAstra\b")
 SKILL_MENTION = re.compile(r"(?<![\w$])\$[a-z][a-z0-9-]*[a-z0-9]\b")
 
-# Waypoint's shipped files never name a project that uses it (AGENTS.md). Each name is built from
+# Upshot's shipped files never name a project that uses it (AGENTS.md). Each name is built from
 # pieces so that this file does not contain the names it forbids.
-SHIPPED_PATHS = ("skills", "references", "scripts", "bin", "tools", "tests")
+SHIPPED_PATHS = ("skills", "references", "scripts", "tools", "tests")
 SKIPPED_DIRS = {"__pycache__", "node_modules", ".git"}
 PROJECT_NAMES = {
     "the pilot project": re.compile("folk" + "[_-]?" + "stead", re.IGNORECASE),
@@ -221,7 +221,7 @@ def shipped_files() -> dict[str, str]:
 
 
 def project_name_hits(files: dict[str, str]) -> list[str]:
-    """Each place a file, or its path, names a project that uses Waypoint, as `path: <kind of name>`."""
+    """Each place a file, or its path, names a project that uses Upshot, as `path: <kind of name>`."""
     return [
         f"{rel}: {kind}"
         for rel, text in files.items()
@@ -255,11 +255,10 @@ def retired_name_hits(files: dict[str, str]) -> list[str]:
     ]
 
 
-# The skill names, the helper script, and the workspace folder that 2.0 renamed. No shipped file
-# names any of them. Each name is built from pieces so that this file does not contain them.
+# The skill names and the helper script that 2.0 renamed. No shipped file names any of them. Each
+# name is built from pieces so that this file does not contain them. An old name that holds the
+# plugin's own earlier name is not listed here: `old_name_hits` fails it in every tracked file.
 OLD_SKILL_NAME_PIECES = {
-    "the old entry skill": ("using-", "waypoint"),
-    "the old delivery skill": ("waypoint-", "complete"),
     "the old task planning skill": ("writing-", "plans"),
     "the old plan execution skill": ("executing-", "plans"),
     "the old task worker skill": ("subagent-", "driven-", "development"),
@@ -272,7 +271,6 @@ OLD_SKILL_NAME_PIECES = {
     "the old verification skill": ("verification-", "before-", "completion"),
     "the old skill authoring skill": ("writing-", "skills"),
     "the old helper script": ("sdd", "_workspace"),
-    "the old workspace folder": (".waypoint/", "sdd"),
 }
 OLD_SKILL_NAMES = {
     kind: re.compile(r"(?<![\w-])" + re.escape("".join(parts)) + r"(?![\w-])", re.IGNORECASE)
@@ -281,13 +279,68 @@ OLD_SKILL_NAMES = {
 
 
 def old_skill_name_hits(files: dict[str, str]) -> list[str]:
-    """Each place a file, or its path, names a skill, script, or folder 2.0 renamed, as `path: <kind of name>`."""
+    """Each place a file, or its path, names a skill or script 2.0 renamed, as `path: <kind of name>`."""
     return [
         f"{rel}: {kind}"
         for rel, text in files.items()
         for kind, pattern in OLD_SKILL_NAMES.items()
         if pattern.search(rel) or pattern.search(text)
     ]
+
+
+# The name the plugin had before 2.0. No tracked file holds it, in its text or its path, in any
+# letter case. It is built from pieces so that this file does not contain it. Four things are
+# exempt, and nothing else:
+#   1. everything under docs/plans/;
+#   2. the row of docs/plans.md that links the plan whose file is named after it;
+#   3. that plan's own name, where a file links the plan or names one of its slices or branches;
+#   4. the text of the README section headed "Renamed in 2.0".
+OLD_NAME_TEXT = "way" + "point"
+OLD_NAME = re.compile(OLD_NAME_TEXT, re.IGNORECASE)
+OLD_PLAN_NAME = re.compile(r"(?<![A-Za-z0-9_])" + OLD_NAME_TEXT + r"-2(?![\w]|\.\d)")
+OLD_NAME_SECTION = ("README.md", "Renamed in 2.0")
+PLANNING_INDEX_FILE = "docs/plans.md"
+
+
+def section_lines(text: str, heading: str) -> set[int]:
+    """The line numbers under a heading with that exact title, up to the next heading of the same
+    or a higher level. The heading's own line is not one of them, and a fenced block ends nothing."""
+    inside: set[int] = set()
+    level = 0
+    fence = None
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker:
+            if fence is None:
+                fence = marker[1]
+            elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+                fence = None
+        title = re.match(r"^(#{1,6})\s+(.*?)\s*$", line) if fence is None and not marker else None
+        if title and level and len(title[1]) <= level:
+            level = 0
+        if level:
+            inside.add(number)
+        elif title and title[2] == heading:
+            level = len(title[1])
+    return inside
+
+
+def old_name_hits(files: dict[str, str]) -> list[str]:
+    """Each tracked file that holds the plugin's earlier name, as `path: the path` or `path:line`."""
+    index_row = re.compile(r"\]\(plans/" + OLD_NAME_TEXT + r"-2\.md\)")
+    hits: list[str] = []
+    for rel, text in files.items():
+        if rel.startswith(PLANS_FOLDER):
+            continue
+        if OLD_NAME.search(OLD_PLAN_NAME.sub("", rel)):
+            hits.append(f"{rel}: the path")
+        exempt = section_lines(text, OLD_NAME_SECTION[1]) if rel == OLD_NAME_SECTION[0] else set()
+        for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
+            if number in exempt or (rel == PLANNING_INDEX_FILE and index_row.search(line)):
+                continue
+            if OLD_NAME.search(OLD_PLAN_NAME.sub("", line)):
+                hits.append(f"{rel}:{number}")
+    return hits
 
 
 def first_with_plans_block(text: str) -> str | None:
@@ -343,7 +396,7 @@ class PackageTests(unittest.TestCase):
         for field in ("name", "version", "description"):
             self.assertIsInstance(self.manifest.get(field), str)
             self.assertTrue(self.manifest[field].strip(), field)
-        self.assertEqual(self.manifest["name"], "waypoint")
+        self.assertEqual(self.manifest["name"], "upshot")
         self.assertRegex(self.manifest["version"], SEMVER)
         author = self.manifest.get("author")
         self.assertIsInstance(author, dict)
@@ -357,7 +410,7 @@ class PackageTests(unittest.TestCase):
 
     def test_claude_manifest_metadata(self) -> None:
         manifest = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(manifest["name"], "waypoint")
+        self.assertEqual(manifest["name"], "upshot")
         self.assertRegex(manifest["version"], SEMVER)
         for field in ("description",):
             self.assertTrue(manifest[field].strip())
@@ -387,8 +440,11 @@ class PackageTests(unittest.TestCase):
     def test_npm_package_holds_only_the_tools(self) -> None:
         # A Git install packs the repository, so `files` decides what a pinned `npx` installs.
         package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(package["files"], ["bin/", "tools/"])
-        self.assertEqual(package["bin"], {"waypoint": "bin/waypoint.mjs"})
+        self.assertEqual(package["files"], ["tools/"])
+        self.assertEqual(package["bin"], {"upshot": "tools/upshot.mjs"})
+        self.assertTrue((PLUGIN_ROOT / "tools" / "upshot.mjs").is_file())
+        # Claude's plugin reference: claude.ai does not install a plugin that has this folder.
+        self.assertFalse((PLUGIN_ROOT / "bin").exists(), "the bin folder is back")
         for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundledDependencies"):
             self.assertNotIn(key, package)
         # Git installs run these, so none may exist.
@@ -398,8 +454,8 @@ class PackageTests(unittest.TestCase):
 
     def test_claude_marketplace_lists_repo_plugin(self) -> None:
         market = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(market["name"], "waypoint")
-        self.assertEqual([p["name"] for p in market["plugins"]], ["waypoint"])
+        self.assertEqual(market["name"], "upshot")
+        self.assertEqual([p["name"] for p in market["plugins"]], ["upshot"])
         self.assertEqual(market["plugins"][0]["source"], "./")
 
     def test_exact_skills_and_skill_documents(self) -> None:
@@ -501,7 +557,7 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((PLUGIN_ROOT / ("way" + "point" + ".json")).exists())
 
     def test_retired_name_check_fails_on_each_name(self) -> None:
-        skill = "skills/waypoint-plan/SKILL.md"
+        skill = "skills/upshot-plan/SKILL.md"
         spellings = {
             "the retired settings file": ["a `" + "way" + "point" + ".json`", "Way" + "point" + ".JSON"],
             "the earlier major version": ["behaves as 1." + "x", "from v1." + "x to 2.0", "1." + "X skills"],
@@ -512,7 +568,7 @@ class PackageTests(unittest.TestCase):
                 with self.subTest(kind=kind, name=name):
                     self.assertEqual(retired_name_hits({skill: f"See {name}.\n"}), [f"{skill}: {kind}"])
         self.assertEqual(retired_name_hits({"references/" + "super" + "powers-map.md": "x"}), ["references/" + "super" + "powers-map.md: the earlier workflow plugin"])
-        clean = ("Version 2.1." + "x is later.", "See 11." + "x and 0.1." + "x0.", "A waypoint and a json file.", "docs/plans.md")
+        clean = ("Version 2.1." + "x is later.", "See 11." + "x and 0.1." + "x0.", "A " + OLD_NAME_TEXT + " and a json file.", "docs/plans.md")
         for text in clean:
             with self.subTest(text=text):
                 self.assertEqual(retired_name_hits({"x.md": text}), [])
@@ -525,11 +581,11 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(old_skill_name_hits(files), [])
 
     def test_old_skill_name_check_fails_on_each_name(self) -> None:
-        self.assertGreaterEqual(len(OLD_SKILL_NAMES), 15)
+        self.assertEqual(len(OLD_SKILL_NAMES), 12)
         for kind, parts in OLD_SKILL_NAME_PIECES.items():
             name = "".join(parts)
             forms = {
-                "x.md": (f"Use `waypoint:{name}`.\n", f"Run ${name} now.\n", f"See {name.upper()}.\n"),
+                "x.md": (f"Use `upshot:{name}`.\n", f"Run ${name} now.\n", f"See {name.upper()}.\n"),
                 f"skills/{name}/SKILL.md": ("x\n",),
             }
             for rel, texts in forms.items():
@@ -540,13 +596,65 @@ class PackageTests(unittest.TestCase):
             *EXPECTED_SKILLS,
             "Use test-driven development and systematic debugging.",
             "Writing plans and writing skills, then verification before completion.",
-            "A my-" + "".join(OLD_SKILL_NAME_PIECES["the old entry skill"]) + "-x identifier.",
-            "waypoint-" + "completed and waypoint-planning are different words.",
-            "A task_workspace.py helper writes to .waypoint/tasks/.",
+            "A my-" + "".join(OLD_SKILL_NAME_PIECES["the old worktree skill"]) + "-x identifier.",
+            "A task_workspace.py helper writes to .upshot/tasks/.",
         )
         for text in clean:
             with self.subTest(text=text):
                 self.assertEqual(old_skill_name_hits({"x.md": f"See {text}.\n"}), [])
+
+    def test_no_tracked_file_holds_the_earlier_name(self) -> None:
+        names = tracked_files(PLUGIN_ROOT)
+        self.assertGreater(len(names), 100)
+        self.assertEqual(old_name_hits({name: tracked_text(name, PLUGIN_ROOT) for name in names}), [])
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^#{1,6} Renamed in 2\.0$", readme, re.M)), 1)
+        self.assertIn("renamed-in-20", heading_anchors(PLUGIN_ROOT / "README.md"))
+
+    def test_earlier_name_check_fails_when_the_name_is_put_back(self) -> None:
+        old = OLD_NAME_TEXT
+        # A copy of a real file with the name put back, in each letter case.
+        for name in ("README.md", "AGENTS.md", "package.json", ".claude-plugin/plugin.json", "skills/upshot-start/SKILL.md"):
+            text = tracked_text(name, PLUGIN_ROOT)
+            self.assertEqual(old_name_hits({name: text}), [])
+            for new, put_back in (("upshot", old), ("Upshot", old.capitalize()), ("UPSHOT", old.upper())):
+                if new not in text:
+                    continue
+                with self.subTest(file=name, form=put_back):
+                    self.assertNotEqual(old_name_hits({name: text.replace(new, put_back, 1)}), [])
+        # The same file under its earlier path.
+        skill = tracked_text("skills/upshot-start/SKILL.md", PLUGIN_ROOT)
+        self.assertEqual(old_name_hits({f"skills/{old}-start/SKILL.md": skill}), [f"skills/{old}-start/SKILL.md: the path"])
+        self.assertEqual(old_name_hits({f"bin/{old.upper()}.mjs": "x\n"}), [f"bin/{old.upper()}.mjs: the path"])
+        for text in (f"Use `{old}:{old}-plan`.", f"${old}-plan", f"{old.upper()}_PREVIEW_PORT", f"window.{old}Preview", f".{old}/tasks/", f"octadecimal/{old}"):
+            with self.subTest(text=text):
+                self.assertEqual(old_name_hits({"x.md": f"one\n{text}\n"}), ["x.md:2"])
+
+    def test_earlier_name_check_has_exactly_four_exemptions(self) -> None:
+        old = OLD_NAME_TEXT
+        title = old.capitalize()
+        # 1. Everything under docs/plans/.
+        self.assertEqual(old_name_hits({f"docs/plans/{old}-2.md": f"# {title} 2.0\n", f"docs/plans/mockups/{old}-2/18.html": old}), [])
+        self.assertEqual(old_name_hits({"docs/other/x.md": old}), ["docs/other/x.md:1"])
+        # 2. The row of the planning index that links the plan, and no other line of that file.
+        row = f"| [{title} 2.0](plans/{old}-2.md) | Working on {title} |"
+        self.assertEqual(old_name_hits({"docs/plans.md": f"# Planning index\n\n{row}\n"}), [])
+        self.assertEqual(old_name_hits({"docs/plans.md": f"{row}\n| [Other](plans/other.md) | {title} |\n"}), ["docs/plans.md:2"])
+        self.assertEqual(old_name_hits({"README.md": row}), ["README.md:1"])
+        # 3. The plan's own name, where a file links the plan or names a slice or a branch of it.
+        for text in (f"[the plan](docs/plans/{old}-2.md#the-rename-to-upshot)", f"Slice: {old}-2/18", f"`{old}-2-18`", f"build-{old}-2", f"plan-{old}-2-follow-ups"):
+            with self.subTest(allowed=text):
+                self.assertEqual(old_name_hits({"AGENTS.md": text}), [])
+        for text in (f"{old}-20", f"{old}-2.0", f"{title}-2", f"{old}-3", f"{old}-2x", f"my{old}-2", f"{old}-2 and {old}"):
+            with self.subTest(refused=text):
+                self.assertEqual(old_name_hits({"AGENTS.md": text}), ["AGENTS.md:1"])
+        # 4. The text of one README section, to the next heading of its level, and in no other file.
+        section = f"# Readme\n\nIntro.\n\n## Renamed in 2.0\n\n{title} is the earlier name.\n\n```text\n# {old}\n```\n\n### Steps\n\n`{old}@{old}`\n\n## Next\n\nAfter.\n"
+        self.assertEqual(old_name_hits({"README.md": section}), [])
+        self.assertEqual(old_name_hits({"README.md": section + f"{old}\n"}), ["README.md:20"])
+        self.assertEqual(old_name_hits({"README.md": section.replace("Intro.", title)}), ["README.md:3"])
+        self.assertEqual(old_name_hits({"README.md": section.replace("## Renamed in 2.0", f"## Renamed in 2.0 from {title}")}), ["README.md:5", "README.md:7", "README.md:10", "README.md:15"])
+        self.assertEqual(old_name_hits({"docs/adopting.md": section}), ["docs/adopting.md:7", "docs/adopting.md:10", "docs/adopting.md:15"])
 
     def test_link_validation_excludes_examples_but_keeps_real_links(self) -> None:
         document = "[real](real.md)\n````md\n[example](missing.md)\n```\n````\n[after](after.md)"
@@ -611,7 +719,7 @@ class PackageTests(unittest.TestCase):
     def test_merge_exception_check_fails_on_drift(self) -> None:
         files = shared_markdown()
         home = files[MERGE_EXCEPTIONS_HOME]
-        skill = "skills/waypoint-deliver/SKILL.md"
+        skill = "skills/upshot-deliver/SKILL.md"
         entries = re.findall(r"^\d\. \*\*.*?(?=^\d\. |\n\n)", merge_exception_section(home), re.M | re.S)
         self.assertEqual(len(entries), 3)
         for number, entry in enumerate(entries, start=1):
@@ -651,15 +759,15 @@ class PackageTests(unittest.TestCase):
 
     def test_neutral_scope_covers_shared_text(self) -> None:
         self.assertTrue(NEUTRAL_SCOPE)
-        self.assertIn("skills/waypoint-plan/SKILL.md", NEUTRAL_SCOPE)
+        self.assertIn("skills/upshot-plan/SKILL.md", NEUTRAL_SCOPE)
         self.assertIn("references/model-routing.md", NEUTRAL_SCOPE)
 
     def test_allowlist_matching_respects_path_segments(self) -> None:
         self.assertFalse(is_neutral_scope("references/providers/codex.md"))
-        self.assertFalse(is_neutral_scope("skills/waypoint-start/references/codex-tools.md"))
+        self.assertFalse(is_neutral_scope("skills/upshot-start/references/codex-tools.md"))
         self.assertTrue(is_neutral_scope("references/providers/nested/extra.md"))
-        self.assertTrue(is_neutral_scope("skills/waypoint-start/references/nested/x-tools.md"))
-        self.assertTrue(is_neutral_scope("skills/waypoint-author-skills/references/sub/packaging-x.md"))
+        self.assertTrue(is_neutral_scope("skills/upshot-start/references/nested/x-tools.md"))
+        self.assertTrue(is_neutral_scope("skills/upshot-author-skills/references/sub/packaging-x.md"))
 
     def test_shared_text_is_provider_neutral(self) -> None:
         for rel in NEUTRAL_SCOPE:
@@ -670,7 +778,7 @@ class PackageTests(unittest.TestCase):
         fenced = "```text\nspawn_agent:\n```\n"
         self.assertEqual(lint_text(fenced, "x.md"), ["spawn_agent"])
         self.assertEqual(lint_text("```\n${description}\n```\n", "x.md"), [])
-        self.assertEqual(lint_text("Use $waypoint-plan.", "x.md"), ["$waypoint-plan"])
+        self.assertEqual(lint_text("Use $upshot-plan.", "x.md"), ["$upshot-plan"])
         hits = {
             "Use opus here.": "opus",
             "Use SONNET here.": "SONNET",
@@ -697,7 +805,7 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(lint_text(text, "x.md"), terms)
         clean = (
             "See [codex.md](providers/codex.md) and [claude-code.md](providers/claude-code.md).",
-            "Read [tools](../waypoint-start/references/claude-code-tools.md), codex-tools.md.",
+            "Read [tools](../upshot-start/references/claude-code-tools.md), codex-tools.md.",
             "See packaging-codex.md and references/providers/claude-code.md.",
             "Use [packaging](references/packaging-claude-code.md).",
             "An agent dispatch.",
@@ -715,12 +823,12 @@ class PackageTests(unittest.TestCase):
 
     def test_naming_check_fails_when_a_skill_names_a_project(self) -> None:
         files = shipped_files()
-        skill = "skills/waypoint-plan/SKILL.md"
+        skill = "skills/upshot-plan/SKILL.md"
         self.assertIn(skill, files)
         spellings = {
             "the pilot project": ["folk" + "stead", "Folk" + "Stead", "folk" + "-stead"],
             "its reference project": ["Virtue" + " Crew", "virtue" + "crew", "Virtue" + "-" + "Crew", "VIRTUE" + "_" + "CREW"],
-            "its branch prefix": ["d" + "h" + "/" + "waypoint-2-3", "branch `" + "d" + "h" + "/plan-x`", "origin/" + "d" + "h" + "/x"],
+            "its branch prefix": ["d" + "h" + "/" + "upshot-2-3", "branch `" + "d" + "h" + "/plan-x`", "origin/" + "d" + "h" + "/x"],
         }
         for kind, names in spellings.items():
             for name in names:
@@ -756,9 +864,9 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Slice / merge policy:", template.group(1))
 
     def test_entry_skill_routes_to_the_plan_workflow(self) -> None:
-        text = (PLUGIN_ROOT / "skills" / "waypoint-start" / "SKILL.md").read_text(encoding="utf-8")
+        text = (PLUGIN_ROOT / "skills" / "upshot-start" / "SKILL.md").read_text(encoding="utf-8")
         targets = (
-            "](../waypoint-build/SKILL.md)",
+            "](../upshot-build/SKILL.md)",
             "](../../references/plan-format.md)",
             "](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)",
         )
@@ -772,14 +880,14 @@ class PackageTests(unittest.TestCase):
         expected = {
             "references/ci-completion.md",
             "references/delivery-checkpoint.md",
-            "skills/waypoint-tasks/SKILL.md",
-            "skills/waypoint-start/SKILL.md",
-            "skills/waypoint-verify/SKILL.md",
-            "skills/waypoint-build/SKILL.md",
-            "skills/waypoint-deliver/SKILL.md",
-            "skills/waypoint-plan/SKILL.md",
-            "skills/waypoint-plan/planning-with-plans.md",
-            "skills/waypoint-task-plan/SKILL.md",
+            "skills/upshot-tasks/SKILL.md",
+            "skills/upshot-start/SKILL.md",
+            "skills/upshot-verify/SKILL.md",
+            "skills/upshot-build/SKILL.md",
+            "skills/upshot-deliver/SKILL.md",
+            "skills/upshot-plan/SKILL.md",
+            "skills/upshot-plan/planning-with-plans.md",
+            "skills/upshot-task-plan/SKILL.md",
         }
         self.assertLessEqual(expected, set(conditioned))
         for rel, text in conditioned.items():
@@ -788,9 +896,9 @@ class PackageTests(unittest.TestCase):
 
     def test_plan_condition_says_what_holds_without_the_index(self) -> None:
         paths = (
-            "skills/waypoint-start/SKILL.md",
-            "skills/waypoint-task-plan/SKILL.md",
-            "skills/waypoint-tasks/SKILL.md",
+            "skills/upshot-start/SKILL.md",
+            "skills/upshot-task-plan/SKILL.md",
+            "skills/upshot-tasks/SKILL.md",
             "references/delivery-checkpoint.md",
         )
         for rel in paths:
@@ -818,10 +926,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(plan_condition_problems(fenced), [])
 
     def test_planning_page_links_the_build_skill(self) -> None:
-        text = (PLUGIN_ROOT / "skills" / "waypoint-plan" / "planning-with-plans.md").read_text(
+        text = (PLUGIN_ROOT / "skills" / "upshot-plan" / "planning-with-plans.md").read_text(
             encoding="utf-8"
         )
-        self.assertIn("](../waypoint-build/SKILL.md)", text)
+        self.assertIn("](../upshot-build/SKILL.md)", text)
 
     def test_codex_manifest_points_at_the_icon(self) -> None:
         interface = self.manifest["interface"]
@@ -875,7 +983,7 @@ class PackageTests(unittest.TestCase):
     def test_readme_states_the_version_and_the_skill_count(self) -> None:
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"Version {EXPECTED_VERSION}", readme)
-        counts = re.findall(r"all (\d+) (?:Waypoint |`waypoint:` )?skills", readme)
+        counts = re.findall(r"all (\d+) (?:Upshot |`upshot:` )?skills", readme)
         self.assertGreaterEqual(len(counts), 3)
         for count in counts:
             self.assertEqual(int(count), len(EXPECTED_SKILLS))

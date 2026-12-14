@@ -266,7 +266,7 @@ describe("runQuery", () => {
   it("refuses to answer when the plans fail the check", () => {
     const result = run(["status"], [doc("a.md", "## Slice 1: One\n\n- **Status:** Merged.\n")], "| [A](plans/a.md) |\n");
     assert.equal(result.code, 1);
-    assert.ok(result.stderr.includes("Run waypoint plans check first"));
+    assert.ok(result.stderr.includes("Run upshot plans check first"));
     assert.equal(result.stdout, "");
   });
 });

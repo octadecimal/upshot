@@ -1,5 +1,5 @@
 // Keeps references/plan-format.md in step with the plan tools: its template, filled in, and its
-// examples must pass `waypoint plans check` in a scratch repository.
+// examples must pass `upshot plans check` in a scratch repository.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const bin = join(root, "bin", "waypoint.mjs");
+const bin = join(root, "tools", "upshot.mjs");
 const reference = readFileSync(join(root, "references", "plan-format.md"), "utf8").replace(/\r\n/g, "\n");
 const temps = [];
 
@@ -46,7 +46,7 @@ function fill(text, pick) {
 
 /** A scratch repo root holding the given files, keyed by path under it. */
 function repo(files) {
-  const dir = mkdtempSync(join(tmpdir(), "waypoint-format-"));
+  const dir = mkdtempSync(join(tmpdir(), "upshot-format-"));
   temps.push(dir);
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
@@ -55,7 +55,7 @@ function repo(files) {
   return dir;
 }
 
-const waypoint = (cwd, ...args) => {
+const upshot = (cwd, ...args) => {
   const result = spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8" });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 };
@@ -73,7 +73,7 @@ function templateRepo(pick, extra = {}) {
 describe("references/plan-format.md", () => {
   for (const pick of ["first", "last"]) {
     it(`has a template that passes check when filled in with the ${pick} choice`, () => {
-      const result = waypoint(repo(templateRepo(pick)), "plans", "check");
+      const result = upshot(repo(templateRepo(pick)), "plans", "check");
       assert.equal(result.code, 0, result.stderr);
       assert.equal(result.stdout, "Plan check passed: 1 plan, 1 slice.\n");
     });
@@ -93,9 +93,9 @@ describe("references/plan-format.md", () => {
     files["docs/plans.md"] += `\n${section}`;
     files["docs/plans/example-plan.md"] = files["docs/plans/example-plan.md"].replace(/^(- \*\*Gates:\*\*.*)$/m, `$1\n${field.trim()}`);
     const dir = repo(files);
-    const result = waypoint(dir, "plans", "check");
+    const result = upshot(dir, "plans", "check");
     assert.equal(result.code, 0, result.stderr);
-    const [slice] = JSON.parse(waypoint(dir, "plans", "status", "--json").stdout);
+    const [slice] = JSON.parse(upshot(dir, "plans", "status", "--json").stdout);
     assert.deepEqual(slice.fields, { Tier: ["T1", "T2"] });
   });
 
@@ -105,13 +105,13 @@ describe("references/plan-format.md", () => {
     const withField = (line) => (text) => text.replace(/^(- \*\*Gates:\*\*.*)$/m, `$1\n${line}`);
     const undeclared = templateRepo("first");
     undeclared["docs/plans/example-plan.md"] = withField(field.trim())(undeclared["docs/plans/example-plan.md"]);
-    const missing = waypoint(repo(undeclared), "plans", "check");
+    const missing = upshot(repo(undeclared), "plans", "check");
     assert.equal(missing.code, 1);
     assert.match(missing.stderr, /Tier is not a field/);
     const outside = templateRepo("first");
     outside["docs/plans.md"] += `\n${section}`;
     outside["docs/plans/example-plan.md"] = withField("- **Tier:** T1, high")(outside["docs/plans/example-plan.md"]);
-    const bad = waypoint(repo(outside), "plans", "check");
+    const bad = upshot(repo(outside), "plans", "check");
     assert.equal(bad.code, 1);
     assert.match(bad.stderr, /Tier items must match .*high/);
   });
@@ -120,9 +120,9 @@ describe("references/plan-format.md", () => {
     const [index] = blocks("## The planning index");
     const [plan] = blocks("## Example");
     const dir = repo({ "docs/plans.md": index, "docs/plans/search.md": plan });
-    const result = waypoint(dir, "plans", "check");
+    const result = upshot(dir, "plans", "check");
     assert.equal(result.code, 0, result.stderr);
-    const slices = JSON.parse(waypoint(dir, "plans", "status", "--json").stdout);
+    const slices = JSON.parse(upshot(dir, "plans", "status", "--json").stdout);
     assert.deepEqual(
       slices.map((slice) => [slice.ref, slice.state]),
       [
@@ -134,7 +134,7 @@ describe("references/plan-format.md", () => {
         ["search/5", "superseded"],
       ],
     );
-    const [waiting] = JSON.parse(waypoint(dir, "plans", "ready", "--all", "--json").stdout);
+    const [waiting] = JSON.parse(upshot(dir, "plans", "ready", "--all", "--json").stdout);
     assert.equal(waiting.ref, "search/2a");
     assert.deepEqual(waiting.reasons, ["gates: the shortcut key is chosen", "waits on: Slice 2", "waits on: accounts/4"]);
   });

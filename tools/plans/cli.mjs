@@ -1,4 +1,4 @@
-// The `waypoint plans` command: reads docs/plans.md and docs/plans/*.md under a repository root and
+// The `upshot plans` command: reads docs/plans.md and docs/plans/*.md under a repository root and
 // runs `check`, `status`, or `ready`. Exit codes: 0 success, 1 the plans have problems, 2 usage or
 // an unreadable plans folder. Extra slice fields come from the "Slice fields" section of docs/plans.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -21,7 +21,7 @@ function loadPlans(root) {
 }
 
 /**
- * Runs `waypoint <args>` from `root` and returns the exit code and what to print. The extra slice
+ * Runs `upshot <args>` from `root` and returns the exit code and what to print. The extra slice
  * fields come from the "Slice fields" section of `root`'s docs/plans.md (no section means none); pass
  * `options`, as `{ fields: { <name>: { pattern } } }`, to use them instead. A mistake in the section
  * is a check problem either way. No other file is read.
