@@ -45,8 +45,10 @@ while adopting:
 
 ### Slice 1: Linking Upshot, pnpm, and the npx warning
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build by the user on Dec 14, 2026.
 
 **Outcome** `docs/adopting.md` states which ref an adopting repository links
 Upshot's docs at, and why, and says that the pinned command works in a pnpm
