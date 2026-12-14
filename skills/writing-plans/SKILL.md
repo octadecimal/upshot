@@ -11,16 +11,16 @@ Turn an approved goal or design into a buildable plan with exact paths, interfac
 
 This skill is the detailed-planning phase of `waypoint:waypoint-plan`, not a second brainstorming gate. Carry accepted design decisions forward. Ask only when missing information materially changes the outcome and cannot be resolved from the repository. Plan-only stays plan-only. In auto mode, create the plan and continue with the appropriate executor without asking for the same approval again.
 
-**With plans.** A repository whose root holds a `waypoint.json` keeps its plans
-in `docs/plans/`, already divided into slices. Check for the file once, at the
+**With plans.** A repository that has `docs/plans.md` keeps its plans in
+`docs/plans/`, already divided into slices. Check for the file once, at the
 start. When it exists and the work is a plan or a slice, this skill does one
 thing: the owner of one slice turns that slice into tasks, as
 [one slice into private tasks](#one-slice-into-private-tasks) describes. Read
 that section now and apply it over the rest of this skill. It never turns a
 plan in `docs/plans/` into tasks, and never writes one: planning there
-belongs to `waypoint:waypoint-plan`. With no `waypoint.json`, skip that
+belongs to `waypoint:waypoint-plan`. Without `docs/plans.md`, skip that
 section and follow the rest of this skill as written, even when the
-repository keeps Markdown plans of its own.
+repository keeps Markdown plans somewhere else.
 
 ## Inspect before planning
 
@@ -200,8 +200,8 @@ For a substantial or high-risk plan, dispatch a read-only plan reviewer in the p
 
 ## One slice into private tasks
 
-This section applies only when the repository's root holds a `waypoint.json`
-and the work is one slice of a plan in `docs/plans/`. Without that file,
+This section applies only when the repository has `docs/plans.md` and the
+work is one slice of a plan in `docs/plans/`. Without `docs/plans.md`,
 nothing here applies.
 
 The plan in `docs/plans/` is the shared record, and the
@@ -269,7 +269,7 @@ design approval alone does not start implementation. Current-head passing CI is
 required before hands-on testing. Merge requires a later, explicit approval after
 the user tests that revision.
 
-**With plans.** For a slice in a repository whose root holds a `waypoint.json`,
+**With plans.** For a slice in a repository that has `docs/plans.md`,
 [slice delivery](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
-says who merges and when, in place of the last two sentences above. With no
-`waypoint.json`, nothing in this handoff changes.
+says who merges and when, in place of the last two sentences above. Without
+`docs/plans.md`, nothing in this handoff changes.

@@ -21,7 +21,7 @@ Scope / acceptance: <outcome and remaining conditions>
 Request coverage: <original requested outcomes, later explicit exclusions,
                    verification evidence and any remaining omissions>
 Mode / authority: <user instruction, delivery target, local-only/no-run limits>
-Slice / merge policy: <not applicable with no waypoint.json or no slice; else the
+Slice / merge policy: <not applicable with no docs/plans.md or no slice; else the
                        reference <plan>/<id>, its policy, where and when that was
                        read, and who merges>
 Pending decision: <none, or exact question, artifact/revision, options,
@@ -54,9 +54,10 @@ build/version evidence, or a witnessed build/start from that worktree and conten
 revision plus an application health check. Record which evidence was available.
 
 **With plans.** Fill the `Slice / merge policy` line only when the
-repository's root holds a `waypoint.json` and the work is a slice of a plan.
-With no `waypoint.json`, write `not applicable` there or leave the line out:
-nothing changes in the rest of this checkpoint. For a slice, record:
+repository has `docs/plans.md` and the work is a slice of a plan. Without
+`docs/plans.md`, or for work that is not a slice, write `not applicable` there
+or leave the line out: nothing changes in the rest of this checkpoint. For a
+slice, record:
 
 - the reference, `<plan>/<id>`, as the
   [plan format](plan-format.md#references) writes it, and the slice's branch

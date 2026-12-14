@@ -44,20 +44,22 @@ resuming a workflow. Invoke skills as the provider file states.
 | Finish a branch, deliver a green PR, repair CI, or approved post-test merge | [waypoint-complete](../waypoint-complete/SKILL.md) |
 | Create, edit, or validate agent skills | [writing-skills](../writing-skills/SKILL.md) |
 
-**With plans.** A repository whose root holds a `waypoint.json` keeps its plans
-as checked files in `docs/plans/` and builds them one slice at a time. Check
-for the file once, before choosing an entry point. When it exists and the task
-is about a plan or a slice, choose from these rows first, and use the table
-above for everything else. With no `waypoint.json`, skip this paragraph, its
-rows, and the paragraph after them, and use the table above as written, even
-when the repository keeps Markdown plans that look like this format.
+**With plans.** A repository that has `docs/plans.md`, the planning index,
+keeps its plans as checked files in `docs/plans/` and builds them one slice at
+a time. Check for the file once, before choosing an entry point. When it
+exists and the task is about planning, a plan, or a slice, choose from these
+rows first, and use the table above for everything else. The index alone is
+the condition: the first two rows apply even when no plan or slice covers the
+subject yet. Without `docs/plans.md`, skip this paragraph, its rows, and the
+paragraph after them, and use the table above as written, even when the
+repository keeps Markdown plans somewhere else that look like this format.
 
 | Task | Entry point |
 | --- | --- |
 | Plan new work, or add to or change a plan | [waypoint-plan](../waypoint-plan/SKILL.md), which ends in a plan pull request and one handoff question, never in built code |
 | Build one or more planned slices, ask which slices are ready to build, or take a build pick from a planning thread | [waypoint-build](../waypoint-build/SKILL.md), as the build coordinator |
 | Deliver one slice that this session owns: a build launched this session for it, or the user asked this session to deliver that slice itself, without a build | [waypoint-complete](../waypoint-complete/SKILL.md), under [slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans). When the slice needs more than one task, write them with [writing-plans](../writing-plans/SKILL.md) and run them with [executing-plans](../executing-plans/SKILL.md), which also says how to continue a slice another session began. Before the first wait or handoff, record the slice and its merge policy in the [delivery checkpoint](../../references/delivery-checkpoint.md) |
-| Read, write, or check a plan, a slice reference, a state, a field, or `waypoint.json` | [The plan format](../../references/plan-format.md) |
+| Read, write, or check a plan, a slice reference, a state, a field, or the planning index | [The plan format](../../references/plan-format.md) |
 
 A request to build slices goes to the build coordinator even for one slice,
 because the coordinator records the pick before anything is built. A plan
@@ -86,7 +88,3 @@ live Git, PR, CI, worker, and runtime evidence before acting. Never mistake a
 checkpoint, old green check, or mockup click for current merge approval. Continue
 useful independent work while workers or CI run, following the
 [progress guidance](../../references/ci-completion.md#progress-without-repetition).
-
-Read [the migration map](../../references/superpowers-parity.md) when interpreting
-legacy workflow names. This plugin contains its own implementation and helpers;
-the original plugin is not required.

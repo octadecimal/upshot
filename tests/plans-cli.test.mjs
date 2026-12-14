@@ -128,7 +128,6 @@ describe("waypoint plans status and ready", () => {
 
 describe("the Slice fields section of docs/plans.md", () => {
   const SECTION = "\n## Slice fields\n\n- **Parity:** `^[A-Z]{1,2}\\d+$`\n- **Tier**\n";
-  const JSON_FIELDS = '{ "sliceFields": { "Parity": { "pattern": "^[A-Z]{1,2}\\\\d+$" } } }';
   const withParity = (value) => PLAN(`## Slice 1: First\n\n- **Status:** authorized on Dec 13, 2026\n- **Parity:** ${value}\n`);
   const files = (section = SECTION, plan = withParity("M12, H5 and AD1"), extra = {}) => ({ "docs/plans.md": INDEX + section, "docs/plans/one.md": plan, ...extra });
 
@@ -162,21 +161,6 @@ describe("the Slice fields section of docs/plans.md", () => {
       assert.equal(result.code, 1, section);
       assert.match(result.stderr, /^docs\/plans\/one\.md:7: .*Parity is not a field/m);
       assert.match(result.stderr, /1 plan problem\(s\)\./);
-    }
-  });
-
-  it("ignores a waypoint.json, whatever it holds", () => {
-    for (const config of ["{}", JSON_FIELDS, "{ nope", '{ "branchPrefix": "work/" }', '{ "unknown": 1 }']) {
-      const undeclared = waypoint(repo(files("", undefined, { "waypoint.json": config })), "plans", "check");
-      assert.equal(undeclared.code, 1, config);
-      assert.match(undeclared.stderr, /Parity is not a field/, config);
-      assert.doesNotMatch(undeclared.stderr, /waypoint\.json/, config);
-      const cwd = repo(files(SECTION, undefined, { "waypoint.json": config }));
-      for (const args of [["check"], ["status"], ["ready"], ["ready", "--json"]]) {
-        const result = waypoint(cwd, "plans", ...args);
-        assert.equal(result.code, 0, `${config} ${args.join(" ")}: ${result.stderr}`);
-        assert.equal(result.stderr, "");
-      }
     }
   });
 
@@ -217,7 +201,7 @@ describe("the Slice fields section of docs/plans.md", () => {
   });
 
   it("reports a usage error before missing plans, and missing plans with exit code 2", () => {
-    const cwd = repo({ "waypoint.json": "{ nope" });
+    const cwd = repo({ "README.md": "No plans here.\n" });
     const missing = waypoint(cwd, "plans", "check");
     assert.equal(missing.code, 2);
     assert.match(missing.stderr, /^No plans found: /);

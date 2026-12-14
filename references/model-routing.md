@@ -21,14 +21,14 @@ dispatch and follow-up tools.
   runs final checks, and owns Git and external mutations.
 
 Each branch has one Git owner. Normally that is the coordinator. In a repository
-whose root holds a `waypoint.json`, the owner of a slice's branch is whoever
+that has `docs/plans.md`, the owner of a slice's branch is whoever
 runs the slice: its own thread or session, or a subagent that a build launched
 in its own worktree. That owner is the coordinator for its slice. It commits,
 pushes, and owns the pull request, and it routes its own edits to workers as
 this guide requires. The build coordinator that launched it does not commit to
 that branch. An edit-only worker never commits, whoever dispatched it. See
-[one Git owner](ci-completion.md#one-git-owner). With no `waypoint.json`, only
-the main session's coordinator owns Git.
+[one Git owner](ci-completion.md#one-git-owner). Without `docs/plans.md`, and
+for work that is not a slice, only the main session's coordinator owns Git.
 
 "Astra" in a request or instruction means the planner role, not a model: it
 resolves to the current provider's planner model. Only an explicit model

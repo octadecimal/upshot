@@ -1,3 +1,5 @@
+This notice covers the code adapted from Superpowers 6.3.0 in skills/waypoint-plan/scripts/ (helper.js, server.cjs, start-server.cjs, frame-template.html), skills/waypoint-plan/spec-document-reviewer-prompt.md, and skills/writing-skills/scripts/render_graphs.mjs.
+
 MIT License
 
 Copyright (c) 2025 Jesse Vincent

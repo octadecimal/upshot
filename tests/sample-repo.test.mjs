@@ -57,9 +57,9 @@ const CASES = [
 ];
 
 describe("the sample repository", () => {
-  it("is plain files, with no Git metadata and an empty configuration", () => {
+  it("is plain files, with no Git metadata and no settings file", () => {
     assert.equal(existsSync(join(fixture, ".git")), false);
-    assert.deepEqual(JSON.parse(readFileSync(join(fixture, "waypoint.json"), "utf8")), {});
+    assert.deepEqual(readdirSync(fixture).sort(), ["AGENTS.md", "docs", "package.json", "src", "test"]);
     assert.match(readFileSync(join(fixture, "AGENTS.md"), "utf8"), /The default branch is `main`\./);
     assert.match(readFileSync(join(fixture, "AGENTS.md"), "utf8"), /`node --test`/);
   });
@@ -118,11 +118,8 @@ describe("a copy of the sample repository", () => {
     assert.deepEqual(slice.fields, { Parity: ["M1"] });
   });
 
-  it("fails check on the same copy without the declaration, even when a leftover settings file names the field", () => {
-    const dir = copyFixture({
-      "docs/plans/text-tidy.md": PARITY_SLICE,
-      "waypoint.json": () => '{ "sliceFields": { "Parity": { "pattern": "^[A-Z]{1,2}\\\\d+$" } } }',
-    });
+  it("fails check on the same copy without the declaration", () => {
+    const dir = copyFixture({ "docs/plans/text-tidy.md": PARITY_SLICE });
     const result = waypoint(dir, "plans", "check");
     assert.equal(result.code, 1);
     assert.equal(result.stdout, "");

@@ -12,13 +12,14 @@ justify its task-review packaging. Use this skill for tightly coupled or sequent
 tasks and limited collaboration capacity. It still dispatches or reuses one
 edit-only worker for each routine code/test task; sequential does not mean inline.
 
-**With plans.** A repository whose root holds a `waypoint.json` keeps its plans
-in `docs/plans/` and builds them one slice at a time. Check for the file once,
+**With plans.** A repository that has `docs/plans.md` keeps its plans in
+`docs/plans/` and builds them one slice at a time. Check for the file once,
 at the start. When it exists and the work is a slice, this skill executes the
 tasks of that one slice, and [executing one slice](#executing-one-slice) says
-what differs in each step. Read it before step 1. With no `waypoint.json`, skip
-that section and follow the rest of this skill unchanged, even when the
-repository keeps Markdown plans of its own.
+what differs in each step. Read it before step 1. Without `docs/plans.md`, or
+for work that is not a slice, skip that section and follow the rest of this
+skill unchanged, even when the repository keeps Markdown plans somewhere
+else.
 
 ## Preserve the task mode
 
@@ -107,8 +108,8 @@ report and explicit approval for that same revision.
 
 ## Executing one slice
 
-This section applies only when the repository's root holds a `waypoint.json`
-and the work is one slice of a plan in `docs/plans/`. Without that file,
+This section applies only when the repository has `docs/plans.md` and the
+work is one slice of a plan in `docs/plans/`. Without `docs/plans.md`,
 nothing here applies.
 
 "The plan" in the steps above then means the slice's tasks: the private task

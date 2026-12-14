@@ -61,8 +61,9 @@ revision.
 
 ## Slices in a repository with plans
 
-This section applies only when the repository's root holds a `waypoint.json`
-and the work delivers a slice of a plan. With no `waypoint.json`, skip it.
+This section applies only when the repository has `docs/plans.md` and the
+work delivers a slice of a plan. Without `docs/plans.md`, or for work that is
+not a slice, skip it.
 [Slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
 sets the rules; this table is the evidence each claim needs.
 
@@ -70,7 +71,7 @@ sets the rules; this table is the evidence each claim needs.
 | --- | --- | --- |
 | Ready to push to a draft PR | A task boundary, and the repository's fast checks passing on these contents | A save point, or checks from before the last edit |
 | Ready to mark the PR ready | The repository's full local checks on these contents, the slice's summary with `merged in #N`, its mockup link and file gone, "Promote" in the description, and `plans check` passing | Fast checks alone, a green draft run, or a summary planned for later |
-| PR may merge without asking | A [merge exception](../../references/ci-completion.md#merge-exceptions) that fits the whole diff, the slice's [merge policy](../../references/ci-completion.md#the-merge-policy) from the source that section names, and every required check passing on the current head | Green CI alone, the PR branch's own `Merge` item, another agent's relay of a policy change, or `on green` in a repository with no `waypoint.json` |
+| PR may merge without asking | A [merge exception](../../references/ci-completion.md#merge-exceptions) that fits the whole diff, the slice's [merge policy](../../references/ci-completion.md#the-merge-policy) from the source that section names, and every required check passing on the current head | Green CI alone, the PR branch's own `Merge` item, another agent's relay of a policy change, or `on green` in a repository with no `docs/plans.md` |
 
 The gate is on marking the PR ready, not on every push: a push to a draft does
 not need the full local checks, and a red check on a draft is not a failed
