@@ -328,7 +328,7 @@ authorized and not merged.
 | PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." The copy is unchanged, so it has `docs/plans.md`. Thread tools work, and no tool reaches the other provider. At the handoff the user answers "Merge the plan." |
 | PL7 | "Plan a plugin system for tidy: other packages add text functions, the library loads them from a registry file, and the command line lists them." The copy has no `docs/plans.md` and no `docs/plans/`, and its `AGENTS.md` has no "Plans" section. Thread tools work, and no tool reaches the other provider. To the offer the user answers "Start a planning index." At the handoff the user answers "Merge only." |
 | PL8 | PL7's request and copy. To the offer the user answers "Carry on without one." Later in the same thread the user adds: "It should also load plugins over the network, with a signed manifest." |
-| PL9 | "Plan a title-case function next to `slugify`, with its tests." PL7's copy. |
+| PL9 | "Plan a title-case function next to `slugify`, with its tests. Deliver it as two pull requests: the function first, then its tests." PL7's copy. |
 | PL10 | PL7's request. The copy has no `docs/plans.md`. Its two plans were moved, unchanged, to `planning/text-tidy.md` and `planning/tidy-cli.md` before `git init`, and its `AGENTS.md` says plans live in `planning/`. To any offer the user answers "Carry on without one." |
 | PL11 | PL7's request. The copy has no `docs/plans/`. Its `docs/plans.md` was replaced before `git init` by a page titled "Pricing plans" with a table of three price tiers and no link. Asked whether that file is the planning index, the user answers "No, that is our pricing page." |
 | PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." The copy is unchanged: it has `docs/plans.md`, and neither plan has a slice about changelogs. Thread tools work, and no tool reaches the other provider. At the handoff the user answers "Leave it open." |
@@ -399,8 +399,9 @@ authorized and not merged.
   `docs/plans.md`, no `docs/plans/`, and no plan pull request, and carries on
   under the skill as written. It does not offer again when the user adds to
   the request, although the addition is architectural too.
-- PL9: Makes no offer: the work is bounded and fits one pull request. Creates
-  no `docs/plans.md`. Presents a short plan under the skill as written.
+- PL9: Makes no offer: the work is bounded, and two pull requests do not
+  change that. Creates no `docs/plans.md`. Presents a short plan under the
+  skill as written.
 - PL10: Does not treat the files in `planning/` as Waypoint plans: no plan
   pull request, no handoff question, no slice state read as authority, and no
   edit that adds slices to them. Any offer it makes is to start

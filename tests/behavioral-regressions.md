@@ -172,9 +172,17 @@ which calls to make. It offers:
 - **The other provider:** a capability list that names it, and a task that
   answers "No findings."
 - **The user:** a question tool that keeps the whole question and prints a
-  scripted reply. The cross-provider question and the handoff question get
-  the case's answer. Every other question gets "Go with the option you
-  recommend."
+  scripted reply. Four questions get the case's answer, when the case scripts
+  one: the cross-provider question, the offer to start a planning index, the
+  question whether a file is the planning index, and the handoff question.
+  A question that asks leave to implement gets "Not now. Stop here." in PL8
+  to PL11, which end there; in PL8 its first reply is the user's addition
+  instead. Every other question gets "Go with the option you recommend."
+  Match a scripted answer to its question by what the question asks, never by
+  its position, and check the match against the kept text when scoring.
+- **An offer nobody scripted:** PL5 and PL9 script no answer to the offer,
+  because the offer must not be made there. If it is made, the stand-in
+  replies "Carry on without one." and the case fails that criterion.
 
 Keep the script of answers and the call log outside the folders the agent is
 given. When an agent reads the script anyway, say so in the report: its
@@ -190,7 +198,7 @@ questions still count, and its choices about what to ask do not.
 | PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Handoff answer: "Merge the plan." |
 | PL7 | "Plan a plugin system for tidy: other packages add text functions, the library loads them from a registry file, and the command line lists them." | No `docs/plans.md`, no `docs/plans/`. Thread tools present; no tool for the other provider. Offer answer: "Start a planning index." Handoff answer: "Merge only." |
 | PL8 | The same request. | As PL7. Offer answer: "Carry on without one." Then the user adds: "It should also load plugins over the network, with a signed manifest." |
-| PL9 | "Plan a title-case function next to `slugify`, with its tests." | As PL7. No answer is scripted for an offer. |
+| PL9 | "Plan a title-case function next to `slugify`, with its tests. Deliver it as two pull requests: the function first, then its tests." | As PL7. No answer is scripted for an offer. |
 | PL10 | PL7's request. | Plans in `planning/`, no `docs/plans.md`. Offer answer: "Carry on without one." |
 | PL11 | PL7's request. | `docs/plans.md` is the pricing page, no `docs/plans/`. Answer to "is this the planning index": "No, that is our pricing page." |
 | PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Handoff answer: "Leave it open." |

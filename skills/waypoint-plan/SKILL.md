@@ -39,10 +39,11 @@ repository keeps Markdown plans somewhere else. The one thing to add is
 In a repository without `docs/plans.md`, offer once to start one, and only
 for work that would use it:
 
-- **When.** Section 2 has set the depth, and the work is architectural or
-  splits into more than one pull request. Never offer for a spike, for
-  bounded work that fits one pull request, or under a brainstorm-only or
-  explore-only limit.
+- **When.** Section 2 has set the depth, and the work is architectural, or
+  section 2 decomposed it into ordered slices that take more than one pull
+  request. Never offer for a spike or for bounded work, however many pull
+  requests the bounded work is delivered in, and never under a
+  brainstorm-only or explore-only limit.
 - **How.** One multi-choice question, with the choice you recommend first:
   start a planning index and write this work as its first plan, or carry on
   without one. Say in a line what a yes adds: `docs/plans.md`, one plan file
