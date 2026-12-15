@@ -56,6 +56,9 @@ this format. Skills check for the file once, at the start of their work.
   exists yet. The slice delivery rules apply to work that is a slice.
 - **Without it:** a skill skips every paragraph marked "With plans" and every
   section that opens with this condition, and follows the rest of its text.
+  An explicit adoption request or accepted offer begins
+  [first-plan setup](project-setup.md) in the planning branch. The repository
+  enables the workflow when the new index lands.
 - **Work that is not a slice** is delivered the same way in every repository:
   verified locally, pushed once, and then opened as a pull request. Only a
   slice opens a draft pull request at its first commit.

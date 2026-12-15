@@ -1,15 +1,12 @@
 # Planning in a repository with plans
 
-This page applies only when the repository has `docs/plans.md`, the planning
-index, and the planning will write or change a plan in `docs/plans/`. That
-includes a subject no plan or slice covers yet, and a repository where the
-user has just accepted [the offer to start an index](SKILL.md#offer-a-planning-index)
-or explicitly requested adoption. In either case follow [project setup](../../references/project-setup.md)
+This page applies only when planning in a repository with the `docs/plans.md`
+index, or when writing the first plan after the user explicitly requests
+adoption or accepts [the offer to start an index](SKILL.md#offer-a-planning-index).
+For adoption, follow [project setup](../../references/project-setup.md)
 and include the index, first plan, shared launcher, contributor instructions,
 and CI check in the plan PR and its handoff.
-In a repository without `docs/plans.md`, nothing here applies: follow
-[the skill](SKILL.md) as written, even when the repository keeps Markdown plans
-somewhere else that look like this format.
+Without an index or adoption opt-in, follow [the skill](SKILL.md) as written.
 
 Here planning ends in a merged plan, not in built code. This thread takes a
 subject from a question to a plan pull request, asks the user one question
@@ -37,8 +34,9 @@ when each step happens.
 
 Commands, the default branch's checks, and the merge command come from the
 repository's `AGENTS.md`. Run the plan tools with the command it names for
-`plans check`, `plans status`, and `plans ready`. Read the default branch's
-name from the remote; never assume it.
+`plans check`, `plans status`, and `plans ready`. For first adoption, establish
+the shared command through project setup and use it to validate the new plan.
+Read the default branch's name from the remote.
 
 ## What a request authorizes
 
@@ -91,8 +89,9 @@ plan after the opt-in, using the shared setup contract.
 `plans/<plan>.md`, or `plans check` reports a problem in the index itself,
 do what [the plan format](../../references/plan-format.md#when-the-plan-workflow-applies)
 says before writing anything: show the user the file or the problem, and ask
-whether it is the planning index. On no, leave the file untouched, stop
-following this page, and carry on under the skill as written.
+whether it is the planning index. If the answer is no, leave the file
+untouched. For setup, stop adoption. For an ordinary planning request,
+continue under the skill as written.
 
 ## 2. Before writing: work in flight
 
@@ -101,8 +100,9 @@ Before writing any plan text:
 
 1. **Fetch the default branch**, and read plans from it, not from an older
    checkout.
-2. **Run `plans status <plan>` for every plan you will touch**: each plan you
-   will edit, and each plan whose slices yours will depend on.
+2. **Run `plans status <plan>` for every existing plan you will touch**:
+   each plan you will edit, and each plan whose slices yours will depend on.
+   Skip this lookup for a first adoption with no existing plans.
 3. **List the open pull requests and the files each changes.** For each one
    that changes a file you will edit (a plan, the index, or a mockup folder),
    read its diff of that file. A slice can be `in progress` there while the
@@ -242,6 +242,8 @@ not kept, or superseded is in none.
 Beside the question, show:
 
 - the pull request's URL and the head SHA the checks passed on;
+- for first adoption, the launcher, contributor instructions, and CI changes
+  the plan PR will merge alongside the index and first plan;
 - the three lists, each slice by reference and heading;
 - **a merge policy beside every slice in the first two lists**: the slice's
   `Merge` item when it has one, and otherwise `after testing`. Say that the

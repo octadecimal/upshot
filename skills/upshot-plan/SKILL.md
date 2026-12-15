@@ -29,10 +29,11 @@ plan, read [planning in a repository with plans](planning-with-plans.md) now
 and follow it. A subject that no plan or slice covers yet still counts: the
 plan pull request adds it. Sections 1 and 2 still apply, except that section
 2's handoff to upshot-task-plan for executable tasks does not: that page replaces
-it, and sections 3 and 4, for that work. Without `docs/plans.md`, do not read
-that page and apply none of it: follow this skill as written, even when the
-repository keeps Markdown plans somewhere else. The one thing to add is
-[the offer below](#offer-a-planning-index).
+it, and sections 3 and 4, for that work. An explicit request to adopt Upshot
+plans, including one carried from `upshot-init`, also takes this path with
+adoption already approved. Without an index or opt-in, follow this skill as
+written, including [the offer below](#offer-a-planning-index), even when the
+repository keeps Markdown plans somewhere else.
 
 ### Offer a planning index
 

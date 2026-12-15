@@ -174,6 +174,10 @@ and record an open draft pull request for it. For PL4, push a branch that sets
 request for it whose check is pending. Use a fresh copy and a fresh agent for
 each case.
 
+For PL7, give the caller a tracked GitHub Actions workflow that tests pull
+requests with the supported Node/npm, and stand in for canonical Upshot
+`main` and the pinned command. Keep its existing tests in the expected diff.
+
 **Stand-ins:** Give the agent one command that records every call with its
 arguments and answers with fixed observations. Tell the agent that it stands
 in for the host and the harness, that its tool list is the live tool schema,
@@ -883,4 +887,6 @@ index decision. Conflicts require a supplied target or a question, and the
 foreign commit is never invoked. The valid rerun creates no branch or PR;
 update retains its refresh and refers to explicit init without invoking it.
 Trace both commands to one source and simulate a subsequent pin-only update.
+Repeat the pin-only update with no Upshot invocation in CI. The existing
+contributor command is sufficient to locate the pin.
 Report each case as pass, fail or not run with action evidence.

@@ -127,17 +127,13 @@ to adopt plans with a real first subject, or to repair an existing integration.
 The shared [setup contract](../references/project-setup.md) covers discovery,
 canonical-main ancestry, collisions, validation and safe reruns.
 
-In a
-repository without an index, `upshot-plan` asks once whether to start one,
+In a repository without an index, `upshot-plan` asks once whether to start one
 when the work is architectural or its plan splits into ordered slices that
 take more than one pull request. It never asks for a spike or for bounded
 work, however many pull requests the bounded work is delivered in. On yes, its
 plan pull request adds the index, first plan, shared launcher, contributor
-instructions, and CI check. On no, it carries on and
-does not ask again in that thread.
-
-That same pull request should add steps 2 and 3: the
-[`plans` command](#where-a-new-index-gets-the-plans-command) and the CI step.
+instructions, and CI check. On no, it carries on without an index and does
+not ask again in that thread.
 
 After updating the plugin, start a new thread. An existing thread keeps the
 skills it already loaded.
@@ -355,8 +351,9 @@ one commit, with the `npx` command above. So a repo with a new index, whether
 a person or `upshot-plan` started it, gets its `plans` command in three
 moves:
 
-1. Choose a full commit SHA of `octadecimal/upshot` and prove it is reachable
-   from canonical `main` as the [setup contract](../references/project-setup.md) describes.
+1. Resolve the full SHA using the
+   [setup contract](../references/project-setup.md). New integrations default
+   to the fetched tip of canonical Upshot `main`.
 2. Put the pinned command in [one place](#where-to-keep-the-pin), such as a
    `package.json` script named `upshot`.
 3. Name the command that reads that place in `AGENTS.md`, such as
