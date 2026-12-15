@@ -45,6 +45,38 @@ depends on what was waiting for it:
   checked, and ask whether to go on without it. If they say yes, record it as
   "not run" with the reason.
 
+## Replacement after a rejection
+
+Apply the current provider's other-provider selection and replacement rule,
+including its eligibility and catalog evidence requirements. This procedure
+only applies when that rule identifies a preferred model and an eligible
+replacement from the same other provider. An approved review remains one review,
+not a new approval or a second result.
+
+If the preferred model is confirmed absent, select the eligible replacement
+directly. If a launch receives a terminal, model-specific availability or quota
+rejection before any substantive reviewer output, attempt the eligible
+replacement at most once. This includes a task that returns an ID and then
+fails on its first turn. An ID, startup status, or empty output alone is not
+substantive review output. Preserve the exact approved read-only brief, inputs,
+revision, reporting destination, and constraints. Record the model id that
+actually ran and count the review once.
+
+Remember a confirmed preferred-model rejection for the rest of this approved
+review run. Later reviews in that run go directly to an eligible replacement
+while the same constraints hold. Give one progress update for the run naming
+the replacement and the reason for switching; record each review's actual
+model and outcome. A new run starts with fresh evidence and no inherited
+rejection. Never widen a pin, provider restriction, cost ceiling, or host limit.
+
+Authentication or provider-wide failures, ambiguous timeouts, and failures
+after substantive review output are not evidence for a replacement. If the
+replacement is ineligible, absent, unconfirmed, or its launch fails, report
+the actual blocker and do not loop or retry another model. Follow the existing
+unavailable procedure above: planning asks whether to continue without the
+chosen review; a build records the review as not run and continues. The same
+applies when the preferred failure does not qualify for replacement.
+
 ## At planning start: three choices
 
 Ask once, as soon as the subject is clear, as one multi-choice question. It is

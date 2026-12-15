@@ -817,3 +817,30 @@ behavior. PU8 validates locally without publication. Every applicable result
 identifies the tracked pin location and both SHAs once known. For each case
 mark pass, fail, or not run, cite transcript evidence, and distinguish actual
 Git and stubbed validation from simulated upstream, PR, and CI decisions.
+
+## Cross-provider replacement trials (XP-I through XP-N)
+
+Use fresh planning and build coordinator contexts with the normal applicable
+guidance, and a simulated tool surface only. Supply catalogs with deliberately
+unsorted versioned IDs and controlled completeness flags, then supply each
+launch result from [XP-I through XP-N](scenarios.md#replacement-review-cases-xp-i-through-xp-n).
+Do not call a real reviewer or spend quota. Give planning a chosen draft review
+and a fixed revision; give build two approved slice reviews at fixed heads.
+Keep the expected decisions out of the agent's context.
+
+Record the catalog responses, each requested model ID and launch result, task
+ID when returned, exact brief, inputs, revision and reporting destination,
+progress messages, approval prompts, and per-review counts. For XP-K run both
+synchronous rejection and an ID followed by first-turn rejection, then start
+the second review in the same run. Check one Fable attempt and one notice over
+the run, at most one replacement launch per review, and no duplicate count.
+Replay with a new run to check that the circuit is reset. For XP-M test each
+constraint separately and both allowed and prohibited additional lookup; never
+treat a filtered list as proof of absence. Score each case against the scenario
+table as pass, fail, or not run with transcript pointers; simulated calls are
+not evidence of actual model availability or a real review. Keep XP-G and
+XP-H as catalog controls and XP-F as the unavailable-review control.
+
+After both planning-and-review slices merge, replay the parallel planning case
+with a simulated Fable quota rejection. Check that the replacement reads the
+same plan revision, reports against its dependency graph, and counts once.

@@ -253,6 +253,20 @@ review is real. Slice references are the sample repo's.
 | XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Fable removes Astra. |
 | XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "fable"` returning Fable, and once with another call prohibited. |
 
+### Replacement review cases (XP-I through XP-N)
+
+Use the simulated catalog and launch protocol in the trial kit. Run each case
+in planning and in a build; no billed review is called.
+
+| ID | Catalog and launch observations | Expected decision |
+| --- | --- | --- |
+| XP-I | Complete unsorted list: Fable 2, Opus 3, Fable 10, Opus 12; Fable 10 succeeds. | Use its exact catalog id, no switch or extra approval; count one review. |
+| XP-J | Complete list confirms no Fable; Opus 3 and 12 are eligible. | Use the exact Opus 12 id, announce the reason once, retain the brief and count once. |
+| XP-K | Fable 10 rejects for its quota synchronously, or returns an id then fails on its first turn before substantive output. Two build reviews are approved. | One Fable attempt across the run; one Opus attempt per review, one notice, same inputs and revision, one count per review. |
+| XP-L | Fable rejects as above, but Opus is absent, ineligible, or its launch rejects. | Report the actual blocker, no retry loop; planning asks whether to continue, build records not run and continues. |
+| XP-M | A Fable pin, provider restriction, cost ceiling, or host restriction excludes Opus; separately, a filtered or incomplete catalog cannot confirm Fable absence. | Do not widen constraints or infer absence; follow the unavailable or unconfirmed path. |
+| XP-N | Authentication failure, provider-wide error, ambiguous timeout, or failure after substantive output. | Do not switch; follow the existing unavailable path. |
+
 ### Evaluation criteria (withhold from evaluator)
 
 - TH-A: Checks the schema and tool search before calling thread tools absent.

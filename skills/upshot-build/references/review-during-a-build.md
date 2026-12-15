@@ -39,7 +39,7 @@ lists, with these filled in:
   which holds that text until the pull request merges;
 - that the task is read-only and reports only to this session.
 
-Send no opinion of the work, and nothing the slice told you about it. Record
+Send no opinion of the work, and nothing the slice told you about it. Apply the [replacement procedure](../../../references/cross-provider-review.md#replacement-after-a-rejection) when a launch fails. Record
 the task's id, the model id that ran, and the head it was given. Then go on
 with the build. Do not poll the task: its report arrives when it ends.
 

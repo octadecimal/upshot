@@ -181,7 +181,7 @@ once the plan is pushed. Build the reviewer's brief as
 [the reviewer's brief](../../references/cross-provider-review.md#the-reviewers-brief)
 lists, weigh what comes back, fix the real findings, and push. The handoff
 waits for this review. If the review cannot run, do what
-[that page](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached)
+[that page](../../references/cross-provider-review.md#replacement-after-a-rejection)
 says for planning: tell the user and ask whether to go on without it.
 
 Get the pull request's required checks passing on its current head, as
