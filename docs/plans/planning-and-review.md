@@ -3,7 +3,9 @@
 **Status:** proposed
 
 This plan covers issues #75 and #76. Both slices can start independently once
-picked and recorded by a build.
+picked and recorded by a build. Each owns its plan section and the planning
+or cross-provider sections of the shared trial files. Build can coordinate
+merge order for those files.
 
 [Planning index](../plans.md)
 
@@ -47,7 +49,10 @@ end to end.
   why an earlier deliverable is indispensable. Split work only when each new
   slice has a testable outcome.
 - Give shared surfaces an owner and identify changes that genuinely need
-  sequencing. Leave ordinary shared-file merge ordering to
+  sequencing. Use the existing plan overview to show which slices can start
+  together. Put each surface's ownership, any reason to wait, and the
+  end-to-end checks in the relevant slice prose. Leave ordinary shared-file
+  merge ordering to
   [Build](../../skills/upshot-build/SKILL.md). Use the existing plan fields
   and readiness rules.
 - Have the reviewer challenge unnecessary or missing prerequisites, unclear
@@ -56,8 +61,9 @@ end to end.
   when replanning. Keep new work proposed.
 
 **Verify** Add planning cases to the [behavior scenarios](../../tests/scenarios.md)
-and [trial kit](../../tests/behavioral-regressions.md). Exercise the resulting
-graphs with the existing plan CLI and readiness tests.
+and [trial kit](../../tests/behavioral-regressions.md). Run the trials with
+the updated planning guidance and inspect the plans the trial planner writes
+for the following inputs.
 
 1. Given agreed interfaces and fixtures, an engine, frontend shell, API
    adapter, and fixture-backed screen can start together. The adapter tests
@@ -73,10 +79,12 @@ graphs with the existing plan CLI and readiness tests.
    authorization. Give the spec reviewer a draft with an unnecessary edge and
    a missing real edge and verify it identifies both.
 
-Run `plans check` on both graphs. Confirm proposed slices are absent from
-`plans ready`. In disposable copies, simulate authorization and prerequisite
-merges, then assert exact runnable sets and waiting reasons with
-`plans ready --all --json`.
+Run `plans check` on the graph files the trial planner produced for cases 1
+and 2. Confirm their proposed slices are absent from `plans ready`. Copy
+those outputs into disposable fixtures, simulate authorization and prerequisite
+merges there, and assert exact runnable sets and waiting reasons with
+`plans ready --all --json`. Record the observed output from an unchanged-skill
+control when it can be isolated.
 
 ### Slice 2: Continue an approved Claude review on Opus
 
@@ -99,13 +107,18 @@ reason for switching. The review keeps its original brief and approval.
   leaves availability unconfirmed. Reuse catalog evidence, perform further
   lookup only when the host allows it, and preserve explicit model pins,
   provider restrictions, and cost ceilings.
-- Select Opus directly when Fable is confirmed absent. After a clear
-  Fable-specific availability or quota rejection before review work starts,
-  attempt at most one Opus launch. Carry over the approved read-only brief,
-  inputs, revision, and reporting destination. Record the model that ran and
-  count the review once.
+- Select Opus directly when Fable is confirmed absent. Attempt at most one
+  Opus launch after a terminal Fable-specific availability or quota rejection
+  that occurs with no substantive reviewer output. This includes a task that
+  returns an ID and then fails on its first turn. Carry over the approved
+  read-only brief, inputs, revision, and reporting destination. Record the
+  model that ran and count the review once.
+- Remember a confirmed Fable rejection for the rest of the approved review
+  run. Send later reviews in that run directly to eligible Opus while the same
+  constraints hold. Explain the switch once, then record the actual model and
+  result for each review.
 - Treat authentication failures, provider-wide errors, ambiguous timeouts,
-  and failures after the review starts through the existing unavailable
+  and failures after substantive review output through the existing unavailable
   procedure. If Opus is ineligible, missing, or fails to launch, report the
   actual blocker without a retry loop. Preserve the planning decision about
   continuing without a chosen review and the build's nonblocking behavior.
@@ -118,16 +131,15 @@ reason for switching. The review keeps its original brief and approval.
 [trial kit](../../tests/behavioral-regressions.md). Use simulated catalogs and
 launch results to verify model IDs, brief, revision, number of dispatches,
 progress message, approval prompts, and review counts for planning and build.
-Cover Fable success, confirmed absence, a model-specific quota or availability
-rejection, Opus missing or rejected, explicit constraints, incomplete catalog
-evidence, and unrelated launch failures. Use unsorted model versions to check
-selection. Keep the existing catalog and unavailable-review cases.
+Cover Fable success, confirmed absence, synchronous and asynchronous
+model-specific quota or availability rejections, Opus missing or rejected,
+explicit constraints, incomplete catalog evidence, and unrelated launch
+failures. In a two-review build, have Fable reject the first launch. Check for
+one Fable attempt and one switch notice across the run, with only one result
+counted per review. Use unsorted model versions to check selection. Keep the
+existing catalog and unavailable-review cases.
 
-## Integration
-
-Each slice owns its plan section and its planning or cross-provider trial
-sections. The slices can develop in parallel and coordinate merges for shared
-files. After both land, replay an opt-in draft review of the parallel planning
-case with a simulated Fable quota rejection. Verify the Opus reviewer sees
-the same plan revision, reports against its dependency graph, and is counted
-once.
+After both slices land, replay an opt-in draft review of the parallel
+planning case with a simulated Fable quota rejection. Verify the Opus
+reviewer sees the same plan revision, reports against its dependency graph,
+and is counted once.
