@@ -39,11 +39,12 @@ lists, with these filled in:
   which holds that text until the pull request merges;
 - that the task is read-only and reports only to this session.
 
-Send no opinion of the work, and nothing the slice told you about it. Record
+Send no opinion of the work, and nothing the slice told you about it. Apply the [replacement procedure](../../../references/cross-provider-review.md#replacement-after-a-rejection) when a launch fails. Record
 the task's id, the model id that ran, and the head it was given. Then go on
 with the build. Do not poll the task: its report arrives when it ends.
 
-**One review per slice.** Start a second one only when the first answered that
+**One review per slice.** A permitted replacement is another attempt at the
+same review, not a second review. Start a second review only when the first answered that
 the draft held no finished work to read. Start that one when the pull request
 is marked ready.
 
@@ -54,14 +55,22 @@ says, and go on.
 
 ## When a report arrives
 
-1. **Record every finding** before weighing any, so the count is of what the
+1. **Classify the arrival first.** A terminal first-turn, model-specific
+   availability or quota rejection without substantive output follows the
+   [replacement procedure](../../../references/cross-provider-review.md#replacement-after-a-rejection),
+   even when the task already returned an ID. Record each attempt and its
+   model separately, then record the model that actually runs the review.
+   Do not treat the failed attempt as a finding or an additional review.
+   Apply the run record, pending-startup, and already-running attempt rules
+   there before dispatching anything else.
+2. **Record every finding** before weighing any, so the count is of what the
    reviewer reported.
-2. **Weigh each one** as
+3. **Weigh each one** as
    [weighing findings](../../../references/cross-provider-review.md#weighing-findings)
    says, against the pull request's current head, which may be later than the
    head the reviewer read. Give each a verdict: real; not real, with the
    reason in a few words; or a question for the user.
-3. **Read the slice's merge state now**, on the host, and act on that state.
+4. **Read the slice's merge state now**, on the host, and act on that state.
    What decides the path is whether the slice has merged when the finding can
    be delivered, not when the report arrived.
 

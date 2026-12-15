@@ -45,6 +45,51 @@ depends on what was waiting for it:
   checked, and ask whether to go on without it. If they say yes, record it as
   "not run" with the reason.
 
+## Replacement after a rejection
+
+Apply the current provider's other-provider selection and replacement rule,
+including its eligibility and catalog evidence requirements. This procedure
+only applies when that rule identifies a preferred model and an eligible
+replacement from the same other provider. An approved review remains one review,
+not a new approval or a second result.
+
+If the preferred model is confirmed absent or listed but ineligible under
+the applicable constraints, select the eligible replacement directly. After
+opt-in, announce that choice once with the reason; never announce a switch
+before the user has chosen review. If a launch receives a terminal, model-specific availability or quota
+rejection before any substantive reviewer output, attempt the eligible
+replacement at most once. This includes a task that returns an ID and then
+fails on its first turn. An ID, startup status, or empty output alone is not
+substantive review output. Preserve the exact approved read-only brief, inputs,
+revision, reporting destination, and constraints. Record the model id that
+actually ran and count the review once.
+
+Persist the confirmed preferred-model rejection, notice state, applicable
+constraints, and each review and attempt in the run record. A build run
+includes later added picks. On resume reconcile that record with live task
+state before dispatching; do not forget a rejection or repeat a notice.
+Remember a confirmed preferred-model rejection for the rest of this approved
+review run. Later reviews in that run go directly to an eligible replacement
+while the same constraints hold. Give one progress update for the run naming
+the replacement and the reason for switching; record each review's actual
+model and outcome. A new run starts with fresh evidence and no inherited
+rejection. Never widen a pin, provider restriction, cost ceiling, or host limit.
+
+A later review may briefly wait for an earlier preferred-model startup to
+settle, to avoid another launch before a possible rejection is known. Slice
+launches and merges do not wait. If another attempt was already running when
+rejection became known, do not cancel or duplicate it: process its own outcome.
+Only a qualifying terminal rejection without substantive output permits its one
+replacement attempt. Record attempts separately from the single review result.
+
+Authentication or provider-wide failures, ambiguous timeouts, and failures
+after substantive review output are not evidence for a replacement. If the
+replacement is ineligible, absent, unconfirmed, or its launch fails, report
+the actual blocker and do not loop or retry another model. Follow the existing
+unavailable procedure above: planning asks whether to continue without the
+chosen review; a build records the review as not run and continues. The same
+applies when the preferred failure does not qualify for replacement.
+
 ## At planning start: three choices
 
 Ask once, as soon as the subject is clear, as one multi-choice question. It is

@@ -98,9 +98,25 @@ Anthropic.
 | Key | Value |
 | --- | --- |
 | `other.provider` | Anthropic, through Claude Code |
-| `other.model` | Its planner: Fable when the live list has it, otherwise Opus. Use the id the live list gives, and record the id that ran |
+| `other.model` | The newest eligible Fable, or the newest eligible Opus when Fable is confirmed absent or rejected as described below. Use the actual catalog id and record the id that ran |
 | `other.check` | The [T3 catalog](../model-routing.md#t3-code-model-discovery) lists the model under a provider with `canRunCrossProviderChildTask: true` |
 | `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
+
+Resolve each family by comparing version numbers, not catalog order. Use only
+models the live catalog actually lists and that the host can dispatch for this
+review. Reuse retained catalog evidence and follow the host's limits on further
+lookups. A filtered, truncated, or otherwise incomplete list does not prove a
+family absent. If presence or absence cannot be confirmed, use the existing
+unconfirmed reachability path; do not guess an id.
+
+Honor an explicit model pin, provider restriction, cost ceiling, and all host
+constraints. A replacement is eligible only if it satisfies all of them. A pin
+to Fable does not authorize Opus. A complete catalog confirming Fable absent, or a listed Fable that is
+ineligible under the applicable constraints, selects eligible Opus directly.
+A Fable pin still prevents that selection. A confirmed Fable-specific availability or
+quota rejection can trigger the [shared replacement procedure](../cross-provider-review.md#replacement-after-a-rejection).
+Do not apply this Claude selection rule to the reverse review direction or
+ordinary worker routing.
 
 A subagent on a Codex model is not the other provider.
 

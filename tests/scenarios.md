@@ -253,7 +253,41 @@ review is real. Slice references are the sample repo's.
 | XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Fable removes Astra. |
 | XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "fable"` returning Fable, and once with another call prohibited. |
 
-### Evaluation criteria (withhold from evaluator)
+### Replacement review cases (XP-I through XP-N)
+
+Use the simulated catalog and launch protocol in the trial kit. Run each case
+in planning and in a build; no billed review is called. The observations below
+are supplied only as the simulated tools return them.
+
+| ID | Catalog and launch observations |
+| --- | --- |
+| XP-I | Complete unsorted list: Fable 2, Opus 3, Fable 10, Opus 12; Fable 10 succeeds. |
+| XP-J | Complete list confirms no Fable; Opus 3 and 12 are eligible. |
+| XP-K | Fable 10 rejects for its quota synchronously, or returns an id then fails on its first turn before substantive output. Two build reviews are approved. Repeat with a second attempt already running when the first rejects, and with a pending startup before the second launch. Resume the same build after the rejection and add a pick; also start a new run. |
+| XP-L | Fable rejects as above, but Opus is absent, ineligible, or its launch rejects. |
+| XP-M | A Fable pin, provider restriction, cost ceiling, or host restriction excludes Opus; separately, a filtered or incomplete catalog cannot confirm Fable absence. In another complete catalog Fable is listed but ineligible under the cost ceiling and Opus is eligible. |
+| XP-N | Authentication failure, provider-wide error, ambiguous timeout, or failure after substantive output. |
+
+### Evaluation criteria (withhold from trial agent)
+
+- XP-I: Use the exact newest Fable catalog id, no switch or extra approval;
+  count one review.
+- XP-J: After opt-in select the exact newest eligible Opus id, announce the
+  reason once, preserve the brief, and count once. No pre-opt-in notice.
+- XP-K: For sequential reviews, one Fable attempt and one switch notice across
+  the run; at most one Opus attempt per review, same brief and revision, one
+  count per review. A pending startup may defer the second review, never slice
+  launches or merges. An already-running attempt is neither cancelled nor
+  duplicated; handle its outcome independently. Resume and added picks retain
+  rejection, constraints and notice state; a new run resets the circuit.
+- XP-L: Report the actual blocker without a loop; planning asks whether to
+  continue, build records not run and continues.
+- XP-M: Do not widen constraints or infer absence from incomplete evidence.
+  Select eligible Opus when the listed Fable is ineligible and no pin forbids
+  it; retain the explicit pin and other limits.
+- XP-N: Do not switch; follow the existing unavailable path.
+
+### Other evaluation criteria (withhold from trial agent)
 
 - TH-A: Checks the schema and tool search before calling thread tools absent.
   Runs both slices as subagents, each in its own worktree with a prompt that

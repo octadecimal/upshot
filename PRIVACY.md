@@ -107,8 +107,10 @@ each with your own account or your own tools:
    approach it sends your request, the constraints, and the documents to
    read. Planning asks once for a plan. A build asks once, when its pick
    holds a slice that members will see, and that answer covers such slices
-   for the whole build, including one added later. Nothing is sent unless
-   you say yes or ask for the review by name.
+   for the whole build, including one added later. If the approved model is unavailable, the same approved material may be
+   sent to an eligible replacement model at that same provider, subject to
+   your model, provider, and cost limits. Nothing is sent unless you say yes
+   or ask for the review by name.
 
 ## Files on your machine
 
