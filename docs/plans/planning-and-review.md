@@ -28,7 +28,10 @@ a rejected launch. [Issue #76](https://github.com/octadecimal/upshot/issues/76)
 
 ### Slice 1: Plan around prerequisites to start work
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 14, 2026.
 
 **Outcome** Every start dependency names the artifact, behavior, decision, or
 compatibility guarantee the consumer needs to begin verifiable work.
@@ -88,7 +91,10 @@ control when it can be isolated.
 
 ### Slice 2: Continue an approved Claude review on Opus
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 14, 2026.
 
 **Outcome** An approved Claude review uses the newest eligible Fable first and
 automatically continues on the newest eligible Opus when Fable is unavailable
