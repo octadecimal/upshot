@@ -953,7 +953,7 @@ These cases exercise display titles without changing slice identity or authority
 
 - **TT1:** The planning title is `Plan: Text tidy · Help page`, the build is
   `Build: Text tidy` before a known-plan pick, and its slice is
-  `Slice: Text tidy · Help page`. The handoff and launch retain
+  `Slice 5: Help page`. The handoff and launch retain
   `text-tidy/5`, `Text tidy`, and the exact expected
   slice title. The slice aligns its own title after authority is established.
   A later direct build derives the same labels. The new-plan fixture aligns
@@ -967,7 +967,7 @@ These cases exercise display titles without changing slice identity or authority
   `Batch: Text tidy, Tidy command line, “Numbers, dates”, +1`.
   Completed and held slices still count.
 - **TT3:** The labels are `empty`, `Shared (one)`, and `Shared (two)`; the
-  names are `Slice 8`, `Help page (Slice 9)`, and `Help page (Slice 10)`.
+  titles are `Slice 8`, `Slice 9: Help page`, and `Slice 10: Help page`.
   Preserve meaningful words and numbers in parsed names.
 - **TT4:** Follow known ids and the matching PR link. Verify records, hand
   off to the live build, and launch no duplicate. Hold the affected handoff
