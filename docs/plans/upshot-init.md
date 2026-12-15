@@ -31,8 +31,10 @@ integration, and `upshot-plan` can offer to start it during planning.
 
 ### Slice 1: Adopt and repair an Upshot project integration
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build by the user on Dec 15, 2026.
 
 **Outcome** `upshot-init` sets up the plan workflow in one reviewed change or
 repairs the tracked command an existing workflow uses.
