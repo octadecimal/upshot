@@ -45,7 +45,7 @@ For a legacy handoff without a label, read the plan heading and derive it here.
 | Build coordinator, no known plan | `Build: choosing slices` | Until the first pick is accepted |
 | Build coordinator, one known plan | `Build: <plan label>` | At the start; update after each accepted pick |
 | Build coordinator, multiple plans | `Batch: <labels>` | Once a pick is accepted and recorded |
-| Slice | `Slice: <plan label> · <slice name>` | At every launch, including a resumed branch or pull request |
+| Slice | `Slice <id>: <slice name>` | At every launch, including a resumed branch or pull request |
 
 Record each accepted plan slug and its label in first-accepted order in the
 run's session messages. Within a pick, use the order of references named by
@@ -56,12 +56,12 @@ and space, enclosing any label containing a comma in curly double quotes. For
 more than three plans show the first three followed by `, +N`, where N is the
 number omitted. Multiple slices of one plan still use `Build:`.
 
-The slice name is the parsed heading's name as written, preserving meaningful
-words and numbers. A nameless heading uses `Slice <id>`; when names repeat
-within a plan, append ` (Slice <id>)` to each repeated name. Use the heading
+Use the exact slice ID and name from the heading, preserving meaningful words
+and numbers. For a nameless heading, use `Slice <id>`. Follow the heading
 grammar in [the plan format](plan-format.md#heading-and-id), including numbered
-headings. The old slice title was `<plan title> · <slice heading>`, without
-the `Slice:` prefix. Titles are display text, not identifiers.
+headings. When looking for an existing owner, also consider the earlier titles
+`Slice: <plan label> · <slice name>` and `<plan title> · <slice heading>`.
+Use the full slice reference to verify ownership.
 
 Rename only your own thread, when the expected title differs and
 `thread.rename` exists. Skip it when unavailable. A manual title regeneration
