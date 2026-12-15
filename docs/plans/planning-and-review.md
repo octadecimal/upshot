@@ -1,6 +1,6 @@
 # Planning dependencies and review fallback
 
-**Status:** proposed
+**Status:** complete
 
 This plan covers issues #75 and #76. Both slices can start independently once
 picked and recorded by a build. Each owns its plan section and the planning
@@ -23,6 +23,12 @@ dependencies. Build honored those edges, so independent work waited.
 A Claude review paused after Fable hit its usage limit even though Opus was
 available. The provider rule covers catalog selection and has no procedure for
 a rejected launch. [Issue #76](https://github.com/octadecimal/upshot/issues/76)
+
+## Decisions
+
+1. Preserve approved review material and constraints across an eligible
+   replacement with the same provider. Count each review once and remember
+   a confirmed model-specific rejection for the run (PR #80).
 
 ## Slices
 
