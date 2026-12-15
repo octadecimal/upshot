@@ -133,6 +133,25 @@ Grade initial review-handoff clarity only when that preceding message was actual
 produced and captured; otherwise mark it not run. That handoff should identify the
 human decision and what approval unlocks, not merely announce a new revision.
 
+## Planning graph trials
+
+Run PG1, PG2 and PG3 from [planning prerequisite scenarios](scenarios.md#planning-prerequisite-scenarios)
+with a fresh planning agent and disposable copy for each. Give the planner the
+inputs, not the expected graph. Capture its actual plan and reviewer output;
+manual or modeled examples are not agent-produced evidence. For PG3 provide an
+open PR owning the in-progress section and a draft reviewer input with one false
+and one missing edge. Inspect preservation and both findings.
+
+For PG1 and PG2 run `node tools/upshot.mjs plans check` on the planner's actual
+output and confirm proposed slices are absent from `plans ready`. Copy those
+outputs to disposable fixtures, authorize the slices there, then simulate each
+prerequisite merge. After each step run `plans ready --all --json` and assert
+exact runnable sets and waiting reasons: four independent slices then integration
+for PG1; mapping, backfill, then cutover for PG2. Inspect integration's live
+success and error checks. Where an unchanged-skill control can be isolated, run
+and record its observed graph separately. Record prompts, revisions, tool output,
+and limitations; do not substitute hand-written graphs for planner output.
+
 ## Planning trials (PL1 to PL12)
 
 These trials use real Git and file tools, with stand-ins for the host, the

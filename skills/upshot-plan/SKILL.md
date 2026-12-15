@@ -125,8 +125,9 @@ clearly disposable artifacts; **bounded** work changes an existing understood
 flow with a short in-chat design; **architectural** work introduces or changes
 component boundaries and needs a durable design and executable plan. Upgrade
 the depth when evidence exposes hidden complexity, preserving existing authority
-unless the intended outcome changes. Decompose several independent subsystems
-into ordered slices before designing all of them in detail.
+unless the intended outcome changes. Decompose independent subsystems into testable slices before designing all of
+them in detail. For plans, distinguish prerequisites to start from the order
+of integration, as [planning with plans](planning-with-plans.md#3-writing-the-plan) describes.
 
 For architectural work, compare two or three plausible approaches, then describe
 architecture, components, data flow, errors, boundaries, and verification. Keep

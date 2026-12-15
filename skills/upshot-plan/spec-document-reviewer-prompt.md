@@ -39,6 +39,7 @@ dispatch:
     | Clarity | A requirement vague enough that someone could build the wrong thing |
     | Scope | Whether one plan can cover it, or it spans several independent subsystems |
     | YAGNI | Features nobody requested, over-engineering |
+    | Slice graph | Unnecessary or missing start prerequisites, unclear shared-surface ownership, and missing end-to-end integration checks; preserve gates and work in flight |
 
     Calibration: raise only problems that would do real harm when an
     implementation plan is written from this spec. A missing section, a
