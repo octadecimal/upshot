@@ -116,11 +116,10 @@ What you find binds the draft:
 - **Never edit a section that an open pull request edits.** When you need
   another part of the same file, edit only your own part, and say in your pull
   request which open pull request shares the file.
-- **To build on work in flight, depend on it.** Name the slice by reference
-  in `Depends on`, as
-  [the plan format](../../references/plan-format.md#depends-on) describes.
-  That holds your slice until the other one merges, with nothing else to set
-  up.
+- **When work in flight is indispensable to start, depend on it.** Name the
+  slice by reference in `Depends on`, as [the plan format](../../references/plan-format.md#depends-on)
+  describes. If an agreed contract or fixture permits independently verifiable
+  work, plan that work without the edge and join it in integration instead.
 - **To change work in flight, do not write the change into its section.** Add
   a new slice with the next unused id that depends on it, or tell the user
   what the running work would need, so they can take it to the thread that
@@ -158,6 +157,20 @@ shape for planning. This thread is the branch's one Git owner.
 - **Slices.** Each is one pull request's work, with an outcome, a "Changes
   for members" paragraph when members will notice it, what it depends on, and
   how to verify it.
+- **Start prerequisites and integration.** For each slice, ask whether it can
+  start and be tested with what exists today. Retain an edge only for an
+  artifact, behavior, decision, or compatibility guarantee needed to begin
+  verifiable work; explain why in the consumer's prose. Keep genuinely serial
+  chains and required decisions and data compatibility constraints. Use the
+  existing `Depends on` and `Gates` fields for prerequisites, not new fields.
+  Consider an agreed contract, fixture, or separate integration slice when it
+  frees independent work, and split only into independently testable outcomes.
+  In the overview show which slices can start together. Assign shared surfaces
+  an owner, explain genuine sequencing in the relevant slices, and record
+  end-to-end checks there. Ordinary shared-file merge order belongs to
+  [Build](../upshot-build/SKILL.md). Preserve stable IDs and references,
+  existing gates, authorization, merge policies, and protected in-flight and
+  open-PR-owned sections when replanning.
 - **Approved mockups.** Save each mockup the user approved as
   `docs/plans/mockups/<plan>/<slice-id>.html` and link it from its slice, as
   [the plan format](../../references/plan-format.md#mockups) describes. A

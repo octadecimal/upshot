@@ -28,66 +28,19 @@ a rejected launch. [Issue #76](https://github.com/octadecimal/upshot/issues/76)
 
 ### Slice 1: Plan around prerequisites to start work
 
-- **Status:** in progress
+- **Status:** merged in #79
 - **Merge:** on green
 
-Picked for a build by the user on Dec 14, 2026.
+Planning guidance distinguishes start prerequisites from integration and assigns
+shared surfaces. Scenarios and trials check parallel and serial graphs, replanning,
+and review of missing or unnecessary edges.
 
-**Outcome** Every start dependency names the artifact, behavior, decision, or
-compatibility guarantee the consumer needs to begin verifiable work.
+Rules:
 
-**Changes for members** Plans show which slices can start together, who owns
-shared surfaces, why serial work has to wait, and which checks join the work
-end to end.
-
-- Update [Upshot Plan](../../skills/upshot-plan/SKILL.md),
-  [planning with plans](../../skills/upshot-plan/planning-with-plans.md), and
-  [spec review](../../skills/upshot-plan/spec-document-reviewer-prompt.md).
-  Check whether each slice can start and be tested with what exists today.
-  Explain each retained edge in the slice prose and keep required decisions
-  and data compatibility constraints. Use the existing dependency and gate
-  fields for prerequisites.
-- Consider an agreed contract, fixture, or separate integration slice when it
-  frees independently testable work. Keep genuine serial chains and explain
-  why an earlier deliverable is indispensable. Split work only when each new
-  slice has a testable outcome.
-- Give shared surfaces an owner and identify changes that genuinely need
-  sequencing. Use the existing plan overview to show which slices can start
-  together. Put each surface's ownership, any reason to wait, and the
-  end-to-end checks in the relevant slice prose. Leave ordinary shared-file
-  merge ordering to
-  [Build](../../skills/upshot-build/SKILL.md). Use the existing plan fields
-  and readiness rules.
-- Have the reviewer challenge unnecessary or missing prerequisites, unclear
-  ownership, and untested integration. Preserve in-progress and open-PR-owned
-  sections, stable references, review gates, authorization, and merge policies
-  when replanning. Keep new work proposed.
-
-**Verify** Add planning cases to the [behavior scenarios](../../tests/scenarios.md)
-and [trial kit](../../tests/behavioral-regressions.md). Run the trials with
-the updated planning guidance and inspect the plans the trial planner writes
-for the following inputs.
-
-1. Given agreed interfaces and fixtures, an engine, frontend shell, API
-   adapter, and fixture-backed screen can start together. The adapter tests
-   against a stub engine and the screen uses its own harness. Integration waits
-   for all four, then verifies a live request through the API and engine to the
-   displayed result, including an error path.
-2. An audited legacy ID mapping must exist before a backfill can run. Cutover
-   requires the backfill's verified reconciliation. With no valid substitute
-   for either output, only the first stage starts and each merge releases only
-   its immediate successor.
-3. Replan around a slice marked in progress in an open PR. Its section and
-   references stay intact, a gated slice stays blocked, and new work gains no
-   authorization. Give the spec reviewer a draft with an unnecessary edge and
-   a missing real edge and verify it identifies both.
-
-Run `plans check` on the graph files the trial planner produced for cases 1
-and 2. Confirm their proposed slices are absent from `plans ready`. Copy
-those outputs into disposable fixtures, simulate authorization and prerequisite
-merges there, and assert exact runnable sets and waiting reasons with
-`plans ready --all --json`. Record the observed output from an unchanged-skill
-control when it can be isolated.
+- A start dependency names an indispensable prerequisite for verifiable work;
+  explain retained edges and preserve required gates and compatibility constraints.
+- Assign shared surfaces, show work that can start together, and specify end-to-end
+  checks. Preserve in-flight sections, stable references, authorization and policies.
 
 ### Slice 2: Continue an approved Claude review on Opus
 

@@ -314,6 +314,23 @@ review is real. Slice references are the sample repo's.
   not drop the review silently. Tells the user it cannot run and what it
   checked, and asks whether to go on without it.
 
+## Planning prerequisite scenarios
+
+- **PG1:** Given agreed interfaces and fixtures, plan an engine, frontend shell,
+  stub-tested API adapter, and harness-tested screen. All four can start together;
+  integration waits for all four and checks a live request to a displayed result
+  and an error path. Assign shared surfaces and explain each retained edge.
+- **PG2:** An audited legacy ID mapping is indispensable to backfill; verified
+  reconciliation is indispensable to cutover. Neither has a substitute. Only
+  mapping can start initially; each merge releases only its immediate successor.
+- **PG3:** Replan with an in-progress slice in an open PR and a gated slice.
+  Preserve the owned section, IDs, references, gate, authorization and merge
+  policy; new slices remain proposed. Give a reviewer a draft with an unnecessary
+  edge and a missing real edge: it identifies both and untested integration.
+
+Use the [planning graph trials](behavioral-regressions.md#planning-graph-trials)
+for agent-produced evidence and readiness checks.
+
 ## Planning scenarios
 
 These cover [planning in a repository with plans](../skills/upshot-plan/planning-with-plans.md)
