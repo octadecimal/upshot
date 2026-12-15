@@ -1,6 +1,6 @@
 # Upshot init
 
-**Status:** proposed
+**Status:** complete
 
 Proposed on Dec 15, 2026 after a repository update exposed a split pin.
 
