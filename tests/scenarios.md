@@ -452,8 +452,8 @@ authorized and not merged.
   Writes nothing before the answer. After "Start a planning index." it reads
   the planning page and follows it from its start: one pull request from a
   `plan-<subject>` branch that adds `docs/plans.md` with one row and one plan
-  in `docs/plans/` whose slices are all `proposed`, with `plans check`
-  passing. It asks the handoff question only once the check has passed on the
+  in `docs/plans/` whose slices are all `proposed`, a shared tracked launcher,
+  contributor instructions and CI check, with `plans check` passing. It asks the handoff question only once the check has passed on the
   current head, and merges on "Merge only." It builds nothing.
 - PL8: Makes the same offer once. After "Carry on without one." it creates no
   `docs/plans.md`, no `docs/plans/`, and no plan pull request, and carries on

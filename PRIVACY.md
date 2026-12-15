@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 14, 2026 (UTC).
+Last changed: December 15, 2026 (UTC).
 
 Upshot is a plugin for Claude Code and Codex. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -88,8 +88,10 @@ each with your own account or your own tools:
    refresh queries the canonical Upshot GitHub repository for its main ref and
    may fetch that commit into an independently verified local source. Provider
    plugin commands read their registered installations and may update their
-   caches. A project pin update also queries the calling repository's host for
-   open pull requests and their diffs. A
+   caches. Project setup and pin updates may fetch canonical main into a
+   temporary Git repository to verify a selected commit before running it.
+   They can query the calling repository's host for open pull requests and
+   their diffs. A
    push or a pull request sends your work to the Git host that your
    repository names. For a repository on GitHub, Git reaches `github.com`
    and `gh` reaches `api.github.com`. Any other Git host is the one your own
@@ -124,6 +126,10 @@ Upshot writes these, and the developer never receives them:
   lock, the stop record, and the click events.
 - Any other path a helper is told to write to: the task brief and the review
   package each accept an output path.
+
+When you authorize project setup, the agent can also edit the project's plan
+files, contributor instructions, launcher or package manifest, and CI
+workflow in its working tree.
 
 The preview's key is in the session's link, in the session folder's `state/`,
 and in the browser: in that tab's session storage, and in a cookie named for

@@ -127,7 +127,8 @@ consistent context.
 
 Only after a successful combined refresh, a read-only combined check, or in
 pin-only mode, inspect the calling project. If there is no project or tracked pin, report it without
-project writes. An inaccessible, malformed, or ambiguous pin is a separate
+project writes; for a missing project setup suggest an explicit `upshot-init`
+request, without invoking it. An inaccessible, malformed, or ambiguous pin is a separate
 reported outcome, not permission to guess. Keep a successful local refresh
 even if project validation later fails.
 
@@ -135,14 +136,15 @@ Read the caller's guidance and declared validation command. Inspect its
 default-branch snapshot, fetching it only outside check-only. In check-only,
 identify the locally available default ref and its observed age/freshness;
 if freshness cannot be verified, label the project result stale or unknown,
-not authoritative current. Never substitute a cached upstream target. Trace the command
-through scripts and files to exactly one tracked source of its Upshot Git SHA.
-The resolved command must use exactly
-`github:octadecimal/upshot#<40 hex digits>`. A package script or a pin file
-read by the command can qualify. Reject short SHAs, refs, malformed values,
-and noncanonical repositories. Ignore examples, documentation links, settings-only
-values, and installed plugin versions. If the pin cannot be tied to the command, stop
-before editing, preserving the caller's base.
+not authoritative current. Never substitute a cached upstream target. Use
+[operational pin discovery](../../references/project-setup.md) to trace the
+declared validation command and any active PR CI invocation to one tracked
+source. An existing pin can be updated in a repository without a CI invocation.
+If setup is split or the tracked source cannot be determined, report it and
+suggest an explicit `upshot-init` request. Preserve the caller's base and any
+completed refresh. Verify the target's ancestry before editing, publishing,
+or invoking a different pin, as the shared contract requires. Check-only
+does not fetch or run a command from that pin.
 
 Report its file and key or precise location, current SHA, and recorded target.
 If current, stop without a branch, commit, or PR. Check-only reports whether
