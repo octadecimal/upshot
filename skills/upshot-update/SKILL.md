@@ -127,7 +127,8 @@ consistent context.
 
 Only after a successful combined refresh, a read-only combined check, or in
 pin-only mode, inspect the calling project. If there is no project or tracked pin, report it without
-project writes. An inaccessible, malformed, or ambiguous pin is a separate
+project writes; for a missing project setup suggest an explicit `upshot-init`
+request, without invoking it. An inaccessible, malformed, or ambiguous pin is a separate
 reported outcome, not permission to guess. Keep a successful local refresh
 even if project validation later fails.
 
