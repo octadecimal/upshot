@@ -11,3 +11,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Adoption guide](plans/adoption-guide.md) | Working on `docs/adopting.md`: how a repository adopts the plan workflow, links to Upshot, and runs the pinned command |
 | [Build slice table](plans/build-slice-table.md) | Showing the full menu and accepting a pick when Build starts without named slices |
 | [Upshot update](plans/upshot-update.md) | Refreshing a local Upshot installation and updating the commit a repository pins for the Upshot command |
+| [Planning dependencies and review fallback](plans/planning-and-review.md) | Identifying which slices can start together and continuing an approved Claude review when Fable is unavailable |
