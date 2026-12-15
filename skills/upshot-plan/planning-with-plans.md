@@ -3,7 +3,10 @@
 This page applies only when the repository has `docs/plans.md`, the planning
 index, and the planning will write or change a plan in `docs/plans/`. That
 includes a subject no plan or slice covers yet, and a repository where the
-user has just accepted [the offer to start an index](SKILL.md#offer-a-planning-index).
+user has just accepted [the offer to start an index](SKILL.md#offer-a-planning-index)
+or explicitly requested adoption. In either case follow [project setup](../../references/project-setup.md)
+and include the index, first plan, shared launcher, contributor instructions,
+and CI check in the plan PR and its handoff.
 In a repository without `docs/plans.md`, nothing here applies: follow
 [the skill](SKILL.md) as written, even when the repository keeps Markdown plans
 somewhere else that look like this format.
@@ -79,8 +82,10 @@ Do these in order, once the subject is clear:
    user chose the independent approach, run it now, before you form or write
    an approach of your own to send.
 
-Then read the repository's `AGENTS.md`, the planning index `docs/plans.md`, and
-only the plans this subject touches.
+Then read the repository's `AGENTS.md` and, when it exists, the planning
+index `docs/plans.md` and only the plans this subject touches. For first
+adoption, the index and plans do not yet exist; create them with the first
+plan after the opt-in, using the shared setup contract.
 
 **When the index may not be one.** If `docs/plans.md` links no plan as
 `plans/<plan>.md`, or `plans check` reports a problem in the index itself,

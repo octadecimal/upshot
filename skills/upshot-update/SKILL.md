@@ -135,14 +135,18 @@ Read the caller's guidance and declared validation command. Inspect its
 default-branch snapshot, fetching it only outside check-only. In check-only,
 identify the locally available default ref and its observed age/freshness;
 if freshness cannot be verified, label the project result stale or unknown,
-not authoritative current. Never substitute a cached upstream target. Trace the command
-through scripts and files to exactly one tracked source of its Upshot Git SHA.
+not authoritative current. Never substitute a cached upstream target. Apply [operational pin discovery](../../references/project-setup.md) to
+contributors and active PR CI, tracing both to exactly one tracked source of
+their Upshot Git SHA.
 The resolved command must use exactly
 `github:octadecimal/upshot#<40 hex digits>`. A package script or a pin file
 read by the command can qualify. Reject short SHAs, refs, malformed values,
 and noncanonical repositories. Ignore examples, documentation links, settings-only
-values, and installed plugin versions. If the pin cannot be tied to the command, stop
-before editing, preserving the caller's base.
+values, and installed plugin versions. If setup is missing, split, or cannot be tied to both commands, report it
+and suggest an explicit `upshot-init` request. Do not invoke init automatically.
+Stop before editing, preserving the caller's base and any completed refresh.
+Before invoking the target pin, prove canonical-main ancestry as the shared
+contract requires.
 
 Report its file and key or precise location, current SHA, and recorded target.
 If current, stop without a branch, commit, or PR. Check-only reports whether

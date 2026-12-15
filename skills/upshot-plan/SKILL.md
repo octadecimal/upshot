@@ -44,16 +44,14 @@ for work that would use it:
   request. Never offer for a spike or for bounded work, however many pull
   requests the bounded work is delivered in, and never under a
   brainstorm-only or explore-only limit.
-- **How.** One multi-choice question, with the choice you recommend first:
+- **How.** One multi-choice question, with the recommended choice first:
   start a planning index and write this work as its first plan, or carry on
-  without one. Say in a line what a yes adds: `docs/plans.md`, one plan file
-  in `docs/plans/`, and a plan pull request that is built one slice at a
-  time.
-- **On yes.** Read [planning in a repository with plans](planning-with-plans.md)
-  and follow it from its start. Its plan pull request adds `docs/plans.md`
-  and the first plan, both from [the plan format](../../references/plan-format.md)'s
-  template, and the repository's `plans` command when its `AGENTS.md` names
-  none. Nothing is written before the answer.
+  without one. Say yes adds the index, first plan, shared tracked launcher,
+  contributor instructions, and PR CI check in one plan pull request.
+- **On yes.** Follow [project setup](../../references/project-setup.md) and
+  [planning in a repository with plans](planning-with-plans.md). The answer
+  is opt-in; do not ask again. Planning owns the first plan and its PR.
+  Nothing is written before the answer.
 - **On no,** or with no answer: carry on with this skill as written, create
   no `docs/plans.md`, and do not ask again in this thread.
 

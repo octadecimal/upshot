@@ -27,7 +27,7 @@ EXPECTED_SKILLS = {
     "upshot-start", "upshot-plan", "upshot-build", "upshot-deliver",
     "upshot-task-plan", "upshot-tasks", "upshot-parallel", "upshot-debug",
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
-    "upshot-author-skills", "upshot-update",
+    "upshot-author-skills", "upshot-update", "upshot-init",
 }
 EXPECTED_VERSION = "2.0.0"
 ROOT_PAGES = ("PRIVACY.md", "TERMS.md")
