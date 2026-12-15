@@ -30,7 +30,7 @@ dispatch:
 
     Spec to review: [SPEC_FILE_PATH]
 
-    Examine the spec on these five points:
+    Examine the spec on each point below:
 
     | Point | Look for |
     |-------|----------|
