@@ -43,8 +43,8 @@ ALLOWED_LINES = {
     "buffer = Buffer.concat([buffer, chunk]);": "a language idiom: collecting the chunks of a Node stream",
 }
 
-# The standard MIT License text, which this project's own license needs. Allowed in LICENSE only.
-LICENSE_FILE = "LICENSE"
+# The prior MIT license text remains available for copies already distributed under those terms.
+LICENSE_FILE = "LICENSE-MIT"
 ALLOWED_LICENSE_LINES = (
     'Permission is hereby granted, free of charge, to any person obtaining a copy',
     'of this software and associated documentation files (the "Software"), to deal',

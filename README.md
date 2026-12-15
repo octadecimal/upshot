@@ -295,6 +295,6 @@ account. The [install guide](docs/install.md#package-for-a-plugin-directory) has
 
 ## License
 
-Upshot is released under the [MIT License](LICENSE), copyright (c) 2026
-Dylan Heyes. You may use, copy, change, and share it, in private or commercial
-work, as long as the copyright and permission notice stay with it. See the [terms](TERMS.md).
+Upshot's own code in this distribution uses the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Copies received under MIT, including tagged release v2.0.0, retain their rights. See [NOTICE](NOTICE), [LICENSE-MIT](LICENSE-MIT), and the [terms](TERMS.md).
+Commercial licensing can be arranged through the [public issue tracker](https://github.com/octadecimal/upshot/issues).

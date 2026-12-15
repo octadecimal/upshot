@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import posixpath
 import re
@@ -541,7 +542,7 @@ def diagram_program_hits(files: dict[str, str]) -> list[str]:
 
 # The command docs/install.md gives for a Codex submission ZIP leaves out three paths, and nothing else.
 CODEX_ZIP_LEFT_OUT = (".claude-plugin/", "scripts/claude-session-start.cjs", "tests/claude-session-start.test.cjs")
-CODEX_ZIP_REQUIRED = ("PRIVACY.md", "TERMS.md", "LICENSE", "README.md")
+CODEX_ZIP_REQUIRED = (*ROOT_PAGES, "LICENSE", "LICENSE-MIT", "NOTICE", "README.md")
 CODEX_ZIP_FORBIDDEN_NAMES = {"hooks.json", ".app.json", "mcp.json", ".mcp.json"}
 CODEX_MANIFEST_FORBIDDEN_KEYS = ("hooks", "apps", "mcpServers", "extensions")
 CODEX_ICON_KEYS = ("logo", "logoDark", "composerIcon", "composerIconDark")
@@ -712,10 +713,10 @@ class PackageTests(unittest.TestCase):
             self.assertRegex(version, SEMVER)
         self.assertEqual(versions, {path: EXPECTED_VERSION for path in versions})
 
-    def test_npm_package_holds_only_the_tools(self) -> None:
+    def test_npm_package_holds_the_tools_and_license_notices(self) -> None:
         # A Git install packs the repository, so `files` decides what a pinned `npx` installs.
         package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(package["files"], ["tools/"])
+        self.assertEqual(package["files"], ["tools/", "LICENSE-MIT", "NOTICE"])
         self.assertEqual(package["bin"], {"upshot": "tools/upshot.mjs"})
         self.assertTrue((PLUGIN_ROOT / "tools" / "upshot.mjs").is_file())
         # Claude's plugin reference: claude.ai does not install a plugin that has this folder.
@@ -800,18 +801,23 @@ class PackageTests(unittest.TestCase):
                     self.assertIsInstance(policy["allow_implicit_invocation"], bool)
                     self.assertTrue(policy["allow_implicit_invocation"])
 
-    def test_the_mit_license_is_stated_everywhere_it_is_read(self) -> None:
-        license_text = (PLUGIN_ROOT / "LICENSE").read_text(encoding="utf-8")
-        self.assertTrue(license_text.startswith("MIT License\n\nCopyright (c) 2026 "), license_text[:60])
-        self.assertIn("Permission is hereby granted, free of charge", license_text)
-        self.assertIn('THE SOFTWARE IS PROVIDED "AS IS"', license_text)
+    def test_polyform_license_and_prior_mit_terms_are_stated_everywhere_they_apply(self) -> None:
+        # Compare the publisher's 1.0.0 text and the project's tagged v2.0.0 MIT license.
+        license_bytes = (PLUGIN_ROOT / "LICENSE").read_bytes()
+        self.assertEqual(hashlib.sha256(license_bytes).hexdigest(), "c0ea4a896d2c8c394b29f9427589996db826cd501c512279ff0ed3ef48fabbe5")
+        prior_bytes = (PLUGIN_ROOT / "LICENSE-MIT").read_bytes()
+        self.assertEqual(hashlib.sha256(prior_bytes).hexdigest(), "a76aa222dd073f9eefcaa45587e46fca5b0797fe77a6cddf8861b24004a54c93")
+        notice = (PLUGIN_ROOT / "NOTICE").read_text(encoding="utf-8")
+        self.assertIn("Required Notice: Copyright (c) 2026 Dylan Heyes", notice)
+        self.assertIn("the tagged v2.0.0 release, retain their MIT", notice)
         for manifest in ("package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
             with self.subTest(manifest=manifest):
                 data = json.loads((PLUGIN_ROOT / manifest).read_text(encoding="utf-8"))
-                self.assertEqual(data.get("license"), "MIT")
+                self.assertEqual(data.get("license"), "PolyForm-Noncommercial-1.0.0")
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("## License", readme)
         self.assertIn("](LICENSE)", readme)
+        self.assertIn("commercial licensing", readme.lower())
 
     def test_no_tracked_file_outside_the_plans_names_the_earlier_plugin(self) -> None:
         pattern = RETIRED_NAMES["the earlier workflow plugin"]
@@ -1510,7 +1516,7 @@ class PackageTests(unittest.TestCase):
         for key in ("logo", "composerIcon", "composerIconDark"):
             icon = manifest["interface"][key].removeprefix("./")
             cases[f"icon {key} missing"] = ({k: v for k, v in real.items() if k != icon}, (icon,))
-        for name in ROOT_PAGES + ("LICENSE", "README.md"):
+        for name in CODEX_ZIP_REQUIRED:
             cases[f"{name} missing"] = ({k: v for k, v in real.items() if k != name}, (name,))
         cases["link to the Claude manifest"] = (
             {**real, "docs/install.md": real["docs/install.md"] + b"\n[x](../.claude-plugin/plugin.json)\n"},
