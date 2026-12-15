@@ -3,4 +3,6 @@
 *.js text eol=lf
 skills/upshot-tasks/scripts/* text eol=lf
 *.mjs text eol=lf
+LICENSE text eol=lf
+LICENSE-MIT text eol=lf
 tests/fixtures/** text eol=lf

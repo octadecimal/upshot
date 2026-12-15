@@ -7,7 +7,7 @@
     "url": "https://github.com/octadecimal"
   },
   "repository": "https://github.com/octadecimal/upshot",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "skills": "./skills/",
   "interface": {
     "displayName": "Upshot",
