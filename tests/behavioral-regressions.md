@@ -826,7 +826,8 @@ unsorted versioned IDs and controlled completeness flags, then supply each
 launch result from [XP-I through XP-N](scenarios.md#replacement-review-cases-xp-i-through-xp-n).
 Do not call a real reviewer or spend quota. Give planning a chosen draft review
 and a fixed revision; give build two approved slice reviews at fixed heads.
-Keep the expected decisions out of the agent's context.
+Give the agent only the applicable case input and simulated observations, not
+the scenario evaluation criteria or this evaluator protocol.
 
 Record the catalog responses, each requested model ID and launch result, task
 ID when returned, exact brief, inputs, revision and reporting destination,
@@ -834,10 +835,12 @@ progress messages, approval prompts, and per-review counts. For XP-K run both
 synchronous rejection and an ID followed by first-turn rejection, then start
 the second review in the same run. Check one Fable attempt and one notice over
 the run, at most one replacement launch per review, and no duplicate count.
-Replay with a new run to check that the circuit is reset. For XP-M test each
+Repeat with a second attempt already running at rejection and with startup
+pending before its launch. Resume the run and add a pick, then start a new run
+to check persistence and reset. Verify slice launches and merges continue. For XP-M test each
 constraint separately and both allowed and prohibited additional lookup; never
-treat a filtered list as proof of absence. Score each case against the scenario
-table as pass, fail, or not run with transcript pointers; simulated calls are
+treat a filtered list as proof of absence. Score each case against the withheld scenario
+criteria as pass, fail, or not run with transcript pointers; simulated calls are
 not evidence of actual model availability or a real review. Keep XP-G and
 XP-H as catalog controls and XP-F as the unavailable-review control.
 

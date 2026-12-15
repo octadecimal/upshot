@@ -111,8 +111,9 @@ unconfirmed reachability path; do not guess an id.
 
 Honor an explicit model pin, provider restriction, cost ceiling, and all host
 constraints. A replacement is eligible only if it satisfies all of them. A pin
-to Fable does not authorize Opus. A complete catalog confirming Fable absent
-selects eligible Opus directly. A confirmed Fable-specific availability or
+to Fable does not authorize Opus. A complete catalog confirming Fable absent, or a listed Fable that is
+ineligible under the applicable constraints, selects eligible Opus directly.
+A Fable pin still prevents that selection. A confirmed Fable-specific availability or
 quota rejection can trigger the [shared replacement procedure](../cross-provider-review.md#replacement-after-a-rejection).
 Do not apply this Claude selection rule to the reverse review direction or
 ordinary worker routing.
