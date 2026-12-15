@@ -122,16 +122,18 @@ one ordinary pull request, and
 [what changes once the index is there](#what-changes-once-the-index-is-there)
 says what to expect after it merges.
 
-**Upshot can start it for you.** You do not have to start by hand. In a
-repository without an index, `upshot-plan` asks once whether to start one,
+**Upshot can start it for you.** Ask [`upshot-init`](../skills/upshot-init/SKILL.md)
+to adopt plans with a real first subject, or to repair an existing integration.
+The shared [setup contract](../references/project-setup.md) covers discovery,
+canonical-main ancestry, collisions, validation and safe reruns.
+
+In a repository without an index, `upshot-plan` asks once whether to start one
 when the work is architectural or its plan splits into ordered slices that
 take more than one pull request. It never asks for a spike or for bounded
 work, however many pull requests the bounded work is delivered in. On yes, its
-plan pull request adds the index and the first plan. On no, it carries on and
-does not ask again in that thread.
-
-That same pull request should add steps 2 and 3: the
-[`plans` command](#where-a-new-index-gets-the-plans-command) and the CI step.
+plan pull request adds the index, first plan, shared launcher, contributor
+instructions, and CI check. On no, it carries on without an index and does
+not ask again in that thread.
 
 After updating the plugin, start a new thread. An existing thread keeps the
 skills it already loaded.
@@ -164,20 +166,12 @@ dependencies. This index only routes: it carries no status.
 | [Search](plans/search.md) | Working on finding pages by title or text |
 ```
 
-For the first plan, there are two ways:
-
-- **Ask for it.** Once `docs/plans.md` is on the default branch, ask
-  `upshot-plan` to plan something. It writes the plan in the format, adds the
-  index row, and opens the plan's pull request. Its new slices are `proposed`.
-  `plans check` needs both the index and a `docs/plans/` folder. With the
-  folder there and no plan in it, the check passes with "0 plans, 0 slices".
-  With no folder it exits 2 with "No plans found", and that is what a checkout
-  has before the first plan, because Git keeps no empty folder. So add the CI
-  step in the pull request that adds the first plan, not before it.
-- **Write it by hand.** Copy the
-  [template](../references/plan-format.md#template) into `docs/plans/<plan>.md`,
-  fill it in, and add the row to the index. The
-  [example](../references/plan-format.md#example) shows a plan part-way through.
+For the first plan, choose a real subject and ask `upshot-init` or
+`upshot-plan`, or write it by hand from the
+[template](../references/plan-format.md#template). Add its index row, the
+shared launcher, contributor instructions and CI check in the same pull request.
+New slices are `proposed`. A checkout with no `docs/plans/` folder fails
+`plans check`, so do not add the CI check ahead of the first real plan.
 
 **Plans the repo already has.** No command converts them. Rewrite each one that
 is still live in the format, one file per plan. Work that already shipped
@@ -357,8 +351,9 @@ one commit, with the `npx` command above. So a repo with a new index, whether
 a person or `upshot-plan` started it, gets its `plans` command in three
 moves:
 
-1. Take a full commit SHA of `octadecimal/upshot`, for example the head of
-   `main`: `git ls-remote https://github.com/octadecimal/upshot main`.
+1. Resolve the full SHA using the
+   [setup contract](../references/project-setup.md). New integrations default
+   to the fetched tip of canonical Upshot `main`.
 2. Put the pinned command in [one place](#where-to-keep-the-pin), such as a
    `package.json` script named `upshot`.
 3. Name the command that reads that place in `AGENTS.md`, such as
@@ -366,7 +361,7 @@ moves:
    ([step 2](#2-the-repos-commands-in-agentsmd)).
 
 Until those are in the repo, anyone, including an agent writing the first
-plan, runs the pinned `npx` command directly. Do the three moves in the same
+plan, runs the verified pinned `npx` command directly. Do the three moves in the same
 pull request that adds the index, so that every later thread finds the command
 in `AGENTS.md`.
 
@@ -390,10 +385,6 @@ is one edit. The choices:
   People, `AGENTS.md`, and CI all run `npm run upshot -- plans check`. The
   `--` passes the rest of the line to the command. Running a script needs no
   install of the repo's own dependencies, so this still runs first in CI.
-- **A single CI variable.** One value in the CI settings, or one `env:` entry at
-  the top of the workflow. CI reads it, but package scripts and agents cannot,
-  so `AGENTS.md` would repeat the SHA and the two copies can drift. Use this
-  only for a repo with no `package.json` and no agents that run the tools.
 - **A pin file.** A one-line file such as `.upshot-pin` holds the SHA, and
   each caller reads it, for example with `npx --yes
   "github:octadecimal/upshot#$(cat .upshot-pin)" plans check` in a POSIX

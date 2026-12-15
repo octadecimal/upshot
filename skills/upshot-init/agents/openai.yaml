@@ -1,0 +1,6 @@
+interface:
+  display_name: "Upshot Init"
+  short_description: "Adopt plans or repair project setup"
+  default_prompt: "Use $upshot-init to set up or repair this project's Upshot integration."
+policy:
+  allow_implicit_invocation: true

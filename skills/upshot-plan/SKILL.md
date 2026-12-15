@@ -29,10 +29,11 @@ plan, read [planning in a repository with plans](planning-with-plans.md) now
 and follow it. A subject that no plan or slice covers yet still counts: the
 plan pull request adds it. Sections 1 and 2 still apply, except that section
 2's handoff to upshot-task-plan for executable tasks does not: that page replaces
-it, and sections 3 and 4, for that work. Without `docs/plans.md`, do not read
-that page and apply none of it: follow this skill as written, even when the
-repository keeps Markdown plans somewhere else. The one thing to add is
-[the offer below](#offer-a-planning-index).
+it, and sections 3 and 4, for that work. An explicit request to adopt Upshot
+plans, including one carried from `upshot-init`, also takes this path with
+adoption already approved. Without an index or opt-in, follow this skill as
+written, including [the offer below](#offer-a-planning-index), even when the
+repository keeps Markdown plans somewhere else.
 
 ### Offer a planning index
 
@@ -44,16 +45,14 @@ for work that would use it:
   request. Never offer for a spike or for bounded work, however many pull
   requests the bounded work is delivered in, and never under a
   brainstorm-only or explore-only limit.
-- **How.** One multi-choice question, with the choice you recommend first:
+- **How.** One multi-choice question, with the recommended choice first:
   start a planning index and write this work as its first plan, or carry on
-  without one. Say in a line what a yes adds: `docs/plans.md`, one plan file
-  in `docs/plans/`, and a plan pull request that is built one slice at a
-  time.
-- **On yes.** Read [planning in a repository with plans](planning-with-plans.md)
-  and follow it from its start. Its plan pull request adds `docs/plans.md`
-  and the first plan, both from [the plan format](../../references/plan-format.md)'s
-  template, and the repository's `plans` command when its `AGENTS.md` names
-  none. Nothing is written before the answer.
+  without one. Say yes adds the index, first plan, shared tracked launcher,
+  contributor instructions, and PR CI check in one plan pull request.
+- **On yes.** Follow [project setup](../../references/project-setup.md) and
+  [planning in a repository with plans](planning-with-plans.md). The answer
+  is opt-in; do not ask again. Planning owns the first plan and its PR.
+  Nothing is written before the answer.
 - **On no,** or with no answer: carry on with this skill as written, create
   no `docs/plans.md`, and do not ask again in this thread.
 

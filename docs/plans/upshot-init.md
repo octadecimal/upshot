@@ -31,51 +31,21 @@ integration, and `upshot-plan` can offer to start it during planning.
 
 ### Slice 1: Adopt and repair an Upshot project integration
 
-- **Status:** in progress
+- **Status:** merged in #85
 - **Merge:** on green
 
-Picked for a build by the user on Dec 15, 2026.
+Added [`upshot-init`](../../skills/upshot-init/SKILL.md) and the shared
+[project setup guidance](../../references/project-setup.md). The skill
+adopts Upshot with the first real plan or repairs its shared command and CI
+integration. Updated planning, pin updates, and the packaged skill catalog.
 
-**Outcome** `upshot-init` sets up the plan workflow in one reviewed change or
-repairs the tracked command an existing workflow uses.
+Rules:
 
-**Changes for members** Ask `upshot-init` to set up Upshot plans or fix a split
-pin. `upshot-update` can direct you there when its pin-only path cannot proceed.
-
-- Share setup guidance across the new skill, the adoption guide, and the
-  accepted first-plan path in `upshot-plan`. Require a real planning subject
-  before writing. An explicit request to adopt plans is opt-in. Planning owns
-  the first plan and its pull request. Its offer and handoff name the index,
-  first plan, tracked launcher, contributor instructions, and CI check that
-  land together. Protect an unrelated or ambiguous index.
-- Share one operational pin-discovery contract with `upshot-update`. Trace the
-  contributor and active CI commands to tracked sources. Count two independent
-  literals as two sources even when the values match. Ignore examples, links,
-  and unused values. Preserve a single agreed full SHA through consolidation.
-  If sources disagree or use a moving ref and the user has supplied no target,
-  ask before writing. Verify the SHA to be retained or introduced is reachable
-  from canonical Upshot `main` before invoking it.
-- Prefer a root package script when it fits. Preserve a suitable existing
-  launcher, resolve name collisions before editing, and use an alternative that
-  works in the repository's supported shells. Do not add a package manifest to
-  an unrelated stack without agreement. Add a check to the applicable PR CI
-  using the documented Node/npm requirements. Preserve unrelated jobs, triggers,
-  and required check names. Surface CI or launcher conventions that cannot be
-  determined from the repository before changing them.
-- A repo with a valid index, real plans, one pin and a passing shared command
-  already used by contributors and CI needs no branch or PR. Reuse an owned
-  equivalent repair PR when appropriate. Report failed validation or missing
-  plans during repair without rewriting plans or adding a broken CI check.
-- Report missing or split project setup in `upshot-update` and suggest an
-  explicit init request. Keep update's existing scope and any completed local
-  refresh. Setup leaves local plugin installations alone and follows the
-  repository's ordinary delivery authority.
-- Update the packaged skill catalogue, authoring metadata, adoption guidance,
-  and privacy disclosures. Keep this in the skills and references.
-
-**Verify** Run package and plan checks. Use isolated trials with stubbed host
-operations for both adoption entry points, a missing subject, an ambiguous
-index, matching and conflicting duplicate pins, a SHA outside canonical main,
-an idempotent rerun, the update handoff, and a routine task that leaves plans
-inactive. Verify that contributor instructions and CI execute the same tracked
-command and that a later pin-only update can identify its single source.
+- Explicit adoption passes opt-in to planning. The first real plan, index,
+  tracked launcher, contributor instructions, and CI check land together.
+- Setup and update trace operational callers to pin sources. A pin must
+  be reachable from canonical Upshot main before it is written,
+  published, or run.
+- Repair preserves existing plans and unrelated workflows. A healthy
+  integration needs no PR. Split pins lead update to suggest an explicit
+  init request while preserving any completed local refresh.

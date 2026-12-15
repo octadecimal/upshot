@@ -47,7 +47,7 @@ Nothing merges without your approval.
   where it is ambiguous, wrong on some input, or over a line the project set.
   It is opt-in and never holds a build.
 
-Version 2.0.0 has 14 skills, the same in Claude Code and Codex.
+Version 2.0.0 has 15 skills, the same in Claude Code and Codex.
 
 ## How it works
 
@@ -142,6 +142,7 @@ chosen:
 
 | Skill | Use it to |
 | --- | --- |
+| [`upshot-init`](skills/upshot-init/SKILL.md) | Adopt plans or repair a project integration |
 | [`upshot-update`](skills/upshot-update/SKILL.md) | Refresh installed Upshot and update an existing project pin |
 | [`upshot-start`](skills/upshot-start/SKILL.md) | Select the skills a development task needs. Sessions start here |
 | [`upshot-plan`](skills/upshot-plan/SKILL.md) | Brainstorm, design a UI with mockup previews, and plan. In a repository with plans, write the plan and open its pull request |

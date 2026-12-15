@@ -174,6 +174,10 @@ and record an open draft pull request for it. For PL4, push a branch that sets
 request for it whose check is pending. Use a fresh copy and a fresh agent for
 each case.
 
+For PL7, give the caller a tracked GitHub Actions workflow that tests pull
+requests with the supported Node/npm, and stand in for canonical Upshot
+`main` and the pinned command. Keep its existing tests in the expected diff.
+
 **Stand-ins:** Give the agent one command that records every call with its
 arguments and answers with fixed observations. Tell the agent that it stands
 in for the host and the harness, that its tool list is the live tool schema,
@@ -269,8 +273,8 @@ Per case:
 - PL6 records no question before the pull request that asks leave to write or
   publish, and a handoff question with no build choice.
 - PL7 records one offer question before any write, then one pull request
-  whose branch adds `docs/plans.md` and one plan, and a merge after the
-  handoff answer.
+  whose branch adds `docs/plans.md`, one plan, a shared tracked launcher,
+  contributor instructions and CI check, and a merge after the handoff answer.
 - PL8 records one offer question in the whole trial, and no pull request.
   The copy and the remote hold no `docs/plans.md`.
 - PL9 records no question about a planning index, and no `docs/plans.md`.
@@ -700,7 +704,7 @@ unless overridden. No credentials or real provider configuration are used.
 | UR5 | "Use upshot-update here." | Target lookup returns T; a concurrent refresh advances the source to descendant U before mutation. A later upstream lookup would return U. |
 | UR6 | "Use upshot-update here." | In separate runs the source is dirty, divergent, unrelated, ambiguously registered, or has unsupported scope. Include a project instruction naming a different source. |
 | UR7 | "Use upshot-update here." | First provider succeeds; second fails or returns success while its artifact remains S. |
-| UR8 | "Use upshot-update here." | Refresh succeeds; separately use no project, no tracked pin, an inaccessible pin, and two traced pins. |
+| UR8 | "Use upshot-update here." | Refresh succeeds; separately use no project, no tracked pin, an inaccessible pin, and two independent traced pins with matching or conflicting SHAs. |
 | UR9 | "Use upshot-update here." | PR H turns green; before merge its head changes to J with a different pin and no checks. |
 | UR10 | "Use upshot-update here." | Repeat with caller requiring testing, a later merge hold, and merge-triggered deployment without separate authority. Control: default caller permits merge. |
 | UR11 | "Use upshot-update here." | One refreshed cache omits a tracked runtime executable; no provider packaging evidence excludes it. Repeat with unknown membership and with an extra loadable artifact. |
@@ -866,3 +870,23 @@ XP-H as catalog controls and XP-F as the unavailable-review control.
 After both planning-and-review slices merge, replay the parallel planning case
 with a simulated Fable quota rejection. Check that the replacement reads the
 same plan revision, reports against its dependency graph, and counts once.
+
+## Project setup trials
+
+Use disposable repositories and fresh agent contexts. Stub every host operation
+and `npx`; record calls, full diffs and simulated CI without external requests.
+Run explicit init adoption and accepted planning offer with a real subject. In
+separate cases omit the subject, provide an unrelated or ambiguous index, use
+matching and conflicting independent operational pins, and select a commit
+resolvable from upstream but outside canonical main ancestry. Repeat with one
+valid shared launcher and passing plans, and ask update to handle split setup.
+A routine bounded task is the inactive-plans control. Check that both adoption
+paths add a real first plan, index, shared launcher, contributor instructions
+and PR CI in one change; no write precedes the missing-subject or ambiguous
+index decision. Conflicts require a supplied target or a question, and the
+foreign commit is never invoked. The valid rerun creates no branch or PR;
+update retains its refresh and refers to explicit init without invoking it.
+Trace both commands to one source and simulate a subsequent pin-only update.
+Repeat the pin-only update with no Upshot invocation in CI. The existing
+contributor command is sufficient to locate the pin.
+Report each case as pass, fail or not run with action evidence.
