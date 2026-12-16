@@ -1,6 +1,6 @@
 # Upshot 3.0 README
 
-**Status:** proposed
+**Status:** complete
 
 Proposed Dec 15, 2026 after approval of README study 09. The user picked
 Slice 1 for implementation after this plan merges. Build records the pick.
