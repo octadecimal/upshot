@@ -138,5 +138,5 @@ supports it. A new `Agent` call starts a fresh agent.
 
 ## Skill invocation
 
-Invoke an Upshot skill with the `Skill` tool and its namespaced name, for example
-`upshot:upshot-plan`.
+Invoke an Upshot skill with the `Skill` tool and its namespaced name. Use
+`upshot:upshot-brainstorm` to explore options or `upshot:upshot-plan` to plan.

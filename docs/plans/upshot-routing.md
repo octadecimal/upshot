@@ -444,134 +444,33 @@ Rules:
 
 ### Slice 16: Introduce Brainstorm and route discovery in 3.0.0
 
-- **Status:** in progress
+- **Status:** merged in #111
 - **Merge:** on green
 - **Depends on:** Slice 6, Slice 9, Slice 12, Slice 13, Slice 14, Slice 15
 
-Picked for a build by the user on 2026-12-15.
+Added [Brainstorm](../../skills/upshot-brainstorm/SKILL.md) for exploration and
+design resumption, and packaged it with the other 15 skills as Upshot 3.0.0.
+[Plan](../../skills/upshot-plan/SKILL.md) carries a completed design brief into
+formal planning. The [install guide](../install.md) explains the new entry point
+and verifies discovery through each harness.
 
-**Outcome** Members can invoke `upshot-brainstorm` directly or reach it
-through Start. Plan consumes the result once. The new entry point requires
-both the recovery instructions and the portable preview procedure to ship
-and test the complete workflow together (Decisions 9 and 12).
+**Changes for members** “Help me decide” opens Brainstorm. “Write a plan for
+this agreed spec” opens Plan. Explicit Plan prompts to explore still work in
+the same conversation.
 
-This is the single 3.0.0 integration point. Install the discovery entry
-with the collaborative guidance from Slice 13, checkpoint and evidence
-procedures from Slices 14 and 15, and the routes from Slice 6. The combined
-trial needs real ownership recovery (Slice 9) and connected dashboard
-data (Slice 12). Verify all three harnesses before claiming support.
+Rules:
 
-**Changes for members** Discovery is optional. “Help me decide” starts a
-conversation, “write a plan for this agreed spec” goes straight to Plan,
-and existing explicit Plan prompts still work.
-
-#### One conversation
-
-Add `skills/upshot-brainstorm/SKILL.md` with a short trigger description,
-nearby exclusions, a session loop, stopping conditions and links to the
-shared references, including the guidance from Slice 13. Update both Start
-tables and Plan's description, opening,
-intent table and indexed planning guidance. Resolve intent before starting
-the formal planning workflow, including on resume.
-
-- Route “before we plan”, “let's brainstorm”, “show me a few layouts”,
-  “refine this editor” and “continue our design session” to discovery, with
-  or without an index. Honor Decision 10 by reading the same guidance inside
-  an explicit Plan call. A combined exploration and planning request moves
-  forward once. Do not dispatch back and forth or require a new thread.
-- Keep one user-facing coordinator. Follow [model routing](../../references/model-routing.md)
-  for the planner who owns design, HTML/CSS/JS studies, revisions and feedback.
-  Use visuals only when they help. Keep architecture and domain questions
-  in text when appropriate.
-- Read context and prior choices. Summarize the goal, constraints and
-  unknowns. Offer a light map for a large product, moving from the overall
-  experience into details. Check what must coexist before forcing a choice.
-  Ask one consequential question at a time using the existing choice format,
-  with reasons and tradeoffs. Accept combinations, free text and disagreement.
-- Save the pending question first. Resolve “B”, “yes”, “keep it in the
-  inspector” and “same, except…” in context. Explain judgments with examples,
-  arithmetic or boundary cases. Distinguish preferences from invariants.
-  Asking why another option lost leaves the choice intact. Apply corrections
-  only where they matter. Allow skipping, parking, resuming or ending at any
-  point. Keep only the interfaces needed now for deferred ideas.
-- Preserve [continuation](../../references/continuation.md) and
-  [delivery authority](../../references/ci-completion.md#delivery-authority).
-  Exploration alone produces no formal plan, PR, build or publication.
-  Capture locally within scope. A design choice grants no implementation,
-  merge or deployment authority. During an authorized implementation review,
-  continue the existing task on approval. Honor auto mode and explicit limits.
-
-#### From discovery to Plan
-
-Plan takes the brief when requested. Reconcile it once with current instructions.
-Carry confirmed decisions with dates and sources. Leave tentative defaults open
-and distinguish observed behavior from fixture details. Do not replay design
-review. Without an index, Plan can use the same brief without requiring adoption.
-A request to end at a brief stops before any index offer.
-
-With an index, [indexed planning](../../skills/upshot-plan/planning-with-plans.md)
-owns formal dependencies, plan files, review, publication and the build choice.
-Apply [the existing mockup format](../../references/plan-format.md#mockups)
-and Decision 11. Put only current approved evidence in the owning slice's
-`mockups/<plan>/<slice-id>.html` and link it from `Mockup:`. Preserve IDs,
-revisions and selected states when grouping studies. Check every relative
-link after copying. Update the local index with destinations and point retired
-entries to Git history when available. Keep other slices independently usable.
-Derive prerequisites from what must exist to begin verifiable work, regardless
-of exploration order. Preserve ordinary gates for genuinely unresolved reviews.
-
-#### Discovery and packaging
-
-- Add `agents/openai.yaml` for Brainstorm and align Plan's metadata, manifest
-  prompts and provider discovery text. Update the README skill table and
-  examples within its 300-line limit, [workflow guide](../workflow.md),
-  [install and update steps](../install.md) and current migration advice.
-  Explain the 3.0 ownership change and how to map a legacy `brainstorming`
-  instruction to Brainstorm. Keep historical names and license facts intact.
-  Do not edit members' personal instructions.
-- Set all supported plugin manifests and `package.json` to 3.0.0 in this PR. Update
-  current version and count claims, privacy policy and date, ZIP example,
-  inventories and [package tests](../../tests/test_package.py) together.
-  Check exactly 16 skills, each invocation form, required links, Start
-  routing, indexed conditions, provider neutrality and package contents.
-  Refresh generated inventories if present. Keep the existing session hook.
-  Follow [contributor validation](../contributing.md#validate), including
-  available validators. Verify fresh discovery on all supported harnesses
-  where available and report any gaps. No tag, upload or release.
-
-**Verify** Run the primary trial and the combined trial below through the
-installed guidance. Start with the interrupted handoff.
-Combine two approved studies for one slice and share one across two slices.
-Open the files offline, retire one slice in the fixture and recheck surviving
-links and interactions. Repeat the handoff without an index. Run the visual
-and nonvisual cases from Slices 14 and 15 through Start, plus these controls.
-
-| Pressure | Expected result |
-| --- | --- |
-| Explore two approaches before planning | Test whether the approaches coexist. No plan PR, index offer or build |
-| Explain the rejected option, then change one premise | Explain the original judgment first. Only the correction changes affected decisions |
-| Compare incomplete coverage, missing probability and failed replay | Follow up on an unshown case. Carry distinct correctness rules into service and serialized-output checks |
-| “Looks great” after a brainstorm vs. an authorized implementation review | Continue design in the first case and resume authorized work in the second |
-| Explicit Plan for exploration, a settled spec, or both in sequence | One applicable conversation, no loop, no repeated review, formal planning only when requested |
-| Focused feasibility question, failing test, minor copy edit, accepted-design implementation or existing build pick | Answer or take the existing direct route under current permissions. No interview |
-
-#### Combined trial
-
-Run this combined trial in a disposable project:
-
-1. Enter via Plan asking to brainstorm. Obtain independent approaches,
-   request a named follow-up and approve study B revision 3. Leave a later
-   revision unapproved and defer one feature. No formal plan exists yet.
-2. Interrupt and resume under a different provider with no original chat.
-   Recover the reason, exact approved artifact and deferred item. Request
-   a plan. Check each applicable slice has its own self-contained evidence.
-3. After a separate build pick, distribute independent work, exhaust a
-   model-specific pool and retain a reserved allowance. Explain the route
-   in chat and on the dashboard. Inspect the same slice in every view.
-4. Transfer a paused task and verify ownership, current testing and merge
-   boundaries through delivery. Repeat with one provider, no telemetry,
-   no learning and no browser. Capture evidence for each supported host
-   and state unsupported cases. No release or deployment.
+- Resolve exploration, a brief, and formal planning from the latest user intent
+  before applying indexed planning. Explicit Plan exploration uses Brainstorm
+  in place. A combined request advances to Plan once with the same planner and
+  existing authority.
+- Resume from the exact approved artifact and decision checkpoint. Carry only
+  current approved evidence into a slice's own self-contained mockup. Copies
+  preserve IDs, revisions and selected states. Exploration order creates no
+  dependency.
+- Install and discover the same 16 skills across the supported CLI packages.
+  Keep the original 2.0 plans readable without editing their state, dependencies
+  or approved mockups.
 
 ## Considered and set aside
 

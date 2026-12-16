@@ -1,0 +1,6 @@
+interface:
+  display_name: "Upshot Brainstorm"
+  short_description: "Explore and compare design options"
+  default_prompt: "Use $upshot-brainstorm to help me compare approaches before planning."
+policy:
+  allow_implicit_invocation: true

@@ -10,9 +10,9 @@ plugin is packaged for a plugin directory.
 | Codex | [Install locally in Codex](#install-locally-in-codex) |
 | Antigravity CLI | [Install locally in Antigravity](#install-locally-in-antigravity) |
 
-First check the [requirements](../README.md#requirements). Claude Code and
-Codex use the same 15 skills, with the model mapping in
-[Model routing](workflow.md#model-routing). Their setup includes
+First check the [requirements](../README.md#requirements). All three harnesses
+share 16 skills, with the model mapping in
+[Model routing](workflow.md#model-routing). Claude Code and Codex setup includes
 [personal instructions](#personal-instructions).
 
 ## Install in Claude Code
@@ -26,7 +26,8 @@ claude plugin marketplace add <path-or-octadecimal/upshot>
 claude plugin install upshot@upshot
 ```
 
-Start a fresh session and verify all 15 `upshot:` skills appear, including `upshot:upshot-update`. Then add the
+Start a fresh session and verify all 16 `upshot:` skills appear, including
+`upshot:upshot-brainstorm`. Then add the
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 
@@ -100,7 +101,7 @@ agy plugin list --json
 ```
 
 Check that `upshot` is enabled, its version matches the checkout, and the complete
-skill list includes `upshot-start`. Antigravity stages a copy in
+skill list includes `upshot-start` and `upshot-brainstorm`. Antigravity stages a copy in
 `~/.gemini/config/plugins/upshot/`. To update, run `agy plugin install .` from
 the newer checkout and check the displayed version again. This replaces the
 installed Upshot copy. To remove it, use `agy plugin uninstall upshot`.
@@ -110,14 +111,11 @@ root `skills/`, references and tools as the other packages. The package declares
 no startup hook, custom agents, MCP servers, or plugin rules. The validator
 reports the repository's root `AGENTS.md` as ignored for plugin rules.
 
-Start a fresh signed-in CLI conversation and enter `/upshot-start` to request
-the start skill. The CLI's permissions still govern commands and file access.
-On Windows, CLI 1.5.31 installed, discovered, replaced and removed the package.
-A fresh CLI session invoked `/upshot-start` and read its installed model
-routing reference. Validation found all 15 shared skills within the CLI's
-24,000-byte body limit. Run `agy plugin validate --json .` when updating to
-check for truncation. Desktop App, IDE and native subagent behavior need
-separate verification.
+Start a fresh signed-in CLI conversation. Enter `/upshot-start` to select a
+workflow or `/upshot-brainstorm` to explore a design. The CLI's permissions
+govern commands and file access. Run `agy plugin validate --json .` when
+updating to check discovery and the 24,000-byte skill body limit. Desktop App,
+IDE and native subagent behavior need separate verification.
 See [Antigravity plugins](https://antigravity.google/docs/plugins/) and
 [custom subagents](https://antigravity.google/docs/subagents/).
 
@@ -128,7 +126,8 @@ to your personal instructions, `~/.codex/AGENTS.md` for Codex and
 `~/.claude/CLAUDE.md` for Claude Code, preserving any existing content. The
 text is the same in both.
 
-Start a new thread and verify all 15 Upshot skills are available. Existing
+Start a new thread and verify all 16 Upshot skills are available. Use
+`$upshot-brainstorm` for direct invocation in Codex. Existing
 threads retain already-loaded instructions. If another workflow plugin with
 overlapping skills is installed, remove it through its harness's own plugin
 command, so that one set of gates runs. Do not manually remove plugin-cache
@@ -143,10 +142,17 @@ to report availability without writes. A pin-only request skips refresh.
 Remote-only installations are unsupported by this refresh; the skill reports
 them and leaves them unchanged.
 
-After updating or reinstalling the plugin, verify all 15 skills through fresh
+After updating or reinstalling the plugin, verify all 16 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded
 instructions. An install from before 2.0.0 is not updated: it is replaced, as
 [Renamed in 2.0](renamed-in-2.0.md) describes.
+
+In 3.0, use [Brainstorm](../skills/upshot-brainstorm/SKILL.md) for discovery.
+Map an older instruction to use the `brainstorming` skill to Brainstorm, and
+use [Plan](../skills/upshot-plan/SKILL.md) for a formal plan. Existing explicit
+Plan prompts to brainstorm still work in the same conversation. Upshot 2.0
+plans, mockups and dependencies work without a migration. See
+[plan compatibility](contributing.md#plan-compatibility).
 
 Use `git worktree move` for a linked marketplace source. If moving the primary
 checkout, run `git worktree repair` from its new location and verify every linked
@@ -186,7 +192,7 @@ OpenAI's directory takes a ZIP file, and it refuses one that holds a lifecycle
 hook. Build the ZIP from the tag, at the repository's root:
 
 ```text
-git archive --format=zip --output=upshot-codex-2.0.0.zip <tag> -- . ':!.claude-plugin' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs'
+git archive --format=zip --output=upshot-codex-3.0.0.zip <tag> -- . ':!.claude-plugin' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs'
 ```
 
 Type it as one line in PowerShell or a POSIX shell. `cmd.exe` does not read

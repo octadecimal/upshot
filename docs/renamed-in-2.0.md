@@ -78,8 +78,8 @@ Then, in both:
    session hook, so it starts from those instructions alone.
 2. Change a pinned command to name `octadecimal/upshot`, and a variable that
    starts `WAYPOINT_` to start `UPSHOT_`.
-3. Start a new thread and verify all 15 skills, including `upshot-init` and
-   `upshot-update`.
+3. Start a new thread and verify the skills against the
+   [current installation guide](install.md#existing-installations-and-artifacts).
 
 State is not migrated. Nothing reads, moves, or deletes a `.waypoint/` folder
 or a checkpoint under `<git-common-dir>/waypoint/`. They ignore themselves in

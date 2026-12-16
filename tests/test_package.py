@@ -26,12 +26,12 @@ CLAUDE_MANIFEST_PATH = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
 ANTIGRAVITY_MANIFEST_PATH = PLUGIN_ROOT / ".antigravity-plugin" / "plugin.json"
 CLAUDE_MARKETPLACE_PATH = PLUGIN_ROOT / ".claude-plugin" / "marketplace.json"
 EXPECTED_SKILLS = {
-    "upshot-start", "upshot-plan", "upshot-build", "upshot-deliver",
+    "upshot-start", "upshot-brainstorm", "upshot-plan", "upshot-build", "upshot-deliver",
     "upshot-task-plan", "upshot-tasks", "upshot-parallel", "upshot-debug",
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
     "upshot-author-skills", "upshot-update", "upshot-init",
 }
-EXPECTED_VERSION = "2.0.0"
+EXPECTED_VERSION = "3.0.0"
 ROOT_PAGES = ("PRIVACY.md", "TERMS.md")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 HTML_LINK_ATTRIBUTE = re.compile(r"""\b(?:href|src|srcset)=["']([^"']+)["']""")
@@ -718,16 +718,18 @@ class PackageTests(unittest.TestCase):
 
     def test_versions_match_in_all_manifests_and_package_json(self) -> None:
         claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
+        marketplace = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
         antigravity = json.loads(ANTIGRAVITY_MANIFEST_PATH.read_text(encoding="utf-8"))
         package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
         versions = {
             ".codex-plugin/plugin.json": self.manifest["version"],
             ".claude-plugin/plugin.json": claude["version"],
+            ".claude-plugin/marketplace.json": marketplace["plugins"][0].get("version"),
             ".antigravity-plugin/plugin.json": antigravity["version"],
             "package.json": package["version"],
         }
         for version in versions.values():
-            self.assertRegex(version, SEMVER)
+            self.assertRegex(version or "", SEMVER)
         self.assertEqual(versions, {path: EXPECTED_VERSION for path in versions})
 
     def test_npm_package_holds_the_tools_and_license_notices(self) -> None:
@@ -1307,6 +1309,28 @@ class PackageTests(unittest.TestCase):
         for target in targets:
             with self.subTest(target=target):
                 self.assertIn(target, text)
+
+    def test_brainstorm_is_discoverable_and_shares_the_planner_guidance(self) -> None:
+        root = PLUGIN_ROOT / "skills"
+        start = (root / "upshot-start/SKILL.md").read_text(encoding="utf-8")
+        general, indexed = start.split("**With plans.**", maxsplit=1)
+        for routing_table in (general, indexed):
+            self.assertIn("](../upshot-brainstorm/SKILL.md)", routing_table)
+            self.assertIn("](../upshot-plan/SKILL.md)", routing_table)
+
+        plan = (root / "upshot-plan/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("](../upshot-brainstorm/SKILL.md)", plan.split("**With plans.**", 1)[0])
+        brainstorm = root / "upshot-brainstorm"
+        skill = (brainstorm / "SKILL.md").read_text(encoding="utf-8")
+        for reference in ("collaborative-brainstorming", "design-checkpoint", "ui-previews", "continuation"):
+            with self.subTest(reference=reference):
+                self.assertIn(f"](../../references/{reference}.md)", skill)
+        metadata = yaml.safe_load((brainstorm / "agents/openai.yaml").read_text(encoding="utf-8"))
+        self.assertIn("$upshot-brainstorm", metadata["interface"]["default_prompt"])
+        self.assertTrue(any("$upshot-brainstorm" in prompt for prompt in self.manifest["interface"]["defaultPrompt"]))
+        install = (PLUGIN_ROOT / "docs/install.md").read_text(encoding="utf-8")
+        for invocation in ("$upshot-brainstorm", "upshot:upshot-brainstorm", "/upshot-brainstorm"):
+            self.assertIn(invocation, install)
 
     def test_each_plan_condition_names_the_planning_index(self) -> None:
         files = shared_markdown()

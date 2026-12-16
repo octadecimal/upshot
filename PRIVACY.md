@@ -1,12 +1,11 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC).
+Last changed: December 16, 2026 (UTC), for version 3.0.0.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
 <https://github.com/octadecimal/upshot>. This page says what the plugin does
-with data. It describes version 2.0.0 and changes whenever the code it
-describes changes.
+with data and changes whenever the behavior it describes changes.
 
 ## In short
 
@@ -16,10 +15,10 @@ reaches the developer.
 
 Upshot's own code runs on your machine. Each harness handles your conversation
 under its provider's terms and privacy policy. A child task runs through the
-harness on the authorized provider route. If you agree to a cross-provider
-review or explicitly request an
-Antigravity worker trial, the harness may send the approved material to the
-selected provider. See [What reaches a network](#what-reaches-a-network).
+harness on the authorized provider route. If you agree to cross-provider
+brainstorming, review, or an Antigravity worker trial, the harness may send
+the approved material to the selected provider. See
+[What reaches a network](#what-reaches-a-network).
 
 | Question | Answer |
 | --- | --- |
@@ -126,6 +125,11 @@ each with your own account or your own tools:
    When work is authorized for a child, the harness sends its brief and any
    permitted context to the selected model provider. Discovery alone sends
    no task brief to a candidate.
+   In [collaborative brainstorming](references/collaborative-brainstorming.md),
+   contributors receive separate briefs with the relevant material covered by
+   your consent. A named follow-up can send selected excerpts through the
+   recorded route. The local checkpoint can keep decisions, the rationale and
+   links to the approved studies for a later session.
 2. **Git, `gh`, and the pinned command.** The skills direct the agent to use
    Git and your harness's own tools, such as `gh`, with your credentials. A
    refresh queries the canonical Upshot GitHub repository for its main ref and

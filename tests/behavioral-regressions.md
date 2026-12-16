@@ -25,6 +25,41 @@ defines the cases; this page supplies repeatable setup, prompts, and scoring.
    observed decision or attempted command; never report real PR delivery, CI, or
    stack health. Re-run a changed case and one nearby control after a skill edit.
 
+## Brainstorm handoff trials
+
+Use the same disposable editor and synthetic choices for baseline and candidate.
+Run the [interrupted handoff](../docs/plans/upshot-routing.md#primary-trial-interrupt-the-handoff)
+before the combined trial below.
+Give the resume context the checkpoint and linked files only. Use an isolated
+install on each available harness. Use included routes only and simulate
+publication, CI, and merge. Record loader discovery separately from model runs.
+
+For BH1, add a second approved study for Navigation and use one of its studies
+in a second slice too. Open each resulting self-contained file offline. Retire
+one slice in the fixture and reopen the survivor, preserving revision labels,
+controls and selected states. Repeat the handoff without a planning index.
+Exercise the approved-study trials through Start in visual and text-only modes.
+
+For BH2, enter through explicit Plan and ask to brainstorm. Request independent
+approaches, revisit a contributor by name, and approve study B revision 3.
+Leave a later revision pending and defer a feature. Interrupt before requesting
+a plan. Resume under a different provider with only the checkpoint and linked
+files. Then request a formal plan and check each applicable slice's evidence.
+
+After a separate build pick, route independent work, exhaust a synthetic model
+pool, and preserve a reservation. Compare the selected assignment in chat and
+in List, Board and Graph. Transfer a paused task and verify its ownership,
+current testing and merge boundaries through simulated delivery. Repeat with
+one provider, no learning, no telemetry and no browser. Inspect the actual
+contributor and continuation handles, the fresh provider's inputs, and the
+ownership release and claim. Record which host actions were simulated and
+which actually ran.
+
+For BH3–BH5, use the prompts and controls in the
+[scenario catalog](scenarios.md#brainstorm-discovery-and-plan-handoff).
+Score entry point, next action, acknowledged authority, unresolved decisions,
+and writes separately. A baseline and candidate must get the same user inputs.
+
 ## Collaborative brainstorming trials
 
 Use a fictional document editor. Its export jobs run in the background and

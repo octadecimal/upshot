@@ -1,6 +1,6 @@
 interface:
   display_name: "Upshot Plan"
-  short_description: "Brainstorm, preview UI, and plan with Astra"
-  default_prompt: "Use $upshot-plan to brainstorm this change, preview UI options when useful, and propose a plan."
+  short_description: "Turn agreed goals into a concrete plan"
+  default_prompt: "Use $upshot-plan to write a plan for this agreed specification."
 policy:
   allow_implicit_invocation: true
