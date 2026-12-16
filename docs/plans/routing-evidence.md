@@ -162,40 +162,28 @@ input and keep stale or missing readings unknown.
 - **Status:** merged in #138
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+`tools/routing/profiles.mjs` holds the curated profile table and
+`attachProfile`, which attaches a candidate's `profile` by its live model ID
+and role-mapping key. The
+[curated profiles](../../references/routing-profiles.md) reference states the
+scale. The Antigravity guide has a role mapping that profiles Gemini 4
+Hydrogen for narrow and routine work, and
+[model routing](../../references/model-routing.md) lists that guide. An
+unbounded routine task can go to Gemini when it ranks first.
 
-**Outcome** Upshot ships the `profile` values the selector ranks by, for
-each provider's role and tier, including Gemini. Antigravity is a provider
-file that model routing names alongside the other two.
+Rules:
 
-**Changes for members** Gemini can take routine unbounded work when it is the
-best eligible route, instead of only bounded tasks.
-
-The slice covers:
-
-- One machine-readable profile table under `tools/routing/`, keyed by model
-  provider, model family and role tier, with `quality` and `default`, and a
-  helper that attaches the profile to a candidate by its live model ID.
-  The selector does not read it directly. Unknown models stay unprofiled.
-- One scale across providers. Within a provider, values preserve the order
-  that the Claude Code and Codex role tables express. Across providers, a
-  model gets the same value as another provider's model for the same tier
-  unless evidence ranks them. No such evidence exists today, so equal
-  values are proposed. Remaining ties go to capacity pressure, stored
-  preferences (Slice 5) and, once enough outcomes exist, comparable history
-  (Slice 7). The profile reference states this rule.
-- An Antigravity role mapping. Proposed: Gemini 4 Hydrogen for narrow and
-  routine work, because a real bounded worker run verified it. Gemini 4 Neon
-  stays unprofiled here. Slice 9 profiles it after a trial (Decision 2).
-- [Model routing](../../references/model-routing.md) lists the Antigravity
-  provider file, and the profile reference explains that a profile ranks
-  eligible routes and never establishes a capability.
-
-**Verify** Tests check that every provider-file role entry has a profile,
-that the helper leaves an unlisted model unprofiled, and that a routine
-unbounded task with Hydrogen and Codex Terra, both included, is assigned
-instead of held. With equal profiles and a capacity reading on one route,
-the decisive reason is `capacity-pressure`, not `stable-route-order`.
+- Every family a provider file's role mapping names for a key has one row
+  for that key, and the table has no other rows. A test reads the three
+  provider files to check both directions.
+- `quality` is 2 for a role-mapping entry and 1 for a named fallback. The
+  first of two alternatives is the `default`. Values are equal across
+  providers for the same key until evidence ranks them, and the provider
+  file cites that evidence.
+- A model ID matches only as the provider prefix, version numbers and one
+  known family, or as a bare alias where the provider allows one. Anything
+  else stays unprofiled, and the helper drops a profile the caller supplied.
+- A profile ranks eligible routes and never establishes a capability.
 
 ### Slice 5: Stored routing preferences
 
