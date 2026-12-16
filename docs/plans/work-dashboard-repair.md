@@ -38,24 +38,21 @@ Publishing a release or updating another repository is separate.
 
 ### Slice 1: Integrate slices into the project page
 
-- **Status:** in progress
+- **Status:** merged in #125
 - **Depends on:** upshot-routing/12
 - **Merge:** on green
 
-Picked for a build by the user on Dec 15, 2026.
+The project dashboard shows a full-width Slices section beneath activity and
+capacity. Inspect slice focuses the linked slice details in the current view.
 
-**Outcome** The dashboard has one project header and one page scroll. The
-project slice section spans the page below the work and capacity panels.
-Mount the same root-scoped renderer in the dashboard and the standalone
-slices command. Preserve List, Board, and Graph, including filters, selection,
-keyboard access, and the task link to its slice. Allow horizontal overflow for
-wide graphs while keeping vertical scrolling on the page. Scope CSS and
-queries to each renderer root. Render plan strings as text with validated
-link destinations. Remove the iframe message channel and preserve the
-companion's existing content security policy.
+Rules:
 
-Verify desktop and phone layouts with synthetic data, including a project
-with enough slices to scroll and a task that links to a slice.
+- Use one renderer for List, Board, and Graph in both entry points. Preserve
+  the selected slice and List filter across mode changes and project navigation.
+- Keep vertical scrolling on the document and horizontal overflow within the
+  dependency graph.
+- Render plan strings as text and validate GitHub link destinations. Stage one
+  snapshot and keep the companion's content security policy.
 
 ### Slice 2: Distinguish missing assignments from idle work
 
