@@ -78,7 +78,9 @@ Capacity pressure uses the most constrained window. It compares the upper
 demand estimate plus projected measured burn through reset against available
 capacity. Use comparable measurements for other consumption and avoid
 counting the same demand twice. Unknown pressure ranks after known pressure.
-Use `handoffMs` for an evidenced handoff estimate. Provider defaults,
+Use `handoffMs` for an evidenced handoff estimate. Comparable history ranks the learner's preferred revision first. It ranks
+candidates equally, with or without a `modelRevision`, unless the learner
+returned a preferred revision. Provider defaults,
 estimated handoff time and stable route IDs break remaining ties.
 
 ## Decisions and reset rechecks

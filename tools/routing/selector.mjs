@@ -149,7 +149,8 @@ function ranking(entry, policy, history) {
   };
   return [
     ...policy.scopes.map(({ scope, prefer }) => [`${scope}-preference`, preferenceRank(candidate, prefer)]),
-    ['comparable-history', candidate.modelRevision === history?.preferredModelRevision ? 0 : 1],
+    ['comparable-history', typeof history?.preferredModelRevision === 'string'
+      && candidate.modelRevision !== history.preferredModelRevision ? 1 : 0],
     ...tradeoffs[policy.strategy],
     ['provider-default', candidate.profile?.default === true ? 0 : 1],
     ['handoff-cost', handoff],
