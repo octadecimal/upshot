@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for local assignment publications in version 3.0.0.
+Last changed: December 16, 2026 (UTC), for dashboard assignment and capacity observations in version 3.0.0.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -63,6 +63,13 @@ the approved material to the selected provider. See
   in the browser. Dashboard
   sessions disable browser feedback, socket upgrades and event logs.
   Use only synthetic snapshots in shared demo previews.
+- **Codex capacity on refresh.** The chat coordinator uses the signed-in
+  local Codex App Server to identify the account type and read ChatGPT
+  subscription limits. It passes window usage, timestamps, bucket names
+  derived from metered IDs, and an opaque local subscription alias through a
+  private file. The dashboard helper reads that file locally. Account
+  details, credentials and credits are excluded from the snapshot. The
+  coordinator removes its input file when it is no longer needed.
 - **Dashboard registration** checks an explicitly named local Git root and
   stores its canonical path and display name in the current user's dashboard
   directory. Windows path aliases resolve to the same registered root.

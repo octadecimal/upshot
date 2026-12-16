@@ -39,6 +39,70 @@ function setup(t) {
   return { command, json, project, scratch, home, run };
 }
 
+test('Codex quota enriches persisted work only through an exact subscription and bucket binding', (t) => {
+  const { json, project, scratch } = setup(t);
+  const now = Date.now();
+  const pool = 'codex-chatgpt:demo:codex';
+  const publish = (name, poolIds) => {
+    const { id } = json('register', project(name));
+    const file = join(scratch, name + '.json');
+    writeFileSync(file, JSON.stringify({
+      version: 1, projectId: id, runId: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', observedAt: now,
+      assignments: [{ id: 'task', attemptId: 'attempt', state: 'started', modelId: 'Same model', poolIds }],
+    }));
+    json('publish', file);
+  };
+  publish('Alpha', [pool, pool]);
+  publish('Beta', [pool]);
+  publish('Other', ['codex-chatgpt:other:codex']);
+  publish('Unbound', []);
+  const file = join(scratch, 'capacity.json');
+  const reset = Math.floor(now / 1000) + 7200;
+  const bucket = { limitId: 'codex',
+    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: reset },
+    secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: reset } };
+  writeFileSync(file, JSON.stringify({ version: 1, subscription: 'demo', observedAt: now, result: {
+    rateLimits: { ...bucket, primary: { ...bucket.primary, usedPercent: 0 } },
+    rateLimitsByLimitId: { codex: bucket, codex_extra: { limitId: 'codex_extra' } },
+    privateAccount: 'private-account-identifier',
+  } }));
+  const { snapshot, sessionDir } = json('snapshot', '--codex-capacity', file, '--stage');
+  const work = describeWork(snapshot);
+  const shared = work.pools.filter(row => row.groupId === pool);
+  assert.deepEqual(shared.map(row => [row.window, row.remaining, row.unit]),
+    [['300 min', 0, '%'], ['10080 min', 60, '%']]);
+  for (const row of shared) assert.deepEqual(row.projects.map(entry => entry.name).sort(), ['Alpha', 'Beta']);
+  const idle = work.pools.find(row => row.groupId === 'codex-chatgpt:demo:codex_extra');
+  assert.equal(idle.remaining, null);
+  assert.deepEqual(idle.projects, []);
+  const task = name => snapshot.projects.find(entry => entry.name === name).tasks[0];
+  assert.equal(task('Alpha').subscription, 'Codex ChatGPT');
+  assert.equal(task('Other').subscription, undefined);
+  assert.equal(task('Unbound').subscription, undefined);
+  const staged = readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8');
+  assert.ok(staged.includes(JSON.stringify(snapshot)));
+  assert.doesNotMatch(staged, /private-account-identifier/);
+  assert.deepEqual(json('snapshot', '--codex-capacity', file).snapshot.pools, snapshot.pools);
+  const override = join(scratch, 'override-capacity.json');
+  writeFileSync(override, JSON.stringify({ version: 1, projects: [] }));
+  assert.deepEqual(json('snapshot', '--observations', override, '--codex-capacity', file).snapshot.pools, []);
+
+  const past = now - 600_000;
+  bucket.primary.resetsAt = Math.floor(now / 1000) - 1;
+  writeFileSync(file, JSON.stringify({ version: 1, subscription: 'demo', observedAt: past,
+    result: { rateLimits: bucket } }));
+  const expired = json('snapshot', '--codex-capacity', file).snapshot.pools.filter(row => row.groupId === pool);
+  assert.deepEqual(expired.map(row => [row.remaining, row.stale]), [[null, true], [60, false]]);
+
+  const staleFile = join(scratch, 'stale-capacity.json');
+  writeFileSync(staleFile, JSON.stringify({ version: 1, subscription: 'expired', observedAt: past - 3_600_000,
+    result: { rateLimits: bucket } }));
+  const stale = json('snapshot', '--codex-capacity', staleFile).snapshot.pools
+    .filter(row => row.groupId === 'codex-chatgpt:expired:codex');
+  assert.deepEqual(stale.map(row => [row.remaining, row.stale, row.observedAt]),
+    Array.from({ length: 2 }, () => [null, true, new Date(past - 3_600_000).toISOString()]));
+});
+
 test('default refresh merges independent publications without reviving or refreshing unchecked work', async (t) => {
   const { command, json, project, scratch, home, run } = setup(t);
   const { id } = json('register', project('demo'));

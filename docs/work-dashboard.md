@@ -27,9 +27,11 @@ Run the snapshot command when the user asks to open or refresh the dashboard.
 Use the registered ID for a project-specific starting view. The snapshot
 links back to the global view. By default the command merges the registered
 projects' local Build and Review publications. The command needs no browser.
+For a Codex chat refresh, collect [Codex subscription capacity](#collect-codex-subscription-capacity)
+before running the snapshot.
 
 ```text
-node <plugin-root>/tools/upshot.mjs dashboard snapshot [--project ID] [--observations FILE] [--stage]
+node <plugin-root>/tools/upshot.mjs dashboard snapshot [--project ID] [--observations FILE | --codex-capacity FILE] [--stage]
 ```
 
 Use the returned `snapshot` to answer in chat, including when the browser
@@ -53,6 +55,63 @@ refresh, reload the tab to see the new snapshot. The dashboard companion
 serves files with a key, accepts no dashboard mutations or feedback, and
 writes no browser-event log. Keep private sessions local and use only
 synthetic data for shared demos.
+
+## Collect Codex subscription capacity
+
+On ordinary dashboard open and refresh in Codex chat, the refresh coordinator
+starts a task-owned `codex app-server` on stdio in the local profile. Use a bounded
+deadline for the exchange. Send these JSON lines in order. Wait for response 1
+before sending `initialized` and request 2, then wait for response 2. Send
+request 3 when response 2 identifies a ChatGPT account. Match response IDs and
+ignore notifications. Close stdin and reap the task-owned server after the
+read, terminating that process if it fails to exit within the deadline.
+
+```jsonl
+{"id":1,"method":"initialize","params":{"clientInfo":{"name":"upshot_dashboard","version":"1"}}}
+{"method":"initialized","params":{}}
+{"id":2,"method":"account/read","params":{"refreshToken":false}}
+{"id":3,"method":"account/rateLimits/read"}
+```
+
+Use the [App Server rate-limit protocol](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt).
+Keep responses and server diagnostics out of chat, tool output, and logs. Inspect
+account type in memory. Do not read credential files or send login, token
+refresh, or reset requests.
+
+Send only display-safe evidence to the snapshot in a private local JSON file:
+an object with `version: 1`, `subscription` (a local opaque alias),
+`observedAt` (UTC epoch milliseconds at the read), and `result` with the
+sanitized `rateLimits` and `rateLimitsByLimitId` fields from response 3.
+Copy only each bucket's `limitId` and each `primary` or `secondary` window's
+`usedPercent`, `windowDurationMins`, and `resetsAt` (Unix seconds). Keep
+account details, credit data, and error payloads out of the file. Subscription
+aliases and bucket IDs use at most 48 letters, digits, periods, underscores,
+or hyphens and start with a letter or digit.
+
+Run `dashboard snapshot --codex-capacity FILE` to enrich persisted assignment
+observations. Use the same option when staging the browser view. The
+coordinator may reuse the private file for the last verified observation of
+that scope, preserving its original timestamp. Remove it when no longer
+needed. When the subscription is verified and the rate-limit read fails,
+reuse dated evidence for that verified scope if available. Otherwise supply
+an empty `result` so the known Codex subscription shows an unknown balance.
+If the account cannot be verified, omit the Codex option and report the
+coverage gap. An explicit `--observations` file overrides this acquisition path.
+
+A pool reference has the form `codex-chatgpt:<subscription>:<limitId>`. Publish
+it on an assignment only when the route evidence independently identifies the
+same subscription and metered bucket. Use an opaque local alias shared with
+the publisher and a different alias for a different subscription. When no
+binding can be verified, use an unshared alias for the workspace reading
+and leave the assignment's subscription unknown. Model names, harness
+names, and plan tiers alone cannot establish a match.
+
+Show each bucket's windows once, including buckets without current work.
+Use the multi-bucket response where it overlaps the legacy response.
+Report the percent remaining and the observation and reset times. Report a
+verified exhausted window as zero. A reading at least one hour old or past
+its reset shows as stale with unknown remaining capacity. A missing window
+balance is unknown.
 
 ## Publish assignment observations
 
@@ -94,8 +153,7 @@ the file with `--observations` to replace persisted evidence for that
 refresh, including its capacity input. Omit the option for the default store.
 Live T3 reconciliation belongs to the refresh coordinator in
 [slice 4](plans/work-dashboard-repair.md#slice-4-reconcile-work-underway-in-t3).
-Provider capacity collection belongs to the refresh coordinator in
-[slice 5](plans/work-dashboard-repair.md#slice-5-show-measured-shared-capacity-on-refresh).
+For a provider-only refresh, use [Codex subscription capacity](#collect-codex-subscription-capacity).
 The portable dashboard neither queries hosts nor launches work, and published
 assignment rows carry pool references without publishing capacity readings.
 
