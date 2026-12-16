@@ -155,7 +155,10 @@ Package tests alone cannot establish that a planner recovered intent.
 
 ### Slice 1: Discover eligible candidates
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** The routing reference and provider guides define a common
 candidate and dispatch contract (decision 1).
@@ -175,7 +178,10 @@ invented tool, identifier, price or silent replacement.
 
 ### Slice 2: Interpret capacity and estimate a build
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** One capacity calculation handles overlapping windows and shared
 pools without double counting (decision 3).
@@ -200,7 +206,10 @@ stays unknown. Attribute no concurrent usage to a job without evidence.
 
 ### Slice 3: Learn locally from comparable work
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Comparable outcomes inform choices without exporting history
 (decisions 2 and 5).
@@ -222,7 +231,10 @@ from the remaining records. With learning off no outcome is persisted.
 
 ### Slice 4: Run an independent Antigravity worker
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Verify a bounded task through an exposed Antigravity dispatch
 route against a disposable repository (decision 1).
@@ -242,8 +254,11 @@ test and changed paths. A catalog entry or simulated run cannot certify it.
 
 ### Slice 5: Choose and explain assignments
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 1, Slice 2, Slice 3
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** One selector applies the actual discovery, capacity and local
 history contracts together (decisions 1–3).
@@ -272,8 +287,11 @@ defers work. Show the rejected alternatives and the decisive constraint.
 
 ### Slice 6: Install and route through Antigravity
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 4, Slice 5
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Use the proven worker route in the real selector and ship a
 native installation path (decisions 1 and 3).
@@ -294,8 +312,11 @@ real routed worker and native entry separately. Document gaps explicitly.
 
 ### Slice 7: Distribute work and independent review
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 5
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Build and Review use the selector across any number of eligible
 providers (decisions 1–3).
@@ -321,7 +342,10 @@ Preserve current findings accounting and merge authority.
 
 ### Slice 8: Define portable and private memory
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** A user can explicitly export and import a scoped handoff
 without synchronizing machines (decision 5).
@@ -344,8 +368,11 @@ approval cannot grant permission. Check private records stay untracked.
 
 ### Slice 9: Recover ownership across harnesses
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 7, Slice 8, Slice 14
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Reconcile actual assignment ownership with the portable
 manifest and Brainstorm checkpoint before resuming (decisions 3 and 5).
@@ -368,7 +395,10 @@ writer, no lost edits, no new approvals and no duplicate PR.
 
 ### Slice 10: Show global and project work
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 Mockup: [Work and capacity, studies 02 and 03](mockups/upshot-routing/10.html)
 
@@ -390,7 +420,10 @@ amounts. Check keyboard operation and narrow and desktop layouts.
 
 ### Slice 11: Inspect all slices three ways
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 Mockup: [Atlas slice browser, study 05](mockups/upshot-routing/11.html)
 
@@ -416,8 +449,11 @@ slice numbers across plans, an empty project and a large graph.
 
 ### Slice 12: Connect the read-only dashboard
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 7, Slice 10, Slice 11
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Join the real assignment and capacity records to both views
 through one read-only snapshot (decisions 2, 5–8).
@@ -444,8 +480,11 @@ against the same snapshot. Run with the browser unavailable.
 
 ### Slice 13: Add collaborative brainstorming guidance
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 7
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Implement independent briefs, attributed synthesis and an
 on-demand conversational roundtable in shared guidance (decision 4).
@@ -472,7 +511,10 @@ no contributor response authorizes a build or replaces plan review.
 
 ### Slice 14: Recover decisions from a local checkpoint
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** A fresh planner can continue a visual or nonvisual discussion
 from a compact record. The same record can supply a design brief to Plan.
@@ -518,7 +560,10 @@ request ends without formal planning.
 
 ### Slice 15: Keep approved studies usable after revision
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** A reviewer can exercise a comparison, revise it in the same
 tab and reopen the accepted version after the live preview stops.
@@ -559,8 +604,11 @@ may yield a claim of unseen visual approval.
 
 ### Slice 16: Introduce Brainstorm and route discovery in 3.0.0
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 6, Slice 9, Slice 12, Slice 13, Slice 14, Slice 15
+
+Picked for a build by the user on 2026-12-15.
 
 **Outcome** Members can invoke `upshot-brainstorm` directly or reach it
 through Start. Plan consumes the result once. The new entry point requires
