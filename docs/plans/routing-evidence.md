@@ -159,7 +159,7 @@ input and keep stale or missing readings unknown.
 
 ### Slice 4: Curated profiles for every provider
 
-- **Status:** in progress
+- **Status:** merged in #138
 - **Merge:** after testing
 
 Picked for a build by the user on Dec 16, 2026.
