@@ -59,6 +59,11 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
 - **The capacity calculator** reads allowance observations, reservation
   records, and estimate ranges supplied by its caller. It calculates in
   memory. It reads no account, writes no records, and sends nothing.
+- **The slice browser** reads the planning index and plan files and embeds the
+  resulting labels, paths and slice details in the generated HTML. The
+  companion serves that HTML to anyone holding the session key. An optional
+  GitHub repository name supplies plan and pull request links. The browser
+  follows those links only when you open them.
 
 The preview's launcher holds the plugin's one outbound request call. It uses
 it to ask a preview's server for its status, when starting or checking a

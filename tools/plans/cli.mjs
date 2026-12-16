@@ -8,7 +8,7 @@ import { runQuery, usage } from "./plan-queries.mjs";
 
 const COMMANDS = ["check", "status", "ready"];
 
-function loadPlans(root) {
+export function loadPlans(root) {
   const dir = join(root, "docs", "plans");
   const index = join(root, "docs", "plans.md");
   if (!existsSync(dir) || !existsSync(index)) {
