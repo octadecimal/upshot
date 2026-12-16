@@ -94,7 +94,10 @@ Rules:
 
 ### Slice 3: Illustrate the remaining features
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 Mockup: [Parallel build on desktop and phone](mockups/readme-3/3.html)
 
