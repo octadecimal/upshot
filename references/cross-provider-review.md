@@ -1,28 +1,32 @@
 # Cross-provider review
 
-Models from different providers share fewer blind spots than one model checking
-its own work. Upshot can ask a model from the other provider to help with a
-plan or to review slices during a build. The help is opt-in, it is offered at
-two set points, and it never blocks a build.
+Upshot can ask an independent model provider to help with a plan or review
+slices during a build. The help is opt-in, it is offered at two set points,
+and it never blocks a build.
 
-The "Other provider" table in the provider file for the current harness,
-[codex.md](providers/codex.md) or [claude-code.md](providers/claude-code.md),
-says which model that is and how to reach it.
+Use the [assignment selector](routed-assignments.md#review-scope) to produce
+an ordered eligible set from all live dispatch routes. Provider guides supply
+curated profiles and supported tool settings in their "Other provider" tables.
+Check the model provider of
+each route against the authors in scope, including a worker through another
+harness. Give the exact reviewer model and provider when known.
 
 ## Check that the other provider can be reached
 
-Do this before asking either question below. The other provider is reachable
-only when the check in the provider file succeeds in this session: a live tool
-lists that provider's model and the live schema exposes the dispatch tool.
-Use the [T3 catalog guidance](model-routing.md#t3-code-model-discovery) to
-resolve an incomplete model list before deciding whether to offer review.
+Before asking either question below, preview the read-only review route under
+the current requirements and limits. Offer it when a live route confirms an
+independent model provider, required capabilities and dispatch support. For
+Build, check eligible reviews for the picked member-visible slices. If only
+some can be routed, state the expected coverage. Use the
+[T3 catalog guidance](model-routing.md#t3-code-model-discovery) when it applies
+to an incomplete list. Preview sends no brief and grants no launch authority.
 
 **When reachability is unavailable or unconfirmed:**
 
 - Do not ask the question. Carry on as if the answer were "none".
 - Say so once, in one line, with what you checked, for example "Cross-provider
-  review was not offered: this session has no tool that reaches the other
-  provider." If a filtered or shortened list leaves the check unresolved and
+  review was not offered because no supported independent route was confirmed."
+  If a filtered or shortened list leaves the check unresolved and
   the host limits further lookup, report that reachability was unconfirmed.
   Do not raise it again in that run.
 - Do not install a tool, add credentials, change billing or model settings, or
@@ -35,7 +39,7 @@ resolve an incomplete model list before deciding whether to offer review.
   not be started, show what you checked, and ask how they want to continue.
   Never report a review that did not happen.
 
-If the other provider stops being reachable partway through, what happens
+If no approved independent route remains reachable partway through, what happens
 depends on what was waiting for it:
 
 - **In a build,** record the remaining reviews as "not run" with the reason.
@@ -47,11 +51,12 @@ depends on what was waiting for it:
 
 ## Replacement after a rejection
 
-Apply the current provider's other-provider selection and replacement rule,
-including its eligibility and catalog evidence requirements. This procedure
-only applies when that rule identifies a preferred model and an eligible
-replacement from the same other provider. An approved review remains one review,
-not a new approval or a second result.
+Use the ordered eligible set and the original approval's replacement scope.
+Apply the original model and provider restrictions, limits, and any
+provider-specific replacement rule. An approval scoped to a provider stays
+with that provider. A pinned model stays binding. A run whose approval
+explicitly covers more than one independent provider can use those routes
+when they meet the original constraints. An approved review counts once.
 
 If the preferred model is confirmed absent or listed but ineligible under
 the applicable constraints, select the eligible replacement directly. After
@@ -97,16 +102,16 @@ not asked again at the handoff. The choices are:
 
 | Choice | Use for | What happens |
 | --- | --- | --- |
-| Review the draft | The default | The other provider reviews the written plan before the handoff question, and the handoff waits for that review |
+| Review the draft | The default | An independent provider reviews the written plan before the handoff question, and the handoff waits for that review |
 | No cross-provider help | Small or routine plans | Nothing more |
-| An independent approach, then a review | Large or architectural plans | Before any draft exists, the other provider answers the same brief by itself. Then it reviews the draft as above |
+| An independent approach, then a review | Large or architectural plans | Before any draft exists, the selected independent provider answers the same brief by itself. Then it reviews the draft as above |
 
 Mark one choice as recommended and put it first: "Review the draft", or the
 independent approach when the plan is large or architectural. "No
 cross-provider help" is always offered and never the recommendation, because
 only the user knows when a plan is too small to be worth a second opinion.
 
-**The independent approach.** Send the other provider the user's request, the
+**The independent approach.** Send the selected provider the user's request, the
 constraints, and the documents to read. Do not send your own approach or any
 draft, because a reviewer that has seen a draft tends to accept its framing.
 Ask for its approach, the risks, and what it would build and test. Put each
@@ -131,7 +136,7 @@ then, once.
 **How a review runs:**
 
 - It starts when the slice's draft pull request opens or when it is marked
-  ready, as a task on the other provider that runs beside the slice.
+  ready, as a selected independent task that runs beside the slice.
 - **It is read-only.** The reviewer edits no file, makes no commit or push, and
   posts nothing on the pull request. It reads the plan, the repository's own
   instructions, and the diff.

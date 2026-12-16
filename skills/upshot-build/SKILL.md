@@ -40,6 +40,8 @@ each where a step names it:
   one-voice rule, settling, and the fallback.
 - [Cross-provider review](../../references/cross-provider-review.md) and
   [model routing](../../references/model-routing.md).
+- [Build and review assignments](../../references/routed-assignments.md):
+  selector inputs, wave previews, reservations, and host outcomes.
 
 **The repository's own rules come from its `AGENTS.md`**, read at run time:
 the `plans` commands, which checks are fast, the tests a slice needs, the merge
@@ -101,7 +103,8 @@ number:
 
 A slice with no `Merge` item shows `after testing`, which the user can change
 with the pick. Add the merge order from [step 4](#4-plan-the-merge-order) when
-the slices share files. Then stop and wait for the user to pick, by number or by
+the slices share files. Include the proposed assignments and capacity estimates
+described below. Then stop and wait for the user to pick, by number or by
 reference. A number means a position in the latest menu shown in this session.
 Without such a menu, ask for references instead of guessing.
 
@@ -147,6 +150,13 @@ running slices alone, and keep this run's cross-provider answer.
 slice's merge policy: "Building `search/2` (after testing) and `billing/4`
 (on green)."
 
+**Proposed assignments.** At the existing pick, use
+[the wave preview](../../references/routed-assignments.md#preview-and-reserve)
+to show the proposed route and reason per slice, concurrency, and expected
+capacity impact, including any unknowns. Reflect dependencies and file
+overlap in the waves. With a named or handed-off pick, give the same report
+with your acknowledgement and carry on under the recorded authority.
+
 **Who will see each slice.** Sort every picked slice now, and record it. A
 slice is one members will see when members can see or use its result: a
 screen, a command, an output, a message, a document they read, or a function
@@ -159,7 +169,7 @@ see or use. When you cannot tell, treat it as one members will see.
 
 **The cross-provider question.** Ask it once per run, now, only when the pick
 holds a slice members will see. First
-[check that the other provider can be reached](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached),
+[check for eligible independent reviewers](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached),
 and when it cannot, do what that section says: it covers both a pick that
 never mentioned a review and a user who asked for one by name. A handed-off
 pick still gets the question. Record the answer with the pick. When it is
@@ -177,6 +187,7 @@ Write the run's record in the session, and keep it current:
 | Merge policy | Found as [the merge policy](../../references/ci-completion.md#the-merge-policy) says. Green CI never implies `on green` |
 | Not authorized | Deployment, a release, and other repositories, unless the user said otherwise |
 | Run state | How it runs, its owner's id, branch, pull request, head, and place in the merge order |
+| Assignment | Selected route and reasons, reservation, and actual host attempt, as [the attempt contract](../../references/routed-assignments.md#track-the-attempt) describes |
 | Review | When the cross-provider answer is yes: its review's task, state, and findings, as [reviews during a build](references/review-during-a-build.md#the-record-and-the-counts) lists |
 
 Record three things for the run as a whole: the cross-provider answer, each
@@ -322,6 +333,15 @@ gives the rules for the last two rows. When you use either, tell the user
 which one and why before the first slice starts: name the missing capability
 and how you checked. A full set of worker slots is not a missing capability.
 
+For an external launch, take [a fresh reservation](../../references/routed-assignments.md#preview-and-reserve)
+over the eligible routes for that launch form before dispatch. Use the selected
+route's supported host settings and record the actual outcome. Start authorized
+assignments within the run's limits without a second assignment question.
+If work is held for a route or limit, report the reason and continue other
+eligible work. Inline fallback applies only when the dispatch forms are absent.
+Reconcile and release reservations when the host confirms completion,
+cancellation or failure. A pending start stays reserved.
+
 **In this session, one after another.** Only here does the coordinator write
 slice code. Deliver each slice with
 [upshot-deliver](../upshot-deliver/SKILL.md) as its one Git owner, on its
@@ -356,257 +376,17 @@ tier for a mechanical slice. Record each owner's id and branch.
 
 ## 6. Monitor, check, and merge
 
-Slices take a long time. Wait for their messages and for pull request events,
-and end the turn while you wait, saying what you are waiting for. Watch each
-slice's pull request once its number is known, with the harness's pull request
-notifications when it has them, otherwise with one bounded watch of the host's
-checks. A subagent receives no pull request events, so its pull request is
-always watched here. Never poll: no sleep loops, no repeated short waits, and
-no scheduled job that reads a thread.
-
-**When a slice's draft pull request opens** and the run's cross-provider
-answer is yes, start that slice's review, as
-[reviews during a build](references/review-during-a-build.md#starting-a-review)
-says. Then carry on. Nothing in this step waits for a review that has not
-answered.
-
-**A report is evidence to check.** When a slice says its pull request is ready
-and green, look yourself:
-
-1. The pull request is ready, not a draft, and its head is the SHA reported.
-2. Every required check has passed on that head.
-3. Its description starts with `Slice: <ref>` and has a "Promote" heading.
-4. The diff delivers the slice's outcome and stays inside its scope. In the
-   plan it changes only the slice's own section: the summary, `Rules:`, and
-   `merged in #N` with this pull request's number.
-
-Send anything that fails back to the slice as one message. A CI failure on a
-draft belongs to its slice.
-
-**Review findings in hand come first.** When a review has reported on this
-slice, weigh its findings before you go on, and send the real ones to the
-slice in that same message, as
-[when a report arrives](references/review-during-a-build.md#when-a-report-arrives)
-says. A real finding the slice has not fixed is a fix it owes: wait for its
-next report, and merge no head that lacks the fix.
-
-**Then act on the slice's policy and its place in the order.** Find the policy
-again each time, as
-[the merge policy](../../references/ci-completion.md#the-merge-policy) says:
-
-- **Not its turn:** tell the user it is green and what it waits behind. When
-  its turn comes, start again from the check above. What you saw before the
-  wait no longer counts.
-- **`on green`, and its turn:** confirm the limits of the
-  [merge exceptions](../../references/ci-completion.md#merge-exceptions),
-  [recheck](#recheck-immediately-before-every-merge), and merge with the
-  repository's own command. Ask the user nothing.
-- **`after testing`, and its turn:** the user tests the revision that holds
-  the fixes for every real review finding in hand, so those come first, as
-  above. Never wait for a review that has not answered. Then send the user
-  the review checklist: the pull request URL and full head SHA, what changed, the slice's
-  "Changes for members", the preview when one applies, and two to four actions
-  with the result to expect. Then ask one question that names the slice and
-  that head: tested and merge this revision, changes needed, or hold. Only
-  "tested and merge" is approval, and only of the head the question named.
-  On "changes needed", send them to the slice and wait for its new report. On
-  "hold", merge nothing and ask nothing more until the user returns to it.
-  After approval, [recheck](#recheck-immediately-before-every-merge) and
-  merge.
-
-When the base branch merges through a queue, the merge command only queues
-the pull request: read it and act on it as
-[merging through a merge queue](../../references/ci-completion.md#merging-through-a-merge-queue)
-says.
+Follow [Monitor, check, and merge slices](references/monitor-slices.md)
+for PR events, checks and review findings, merge policy and order, user
+testing, and ownership changes.
 
 ### Recheck immediately before every merge
 
-A check made when the slice reported is old by the time it merges: the slice
-may have waited for its turn, for the user, or for another merge. Immediately
-before the merge command, every time:
-
-1. Fetch the default branch and read the pull request again.
-2. Compare its head with the SHA you checked. When it differs, read what
-   changed since and run the four checks above on the new head.
-3. Confirm that every required check has passed on that head. When a check
-   has several runs on the head, or a required job was skipped, judge it by
-   [which run counts](../../references/ci-completion.md#which-run-counts)
-   and [skipped required checks](../../references/ci-completion.md#skipped-required-checks).
-4. Find the merge policy again. A policy that became `after testing` while
-   the slice waited stops an `on green` merge.
-5. For `after testing`, confirm that the user's approval names this head. A
-   head they did not test needs a new checklist and a new question, unless
-   the push changed nothing they tested.
-
-Merge only when all five hold. Otherwise go back to the step that failed.
-
-### When the slice owns the merge
-
-When the launch prompt handed the merge to the slice, do not run the merge
-command yourself. The rest stays with you:
-
-- **`on green`:** the slice merges once its required checks pass on its
-  current head. Wait for its merge report.
-- **`after testing`:** you still bring the slice to the user, in its turn,
-  with the checklist and the one question. Send the answer to the slice in a
-  form it can check, as
-  [messages between threads](../../references/threads.md#messages-between-threads)
-  says: the user's words, quoted, with their date, the full head SHA they
-  approved, and this thread's title and id as the place to read them. The
-  message carries the approval and does not make it. The slice reads the
-  answer here, then merges that head and no other.
-
-Then wait for the merge report, and treat it as a claim: do everything under
-"After each merge" below. Until the report arrives, the slice is unmerged for
-the merge order and for any slice that waits on it. When the base branch
-merges through a queue, a report that the slice is queued is not a merge
-report, as [queued is not merged](../../references/ci-completion.md#queued-is-not-merged)
-says.
-
-### After each merge
-
-1. Confirm that the host reports it merged, fetch the default branch, and
-   check that the merge commit is on it. When the base branch merges through
-   a queue, follow [queued is not merged](../../references/ci-completion.md#queued-is-not-merged),
-   and [when the queue removes a pull request](../../references/ci-completion.md#when-the-queue-removes-a-pull-request)
-   if it leaves the queue unmerged.
-2. Tell the user: the pull request, the merge commit, and the slice's "Changes
-   for members", whatever its policy. For a slice members will see that has
-   no such callout, say in one line what members can now see or use.
-3. Tell the slice, so it can clean up and settle. A subagent that has ended
-   needs no message.
-4. Tell the next slices in the order what merged and what changed in the
-   files they share. Each rebases only if it must.
-5. For each slice that was waiting on this one, run the
-   [recheck before a launch](#5-launch-each-slice), and launch it when
-   everything it depends on has now merged.
-
-### When a slice asks, stops, or is lost
-
-Answer from the plan and the run's record.
-Take to the user only what the record does not settle: a product decision, a
-security or privacy tradeoff, missing authority, or a failure outside the
-slice on a pull request marked ready. Put it as one multi-choice question,
-with the slice, the plan text that is silent or in conflict, and your
-recommendation. Do not decide it yourself, and do not write the slice's code
-to get past it. Keep the other slices moving. Send the answer to the slice
-with the user's words and their date, and have it list the decision under
-"Promote".
-
-Follow [one voice](../../references/threads.md#one-voice) for every message
-into a slice. When the user changes a policy or drops a slice, update the
-record, tell the slice, and note a dropped slice for the Finish pull request.
-
-**When a slice's owner is lost,** launch one new owner that resumes the same
-branch and pull request, as step 3 says. Replace an owner only on evidence
-that it has stopped or given up the branch:
-
-- its run has ended: the subagent returned its final report, or the thread
-  list shows the thread ended or gone;
-- it said that it has stopped or hands the branch back;
-- the user said it is gone, or told you to replace it.
-
-Silence, a slow slice, and a failed check left unfixed are not evidence. Such
-an owner may still be working and may still push, and a second owner on its
-branch would break [one Git owner](../../references/ci-completion.md#one-git-owner).
-Send it one clear message that names the failure and the head it is on, and
-wait. When nothing follows, tell the user what is failing and since when, and
-ask whether to keep waiting or to have that owner stopped so that a new one
-can take the branch. Do not launch a new owner before the user answers.
-
-While a thread or a subagent can still be launched, do not write the slice's
-code yourself, and do not ask the user to choose between those two. Tell the
-user when a second owner is lost as well.
+Run [the merge recheck](references/monitor-slices.md#recheck-immediately-before-every-merge)
+on the current head before each merge command.
 
 ## 7. Finish, report, and settle
 
-The run is finished when every slice has merged or was dropped. A slice that
-waits for the user's testing keeps the run open.
-
-**The Finish pull request.** Open one, on the coordinator's branch from the
-fresh default branch, only when it has something to change. It may hold these
-three things:
-
-- Rules listed under "Promote" in the merged slice pull requests, moved into
-  the plan's Decisions section with their source, or into the repository's own
-  docs when they apply beyond the plan.
-- The plan's own status, when the plan as a whole changed state.
-- Each slice this run picked that is still `in progress` and was not built,
-  set back to its earlier state with a sentence on why. Leave alone a slice
-  that another build marked.
-
-Run `plans check`. When its whole diff is those three things, it is the third
-of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
-merge it once its required checks pass, without asking. A follow-up slice, a
-decision the user has not confirmed, or any other plan edit never goes in it.
-
-**The follow-ups pull request.** Follow-ups are work the run found and did
-not build: a real review finding on a slice that had already merged, or a gap
-a slice reported. Each becomes a `proposed` slice, in one separate docs-only
-pull request that waits for the user's approval:
-
-1. Fetch the default branch, and list the open pull requests that change the
-   same plan, as planning does for
-   [work in flight](../upshot-plan/planning-with-plans.md#2-before-writing-work-in-flight).
-   Edit no section that one of them edits.
-2. On a branch named `plan-<plan>-follow-ups`, add each
-   follow-up to the plan of the slice it came from, with the next unused id,
-   in [the plan format](../../references/plan-format.md). Its `Status` is
-   `proposed`, and it gets a `Merge` item only when the user gave one. Its
-   text says what goes wrong, cites the pull request it was found in, and for
-   a review finding quotes the finding's source.
-3. Run `plans check`, open the pull request, and get its checks passing.
-4. Name it in the report, with its URL and full head SHA. Then ask the user
-   one question that names that head: merge this revision, change it, or
-   close it.
-5. Merge it only on their answer, and only the head the question named. Read
-   the head again immediately before the merge. Any later push, such as a
-   late review finding that adds another slice, needs a new question that
-   names the new head: an answer about an earlier head approves nothing.
-
-Nothing in it is authorized, and this run builds none of it.
-
-**The report.** Send it once, so that it stands alone:
-
-- each slice by reference: how it ran, its pull request URL, and its merge
-  commit or its current state and what that waits on;
-- each merged slice's "Changes for members";
-- slices refused at the pick, and why;
-- decisions made along the way, and where each is recorded;
-- the Finish pull request and its merge commit, or that none was needed;
-- follow-ups, each still `proposed`, and the pull request that holds them;
-- the cross-provider answer, or that the question was not offered. When the
-  answer was yes, give
-  [the counts](../../references/cross-provider-review.md#counts-to-report),
-  each number even when it is zero, the id of the model that reviewed, and
-  each review that is late or did not run, with the reason;
-- each thread notified, or the one whose notification is held;
-- what was not done: nothing was deployed or released.
-
-**Notify the threads that wait.** Send each recorded thread the same report,
-once, as
-[completion notifications](../../references/threads.md#completion-notifications)
-says: every slice by reference, with its pull request URL and its merge
-commit, or its current state. Send it only after you have confirmed each
-merge on the freshly fetched default branch, so that every claim in it is one
-you checked. The receiver checks them again. The message reports: it
-authorizes nothing, and it tells the receiver to do nothing.
-
-- Read the thread first. While it is asking the user something, hold the
-  message, as [one voice](../../references/threads.md#one-voice) says. Name
-  the held notification in the report to the user, and send it once they say
-  that thread has its answer.
-- Send it once. Do not read that thread afterwards to see what it did, and
-  set up nothing that checks on it.
-- Without a way to send to a thread, the report to the user names the thread
-  that was waiting, as
-  [the fallback](../../references/threads.md#fallback-when-thread-tools-are-absent)
-  says.
-
-**Settle.** Remove the coordinator's own merged branch and clean worktree,
-and settle this session as [threads](../../references/threads.md#settling)
-says. Do not settle while a notification is held, while the follow-ups pull
-request waits for the user's answer, or while a review this run started is
-still running:
-[a review that does not answer](references/review-during-a-build.md#a-review-that-does-not-answer)
-says what to do then.
+Follow [Finish, report, and settle a build](references/finish-build.md)
+for the Finish and follow-up pull requests, the run report, notifications,
+and cleanup.

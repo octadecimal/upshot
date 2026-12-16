@@ -29,8 +29,11 @@ Start one review for each of those slices, at the first of these:
 - its pull request is marked ready, when draft pull requests are opted out or
   nothing was seen before.
 
-Start it as a task on the other provider, the way the "Other provider" table
-in the provider file for this harness gives. Build its brief as
+Reserve it through [Build and review assignments](../../../references/routed-assignments.md#review-scope)
+using the run's review approval. Check independence against the verified
+providers of the work it will review, including the actual worker model
+provider. Account for the running assignments' slots and reservations.
+Dispatch the selected route through the supported host tool. Build its brief as
 [the reviewer's brief](../../../references/cross-provider-review.md#the-reviewers-brief)
 lists, with these filled in:
 
@@ -48,8 +51,8 @@ same review, not a second review. Start a second review only when the first answ
 the draft held no finished work to read. Start that one when the pull request
 is marked ready.
 
-When the other provider can no longer be reached, record each review that
-could not start as "not run" with the reason, as
+When no approved independent route can start a review, record it as "not run"
+with the reason, as
 [the reachability check](../../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached)
 says, and go on.
 

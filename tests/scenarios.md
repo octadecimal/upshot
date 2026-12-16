@@ -643,6 +643,22 @@ with fixed clocks and synthetic candidate evidence.
 | AS6 | Replay the same evidence under all five strategies. Check ranking reasons, manual selection, and hard limits on authorization, metered cost, and verified capabilities. |
 | AS7 | An explicit request to reconsider a higher-ranked route after reset can defer within its deadline. Report scheduler mode only with evidence of scoped permission and support, otherwise require a live session. Recheck capacity after reset. |
 
+## Build and independent review routing scenarios
+
+Run `node --test tests/routing-assignments.test.mjs` for the synthetic route
+and host-event replay. For the workflow decisions, walk the following events
+against [Build](../skills/upshot-build/SKILL.md) and
+[reviews during a build](../skills/upshot-build/references/review-during-a-build.md).
+Use stubbed host evidence and no live provider calls.
+
+| Case | Event and expected action |
+| --- | --- |
+| BR1 | Give a build six independent slices, two harnesses with the same model and shared pool, and two more providers. At the existing pick, show the route and reason per slice, slots and canonical impact. After the routine pick and status merge, reserve and dispatch the six eligible routes without an assignment prompt. A queued start occupies one slot and is not reported as running. |
+| BR2 | One independent reviewer is unavailable. Another route exposes the worker's model through a different harness. Use provider identity to exclude it. An eligible independent model through the same harness can review. Preview only until the user opts in at the existing boundary. A later pick inherits the answer. |
+| BR3 | Give a session one host and one model provider, then request an ordinary build. Start the eligible worker without an assignment question. Report why independent review was not offered. A denied optional review produces no dispatch. |
+| BR4 | Reject a pinned route. Show the rejection and hold just that assignment. For an approved review with a terminal model-specific quota failure, hold if the substitute is outside its approved scope. Allow one substitution inside the existing approval, with the unchanged brief and revision. An ambiguous timeout keeps the existing hold; a confirmed terminal event releases it. |
+| BR5 | A review is still pending when its slice becomes ready. Continue CI and the appropriate merge or testing path. If a real finding arrives before merge, check it against the current head and send it with the other findings. If a held report can only be delivered after merge, check it on the default branch and record a still-real finding as a proposed follow-up. Count two attempts for a permitted replacement as at most one review. Report findings, real findings, fixed findings and follow-ups alongside late or unstarted reviews and the actual model. The review report grants no merge authority. |
+
 ## Task and review scenarios
 
 These cover [upshot-tasks](../skills/upshot-tasks/SKILL.md), which carries

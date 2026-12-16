@@ -51,6 +51,9 @@ dispatch or any extra spending.
 
 Use the [assignment selector](routing-selector.md) to apply preferences,
 capacity, and comparable history to the discovered routes.
+For Build and Review, [route the wave](routed-assignments.md) before host
+dispatch and reconcile each attempt against the live outcome. Keep model
+provider identity distinct from the harness and the provider instance.
 
 ## T3 Code model discovery
 

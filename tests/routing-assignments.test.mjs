@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir as tempDirectory } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
@@ -20,7 +20,7 @@ function route(routeId, modelProvider, poolId, quality, extra = {}) {
 }
 
 function fixture(t) {
-  const learningHome = mkdtempSync(join(tmpdir(), 'upshot-assignments-'));
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-assignments-'));
   t.after(() => rmSync(learningHome, { recursive: true, force: true }));
   const pools = ['shared', 'beta', 'gamma'].map(id => ({ id, windows: ['weekly'] }));
   const observations = pools.map(({ id: poolId }) => ({ poolId, window: 'weekly',
@@ -65,6 +65,7 @@ test('six independent assignments use canonical capacity across different harnes
 test('independent review requires consent, a distinct model provider and read-only capability', t => {
   const input = fixture(t);
   input.candidates[2].discovery.enabled = false;
+  input.candidates[3].harness = input.candidates[0].harness;
   input.candidates.push(route('unknown', null, 'beta', 10),
     route('write-only', 'delta', 'beta', 9, { capabilities: { edit: true } }));
   const selected = review('review');
@@ -124,6 +125,11 @@ test('replacement is bounded to the approved scope, binding pin and one qualifyi
     'review-replacement-not-authorized');
   assert.equal(decision({ ...retry, replacement: undefined }).reason.code, 'review-attempt-settled');
   assert.equal(decision({ ...retry, review: { ...retry.review, scopeId: 'changed-head' } }).status, 'held');
+  assert.throws(() => decision({ ...retry, attemptId: rejected.attemptId }));
+  const substantive = reconcileAssignment(previous, { attemptId: previous.attemptId, state: 'failed',
+    confirmed: true, failure: 'model-quota', substantiveOutput: true });
+  assert.equal(routeAssignments({ ...input, assignments: [substantive], requests: [retry] })
+    .decisions[0].reason.code, 'review-replacement-not-authorized');
   const second = routeAssignments({ ...input, requests: [retry], assignments: [rejected] }).assignments.at(-1);
   const failedAgain = reconcileAssignment(second, { attemptId: second.attemptId, state: 'failed',
     confirmed: true, failure: 'model-availability', substantiveOutput: false });

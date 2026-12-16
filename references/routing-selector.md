@@ -18,6 +18,9 @@ and a child starts only when the host confirms it.
   provider-qualified `modelRevision` when known. Preserve separate IDs for
   different dispatch paths and subscriptions. Keep the original dispatch
   handle and discovery source with the caller's route record.
+  For independence, set `modelProvider` to the verified provider of the
+  model and pass the excluded providers in `task.independentOf`. The
+  selector holds a route with missing provider evidence for that filter.
 - **Discovery** on each candidate carries `listed`, `enabled` and
   `dispatchSupported`. Set each to true only when live evidence covers that
   route. Use `attempt` values `pending`, `started` or `rejected` only at the
@@ -83,6 +86,7 @@ estimated handoff time and stable route IDs break remaining ties.
 Read `status` (`assigned`, `continued`, `held`, or `deferred`), `routeId`,
 `childHandle`, and `decisive.code`. `alternatives` gives the exclusion or
 ranking reason by route with the capacity and demand evidence evaluated.
+`eligibleRouteIds` lists matching routes in selection order when ranked.
 `history` carries the learner's confidence and sample evidence when compared.
 A missing pinned route is unresolved. Check the live catalog's scope before
 saying the model is unavailable.
@@ -97,3 +101,6 @@ the current host can schedule the recheck within that authorization window.
 `resume` then reports the time and scheduler mode. Otherwise it reports
 `live-session`: resumption needs a live session. The caller owns any
 authorized scheduling operation. Supply only real authorized tasks.
+
+Use [Build and review assignments](routed-assignments.md) for a preview,
+capacity reservations and lifecycle records around the selector.

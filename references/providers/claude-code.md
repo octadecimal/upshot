@@ -117,8 +117,9 @@ Without `thread.launch`, the subagent fallback is the `Agent` tool with
 
 ## Other provider
 
-For [cross-provider review](../cross-provider-review.md), the other provider is
-OpenAI.
+The following is the Codex route profile for
+[cross-provider review](../cross-provider-review.md). Compare it with all
+other eligible independent routes through the shared selector.
 
 | Key | Value |
 | --- | --- |

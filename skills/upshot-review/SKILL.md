@@ -17,6 +17,13 @@ Keep review evidence out of the coordinator's context when a file can carry it.
 
 Read [model routing](../../references/model-routing.md) before dispatch. Use a lower-cost reviewer for a small mechanical diff, a stronger coding model for cross-file or subtle behavior, and the planner for consequential architecture, final whole-branch review, or material plan assessment. The live dispatch tool schema is authoritative.
 
+Select and reserve the reviewer with
+[Build and review assignments](../../references/routed-assignments.md), using
+the fixed brief and read-only capability. For an opted-in cross-provider
+review also apply [independence and replacement scope](../../references/routed-assignments.md#review-scope).
+Record the host-confirmed reviewer and settle the reservation on the observed
+terminal outcome. A held or unstarted review supplies no findings.
+
 ### When a review is expected
 
 - after a task that `upshot:upshot-tasks` carries out with fresh workers and review;
