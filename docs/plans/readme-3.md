@@ -74,38 +74,18 @@ Rules:
 
 ### Slice 2: Restore the illustrated feature examples
 
-- **Status:** in progress
+- **Status:** merged in #118
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+The centered tagline and teal section icons frame four illustrated examples.
+Readers can compare export proposals and layouts, follow model assignments
+and see how much weekly capacity remains above a reserve.
 
-Mockup: [Study 09, illustrated adaptation](mockups/readme-3/2.html)
+Rules:
 
-**Changes for members** The tagline sits centered beneath the heading. Readers
-can see the competing export proposals, compare two layouts, trace each task
-to its assigned model and understand the remaining subscription allowance.
-
-Apply Decisions 1, 4, 7 and 9. Preserve the separate heading work in #115.
-Center the bold tagline as text. Replace only the four feature tables with
-locally stored static artwork. Use the original navy panels, amber labels,
-mint highlights, typography and spacing. Keep the two opinions and their
-decision together, show the toolbar and dialog with the same 24 matches,
-and distinguish reserved, usable, exhausted and unknown capacity. Adapt the
-assignment table into rows with a small icon, task, model, harness and reason.
-Use a small teal line icon before each main section heading. Keep the title
-and subheadings plain. Preserve heading text and existing fragment links.
-Use Lobe Icons for provider marks, with visible names and license attribution.
-
-Keep all commands, navigation, installation steps, skill links and technical
-disclosures as text. Give each illustration equivalent alt text and a link
-to the full-size image. Use theme variants where useful. Preserve accurate
-current examples, including the 20 percentage points reserved out of 31.
-
-**Verify** Inspect the rendered README in light and dark themes on desktop
-and phone. Check wrapping, contrast, labels and counts at reading size,
-full-size links and accessible equivalents. Verify the existing anchors,
-setup commands, 16 skill links and 300-line limit. Update README regression
-tests and run the contributor checks.
+- Keep the tagline selectable and decorative icons out of heading fragments.
+- Give each example a readable phone layout, equivalent alt text and a
+  full-size link. Keep the Lobe Icons license with the provider marks.
 
 ## Considered and set aside
 
