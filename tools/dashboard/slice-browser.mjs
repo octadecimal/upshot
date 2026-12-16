@@ -5,6 +5,7 @@ import { statusSlices } from "../plans/plan-queries.mjs";
 import { checkPlanDocs, parsePlans, sliceFields } from "../plans/plan-status.mjs";
 
 const template = new URL("./slice-browser.html", import.meta.url);
+const assets = new URL("../../assets/work-dashboard/", import.meta.url);
 
 function describeSlice(lines, line) {
   const body = [];
@@ -139,10 +140,12 @@ function layoutGraph(slices) {
 }
 
 /** Embed one snapshot for the existing companion. Escaping prevents data from ending the script element. */
-export function renderSliceBrowser(snapshot, { embedded = false } = {}) {
-  const input = embedded ? { ...snapshot, embedded } : snapshot;
-  const payload = JSON.stringify(input).replace(/[<>&]/g, (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
-  return readTemplate(template, "utf8").replace("<!-- SLICE_SNAPSHOT -->", () => payload);
+export function renderSliceBrowser(snapshot) {
+  const payload = JSON.stringify(snapshot).replace(/[<>&]/g, (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+  return readTemplate(template, "utf8")
+    .replace("<!-- SLICE_STYLE -->", () => readTemplate(new URL("slice-view.css", assets), "utf8"))
+    .replace("<!-- SLICE_VIEW -->", () => readTemplate(new URL("slice-view.js", assets), "utf8"))
+    .replace("<!-- SLICE_SNAPSHOT -->", () => payload);
 }
 
 export function runSliceBrowser(args, root = process.cwd()) {
