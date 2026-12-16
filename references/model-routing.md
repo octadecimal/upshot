@@ -49,6 +49,9 @@ evidence or rejection and leave the task unassigned. Explain any permitted
 substitute and record what ran. Discovery itself does not authorize a trial
 dispatch or any extra spending.
 
+Use the [assignment selector](routing-selector.md) to apply preferences,
+capacity, and comparable history to the discovered routes.
+
 ## T3 Code model discovery
 
 From either harness, use the live `orchestrator_capabilities` tool before
