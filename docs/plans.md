@@ -13,3 +13,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Upshot update](plans/upshot-update.md) | Refreshing a local Upshot installation and updating the commit a repository pins for the Upshot command |
 | [Upshot init](plans/upshot-init.md) | Setting up the plan workflow or repairing its pinned command and CI integration |
 | [Planning dependencies and review fallback](plans/planning-and-review.md) | Identifying which slices can start together and continuing an approved Claude review when Fable is unavailable |
+| [Upshot Brainstorm](plans/upshot-brainstorm.md) | Exploring design choices, resuming a design session, preserving approved studies and handing decisions to Plan in 3.0 |
