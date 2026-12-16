@@ -68,6 +68,9 @@ class PortableHandoffTest(unittest.TestCase):
         self.bundle.write_text(json.dumps(envelope), encoding="utf-8")
 
     def test_round_trip_stays_private_and_preserves_claims_as_data(self):
+        live_checkpoint = self.state(self.receiver).parent / "demo.md"
+        live_checkpoint.parent.mkdir()
+        live_checkpoint.write_text("Wait at the review boundary.\n", encoding="utf-8")
         self.export()
         manifest = json.loads(self.cli(self.receiver, "inspect", str(self.bundle)).stdout)
         self.assertFalse(self.incoming.exists())
@@ -79,7 +82,10 @@ class PortableHandoffTest(unittest.TestCase):
         self.assertEqual((imported / "assets" / "study" / "screen.html").read_bytes(), ASSET)
         self.assertFalse((imported / "assets" / "private.txt").exists())
         self.assertFalse((self.state(self.receiver).parent / "learning.json").exists())
-        self.assertNotIn("private-only-data", self.bundle.read_text(encoding="utf-8"))
+        self.assertEqual(live_checkpoint.read_text(encoding="utf-8"), "Wait at the review boundary.\n")
+        repeated = Path(self.cli(self.receiver, "import", str(self.bundle)).stdout.strip())
+        self.assertNotEqual(repeated, imported)
+        self.assertEqual((imported / "manifest.json").read_bytes(), (repeated / "manifest.json").read_bytes())
         for repo in (self.sender, self.receiver):
             status = subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, text=True)
             self.assertEqual(status, "")
