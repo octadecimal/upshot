@@ -24,19 +24,19 @@ Keep the following evidence with each candidate:
 | Evidence | What to record |
 | --- | --- |
 | Route | The harness and dispatch path, the provider instance or equivalent host identity, the exact model id or accepted alias, and the subscription or account route when the host identifies it. Record an unreported subscription as unknown. |
-| Discovery | The live source and its scope, including whether the result was complete, filtered or truncated. An omitted entry in a partial result leaves availability unknown. |
+| Discovery | The live source and its scope, including whether the result was complete, filtered or truncated. Infer catalog absence only from a complete result that covers the requested route and model. |
 | Capabilities | Supported child and cross-provider dispatch, required tools and permissions, isolation, accepted effort and history modes, and continuation. Include any host or provider restriction that applies. |
 | Profile | Curated role and strength guidance. Profiles suggest where to look. A capability must come from the live schema, configuration or observed behavior on that route, within the scope of that evidence. |
-| Attempt | Whether the candidate was listed, an authorized dispatch started, or the host rejected it. Record the returned child handle and actual model when reported, or the specific rejection. |
+| Attempt | Whether the candidate was only listed, a dispatch is pending, the child started, or the host rejected it. Record the returned child handle and actual model when reported, or the specific rejection. |
 
 Compare candidates by route. The same model through two harnesses can have
 different permissions, billing and dispatch outcomes. Keep their evidence
 separate even if the model ids match. A listing establishes that the host
-returned an id or alias. A successful launch confirms that the host started
-that assignment on that route. Treat a rejection at its observed scope, such
-as the model, the provider instance or the requested isolation setting. A
-rejected route supplies no evidence about a separate one. An ambiguous
-failure leaves its cause unknown.
+returned an id or alias. A queued or starting result leaves dispatch pending
+until the host confirms the child began. Treat a rejection at its observed
+scope, such as the model, the provider instance or the requested isolation
+setting. A rejected route supplies no evidence about a separate one. An
+ambiguous failure leaves its cause unknown.
 
 A listed candidate is eligible only when the host supports the requested
 dispatch, the requirements are confirmed and the route fits the user's

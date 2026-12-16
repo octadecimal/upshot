@@ -55,10 +55,11 @@ allowlist and capability/cost information, not a price table:
 
 ## Candidate discovery
 
-For native children, read the live model list for subagents, the
-`collaboration.spawn_agent` schema and the session's instructions about
-using agents. Use the selected model's supported reasoning levels. A model
-offered to the main conversation may be unavailable to a child.
+For native children, use the live subagent model list (`list_agent_models`
+where available), the `collaboration.spawn_agent` schema and the session's
+instructions about using agents. Use the selected model's supported
+reasoning levels. A model offered to the main conversation may be
+unavailable to a child.
 For a T3-managed child, use [T3 Code model
 discovery](../model-routing.md#t3-code-model-discovery). Keep native Codex
 and T3 provider-instance evidence distinct, including when both list the
@@ -94,10 +95,12 @@ path where required and verify the child's checkout before it edits.
 | `write_scope` | State the scope in `task`. Check the live runtime and permission options if the scope must be enforced. |
 | Checkout isolation | Use `isolation: "worktree"` for a separate checkout and confirm that its base contains the work the child needs. |
 
-Translate fields using the current schema. Verify the returned status and
-child handle. Follow the host's continuation instructions for that task.
-When the host exposes only status or cancellation for it, report the
-follow-up limitation rather than sending a message to an unrelated thread.
+Translate fields using the current schema. Retain the task id and any
+child thread id reported by the host, and verify the returned status.
+Follow the host's continuation instructions for that task. Use
+`t3_thread_send` only for an addressable child that the host permits you
+to continue that way. If no same-child continuation is supported, report
+the limitation.
 
 ## Thread tools
 
