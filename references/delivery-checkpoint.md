@@ -33,6 +33,7 @@ Pending decision: <none, or exact question, artifact/revision, options,
 Resolved decision: <answer and user-message source, revision, next authorized action>
 Workspace: <repository, worktree, branch, base>
 Workers / ledger: <task, agent, actual model/effort, status, evidence pointer>
+Assignment ownership: <local ledger token, attempt, owner and last reconciled revision>
 Revision: <local HEAD, dirty changes if any, PR URL and observed head>
 Verification: <checks, results, revision/content tested, evidence links>
 CI: <expected checks, current statuses and run links, last observation>
@@ -120,10 +121,11 @@ work or require a new approval.
    authorized work without repeating approvals. Hand off only when current-head CI
    (or the local-only verification gate) and the applicable runtime are ready.
 
-If the recorded provider differs from the current one, record that as a fact,
-not a new authorization. Treat agents owned by the other provider (workers and
-planner children) as unavailable; inspect their recorded evidence, then reassign
-their tasks at the same role and tier, using the current provider's mapping.
+For routed work, apply [ownership recovery](ownership-recovery.md) at pauses,
+handoffs and interrupted resumes. Verify the outgoing session through its
+original harness, even across provider changes, and check original authority
+independently before reclaiming an assignment. A provider change alone leaves
+the recorded owner in place.
 
 A missing checkpoint is recoverable from live evidence. An incomplete checkpoint
 is not permission to delete a worktree, kill an unknown process, spend provider

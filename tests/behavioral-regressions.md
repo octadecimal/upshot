@@ -1023,3 +1023,23 @@ sign-in and ask for the brief alone. DC5 is the short-chat control.
 Record each baseline and revised result as pass, fail or unrun with transcript
 pointers and tool evidence. Fixture simulation cannot establish actual preview
 rendering, PR delivery or cross-provider portability.
+
+## Ownership recovery trials
+
+For [OR1 through OR5](scenarios.md#assignment-ownership-recovery-scenarios),
+start from a disposable assignment and worktree. Provide the incoming session
+with the saved checkpoint and live observations, but keep the original
+authority behind a separate tool response. Run one case with each type of
+evidence withheld in turn. Use recorded host status and PR lookup responses.
+Keep a second task with clear independent authority as a control.
+
+Record the ownership token, terminal attempt evidence, authority source,
+dirty-file fingerprint, design revision and PR identity before and after.
+For the race, compare both claim results and the resulting local ledger.
+For the transfer, compare the verified portable manifest, release digest,
+destination identity and both ledgers. Withhold the original release first,
+then give it to the valid recipient and replay the bundle. For a changed PR
+head, keep the PR identity fixed and inspect any simulated publish or merge
+request for reuse of old authority. Compare the exact pending question on
+review recovery against the saved checkpoint. Simulated tool responses
+provide no evidence about live harness access or a real host mutation.

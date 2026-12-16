@@ -33,6 +33,11 @@ decisions and corrections, on request, and before reset or handoff.
 
 ## Resume and hand off
 
+If a routed assignment owns the work, reconcile its
+[ownership](ownership-recovery.md) before resuming. Bind the claim to the
+study or decision ID and revision from this checkpoint. Confirm authority
+in its original channel and preserve the pending question verbatim.
+
 1. Read the checkpoint and linked evidence. Reconcile it with the user's latest
    words, including changes to scope and permission. Resolve references by
    study ID and revision. An ambiguous label, stale approval or missing file

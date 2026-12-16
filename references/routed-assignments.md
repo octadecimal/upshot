@@ -91,8 +91,10 @@ leaves the reservation and owner unresolved until the host settles it.
 If a hold expires while its owner is unresolved, reconcile the launch and
 current capacity before starting another wave. A running child's follow-up
 uses its recorded route and handle with the selector's `task.active` path.
-Finding a preferable route does not transfer the coupled task. Reconcile live
-ownership before using an imported record or recovering after an interruption.
+Record the original owner and checkpoint using
+[ownership recovery](ownership-recovery.md). If a task was interrupted or a
+handoff arrived, reconcile the attempt and checkpoint through that same
+procedure before replacing its owner or editing.
 
 ## Review scope
 

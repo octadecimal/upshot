@@ -78,10 +78,13 @@ function verifyIncoming(current, command, store, revision) {
   const to = { store, owner };
   requireEvidence(released?.version === 1 && released.state === 'released' && equal(released.to, to)
     && released.store !== store, 'Expected a release addressed to this recipient');
-  requireEvidence(named(live.release?.source) && live.release.digest === ownershipReleaseDigest(released)
+  const releaseDigest = ownershipReleaseDigest(released);
+  requireEvidence(named(live.release?.source) && live.release.digest === releaseDigest
     && live.release.token === released.token && equal(live.release.to, to), 'Expected a verified release');
   requireEvidence(manifest?.version === 1 && manifest.taskOwnership?.task === released.task
     && manifest.taskOwnership.owner === released.owner && manifest.sourceCommit === revision.commit
+    && manifest.assets?.some(asset => asset.path === 'ownership.json' && asset.sha256 === releaseDigest
+      && asset.size === Buffer.byteLength(JSON.stringify(released)))
     && equal(manifest.constraints, released.grant.constraints), 'Portable manifest disagrees with the release');
   requireEvidence(equal(released.revision, revision), 'Portable handoff revision changed');
   requireEvidence(stopped.has(assignment.state), 'Confirm the outgoing owner and assigned child stopped');
