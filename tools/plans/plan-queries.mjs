@@ -10,27 +10,34 @@ export const USAGE = [
   "  upshot plans ready [--all] [--json]",
 ].join("\n");
 
-function resolves(item, plan, plans) {
+function dependencyTarget(item, plan, plans) {
   const id = namedSlice(item);
-  if (id !== undefined) return plan.slices.some((slice) => slice.id === id && slice.state === "merged");
+  if (id !== undefined) return plan.slices.find((slice) => slice.id === id);
   const ref = namedRef(item);
   if (ref !== undefined) {
     const owner = plans.find((candidate) => candidate.name === `${ref.plan}.md`);
-    if (owner !== undefined) return owner.slices.some((slice) => slice.id === ref.id && slice.state === "merged");
+    if (owner !== undefined) return owner.slices.find((slice) => slice.id === ref.id);
   }
   const target = LINK.exec(item)?.[1];
-  if (target === undefined) return false;
+  if (target === undefined) return undefined;
   const [file = "", anchor] = target.split("#");
-  if (anchor === undefined || anchor === "" || file.includes("://")) return false;
+  if (anchor === undefined || anchor === "" || file.includes("://")) return undefined;
   const name = file.replace(/^\.\//, "");
   const owner = name === "" ? plan : plans.find((candidate) => candidate.name === name);
-  return owner?.slices.some((slice) => slice.anchor === anchor && slice.state === "merged") ?? false;
+  return owner?.slices.find((slice) => slice.anchor === anchor);
 }
 
-function rows(plans) {
+function rows(plans, dependencyTargets = false) {
   return plans.flatMap((plan) =>
     plan.slices.map((slice) => {
-      const dependsOn = slice.dependsOn.map((text) => ({ text, resolved: resolves(text, plan, plans) }));
+      const dependsOn = slice.dependsOn.map((text) => {
+        const target = dependencyTarget(text, plan, plans);
+        return {
+          text,
+          resolved: target?.state === "merged",
+          ...(dependencyTargets ? { target: target?.ref ?? null } : {}),
+        };
+      });
       const reasons = [
         ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
         ...dependsOn.filter((item) => !item.resolved).map((item) => `waits on: ${item.text}`),
@@ -41,15 +48,17 @@ function rows(plans) {
 }
 
 /** Every slice, in file order, only one plan's (by file name, with or without .md), or only the slice with a given ref. Undefined for an unknown plan or ref. */
-export function statusSlices(plans, plan) {
-  if (plan === undefined) return rows(plans);
+export function statusSlices(plans, plan, { dependencyTargets = false } = {}) {
+  if (plan === undefined) return rows(plans, dependencyTargets);
   if (plan.includes("/")) {
-    const found = rows(plans).filter((row) => row.slice.ref === plan);
+    const found = rows(plans, dependencyTargets).filter((row) => row.slice.ref === plan);
     return found.length === 0 ? undefined : found;
   }
   const name = plan.endsWith(".md") ? plan : `${plan}.md`;
   // Dependencies resolve against every plan, so filter the rows rather than the plans.
-  return plans.some((candidate) => candidate.name === name) ? rows(plans).filter((row) => row.plan === name) : undefined;
+  return plans.some((candidate) => candidate.name === name)
+    ? rows(plans, dependencyTargets).filter((row) => row.plan === name)
+    : undefined;
 }
 
 /** Ready slices, or with `all`, every authorized slice with the reasons it is not ready. */

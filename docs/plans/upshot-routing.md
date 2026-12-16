@@ -380,32 +380,20 @@ Rules:
 
 ### Slice 11: Inspect all slices three ways
 
-- **Status:** in progress
+- **Status:** merged in #101
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+The existing visual companion renders all project slices in List, Board and
+Graph from one read-only snapshot. Inspection follows prerequisite and
+dependent references across plans and shows gates and delivery history.
 
-Mockup: [Atlas slice browser, study 05](mockups/upshot-routing/11.html)
+Rules:
 
-**Outcome** Render List, Board and Graph over the same plan tool results
-(decisions 6–8). Only the three slice views and their inspection behavior
-from study 05 are in scope.
-
-**Changes for members** Open every slice across all project plans. Switch
-views without losing selection. Follow a prerequisite back to its plan.
-
-Use stable plan and slice references. List groups by plan and filters by
-status. Board groups by recorded status with readiness shown separately.
-Graph includes independent nodes, cross-plan dependencies and clear
-direction from prerequisite to dependent. Distinguish satisfied and
-waiting edges. Surface gates, unresolved references and cycles without
-inventing readiness. Preserve historical states and PR links. Offer
-keyboard-accessible equivalents for graph navigation. No drag-to-authorize.
-
-**Verify** Compare IDs across all views with the nine-slice fixture.
-Follow B2 to B1 to A1. B1 is ready, B2 authorized but blocked, B3 still
-proposed even after its prerequisite merges. Test a missing plan, duplicate
-slice numbers across plans, an empty project and a large graph.
+- Open in List, group by plan, and retain selection when switching views.
+- Keep readiness separate from recorded status and use the plan query's result.
+- Draw edges from prerequisite to dependent and distinguish merged prerequisites
+  from those waiting to merge. Show unknown references and dependency cycles
+  in the selected slice's details. Keep independent slices and history visible.
 
 ### Slice 12: Connect the read-only dashboard
 

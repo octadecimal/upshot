@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser } from "../tools/dashboard/slice-browser.mjs";
+import { loadPlans } from "../tools/plans/cli.mjs";
 import { headingAnchor, parsePlans } from "../tools/plans/plan-status.mjs";
 import { readySlices, runQuery, statusSlices } from "../tools/plans/plan-queries.mjs";
 
@@ -268,5 +271,99 @@ describe("runQuery", () => {
     assert.equal(result.code, 1);
     assert.ok(result.stderr.includes("Run upshot plans check first"));
     assert.equal(result.stdout, "");
+  });
+});
+
+it("the dashboard can identify dependency targets without changing status JSON", () => {
+  const plans = infos(
+    doc("a.md", slice("Slice 1: A", "merged in #38")),
+    doc("b.md",
+      slice("Slice 1: B", "authorized on Dec 15, 2026", "Depends on: [A](./a.md#slice-1-a)"),
+      slice("Slice 2: C", "authorized on Dec 15, 2026", "Depends on: Slice 1 and missing/1"),
+    ),
+  );
+  const rows = statusSlices(plans, undefined, { dependencyTargets: true });
+  assert.deepEqual(rows[1].dependsOn.map(({ target, resolved }) => [target, resolved]), [["a/1", true]]);
+  assert.deepEqual(rows[2].dependsOn.map(({ target, resolved }) => [target, resolved]), [["b/1", false], [null, false]]);
+});
+
+describe("slice browser snapshot", () => {
+  const fixture = fileURLToPath(new URL("./fixtures/slice-browser", import.meta.url));
+  const config = { githubRepo: "sample-project/atlas" };
+  const auth = "authorized on Dec 15, 2026";
+  const build = (...plans) => buildSliceSnapshot({
+    indexText: "# Plans\n\n| Plan | Details |\n| --- | --- |\n" +
+      plans.map(({ name }) => "| [Plan](plans/" + name + ") | Test |").join("\n"),
+    plans,
+  });
+
+  it("keeps all nine slices, preserves plan identity, and follows B2 to B1 to A1", () => {
+    const loaded = loadPlans(fixture);
+    const snapshot = buildSliceSnapshot(loaded, config);
+    const ids = snapshot.slices.map(({ ref }) => ref).sort();
+    const { columns, independent } = snapshot.graph;
+    assert.equal(ids.length, 9);
+    assert.deepEqual([...columns.flat(), ...independent].sort(), ids);
+    assert.deepEqual(snapshot.problems, []);
+    const lookup = new Map(snapshot.slices.map((slice) => [slice.ref, slice]));
+    const b2 = lookup.get("saved-workspaces/2");
+    const b1 = lookup.get(b2.dependsOn[0].target);
+    const a1 = lookup.get(b1.dependsOn[0].target);
+    assert.equal(b2.state, "authorized");
+    assert.equal(b2.ready, false);
+    assert.equal(b1.ref, "saved-workspaces/1");
+    assert.equal(b1.ready, true);
+    assert.equal(a1.ref, "release-24/1");
+    assert.equal(a1.planUrl, "https://github.com/sample-project/atlas/blob/HEAD/docs/plans/release-24.md#slice-1-search-index");
+    assert.equal(a1.prs[0].url, "https://github.com/sample-project/atlas/pull/38");
+
+    const merged = loaded.plans.map(({ name, text }) => ({
+      name, text: name === "saved-workspaces.md" ? text.replace("authorized on Dec 15, 2026", "merged in #40") : text,
+    }));
+    const updated = buildSliceSnapshot({ indexText: loaded.indexText, plans: merged });
+    const b3 = updated.slices.find(({ ref }) => ref === "saved-workspaces/3");
+    assert.equal(b3.state, "proposed");
+    assert.equal(b3.dependsOn[0].resolved, true);
+    assert.equal(b3.ready, false);
+    assert.equal(updated.slices.find(({ ref }) => ref === b2.ref).ready, true);
+  });
+
+  it("surfaces missing plans, gates, cycles and historical states", () => {
+    const snapshot = build(doc("a.md",
+      slice("Slice 1: Circular", auth, "Depends on: Slice 2"),
+      slice("Slice 2: Circular", "in progress", "Depends on: Slice 1"),
+      slice("Slice 3: Missing", auth, "Depends on: [Missing](missing.md#slice-1)"),
+      slice("Slice 4: Gated", auth, "Gates: design review"),
+      slice("Slice 5: Kept in history", "not kept"),
+      slice("Slice 6: Replaced", "superseded by Slice 5"),
+      slice("Slice 7: Self edge", auth, "Depends on: Slice 7"),
+    ));
+    assert.deepEqual(snapshot.graph.cycles.map((cycle) => cycle.toSorted()).toSorted(), [["a/1", "a/2"], ["a/7"]]);
+    assert.equal(snapshot.slices[2].dependsOn[0].target, null);
+    assert.match(snapshot.problems.join("\n"), /missing\.md/);
+    assert.equal(snapshot.slices[3].gates, "design review");
+    assert.equal(snapshot.slices.some(({ ready }) => ready), false);
+    assert.deepEqual(snapshot.slices.slice(4, 6).map(({ state }) => state), ["not kept", "superseded"]);
+  });
+
+  it("lays out a large graph iteratively and handles an empty project", () => {
+    const size = 1500;
+    const chain = Array.from({ length: size }, (_, i) => slice("Slice " + (i + 1) + ": Chain", "proposed", ...(i ? ["Depends on: Slice " + i] : [])));
+    const snapshot = build(doc("large.md", ...chain));
+    assert.equal(snapshot.graph.columns.length, size);
+    assert.deepEqual(snapshot.graph.columns.at(-1), ["large/" + size]);
+    assert.equal(snapshot.graph.edges.length, size - 1);
+    assert.deepEqual(build().slices, []);
+  });
+
+  it("renders a self-contained screen and keeps plan text inert", () => {
+    const scriptText = '</script><script>throw Error("script ran")</script>';
+    const snapshot = build(doc("a.md", slice("Slice 1: " + scriptText, "proposed")));
+    const html = renderSliceBrowser(snapshot);
+    const payload = html.match(/<script type="application\/json" id="slice-snapshot">([^<]*)<\/script>/)[1];
+    assert.equal(JSON.parse(payload).slices[0].title, scriptText);
+    assert.equal(html.includes(scriptText), false);
+    assert.equal(runSliceBrowser(["--github-repo", "javascript:alert(1)"], fixture).code, 2);
+    assert.equal(runSliceBrowser(["--project", "Atlas"], fixture).code, 0);
   });
 });
