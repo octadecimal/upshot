@@ -24,7 +24,9 @@ or build pick follows its [existing route](../upshot-start/SKILL.md).
    sketch a light map from the overall experience to individual areas. State
    the goal and the consequential unknowns. Check whether proposed approaches
    can coexist before asking the user to choose between them.
-2. Ask one consequential question at a time. Use the
+2. Save the pending question and current authority before asking. Follow the
+   [design checkpoint](../../references/design-checkpoint.md) for local capture,
+   decisions and approval evidence. Ask one consequential question at a time. Use the
    [shared choice format](../../references/design-questions.md) when there are
    distinct options. Recommend one and explain the tradeoff. Accept combinations,
    free-text answers, disagreement, skipping or parking a choice. Use examples,
@@ -41,9 +43,7 @@ or build pick follows its [existing route](../upshot-start/SKILL.md).
    for independent briefs within agreed provider and usage limits, an attributed
    synthesis and a named follow-up on request. Give quick or solo requests
    a direct answer. Preserve separate authority for formal review.
-5. Save the pending question and current authority before asking. Follow the
-   [design checkpoint](../../references/design-checkpoint.md) for local capture,
-   decisions and approval evidence. Resolve short replies against that question
+5. Resolve short replies against the saved question
    and revision. Explaining why an option lost leaves the choice intact. Apply
    a correction to the affected decisions and studies, preserve unrelated
    approvals, and retain only the interfaces needed now for deferred work.
