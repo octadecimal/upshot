@@ -290,7 +290,8 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter } = {})
 
     for (const task of tasks) {
       const evidence = taskEvidence(task, project);
-      const span = timelineSpan(task, snapshot.observedAt, evidence, assignmentsObservedAt);
+      const taskObservedAt = task.assignmentObservedAt ?? assignmentsObservedAt;
+      const span = timelineSpan(task, snapshot.observedAt, evidence, taskObservedAt);
       const track = element('span', 'work-track');
       track.setAttribute('aria-hidden', 'true');
       if (span) {
@@ -301,7 +302,7 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter } = {})
       }
       const status = element('span', 'work-task-status', task.status || 'Status unavailable');
       if (evidence === 'stale') {
-        status.append(timestamp(assignmentsObservedAt, 'Stale · Observed', 'Stale · Observation time unavailable'));
+        status.append(timestamp(taskObservedAt, 'Stale · Observed', 'Stale · Observation time unavailable'));
       } else if (evidence === 'unverified') {
         status.append(caption('Activity unverified'));
       }

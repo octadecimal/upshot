@@ -50,6 +50,11 @@ function pendingDecision(input) {
   return { title, detail: text(input.detail), checklist: list(input.checklist).filter(text) };
 }
 
+function evidenceAt(value, now) {
+  if (iso(value) === null || value > now) return 'unverified';
+  return now - value >= ageLimit ? 'stale' : 'current';
+}
+
 function describeProject(entry, source, now) {
   const slices = projectPlans(entry, source?.githubRepo);
   const byRef = keyed(slices?.slices, 'ref');
@@ -60,16 +65,14 @@ function describeProject(entry, source, now) {
   // The ledger is in attempt order. An old failed attempt no longer owns the task.
   const current = [...keyed(records, 'id').values()].filter(record => assignmentStates.has(record.state));
   const observedAt = iso(source?.observedAt);
-  const dated = observedAt !== null && source.observedAt <= now;
-  const stale = dated && now - source.observedAt >= ageLimit;
-  const activityEvidence = stale ? 'stale' : dated ? 'current' : 'unverified';
+  const projectEvidence = evidenceAt(source?.observedAt, now);
   const assignmentSource = !Array.isArray(source?.assignments) ? 'unavailable'
-    : stale ? 'stale'
-      : !dated || source.assignmentsComplete === false
+    : projectEvidence === 'stale' ? 'stale'
+    : projectEvidence !== 'current' || source.assignmentsComplete === false
         || records.some(record => !text(record?.id) || !assignmentStates.has(record.state))
         ? 'partial' : 'available';
   const tasks = current.map(record => {
-    const task = details.get(record.id);
+    const task = details.get(record.id) ?? record;
     const candidate = candidates.get(record.routeId);
     const reason = reasons.get(record.id);
     const slice = byRef.get(task?.sliceRef);
@@ -81,10 +84,11 @@ function describeProject(entry, source, now) {
       sliceRef: slice?.ref,
       status: record.state,
       active: activeStates.has(record.state),
-      activityEvidence,
+      activityEvidence: evidenceAt(record.observedAt ?? source.observedAt, now),
+      assignmentObservedAt: iso(record.observedAt) ?? undefined,
       startedAt: iso(task?.startedAt),
       endedAt: iso(task?.endedAt),
-      harness: text(candidate?.harness),
+      harness: text(candidate?.harness) ?? text(record.harness),
       model: text(record.actualModelId) ?? text(record.modelId),
       subscription: text(task?.subscription),
       role: record.kind === 'review' ? 'Review' : 'Implementation',
@@ -102,14 +106,15 @@ function describeProject(entry, source, now) {
       id: entry.id, name: entry.name, tasks, progress,
       activeCount: {
         coverage: assignmentSource === 'available' ? 'complete' : 'incomplete',
-        verified: activityEvidence === 'current' ? tasks.filter(task => task.active).length : 0,
+        verified: tasks.filter(task => task.active && task.activityEvidence === 'current').length,
       },
       decision: pendingDecision(source?.decision),
       sources: { plans: !slices ? 'unavailable' : slices.problems.length ? 'partial' : 'available',
         assignments: assignmentSource, assignmentsObservedAt: observedAt },
       slices,
     },
-    reservations: current.filter(record => activeStates.has(record.state))
+    reservations: current.filter(record => activeStates.has(record.state)
+      && evidenceAt(record.observedAt ?? source.observedAt, now) === 'current')
       .flatMap(record => list(record.reservations).filter(hold => text(hold?.id))),
     pools: poolIds(source?.poolIds),
   };

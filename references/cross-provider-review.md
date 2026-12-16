@@ -73,6 +73,9 @@ Persist the confirmed preferred-model rejection, notice state, applicable
 constraints, and each review and attempt in the run record. A build run
 includes later added picks. On resume reconcile that record with live task
 state before dispatching; do not forget a rejection or repeat a notice.
+Apply the [dashboard publication procedure](routed-assignments.md#publish-dashboard-observations)
+at these transitions and on verified wait checks. Use the separate attempt IDs
+for the rejected route and its replacement.
 Remember a confirmed preferred-model rejection for the rest of this approved
 review run. Later reviews in that run go directly to an eligible replacement
 while the same constraints hold. Give one progress update for the run naming

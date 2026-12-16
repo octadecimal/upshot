@@ -25,7 +25,8 @@ intact. Refresh the dashboard to see the updated list.
 
 Run the snapshot command when the user asks to open or refresh the dashboard.
 Use the registered ID for a project-specific starting view. The snapshot
-links back to the global view. The command needs no browser.
+links back to the global view. By default the command merges the registered
+projects' local Build and Review publications. The command needs no browser.
 
 ```text
 node <plugin-root>/tools/upshot.mjs dashboard snapshot [--project ID] [--observations FILE] [--stage]
@@ -37,7 +38,8 @@ each project. With complete coverage, report the verified count, including
 zero. With incomplete coverage, report any positive count as verified with
 incomplete coverage, or report the active count as unknown if no activity
 is verified. Date stale assignments using `sources.assignmentsObservedAt`
-and keep them out of current totals and model allocation. Show
+or the task's `assignmentObservedAt` when present. Keep them out of current
+totals and model allocation. Show
 `progress.completed` out of `progress.total` and `progress.inProgress`
 alongside assignment activity. Preserve the distinction between zero and
 unknown capacity.
@@ -52,12 +54,50 @@ serves files with a key, accepts no dashboard mutations or feedback, and
 writes no browser-event log. Keep private sessions local and use only
 synthetic data for shared demos.
 
+## Publish assignment observations
+
+Build and Review coordinators publish verified updates from the
+[assignment lifecycle](../references/routed-assignments.md#publish-dashboard-observations).
+Use a temporary private JSON file and remove it after publication.
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard publish FILE
+```
+
+The version 1 input contains `version: 1`, `projectId` (the registered ID),
+`runId` (a locally generated UUID), `observedAt` (verified UTC epoch
+milliseconds), and `assignments`. Each row contains opaque `id` (task ID),
+`attemptId`, and `state` (`reserved`, `pending`, `started`, `completed`,
+`cancelled` or `failed`). Optional fields are `kind: "review"`,
+`sliceRef`, a display-safe `title`, `modelId`, `actualModelId`, `harness`,
+`startedAt`, `endedAt`, and opaque `poolIds`. IDs, model and harness fields
+use letters, digits, periods, underscores, colons, and hyphens. A publication
+updates just the supplied attempts. An empty array adds no assignment
+evidence. A verified heartbeat advances only the supplied attempts' times.
+
+Each coordinator atomically replaces its own file in
+`~/.upshot-dashboard/observations/<project-id>/<run-id>.json`. The refresh
+deduplicates stable attempt IDs, retains terminal states across delayed
+updates, and ages each attempt from its own verification time. These
+multi-run ledgers always have incomplete project coverage. Records at least
+one hour old remain visible as history and contribute no current activity.
+Files remain until deleted. To forget a run, delete its file once its owner
+has stopped publishing and overlapping publishers have settled. Removing a
+project hides its records. Delete its observation directory locally to erase
+them, including before registering the same root again if desired.
+
 ## Supply current observations
 
 If available, prepare a private local JSON object with `version: 1`,
 `projects`, and `capacity` from verified local coordinator evidence. Pass
-the file with `--observations`. Omit the option when no trusted records are
-available. The dashboard never discovers providers or launches assignments.
+the file with `--observations` to replace persisted evidence for that
+refresh, including its capacity input. Omit the option for the default store.
+Live T3 reconciliation belongs to the refresh coordinator in
+[slice 4](plans/work-dashboard-repair.md#slice-4-reconcile-work-underway-in-t3).
+Provider capacity collection belongs to the refresh coordinator in
+[slice 5](plans/work-dashboard-repair.md#slice-5-show-measured-shared-capacity-on-refresh).
+The portable dashboard neither queries hosts nor launches work, and published
+assignment rows carry pool references without publishing capacity readings.
 
 - Each project record has its registered `id`, `observedAt` in epoch
   milliseconds, and the ordered `assignments` ledger and route `decisions`
