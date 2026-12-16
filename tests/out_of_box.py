@@ -69,6 +69,7 @@ HELPERS: dict[str, Helper] = {
     "tools/plans/plan-status.mjs": Helper("plan tools"),
     "tools/routing/capacity.mjs": Helper("capacity"),
     "scripts/claude-session-start.cjs": Helper("hook"),
+    "scripts/portable_handoff.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/task_workspace.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/task_brief.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/review_package.py": Helper("python helpers"),
@@ -852,8 +853,20 @@ def python_helpers(narrow: Narrow, launcher: list[str], scratch: Path, problems:
     (polluter / "a.test").write_text("clean", encoding="utf-8")
     (polluter / "b.test").write_text("pollute", encoding="utf-8")
     (polluter / "runner.py").write_text(RUNNER, encoding="utf-8")
+    handoff = repo / ".git" / "upshot" / "handoffs" / "outgoing" / "demo"
+    handoff.mkdir(parents=True)
+    (handoff / "record.json").write_text(json.dumps({
+        "version": 1, "goals": ["Run the portable handoff helper"], "constraints": [],
+        "rejectedAlternatives": [], "approvedStudyRevisions": [], "sourceCommit": base,
+        "taskOwnership": {"task": "demo", "owner": "test"}, "verificationEvidence": [],
+        "pendingQuestion": None, "nextAllowedAction": None,
+    }), encoding="utf-8")
     scripts = "skills/upshot-tasks/scripts/"
     calls: dict[str, tuple[list[str], Path, int, Check]] = {
+        "scripts/portable_handoff.py": (
+            ["export", "demo", str(scratch / "handoff.json")], repo, 0,
+            printed_file_holding('"manifestSha256"'),
+        ),
         scripts + "task_workspace.py": ([str(plan)], repo, 0, printed_folder),
         scripts + "task_brief.py": ([str(plan), "1"], repo, 0, printed_file_holding("### Task 1")),
         scripts + "review_package.py": ([str(plan), base, "--staged"], repo, 0, printed_file_holding("+changed")),

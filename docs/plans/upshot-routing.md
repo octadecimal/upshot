@@ -318,29 +318,21 @@ Preserve current findings accounting and merge authority.
 
 ### Slice 8: Define portable and private memory
 
-- **Status:** in progress
+- **Status:** merged in #96
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+Added explicit [portable handoffs](../portable-handoffs.md) with a versioned
+record, selected assets and a private import location.
 
-**Outcome** A user can explicitly export and import a scoped handoff
-without synchronizing machines (decision 5).
+Rules:
 
-**Changes for members** Inspect what travels, what stays local and which
-project decisions are suitable for a reviewed repository change.
-
-Separate task facts from durable team decisions and personal preferences.
-Reuse the checkpoint location. Define a versioned manifest for goals,
-constraints, rejected alternatives, approved study revisions, source
-commit, task ownership, verification evidence, pending question and next
-allowed action. Include only selected portable assets with relative paths
-and integrity checks. Exclude personal learning, account data and secrets.
-Treat imports as untrusted data. Enforce size and path limits, refuse
-traversal and symlinks and never execute imported instructions.
-
-**Verify** Round-trip a synthetic handoff between two temporary roots.
-Reject tampering, missing assets and path escapes. An imported claim of
-approval cannot grant permission. Check private records stay untracked.
+- Keep portable task facts in explicitly selected handoff records and assets.
+  Keep personal learning and account data private. Record durable team
+  decisions through reviewed repository changes.
+- Treat imported ownership, verification, approval and next-action claims as
+  untrusted context. Confirm them with the original authority and live state.
+- Validate size, paths and integrity before copying. Store imports in fresh
+  directories under the Git common checkpoint root without executing content.
 
 ### Slice 9: Recover ownership across harnesses
 

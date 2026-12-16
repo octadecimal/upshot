@@ -155,6 +155,12 @@ Upshot writes these, and the developer never receives them:
   studies. Outside Git, these notes can go in a durable task directory you
   agree to. No-write capture stays in chat as a copyable brief. Local notes
   remain where saved until you delete them.
+- `<git-common-dir>/upshot/handoffs/` holds curated outgoing records and
+  separately stored incoming handoffs. The helper reads only the selected
+  record and named assets on export. It writes a bundle to the path you
+  choose and copies verified imports into fresh directories under
+  `handoffs/incoming/`. It does not transfer files over a network, run
+  imported content, or turn claims in an import into permissions.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events.
@@ -196,6 +202,10 @@ agent makes for you are your own work, in your own repository.
   your Git host.
 - Ask for an Upshot refresh `local-only` to avoid project discovery, or
   `check-only` to inspect availability without writes.
+- Choose which handoff records and assets to export, where to save the
+  bundle, and whether to share it. Review the text and selected files for
+  personal or confidential data before sharing. Bundle contents are readable
+  by anyone who can access the file.
 - Remove the plugin with your harness's own plugin command.
 
 ## Contact
