@@ -67,6 +67,67 @@ dispatch and carries the decisive reason. Only explicit optimization can yield
 a `deferred` result. Keep host acceptance and executed model evidence with the
 attempt so the route's discovery and execution records stay distinct.
 
+## Capacity and cost
+
+An Antigravity route's capacity and billing class come from one reading per
+routing run, collected and applied as
+[capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
+describes. The catalog reports neither.
+
+Antigravity documents no quota reading that Upshot can parse.
+[`agy usage`](https://antigravity.google/docs/cli/commands/usage/) prints the
+remaining quota and reset of each limit without starting a session, and
+accepts `--json`, but the documentation names none of its output fields. So
+a coordinator does not parse it. The `/usage` panel and the quota indicators
+are interactive. The models in a group, such as the Gemini models, share a
+five-hour and a weekly limit, and some
+[plans](https://antigravity.google/docs/plans/#baseline-quota) have only the
+weekly one. Capacity therefore comes from the member as a dated `user`
+reading, and stays unknown without one.
+
+Overages decide the cost. `useG1Credits` in
+`~/.gemini/antigravity-cli/settings.json` spends AI credits once quota runs
+out. It is `false` by default, and the file saves only values that differ
+from the default
+([CLI reference](https://antigravity.google/docs/cli/reference/#configuration-keys-settingsjson)).
+ACP and headless runs take their settings from the CLI. For a CLI or ACP
+route, read that file once per run and inspect only that key, in memory. A
+JSON object without the key, or with `false`, sets `creditOveragesOff:
+true`, and `true` sets it to `false`. A launch's `--settings` override of the
+key, when the host shows one, wins over the file. A missing or unreadable
+file, and a route through the App, whose overage setting is separate, leave
+the field to the member's answer.
+
+The reading is an object with `version: 1`, `account` (a local opaque alias),
+`observedAt` (UTC epoch milliseconds when the member reported it), `groups`,
+and `creditOveragesOff` when known. `groups` maps a group alias, `gemini` for
+the Gemini models, to its reported `five_hour` and `weekly` windows, each with
+`remainingPercent` and `resetsAt` in Unix seconds. Account details and credit
+balances stay out.
+
+When a selection is held as `cost-unverified` or `capacity-unverified` and an
+Antigravity route has no current reading, ask the member once:
+
+> Antigravity capacity is unknown for this assignment. What does `agy usage`
+> show remaining for the Gemini models' five-hour and weekly limits, when does
+> each reset, and is Use AI Credits off?
+
+Leave out the last part when the settings file answered it. Record the
+answer with the time of the answer as `observedAt`, leave out what the member
+did not give, and select again. Without an answer the hold stands. The
+reading lapses once it is `maxAgeMs` old or its window resets. Ask again only
+when a later hold depends on a lapsed reading.
+
+Pass the object and the clock to `antigravityRoutingEvidence(input, now)` in
+`tools/routing/antigravity-evidence.mjs`. It returns a pool for each
+reported group, `antigravity:<account>:<group>`, with that group's windows,
+the `user` observations, a `maxAgeMs` of one hour, and one `cost`:
+`{ kind: 'included' }` when `creditOveragesOff` is `true`, otherwise `null`.
+With overages off, an exhausted window gives `capacity-shortfall` and its
+reset time. Give a route on that account the pool of its model's group, when
+reported, and the cost. A route on another account, or on a Gemini API key,
+keeps unknown capacity and cost.
+
 ## Dispatch and inspect
 
 - Supply a fresh task with only the fixture path, requested behavior, allowed

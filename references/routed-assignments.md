@@ -37,7 +37,9 @@ allows metered usage. An exhausted included route is held as
 `capacity-shortfall` with its reset time. The run then assigns another
 eligible route or reports the hold.
 
-Provider files with a reading: [codex.md](providers/codex.md#capacity-and-cost).
+Provider files with a reading: [codex.md](providers/codex.md#capacity-and-cost),
+[claude-code.md](providers/claude-code.md#capacity-and-cost) and
+[antigravity.md](providers/antigravity.md#capacity-and-cost).
 
 ## Prepare the request
 

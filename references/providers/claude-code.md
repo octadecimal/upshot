@@ -74,6 +74,67 @@ planner. Fable is never used for a worker tier.
 "Astra" in a request or instruction means the planner role, which resolves to the
 selection above.
 
+## Capacity and cost
+
+A Claude route's capacity and billing class come from one reading per routing
+run, collected and applied as
+[capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
+describes. The catalog reports neither.
+
+Claude Code documents one reading of the subscription allowance: the
+`rate_limits` object it passes to a
+[status line command](https://code.claude.com/docs/en/statusline). Its
+`five_hour` and `seven_day` windows each hold `used_percentage`, from 0 to
+100, and `resets_at`, in Unix seconds. It appears only on a Pro, Max or Ultra
+subscription, and only after the session's first response. Either window
+can be absent, and a window is dropped once it resets. Only the status line
+command receives it, so a coordinator cannot request it. `/usage` shows the
+same allowance on an interactive screen, and the
+[costs guide](https://code.claude.com/docs/en/costs) documents no other
+reading. The session's estimated cost is not a subscription bill.
+
+Upshot installs and changes no status line. When the member's instructions
+name a private file where their own status line saves those fields, read it
+as a `telemetry` reading. Otherwise the reading comes from the member. The
+file, or the reading built from the member's answer, is an object with
+`version: 1`, `subscription` (a local opaque alias), `source` (`telemetry` or
+`user`), `observedAt` (UTC epoch milliseconds when the status line or the
+member reported it), and `rateLimits`, which holds only each window's
+`used_percentage` and `resets_at`. Add `usageCreditsSpendable` only from the
+member's answer: `true` when usage credits can be spent once a limit is
+reached, `false` when they cannot. Account details, spend and balances stay
+out.
+
+When a selection is held as `cost-unverified` or `capacity-unverified` and a
+Claude route has no current reading, ask the member once:
+
+> Claude capacity is unknown for this assignment. In `/usage`, what percent
+> of your session and weekly limits is used, when does each reset, and can
+> usage credits be spent once a limit is reached?
+
+Record the answer as a `user` reading, with the time of the answer as
+`observedAt`, and leave out what the member did not give. Then select again.
+Without an answer the hold stands. The reading lapses once it is `maxAgeMs`
+old or its window resets. Ask again only when a later hold depends on a
+lapsed reading.
+
+Pass the object and the clock to `claudeRoutingEvidence(input, now)` in
+`tools/routing/claude-evidence.mjs`. It returns one pool,
+`claude-subscription:<subscription>`, with the `five_hour` and `seven_day`
+windows, its `observations`, a `maxAgeMs` of one hour, and `costs` keyed by
+pool ID:
+
+| Reading for the pool | Cost |
+| --- | --- |
+| Remaining allowance in both windows | `{ kind: 'included' }` |
+| An exhausted window, usage credits spendable | `{ kind: 'metered' }` |
+| An exhausted window, no spendable usage credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
+| No reading, a stale reading, a missing window, or an exhausted window without `usageCreditsSpendable` | `null`: cost unknown |
+
+Give the pool and its cost to each Claude route that the route evidence ties
+to the subscription that was read, native or through T3. A route on an API
+key, a gateway or another subscription keeps unknown capacity and cost.
+
 ## Dispatch header
 
 | Field | `Agent` tool translation |
