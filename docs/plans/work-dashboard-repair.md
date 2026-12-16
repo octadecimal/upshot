@@ -38,8 +38,11 @@ Publishing a release or updating another repository is separate.
 
 ### Slice 1: Integrate slices into the project page
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** upshot-routing/12
+- **Merge:** on green
+
+Picked for a build by the user on Dec 15, 2026.
 
 **Outcome** The dashboard has one project header and one page scroll. The
 project slice section spans the page below the work and capacity panels.
@@ -56,8 +59,11 @@ with enough slices to scroll and a task that links to a slice.
 
 ### Slice 2: Distinguish missing assignments from idle work
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** work-dashboard-repair/1
+- **Merge:** on green
+
+Picked for a build by the user on Dec 15, 2026.
 
 **Outcome** Give each project and the aggregate an explicit active-count
 coverage state in the snapshot. A complete fresh ledger with no active
@@ -75,8 +81,11 @@ with several active attempts across different models.
 
 ### Slice 3: Publish and load assignment observations
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** work-dashboard-repair/2
+- **Merge:** on green
+
+Picked for a build by the user on Dec 15, 2026.
 
 **Outcome** A normal refresh uses sanitized assignment observations published
 by Build and Review. A private, versioned store outside repositories holds
@@ -100,8 +109,11 @@ work, and an unregistered project stays out of the snapshot.
 
 ### Slice 4: Reconcile work underway in T3
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** work-dashboard-repair/3
+- **Merge:** on green
+
+Picked for a build by the user on Dec 15, 2026.
 
 **Outcome** A chat refresh can show verified assignments that started before
 publishers were installed. The refresh coordinator uses supported T3 evidence
@@ -116,8 +128,11 @@ ambiguous ownership, and a current run that appears in both sources.
 
 ### Slice 5: Show measured shared capacity on refresh
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** work-dashboard-repair/3
+- **Merge:** on green
+
+Picked for a build by the user on Dec 15, 2026.
 
 **Outcome** On a Codex chat refresh, collect subscription windows through the supported
 [Codex App Server rate-limit read](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt).
