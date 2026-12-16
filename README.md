@@ -1,6 +1,6 @@
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png"><img src="assets/readme/upshot-light.png" width="219" alt="Upshot 3.0"></picture></h1>
 
-**Plan, build, and review software with Claude Code, Codex, and Antigravity.**
+<p align="center"><strong>Plan, build, and review software with Claude Code, Codex, and Antigravity.</strong></p>
 
 Upshot is a plugin for coding agents. Compare designs, split a feature into pull requests, and run independent work in parallel. For behavior changes, the same worker writes the failing test and implements the fix. You can start with a single bug without adopting the full planning workflow.
 
@@ -21,15 +21,13 @@ We used Upshot to plan and coordinate its own 3.0 build. Of the 16 slices in the
 
 <a name="how-it-works"></a>
 
-## Brainstorm with multiple models
+## <img src="assets/readme/icons/ideas.svg" width="32" alt="">Brainstorm with multiple models
 
 Ask for independent approaches before contributors compare their answers. Upshot brings the disagreements back to you. You can invite a contributor to explain a tradeoff.
 
 > Should CSV export include every matching row or just the current page? Get a second opinion before we plan it.
 
-| Gemini's approach | Claude's approach |
-| --- | --- |
-| Export every match. Page size is a display preference. | Show the row count and let people choose. A large export can take minutes. |
+<a href="assets/readme/opinions.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/opinions-phone.png"><img src="assets/readme/opinions.png" width="850" alt="Gemini would export every match regardless of page size. Claude would show the count and offer a choice because large exports take time. Default to all matches and offer the current page."></picture></a>
 
 **Decision.** Default to all matches and offer the current page as a second option.
 <details><summary>How do independent answers work?</summary>
@@ -38,15 +36,11 @@ For a quick question, stay with one planner. For a harder decision, ask a second
 </details>
 <a name="preview-ui-designs"></a>
 
-## Compare interactive mockups
+## <img src="assets/readme/icons/layouts.svg" width="32" alt="">Compare interactive mockups
 
 Try the same data in two layouts, then save the approved revision with the reason you chose it. These static examples show the two states of a study.
 
-| A · Toolbar | B · Export dialog |
-| --- | --- |
-| **24 matches** · Export ▾ | **Which rows?** |
-| Cedar, Elm, Maple · Active | All matches (24) or This page (10) |
-| Menu · All 24 matches or This page | Button · Export 24 rows |
+<a href="assets/readme/layouts.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/layouts-phone.png"><img src="assets/readme/layouts.png" width="850" alt="A toolbar menu offers all 24 matches or this page. The dialog offers all matches (24) or this page (10) and shows Export 24 rows."></picture></a>
 
 > Keep the button from A. When I click it, open B with the row count visible.
 <details><summary>What survives a new session?</summary>
@@ -55,7 +49,7 @@ You can stop with a design brief. The checkpoint keeps the study ID, approved re
 </details>
 <a name="plans-slices-and-builds"></a>
 
-## Build in parallel
+## <img src="assets/readme/icons/branch.svg" width="32" alt="">Build in parallel
 
 Each slice gets its own pull request and each worker gets an isolated Git worktree. The CSV writer and export dialog can start together. Connecting them waits for both to merge.
 
@@ -78,7 +72,7 @@ npm run upshot -- plans check
 ```
 </details>
 
-## Test-driven development
+## <img src="assets/readme/icons/test.svg" width="32" alt="">Test-driven development
 The export dialog says 24 rows, but the CSV contains the 10 rows on screen. The worker reproduces the bug and traces it to the exporter reading paginated rows.
 
 1. **Red.** `assert.equal(exportRows(results).length, 24)` fails with “Expected 24, received 10.”
@@ -93,7 +87,7 @@ In this illustrative test, the export must run and fail on the wrong row count. 
 Reproduce a bug on the smallest reliable input and trace the first incorrect value. Here, check the matches, pagination, and then the CSV writer. For a behavior-preserving refactor, start with a passing characterization test and keep it green.
 </details>
 
-## Get an independent review
+## <img src="assets/readme/icons/review.svg" width="32" alt="">Get an independent review
 
 Ask another provider's model to review a plan or PR. Upshot checks the findings against the agreed behavior and the code.
 
@@ -105,7 +99,7 @@ With 24 matches and a page size of 10, the last page has four rows. A first-page
 Verify each finding against the requirement, implementation, and a reproducible case. You decide questions that depend on product behavior. See [cross-provider review](references/cross-provider-review.md).
 </details>
 
-## Test the full flow in a browser
+## <img src="assets/readme/icons/browser.svg" width="32" alt="">Test the full flow in a browser
 
 A unit test can prove the writer handles four rows. A browser test catches a missing connection when the dialog shows **This page** but the button omits `scope` and exports all 24.
 
@@ -118,7 +112,7 @@ For this illustrative end-to-end test, run the affected browser journey locally 
 </details>
 <a name="stay-in-control"></a>
 
-## Try the change before merging
+## <img src="assets/readme/icons/try.svg" width="32" alt="">Try the change before merging
 
 Upshot opens the pull request, investigates failed checks, and repairs ordinary CI failures. When the app can run locally, Upshot starts a working preview and gives you a short checklist.
 
@@ -132,15 +126,11 @@ Upshot opens the pull request, investigates failed checks, and repairs ordinary 
 Upshot identifies the failing job, reproduces the issue where possible, and verifies the fix on the current revision. If startup is blocked, you get the specific cause. Docs-only changes get a file walkthrough.
 </details>
 
-## Choose models automatically
+## <img src="assets/readme/icons/models.svg" width="32" alt="">Choose models automatically
 
 Use Upshot with one coding agent. If your host supports delegation, Upshot can also route work across providers using available tools, your preferences, and each task's requirements.
 
-| Example task | Assignment | Why |
-| --- | --- | --- |
-| Export dialog | Astra via Codex | Astra is your preferred design model. |
-| CSV writer | Gemini via Antigravity | Use your preferred implementation model and reserve Codex for design. |
-| Review | Sonnet via Claude Code | Get an independent assessment from another provider. |
+<a href="assets/readme/assignments.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/assignments-phone.png"><img src="assets/readme/assignments.png" width="850" alt="Astra via Codex designs the export dialog by preference. Gemini via Antigravity tests and builds the CSV writer to reserve Codex for design. Sonnet via Claude Code reviews independently."></picture></a>
 
 The host provides tools, the model does the work, and the pool is the allowance a route draws from. Ask why a model was chosen. See [model routing](references/model-routing.md).
 <details><summary>What does Upshot learn locally?</summary>
@@ -148,23 +138,19 @@ The host provides tools, the model does the work, and the pool is the allowance 
 If you opt in, Upshot can use outcomes from similar tasks. Each candidate needs at least ten comparable accepted or rejected tasks. Upshot favors a model on that evidence only when its 95% confidence interval for acceptance lies entirely above every alternative's. You can inspect, correct, or delete records stored locally outside the repository.
 </details>
 
-## Manage subscription usage
+## <img src="assets/readme/icons/usage.svg" width="32" alt="">Manage subscription usage
 
 > Reserve 20% of Codex for me this week. Keep Claude available for reviews.
 
 Upshot uses readings your host exposes or dated figures you provide. It tracks shared pools, model-specific limits, and reset times.
 
-| Example pool or limit | Weekly capacity |
-| --- | --- |
-| Codex | 31% left, 20% reserved, 11 percentage points usable |
-| Claude · Fable | 0% left |
-| Google AI | Unknown until there is a reading |
+<a href="assets/readme/capacity.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/capacity-phone.png"><img src="assets/readme/capacity.png" width="850" alt="Codex has 31% left with 20 percentage points reserved and 11 percentage points usable. Claude Fable has 0% left. Google AI has no reading."></picture></a>
 <details><summary>What happens when a model hits a limit?</summary>
 
 Upshot can use an approved fallback and keep independent work moving. A pinned assignment waits when its model is unavailable. With an included-usage-only limit, work waits if the cost cannot be verified. Paid usage requires permission. See [capacity and reservations](references/routing-capacity.md).
 </details>
 
-## Resume with another provider
+## <img src="assets/readme/icons/resume.svg" width="32" alt="">Resume with another provider
 
 Save a private local checkpoint before switching sessions. For the CSV example, it records dialog revision 3, all matches as the default, and passing tests for the full export and first page. The next coordinator can add the four-row case on the same branch and PR. You can explicitly transfer a handoff to another machine.
 <details><summary>How does a handoff avoid duplicate work?</summary>
@@ -172,7 +158,7 @@ Save a private local checkpoint before switching sessions. For the CSV example, 
 The incoming coordinator checks that the prior owner has stopped before starting another writer. It reconciles the checkpoint with the working tree, open pull requests, previous decisions, and original permissions. Approval stays tied to its original scope.
 </details>
 
-## See what’s happening
+## <img src="assets/readme/icons/activity.svg" width="32" alt="">See what’s happening
 
 > Register this repository and show me the dashboard.
 
@@ -184,7 +170,7 @@ Ask in chat which projects need attention, or inspect List, Board, and Graph in 
 
 <a name="install"></a>
 
-## Get started
+## <img src="assets/readme/icons/start.svg" width="32" alt="">Get started
 
 Choose one host. Check the [requirements](#requirements) and the [PolyForm Noncommercial license](#license) before installing.
 <a name="claude-code"></a>
@@ -252,7 +238,7 @@ Start a fresh session and check for the [16 Upshot skills](#all-16-skills), incl
 
 <a name="the-skills"></a>
 
-## All 16 skills
+## <img src="assets/readme/icons/skills.svg" width="32" alt="">All 16 skills
 
 Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Claude Code or `$upshot-plan` in Codex. See [invocation examples](docs/workflow.md#use-natural-prompts).
 <details><summary>Explore and plan · 4</summary>
@@ -284,16 +270,18 @@ Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Cl
 - [`upshot-author-skills`](skills/upshot-author-skills/SKILL.md) — Write and test additional skills.
 </details>
 
-## T3 Code integration
+## <img src="assets/readme/icons/integration.svg" width="32" alt="">T3 Code integration
 
 With optional [T3 Code](https://t3.codes), you can assign work across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
-## Requirements
+## <img src="assets/readme/icons/requirements.svg" width="32" alt="">Requirements
 Node.js 24+, Python 3.12+, and Git for repository work. Runtime helpers use standard libraries. For previews, use Chrome or Edge 123+, Firefox 120+, or Safari 17.5+. GitHub delivery needs an authenticated GitHub tool or `gh`.
 
 <a name="what-it-runs-on-your-machine"></a>
 
-## Documentation
+## <img src="assets/readme/icons/docs.svg" width="32" alt="">Documentation
 
 [Install and update](docs/install.md) · [Workflow](docs/workflow.md) · [Adopt plans](docs/adopting.md) · [Plan format](references/plan-format.md) · [Dashboard](docs/work-dashboard.md) · [Privacy](PRIVACY.md) · [Contributing](docs/contributing.md) · [Renamed in 2.0](docs/renamed-in-2.0.md)
-## License
+## <img src="assets/readme/icons/license.svg" width="32" alt="">License
 Upshot uses the [PolyForm Noncommercial License 1.0.0](LICENSE). Copies received under MIT, including tagged release v2.0.0, retain their rights. See [NOTICE](NOTICE), [LICENSE-MIT](LICENSE-MIT), and [terms](TERMS.md). Commercial licensing enquiries can go to the [public issue tracker](https://github.com/octadecimal/upshot/issues).
+
+Provider marks from [Lobe Icons](https://github.com/lobehub/lobe-icons) are used under the [MIT license](assets/readme/Lobe-Icons-LICENSE.txt).

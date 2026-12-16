@@ -195,6 +195,10 @@ def prose_markdown(text: str) -> str:
     return "\n".join(lines)
 
 
+# Decorative images have no text in a GitHub heading or its fragment.
+SECTION_ICON = re.compile(r'^<img src="assets/readme/icons/[a-z-]+\.svg" width="32" alt="">')
+
+
 def heading_anchors(path: Path) -> set[str]:
     """Name the GitHub heading anchors and explicit aliases outside fenced examples."""
     prose = prose_markdown(path.read_text(encoding="utf-8"))
@@ -202,7 +206,7 @@ def heading_anchors(path: Path) -> set[str]:
     for line in prose.splitlines():
         match = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
         if match:
-            kept = re.sub(r"[^\w\- ]", "", match[1].lower())
+            kept = re.sub(r"[^\w\- ]", "", SECTION_ICON.sub("", match[1]).lower())
             found.add(kept.replace(" ", "-"))
     return found
 
@@ -402,7 +406,7 @@ def markdown_lines(text: str) -> list[tuple[int, str, bool, tuple[int, str] | No
             atx = ATX_HEADING.match(line)
             underline = SETEXT_UNDERLINE.match(line)
             if atx:
-                heading = (len(atx[1]), atx[2])
+                heading = (len(atx[1]), SECTION_ICON.sub("", atx[2]))
             elif underline and index and not rows[-1][2] and PARAGRAPH_LINE.match(lines[index - 1]):
                 heading = (1 if underline[1][0] == "=" else 2, lines[index - 1].strip())
         rows.append((index + 1, line, fenced, heading))
@@ -881,7 +885,7 @@ class PackageTests(unittest.TestCase):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 self.assertEqual(data.get("license"), "PolyForm-Noncommercial-1.0.0")
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("## License", readme)
+        self.assertTrue(section_lines(readme, "License"))
         self.assertIn("](LICENSE)", readme)
         self.assertIn("commercial licensing", readme.lower())
 
@@ -1160,6 +1164,23 @@ class PackageTests(unittest.TestCase):
         # A heading inside a fenced example is not a home.
         fenced = {**files, "docs/contributing.md": "# Contributing\n\n```markdown\n## Validate\n```\n"}
         self.assertEqual(section_home_problems(fenced), ["Validate: docs/contributing.md has 0 headings named 'Validate'"])
+
+    def test_readme_feature_artwork(self) -> None:
+        readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertRegex(readme, r'(?m)^<p align="center"><strong>Plan, build, and review software .*?</strong></p>$')
+        headings = re.findall(r"^## (.+)$", readme, re.M)
+        self.assertTrue(headings)
+        for heading in headings:
+            self.assertRegex(heading, SECTION_ICON)
+        for name, label in (("opinions", "Gemini"), ("layouts", "24 matches"),
+                            ("assignments", "Antigravity"), ("capacity", "11 percentage points")):
+            path = f"assets/readme/{name}"
+            self.assertIn(f'<a href="{path}.png"><picture>', readme)
+            self.assertIn(f'<source media="(max-width: 680px)" srcset="{path}-phone.png">', readme)
+            self.assertRegex(readme, rf'<img src="{path}\.png" [^>]*alt="[^"]*{label}[^"]*">')
+            for suffix in (".png", "-phone.png"):
+                self.assertTrue((PLUGIN_ROOT / (path + suffix)).is_file())
+        self.assertIn("](assets/readme/Lobe-Icons-LICENSE.txt)", readme)
 
     def test_readme_is_an_overview(self) -> None:
         """The README stays short: a section that needs more room moves to docs/, or this number is raised in review."""
@@ -1742,7 +1763,7 @@ class PackageTests(unittest.TestCase):
 
     def test_requirements_section_states_the_versions_the_package_and_workflow_use(self) -> None:
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(len(re.findall(r"^## Requirements$", readme, re.M)), 1)
+        self.assertEqual(sum(h == (2, "Requirements") for _, _, _, h in markdown_lines(readme)), 1)
         inside = section_lines(readme, "Requirements")
         section = "\n".join(line for number, line, _, _ in markdown_lines(readme) if number in inside)
         node, python = set(re.findall(r"Node\.js (\d+)", section)), set(re.findall(r"Python (\d+\.\d+)", section))
