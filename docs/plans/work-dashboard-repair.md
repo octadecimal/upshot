@@ -115,29 +115,23 @@ ambiguous ownership, and a current run that appears in both sources.
 
 ### Slice 5: Show measured shared capacity on refresh
 
-- **Status:** in progress
+- **Status:** merged in #129
 - **Depends on:** work-dashboard-repair/3
 - **Merge:** on green
 
-Picked for a build by the user on Dec 15, 2026.
+Codex chat refreshes read ChatGPT rate limits through the App Server and
+join sanitized capacity evidence with persisted assignment observations.
+Workspace capacity includes metered buckets without active work.
 
-**Outcome** On a Codex chat refresh, collect subscription windows through the supported
-[Codex App Server rate-limit read](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt).
-A read-only probe against the installed Codex returned a measured window.
-The refresh coordinator owns the provider call. Keep the portable dashboard
-helper local and able to read the last verified observations without a
-provider process. Associate a reading with assignments only when the
-provider route and subscription match. Preserve the observed time, reset,
-units, scope, and canonical pool identity. Keep a known subscription visible
-with an unknown balance when readings are absent. Preserve stale readings
-as dated evidence. Limit the snapshot to display-safe fields and registered
-projects.
+Rules:
 
-Verify a normal refresh with two projects sharing one subscription, multiple
-windows, genuine zero, missing and stale readings, and a known subscription
-without active assignments. Check that the same verified data reaches chat
-and the browser. Use synthetic data for a shared preview and keep actual
-observations local. Integrate after Slice 4 if both change the refresh guide.
+- The refresh coordinator owns the provider read. The portable dashboard
+  reads only local evidence. A full observations override takes precedence.
+- Attribute capacity to an assignment only with verified subscription and
+  metered bucket evidence. Show each shared window once and preserve genuine
+  zero, unknown balances, and dated stale evidence.
+- Keep account details and credits out of snapshots and share synthetic
+  dashboard previews only.
 
 ## Considered and set aside
 
