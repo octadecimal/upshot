@@ -7,6 +7,7 @@ import test from 'node:test';
 import { publishObservation } from '../tools/dashboard/observations.mjs';
 import { openRegistry } from '../tools/dashboard/registry.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
+import { codexCapacity } from '../tools/dashboard/codex-capacity.mjs';
 import { reconcileT3Observations } from '../tools/dashboard/t3-reconciliation.mjs';
 
 const now = Date.parse('2026-12-16T08:00:00Z');
@@ -153,4 +154,33 @@ test('a late host observation of an older attempt cannot replace a published ret
   assert.deepEqual(evidence.projects[0].assignments.map(row => row.attemptId), ['attempt-a', 'retry']);
   assert.deepEqual(buildDashboardSnapshot([entry], evidence, undefined, now).activeCount,
     { coverage: 'incomplete', verified: 0 });
+});
+
+test('reconciled T3 work combines with Codex capacity in one snapshot', t => {
+  const { registry, entry, root, linked } = setup(t);
+  const { input } = fixture(root, linked);
+  const pool = 'codex-chatgpt:demo:codex';
+  publishObservation(registry, {
+    version: 1, projectId: entry.id, runId: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
+    observedAt: stale, assignments: [{ id: 'task-a', attemptId: 'attempt-a', state: 'started', poolIds: [pool] }],
+  }, now);
+  const evidence = reconcileT3Observations(registry, input, now);
+  const capacity = codexCapacity({
+    version: 1, subscription: 'demo', observedAt: checked,
+    result: {
+      rateLimitsByLimitId: {
+        codex: { limitId: 'codex', primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: Math.floor(now / 1000) + 3600 } },
+        codex_extra: { limitId: 'codex_extra' },
+      },
+    },
+  }, now);
+  evidence.capacity = capacity;
+  evidence.workspacePoolIds = capacity.pools.map(item => item.id);
+  const snapshot = buildDashboardSnapshot([entry], evidence, undefined, now);
+  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
+  assert.equal(snapshot.projects[0].tasks[0].subscription, 'Codex ChatGPT');
+  assert.deepEqual(snapshot.pools.map(row => [row.groupId, row.remaining]), [
+    [pool, 75],
+    ['codex-chatgpt:demo:codex_extra', null],
+  ]);
 });

@@ -3,18 +3,22 @@ import { openRegistry, readLocalJson } from './registry.mjs';
 import { publishObservation, readObservations } from './observations.mjs';
 import { buildDashboardSnapshot } from './snapshot.mjs';
 import { stageDashboard } from './stage.mjs';
+import { codexCapacity } from './codex-capacity.mjs';
 
 const usage = [
   'Usage: upshot dashboard register ROOT [--name NAME]',
   '       upshot dashboard list',
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish FILE',
-  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE] [--stage]',
+  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--stage]',
 ].join('\n');
 
 const options = {
   register: { name: { type: 'string' } },
-  snapshot: { project: { type: 'string' }, observations: { type: 'string' }, stage: { type: 'boolean' } },
+  snapshot: {
+    project: { type: 'string' }, observations: { type: 'string' },
+    'codex-capacity': { type: 'string' }, stage: { type: 'boolean' },
+  },
 };
 
 export function runDashboard([command, ...args]) {
@@ -38,6 +42,10 @@ export function runDashboard([command, ...args]) {
       const evidence = values.observations === undefined
         ? readObservations(registry.store, entries, now) : readLocalJson(values.observations);
       if (evidence?.version !== 1) throw new Error('Unsupported dashboard observations.');
+      if (values.observations === undefined && values['codex-capacity'] !== undefined) {
+        evidence.capacity = codexCapacity(readLocalJson(values['codex-capacity']), now);
+        evidence.workspacePoolIds = evidence.capacity.pools.map(pool => pool.id);
+      }
       const snapshot = buildDashboardSnapshot(entries, evidence, selected?.id, now);
       output = { snapshot };
       if (values.stage) output.sessionDir = stageDashboard(registry.store, snapshot);

@@ -120,14 +120,15 @@ function describeProject(entry, source, now) {
   };
 }
 
-function joinCapacity(observed, projects, now) {
+function joinCapacity(observed, projects, workspacePoolIds, now) {
   const inputs = { ...observed, now, reservations: [...list(observed?.reservations),
     ...projects.flatMap(project => project.reservations)] };
   const canonical = new Map();
   const pools = new Map();
   const names = keyed(observed?.pools, 'id');
   let status = observed ? 'available' : 'unavailable';
-  const used = new Set(projects.flatMap(({ project, pools }) => [...pools, ...project.tasks.flatMap(task => task.poolIds)]));
+  const used = new Set([...poolIds(workspacePoolIds),
+    ...projects.flatMap(({ project, pools }) => [...pools, ...project.tasks.flatMap(task => task.poolIds)])]);
   try {
     if (observed) {
       for (const id of used) {
@@ -159,7 +160,11 @@ function joinCapacity(observed, projects, now) {
   for (const { project, pools } of projects) {
     project.poolIds = [...new Set([...pools, ...project.tasks.flatMap(task => task.poolIds)]
       .flatMap(id => canonical.get(id)))];
-    for (const task of project.tasks) task.poolIds = task.poolIds.flatMap(id => canonical.get(id));
+    for (const task of project.tasks) {
+      const subscriptions = new Set(task.poolIds.map(id => text(names.get(id)?.subscription)).filter(Boolean));
+      if (task.subscription === undefined && subscriptions.size === 1) [task.subscription] = subscriptions;
+      task.poolIds = [...new Set(task.poolIds.flatMap(id => canonical.get(id)))];
+    }
   }
   return { pools: [...pools.values()], capacitySource: status };
 }
@@ -168,7 +173,7 @@ function joinCapacity(observed, projects, now) {
 export function buildDashboardSnapshot(entries, evidence, projectId, now = Date.now()) {
   const sources = keyed(evidence?.projects, 'id');
   const work = entries.map(entry => describeProject(entry, sources.get(entry.id), now));
-  const capacity = joinCapacity(evidence?.capacity, work, now);
+  const capacity = joinCapacity(evidence?.capacity, work, evidence?.workspacePoolIds, now);
   const projects = work.map(item => item.project);
   const activeCount = {
     coverage: projects.length && projects.every(project => project.activeCount.coverage === 'complete')
