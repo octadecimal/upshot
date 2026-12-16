@@ -114,9 +114,9 @@ Start a fresh signed-in CLI conversation and enter `/upshot-start` to request
 the start skill. The CLI's permissions still govern commands and file access.
 On Windows, CLI 1.5.31 installed, discovered, replaced and removed the package.
 A fresh CLI session invoked `/upshot-start` and read its installed model
-routing reference. The same CLI warns that it truncates `upshot-build` at
-24,000 bytes. Check `agy plugin validate --json .` for truncation before relying
-on full workflow parity. Desktop App, IDE and native subagent behavior need
+routing reference. Validation found all 15 shared skills within the CLI's
+24,000-byte body limit. Run `agy plugin validate --json .` when updating to
+check for truncation. Desktop App, IDE and native subagent behavior need
 separate verification.
 See [Antigravity plugins](https://antigravity.google/docs/plugins/) and
 [custom subagents](https://antigravity.google/docs/subagents/).
