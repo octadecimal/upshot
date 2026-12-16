@@ -50,14 +50,16 @@ Plan entry and the single planner responsible for visual synthesis. This
 plan owns assignment, capacity and recovery across providers. The final
 trial requires both plans. Until that plan lands, its references below
 intentionally remain unresolved. A version string alone cannot establish
-that this combined scope works. Coordinate the version change with the
-integration work and require the final trial before proposing publication.
-Neither plan authorizes publishing.
+that this combined scope works. When upshot-brainstorm/3 merges, it sets
+3.0.0 even if routing work remains. Slice 13 reconciles version assertions
+without another bump. Publication requires the final trial to pass and
+separate user authorization.
 
 **Proposed boundaries.** Start 1, 2, 3, 4, 8, 10 and 11 independently using
 the examples below. In parallel, Brainstorm can start its checkpoint and
 study work. Join the live sources at 5, the adapters at 6 and 7, recovery at
-9 and the read-only views at 12. Slice 13 checks the installed combination.
+9 and the read-only views at 12. Slice 13 adds collaborative exploration
+to Brainstorm and checks the installed combination.
 Each producer owns its examples. Consumers test substitutes first and
 check real producers again at integration. Keep host-specific identifiers,
 invocation details and errors in provider guides. Use existing skills and
@@ -228,8 +230,10 @@ real routed worker and native entry separately. Document gaps explicitly.
 providers (decisions 1–3).
 
 **Changes for members** See the proposed assignment per slice, explanations,
-concurrency and expected capacity impact before starting. Preserve the
-existing review choice and its scope.
+concurrency and expected capacity impact at the existing build pick.
+Once authorized, start eligible assignments within the user's limits
+without a second confirmation. Preserve the existing review choice and
+its scope.
 
 Replace the binary other-provider lookup with an ordered eligible set.
 Check model provider independence separately from harness identity. Honor
@@ -241,6 +245,7 @@ the existing review boundary. Report actual reviewers and gaps.
 **Verify** Route six independent tasks with one unavailable reviewer, a
 shared pool and two harnesses exposing the same model. Exercise single-host
 operation, a rejected pin, an unapproved substitute and a late review.
+Confirm a routine pick within limits starts without an assignment prompt.
 Preserve current findings accounting and merge authority.
 
 ### Slice 8: Define portable and private memory
@@ -349,24 +354,31 @@ through one read-only snapshot (decisions 2, 5–8).
 **Changes for members** Ask for the dashboard or a specific project.
 Keep all information available conversationally without a browser.
 
-Limit discovery to expressly registered local projects. Remove a project
-without deleting its files. Refresh snapshots on request. Mark partial,
+Slice 12 owns registration. On an explicit request in chat, resolve the
+named local repository root, validate it and add it once to the user's
+private registry. Show the registered path. Limit discovery to registered
+projects and never enroll neighboring repositories. Removing a registration
+leaves project files intact. Refresh snapshots on request. Mark partial,
 stale or unavailable sources. Use companion authentication and isolation,
 escape untrusted labels and links, and keep private dashboard data out
 of committed mockups, shared previews and logs. No mutation endpoints,
 background service or automatic cross-machine discovery.
 
-**Verify** Open two projects sharing a pool, select a slice from the
+**Verify** Register the same root twice and confirm one entry. Remove it
+and verify it disappears on refresh with files unchanged. Register and
+open two projects sharing a pool, select a slice from the
 timeline and return through the global filter. Deny an unregistered path,
 a forged request and script-bearing project names. Compare chat and UI
 against the same snapshot. Run with the browser unavailable.
 
-### Slice 13: Rehearse the combined 3.0 workflow
+### Slice 13: Add collaborative brainstorming and verify the 3.0 workflow
 
 - **Status:** proposed
 - **Depends on:** Slice 6, Slice 9, Slice 12, upshot-brainstorm/3
 
-**Outcome** Brainstorm, Plan, Build and Deliver use the installed routing
+**Outcome** Implement independent briefs, attributed synthesis and the
+on-demand conversational roundtable in the Brainstorm entry (decision 4).
+Verify Brainstorm, Plan, Build and Deliver use the installed routing
 and recovery paths together. This requires the actual Brainstorm entry,
 its approved-study handling through slice 2 and both delivery surfaces
 (decisions 1–8).
