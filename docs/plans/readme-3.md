@@ -54,109 +54,19 @@ inventory. Leave its plan section and implementation untouched.
 
 ### Slice 1: Publish the dashboard-first GitHub overview
 
-- **Status:** in progress
+- **Status:** merged in #112
 - **Merge:** on green
 
-Picked for a build by the user on Dec 15, 2026.
+The GitHub README starts with the project dashboard and follows a CSV
+export from design through browser testing and delivery. It includes
+synthetic project and Board captures, collapsible setup for all three
+hosts, and the grouped 3.0 skill catalog.
 
-Mockup: [Approved README study 09](mockups/readme-3/1.html)
+Rules:
 
-**Outcome** The default branch shows the 3.0 README as soon as this slice
-merges. The page works in GitHub Markdown without scripts or custom CSS.
-
-**Changes for members** Readers see how a change progresses, can expand
-details as needed and can jump from the opening to any installation path.
-
-### Opening and visual assets
-
-- Follow decisions 1–3 and 7. Remove the mockup's study label and browser
-  controls. Keep the icon, name, 3.0 label, three-host description and
-  short explanation of starting with a single bug. Use centered in-page
-  links for Get started, Parallel builds, TDD, Model selection, Skills and
-  Documentation. Preserve full section titles below. Prefer GitHub's natural
-  wrapping over fixed spaces or an overflowing table.
-- Use the existing project dashboard and Board captures with synthetic
-  data, or recapture the same states if the views change. Show the fallback
-  reviewer in Atlas and the authorized but blocked Share links slice.
-  Identify sample data and state what each image demonstrates. Provide
-  descriptive alt text, legible full-size images and stable relative paths.
-  Keep private usage, host paths, session keys and real conversations out.
-- Link the real 16-slice plan and its PR history. Nine slices could start
-  independently. Do not claim nine ran simultaneously. Use one simple
-  four-node diagram for the CSV example. Two parallel tasks join before
-  the browser test. Preserve accessible light and dark presentation.
-
-### One feature from question to delivery
-
-- Keep the study's section order and visible headings (decisions 4–5).
-  Compare independent answers about exporting all matches or one page.
-  Show two layouts with the same data and the requested revision. Explain
-  how the approved study survives a handoff. Illustrate the interaction
-  with static panels and captions, never instructions to click an image.
-- Explain Markdown plans, the 2.0 compatibility guarantee, isolated
-  worktrees, prerequisites and one PR per slice. Put the runnable readiness
-  query and pinned CI validation example in expandable details.
-- Trace the 24-row bug to pagination. Show the failing assertion, a minimal
-  scope-aware fix and a refactor with both choices green. Have independent
-  review identify the four-row last page. The E2E example must exercise
-  the UI and compare downloaded IDs to visible rows, catching an omitted
-  scope argument even when the writer passes unit tests. Label examples
-  as illustrative. Keep the human checklist about usability and defaults.
-- Explain repair of ordinary CI failures, a working preview when available,
-  docs-only walkthroughs and concrete blockers. Distinguish plan-only,
-  local-only, after-testing and explicitly approved on-green work. Keep
-  deployment separate.
-
-### Routing, recovery and setup
-
-- Explain single-provider use before multi-provider delegation. Give a
-  reason for each example assignment. Distinguish host, model and pool.
-  Cover inspectable opt-in local learning and its sample and confidence
-  rules, known versus missing capacity, reservations, fallback permissions
-  and cost limits. Check these claims against the current routing references.
-- Show checkpoint recovery, ownership checks, private history and explicit
-  transfer. Include a dashboard registration prompt, chat access and
-  read-only List, Board and Graph navigation. Follow decision 6.
-- Position the noncommercial license near installation. Include working
-  Claude Code, Codex and Antigravity instructions from the [install guide](../install.md),
-  the marketplace entry, personal instructions, fresh-session check and
-  safe first prompt. Keep requirements in one place. Preserve the existing
-  license, MIT history, privacy, terms, update and contributor links.
-
-### GitHub and package compatibility
-
-- Keep the README within 300 lines. Use ordinary headings, relative links,
-  images, code fences, Markdown tables and native details with summaries.
-  Keep existing inbound anchors working or update their callers together.
-  Preserve the section homes, skill links, icon, diagram accessibility and
-  ZIP contents checked by [package tests](../../tests/test_package.py).
-  If a layout assertion must change, test its equivalent reader-visible
-  contract. Keep reference material in linked docs.
-- Decision 8 allows the 3.0 overview to precede the package. Check the
-  actual base at implementation time. If it still has 15 skills, validate
-  the 16-entry README against the existing names plus exactly
-  `upshot-brainstorm`. Use plain code for that entry until a tracked target
-  exists. Keep the install guide, installed inventory and manifest checks
-  exact for the real package. Scope any transitional assertion to that
-  precise combination. Reject any other missing skill, extra name, duplicate
-  or broken link. Do not change a version, add a stub skill or claim a tag
-  exists to satisfy a test.
-- When 3.0 is present, require the full linked catalog to match the installed
-  skills exactly. Exercise this path with a fixture if the package is still
-  at 2.0. Record the catalog link and version-sensitive checks for the
-  running integration owner so its packaging update keeps this design.
-  If integration lands first, omit the transition entirely.
-
-**Verify** Run [contributor validation](../contributing.md#validate). Check
-the rendered README on the PR branch at desktop and phone widths in light
-and dark themes. Compare with study 09, open every disclosure, follow all
-six navigation targets and inspect images at full size. Confirm the opening
-can be understood without expanding anything. Check all 16 skill names once
-across the four groups, the page length, internal links and historical
-anchors. Test both valid inventories and deliberate count and link errors.
-Verify commands against the matching host documentation. Report which
-commands were exercised and any version gap in the PR walkthrough. Never
-change a personal configuration to verify a documentation example.
+- Keep the dashboard-first README within 300 lines and preserve its
+  installation, requirements, documentation, and historical anchors.
+- Keep the four-group catalog linked and in sync with the installed skills.
 
 ## Considered and set aside
 

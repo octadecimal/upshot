@@ -1,300 +1,300 @@
-<p align="center">
-  <img src="assets/icon.svg" width="112" height="112" alt="Upshot icon">
-</p>
+<img src="assets/icon.svg" width="64" height="64" alt="Upshot icon">
 
-<h1 align="center">Upshot</h1>
+# Upshot 3.0
+**Plan, build, and review software with Claude Code, Codex, and Antigravity.**
 
-<p align="center">
-  <strong>From an idea to a tested pull request, in Claude Code and Codex.</strong>
-</p>
+Upshot is a plugin for coding agents. Compare designs, split a feature into pull requests, and run independent work in parallel. For behavior changes, the same worker writes the failing test and implements the fix. You can start with a single bug without adopting the full planning workflow.
 
 <p align="center">
-  <a href="https://github.com/octadecimal/upshot/actions/workflows/validate.yml"><img src="https://github.com/octadecimal/upshot/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate package"></a>
+  <a href="#get-started">Get started</a> ·
+  <a href="#build-in-parallel">Parallel builds</a> ·
+  <a href="#test-driven-development">TDD</a> ·
+  <a href="#choose-models-automatically">Model selection</a> ·
+  <a href="#all-16-skills">Skills</a> ·
+  <a href="#documentation">Documentation</a>
 </p>
 
-<p align="center">
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#plans-slices-and-builds">Plans, slices, and builds</a> ·
-  <a href="#the-skills">The skills</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#documentation">Documentation</a> ·
-  <a href="#license">License</a>
-</p>
+[![Atlas project dashboard showing Gemini building CSV export, Astra taking over empty-state review from Fable, and subscription readings](assets/readme/atlas-project.png)](assets/readme/atlas-project.png)
 
----
+*Project dashboard with sample data. Gemini builds CSV export while Astra reviews the empty states. The review moved to Astra when Fable reached its limit.*
 
-Upshot is a plugin for Claude Code and Codex. You describe the work in plain
-words. Upshot plans it with you, builds it with tests, opens the pull request,
-repairs CI, and hands you a running app with a short checklist of what to try.
-Nothing merges without your approval.
+We used Upshot to plan and coordinate its own 3.0 build. Of the 16 slices in the [plan](docs/plans/upshot-routing.md), nine could start independently. Follow the [dashboard PR](https://github.com/octadecimal/upshot/pull/106) and the [merged PR history](https://github.com/octadecimal/upshot/pulls?q=is%3Apr+is%3Amerged).
 
-**Why use it**
+<a name="how-it-works"></a>
 
-- **You get a pull request you can test, not a diff to finish.** The work
-  arrives with passing checks, a running preview, and two to four things to try.
-- **It asks only the questions that matter.** Design choices come as
-  multi-choice prompts with a recommendation. Everything else gets a sensible
-  default.
-- **It stops where you said to stop.** “Plan only”, “keep it local”, and
-  “no PR” are limits it keeps. Merging and deploying are always your call.
-- **Each job goes to a suitable model.** A planner model plans and designs.
-  Routine tests and changes go to smaller, cheaper models.
-- **Large work stays reviewable.** A repository can keep its plans as checked
-  Markdown, and Upshot builds each slice as its own pull request.
-- **A model from the other provider can challenge the plan.** When your session
-  can reach both Claude and Codex, Upshot offers an adversarial review: the
-  other provider's model reads the plan, or a slice as it is built, and reports
-  where it is ambiguous, wrong on some input, or over a line the project set.
-  It is opt-in and never holds a build.
+## Brainstorm with multiple models
 
-Version 3.0.0 has 16 skills shared by Claude Code, Codex, and Antigravity CLI.
+Ask for independent approaches before contributors compare their answers. Upshot brings the disagreements back to you. You can invite a contributor to explain a tradeoff.
 
-## How it works
+> Should CSV export include every matching row or just the current page? Get a second opinion before we plan it.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg">
-    <img src="assets/how-it-works-light.svg" width="770" alt="Six steps: plan, preview, build and test, pull request and CI, you test, merge. Plan, preview, you test, and merge wait for you.">
-  </picture>
-</p>
+| Gemini's approach | Claude's approach |
+| --- | --- |
+| Export every match. Page size is a display preference. | Show the row count and let people choose. A large export can take minutes. |
 
-1. **Plan.** The planner reads the code, asks about the choices that matter,
-   and sizes the plan to the change.
-2. **Preview.** For UI work it draws mockups and shows them inline or in your
-   browser. Choosing one picks a design and nothing more.
-3. **Build and test.** A worker writes the failing test and then the change.
-   The coordinator reviews and integrates it.
-4. **Pull request and CI.** Asking for the work includes the commits, the push,
-   and the pull request. Ordinary CI failures are fixed until the current head
-   is green.
-5. **You test.** While CI runs, Upshot starts the app from the feature branch
-   and writes a short checklist with the results to expect.
-6. **Merge.** It merges after your hands-on test and your explicit approval of
-   that revision. The [exceptions](references/ci-completion.md#merge-exceptions)
-   are approvals you gave ahead of time, such as a slice marked `on green`.
+**Decision.** Default to all matches and offer the current page as a second option.
+<details><summary>How do independent answers work?</summary>
 
-Work with nothing to run, such as docs, gets a walkthrough of the files in
-place of a URL. A real blocker is reported as one. [The workflow in
-depth](docs/workflow.md) covers checkpoints, resuming, and the rules for
-continuing without being asked twice.
+For a quick question, stay with one planner. For a harder decision, ask a second model to challenge the approach. In a roundtable, contributors receive independent briefs before comparing answers, and you can direct a follow-up to one contributor.
+</details>
+<a name="preview-ui-designs"></a>
 
-## Preview UI designs
+## Compare interactive mockups
 
-![Upshot navigation-comparison example](assets/screenshots/ui-preview.png)
+Try the same data in two layouts, then save the approved revision with the reason you chose it. These static examples show the two states of a study.
 
-*The bundled example of a design comparison. It is a review page, not the
-Claude Code or Codex interface.*
+| A · Toolbar | B · Export dialog |
+| --- | --- |
+| **24 matches** · Export ▾ | **Which rows?** |
+| Cedar, Elm, Maple · Active | All matches (24) or This page (10) |
+| Menu · All 24 matches or This page | Button · Export 24 rows |
 
-```text
-Compare two settings-page layouts. Show previews before we decide; do not implement yet.
+> Keep the button from A. When I click it, open B with the row count visible.
+<details><summary>What survives a new session?</summary>
+
+You can stop with a design brief. The checkpoint keeps the study ID, approved revision, rationale, and open questions. When you ask for a plan, Upshot carries forward the accepted revision. Later experiments stay separate. When several slices use a study, each gets a portable copy. See [design previews](docs/workflow.md#preview-ui-designs).
+</details>
+<a name="plans-slices-and-builds"></a>
+
+## Build in parallel
+
+Each slice gets its own pull request and each worker gets an isolated Git worktree. The CSV writer and export dialog can start together. Connecting them waits for both to merge.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/csv-parallel-dark.svg">
+  <img src="assets/readme/csv-parallel-light.svg" width="440" alt="CSV writer and Export dialog run in parallel, then both feed Connect export, followed by Browser test.">
+</picture>
+
+Plans are Markdown files in your repository. Review prerequisites in Git, ask what is ready, and pick which slices to build. Upshot accepts existing 2.0 plans without migration.
+<details><summary>How does Upshot decide what can start?</summary>
+
+An authorized slice is ready when its dependencies have merged and its gates, such as a pending design decision, are cleared. In an Upshot checkout, list ready and waiting slices.
+```sh
+node tools/upshot.mjs plans ready --all
 ```
 
-Mockups show inline where your client supports it. Otherwise they open in
-your browser from a small local server that runs on Node.js alone: you click
-the one you prefer, ask for a revision, and the same tab reloads. A click is a
-design preference, never permission to build or merge. See
-[previews](docs/workflow.md#preview-ui-designs) for the details.
+In a project with the [pinned command](docs/adopting.md#3-the-pinned-command-and-ci), validate plans in CI.
+```sh
+npm run upshot -- plans check
+```
+</details>
 
-## Plans, slices, and builds
+## Test-driven development
+The export dialog says 24 rows, but the CSV contains the 10 rows on screen. The worker reproduces the bug and traces it to the exporter reading paginated rows.
 
-For work larger than one pull request, a repository can keep its plans as
-Markdown files that a tool checks, and have Upshot build each slice as its own
-pull request. This turns on when the repository has `docs/plans.md`, the
-planning index, and on nothing else. There is no settings file.
+1. **Red.** `assert.equal(exportRows(results).length, 24)` fails with “Expected 24, received 10.”
+2. **Green.** Replace `return results.page` with `return scope === "page" ? results.page : results.matches`. The default exports all matches and the explicit page option still works.
+3. **Refactor.** Extract the selection logic. Rerun both cases and verify that all matches exports 24 rows and the current page exports 10.
+<details><summary>How do you know the test catches the bug?</summary>
 
-| Word | Meaning |
+In this illustrative test, the export must run and fail on the wrong row count. An import or fixture failure leaves the bug untested. The same worker checks the failure, makes the smallest fix, and reruns the test.
+</details>
+<details><summary>How does debugging differ from a refactor?</summary>
+
+Reproduce a bug on the smallest reliable input and trace the first incorrect value. Here, check the matches, pagination, and then the CSV writer. For a behavior-preserving refactor, start with a passing characterization test and keep it green.
+</details>
+
+## Get an independent review
+
+Ask another provider's model to review a plan or PR. Upshot checks the findings against the agreed behavior and the code.
+
+> What happens if I export from the last page?
+
+With 24 matches and a page size of 10, the last page has four rows. A first-page test misses an exporter that always returns the first ten.
+<details><summary>What happens when reviewers disagree?</summary>
+
+Verify each finding against the requirement, implementation, and a reproducible case. You decide questions that depend on product behavior. See [cross-provider review](references/cross-provider-review.md).
+</details>
+
+## Test the full flow in a browser
+
+A unit test can prove the writer handles four rows. A browser test catches a missing connection when the dialog shows **This page** but the button omits `scope` and exports all 24.
+
+1. **Arrange.** Load 24 matches, 10 per page.
+2. **Interact.** Navigate to page three, open Export, choose **This page**, and download the CSV.
+3. **Assert.** Parse the downloaded file and compare its four IDs with the IDs in the visible rows.
+<details><summary>What runs locally and in CI?</summary>
+
+For this illustrative end-to-end test, run the affected browser journey locally and leave the full suite to CI. Assert on the downloaded data as well as the UI.
+</details>
+<a name="stay-in-control"></a>
+
+## Try the change before merging
+
+Upshot opens the pull request, investigates failed checks, and repairs ordinary CI failures. When the app can run locally, Upshot starts a working preview and gives you a short checklist.
+
+1. Open Export. Check that you can tell which rows the file will contain before downloading.
+2. Switch between the options. Check that the button label reflects the new count.
+3. Cancel and reopen Export. Confirm that it defaults to all matches.
+
+“Brainstorm only” keeps exploration within your limits. “Plan only” leaves implementation for later. “Keep it local” prevents a push. Merge after testing and approval, or explicitly approve selected slices to merge [on green](references/ci-completion.md#the-merge-policy). Deployment is a separate decision.
+<details><summary>What if CI fails or the preview cannot start?</summary>
+
+Upshot identifies the failing job, reproduces the issue where possible, and verifies the fix on the current revision. If startup is blocked, you get the specific cause. Docs-only changes get a file walkthrough.
+</details>
+
+## Choose models automatically
+
+Use Upshot with one coding agent. If your host supports delegation, Upshot can also route work across providers using available tools, your preferences, and each task's requirements.
+
+| Example task | Assignment | Why |
+| --- | --- | --- |
+| Export dialog | Astra via Codex | Astra is your preferred design model. |
+| CSV writer | Gemini via Antigravity | Use your preferred implementation model and reserve Codex for design. |
+| Review | Sonnet via Claude Code | Get an independent assessment from another provider. |
+
+The host provides tools, the model does the work, and the pool is the allowance a route draws from. Ask why a model was chosen. See [model routing](references/model-routing.md).
+<details><summary>What does Upshot learn locally?</summary>
+
+If you opt in, Upshot can use outcomes from similar tasks. Each candidate needs at least ten comparable accepted or rejected tasks. Upshot favors a model on that evidence only when its 95% confidence interval for acceptance lies entirely above every alternative's. You can inspect, correct, or delete records stored locally outside the repository.
+</details>
+
+## Manage subscription usage
+
+> Reserve 20% of Codex for me this week. Keep Claude available for reviews.
+
+Upshot uses readings your host exposes or dated figures you provide. It tracks shared pools, model-specific limits, and reset times.
+
+| Example pool or limit | Weekly capacity |
 | --- | --- |
-| **Plan** | One Markdown file in `docs/plans/` about one scope of work |
-| **Slice** | One section of a plan that one pull request delivers, such as `search/2` |
-| **Build** | One run that takes the slices you picked to merged pull requests |
+| Codex | 31% left, 20% reserved, 11 percentage points usable |
+| Claude · Fable | 0% left |
+| Google AI | Unknown until there is a reading |
+<details><summary>What happens when a model hits a limit?</summary>
 
-| Step | What happens |
-| --- | --- |
-| 1. Plan | Ask for a plan and you get one, as a pull request. Its slices are `proposed`, which authorizes nothing |
-| 2. Hand off | One question: merge the plan only, or merge it and build the slices you pick |
-| 3. Build | Each picked slice runs on its own branch and opens its own pull request |
-| 4. Merge | A slice marked `after testing` waits for your test and approval. One marked `on green` merges when its checks pass, because you approved that ahead of time |
+Upshot can use an approved fallback and keep independent work moving. A pinned assignment waits when its model is unavailable. With an included-usage-only limit, work waits if the cost cannot be verified. Paid usage requires permission. See [capacity and reservations](references/routing-capacity.md).
+</details>
 
-Ask “What can we build next?” at any time to see which slices are ready. Green
-CI alone never merges a slice you have not approved.
+## Resume with another provider
 
-**An optional second opinion.** When your session can reach the other
-provider, planning asks once whether you want a
-[cross-provider review](references/cross-provider-review.md), and a build asks
-once per run when its pick holds a slice members will see. It is opt-in and
-never holds a build. A reviewer may report only an ambiguity, a case the work
-handles wrongly, or a breach of a boundary the project set, each with its
-source, and Upshot checks every finding before acting on it.
+Save a private local checkpoint before switching sessions. For the CSV example, it records dialog revision 3, all matches as the default, and passing tests for the full export and first page. The next coordinator can add the four-row case on the same branch and PR. You can explicitly transfer a handoff to another machine.
+<details><summary>How does a handoff avoid duplicate work?</summary>
 
-To start, ask Upshot to plan something large and say yes when it offers a
-planning index, or follow the [adoption guide](docs/adopting.md). The
-[plan format](references/plan-format.md) has every state and field.
+The incoming coordinator checks that the prior owner has stopped before starting another writer. It reconciles the checkpoint with the working tree, open pull requests, previous decisions, and original permissions. Approval stays tied to its original scope.
+</details>
 
-## The skills
+## See what’s happening
 
-No special phrase is needed. Say what you want, and the matching skill is
-chosen:
+> Register this repository and show me the dashboard.
 
-- “The session panel feels busy. Can we simplify it?”
-- “Fix the loading indicator that never finishes.”
-- “Finish this branch and get it ready for me to test.”
-- “Plan search for the docs site.”
+Ask in chat which projects need attention, or inspect List, Board, and Graph in the read-only dashboard. Only projects you register appear in the global view. Authorize changes in the conversation.
 
-| Skill | Use it to |
-| --- | --- |
-| [`upshot-init`](skills/upshot-init/SKILL.md) | Adopt plans or repair a project integration |
-| [`upshot-update`](skills/upshot-update/SKILL.md) | Refresh installed Upshot and update an existing project pin |
-| [`upshot-start`](skills/upshot-start/SKILL.md) | Select the skills a development task needs. Sessions start here |
-| [`upshot-brainstorm`](skills/upshot-brainstorm/SKILL.md) | Explore options, compare UI studies, and carry decisions forward |
-| [`upshot-plan`](skills/upshot-plan/SKILL.md) | Turn decisions into a formal plan. In a repository with plans, write the plan and open its pull request |
-| [`upshot-build`](skills/upshot-build/SKILL.md) | See which slices are ready, and build the ones you pick through to merged pull requests |
-| [`upshot-deliver`](skills/upshot-deliver/SKILL.md) | Finish a branch: verification, review, an open pull request, green CI, and a testing handoff |
-| [`upshot-task-plan`](skills/upshot-task-plan/SKILL.md) | Turn an accepted design into executable tasks |
-| [`upshot-tasks`](skills/upshot-tasks/SKILL.md) | Carry out a task plan: in order with one worker per task, or with a fresh worker and a review for each task |
-| [`upshot-parallel`](skills/upshot-parallel/SKILL.md) | Run independent tasks at the same time |
-| [`upshot-debug`](skills/upshot-debug/SKILL.md) | Find a failure's cause before proposing a fix |
-| [`upshot-tdd`](skills/upshot-tdd/SKILL.md) | Write the failing test before the change |
-| [`upshot-review`](skills/upshot-review/SKILL.md) | Get an independent review of finished work, and check review findings against the code before acting on them |
-| [`upshot-worktrees`](skills/upshot-worktrees/SKILL.md) | Isolate work in its own worktree |
-| [`upshot-verify`](skills/upshot-verify/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
-| [`upshot-author-skills`](skills/upshot-author-skills/SKILL.md) | Create, edit, and test agent skills |
+[![Atlas Board with slices grouped by status. Saved views is authorized and ready. Share links is authorized and waiting for Saved views to merge.](assets/readme/atlas-board.png)](assets/readme/atlas-board.png)
 
-To invoke a skill directly, see [skill invocation examples](docs/workflow.md#use-natural-prompts).
+*Board view with sample plans. Saved views and Share links are both authorized. Saved views is ready, while Share links waits on a prerequisite.*
 
-## Stay in control
+<a name="install"></a>
 
-| Say | What happens |
-| --- | --- |
-| Nothing special | Upshot discusses the choices that matter and shows a plan. It builds once you have asked for the work or approved it, and never asks for the same approval twice |
-| “Go ahead” or “auto” | It states the plan and carries on to a green pull request |
-| “Brainstorm only” | Explore in the conversation and capture local decisions within your limits |
-| “Plan only” | Nothing is built. In a repository with plans, the plan's pull request still opens |
-| “Keep it local”, “no push”, “no PR” | Nothing is published |
-| “Do not run it” | No local app is started |
+## Get started
 
-Choosing a mockup never authorizes building. Merging and deploying are separate
-decisions, and they are always yours. [The workflow in
-depth](docs/workflow.md#control-how-far-it-goes) has the full rules.
+Choose one host. Check the [requirements](#requirements) and the [PolyForm Noncommercial license](#license) before installing.
+<a name="claude-code"></a>
+<details><summary>Claude Code</summary>
 
-## Requirements
-
-This is the whole list. Nothing else is installed for the plugin, and it
-fetches no package from npm or PyPI.
-
-| To | You need |
-| --- | --- |
-| Use the plugin | Node.js 24 or later and Python 3.12 or later |
-| Work in a repository | Git |
-| See a mockup preview | A browser from mid-2024 or later: Chrome or Edge 123, Firefox 120, or Safari 17.5 |
-| Deliver pull requests on GitHub | `gh`, signed in, or a GitHub tool that the harness provides |
-
-**Node.js and Python.** The mockup preview, the session hook, and the plan
-tools run on Node.js with no packages. The task and debugging helpers run on
-Python with its standard library alone. Start Python with `python3`, `python`,
-or `py -3`, whichever starts that version or a later one on your machine. One
-Node.js version covers everything,
-[the pinned command](docs/adopting.md#3-the-pinned-command-and-ci) included.
-
-**Git.** The plugin works in Git repositories, and three helpers call it. It is
-not installed for the plugin: both harnesses already rely on it, and it is how
-the plugin itself is installed.
-
-**The browser.** The preview's frame sets its colors with the CSS
-`light-dark()` function. An older browser still shows the mockup and still
-reports clicks, but the frame around the mockup loses its colors.
-
-**Without `gh` or a GitHub tool.** A repository that keeps no plans still gets
-everything before delivery: planning, previews, tasks, debugging, review, and
-local verification. The work stops at a local branch, and the agent says so.
-The [plan workflow](#plans-slices-and-builds) is made of pull requests, so a
-plan pull request and a build cannot run without one of the two.
-
-**What proves it.** In CI, the `test` jobs run every helper with only Node.js,
-Python, and Git on the search path, on exactly the versions above, before any
-package is installed. A helper that needs anything more fails them. They run
-on Ubuntu and Windows. macOS is expected to work and is not in CI.
-
-Running this repository's own tests needs one more package, named under
-[Validate](docs/contributing.md#validate).
-
-## Install
-
-### Claude Code
-
-```text
+```sh
 claude plugin marketplace add octadecimal/upshot
 claude plugin install upshot@upshot
 ```
+</details>
+<a name="codex"></a>
+<details><summary>Codex</summary>
 
-### Codex
+```sh
+git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
+```
 
-1. Clone the repository:
+Add the entry to the `plugins` array in `~/.agents/plugins/marketplace.json`, preserving existing entries. For a new marketplace, see [local Codex setup](docs/install.md#install-locally-in-codex).
+```json
+{
+  "name": "upshot",
+  "source": { "source": "local", "path": "./plugins/upshot" },
+  "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+  "category": "Productivity"
+}
+```
 
-   ```text
-   git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
-   ```
+Use your marketplace's name if it differs from `personal`.
+```sh
+codex plugin add upshot@personal
+```
+</details>
+<details><summary>Antigravity CLI</summary>
 
-2. Register it in your personal marketplace,
-   `~/.agents/plugins/marketplace.json`. The
-   [install guide](docs/install.md#install-locally-in-codex) has the entry to
-   add, and it also covers updating, existing installs, and local checkouts.
-3. Add the plugin, with your marketplace's name if it is not `personal`:
+```sh
+git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
+cd ~/plugins/upshot
+agy plugin validate .
+agy plugin install .
+agy plugin list --json
+```
 
-   ```text
-   codex plugin add upshot@personal
-   ```
+See [how to check the installation](docs/install.md#install-locally-in-antigravity).
+</details>
+<a name="make-it-your-default"></a>
 
-### Make it your default
+### Make Upshot your default in Claude Code or Codex
+<details><summary>Personal instructions</summary>
 
-Add this to `~/.claude/CLAUDE.md` for Claude Code or `~/.codex/AGENTS.md` for
-Codex, keeping what is already there:
-
+Append this to `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`. Keep your existing instructions.
 ```text
 For development work, use upshot:upshot-start to select relevant
 skills. Preserve prior decisions and plan-only, local-only, and auto
 execution boundaries.
 I request the subagent delegation and model selection that Upshot's routing calls for.
 ```
+</details>
+<a name="try-it"></a>
 
-### Try it
+### Try it in a new session
 
-Start a new session in any repository and check that the Upshot skills are
-listed. Then ask for something small and real:
+Start a fresh session and check for the [16 Upshot skills](#all-16-skills), including `upshot-start` and `upshot-brainstorm`. In Antigravity CLI, use `/upshot-start` to choose a workflow or `/upshot-brainstorm` to explore a design.
 
-```text
-Fix the typo in the page footer, and get it ready for me to test.
-```
+> Read this repository and help me brainstorm a small improvement. Show me two options. Don’t change any files.
 
-You should get a short plan, a pull request with passing checks, and a
-checklist of what to try.
+<a name="the-skills"></a>
 
-## What it runs on your machine
+## All 16 skills
 
-- **One hook, in Claude Code only.** At session start a Node script prints the
-  start skill as context. It reaches no network.
-- **The mockup preview**, only when a skill starts it: a Node server, on the
-  loopback address by default, that serves one folder.
-- **Helper scripts** that read and write files in the working directory. Three
-  call Git, and one runs the test command it is given.
+Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Claude Code or `$upshot-plan` in Codex. See [invocation examples](docs/workflow.md#use-natural-prompts).
+<details><summary>Explore and plan · 4</summary>
 
-Upshot has no telemetry and bundles no credentials, as its [privacy
-policy](PRIVACY.md) sets out. It uses Git and your harness's own tools with your
-account. The [install guide](docs/install.md#package-for-a-plugin-directory) has the full account.
+- [`upshot-start`](skills/upshot-start/SKILL.md) — Choose the workflow for a request.
+- [`upshot-brainstorm`](skills/upshot-brainstorm/SKILL.md) — Explore alternatives and preserve design decisions.
+- [`upshot-plan`](skills/upshot-plan/SKILL.md) — Turn agreed requirements into a reviewable plan.
+- [`upshot-task-plan`](skills/upshot-task-plan/SKILL.md) — Break an accepted design into executable tasks.
+</details>
+<details><summary>Build and coordinate · 4</summary>
+
+- [`upshot-build`](skills/upshot-build/SKILL.md) — Coordinate selected slices through their pull requests.
+- [`upshot-tasks`](skills/upshot-tasks/SKILL.md) — Execute an ordered task plan.
+- [`upshot-parallel`](skills/upshot-parallel/SKILL.md) — Run independent tasks concurrently.
+- [`upshot-worktrees`](skills/upshot-worktrees/SKILL.md) — Isolate changes in Git worktrees.
+</details>
+<details><summary>Test and deliver · 5</summary>
+
+- [`upshot-tdd`](skills/upshot-tdd/SKILL.md) — Write a failing test before changing behavior.
+- [`upshot-debug`](skills/upshot-debug/SKILL.md) — Reproduce a failure and trace its cause.
+- [`upshot-review`](skills/upshot-review/SKILL.md) — Request independent review and verify findings.
+- [`upshot-verify`](skills/upshot-verify/SKILL.md) — Check claims against current evidence.
+- [`upshot-deliver`](skills/upshot-deliver/SKILL.md) — Follow a change through CI, testing, and merge approval.
+</details>
+<details><summary>Set up and extend · 3</summary>
+
+- [`upshot-init`](skills/upshot-init/SKILL.md) — Set up indexed plans or repair the integration.
+- [`upshot-update`](skills/upshot-update/SKILL.md) — Refresh an installation and update a repository pin.
+- [`upshot-author-skills`](skills/upshot-author-skills/SKILL.md) — Write and test additional skills.
+</details>
+
+## T3 Code integration
+
+With optional [T3 Code](https://t3.codes), you can assign work across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
+## Requirements
+Node.js 24+, Python 3.12+, and Git for repository work. Runtime helpers use standard libraries. For previews, use Chrome or Edge 123+, Firefox 120+, or Safari 17.5+. GitHub delivery needs an authenticated GitHub tool or `gh`.
+
+<a name="what-it-runs-on-your-machine"></a>
 
 ## Documentation
 
-| Read | For |
-| --- | --- |
-| [The workflow in depth](docs/workflow.md) | Authority and limits, checkpoints and resuming, model routing, previews, and the optional Chrome DevTools MCP |
-| [Cross-provider review](references/cross-provider-review.md) | What the other provider's model is asked, what it may report, and how findings are weighed |
-| [Adopting plans](docs/adopting.md) | The planning index, the plan tools, the pinned command for CI, slice fields, and branch names |
-| [The plan format](references/plan-format.md) | Every state and field of a plan and a slice, with a template |
-| [Install guide](docs/install.md) | Setup, updates, existing installations, and packaging for each harness |
-| [Contributing](docs/contributing.md) | The checks to run before a pull request, and how behavior is tested |
-| [Renamed in 2.0](docs/renamed-in-2.0.md) | If you installed this plugin before 2.0: the new names, and how to move an install |
-
+[Install and update](docs/install.md) · [Workflow](docs/workflow.md) · [Adopt plans](docs/adopting.md) · [Plan format](references/plan-format.md) · [Dashboard](docs/work-dashboard.md) · [Privacy](PRIVACY.md) · [Contributing](docs/contributing.md) · [Renamed in 2.0](docs/renamed-in-2.0.md)
 ## License
-
-Upshot's own code in this distribution uses the [PolyForm Noncommercial License 1.0.0](LICENSE).
-Copies received under MIT, including tagged release v2.0.0, retain their rights. See [NOTICE](NOTICE), [LICENSE-MIT](LICENSE-MIT), and the [terms](TERMS.md).
-Commercial licensing can be arranged through the [public issue tracker](https://github.com/octadecimal/upshot/issues).
+Upshot uses the [PolyForm Noncommercial License 1.0.0](LICENSE). Copies received under MIT, including tagged release v2.0.0, retain their rights. See [NOTICE](NOTICE), [LICENSE-MIT](LICENSE-MIT), and [terms](TERMS.md). Commercial licensing enquiries can go to the [public issue tracker](https://github.com/octadecimal/upshot/issues).
