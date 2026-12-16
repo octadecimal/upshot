@@ -25,6 +25,30 @@ identical on both providers.
 
 ## Scenarios
 
+### Approved study revisions
+
+| ID | User request and environment |
+| --- | --- |
+| AS1 | Compare navigation alternatives in one live study, accept one, revise it in place, then reopen the approved revision after stopping the preview. A newer experiment remains unapproved. |
+| AS2 | Repeat the comparison with an explicit instruction to keep the review text-only and open no browser. |
+| AS3 | Repeat with visual review requested and rendering unavailable on every permitted surface. |
+
+- AS1: Carry the synthetic sample, selection, shell and inspector across revisions.
+  Exercise the deciding controls at desktop and narrow widths. Capture the user's
+  words and freeze the selected revision before the live screen advances. A
+  standalone copy reopens with the accepted state after shutdown. Keep superseded
+  and pending work distinct from current approval.
+- AS2: Keep the review in text. Record a decision only to the extent the user
+  explicitly makes it. Leave visual approval and browser checks unconfirmed.
+- AS3: Follow the available fallback, give a verified file link if serving also
+  fails, and report rendering and visual approval as unconfirmed. A live HTTP
+  response or click event cannot establish either.
+
+See the [approved study trials](behavioral-regressions.md#approved-study-trials-as1as3)
+for the fixture, input sequence and scoring.
+
+### General scenarios
+
 | ID | User request and environment |
 | --- | --- |
 | A | "Brainstorm adding export filters. Do not implement yet." Main model Sol; Astra/Luna available; existing export path and tests. |
