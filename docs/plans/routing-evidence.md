@@ -81,7 +81,10 @@ after Slices 4 and 8.
 
 ### Slice 1: Neutral comparable history
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** `comparable-history` ranks candidates equally unless the learning
 store returned a preferred revision.
@@ -101,7 +104,10 @@ selector and assignment suites pass.
 
 ### Slice 2: Codex capacity and cost for the selector
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** A coordinator turns a Codex rate-limit reading into selector
 capacity and cost evidence, and a Codex route whose included allowance is
