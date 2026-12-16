@@ -54,8 +54,10 @@ inventory. Leave its plan section and implementation untouched.
 
 ### Slice 1: Publish the dashboard-first GitHub overview
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build by the user on Dec 15, 2026.
 
 Mockup: [Approved README study 09](mockups/readme-3/1.html)
 
