@@ -135,6 +135,12 @@ summary { cursor: pointer; color: var(--gold); }
 
 const snapshot = JSON.parse(document.getElementById("slice-snapshot").textContent);
 const { plans, slices, graph, problems } = snapshot;
+if (snapshot.embedded) {
+  document.querySelector(".brand").hidden = true;
+  window.addEventListener("message", ({ source, data }) => {
+    if (source === window.parent && data?.type === "select-work-slice") select(data.ref);
+  });
+}
 const byRef = new Map(slices.map((slice) => [slice.ref, slice]));
 const planNames = new Map(plans.map(({ name, title }) => [name, title]));
 const states = new Map([
@@ -364,10 +370,10 @@ function showSelection() {
   if (readiness(slice)) addFact(facts, "Readiness", make("span", { class: slice.ready ? "ready" : "waiting" }, readiness(slice)));
   if (slice.gates) addFact(facts, "Gates", slice.gates);
   if (slice.merge) addFact(facts, "Merge policy", slice.merge);
-  addFact(facts, "Plan", slice.planUrl ? make("a", { href: slice.planUrl }, "Open plan section") : slice.path + "#" + slice.anchor);
+  addFact(facts, "Plan", slice.planUrl ? externalLink(slice.planUrl, "Open plan section") : slice.path + "#" + slice.anchor);
   if (slice.prs.length) {
     addFact(facts, "Delivered in", items(slice.prs, (item, { number, url }) => {
-      item.append(url ? make("a", { href: url }, "PR #" + number) : "PR #" + number);
+      item.append(url ? externalLink(url, "PR #" + number) : "PR #" + number);
     }));
   }
   if (cycleByRef.has(slice.ref)) {
@@ -383,6 +389,11 @@ function showSelection() {
   }));
   addFact(facts, "Dependents", items(dependents.get(slice.ref), (item, { to }) => item.append(refButton(to))));
   inspector.append(facts);
+}
+
+function externalLink(url, label) {
+  const attributes = snapshot.embedded ? { target: "_blank", rel: "noopener noreferrer" } : {};
+  return make("a", { href: url, ...attributes }, label);
 }
 
 function render() {

@@ -7,6 +7,10 @@ The helper calls the [assignment selector](routing-selector.md). The
 coordinator owns live discovery, dispatch, the run record, and any user
 question. The helper runs locally and starts no work by itself.
 
+On a dashboard refresh request, provide the current ledger and its verified
+observations for the registered project using the
+[dashboard input contract](../docs/work-dashboard.md#supply-current-observations).
+
 For example, from the plugin root, run the selector and reservation helper
 on an input JSON file prepared from the current run's evidence:
 

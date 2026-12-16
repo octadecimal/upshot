@@ -16,7 +16,26 @@
     try {
       const { mountWorkView } = await import('/files/work-view.js');
       const snapshot = JSON.parse(document.getElementById('work-snapshot').textContent);
-      mountWorkView(root, snapshot);
+      const frames = document.getElementById('work-slice-frames');
+      const slicePages = frames ? JSON.parse(frames.textContent) : {};
+      function mountSlices(project) {
+        if (!Object.hasOwn(slicePages, project.id)) return undefined;
+        const frame = document.createElement('iframe');
+        frame.className = 'work-slice-frame';
+        frame.title = 'Project slices';
+        frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+        frame.referrerPolicy = 'no-referrer';
+        let ref;
+        function showSelection() {
+          if (ref) frame.contentWindow?.postMessage({ type: 'select-work-slice', ref }, '*');
+        }
+        frame.addEventListener('load', showSelection);
+        frame.srcdoc = slicePages[project.id];
+        return { node: frame, select(sliceRef) { ref = sliceRef; showSelection(); } };
+      }
+      mountWorkView(root, snapshot, frames ? {
+        projectId: snapshot.projectId, defaultFilter: 'active', mountSlices,
+      } : undefined);
     } catch {
       root.textContent = 'The project snapshot could not be loaded.';
     }

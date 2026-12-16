@@ -1,0 +1,156 @@
+import { strict as assert } from 'node:assert';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir as temporaryDirectory } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
+
+const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
+
+function setup(t) {
+  const scratch = mkdtempSync(join(temporaryDirectory(), 'upshot-dashboard-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const home = join(scratch, 'home');
+  mkdirSync(home);
+  const command = (...args) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', ...args], {
+      cwd: scratch, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8',
+    });
+    return { code: status, stdout, stderr };
+  };
+  const json = (...args) => {
+    const result = command(...args);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  function project(name) {
+    const root = join(scratch, name);
+    cpSync(new URL('./fixtures/slice-browser/', import.meta.url), root, { recursive: true });
+    execFileSync('git', ['init', '-q', root]);
+    return realpathSync.native(root);
+  }
+  return { command, json, project, scratch };
+}
+
+test('registers a canonical Git root once and removes only its registration', (t) => {
+  const { command, json, project } = setup(t);
+  const root = project('atlas');
+  const unregistered = project('neighbor');
+  const plan = join(root, 'docs', 'plans.md');
+  const before = readFileSync(plan);
+  assert.equal(command('register', join(root, 'docs')).code, 2);
+  const entry = json('register', root, '--name', 'Atlas');
+  assert.equal(entry.path, root);
+  assert.deepEqual(json('register', root), entry);
+  assert.deepEqual(json('list'), [entry]);
+  assert.equal(command('remove', unregistered).code, 2);
+  assert.deepEqual(json('remove', entry.id), entry);
+  assert.deepEqual(json('list'), []);
+  assert.deepEqual(readFileSync(plan), before);
+});
+
+test('Windows path aliases find one registered root and refresh its plans', { skip: process.platform !== 'win32' }, (t) => {
+  const { command, json, project, scratch } = setup(t);
+  const root = project('Mixed Case Atlas');
+  const alternate = root.toLowerCase();
+  const unregistered = project('Mixed Case Neighbor').toLowerCase();
+  assert.notEqual(alternate, root);
+
+  const entry = json('register', alternate, '--name', 'Atlas');
+  assert.equal(entry.path, root);
+  assert.deepEqual(json('register', root.toUpperCase()), entry);
+  assert.deepEqual(json('list'), [entry]);
+  assert.equal(command('snapshot', '--project', unregistered).code, 2);
+  assert.equal(json('snapshot', '--project', alternate).snapshot.projects[0].sources.plans, 'available');
+  assert.deepEqual(json('remove', root.toUpperCase()), entry);
+
+  json('register', alternate);
+  renameSync(root, join(scratch, 'Moved Atlas'));
+  assert.equal(json('snapshot', '--project', root).snapshot.projects[0].sources.plans, 'unavailable');
+  assert.equal(json('remove', root).id, entry.id);
+  assert.deepEqual(json('list'), []);
+});
+
+test('Linux keeps Git roots with distinct path casing separate', { skip: process.platform !== 'linux' }, (t) => {
+  const { command, json, project } = setup(t);
+  const upper = json('register', project('Atlas'));
+  const lower = json('register', project('atlas'));
+  assert.notEqual(upper.id, lower.id);
+  assert.equal(command('snapshot', '--project', upper.path.toUpperCase()).code, 2);
+  assert.equal(json('snapshot', '--project', lower.path).snapshot.projectId, lower.id);
+});
+
+test('refreshes registered projects into the same snapshot with or without a browser', (t) => {
+  const { command, json, project, scratch } = setup(t);
+  const atlas = project('atlas');
+  const beacon = project('beacon');
+  const neighbor = project('neighbor');
+  const label = '</script><script>globalThis.dashboardInjected = true</script>';
+  const a = json('register', atlas, '--name', label);
+  const b = json('register', beacon, '--name', 'Beacon');
+  const now = Date.now();
+  const candidates = [{ routeId: 'route', harness: 'Example', modelId: 'proposed-model', modelProvider: 'example',
+    discovery: { listed: true, enabled: true, dispatchSupported: true }, cost: { kind: 'included' },
+    profile: { quality: 5 }, capabilities: { edit: true }, poolIds: ['alias'],
+    estimates: [{ poolId: 'alias', window: 'daily', min: 1, max: 2, unit: '%' }] }];
+  const capacity = { now, maxAgeMs: 3_600_000, pools: [{ id: 'alias', windows: ['daily'] }],
+    observations: [{ poolId: 'alias', window: 'daily', remaining: 10, unit: '%', source: 'telemetry', observedAt: now }] };
+  const { assignments, decisions } = routeAssignments({ candidates, capacity, maxConcurrent: 1,
+    expiresAt: now + 600_000, learningHome: join(scratch, 'home'),
+    requests: [{ id: 'task', attemptId: 'one', task: { authorized: true, role: 'worker', bounded: true,
+      requiredCapabilities: ['edit'] } }],
+  });
+  const attempt = reconcileAssignment(assignments[0], { attemptId: 'one', state: 'started',
+    actualModelId: 'observed-model', childHandle: 'private-handle' });
+  const evidence = join(scratch, 'evidence.json');
+  writeFileSync(evidence, JSON.stringify({
+    version: 1,
+    projects: [
+      { id: a.id, observedAt: now, assignments: [attempt], candidates,
+        tasks: [{ id: 'task', sliceRef: 'saved-workspaces/4', startedAt: now - 60_000 }],
+        decisions,
+        decision: { title: 'Review the preview', checklist: ['Open a saved workspace'] } },
+      { id: b.id, observedAt: now - 7_200_000, assignments: [{ ...attempt, poolIds: ['shared'] }],
+        githubRepo: 'javascript:alert(1)' },
+      { id: neighbor, assignments: [{ ...attempt, actualModelId: 'neighbor-secret' }] },
+    ],
+    capacity: {
+      maxAgeMs: 3_600_000,
+      pools: [{ id: 'shared', name: 'Shared demo', windows: ['daily', 'weekly'] },
+        { id: 'alias', sharedPoolId: 'shared' }, { id: 'unrelated', name: 'neighbor-secret' }],
+      observations: [
+        { poolId: 'alias', window: 'daily', remaining: 0, unit: '%', source: 'telemetry', observedAt: now },
+        { poolId: 'shared', window: 'weekly', remaining: 25, unit: '%', source: 'telemetry', observedAt: now - 7_200_000 },
+      ],
+    },
+  }));
+  assert.equal(command('snapshot', '--project', neighbor).code, 2);
+  const result = json('snapshot', '--project', a.id, '--observations', evidence, '--stage');
+  const { snapshot } = result;
+  assert.equal(snapshot.projectId, a.id);
+  assert.equal(snapshot.projects.length, 2);
+  assert.equal(snapshot.pools.length, 2);
+  assert.equal(snapshot.pools[0].remaining, 0);
+  assert.equal(snapshot.pools[1].remaining, null);
+  assert.equal(snapshot.pools[1].stale, true);
+  const selected = snapshot.projects.find(({ id }) => id === a.id);
+  assert.equal(selected.name, label);
+  assert.equal(selected.tasks[0].model, 'observed-model');
+  assert.equal(selected.tasks[0].rationale, 'only-eligible-route');
+  assert.equal(selected.tasks[0].sliceRef, 'saved-workspaces/4');
+  assert.equal(selected.decision.title, 'Review the preview');
+  assert.equal(snapshot.projects.find(({ id }) => id === b.id).sources.assignments, 'stale');
+  assert.doesNotMatch(JSON.stringify(result), /neighbor-secret|private-handle|javascript:/);
+  const html = readFileSync(join(result.sessionDir, 'content', 'dashboard.html'), 'utf8');
+  const embedded = html.match(/id="work-snapshot" type="application\/json">([\s\S]*?)<\/script>/)[1];
+  assert.deepEqual(JSON.parse(embedded), snapshot);
+  assert.doesNotMatch(html, /<script>globalThis\.dashboardInjected/);
+  const browserless = json('snapshot', '--project', a.id, '--observations', evidence);
+  assert.ok(!browserless.sessionDir);
+  assert.deepEqual({ ...browserless.snapshot, observedAt: snapshot.observedAt }, snapshot);
+  assert.equal(json('snapshot').snapshot.projects[0].sources.assignments, 'unavailable');
+  json('remove', b.id);
+  assert.equal(json('snapshot').snapshot.projects.length, 1);
+});

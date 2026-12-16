@@ -139,8 +139,9 @@ function layoutGraph(slices) {
 }
 
 /** Embed one snapshot for the existing companion. Escaping prevents data from ending the script element. */
-export function renderSliceBrowser(snapshot) {
-  const payload = JSON.stringify(snapshot).replace(/[<>&]/g, (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+export function renderSliceBrowser(snapshot, { embedded = false } = {}) {
+  const input = embedded ? { ...snapshot, embedded } : snapshot;
+  const payload = JSON.stringify(input).replace(/[<>&]/g, (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
   return readTemplate(template, "utf8").replace("<!-- SLICE_SNAPSHOT -->", () => payload);
 }
 

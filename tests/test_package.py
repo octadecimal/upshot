@@ -733,7 +733,7 @@ class PackageTests(unittest.TestCase):
     def test_npm_package_holds_the_tools_and_license_notices(self) -> None:
         # A Git install packs the repository, so `files` decides what a pinned `npx` installs.
         package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(package["files"], ["tools/", "LICENSE-MIT", "NOTICE"])
+        self.assertEqual(package["files"], ["tools/", "assets/work-dashboard/", "LICENSE-MIT", "NOTICE"])
         self.assertEqual(package["bin"], {"upshot": "tools/upshot.mjs"})
         self.assertTrue((PLUGIN_ROOT / "tools" / "upshot.mjs").is_file())
         # Claude's plugin reference: claude.ai does not install a plugin that has this folder.

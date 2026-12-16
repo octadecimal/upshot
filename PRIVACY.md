@@ -54,11 +54,16 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
   sample state as standalone HTML in task-owned local storage outside the served
   directory. These copies need no preview key or running server. Stopping the
   preview leaves them in place, and they remain until you delete them.
-- **The work dashboard** can render a supplied project snapshot in that same
-  companion. Project names, pending decisions, task routing and capacity
-  readings may appear in the authenticated screen. The view keeps selection
-  in the page and sends no dashboard choices to the companion. Use only
-  synthetic snapshots in shared demo previews.
+- **The work dashboard** reads plans only from registered roots and optionally
+  reads routing, capacity and decisions from an explicitly supplied local file.
+  On request it stages the same snapshot shown in chat for the authenticated
+  loopback companion. The view keeps selection in the browser. Dashboard
+  sessions disable browser feedback, socket upgrades and event logs.
+  Use only synthetic snapshots in shared demo previews.
+- **Dashboard registration** checks an explicitly named local Git root and
+  stores its canonical path and display name in the current user's dashboard
+  directory. Windows path aliases resolve to the same registered root.
+  Removing a registration leaves the repository files intact.
 - **Helper scripts and the plan tools**, which read and write files in the
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository
@@ -194,6 +199,11 @@ Upshot writes these, and the developer never receives them:
   identifiers, and restrictions. It stores dirty-file fingerprints rather
   than file contents. The ledger stays local. An explicit portable export can
   include a manually selected release record addressed to another ledger.
+- `~/.upshot-dashboard/projects/` holds explicit local registrations. Staging
+  the dashboard replaces the screen under `~/.upshot-dashboard/preview/`.
+  Its content can include project names, plan excerpts, pending decisions,
+  task routing and capacity. The files remain on the device after the
+  companion stops. Use the snapshot command without staging for chat only.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events.

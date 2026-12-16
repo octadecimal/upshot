@@ -63,6 +63,37 @@ function waitForExit(child, timeoutMs = 5000) {
   ]);
 }
 
+test('the dashboard companion requires a key and rejects browser writes and socket upgrades', async (t) => {
+  const sessionDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashboard-companion-'));
+  t.after(() => fs.rmSync(sessionDir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(sessionDir, 'state'));
+  fs.mkdirSync(path.join(sessionDir, 'content'));
+  fs.writeFileSync(path.join(sessionDir, 'state', 'dashboard-read-only'), '1');
+  fs.writeFileSync(path.join(sessionDir, 'content', 'dashboard.html'), '<!doctype html><body>Synthetic dashboard</body>');
+  assert.throws(() => serverModule.createPreviewServer({ sessionDir, host: '0.0.0.0' }), /loopback/);
+  const preview = serverModule.createPreviewServer({ sessionDir, token: 'fixed' });
+  const info = await preview.start();
+  try {
+    const key = new URL(info.url).searchParams.get('key');
+    assert.notEqual(key, 'fixed');
+    assert.equal((await request(info, '/files/dashboard.html')).status, 403);
+    assert.equal((await request(info, '/?key=wrong')).status, 403);
+    const bootstrap = await request(info, '/?key=' + key);
+    assert.equal(bootstrap.status, 200);
+    const cookie = bootstrap.headers['set-cookie'][0].split(';')[0];
+    const page = await request(info, '/', { cookie });
+    assert.match(page.body, /Synthetic dashboard/);
+    assert.doesNotMatch(page.body, /upshotPreview/);
+    assert.equal((await request(info, '/__stop', { cookie, method: 'POST' })).status, 403);
+    assert.equal((await request(info, '/register', { cookie, method: 'POST' })).status, 404);
+    assert.equal((await request(info, '/files/..%2Fstate%2Ftoken', { cookie })).status, 404);
+    await assert.rejects(openWebSocket(info, key, new URL(info.url).origin), /closed|rejected/);
+    assert.equal(fs.existsSync(path.join(sessionDir, 'state', 'events')), false);
+  } finally {
+    await preview.stop('test complete');
+  }
+});
+
 async function waitForClose(running, timeoutMs = 2000) {
   let timer;
   try {

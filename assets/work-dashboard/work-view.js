@@ -51,21 +51,33 @@ function projectStatus(project) {
   return [project.status, detail].filter(Boolean).join(' · ');
 }
 
-function capacityPanel(pools, selected) {
+function capacityPanel(pools, selected, source) {
   const panel = element('aside', 'work-panel work-capacity',
     element('h2', '', 'Shared capacity'), caption('Remaining by subscription'));
   if (!pools.length) panel.append(element('p', '', 'No capacity readings available.'));
+  if (source && source !== 'available') {
+    panel.append(element('p', 'work-muted', `Capacity evidence: ${source}`));
+  }
 
+  const groups = new Map();
   for (const pool of pools) {
     const { label, percent } = capacityReading(pool);
     const quota = element('div', 'work-quota');
-    const name = element('strong', '', pool.name || 'Unknown subscription');
-    const isSelected = selected?.poolId === pool.id;
+    const key = pool.groupId ?? pool.id;
+    if (!groups.has(key)) {
+      const group = element('div', 'work-quota', element('strong', '', pool.name || 'Unknown subscription'));
+      groups.set(key, group);
+      panel.append(group);
+    }
+    const name = element('span', '', pool.window || 'Capacity');
+    const isSelected = selected?.poolIds?.includes(pool.id) || selected?.poolId === pool.id;
     if (isSelected) name.append(element('span', 'work-selected-pool', ' · Selected task'));
     const availability = element('span', 'work-amount', label);
     if (pool.remaining === 0) availability.classList.add('work-attention');
     quota.append(element('div', 'work-quota-title', name, availability));
-    if (pool.window) quota.append(caption(pool.window));
+    if (pool.reserved > 0) {
+      quota.append(caption(`Available after holds: ${capacityReading({ ...pool, remaining: pool.available }).label}`));
+    }
 
     if (percent !== null) {
       const meter = element('div', 'work-meter', element('span', ''));
@@ -82,7 +94,7 @@ function capacityPanel(pools, selected) {
     quota.append(timestamp(pool.observedAt, 'Observed', 'Observation time unavailable'),
       timestamp(pool.resetAt, 'Resets', 'Reset time unavailable'));
     if (pool.projects.length) quota.append(caption(pool.projects.map(project => project.name).join(' · ')));
-    panel.append(quota);
+    groups.get(key).append(quota);
   }
   return panel;
 }
@@ -148,10 +160,17 @@ function decisionPanel(decision) {
   return panel;
 }
 
-export function mountWorkView(root, snapshot, { projectId } = {}) {
+function sourcePanel(sources) {
+  const section = element('section', 'work-panel', element('h2', '', 'Source status'),
+    element('p', '', `Plans: ${sources.plans} · Assignments: ${sources.assignments}`),
+    timestamp(sources.assignmentsObservedAt, 'Assignments observed', 'Assignment observation time unavailable'));
+  return section;
+}
+
+export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'projects', mountSlices } = {}) {
   const work = describeWork(snapshot);
   const colors = new Map(work.byModel.map(([model], index) => [model, `work-color-${index % 4}`]));
-  let filter = 'projects';
+  let filter = defaultFilter;
   let selectedProject = work.projects.find(project => project.id === projectId);
   let returnTo;
   const selections = new Map();
@@ -202,16 +221,19 @@ export function mountWorkView(root, snapshot, { projectId } = {}) {
     for (const project of work[filter]) {
       const active = (project.tasks ?? []).filter(task => task.active !== false);
       const models = [...new Set(active.map(task => task.model || 'Unknown model'))];
+      const sources = project.sources;
+      const issues = sources && [sources.plans !== 'available' && `Plans ${sources.plans}`,
+        sources.assignments !== 'available' && `Assignments ${sources.assignments}`].filter(Boolean).join(' · ');
       const button = action('work-project', () => open(project, project),
         element('span', '', element('strong', '', project.name), caption(project.title || '')),
-        element('span', '', projectStatus(project) || 'Status unavailable'),
+        element('span', '', projectStatus(project) || 'Status unavailable', caption(issues || '')),
         element('span', 'work-project-models', count(active.length, 'active task'), caption(models.join(' · '))));
       focus.set(project, button);
       projectPanel.append(button);
     }
     primary.append(projectPanel, modelPanel(work.byModel, totalTasks(), colors));
     page.append(heading(title, 'Workspace / This device', '', highlights),
-      element('div', 'work-layout', primary, capacityPanel(work.pools)));
+      element('div', 'work-layout', primary, capacityPanel(work.pools, undefined, snapshot.capacitySource)));
     return focus;
   }
 
@@ -232,6 +254,7 @@ export function mountWorkView(root, snapshot, { projectId } = {}) {
     const primary = element('div', 'work-column', timeline);
     const capacity = element('div', 'work-project-capacity');
     const detail = element('div', 'work-route-detail');
+    const slices = mountSlices?.(project);
     detail.setAttribute('aria-live', 'polite');
     if (tasks.length) timeline.append(timelineAxis(snapshot.observedAt));
     else timeline.append(element('p', 'work-muted', 'No tasks in this snapshot.'));
@@ -240,8 +263,18 @@ export function mountWorkView(root, snapshot, { projectId } = {}) {
       selections.set(project.id, task);
       buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(tasks[index] === task)));
       const pools = work.pools.filter(pool => pool.projects.includes(project));
-      capacity.replaceChildren(capacityPanel(pools, task));
-      if (task) detail.replaceChildren(routingPanel(task));
+      capacity.replaceChildren(capacityPanel(pools, task, snapshot.capacitySource));
+      if (task) {
+        const routing = routingPanel(task);
+        if (task.sliceRef && slices) {
+          slices.select(task.sliceRef);
+          routing.append(action('work-back', () => {
+            slices.node.scrollIntoView({ block: 'start' });
+            slices.node.focus();
+          }, 'Inspect slice'));
+        }
+        detail.replaceChildren(routing);
+      }
     }
 
     for (const task of tasks) {
@@ -262,6 +295,8 @@ export function mountWorkView(root, snapshot, { projectId } = {}) {
     }
     if (tasks.length) primary.append(detail);
     if (project.decision) primary.append(decisionPanel(project.decision));
+    if (project.sources) primary.append(sourcePanel(project.sources));
+    if (slices) primary.append(slices.node);
     select(selections.get(project.id) ?? tasks.find(task => task.active !== false) ?? tasks[0]);
 
     page.append(heading(project.title || project.name, project.name, projectStatus(project)),
