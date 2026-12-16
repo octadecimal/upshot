@@ -1,0 +1,86 @@
+{
+  "observedAt": "2026-12-15T10:30:00Z",
+  "projects": [
+    {
+      "id": "relay",
+      "name": "Relay",
+      "title": "Release 1.8",
+      "status": "Testing needed",
+      "progress": { "completed": 4, "total": 4 },
+      "decision": {
+        "title": "Check the sign-in flow before merging",
+        "detail": "All checks passed on PR #42. Hands-on testing and merge approval are pending.",
+        "checklist": [
+          "Sign in with the demo account. The inbox should open.",
+          "Refresh the page. You should stay signed in.",
+          "Sign out and go back. Private messages should stay hidden."
+        ]
+      }
+    },
+    {
+      "id": "atlas",
+      "name": "Atlas",
+      "title": "Release 2.4",
+      "status": "Building",
+      "progress": { "completed": 2, "total": 5 },
+      "poolIds": ["claude-review"],
+      "tasks": [
+        {
+          "title": "Search filters", "status": "Testing", "role": "Implementation", "startedAt": "2026-12-15T10:01:12Z",
+          "harness": "Antigravity", "model": "Gemini", "subscription": "Google AI", "poolId": "google-ai",
+          "rationale": "Gemini wrote the failing tests and stayed on to implement the filters.",
+          "learning": { "summary": "Local history · 8 of 10 passed first review", "detail": "Gemini completed 8 of 10 similar tasks without a corrective review." }
+        },
+        {
+          "title": "CSV export", "status": "Building", "role": "Implementation", "startedAt": "2026-12-15T10:11:24Z",
+          "harness": "Antigravity", "model": "Gemini", "subscription": "Google AI", "poolId": "google-ai",
+          "rationale": "Gemini is preferred for routine implementation. Export can proceed independently of search filters."
+        },
+        {
+          "title": "Empty states", "status": "Review", "role": "Independent review", "startedAt": "2026-12-15T10:19:30Z",
+          "harness": "Codex", "model": "Astra", "subscription": "Codex", "poolId": "codex",
+          "rationale": "Fable’s review pool reached 0%. Astra was the approved fallback for independent review of Gemini’s changes.",
+          "learning": { "summary": "Review history · 2 comparable reviews", "detail": "The sample was too small to rank Astra reliably. The explicit fallback preference determined this assignment." }
+        }
+      ]
+    },
+    {
+      "id": "grove",
+      "name": "Grove",
+      "title": "Import tools",
+      "status": "Building",
+      "progress": { "completed": 3, "total": 5 },
+      "tasks": [
+        {
+          "title": "Import validation", "status": "Testing", "role": "Implementation", "startedAt": "2026-12-15T10:08:00Z",
+          "harness": "Antigravity", "model": "Gemini", "subscription": "Google AI", "poolId": "google-ai",
+          "rationale": "Gemini is testing duplicate rows and missing headers before finishing the importer."
+        },
+        {
+          "title": "Column mapping", "status": "Review", "role": "Independent review", "startedAt": "2026-12-15T10:18:00Z",
+          "harness": "Claude Code", "model": "Sonnet", "subscription": "Claude", "poolId": "claude",
+          "rationale": "Sonnet is independently reviewing the mapping rules within the reserved Claude allowance."
+        }
+      ]
+    },
+    {
+      "id": "beacon",
+      "name": "Beacon",
+      "title": "New navigation",
+      "status": "Brainstorm",
+      "tasks": [
+        {
+          "title": "Navigation study", "status": "Exploring", "role": "Design", "startedAt": "2026-12-15T10:15:00Z",
+          "harness": "Codex", "model": "Astra", "subscription": "Codex", "poolId": "codex",
+          "rationale": "Astra is comparing a persistent sidebar with a compact switcher. The project reserves design work for Astra."
+        }
+      ]
+    }
+  ],
+  "pools": [
+    { "id": "codex", "name": "Codex", "window": "Weekly", "remaining": 31, "unit": "%", "observedAt": "2026-12-15T10:25:00Z", "resetAt": "2026-12-21T04:30:00Z" },
+    { "id": "claude", "name": "Claude", "window": "Weekly", "remaining": 11, "unit": "%", "observedAt": "2026-12-14T09:15:00Z", "resetAt": "2026-12-18T14:30:00Z", "stale": true },
+    { "id": "google-ai", "name": "Google AI", "window": "Weekly", "remaining": null, "unit": "%" },
+    { "id": "claude-review", "name": "Claude · Fable review pool", "window": "Weekly", "remaining": 0, "unit": "%", "observedAt": "2026-12-15T10:19:00Z", "resetAt": "2026-12-18T14:30:00Z" }
+  ]
+}

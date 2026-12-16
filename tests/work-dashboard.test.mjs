@@ -2,6 +2,11 @@ import { strict as assert } from 'node:assert';
 import test from 'node:test';
 
 import { capacityReading, describeWork, timelineSpan } from '../assets/work-dashboard/work-model.js';
+import { mountWorkView } from '../assets/work-dashboard/work-view.js';
+
+test('exports the companion view without needing a DOM at module load', () => {
+  assert.equal(typeof mountWorkView, 'function');
+});
 
 test('counts projects and active assignments independently and keeps shared pools unique', () => {
   const current = { id: 'shared', observedAt: '2026-12-15T10:00:00Z', remaining: 0 };
