@@ -1,19 +1,19 @@
 # Install guide
 
 The [README](../README.md#install) has the short path. This page has the full
-steps for both harnesses, what to do with an existing install, and how the
+steps for each harness, what to do with an existing install, and how the
 plugin is packaged for a plugin directory.
 
 | Harness | Start at |
 | --- | --- |
 | Claude Code | [Install in Claude Code](#install-in-claude-code) |
 | Codex | [Install locally in Codex](#install-locally-in-codex) |
+| Antigravity CLI | [Install locally in Antigravity](#install-locally-in-antigravity) |
 
-First check the [requirements](../README.md#requirements). Then add the
-[personal instructions](#personal-instructions) in either harness.
-
-Both run the same 15 skills, gates, and delivery rules, with the model mapping
-in [Model routing](workflow.md#model-routing).
+First check the [requirements](../README.md#requirements). Claude Code and
+Codex use the same 15 skills, with the model mapping in
+[Model routing](workflow.md#model-routing). Their setup includes
+[personal instructions](#personal-instructions).
 
 ## Install in Claude Code
 
@@ -86,6 +86,40 @@ standalone marketplace, so do not pass its GitHub URL to `plugin marketplace add
 
 After source updates, follow Codex's plugin cache/reinstall procedure and start a
 new thread. Editing the source does not prove an existing thread loaded it.
+
+## Install locally in Antigravity
+
+Install from a clean, complete Upshot checkout at the version you want. Keep
+the repository layout so the skills can resolve bundled references and tools.
+Run these commands from the checkout with the Antigravity CLI on your path:
+
+```text
+agy plugin validate .
+agy plugin install .
+agy plugin list --json
+```
+
+Check that `upshot` is enabled, its version matches the checkout, and the complete
+skill list includes `upshot-start`. Antigravity stages a copy in
+`~/.gemini/config/plugins/upshot/`. To update, run `agy plugin install .` from
+the newer checkout and check the displayed version again. This replaces the
+installed Upshot copy. To remove it, use `agy plugin uninstall upshot`.
+
+The native manifest is `.antigravity-plugin/plugin.json`. It uses the same
+root `skills/`, references and tools as the other packages. The package declares
+no startup hook, custom agents, MCP servers, or plugin rules. The validator
+reports the repository's root `AGENTS.md` as ignored for plugin rules.
+
+Start a fresh signed-in CLI conversation and enter `/upshot-start` to request
+the start skill. The CLI's permissions still govern commands and file access.
+On Windows, CLI 1.5.31 installed, discovered, replaced and removed the package.
+A fresh CLI session invoked `/upshot-start` and read its installed model
+routing reference. Validation found all 15 shared skills within the CLI's
+24,000-byte body limit. Run `agy plugin validate --json .` when updating to
+check for truncation. Desktop App, IDE and native subagent behavior need
+separate verification.
+See [Antigravity plugins](https://antigravity.google/docs/plugins/) and
+[custom subagents](https://antigravity.google/docs/subagents/).
 
 ## Personal instructions
 

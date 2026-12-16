@@ -253,28 +253,24 @@ Rules:
 
 ### Slice 6: Install and route through Antigravity
 
-- **Status:** in progress
+- **Status:** merged in #105
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 5
 
-Picked for a build by the user on 2026-12-15.
+Added a [native CLI package](../install.md#install-locally-in-antigravity) for
+the shared skills. Verified local install, update, invocation and removal, and
+used the real [assignment selector](../../references/routing-selector.md) to
+dispatch an Antigravity worker through T3 Code.
 
-**Outcome** Use the proven worker route in the real selector and ship a
-native installation path (decisions 1 and 3).
+Rules:
 
-**Changes for members** Install, invoke, update and remove the same skills
-through a third harness. Existing installations keep working.
-
-Verify [plugin discovery](https://antigravity.google/docs/plugins/) and
-[subagent support](https://antigravity.google/docs/subagents/) against
-installed surfaces. Cover manifest, instructions, relative resources,
-startup, permissions, packaging and version parity. Gate each advertised
-feature on evidence for that surface. Keep shared prose in one copy.
-Leave other plugins and user instructions intact.
-
-**Verify** Exercise clean install, upgrade, discovery, a named skill and
-removal in temporary homes. Check both existing packages. Demonstrate a
-real routed worker and native entry separately. Document gaps explicitly.
+- Verify the named skill and its installed resources in a native session.
+  Keep that evidence separate from the host-mediated worker's executed model
+  and test results.
+- Share the skill sources across packages. Check version parity and native
+  loader limits before claiming the same skills are available on each surface.
+- Pass live route and included-usage evidence to the selector. Dispatch the
+  returned assignment with the corresponding host arguments.
 
 ### Slice 7: Distribute work and independent review
 

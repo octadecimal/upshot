@@ -65,8 +65,8 @@ the check fetches nothing. The check has a short list of exact lines it
 allows, each with its reason. Reword any other line it reports.
 
 `tests/test_package.py` also fails when a shipped file names a project that
-uses Upshot or a skill name from before 2.0, when the version differs between
-the two manifests and `package.json`, and when the skill count or version that
+uses Upshot or a skill name from before 2.0, when versions differ across the
+plugin manifests and `package.json`, and when the skill count or version that
 the README or the [install guide](install.md) states drifts from them. It fails
 the plugin's earlier name, in any letter case, in the text or the path of any
 tracked file. Four things are exempt: `docs/plans/`, the row of `docs/plans.md`

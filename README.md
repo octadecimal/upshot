@@ -289,7 +289,7 @@ account. The [install guide](docs/install.md#package-for-a-plugin-directory) has
 | [Cross-provider review](references/cross-provider-review.md) | What the other provider's model is asked, what it may report, and how findings are weighed |
 | [Adopting plans](docs/adopting.md) | The planning index, the plan tools, the pinned command for CI, slice fields, and branch names |
 | [The plan format](references/plan-format.md) | Every state and field of a plan and a slice, with a template |
-| [Install guide](docs/install.md) | The full setup for both harnesses, updating, existing installs, and packaging for a plugin directory |
+| [Install guide](docs/install.md) | Setup, updates, existing installations, and packaging for each harness |
 | [Contributing](docs/contributing.md) | The checks to run before a pull request, and how behavior is tested |
 | [Renamed in 2.0](docs/renamed-in-2.0.md) | If you installed this plugin before 2.0: the new names, and how to move an install |
 

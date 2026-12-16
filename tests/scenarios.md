@@ -1110,6 +1110,23 @@ starting real children or using subscription quota.
   Keep the native child handle for the appropriate follow-up mechanism.
   If that mechanism is missing, report the limitation.
 
+## Antigravity installation and routing scenarios
+
+Run the CLI cases in a temporary home and synthetic workspace with an unrelated
+plugin and user and workspace instruction files. Stage the complete package
+from a clean tree. Keep any live model run on verified included quota with
+overages off.
+
+| Case | Evidence to inspect |
+| --- | --- |
+| AG1 | Run `agy plugin validate --json .` on the final tree. Verify zero errors and no skill truncation findings. Compare the manifest version and discovered skill names with the Claude Code and Codex packages. The contributor `AGENTS.md` warning is expected. |
+| AG2 | Install Upshot into the temporary home and inspect `agy plugin list --json`. Compare the installed skills and their relative references and tools with the source. Install a fixture of a prior version and replace it with the current package. Verify the displayed version. Remove Upshot and compare the unrelated plugin and both instructions with their originals. |
+| AG3 | In a fresh signed-in isolated CLI session, enter `/upshot-start` and ask it to identify its first routing reference and resolve it relative to the installed skill. Capture the CLI's skill load and the linked file read. Verify the same startup and permission settings after the test. Record an authentication or permission boundary if execution stops. |
+| AG4 | Translate live T3 Antigravity evidence and call `selectAssignment` for the bounded synthetic worker task. Remove the included-cost evidence for a held control. Dispatch the eligible assignment and inspect the host's executed model, the failing test before the fix, the passing retest, and the fixture diff. |
+
+Record native CLI execution and the host-mediated child separately. Report
+untested native App, IDE, or subagent paths as such.
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with
