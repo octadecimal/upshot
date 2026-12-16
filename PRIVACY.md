@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for local assignment publications in version 3.0.0.
+Last changed: December 16, 2026 (UTC), for dashboard assignment evidence in version 3.0.0.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -63,6 +63,13 @@ the approved material to the selected provider. See
   in the browser. Dashboard
   sessions disable browser feedback, socket upgrades and event logs.
   Use only synthetic snapshots in shared demo previews.
+- **T3 chat refresh** can read local host thread, run and project metadata to
+  confirm an already-bound assignment. A local helper checks Git common
+  directories and merges only display assignment fields with publications.
+  The local refresh input can include opaque dispatch IDs and worktree paths.
+  Keep it private and delete it after use. That input and the rendered
+  snapshot serve different purposes. The snapshot excludes host handles,
+  worktree paths, thread titles and messages from this reconciliation.
 - **Dashboard registration** checks an explicitly named local Git root and
   stores its canonical path and display name in the current user's dashboard
   directory. Windows path aliases resolve to the same registered root.
