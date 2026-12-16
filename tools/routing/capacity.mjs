@@ -77,10 +77,11 @@ function chooseBalance(observations, now, maxAgeMs) {
     .sort((left, right) => BALANCE_SOURCES.indexOf(left.source) - BALANCE_SOURCES.indexOf(right.source)
       || right.observedAt - left.observedAt);
   const rejections = dated.filter(entry => entry.source === 'rejection')
-    .sort((left, right) => right.observedAt - left.observedAt);
+    .sort((left, right) => right.observedAt - left.observedAt
+      || (right.resetAt ?? Infinity) - (left.resetAt ?? Infinity));
   const latestRejection = rejections[0];
-  const confirmed = latestRejection && balances.some(entry => entry.source === 'telemetry'
-    && entry.observedAt > latestRejection.observedAt);
+  const latestTelemetry = balances.find(entry => entry.source === 'telemetry');
+  const confirmed = latestTelemetry?.observedAt > latestRejection?.observedAt;
   if (latestRejection && !confirmed && (latestRejection.resetAt == null || latestRejection.resetAt > now)) {
     return { ...latestRejection, remaining: 0 };
   }
@@ -91,6 +92,7 @@ function chooseBalance(observations, now, maxAgeMs) {
     && latestRejection.observedAt >= (reportedReset?.observedAt ?? -Infinity) ? latestRejection : reportedReset;
   const lastReset = boundary?.resetAt <= now ? boundary.resetAt : -Infinity;
   const fresh = balances.filter(entry => entry.observedAt >= lastReset
+    && entry.observedAt >= (latestTelemetry?.observedAt ?? -Infinity)
     && entry.observedAt > (latestRejection?.observedAt ?? -Infinity)
     && now - entry.observedAt < maxAgeMs
     && (entry.resetAt == null || entry.resetAt > now)

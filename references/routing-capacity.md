@@ -23,6 +23,8 @@ if evidence is missing for a limit, and `available` otherwise.
   expiresAt?, remaining?, unit? }`. The first usable source wins in this
   order: `telemetry` (supported balance), `estimate` (local calculation),
   `user` (dated user report). The newest record from that source wins.
+  Newer supported balances supersede earlier balance evidence even when
+  the newer reading later expires.
   Equal-time conflicting readings at the same rank leave the balance unknown.
   A `rejection` is an explicit exhaustion report for that limit. It persists
   until its recorded reset or subsequent supported telemetry for that limit.

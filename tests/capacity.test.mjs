@@ -61,6 +61,15 @@ test('newer telemetry can correct the reset boundary before the old boundary pas
   assert.equal(limit(result, 'primary', 'weekly').timeToResetMs, hour);
 });
 
+test('an expired correction does not revive earlier measurements or estimates', () => {
+  const result = assess(['primary'], [
+    sample('primary', 'weekly', 45),
+    sample('primary', 'weekly', 0, { observedAt: now - 2000, expiresAt: now - 1000 }),
+    sample('primary', 'weekly', 90, { source: 'estimate' }),
+  ]);
+  assert.equal(limit(result, 'primary', 'weekly').available, null);
+});
+
 test('a rejection holds through stale and estimated balances, then expires without promising a refill', () => {
   const rejection = sample('model', 'model', undefined, {
     source: 'rejection', observedAt: now - 3 * hour, resetAt: now + 1000,
@@ -110,4 +119,17 @@ test('a build adds concurrent job ranges within each window and reports missing 
   assert.equal(limit(result, 'primary', 'weekly').fit, 'uncertain');
   assert.equal(limit(result, 'primary', 'short').demand, null);
   assert.equal(limit(result, 'primary', 'short').fit, 'unknown');
+});
+
+test('a hard model limit blocks a build even if the parent fits', () => {
+  const result = capacity.estimateBuild({ now, maxAgeMs: 2 * hour, pools,
+    observations: [sample('secondary', 'weekly', 11), sample('model', 'model', 0)],
+    jobs: [{ poolIds: ['model'], estimates: [
+      { poolId: 'secondary', window: 'weekly', min: 3, max: 5, unit: 'percent' },
+      { poolId: 'model', window: 'model', min: 1, max: 2, unit: 'percent' },
+    ] }],
+  });
+  assert.equal(result.status, 'shortfall');
+  assert.equal(limit(result, 'secondary', 'weekly').fit, 'fits');
+  assert.equal(limit(result, 'model', 'model').fit, 'shortfall');
 });

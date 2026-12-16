@@ -178,31 +178,21 @@ invented tool, identifier, price or silent replacement.
 
 ### Slice 2: Interpret capacity and estimate a build
 
-- **Status:** in progress
+- **Status:** merged in #98
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+Added a local calculator that interprets allowance observations and active
+reservations, reports reset countdown and measured pool burn, and compares
+concurrent build demand ranges with capacity in each applicable window.
 
-**Outcome** One capacity calculation handles overlapping windows and shared
-pools without double counting (decision 3).
+Rules:
 
-**Changes for members** See remaining capacity, reset times, reservations
-and an estimated range before a build when evidence supports one.
-
-Prefer supported telemetry, then labeled local estimates, dated user input
-and observed exhaustion. Let newer authoritative corrections supersede old
-samples. An explicit rejection overrides optimistic estimates until reset
-or fresh confirmation. Track short, weekly and model windows separately.
-Check every applicable limit, deduplicate shared pools and account for
-concurrent reservations. Expire stale observations. Never treat a reset
-as proof of a full balance. Distinguish time to reset from recent burn rate.
-Report missing evidence instead of manufacturing a percentage. Never turn
-on overages, buy credits or change billing.
-
-**Verify** With a fixed clock replay the example above, two jobs sharing a
-pool, a stale screenshot, conflicting observations and an imminent reset.
-A depleted model cannot spend its parent's remaining 11%. An unknown pool
-stays unknown. Attribute no concurrent usage to a job without evidence.
+- Join capacity records by canonical pool and window, and apply model and
+  parent limits independently.
+- A rejection holds until its recorded reset or newer supported telemetry.
+  A reset expires evidence and leaves the new balance unknown.
+- Estimate demand by window in matching units. Leave missing quantities
+  unknown and derive burn rate only from measured pool consumption.
 
 ### Slice 3: Learn locally from comparable work
 
