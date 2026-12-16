@@ -59,6 +59,9 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
   readings may appear in the authenticated screen. The view keeps selection
   in the page and sends no dashboard choices to the companion. Use only
   synthetic snapshots in shared demo previews.
+- **Dashboard registration** checks an explicitly named local Git root and
+  stores its canonical path and display name in the current user's dashboard
+  directory. Removing a registration leaves the repository files intact.
 - **Helper scripts and the plan tools**, which read and write files in the
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository

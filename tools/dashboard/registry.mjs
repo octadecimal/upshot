@@ -1,0 +1,99 @@
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+
+const entryName = /^[a-f0-9]{64}\.json$/;
+const idFor = path => createHash('sha256').update(path).digest('hex');
+
+function statIfPresent(path) {
+  return lstatSync(path, { throwIfNoEntry: false });
+}
+
+export function privateDirectory(path, create = false) {
+  if (create && !statIfPresent(path)) mkdirSync(path, { mode: 0o700, recursive: true });
+  const status = statIfPresent(path);
+  if (!status) return null;
+  if (!status.isDirectory() || (process.platform !== 'win32' && (status.mode & 0o077) !== 0)) {
+    throw new Error('Unsafe dashboard directory.');
+  }
+  return path;
+}
+
+export function readLocalJson(path) {
+  const status = lstatSync(path);
+  if (!status.isFile() || status.nlink !== 1) throw new Error('Expected a regular local dashboard file.');
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+export function writePrivate(path, content) {
+  const pending = path + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(pending, content, { mode: 0o600, flag: 'wx' });
+    renameSync(pending, path);
+  } finally {
+    rmSync(pending, { force: true });
+  }
+}
+
+function repositoryRoot(input) {
+  const path = realpathSync(input);
+  if (path.startsWith('\\\\') || !lstatSync(path).isDirectory() || !statIfPresent(join(path, '.git'))) {
+    throw new Error('Expected a local Git repository root.');
+  }
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
+  let top;
+  try {
+    top = execFileSync('git', ['-C', path, 'rev-parse', '--show-toplevel'], {
+      env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+    }).trimEnd();
+  } catch {
+    throw new Error('Could not verify the local Git repository root.');
+  }
+  if (realpathSync(top) !== path) throw new Error('Expected a local Git repository root.');
+  return path;
+}
+
+export function openRegistry(home = homedir()) {
+  const store = join(realpathSync(home), '.upshot-dashboard');
+  const directory = join(store, 'projects');
+
+  function list() {
+    if (!privateDirectory(store) || !privateDirectory(directory)) return [];
+    return readdirSync(directory).filter(name => entryName.test(name)).sort().map(name => {
+      const { version, id, path, name: label } = readLocalJson(join(directory, name));
+      if (version !== 1 || typeof path !== 'string' || resolve(path) !== path
+        || id !== idFor(path) || name !== id + '.json' || typeof label !== 'string') {
+        throw new Error('Invalid dashboard registration.');
+      }
+      return { id, path, name: label };
+    });
+  }
+
+  function find(input, entries = list()) {
+    // Only inspect registered roots. A removed or missing root can still be named by ID or stored path.
+    const entry = entries.find(({ id, path }) => id === input || path === resolve(input));
+    if (!entry) throw new Error('Project is not registered. Use a registered ID or path.');
+    return entry;
+  }
+
+  function register(input, name) {
+    const path = repositoryRoot(input);
+    const existing = list().find(entry => entry.path === path);
+    if (existing) return existing;
+    const entry = { id: idFor(path), path, name: name?.trim() || basename(path) };
+    privateDirectory(store, true);
+    privateDirectory(directory, true);
+    writePrivate(join(directory, entry.id + '.json'), JSON.stringify({ version: 1, ...entry }));
+    return entry;
+  }
+
+  function remove(input) {
+    const entry = find(input);
+    unlinkSync(join(directory, entry.id + '.json'));
+    return entry;
+  }
+
+  return { store, list, find, register, remove };
+}

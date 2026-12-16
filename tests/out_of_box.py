@@ -64,6 +64,8 @@ HELPERS: dict[str, Helper] = {
     "skills/upshot-plan/scripts/helper.js": Helper("preview", page_socket=True),
     "skills/upshot-plan/scripts/frame-template.html": Helper("preview"),
     "tools/upshot.mjs": Helper("plan tools"),
+    "tools/dashboard/cli.mjs": Helper("plan tools"),
+    "tools/dashboard/registry.mjs": Helper("plan tools"),
     "tools/dashboard/slice-browser.mjs": Helper("plan tools"),
     "tools/dashboard/slice-browser.html": Helper("plan tools"),
     "tools/plans/cli.mjs": Helper("plan tools"),
@@ -1177,6 +1179,8 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         command = [node, str(ROOT / "tools" / "upshot.mjs"), "dashboard", "slices"]
         settle(problems, run_step("plan tools: render the slice browser", command, env, sample,
                                   check=lambda view: None if 'id="slice-snapshot"' in view else "missing slice browser"))
+        command = [node, "--test", "tests/dashboard-integration.test.mjs"]
+        settle(problems, run_step("plan tools: dashboard integration", command, env, ROOT))
         settle(problems, *unreached_problems("plan tools", node_helpers("plan tools"), loaded_scripts(Path(folder))))
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     hook = manifest["hooks"]["SessionStart"][0]["hooks"][0]["command"]
