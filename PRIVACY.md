@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC).
+Last changed: December 16, 2026 (UTC), assignment selection.
 
 Upshot is a plugin for Claude Code and Codex. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -68,6 +68,10 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
   companion serves that HTML to anyone holding the session key. An optional
   GitHub repository name supplies plan and pull request links. The browser
   follows those links only when you open them.
+- **The assignment selector** compares caller-supplied worker discovery,
+  preferences, capacity, and cost limits in memory. It can read opt-in local
+  outcome comparisons and returns route decisions with their reasons.
+  It writes no records, sends nothing, and starts no work or scheduler.
 
 The preview's launcher holds the plugin's one outbound request call. It uses
 it to ask a preview's server for its status, when starting or checking a
