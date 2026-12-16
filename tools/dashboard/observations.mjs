@@ -11,7 +11,7 @@ const terminal = state => states.indexOf(state) >= 3;
 const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
 const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
 
-function sanitizeAttempt(record, observedAt, now) {
+export function sanitizeAttempt(record, observedAt, now) {
   if (!matches(record?.id, token) || !matches(record.attemptId, token) || !states.includes(record.state)) {
     throw new Error('Invalid dashboard assignment identity or state.');
   }
@@ -51,7 +51,7 @@ function readRun(path, projectId, runId, now) {
   return { observedAt: input.observedAt, assignments };
 }
 
-function mergeAttempt(attempts, next) {
+export function mergeAttempt(attempts, next) {
   const previous = attempts.get(next.attemptId);
   if (!previous) {
     attempts.set(next.attemptId, next);
