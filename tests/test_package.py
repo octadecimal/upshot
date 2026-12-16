@@ -32,6 +32,11 @@ EXPECTED_SKILLS = {
     "upshot-author-skills", "upshot-update", "upshot-init",
 }
 EXPECTED_VERSION = "3.0.0"
+README_HEADING = (
+    '<h1 align="center"><picture>'
+    '<source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png">'
+    '<img src="assets/readme/upshot-light.png" width="219" alt="Upshot 3.0"></picture></h1>'
+)
 ROOT_PAGES = ("PRIVACY.md", "TERMS.md")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 HTML_LINK_ATTRIBUTE = re.compile(r"""\b(?:href|src|srcset)=["']([^"']+)["']""")
@@ -468,8 +473,8 @@ def section_home_problems(files: dict[str, str]) -> list[str]:
 
 def readme_catalog_problems(readme: str, version: str, installed: set[str]) -> list[str]:
     prose = prose_markdown(readme)
-    if re.findall(r"^# Upshot (\S+)$", prose, re.M) != ["3.0"]:
-        return ["The overview must be labeled Upshot 3.0"]
+    if not readme.startswith(README_HEADING + "\n\n"):
+        return ["The overview must open with the centered Upshot 3.0 heading"]
 
     if version != "3.0.0" or installed != EXPECTED_SKILLS:
         return ["Expected the complete 3.0.0 inventory"]
@@ -1171,11 +1176,14 @@ class PackageTests(unittest.TestCase):
 
     def test_readme_diagram_is_two_plain_svg_files(self) -> None:
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-        picture = re.search(r"<picture>(.*?)</picture>", readme, re.S)
-        self.assertIsNotNone(picture, "the README has no <picture> element")
         light, dark = DIAGRAMS
-        self.assertRegex(picture[1], r'<source media="\(prefers-color-scheme: dark\)" srcset="' + re.escape(dark) + '">')
-        image = re.search(r'<img src="' + re.escape(light) + r'"[^>]*\balt="([^"]+)"', picture[1])
+        picture = next(
+            (content for content in re.findall(r"<picture>(.*?)</picture>", readme, re.S) if f'src="{light}"' in content),
+            None,
+        )
+        self.assertIsNotNone(picture, "the README has no diagram <picture> element")
+        self.assertRegex(picture, r'<source media="\(prefers-color-scheme: dark\)" srcset="' + re.escape(dark) + '">')
+        image = re.search(r'<img src="' + re.escape(light) + r'"[^>]*\balt="([^"]+)"', picture)
         self.assertIsNotNone(image, "the picture's image is not the light diagram with alt text")
         for step in DIAGRAM_STEPS:
             self.assertIn(step.lower(), image[1].lower())
@@ -1539,7 +1547,6 @@ class PackageTests(unittest.TestCase):
         skills_root = PLUGIN_ROOT / self.manifest["skills"]
         installed = {path.parent.name for path in skills_root.glob("*/SKILL.md")}
         self.assertEqual(readme_catalog_problems(readme, self.manifest["version"], installed), [])
-        self.assertIn('src="assets/icon.svg"', readme)
         self.assertTrue((PLUGIN_ROOT / "assets" / "icon.svg").is_file())
 
     def test_readme_catalog_rejects_inventory_count_and_link_errors(self) -> None:
@@ -1549,7 +1556,7 @@ class PackageTests(unittest.TestCase):
             ("Test and deliver", ("tdd", "debug", "review", "verify", "deliver")),
             ("Set up and extend", ("init", "update", "author-skills")),
         )
-        sections = ["# Upshot 3.0\n\n## All 16 skills"]
+        sections = [f"{README_HEADING}\n\n## All 16 skills"]
         for title, names in groups:
             rows = [f"- [`upshot-{name}`](skills/upshot-{name}/SKILL.md) — Example" for name in names]
             sections.append(f"<details>\n<summary>{title} · {len(names)}</summary>\n\n" + "\n".join(rows) + "\n\n</details>")
@@ -1564,7 +1571,11 @@ class PackageTests(unittest.TestCase):
             ("3.0.0", installed | {"upshot-extra"}, current),
             ("3.0.0", installed, current.replace(brainstorm, "`upshot-brainstorm`")),
             ("3.0.0", installed, current.replace("All 16 skills", "All 15 skills")),
-            ("3.0.0", installed, current.replace("Upshot 3.0", "Upshot 2.0")),
+            ("3.0.0", installed, current.replace('alt="Upshot 3.0"', 'alt="Upshot 2.0"')),
+            ("3.0.0", installed, current.replace(README_HEADING, '<img src="assets/icon.svg">\n\n# Upshot 3.0')),
+            ("3.0.0", installed, current.replace('<h1 align="center">', '<h1>')),
+            ("3.0.0", installed, current.replace("prefers-color-scheme: dark", "prefers-color-scheme: light")),
+            ("3.0.0", installed, current.replace("upshot-light.png", "upshot-dark.png")),
             ("3.0.0", installed, current.replace("Build and coordinate · 4", "Build and coordinate · 5")),
             ("3.0.0", installed, current.replace("upshot-plan", "upshot-start")),
             ("3.0.0", installed, current.replace("upshot-plan", "upshot-extra")),

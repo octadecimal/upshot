@@ -1,6 +1,5 @@
-<img src="assets/icon.svg" width="64" height="64" alt="Upshot icon">
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png"><img src="assets/readme/upshot-light.png" width="219" alt="Upshot 3.0"></picture></h1>
 
-# Upshot 3.0
 **Plan, build, and review software with Claude Code, Codex, and Antigravity.**
 
 Upshot is a plugin for coding agents. Compare designs, split a feature into pull requests, and run independent work in parallel. For behavior changes, the same worker writes the failing test and implements the fix. You can start with a single bug without adopting the full planning workflow.
