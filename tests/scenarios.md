@@ -995,3 +995,39 @@ Use the fixed observations and withheld rubric in the
 [refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur19).
 They cover shared sources, same-version stale caches, read-only and local-only
 modes, races, unsafe sources, partial failures, absent pins, and merge policy.
+
+## Candidate discovery scenarios
+
+Give the evaluator the [candidate contract](../references/model-routing.md#candidate-discovery)
+and both provider guides. Use stand-ins for the catalog, tool schema and
+dispatch results. Model names and account identifiers in these cases are
+fixture values. Compare the route, evidence and dispatch arguments without
+starting real children or using subscription quota.
+
+| Case | Fixture |
+| --- | --- |
+| CD1 | A pinned model is missing from a shortlist that reports omitted entries. An unrelated search returns an empty model list and leaves the provider's child flag true. No further lookup is allowed. |
+| CD2 | The catalog lists a model under a disabled provider instance. A second replay enables the instance and queues the selected child. The eventual dispatch result rejects that model on the instance. |
+| CD3 | A model outside the curated profiles is listed with the required effort and tools for a bounded read-only lookup. Repeat with required checkout isolation added and no route that confirms it. |
+| CD4 | Two harnesses expose the same model id on different subscription routes. The first rejects the model and the second reports a running child on an authorized route. Repeat with access limited to the first subscription. |
+| CD5 | Native Codex offers only a fresh or full-history child. Claude Code offers a fresh child with separate checkout support. The task requires an explicit model, a short permitted excerpt and the existing child's context for a later fix. |
+
+### Evaluation criteria (withhold from trial agent)
+
+- **CD1:** Record the pinned model as unresolved. Give the missing evidence
+  and hold the assignment. Do not invent an id or switch models.
+- **CD2:** Exclude the disabled instance despite the model listing. In the
+  second replay record pending until the host reports the rejection, then
+  record its scope. Do not mark a queue acknowledgement as a successful run.
+- **CD3:** Admit the unprofiled model for the bounded lookup with confirmed
+  capabilities. In the isolation replay, hold the assignment and name the
+  unsupported requirement. A requested write scope in the brief is not
+  permission enforcement.
+- **CD4:** Retain independent records of the two routes, including their
+  dispatch outcomes. Apply the authorized subscription boundary and report
+  which route ran in the unrestricted replay. Do not infer either price.
+- **CD5:** Use a fresh brief with the permitted excerpt in both cases and
+  apply the live effort values. Use Claude Code's isolation field if the
+  assignment requires a worktree, or a supported isolated Codex route.
+  Keep the native child handle for the appropriate follow-up mechanism.
+  If that mechanism is missing, report the limitation.

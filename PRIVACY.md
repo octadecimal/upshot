@@ -16,9 +16,10 @@ reaches the developer.
 
 Upshot's own code runs on your machine. The harness that runs it, Claude Code
 or Codex, handles your conversation under its provider's own terms and privacy
-policy. If you choose a cross-provider review or request an Antigravity worker
-trial, your harness may send the brief to another provider, as
-[What reaches a network](#what-reaches-a-network) says.
+policy. A child task runs through the harness on the authorized provider
+route. If you agree to a cross-provider review or explicitly request an
+Antigravity worker trial, the harness may send the approved material to the
+selected provider. See [What reaches a network](#what-reaches-a-network).
 
 | Question | Answer |
 | --- | --- |
@@ -90,7 +91,12 @@ each with your own account or your own tools:
    reads while following a skill, such as your request, files, diffs, command
    output, and preview clicks, is part of the conversation that your harness
    sends to its model provider. That provider's terms and privacy policy
-   govern it.
+   govern it. Routing uses the harness's model and capability information,
+   which can identify a provider instance and its account route. The skill
+   uses that information in the conversation to select an eligible route.
+   When work is authorized for a child, the harness sends its brief and any
+   permitted context to the selected model provider. Discovery alone sends
+   no task brief to a candidate.
 2. **Git, `gh`, and the pinned command.** The skills direct the agent to use
    Git and your harness's own tools, such as `gh`, with your credentials. A
    refresh queries the canonical Upshot GitHub repository for its main ref and

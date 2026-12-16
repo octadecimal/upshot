@@ -29,6 +29,21 @@ more capable than the session's own where the role mapping calls for one. Not
 delegating outside the routing policy's listed exceptions is a routing failure,
 not a permitted choice.
 
+## Candidate discovery
+
+For native children, read the live `Agent` schema, its accepted model
+values and the applicable session permissions. An alias in the schema is
+evidence that the argument is accepted. The selected model still has to
+start under the session's access and account limits. Check the task's
+required tools and restrictions in the intended child mode, including
+background execution when used.
+
+In a T3 session, discover managed routes via [the T3
+catalog](../model-routing.md#t3-code-model-discovery) and use the [T3 dispatch
+translation](codex.md#t3-dispatch-from-codex-or-claude-code). The live T3
+model id and provider instance identify that route. Native aliases and
+native dispatch results describe the separate `Agent` route.
+
 ## Role mapping
 
 | Key | `model` alias |
@@ -39,7 +54,9 @@ not a permitted choice.
 | `worker.difficult` | `opus` |
 
 `fable` is available when it is present in the live `model` enum and a dispatch
-with it succeeds. Otherwise use `opus` as the planner and record the fallback.
+with it succeeds. When the default selection cannot use Fable, use eligible
+`opus` as the planner and record the fallback. An explicit model pin still
+binds the selection.
 Once a `fable` dispatch fails as unavailable (for example, an HTTP 429 that
 requires usage credits), keep using `opus` as the planner for the rest of the
 session and record it; do not retry `fable` on each dispatch. If an existing
@@ -68,6 +85,7 @@ selection above.
 | `history` | `none` → a fresh agent with `subagent_type: "general-purpose"`; never `fork` when overriding the model. There is no partial-history mode: use `none` and put the needed recent context in `prompt` |
 | `write_scope` | Stated in `prompt`; `read-only` means the agent edits nothing |
 | `message` | `prompt` |
+| Checkout isolation | `isolation: "worktree"` when exposed. Confirm the base contains the required code and that the child is in that checkout. |
 
 Always set `subagent_type: "general-purpose"`, `model`, and `effort` explicitly.
 A `fork` inherits the parent's context and model and ignores a `model` override,
@@ -113,9 +131,9 @@ An `Agent` subagent on a Claude model is not the other provider.
 
 ## Follow-ups
 
-Record each dispatched agent's id. Reuse that worker for fixes with `SendMessage`
-to the recorded id; a new `Agent` call starts a fresh agent without the worker's
-context.
+Record the dispatched agent's id and actual model when reported. Reuse that
+worker for fixes with `SendMessage` to the recorded id when the live tool
+supports it. A new `Agent` call starts a fresh agent.
 
 ## Skill invocation
 

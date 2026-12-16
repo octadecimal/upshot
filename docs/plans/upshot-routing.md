@@ -155,26 +155,21 @@ Package tests alone cannot establish that a planner recovered intent.
 
 ### Slice 1: Discover eligible candidates
 
-- **Status:** in progress
+- **Status:** merged in #94
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+Defined candidate evidence and dispatch requirements in the routing
+reference and mapped them to the live tool surfaces for Codex and Claude
+Code. The provider guides retain their existing standalone defaults.
 
-**Outcome** The routing reference and provider guides define a common
-candidate and dispatch contract (decision 1).
+Rules:
 
-**Changes for members** Ask which models are available and which tools or
-permissions each role needs. Preserve existing standalone defaults.
-
-Translate live discovery, child support, isolation, history, effort and
-follow-up for both existing hosts. Distinguish a partial list, a listed
-candidate, a successful dispatch and a rejection. Profiles may suggest
-strengths but cannot grant a capability. Unknown models may take bounded
-work only with confirmed capabilities. Keep explicit model pins binding.
-
-**Verify** Replay a truncated catalog, a listed but disabled provider, an
-unknown model and the same model billed through two harnesses. Confirm no
-invented tool, identifier, price or silent replacement.
+- Track eligibility and dispatch evidence per harness, provider instance,
+  model and subscription route. A partial catalog leaves omitted entries
+  unresolved, and a listing alone does not establish a successful launch.
+- Confirm required tools, permissions and settings through live evidence.
+  Profiles suggest strengths. An unprofiled model may take bounded work
+  with confirmed capabilities. Explicit model pins remain binding.
 
 ### Slice 2: Interpret capacity and estimate a build
 

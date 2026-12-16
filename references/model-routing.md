@@ -10,21 +10,60 @@ harness: [codex.md](providers/codex.md) or [claude-code.md](providers/claude-cod
 It maps each role and tier to models, and the dispatch header to the actual
 dispatch and follow-up tools.
 
+## Candidate discovery
+
+Start with the task's role and the tools, permissions, checkout, history,
+effort and follow-up it needs. Include the user's model pin, provider and
+cost limits. Read the live schema and the relevant provider guide to find the
+available dispatch paths. Reuse discovery from the current session when it
+still covers the assignment. Verify any missing requirement through supported
+read-only discovery when the host allows it.
+
+Keep the following evidence with each candidate:
+
+| Evidence | What to record |
+| --- | --- |
+| Route | The harness and dispatch path, the provider instance or equivalent host identity, the exact model id or accepted alias, and the subscription or account route when the host identifies it. Record an unreported subscription as unknown. |
+| Discovery | The live source and its scope, including whether the result was complete, filtered or truncated. Infer catalog absence only from a complete result that covers the requested route and model. |
+| Capabilities | Supported child and cross-provider dispatch, required tools and permissions, isolation, accepted effort and history modes, and continuation. Include any host or provider restriction that applies. |
+| Profile | Curated role and strength guidance. Profiles suggest where to look. A capability must come from the live schema, configuration or observed behavior on that route, within the scope of that evidence. |
+| Attempt | Whether the candidate was only listed, a dispatch is pending, the child started, or the host rejected it. Record the returned child handle and actual model when reported, or the specific rejection. |
+
+Compare candidates by route. The same model through two harnesses can have
+different permissions, billing and dispatch outcomes. Keep their evidence
+separate even if the model ids match. A listing establishes that the host
+returned an id or alias. A queued or starting result leaves dispatch pending
+until the host confirms the child began. Treat a rejection at its observed
+scope, such as the model, the provider instance or the requested isolation
+setting. A rejected route supplies no evidence about a separate one. An
+ambiguous failure leaves its cause unknown.
+
+A listed candidate is eligible only when the host supports the requested
+dispatch, the requirements are confirmed and the route fits the user's
+limits. A disabled provider remains ineligible even if its list contains a
+model. A model with no curated profile may take bounded work when the
+capabilities for that assignment are confirmed. Use the provider guide's
+existing defaults and fallbacks where they apply. Keep an explicit model pin
+binding. If the pinned model cannot run within the limits, report the missing
+evidence or rejection and leave the task unassigned. Explain any permitted
+substitute and record what ran. Discovery itself does not authorize a trial
+dispatch or any extra spending.
+
 ## T3 Code model discovery
 
-Before the first `delegate_task`, use `orchestrator_capabilities` without
-`search` when the thread needs to check several model families or providers.
-For planning, include the reviewer as well as the planner in that check.
-Reuse the result for dispatch. T3's default response is a shortlist, and
-`search` filters models while provider capability flags can remain visible.
-An empty `models` list from an unrelated search, or a model missing from a
-shortlist with omitted entries, leaves that model's availability unknown.
+From either harness, use the live `orchestrator_capabilities` tool before
+the first `delegate_task`, following the host's call limits. Start without a
+search when checking several families or providers. For planning, include
+the reviewer as well as the planner in that check. Match each model to its
+provider instance, `canRunChildTask` or `canRunCrossProviderChildTask` as
+applicable, the listed options and any reported constraints.
 
-If the result leaves a needed model unresolved, search for its family or exact
-id only when the live host permits another call. Follow the host's call limits.
-Use a confirmed model under the provider's fallback rules when applicable. If
-no eligible model can be confirmed, say what the catalog did and did not show
-and follow the fallback for that role. Use only live model ids for dispatch.
+The default result can be a shortlist. An omitted-model count or search
+filter limits what can be concluded from an empty or missing match, even if
+provider flags remain visible. If a needed family or exact id is unresolved,
+look it up only if the host permits another call. Reuse the result for
+dispatch. When no eligible model can be confirmed, explain the gap and
+follow the applicable role fallback within the user's limits.
 
 ## Roles
 
@@ -129,11 +168,20 @@ do not assume every review requires the planner.
 
 ## Dispatch and escalation
 
-Set model and reasoning effort explicitly. Prompt templates describe each dispatch
-with a neutral header: `task`, `role`, `tier`, `effort`, `history`, `write_scope`,
-and `message`. Translate it with the provider file, which states how to give a
-worker a focused brief or a small partial history and which history modes accept
-model and effort overrides. Adapt to the actual tool schema when it differs.
+Set the selected model and effort explicitly for routed work. Prompt
+templates use a neutral header containing `task`, `role`, `tier`, `effort`,
+`history`, `write_scope` and `message`. Carry the selected route, required
+tools and permissions, and checkout isolation alongside the header. A brief
+can request read-only work. When the assignment requires enforced read-only
+access or checkout isolation, confirm the dispatch path can enforce it.
+
+Translate the header with the provider guide and the live tool schema. If a
+history mode conflicts with an explicit model or effort, send a fresh brief
+with only the allowed context when that satisfies the history requirement.
+If a required mode, setting or permission has no valid translation, use
+another eligible path or report the limitation. Record the child handle and
+use the same route's supported follow-up mechanism when continuing the
+assignment.
 
 Keep workers' context limited to their task, shared contracts, relevant paths and
 evidence, acceptance checks, and constraints. Reuse an existing worker for fixes
