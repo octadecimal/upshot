@@ -1,7 +1,7 @@
 {
   "name": "upshot",
-  "version": "2.0.0",
-  "description": "Complete Codex workflow: Astra planning, repo plans built slice by slice, economical workers, UI previews, TDD, debugging, reviews, worktrees, and green PR completion.",
+  "version": "3.0.0",
+  "description": "Explore designs with Astra, turn choices into plans built slice by slice, and deliver through a green PR with economical workers, TDD, debugging, reviews, and worktrees.",
   "author": {
     "name": "octadecimal",
     "url": "https://github.com/octadecimal"
@@ -12,7 +12,7 @@
   "interface": {
     "displayName": "Upshot",
     "shortDescription": "Plan, build, deliver green PRs",
-    "longDescription": "A complete development workflow for Codex: Astra planning, optional auto execution, economical workers, live UI mockups, TDD, debugging, reviews, worktrees, skill authoring, and passing CI before hands-on testing and merge approval. A repository can keep its plans as checked Markdown and have them built slice by slice through to merged pull requests.",
+    "longDescription": "Compare approaches and review live UI studies with Astra, then carry agreed decisions into formal planning. Upshot supports optional auto execution, economical workers, TDD, debugging, reviews, worktrees, and passing CI before hands-on testing and merge approval. A repository can keep its plans as checked Markdown and have them built slice by slice through to merged pull requests.",
     "developerName": "octadecimal",
     "category": "Productivity",
     "capabilities": [],
@@ -21,7 +21,7 @@
     "privacyPolicyURL": "https://github.com/octadecimal/upshot/blob/main/PRIVACY.md",
     "termsOfServiceURL": "https://github.com/octadecimal/upshot/blob/main/TERMS.md",
     "defaultPrompt": [
-      "Use $upshot-plan to brainstorm this change.",
+      "Use $upshot-brainstorm to compare approaches for this change.",
       "Use $upshot-plan in auto mode to deliver this change through a green PR.",
       "Use $upshot-deliver to prepare this branch for my hands-on testing."
     ],

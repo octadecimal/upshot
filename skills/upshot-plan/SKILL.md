@@ -1,6 +1,6 @@
 ---
 name: upshot-plan
-description: Brainstorm and plan new projects, features, UI designs, components, and behavior changes with the planner before implementation. Includes UI mockup previews, economical workers, and optional execution through a green PR. In a repository that keeps plans, writes the plan, opens its pull request, and hands it to a build with one question. For finishing an existing branch, use upshot-deliver.
+description: Use when the user wants a formal plan for new work, an agreed design, or a revision to an existing plan. In a repository with plans, prepares the plan pull request and build handoff.
 ---
 
 # Upshot Plan
@@ -9,12 +9,27 @@ Turn the user's goal into verified work. The planner owns planning; one coordina
 owns integration. Follow the repository's instructions and permissions. This
 skill explicitly permits bounded subagent delegation and model selection.
 
-This is the brainstorming entry point, not a second design gate after another
-brainstorming skill. Carry existing decisions and approvals forward. A feasibility
-request can end with findings; do not turn a throwaway probe into product work.
-
 If you are already a dispatched worker, perform only your assigned task. Do not
 restart this workflow, create another planner, or broaden your authority.
+
+## Resolve intent first
+
+Resolve the user's current intent on entry and on resume, before any formal
+planning step. If they explicitly invoked Plan to brainstorm, compare options
+or continue a design discussion, read and apply
+[Brainstorm](../upshot-brainstorm/SKILL.md) in place, even for a short exchange.
+Keep one conversation and reuse the planner. A focused feasibility request can
+end with findings. Exploration and brief-only requests end at their requested
+boundary without starting index adoption or formal plan review.
+
+When the request includes formal planning, continue once after the requested
+exploration, or go straight to planning from a settled spec. Reconcile an
+existing [design brief](../../references/design-checkpoint.md#resume-and-hand-off)
+once against current instructions and the user's latest words. Carry confirmed
+decisions with dates and sources, mark tentative defaults as open and distinguish
+observed behavior from synthetic fixture details. Reuse confirmed approvals at
+their recorded revision. Revisit only affected choices or unresolved gates.
+Use the same brief with or without a planning index.
 
 **Name the thread.** Once the subject is clear, rename this thread
 `Plan: <subject>`, as [thread titles](../../references/threads.md#titles)
@@ -79,7 +94,9 @@ Use the user's latest intent:
 
 | Intent | Behavior |
 | --- | --- |
-| Brainstorm, explore options, or explicitly plan only | Research and discuss; stop with a proposal. |
+| Explore, or capture a design brief | Apply Brainstorm in place and stop at the requested boundary. |
+| Explore, then write a plan | Carry the decisions into formal planning once the exploration is ready. |
+| Plan an agreed spec, or explicitly plan only | Write the plan under applicable publication limits. Plan-only excludes implementation. |
 | Collaborative execution (default) | Present a concrete plan. Ask once only if implementation has not already been requested or approved; then deliver through a green PR. |
 | Auto, proceed autonomously, or work through to a green PR | State the plan and proceed within the authorized scope; do not request the same approval again. |
 
@@ -103,21 +120,10 @@ brainstorm-only, design-only, and plan-only limits.
 
 Inspect relevant code, callers, tests, project guidance, and CI definitions before
 choosing a solution. Use the repository's required navigation tools. Reuse existing
-behavior. Ask only questions whose answers materially affect the result; ask one
-at a time when brainstorming. For clear requests, propose a short plan. For real
+behavior. Use the [shared choice format](../../references/design-questions.md)
+for material questions. For clear requests, propose a short plan. For real
 ambiguity, compare plausible approaches and recommend one. Avoid compulsory specs,
 ceremonial questions, or unrelated refactors.
-
-**Ask design questions as multi-choice prompts.** Put each question that has
-answers to choose between as one prompt with two to four distinct options. The
-option you recommend comes first, is marked as recommended, and says why in a
-line. Give each other option the tradeoff that would make someone pick it, and
-leave room for an answer of the user's own. Use the harness's question prompt
-when the live tool schema has one, so the user answers with a click; otherwise
-write a numbered list in the message. Ask one question at a time, and wait for
-the answer before work that depends on it. A question with no set of answers
-to choose between, such as what a name should be, stays an open question. This
-changes how a question is put, not how many are asked.
 
 Choose the depth explicitly: a **spike** answers a feasibility question with
 clearly disposable artifacts; **bounded** work changes an existing understood

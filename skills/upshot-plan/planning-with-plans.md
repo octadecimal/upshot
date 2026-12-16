@@ -8,6 +8,12 @@ and include the index, first plan, shared launcher, contributor instructions,
 and CI check in the plan PR and its handoff.
 Without an index or adoption opt-in, follow [the skill](SKILL.md) as written.
 
+Enter this workflow when formal planning is requested, including the formal
+step of a combined request. Resolve exploration and brief-only intent using
+[Plan's entry guidance](SKILL.md#resolve-intent-first) before coming here.
+Carry reconciled decisions and current approvals into the draft once. Keep
+remaining plan review gates and their own approval scope.
+
 Here planning ends in a merged plan, not in built code. This thread takes a
 subject from a question to a plan pull request, asks the user one question
 about merging and building it, hands the answer to a build, and settles. It
@@ -134,6 +140,17 @@ Tell the user in one or two lines what is in flight and how the plan works
 around it.
 
 ## 3. Writing the plan
+
+Use the [mockup format](../../references/plan-format.md#mockups) for current
+approved evidence. Group several approved studies in the owning slice's one
+self-contained file. If another slice needs a study, copy it into that slice's
+self-contained file. Preserve study IDs, revisions and selected states, and
+check relative links and interactions in each copy offline. Link each slice's
+file from its `Mockup:` entry. Record the destinations in the local study index
+and point retired entries to Git history when available.
+
+Derive dependencies from what must exist to start verifiable work. The order in
+which the user explored or approved areas supplies no prerequisite.
 
 Write on a planning branch, as
 [branch names](../../references/plan-format.md#branch-names) says. When this

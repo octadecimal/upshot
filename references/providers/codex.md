@@ -159,4 +159,5 @@ tools are described in the [Codex tool guidance](../../skills/upshot-start/refer
 
 ## Skill invocation
 
-Mention an Upshot skill as `$skill-name`, for example `$upshot-plan`.
+Mention an Upshot skill as `$skill-name`, for example `$upshot-brainstorm`
+to explore options or `$upshot-plan` to write a plan.

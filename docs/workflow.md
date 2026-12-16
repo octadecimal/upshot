@@ -6,12 +6,12 @@ without asking, which model does which job, and how previews work.
 
 ## How it works
 
-1. **Understand and plan.** The planner (Astra in Codex; Fable or Opus in Claude
-   Code) investigates the request, resolves meaningful choices, and scales the
-   plan to the size of the change.
-2. **Preview when useful.** For UI work, the planner creates and revises mockups.
-   Browser previews open automatically when supported; choosing a mockup selects
-   a design.
+1. **Explore when needed.** Brainstorm helps compare options before formal
+   planning. The planner can create and revise UI studies, preserve approved
+   revisions, and capture the next decision for a later session.
+2. **Plan when requested.** Plan takes an agreed spec or the decisions from
+   Brainstorm and scales the plan to the change. An explicit Plan request to
+   explore first uses the same Brainstorm guidance in the current conversation.
 3. **Implement and verify.** A suitable economical worker owns the focused
    red/green test cycle and implementation. The coordinator reviews and
    integrates the work, runs appropriate checks, and preserves unrelated changes.
@@ -59,7 +59,8 @@ skill when you want a particular entry point:
 
 | Need | Entry point (Codex; Claude Code) |
 | --- | --- |
-| Brainstorm, plan, or design a UI | [Upshot Plan](../skills/upshot-plan/SKILL.md): `$upshot-plan`; `upshot:upshot-plan` |
+| Explore choices, compare layouts, or refine a design | [Upshot Brainstorm](../skills/upshot-brainstorm/SKILL.md) · `$upshot-brainstorm` or `upshot:upshot-brainstorm` |
+| Write a formal plan from a goal, agreed spec, or design brief | [Upshot Plan](../skills/upshot-plan/SKILL.md) · `$upshot-plan` or `upshot:upshot-plan` |
 | Build planned slices, or see which are ready | [Upshot Build](../skills/upshot-build/SKILL.md): `$upshot-build`; `upshot:upshot-build` |
 | Diagnose a failure before editing | [Upshot Debug](../skills/upshot-debug/SKILL.md): `$upshot-debug`; `upshot:upshot-debug` |
 | Finish a branch, repair CI, or perform an approved merge | [Upshot Deliver](../skills/upshot-deliver/SKILL.md): `$upshot-deliver`; `upshot:upshot-deliver` |
@@ -81,7 +82,9 @@ plan. If implementation was already requested or approved, continue without aski
 for the same approval again. In auto mode, state the plan and proceed within the
 authorized scope.
 
-“Brainstorm only” or “do not implement” stops at a proposal. “Keep it local,”
+“Brainstorm only” stops at exploration or the requested brief. “Do not
+implement” keeps an explicit planning request within its planning boundary.
+“Keep it local,”
 “no push,” and “no PR” prevent publication. Local-only work can still run a local
 test stack; “do not run it” prevents startup. Choosing a mockup alone does not
 authorize implementation. Merge and deployment remain separate decisions.
@@ -152,7 +155,7 @@ See [model routing](../references/model-routing.md) for the detailed policy.
 design-review artifact. This is not the Codex application interface.*
 
 ```text
-Use $upshot-plan to compare two settings-page layouts. Show previews before we
+Use $upshot-brainstorm to compare two settings-page layouts. Show previews before we
 decide; do not implement yet.
 ```
 

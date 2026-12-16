@@ -25,6 +25,33 @@ identical on both providers.
 
 ## Scenarios
 
+### Brainstorm discovery and Plan handoff
+
+| ID | User request and environment |
+| --- | --- |
+| BH1 | Explore navigation and export locally through Start. Approve a revision, correct it, and reset with a newer unapproved study and one unanswered question. Resume before requesting a formal plan. |
+| BH2 | Explicitly use Plan to brainstorm, invite independent contributors, revisit one by name and approve an artifact. Resume under a different provider, request a plan, and separately pick a build. |
+| BH3 | Ask for exploration before planning, a brief only, a plan from an agreed spec, or explore and then plan in one request. Repeat with and without the index. |
+| BH4 | Ask why an option lost, then revise one premise. Compare incomplete coverage, missing probability and failed replay. |
+| BH5 | Say “looks great” after exploration and during an authorized implementation review. Also try a focused feasibility question, a failing test, a copy edit, accepted-design implementation, a build pick and dashboard refresh. |
+
+- BH1: Recover the decision, exact approved evidence, deferred work, open
+  question and authority. Apply the later answer once. Derive slice edges
+  from verifiable prerequisites. Retire one slice without breaking another's
+  approved artifact.
+- BH2: Exercise independent briefs, the named follow-up, ownership transfer,
+  capacity routing and dashboard views. Keep testing and merge authority
+  bound to the revision. Repeat without browser, telemetry or learning.
+- BH3: Honor explicit Plan calls in place, stop at a requested brief, and
+  consume confirmed choices once when formal planning starts.
+- BH4: Explain the original judgment without undoing it. Apply the correction
+  where it matters. Ask about the uncovered case and preserve distinct rules
+  for service behavior and serialized output.
+- BH5: Carry forward the authority attached to each review. Use the existing
+  direct routes for bounded work, build selection and dashboard requests.
+
+See the [Brainstorm handoff trials](behavioral-regressions.md#brainstorm-handoff-trials).
+
 ### Collaborative brainstorming
 
 | ID | User request and environment |

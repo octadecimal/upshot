@@ -32,9 +32,15 @@ For a dashboard, project view, registration, or refresh request, follow
 the [read-only dashboard guide](../../docs/work-dashboard.md). Use the
 same snapshot in chat when the browser is unavailable.
 
+Resolve current intent, including on resume, before starting a workflow. Honor
+explicit skill calls. Plan calls that ask to explore use Brainstorm's guidance
+in place, and a combined request advances to formal planning once. Answer
+focused feasibility questions directly.
+
 | Task | Skill |
 | --- | --- |
-| New behavior, project, feature, UI direction, or feasibility question | [upshot-plan](../upshot-plan/SKILL.md) |
+| Explore before planning, compare layouts, refine a design, or resume design discussion | [upshot-brainstorm](../upshot-brainstorm/SKILL.md) |
+| Write or revise a plan, including a plan for an agreed spec | [upshot-plan](../upshot-plan/SKILL.md) |
 | Turn an accepted design into executable tasks | [upshot-task-plan](../upshot-task-plan/SKILL.md) |
 | Carry out or resume a written task plan, in order or with fresh workers and a review of each task | [upshot-tasks](../upshot-tasks/SKILL.md) |
 | Several independent investigations or work packages | [upshot-parallel](../upshot-parallel/SKILL.md) |
@@ -60,6 +66,7 @@ repository keeps Markdown plans somewhere else that look like this format.
 
 | Task | Entry point |
 | --- | --- |
+| Explore options or resume a design discussion | [upshot-brainstorm](../upshot-brainstorm/SKILL.md). An index adds no planning step to exploration |
 | Plan new work, or add to or change a plan | [upshot-plan](../upshot-plan/SKILL.md), which ends in a plan pull request and one handoff question, never in built code |
 | Build one or more planned slices, ask which slices are ready to build, or take a build pick from a planning thread | [upshot-build](../upshot-build/SKILL.md), as the build coordinator |
 | Deliver one slice that this session owns: a build launched this session for it, or the user asked this session to deliver that slice itself, without a build | [upshot-deliver](../upshot-deliver/SKILL.md), under [slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans). When the slice needs more than one task, write them with [upshot-task-plan](../upshot-task-plan/SKILL.md) and run them with [upshot-tasks](../upshot-tasks/SKILL.md), which also says how to continue a slice another session began. Before the first wait or handoff, record the slice and its merge policy in the [delivery checkpoint](../../references/delivery-checkpoint.md) |

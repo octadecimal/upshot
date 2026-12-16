@@ -1,5 +1,8 @@
 # Antigravity worker dispatch
 
+For native skill discovery, use `/upshot-brainstorm` to explore options or
+`/upshot-plan` to plan. See the [local install guide](../../docs/install.md#install-locally-in-antigravity).
+
 Use this guide when the host exposes an Antigravity worker route. For a trial,
 use a disposable repository with synthetic inputs, a bounded brief and an
 account with included model quota. Keep the repository, raw tool output and

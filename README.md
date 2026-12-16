@@ -47,7 +47,7 @@ Nothing merges without your approval.
   where it is ambiguous, wrong on some input, or over a line the project set.
   It is opt-in and never holds a build.
 
-Version 2.0.0 has 15 skills, the same in Claude Code and Codex.
+Version 3.0.0 has 16 skills shared by Claude Code, Codex, and Antigravity CLI.
 
 ## How it works
 
@@ -145,7 +145,8 @@ chosen:
 | [`upshot-init`](skills/upshot-init/SKILL.md) | Adopt plans or repair a project integration |
 | [`upshot-update`](skills/upshot-update/SKILL.md) | Refresh installed Upshot and update an existing project pin |
 | [`upshot-start`](skills/upshot-start/SKILL.md) | Select the skills a development task needs. Sessions start here |
-| [`upshot-plan`](skills/upshot-plan/SKILL.md) | Brainstorm, design a UI with mockup previews, and plan. In a repository with plans, write the plan and open its pull request |
+| [`upshot-brainstorm`](skills/upshot-brainstorm/SKILL.md) | Explore options, compare UI studies, and carry decisions forward |
+| [`upshot-plan`](skills/upshot-plan/SKILL.md) | Turn decisions into a formal plan. In a repository with plans, write the plan and open its pull request |
 | [`upshot-build`](skills/upshot-build/SKILL.md) | See which slices are ready, and build the ones you pick through to merged pull requests |
 | [`upshot-deliver`](skills/upshot-deliver/SKILL.md) | Finish a branch: verification, review, an open pull request, green CI, and a testing handoff |
 | [`upshot-task-plan`](skills/upshot-task-plan/SKILL.md) | Turn an accepted design into executable tasks |
@@ -158,8 +159,7 @@ chosen:
 | [`upshot-verify`](skills/upshot-verify/SKILL.md) | Back a claim that work is done, fixed, or passing with evidence |
 | [`upshot-author-skills`](skills/upshot-author-skills/SKILL.md) | Create, edit, and test agent skills |
 
-To pick one yourself, name it: `upshot:upshot-plan` in Claude Code,
-`$upshot-plan` in Codex.
+To invoke a skill directly, see [skill invocation examples](docs/workflow.md#use-natural-prompts).
 
 ## Stay in control
 
@@ -167,7 +167,7 @@ To pick one yourself, name it: `upshot:upshot-plan` in Claude Code,
 | --- | --- |
 | Nothing special | Upshot discusses the choices that matter and shows a plan. It builds once you have asked for the work or approved it, and never asks for the same approval twice |
 | “Go ahead” or “auto” | It states the plan and carries on to a green pull request |
-| “Brainstorm only” | It stops at a proposal in the conversation. Nothing is pushed |
+| “Brainstorm only” | Explore in the conversation and capture local decisions within your limits |
 | “Plan only” | Nothing is built. In a repository with plans, the plan's pull request still opens |
 | “Keep it local”, “no push”, “no PR” | Nothing is published |
 | “Do not run it” | No local app is started |
