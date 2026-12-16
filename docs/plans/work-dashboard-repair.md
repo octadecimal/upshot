@@ -74,31 +74,25 @@ Rules:
 
 ### Slice 3: Publish and load assignment observations
 
-- **Status:** in progress
+- **Status:** merged in #128
 - **Depends on:** work-dashboard-repair/2
 - **Merge:** on green
 
-Picked for a build by the user on Dec 15, 2026.
+Normal dashboard refreshes read locally published Build and Review
+assignments. The [dashboard guide](../work-dashboard.md) describes the
+publisher, observation overrides, and retention.
 
-**Outcome** A normal refresh uses sanitized assignment observations published
-by Build and Review. A private, versioned store outside repositories holds
-one file per coordinator run, with one owning writer and atomic replacements.
-Merge files on read and keep explicit observation files usable as overrides.
-Publish on state transitions and refresh observation time on verified progress
-or wait checks, including waiting runs with no transition. Workers do not
-publish. Deduplicate by stable attempt identity and preserve terminal state
-when delayed observations arrive. Use the coverage contract from Slice 2.
+Rules:
 
-Scope records to registered project IDs. Allow opaque IDs, slice references,
-state, display labels, model, harness, timestamps, and pool IDs. Keep prompts,
-thread contents, raw handles, credentials, and account identifiers out of
-the store. Document the publisher and retention in the
-[dashboard guide](../work-dashboard.md) and
-[assignment contract](../../references/routed-assignments.md).
-
-Verify concurrent runs retain their own updates, a long-running attempt
-stays current after a verified check, a delayed update cannot revive terminal
-work, and an unregistered project stays out of the snapshot.
+- Only the coordinator publishes for its registered project. Atomically
+  replace its private, versioned run file with allowlisted display evidence.
+- Publish transitions and checks that verify the attempt's current state.
+  Refresh only the verified attempts, using the time of the check.
+- Merge by stable attempt ID and preserve terminal states on replay. Treat
+  persisted ledgers as partial and exclude stale evidence from active counts.
+- Keep explicit observations as a refresh override with caller-supplied
+  capacity. Live host reconciliation and capacity collection stay with
+  the refresh coordinator.
 
 ### Slice 4: Reconcile work underway in T3
 
