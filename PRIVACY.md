@@ -126,6 +126,12 @@ each with your own account or your own tools:
 
 Upshot writes these, and the developer never receives them:
 
+- With explicit opt-in, `~/.upshot-learning/outcomes.sqlite` holds a versioned
+  local record of opaque project and task IDs, model revisions, work categories,
+  results, attempts, rework and optional measurements. The learning helper
+  accepts a fixed set of fields and has no network or export interface. It
+  stores no prompt text, code, credentials or account identifiers.
+
 - `.upshot/` in the working tree, which holds task briefs and review
   packages.
 - `<git-common-dir>/upshot/`, which holds checkpoints and task plans.
@@ -158,6 +164,10 @@ until you delete them. The plans, code, commits, and pull requests that the
 agent makes for you are your own work, in your own repository.
 
 ## Your controls
+
+- Turn local learning on or off. Turning it off stops collection and use in
+  comparisons. Inspect or correct saved outcomes, forget a project's outcomes,
+  or clear the entire learning history separately.
 
 - Delete any of the files above at any time. Stop a preview before deleting
   its session folder.

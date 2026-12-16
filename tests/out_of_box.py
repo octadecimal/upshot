@@ -43,7 +43,7 @@ WINDOWS = sys.platform == "win32"
 # in the environment's own folder, so the real interpreter is the one it was made from.
 REAL_PYTHON = Path((getattr(sys, "_base_executable", "") if WINDOWS else "") or sys.executable)
 
-STEPS = ("preview", "plan tools", "hook", "python helpers", "capacity")
+STEPS = ("preview", "plan tools", "hook", "python helpers", "capacity", "local learning")
 
 
 @dataclass(frozen=True)
@@ -73,6 +73,7 @@ HELPERS: dict[str, Helper] = {
     "skills/upshot-tasks/scripts/task_brief.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/review_package.py": Helper("python helpers"),
     "skills/upshot-debug/scripts/find_test_polluter.py": Helper("python helpers", caller_command=True),
+    "tools/routing/learning.mjs": Helper("local learning"),
 }
 
 # Every program the narrow search path may reach, by the install that brings it. Names are compared
@@ -1176,6 +1177,11 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         env = with_coverage(narrow.env, folder)
         settle(problems, run_step("capacity", [node, "--test", "tests/capacity.test.mjs"], env, ROOT))
         settle(problems, *unreached_problems("capacity", node_helpers("capacity"), loaded_scripts(Path(folder))))
+    with tempfile.TemporaryDirectory() as folder:
+        env = with_coverage(narrow.env, folder)
+        command = [node, "--test", "tests/routing-learning.test.mjs"]
+        settle(problems, run_step("local learning", command, env, ROOT))
+        settle(problems, *unreached_problems("local learning", node_helpers("local learning"), loaded_scripts(Path(folder))))
 
 
 def main(arguments: list[str]) -> int:
