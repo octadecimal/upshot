@@ -191,9 +191,10 @@ def prose_markdown(text: str) -> str:
 
 
 def heading_anchors(path: Path) -> set[str]:
-    """Name the GitHub anchor of every heading outside fenced examples."""
-    found: set[str] = set()
-    for line in prose_markdown(path.read_text(encoding="utf-8")).splitlines():
+    """Name the GitHub heading anchors and explicit aliases outside fenced examples."""
+    prose = prose_markdown(path.read_text(encoding="utf-8"))
+    found = set(re.findall(r'^<a name="([\w-]+)"></a>$', prose, re.M))
+    for line in prose.splitlines():
         match = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
         if match:
             kept = re.sub(r"[^\w\- ]", "", match[1].lower())
@@ -348,16 +349,16 @@ README_SECTION_HOMES = (
     ("Branch names", "docs/adopting.md", "Branch names"),
     ("Adopt plans in a repository", "docs/adopting.md", "Adopt plans in a repository"),
     ("Use natural prompts", "docs/workflow.md", "Use natural prompts"),
-    ("The skills", "README.md", "The skills"),
+    ("The skills", "README.md", "All 16 skills"),
     ("Control how far it goes", "docs/workflow.md", "Control how far it goes"),
     ("Model routing", "docs/workflow.md", "Model routing"),
     ("Preview UI designs", "docs/workflow.md", "Preview UI designs"),
     ("Optional Chrome DevTools MCP", "docs/workflow.md", "Optional Chrome DevTools MCP"),
     ("Requirements", "README.md", "Requirements"),
-    ("Install", "README.md", "Install"),
+    ("Install", "README.md", "Get started"),
     ("Install in Claude Code", "docs/install.md", "Install in Claude Code"),
     ("Install locally in Codex", "docs/install.md", "Install locally in Codex"),
-    ("Personal instructions", "README.md", "Make it your default"),
+    ("Personal instructions", "README.md", "Make Upshot your default in Claude Code or Codex"),
     ("Existing installations and artifacts", "docs/install.md", "Existing installations and artifacts"),
     ("Package for a plugin directory", "docs/install.md", "Package for a plugin directory"),
     ("Renamed in 2.0", OLD_NAME_FILE, "Renamed in 2.0"),
@@ -366,8 +367,8 @@ README_SECTION_HOMES = (
     ("Validate", "docs/contributing.md", "Validate"),
     ("License", "README.md", "License"),
 )
-DIAGRAMS = ("assets/how-it-works-light.svg", "assets/how-it-works-dark.svg")
-DIAGRAM_STEPS = ("Plan", "Preview", "Build and test", "Pull request and CI", "You test", "Merge")
+DIAGRAMS = ("assets/readme/csv-parallel-light.svg", "assets/readme/csv-parallel-dark.svg")
+DIAGRAM_STEPS = ("CSV writer", "Export dialog", "Connect export", "Browser test")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
@@ -462,6 +463,51 @@ def section_home_problems(files: dict[str, str]) -> list[str]:
             problems.append(f"{section}: {rel} has {titles.count(heading)} headings named {heading!r}")
         if rel != "README.md" and rel not in readme_links:
             problems.append(f"{section}: the README does not link {rel}")
+    return problems
+
+
+def readme_catalog_problems(readme: str, version: str, installed: set[str]) -> list[str]:
+    prose = prose_markdown(readme)
+    if re.findall(r"^# Upshot (\S+)$", prose, re.M) != ["3.0"]:
+        return ["The overview must be labeled Upshot 3.0"]
+
+    brainstorm = "upshot-brainstorm"
+    # The approved 3.0 overview can ship ahead of this one exact 2.0 package.
+    transitional = version == "2.0.0" and len(installed) == 15 and installed == EXPECTED_SKILLS
+    expected = installed | {brainstorm} if transitional else installed
+    if not transitional and (version != "3.0.0" or len(installed) != 16 or brainstorm not in installed):
+        return ["Expected the 2.0.0 inventory or the complete 3.0.0 inventory"]
+
+    counts = re.findall(r"\b(\d+) (?:Upshot )?skills\b", prose)
+    if not counts or set(counts) != {str(len(expected))}:
+        return ["The stated skill counts must match the catalog"]
+
+    lines = section_lines(readme, f"All {len(expected)} skills")
+    catalog = "\n".join(line for number, line, fenced, _ in markdown_lines(readme) if number in lines and not fenced)
+    groups = re.findall(r"<details>\s*<summary>[^<]+ · (\d+)</summary>(.*?)</details>", catalog, re.S)
+    if [int(count) for count, _ in groups] != [4, 4, 5, 3]:
+        return ["Expected four skill groups with 4, 4, 5 and 3 entries"]
+
+    names = []
+    problems = []
+    for count, group in groups:
+        entries = re.findall(r"^- (.+)$", group, re.M)
+        if len(entries) != int(count):
+            problems.append("A group count does not match its entries")
+        for row in entries:
+            entry, separator, _ = row.partition(" — ")
+            match = re.search(r"`(upshot-[a-z-]+)`", entry)
+            if not separator or not match:
+                problems.append(f"Invalid catalog entry: {entry}")
+                continue
+            name = match[1]
+            names.append(name)
+            label = f"`{name}`"
+            expected_entry = label if transitional and name == brainstorm else f"[{label}](skills/{name}/SKILL.md)"
+            if entry != expected_entry:
+                problems.append(f"Wrong link for {name}: {entry}")
+    if sorted(names) != sorted(expected):
+        problems.append("The catalog must list every expected skill exactly once")
     return problems
 
 
@@ -1119,6 +1165,14 @@ class PackageTests(unittest.TestCase):
         lines = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8").splitlines()
         self.assertLessEqual(len(lines), README_LINE_LIMIT, "move text to a page under docs/")
 
+    def test_readme_preserves_historical_anchors(self) -> None:
+        anchors = heading_anchors(PLUGIN_ROOT / "README.md")
+        self.assertLessEqual({
+            "how-it-works", "preview-ui-designs", "plans-slices-and-builds", "the-skills",
+            "stay-in-control", "requirements", "install", "claude-code", "codex",
+            "make-it-your-default", "try-it", "what-it-runs-on-your-machine", "documentation", "license",
+        }, anchors)
+
     def test_readme_diagram_is_two_plain_svg_files(self) -> None:
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
         picture = re.search(r"<picture>(.*?)</picture>", readme, re.S)
@@ -1133,15 +1187,12 @@ class PackageTests(unittest.TestCase):
         for rel in DIAGRAMS:
             with self.subTest(diagram=rel):
                 text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
-                self.assertEqual(image_size(PLUGIN_ROOT / rel), (770, 268))
+                self.assertEqual(image_size(PLUGIN_ROOT / rel), (440, 190))
                 self.assertNotRegex(text, r"(?i)<script|<foreignObject|<image|<use|<style|\bon\w+=|javascript:|@import|url\(")
                 # The namespace is a name, not a fetch. Nothing else in the file is a reference.
                 self.assertEqual(re.findall(r"""(?:href|src)=|https?://[^"'\s]+""", text), ["http://www.w3.org/2000/svg"])
                 texts[rel] = re.findall(r"<text[^>]*>([^<]*)</text>", text)
-                for number, step in enumerate(DIAGRAM_STEPS, start=1):
-                    self.assertIn(str(number), texts[rel])
-                    self.assertIn(step, texts[rel])
-                self.assertEqual(texts[rel].count("you"), 4)
+                self.assertEqual(texts[rel], list(DIAGRAM_STEPS))
         self.assertEqual(texts[light], texts[dark], "the two diagrams differ in more than color")
 
     def test_merge_exceptions_are_stated_once(self) -> None:
@@ -1487,23 +1538,56 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("export-ignore", attributes)
         self.assertNotIn("export-subst", attributes)
 
-    def test_readme_states_the_version_and_the_skill_count(self) -> None:
-        """What the README and the install guide state, not how often: every version and every count is the current one."""
+    def test_readme_catalog_matches_package(self) -> None:
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-        guide = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8")
-        self.assertIn(f"Version {EXPECTED_VERSION} has {len(EXPECTED_SKILLS)} skills", readme)
-        for name, text in (("README.md", readme), ("docs/install.md", guide)):
-            with self.subTest(file=name):
-                counts = re.findall(r"\b(\d+) (?:Upshot |`upshot:` )?skills\b", text)
-                self.assertTrue(counts, "states no skill count")
-                self.assertEqual(set(counts), {str(len(EXPECTED_SKILLS))})
-                versions = set(re.findall(r"\b[Vv]ersion (\d+\.\d+\.\d+)", text)) | set(re.findall(r"upshot-(?:codex-)?(\d+\.\d+\.\d+)\.zip", text))
-                self.assertLessEqual(versions, {EXPECTED_VERSION})
-        table = re.findall(r"^\| \[`(upshot-[a-z-]+)`\]\(skills/\1/SKILL\.md\) \|", readme, re.M)
-        self.assertEqual(sorted(table), sorted(EXPECTED_SKILLS), "the README's table does not list each skill once")
-        self.assertIn(f"upshot-codex-{EXPECTED_VERSION}.zip", guide)
+        skills_root = PLUGIN_ROOT / self.manifest["skills"]
+        installed = {path.parent.name for path in skills_root.glob("*/SKILL.md")}
+        self.assertEqual(readme_catalog_problems(readme, self.manifest["version"], installed), [])
         self.assertIn('src="assets/icon.svg"', readme)
         self.assertTrue((PLUGIN_ROOT / "assets" / "icon.svg").is_file())
+
+    def test_readme_catalog_version_transition(self) -> None:
+        # Synthetic catalog. The 3.0 case runs before that package ships.
+        groups = (
+            ("Explore and plan", ("start", "brainstorm", "plan", "task-plan")),
+            ("Build and coordinate", ("build", "tasks", "parallel", "worktrees")),
+            ("Test and deliver", ("tdd", "debug", "review", "verify", "deliver")),
+            ("Set up and extend", ("init", "update", "author-skills")),
+        )
+        sections = ["# Upshot 3.0\n\n## All 16 skills"]
+        for title, names in groups:
+            rows = [f"- [`upshot-{name}`](skills/upshot-{name}/SKILL.md) — Example" for name in names]
+            sections.append(f"<details>\n<summary>{title} · {len(names)}</summary>\n\n" + "\n".join(rows) + "\n\n</details>")
+        current = "\n\n".join(sections)
+        brainstorm = "[`upshot-brainstorm`](skills/upshot-brainstorm/SKILL.md)"
+        transitional = current.replace(brainstorm, "`upshot-brainstorm`")
+        installed = {f"upshot-{name}" for _, names in groups for name in names}
+        older = installed - {"upshot-brainstorm"}
+        self.assertEqual(readme_catalog_problems(current, "3.0.0", installed), [])
+        self.assertEqual(readme_catalog_problems(transitional, "2.0.0", older), [])
+        for version, skills, catalog in (
+            ("2.0.0", older, current),
+            ("2.0.0", older - {"upshot-plan"}, transitional),
+            ("2.0.0", older | {"upshot-extra"}, transitional),
+            ("2.0.1", older, transitional),
+            ("3.0.0", installed, transitional),
+            ("3.0.0", installed, current.replace("All 16 skills", "All 15 skills")),
+            ("3.0.0", installed, current.replace("Upshot 3.0", "Upshot 2.0")),
+            ("3.0.0", installed, current.replace("Build and coordinate · 4", "Build and coordinate · 5")),
+            ("3.0.0", installed, current.replace("upshot-plan", "upshot-start")),
+            ("3.0.0", installed, current.replace("upshot-plan", "upshot-extra")),
+            ("3.0.0", installed, current.replace("skills/upshot-plan/SKILL.md", "skills/upshot-plan/missing.md")),
+        ):
+            with self.subTest(version=version, skills=skills, catalog=catalog):
+                self.assertTrue(readme_catalog_problems(catalog, version, skills))
+
+    def test_install_guide_states_the_package_version_and_skill_count(self) -> None:
+        guide = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8")
+        counts = re.findall(r"\b(\d+) (?:Upshot |`upshot:` )?skills\b", guide)
+        self.assertEqual(set(counts), {str(len(EXPECTED_SKILLS))})
+        versions = set(re.findall(r"\b[Vv]ersion (\d+\.\d+\.\d+)", guide)) | set(re.findall(r"upshot-(?:codex-)?(\d+\.\d+\.\d+)\.zip", guide))
+        self.assertLessEqual(versions, {EXPECTED_VERSION})
+        self.assertIn(f"upshot-codex-{EXPECTED_VERSION}.zip", guide)
 
     def test_each_page_a_manifest_links_is_tracked_at_the_root(self) -> None:
         interface = self.manifest["interface"]
