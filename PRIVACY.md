@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), assignment selection.
+Last changed: December 16, 2026 (UTC), build assignments and independent review.
 
 Upshot is a plugin for Claude Code and Codex. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -72,6 +72,10 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
   preferences, capacity, and cost limits in memory. It can read opt-in local
   outcome comparisons and returns route decisions with their reasons.
   It writes no records, sends nothing, and starts no work or scheduler.
+- **Build and review routing** also tracks proposed routes, in-session
+  capacity holds, and observed child attempts. The local helper takes
+  those records from the coordinator and returns updated records. It
+  writes no files, starts no children, and sends nothing to a provider.
 
 The preview's launcher holds the plugin's one outbound request call. It uses
 it to ask a preview's server for its status, when starting or checking a
@@ -129,16 +133,17 @@ each with your own account or your own tools:
    request. Those hosts were confirmed from a run of each on December 14,
    2026.
 3. **A cross-provider review, only if you choose it.** When your session can
-   reach both providers, Upshot offers a
+   reach an eligible independent model provider, Upshot offers a
    [cross-provider review](references/cross-provider-review.md). If you
-   accept, the agent sends the other provider's model the plan, or a slice's
+   accept, the agent sends the selected independent model the plan, or a slice's
    plan and diff, through your harness's own tools. With the independent
    approach it sends your request, the constraints, and the documents to
    read. Planning asks once for a plan. A build asks once, when its pick
    holds a slice that members will see, and that answer covers such slices
-   for the whole build, including one added later. If the approved model is unavailable, the same approved material may be
-   sent to an eligible replacement model at that same provider, subject to
-   your model, provider, and cost limits. Nothing is sent unless you say yes
+   for the whole build, including one added later. If an approved attempt
+   qualifies for replacement, the same approved material may be sent to an
+   eligible model within your existing review scope, model, provider, and
+   cost limits. Nothing is sent unless you say yes
    or ask for the review by name.
 4. **An explicitly requested Antigravity worker trial.** Your harness may send
    a synthetic task brief, the disposable fixture path and contents, and test
