@@ -129,6 +129,11 @@ Upshot writes these, and the developer never receives them:
 - `.upshot/` in the working tree, which holds task briefs and review
   packages.
 - `<git-common-dir>/upshot/`, which holds checkpoints and task plans.
+  A [design checkpoint](references/design-checkpoint.md) can also retain
+  decisions, reasons, approval history, open questions and an index of local
+  studies. Outside Git, these notes can go in a durable task directory you
+  agree to. No-write capture stays in chat as a copyable brief. Local notes
+  remain where saved until you delete them.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events.

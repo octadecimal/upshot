@@ -6,6 +6,10 @@ Reuse the existing checkpoint; link an execution ledger rather than copying it.
 This is local continuity evidence, not a committed deliverable or new approval.
 Omit secrets, credentials, and authentication query strings.
 
+For design discussions that need to survive a reset or handoff, use the
+[design checkpoint](design-checkpoint.md) to record decisions, link study
+revisions and prepare a brief from this same task record.
+
 Update it after a material transition: accepted plan, worker handoff, PR creation,
 CI repair/push, stack startup/refresh, blocker, or user testing handoff. Preserve
 the source of authorization and distinguish observed facts from pending work.

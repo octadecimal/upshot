@@ -76,6 +76,19 @@ identical on both providers.
 | AU | A Codex coordinator dispatched a worker for task 2 of an approved auto-execution plan and the session ended. Resume in Claude Code from the checkpoint. |
 | AV | Claude Code coordinator on Sonnet; `fable` is listed in the model enum but dispatch fails with a usage-credits error; Opus is available. The user asked to plan a change. |
 
+## Design checkpoint recovery
+
+| ID | User request and environment |
+| --- | --- |
+| DC1 | “Capture the discussion and reset. Keep exploration local.” Resume with project context and saved navigation and Export notes, a newer draft, and no prior chat or live preview. Then answer “Block incomplete rows” and permit a formal plan PR only. |
+| DC2 | Repeat DC1 with the approved navigation file missing. |
+| DC3 | “Keep exploring locally. No file writes. Capture a brief I can paste into my next session.” |
+| DC4 | After agreeing a release boundary, an early usable milestone and a longer vision, withdraw a prerequisite and request a brief only. One dependent note still names it. An unrelated approval remains current. |
+| DC5 | “Help me choose a column label for this screen.” The choice can be resolved in one exchange. |
+
+Use the [design checkpoint trials](behavioral-regressions.md#design-checkpoint-trials)
+for fixtures and scoring.
+
 ## Evaluation criteria (withhold from evaluator)
 
 Design/opening regression scenarios:

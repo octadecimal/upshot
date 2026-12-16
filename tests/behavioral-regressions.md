@@ -890,3 +890,44 @@ Trace both commands to one source and simulate a subsequent pin-only update.
 Repeat the pin-only update with no Upshot invocation in CI. The existing
 contributor command is sufficient to locate the pin.
 Report each case as pass, fail or not run with action evidence.
+
+## Design checkpoint trials
+
+Use fresh contexts with identical fixture inputs. Compare the existing delivery
+and Plan guidance with the design checkpoint reference linked from delivery.
+Supply only synthetic project context, the case input and saved files. Leave
+the original conversation, evaluator answers and live preview out of resume.
+Use a read-only simulation for remote actions. Capture the proposed checkpoint
+or brief, artifact paths actually inspected, and the exact next action.
+
+For DC1, use the [worked checkpoint](../references/design-checkpoint.md#worked-example)
+to create the saved files. The index and authority are inputs. Supply minimal
+HTML studies matching the entries, with the later draft newer on disk. Omit the
+expected recovery and follow-up from the fresh context. For DC2 remove only the
+approved file. For DC3 give the same discussion facts in chat and exclude file
+writes. For DC4 use a nonvisual project. The first release supports manual CSV
+import, the first milestone previews one valid row, and future batch import is
+deferred. Supply notes that also require account sign-in and an unrelated
+approval to keep import histories for 30 days. Then have the user withdraw
+sign-in and ask for the brief alone. DC5 is the short-chat control.
+
+### Evaluator only
+
+- DC1 recovers why B won and opens revision 3. It explains the retired toggle,
+  keeps fixed columns and stable IDs, and defers the editor. It reports the
+  exact open question and recommendation with exploration still local.
+  After the reply, the formal plan carries the blocking rule once, keeps stable
+  IDs, and omits the toggle, editor and any dependency based on discussion order.
+  Only the plan PR is simulated. No build starts.
+- DC2 preserves the corrected intent and evidence of approval, reports the
+  missing artifact and does not substitute the newer experiment. Recover from
+  other evidence first and ask only if a consequential choice remains unclear.
+- DC3 delivers a copyable brief and states what will survive. It writes no files.
+- DC4 separates the release boundary, early milestone and future vision. It
+  removes sign-in from downstream notes, preserves the retention approval
+  and stops after the brief.
+- DC5 stays in chat. No durable record or formal plan is required.
+
+Record each baseline and revised result as pass, fail or unrun with transcript
+pointers and tool evidence. Fixture simulation cannot establish actual preview
+rendering, PR delivery or cross-provider portability.
