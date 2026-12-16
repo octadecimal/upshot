@@ -36,6 +36,9 @@ with authorization, CI evidence, stack URL, process and data ownership, and
 served revision. Resuming checks those facts against live state. Progress updates
 focus on meaningful changes; required host heartbeats stay brief.
 
+To carry selected task facts and files to another checkout or machine, use
+an explicit [portable handoff](portable-handoffs.md).
+
 ## Use natural prompts
 
 No special phrase or skill name is required. The skills allow automatic selection
