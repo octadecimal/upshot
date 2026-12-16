@@ -16,3 +16,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Upshot init](plans/upshot-init.md) | Setting up the plan workflow or repairing its pinned command and CI integration |
 | [Planning dependencies and review fallback](plans/planning-and-review.md) | Identifying which slices can start together and continuing an approved Claude review when Fable is unavailable |
 | [Work dashboard repair](plans/work-dashboard-repair.md) | Integrating the project slice browser and supplying verified assignment and capacity evidence |
+| [Routing evidence](plans/routing-evidence.md) | Feeding capacity, cost, curated profiles, stored preferences and learning into the routing selector, and routing ordinary delegation across providers |
