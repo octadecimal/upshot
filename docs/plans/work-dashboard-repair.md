@@ -1,6 +1,6 @@
 # Work dashboard repair
 
-**Status:** proposed
+**Status:** complete
 
 Follow-up to the [Upshot 3.0 dashboard](upshot-routing.md#slice-12-connect-the-read-only-dashboard).
 See the [planning index](../plans.md).
@@ -21,6 +21,11 @@ capacity readings because refresh lacks assignment and capacity evidence.
    zero active counts, and missing shared capacity (Dec 15, 2026).
 2. The user approved Opus plan review and merge on green for the plan and
    every slice (Dec 15, 2026).
+3. Keep provider reads in the refresh coordinator and match assignments to
+   capacity through verified subscription and metered bucket evidence (from
+   #129).
+4. Show each shared window once and preserve genuine zero, unknown balances,
+   and dated stale evidence (from #129).
 
 ## Boundaries
 
