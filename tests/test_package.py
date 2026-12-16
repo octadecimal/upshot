@@ -376,7 +376,7 @@ README_SECTION_HOMES = (
     ("Validate", "docs/contributing.md", "Validate"),
     ("License", "README.md", "License"),
 )
-DIAGRAMS = ("assets/readme/csv-parallel-light.svg", "assets/readme/csv-parallel-dark.svg")
+DIAGRAMS = ("assets/readme/csv-parallel.svg", "assets/readme/csv-parallel-phone.svg")
 DIAGRAM_STEPS = ("CSV writer", "Export dialog", "Connect export", "Browser test")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
@@ -1173,7 +1173,11 @@ class PackageTests(unittest.TestCase):
         for heading in headings:
             self.assertRegex(heading, SECTION_ICON)
         for name, label in (("opinions", "Gemini"), ("layouts", "24 matches"),
-                            ("assignments", "Antigravity"), ("capacity", "11 percentage points")):
+                            ("assignments", "Antigravity"), ("capacity", "11 percentage points"),
+                            ("tdd", "received 10"), ("review", "four rows"),
+                            ("browser", "21, 22, 23, 24"), ("preview", "reopen"),
+                            ("resume", "revision 3"), ("threads", "checks"),
+                            ("setup", "fresh session"), ("skills", "upshot-review")):
             path = f"assets/readme/{name}"
             self.assertIn(f'<a href="{path}.png"><picture>', readme)
             self.assertIn(f'<source media="(max-width: 680px)" srcset="{path}-phone.png">', readme)
@@ -1197,28 +1201,27 @@ class PackageTests(unittest.TestCase):
 
     def test_readme_diagram_is_two_plain_svg_files(self) -> None:
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-        light, dark = DIAGRAMS
-        picture = next(
-            (content for content in re.findall(r"<picture>(.*?)</picture>", readme, re.S) if f'src="{light}"' in content),
-            None,
-        )
-        self.assertIsNotNone(picture, "the README has no diagram <picture> element")
-        self.assertRegex(picture, r'<source media="\(prefers-color-scheme: dark\)" srcset="' + re.escape(dark) + '">')
-        image = re.search(r'<img src="' + re.escape(light) + r'"[^>]*\balt="([^"]+)"', picture)
-        self.assertIsNotNone(image, "the picture's image is not the light diagram with alt text")
+        desktop, phone = DIAGRAMS
+        self.assertIn(f'<a href="{desktop}"><picture>', readme)
+        self.assertIn(f'<source media="(max-width: 680px)" srcset="{phone}">', readme)
+        image = re.search(rf'<img src="{re.escape(desktop)}" width="850" alt="([^"]+)"', readme)
+        self.assertIsNotNone(image)
         for step in DIAGRAM_STEPS:
             self.assertIn(step.lower(), image[1].lower())
-        texts = {}
-        for rel in DIAGRAMS:
+        for rel, size in ((desktop, (710, 196)), (phone, (370, 254))):
             with self.subTest(diagram=rel):
                 text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
-                self.assertEqual(image_size(PLUGIN_ROOT / rel), (440, 190))
-                self.assertNotRegex(text, r"(?i)<script|<foreignObject|<image|<use|<style|\bon\w+=|javascript:|@import|url\(")
-                # The namespace is a name, not a fetch. Nothing else in the file is a reference.
+                self.assertEqual(image_size(PLUGIN_ROOT / rel), size)
+                self.assertIn('fill="#162138"', text)
+                self.assertEqual(text.count('fill="#90e9be"'), 2)
+                self.assertEqual(text.count('fill="#ffbe61"'), 2)
+                # Only the internal arrowhead marker may be referenced.
+                plain = re.sub(r'marker-end="url\(#arrow2?\)"', "", text)
+                self.assertNotRegex(plain, r"(?i)<script|<foreignObject|<image|<use|<style|\bon\w+=|javascript:|@import|url\(")
                 self.assertEqual(re.findall(r"""(?:href|src)=|https?://[^"'\s]+""", text), ["http://www.w3.org/2000/svg"])
-                texts[rel] = re.findall(r"<text[^>]*>([^<]*)</text>", text)
-                self.assertEqual(texts[rel], list(DIAGRAM_STEPS))
-        self.assertEqual(texts[light], texts[dark], "the two diagrams differ in more than color")
+                labels = re.findall(r"<text[^>]*>([^<]*)</text>", text)
+                self.assertEqual(labels[::2], ["1", "2", "3", "4"])
+                self.assertEqual(labels[1::2], list(DIAGRAM_STEPS))
 
     def test_merge_exceptions_are_stated_once(self) -> None:
         """Skills link the merge exceptions in ci-completion.md instead of restating them."""

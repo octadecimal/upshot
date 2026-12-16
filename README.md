@@ -18,7 +18,6 @@ Upshot is a plugin for coding agents. Compare designs, split a feature into pull
 *Project dashboard with sample data. Gemini builds CSV export while Astra reviews the empty states. The review moved to Astra when Fable reached its limit.*
 
 We used Upshot to plan and coordinate its own 3.0 build. Of the 16 slices in the [plan](docs/plans/upshot-routing.md), nine could start independently. Follow the [dashboard PR](https://github.com/octadecimal/upshot/pull/106) and the [merged PR history](https://github.com/octadecimal/upshot/pulls?q=is%3Apr+is%3Amerged).
-
 <a name="how-it-works"></a>
 
 ## <img src="assets/readme/icons/ideas.svg" width="32" alt="">Brainstorm with multiple models
@@ -53,10 +52,7 @@ You can stop with a design brief. The checkpoint keeps the study ID, approved re
 
 Each slice gets its own pull request and each worker gets an isolated Git worktree. The CSV writer and export dialog can start together. Connecting them waits for both to merge.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/csv-parallel-dark.svg">
-  <img src="assets/readme/csv-parallel-light.svg" width="440" alt="CSV writer and Export dialog run in parallel, then both feed Connect export, followed by Browser test.">
-</picture>
+<a href="assets/readme/csv-parallel.svg"><picture><source media="(max-width: 680px)" srcset="assets/readme/csv-parallel-phone.svg"><img src="assets/readme/csv-parallel.svg" width="850" alt="CSV writer and Export dialog run in parallel, then both feed Connect export, followed by Browser test."></picture></a>
 
 Plans are Markdown files in your repository. Review prerequisites in Git, ask what is ready, and pick which slices to build. Upshot accepts existing 2.0 plans without migration.
 <details><summary>How does Upshot decide what can start?</summary>
@@ -74,6 +70,8 @@ npm run upshot -- plans check
 
 ## <img src="assets/readme/icons/test.svg" width="32" alt="">Test-driven development
 The export dialog says 24 rows, but the CSV contains the 10 rows on screen. The worker reproduces the bug and traces it to the exporter reading paginated rows.
+
+<a href="assets/readme/tdd.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/tdd-phone.png"><img src="assets/readme/tdd.png" width="850" alt="Expected 24, received 10. Select page rows only for page scope. After refactoring, both tests pass with 24 matches and 10 page rows."></picture></a>
 
 1. **Red.** `assert.equal(exportRows(results).length, 24)` fails with “Expected 24, received 10.”
 2. **Green.** Replace `return results.page` with `return scope === "page" ? results.page : results.matches`. The default exports all matches and the explicit page option still works.
@@ -93,6 +91,8 @@ Ask another provider's model to review a plan or PR. Upshot checks the findings 
 
 > What happens if I export from the last page?
 
+<a href="assets/readme/review.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/review-phone.png"><img src="assets/readme/review.png" width="850" alt="Pages one and two have ten rows each. The reviewer checks that page three exports its four rows, IDs 21–24, instead of IDs 1–10."></picture></a>
+
 With 24 matches and a page size of 10, the last page has four rows. A first-page test misses an exporter that always returns the first ten.
 <details><summary>What happens when reviewers disagree?</summary>
 
@@ -102,6 +102,8 @@ Verify each finding against the requirement, implementation, and a reproducible 
 ## <img src="assets/readme/icons/browser.svg" width="32" alt="">Test the full flow in a browser
 
 A unit test can prove the writer handles four rows. A browser test catches a missing connection when the dialog shows **This page** but the button omits `scope` and exports all 24.
+
+<a href="assets/readme/browser.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/browser-phone.png"><img src="assets/readme/browser.png" width="850" alt="On page three choose This page and export four rows. The downloaded IDs 21, 22, 23, 24 match the visible IDs."></picture></a>
 
 1. **Arrange.** Load 24 matches, 10 per page.
 2. **Interact.** Navigate to page three, open Export, choose **This page**, and download the CSV.
@@ -115,6 +117,8 @@ For this illustrative end-to-end test, run the affected browser journey locally 
 ## <img src="assets/readme/icons/try.svg" width="32" alt="">Try the change before merging
 
 Upshot opens the pull request, investigates failed checks, and repairs ordinary CI failures. When the app can run locally, Upshot starts a working preview and gives you a short checklist.
+
+<a href="assets/readme/preview.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/preview-phone.png"><img src="assets/readme/preview.png" width="850" alt="Open Export with 24 rows, choose This page for 4 rows, then cancel and reopen to restore all 24."></picture></a>
 
 1. Open Export. Check that you can tell which rows the file will contain before downloading.
 2. Switch between the options. Check that the button label reflects the new count.
@@ -152,6 +156,8 @@ Upshot can use an approved fallback and keep independent work moving. A pinned a
 
 ## <img src="assets/readme/icons/resume.svg" width="32" alt="">Resume with another provider
 
+<a href="assets/readme/resume.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/resume-phone.png"><img src="assets/readme/resume.png" width="850" alt="PR #42 saves dialog revision 3 with all matches selected and both counts passing. Verify the prior writer stopped, branch, PR and permissions match, then test page three on the same PR."></picture></a>
+
 Save a private local checkpoint before switching sessions. For the CSV example, it records dialog revision 3, all matches as the default, and passing tests for the full export and first page. The next coordinator can add the four-row case on the same branch and PR. You can explicitly transfer a handoff to another machine.
 <details><summary>How does a handoff avoid duplicate work?</summary>
 
@@ -167,10 +173,11 @@ Ask in chat which projects need attention, or inspect List, Board, and Graph in 
 [![Atlas Board with slices grouped by status. Saved views is authorized and ready. Share links is authorized and waiting for Saved views to merge.](assets/readme/atlas-board.png)](assets/readme/atlas-board.png)
 
 *Board view with sample plans. Saved views and Share links are both authorized. Saved views is ready, while Share links waits on a prerequisite.*
-
 <a name="install"></a>
 
 ## <img src="assets/readme/icons/start.svg" width="32" alt="">Get started
+
+<a href="assets/readme/setup.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/setup-phone.png"><img src="assets/readme/setup.png" width="850" alt="Install in one host and ask which skills are available in a fresh session. Look for upshot-start and upshot-brainstorm."></picture></a>
 
 Choose one host. Check the [requirements](#requirements) and the [PolyForm Noncommercial license](#license) before installing.
 <a name="claude-code"></a>
@@ -240,6 +247,8 @@ Start a fresh session and check for the [16 Upshot skills](#all-16-skills), incl
 
 ## <img src="assets/readme/icons/skills.svg" width="32" alt="">All 16 skills
 
+<a href="assets/readme/skills.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/skills-phone.png"><img src="assets/readme/skills.png" width="850" alt="Use upshot-brainstorm to choose rows, upshot-tdd to reproduce missing rows and upshot-review to check the last page."></picture></a>
+
 Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Claude Code or `$upshot-plan` in Codex. See [invocation examples](docs/workflow.md#use-natural-prompts).
 <details><summary>Explore and plan · 4</summary>
 
@@ -273,9 +282,11 @@ Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Cl
 ## <img src="assets/readme/icons/integration.svg" width="32" alt="">T3 Code integration
 
 With optional [T3 Code](https://t3.codes), you can assign work across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
+
+<a href="assets/readme/threads.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/threads-phone.png"><img src="assets/readme/threads.png" width="850" alt="Example parallel threads and checks. CSV writer PR #41 passed its tests while export dialog PR #42 is still running tests."></picture></a>
+
 ## <img src="assets/readme/icons/requirements.svg" width="32" alt="">Requirements
 Node.js 24+, Python 3.12+, and Git for repository work. Runtime helpers use standard libraries. For previews, use Chrome or Edge 123+, Firefox 120+, or Safari 17.5+. GitHub delivery needs an authenticated GitHub tool or `gh`.
-
 <a name="what-it-runs-on-your-machine"></a>
 
 ## <img src="assets/readme/icons/docs.svg" width="32" alt="">Documentation
