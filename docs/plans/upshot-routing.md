@@ -497,47 +497,21 @@ Rules:
 
 ### Slice 15: Keep approved studies usable after revision
 
-- **Status:** in progress
+- **Status:** merged in #100
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+Preview reviews now give a decision, a working study, a short test path and
+the next action approval unlocks. The live companion guidance explains how
+to preserve the accepted HTML and reopen it independently after shutdown.
 
-**Outcome** A reviewer can exercise a comparison, revise it in the same
-tab and reopen the accepted version after the live preview stops.
+Rules:
 
-**Changes for members** Each review names the decision, links to the working
-study, gives a short path to try and explains what approval unlocks.
-
-Extend [UI previews](../../references/ui-previews.md) and its companion
-guidance. Keep the existing launcher, serving rules, fallback, tab reuse and
-cleanup in their current homes. Use a sample decision from the primary trial.
-
-- When layout matters, start with a shared shell. Carry the sample, selection,
-  navigation, visual language and inspector across studies. Compare stable
-  alternatives in one study where practical, changing only the question
-  under review. Use coherent synthetic data. Label simulated controls and
-  illustrative values. Include replay or reset and a failure case when useful.
-- Exercise the deciding interaction, keyboard access, narrow layouts and
-  reduced motion where relevant. Report what actually rendered and worked.
-  Respect text-only and no-open requests. Recover unavailable surfaces using
-  the existing fallback and disclose what could not be inspected.
-- Capture the user's words and approval before advancing the live screen.
-  Freeze a durable, self-contained copy outside the served directory when
-  retaining a revision. Prefer a complete document with a unique title, ID
-  and revision. Preserve the selected state and interactions without relying
-  on injected helpers, live events or the session key. Verify the saved copy.
-  Revise the live study under the same ID with a new revision. Keep rejected,
-  superseded and pending work distinct from current approved evidence.
-- Document the storage and lifetime of retained HTML in the preview section
-  of the privacy policy and refresh its date. Coordinate that edit with
-  Slice 14's notes section at integration.
-
-**Verify** Run a multi-turn visual trial. Put a very short cyclic list beside
-long ones, exercise linked and independent scrolling, wraparound and live
-dragging, then check the accepted layout and selection at both widths.
-Stop the owned preview and reopen the approved copy by its recorded path.
-Repeat with no browser allowed and with rendering unavailable. Neither case
-may yield a claim of unseen visual approval.
+- Compare alternatives in a shared shell with consistent synthetic data.
+- Check the deciding interactions and describe observed rendering and limits.
+- Record explicit approval before advancing the live screen. Preserve the
+  selected revision as self-contained HTML outside the served directory.
+- Keep rejected, superseded and pending revisions distinct from current
+  approval.
 
 ### Slice 16: Introduce Brainstorm and route discovery in 3.0.0
 

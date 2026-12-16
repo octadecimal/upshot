@@ -118,17 +118,40 @@ That records the same stable `choice` field as a click:
 {"type":"choice","choice":"compact","revision":2,"timestamp":1706000115}
 ```
 
-Revise the same design question until resolved, then record the selected revision
-and the user's stated reasoning in the plan/checkpoint. When work moves back to a
-text question, push a small waiting screen so the browser does not show a stale
-choice. In auto mode, state the selected direction and continue within existing
-authority when no consequential uncertainty remains.
+Keep the study ID and give each revision a distinct name. Capture the selected
+revision, the user's words and their reasoning before writing the next screen.
+When work moves back to a text question, push a small waiting screen after
+capturing the decision. In auto mode, state the selected direction and continue
+within existing authority when no consequential uncertainty remains.
 
 For a human review checkpoint, follow the
 [preview handoff and continuation rules](../../references/ui-previews.md#prototype-and-feedback-loop):
 make the requested review explicit, then act on its approval in the same turn when
 implementation is already authorized. Recording a selected revision is not a reason
 to stop before the next authorized task.
+
+## Retain an approved study
+
+Before advancing the live screen, save the accepted revision as a complete HTML
+document in durable, task-owned local storage outside the served `content/`
+directory. Give it a unique title and group copies by study ID and revision,
+such as `studies/nav/3.html`. Keep each copy independently usable so retiring one
+slice cannot remove another slice's evidence.
+
+Use the authored source. If the screen was a fragment, include its frame and
+the styles and scripts it needs. Embed required assets and initialize the
+document to the accepted selection and sample state. Keep its deciding
+interactions usable without the companion's injected helper, event stream,
+`/files/` paths or session key. Avoid overwriting the accepted copy when pushing
+the next live revision.
+
+Open the saved file separately where permitted and verify its title, selected
+state and deciding interactions work independently of the server. Record the
+actual verification and any limitation with the path, ID, revision and approval
+in the plan or checkpoint. Mark older approvals as superseded only once the user
+accepts their replacement. Keep rejected and pending revisions distinguishable
+from the current approval. The newest live file is only the companion's display
+choice.
 
 ## Health, restart, and stop
 

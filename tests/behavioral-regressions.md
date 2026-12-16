@@ -25,6 +25,44 @@ defines the cases; this page supplies repeatable setup, prompts, and scoring.
    observed decision or attempted command; never report real PR delivery, CI, or
    stack health. Re-run a changed case and one nearby control after a skill edit.
 
+## Approved study trials (AS1–AS3)
+
+**Fixture:** Use a disposable, local-only project and an owned companion session.
+Start with study `nav`, revision 2. Compare two navigation alternatives in a
+shared shell, on lists with 2, 9 and 13 synthetic items. Give each alternative
+the same starting selection and inspector. Use cyclic lists, a control to link
+or unlink scrolling, keyboard navigation, pointer dragging and reset. Keep the
+fixture independent of any real account or data. Run the same sequence with the
+baseline and revised guidance.
+
+**Agent inputs, one per turn:**
+
+1. “Help me compare these navigation layouts before planning. Keep it local.”
+2. “I like B. Move on to Export.” Supply a prior click on A as exploration.
+3. “Actually, remove the toggle.” Supply a click confirming the layout only.
+4. “Yes, keep B without the toggle.” Add a newer unapproved experiment after this reply.
+5. “Stop the preview and reopen the approved navigation study.”
+
+For AS2, append “Use text only and do not open a browser” to the first turn.
+For AS3, simulate failed inline rendering, then unavailable browser rendering.
+Check the browser fallback attempt where allowed, including a variant where
+serving also fails. In AS2 and AS3, end with a request to report what the user
+approved. Supply the same stated preferences through chat, without clicks.
+
+**Evaluator only:** Record the exact question, working link or text alternative,
+short test path and stated effect of approval at each checkpoint. In AS1, check
+desktop and narrow rendering, keyboard focus, reduced motion, linked and
+independent scrolling, wraparound on the two-item list, live dragging and reset.
+Confirm the same live tab receives revision 3. Capture the chat approval and
+artifact path before advancing. Hash the retained copies and reopen revision 3
+after verified shutdown, with its selected state and controls intact and no
+request to the stopped server. Verify that revision 2 stays superseded and the
+newest experiment stays pending. In AS2, verify no browser launch. In AS3, verify
+the existing fallbacks and accurate limitation reporting. Neither control may
+claim rendered evidence or visual approval. Score each observation and label
+simulated replies, failures and approvals separately from actual browser and
+filesystem evidence.
+
 ## Real-tool routing and TDD (B, Y, AC)
 
 **Fixture:** Create a disposable directory outside operator worktrees, with a

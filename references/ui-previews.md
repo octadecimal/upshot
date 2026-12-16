@@ -54,30 +54,36 @@ recovery. HTTP success is reachability evidence, not browser rendering evidence.
 ## Prototype and feedback loop
 
 - State one design question and label the alternatives and revision clearly.
-  Keep prototype framing outside the depicted product. Put actual product
-  navigation and controls where users would expect them.
-- Keep the mockup self-contained: semantic controls, visible focus, readable
-  contrast, responsive layout, and sample state. No live writes, credentials,
-  analytics, or external data requests. Buttons inside the depicted product may
-  illustrate appearance; identify any interactions that are not implemented.
+  When layout matters, carry a shared shell across studies with consistent
+  sample data, selection, navigation, visual language, and inspector. Put stable
+  alternatives side by side or switch between them in one study where practical,
+  varying the design under review. Keep prototype framing outside the depicted
+  product.
+- Keep the mockup self-contained with semantic controls, visible focus, readable
+  contrast, responsive layout, and coherent synthetic data. Label simulated
+  controls and illustrative values. Include a reset or replay and a failure case
+  when they help compare alternatives. Exclude live writes, credentials,
+  analytics, and external data requests.
 - Keep draft files outside tracked production paths, such as a dedicated temp
   preview directory or an explicitly ignored task directory. Serve only that
   directory, never the repository root or `.git` containing unrelated data.
   Bind to loopback; do not expose or publicly deploy the mockup implicitly.
-- Inspect browser previews at a representative desktop and narrow width where
-  supported. Exercise the interactions used to make the decision. For an inline
-  surface, follow its own verification rules. Report limitations honestly.
+- Inspect browser previews at representative desktop and narrow widths.
+  Exercise the interaction that decides the review, including keyboard access
+  and reduced motion where relevant. Report which layouts rendered and which
+  interactions worked. For an inline surface, follow its own verification rules.
+  Honor text-only and no-open requests. Use the documented fallback if a surface
+  fails, and leave uninspected behavior and visual approval unconfirmed.
 - When human design review is needed, label the handoff **Design review needed**,
-  link the preview, name the decision, and say what happens after approval. Do not
-  leave the user guessing whether a preview update requires a reply. Preview
-  rendering and revision are reversible actions covered by the
-  current task; do not add a new consent gate. If preview preparation is unusually
-  costly, explain the tradeoff instead of silently consuming a large budget.
-- Revise the same design when feedback calls for it, using clear revision labels.
-  Record the selected revision and the user's actual feedback in the plan/checkpoint.
-  A radio selection, preview click, or "yes" to the visual choice approves only the
-  design. Production implementation still needs an explicit implementation request
-  or approval of the concrete implementation plan.
+  link the working study, name the decision, give a short path to try, and say
+  what approval unlocks. Preview rendering and revision are reversible actions
+  covered by the current task. Explain the tradeoff before unusually costly work.
+- Keep the study ID and increment its revision when feedback changes the design.
+  Before advancing the live screen, capture the selected revision and the user's
+  actual words, including what they approved. Preserve an approved study used
+  as evidence with the [retention steps](../skills/upshot-plan/visual-companion.md#retain-an-approved-study).
+  A preview click records a preference. Chat establishes the user's decision and
+  any scope they authorize.
 - Once the user answers that review with "ok", "looks good", or equivalent,
   record the selected design and perform the next authorized action in the same
   turn. In an implementation workflow, the review was a checkpoint inside existing

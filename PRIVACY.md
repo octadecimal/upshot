@@ -47,6 +47,10 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
   folder to whoever holds the key, and nothing else. For a single screen, a skill may
   instead have the agent open an HTML file, or serve its folder with Python's
   built-in server on the loopback address.
+- **Retained study copies.** The agent may save the accepted mockup and selected
+  sample state as standalone HTML in task-owned local storage outside the served
+  directory. These copies need no preview key or running server. Stopping the
+  preview leaves them in place, and they remain until you delete them.
 - **The work dashboard** can render a supplied project snapshot in that same
   companion. Project names, pending decisions, task routing and capacity
   readings may appear in the authenticated screen. The view keeps selection
