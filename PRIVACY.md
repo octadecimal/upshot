@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for dashboard assignment, T3 reconciliation, and capacity observations in version 3.0.0.
+Last changed: December 16, 2026 (UTC), for Codex capacity and cost evidence in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -101,6 +101,13 @@ the approved material to the selected provider. See
   capacity holds, and observed child attempts. The local helper takes
   those records from the coordinator and returns updated records. It
   writes no files, starts no children, and sends nothing to a provider.
+- **Codex capacity in routing.** A coordinator with a Codex route reads
+  the same App Server rate limits as the dashboard refresh, once per
+  routing run, through the same private file. That file also holds one
+  boolean for each limit, whether credits can be spent. The balance and
+  other credit data stay out. A local helper turns the file into capacity
+  and billing-class evidence for the selector in memory. It writes no
+  files and sends nothing.
 - **Ownership recovery** compares live assignment and revision evidence with
   original authority supplied by the caller. It records local ownership
   transitions, including pauses and releases. It starts no process and sends

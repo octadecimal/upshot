@@ -20,13 +20,8 @@ function quotaWindows(bucket) {
   });
 }
 
-/** Convert a refresh coordinator's display-safe App Server evidence. */
-export function codexCapacity(input, now) {
-  const { version, subscription, observedAt, result } = input ?? {};
-  if (version !== 1 || !isToken(subscription) || !Number.isSafeInteger(observedAt)
-    || observedAt < 0 || observedAt > now) {
-    throw new Error('Invalid Codex capacity evidence.');
-  }
+/** Select the rate-limit bucket for each limit ID in an App Server result. */
+export function codexBuckets(result) {
   const buckets = new Map();
   const legacyId = bucketId(result?.rateLimits);
   if (legacyId) buckets.set(legacyId, result.rateLimits);
@@ -34,7 +29,17 @@ export function codexCapacity(input, now) {
     if (id === bucketId(bucket)) buckets.set(id, bucket);
   }
   if (!buckets.size) buckets.set('codex', {});
+  return buckets;
+}
 
+/** Convert a refresh coordinator's display-safe App Server evidence. */
+export function codexCapacity(input, now) {
+  const { version, subscription, observedAt, result } = input ?? {};
+  if (version !== 1 || !isToken(subscription) || !Number.isSafeInteger(observedAt)
+    || observedAt < 0 || observedAt > now) {
+    throw new Error('Invalid Codex capacity evidence.');
+  }
+  const buckets = codexBuckets(result);
   const pools = [];
   const observations = [];
   for (const [id, bucket] of buckets) {

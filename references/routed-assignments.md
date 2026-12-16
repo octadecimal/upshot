@@ -18,6 +18,27 @@ on an input JSON file prepared from the current run's evidence:
 node --input-type=module -e "import { readFileSync } from 'node:fs'; import { routeAssignments } from './tools/routing/assignments.mjs'; console.log(JSON.stringify(routeAssignments(JSON.parse(readFileSync(process.argv[1], 'utf8')))))" routing-input.json
 ```
 
+## Capacity and cost evidence
+
+A provider file can define a capacity and cost reading for its routes. When
+a routing run has a candidate from such a provider, collect that reading once
+for the run, before its first selection. Collect it again before a later
+selection once it is `maxAgeMs` old. Follow the provider file for the
+collection, the private file and the helper that converts the reading. Keep
+balances, credit amounts and account details out of the run record, chat and
+logs.
+
+Add the helper's pools and observations to the run's capacity input. Give
+each route of that provider the pools and cost the provider file assigns.
+When the reading is missing, stale or cannot establish a route's cost, leave
+that route's cost unknown, and the selector holds it as `cost-unverified`.
+A metered route is held as `metered-cost-not-authorized` unless the member
+allows metered usage. An exhausted included route is held as
+`capacity-shortfall` with its reset time. The run then assigns another
+eligible route or reports the hold.
+
+Provider files with a reading: [codex.md](providers/codex.md#capacity-and-cost).
+
 ## Prepare the request
 
 1. Read the [live model and host evidence](model-routing.md#candidate-discovery).
@@ -26,7 +47,8 @@ node --input-type=module -e "import { readFileSync } from 'node:fs'; import { ro
    handle alongside each candidate in the coordinator's run record.
 2. Use the selector's task, preference and limit fields, including all
    approved hard limits. Leave an unknown balance, pool, estimate or price
-   unknown. Canonicalize shared pools using the [capacity input rules](routing-capacity.md).
+   unknown. Supply provider readings as [capacity and cost evidence](#capacity-and-cost-evidence)
+   describes. Canonicalize shared pools using the [capacity input rules](routing-capacity.md).
    Confirm host slots, enforce total spending limits across the run, and
    account for other live jobs before allocating any of those slots.
 3. Give each request `{ id, attemptId, task, preferences?, limits?, candidates? }`.
