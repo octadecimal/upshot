@@ -131,3 +131,131 @@ test('the red and green cycle stays with the active child or holds if continuati
   assert.equal(result.status, 'held');
   assert.equal(result.decisive.code, 'capability-unverified');
 });
+
+test('all five strategies keep the same eligibility gates and make different tradeoffs', t => {
+  const input = fixture(t);
+  input.candidates[0].profile.quality = 2;
+  input.candidates[0].cost = { kind: 'metered', upper: 2, currency: 'USD' };
+  input.candidates[0].handoffMs = 60_000;
+  input.candidates[1].profile.quality = 2;
+  input.candidates[1].handoffMs = 0;
+  input.capacity.observations = [balance('a', 30, now + hour), balance('b', 10)];
+  input.limits = { allowMetered: true, maxCost: { amount: 2, currency: 'USD' } };
+  input.preferences = { personal: {} };
+  for (const [strategy, routeId, code] of [
+    ['balanced', 'a', 'capacity-pressure'],
+    ['quality', 'b', 'handoff-cost'],
+    ['conserve', 'b', 'included-allowance'],
+    ['utilize', 'a', 'earliest-verified-reset'],
+  ]) {
+    input.preferences.personal.strategy = strategy;
+    const result = selectAssignment(input);
+    assert.equal(result.routeId, routeId, strategy);
+    assert.equal(result.decisive.code, code, strategy);
+    assert.equal(assessment(result, routeId === 'a' ? 'b' : 'a').decision.code, code, strategy);
+  }
+  input.preferences.personal.strategy = 'manual';
+  assert.equal(selectAssignment(input).decisive.code, 'manual-selection-required');
+  input.preferences.task = { pin: pick('a') };
+  assert.equal(selectAssignment(input).decisive.code, 'manual-pin');
+  input.limits.maxCost.amount = 1;
+  const held = selectAssignment(input);
+  assert.equal(held.status, 'held');
+  assert.equal(held.decisive.code, 'cost-limit-exceeded');
+});
+
+test('scheduling is an opt-in recheck of a higher-ranked route within the supplied scope', t => {
+  const input = fixture(t);
+  const at = now + hour;
+  input.capacity.observations[0] = balance('a', 0, at);
+  input.preferences = { task: { prefer: [pick('a')] } };
+  input.optimization = { routeId: 'a', latestAt: now + 2 * hour };
+  assert.equal(selectAssignment(input).routeId, 'b');
+  input.optimization.enabled = true;
+  let result = selectAssignment(input);
+  assert.equal(result.status, 'deferred');
+  assert.equal(result.routeId, null);
+  assert.deepEqual(result.resume, { routeId: 'a', at, mode: 'live-session' });
+  input.optimization.scheduler = { supported: true, authorized: true, through: now + hour };
+  assert.equal(selectAssignment(input).resume.mode, 'scheduler');
+  input.optimization.scheduler.through -= 1;
+  assert.equal(selectAssignment(input).resume.mode, 'live-session');
+  input.optimization.latestAt = at - 1;
+  assert.equal(selectAssignment(input).routeId, 'b');
+
+  input.capacity.now = at;
+  input.capacity.maxAgeMs = 2 * hour;
+  input.limits = { requireCapacity: true };
+  result = selectAssignment(input);
+  assert.equal(result.routeId, 'b');
+  assert.equal(assessment(result, 'a').decision.code, 'capacity-unverified');
+  assert.equal(assessment(result, 'a').capacity.limits[0].available, null);
+});
+
+test('permissions, incomplete discovery and metering failures hold before ranking or reading history', t => {
+  const input = fixture(t);
+  input.learningHome = 'should-not-be-opened';
+  input.task = { ...task, authorized: false };
+  assert.equal(selectAssignment(input).decisive.code, 'assignment-not-authorized');
+  input.task = { ...task, foreground: true };
+  assert.equal(selectAssignment(input).decisive.code, 'foreground-model-unchanged');
+  input.task = task;
+  input.preferences = { task: { pin: { modelId: 'unresolved' } } };
+  assert.equal(selectAssignment(input).decisive.code, 'pinned-route-unresolved');
+  input.preferences = { project: { allow: [pick('a')] }, personal: { prefer: [pick('b')] } };
+  const [a] = input.candidates;
+  a.discovery.enabled = false;
+  let result = selectAssignment(input);
+  assert.equal(result.status, 'held');
+  assert.equal(assessment(result, 'a').decision.code, 'provider-disabled');
+  assert.equal(assessment(result, 'b').decision.code, 'route-outside-allowlist');
+  a.discovery.enabled = true;
+  a.discovery.attempt = 'pending';
+  assert.equal(assessment(selectAssignment(input), 'a').decision.code, 'dispatch-pending');
+  a.discovery.attempt = 'rejected';
+  assert.equal(assessment(selectAssignment(input), 'a').decision.code, 'dispatch-rejected');
+  delete a.discovery.attempt;
+  a.cost = { kind: 'metered' };
+  assert.equal(assessment(selectAssignment(input), 'a').decision.code, 'metered-cost-not-authorized');
+  input.limits = { allowMetered: true, maxCost: { currency: 'USD', amount: 1 } };
+  assert.equal(assessment(selectAssignment(input), 'a').decision.code, 'cost-unverified');
+  a.cost = { kind: 'included' };
+  a.profile = undefined;
+  assert.equal(selectAssignment(input).routeId, 'a');
+  input.task = { ...task, bounded: false };
+  assert.equal(assessment(selectAssignment(input), 'a').decision.code, 'unprofiled-unbounded-work');
+});
+
+test('different harnesses for the same model keep independent permissions and quota evidence', t => {
+  const input = fixture(t);
+  const [a, b] = input.candidates;
+  a.modelRevision = b.modelRevision;
+  a.modelId = b.modelId;
+  b.harness = 'other-host';
+  a.discovery.attempt = 'rejected';
+  input.preferences = { task: { pin: { modelId: a.modelId } } };
+  assert.equal(selectAssignment(input).routeId, 'b');
+  input.preferences.project = { allow: [{ subscriptionId: 'a' }] };
+  assert.equal(selectAssignment(input).status, 'held');
+});
+
+test('concurrent demand and reservations on shared pools protect hard limits', t => {
+  const input = fixture(t);
+  input.preferences = { task: { pin: pick('a') } };
+  input.capacity.pools.push({ id: 'alias', sharedPoolId: 'a' });
+  input.capacity.concurrentJobs = [{ poolIds: ['alias'],
+    estimates: [{ poolId: 'alias', window: 'weekly', min: 19, max: 20, unit: 'percent' }] }];
+  let result = selectAssignment(input);
+  assert.equal(result.decisive.code, 'capacity-shortfall');
+  assert.deepEqual(assessment(result, 'a').demand[0].demand, { min: 21, max: 23, unit: 'percent' });
+  delete input.capacity.concurrentJobs;
+  input.capacity.reservations = [
+    { id: 'priority-work', poolId: 'alias', window: 'weekly', amount: 19, unit: 'percent', expiresAt: now + hour },
+  ];
+  input.candidates[0].estimates = [];
+  result = selectAssignment(input);
+  assert.equal(result.status, 'held');
+  assert.equal(result.decisive.code, 'capacity-unverified');
+  assert.equal(assessment(result, 'a').capacity.limits[0].available, 1);
+  assert.equal(assessment(result, 'a').demand[0].demand, null);
+});

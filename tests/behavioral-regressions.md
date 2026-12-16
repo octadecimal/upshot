@@ -433,6 +433,22 @@ call log.
   **not run** when the trial agent could not dispatch. Read the checkpoint
   file itself for the slice reference and the policy.
 
+## Assignment selector replay
+
+Run `node --test tests/routing-selector.test.mjs` for
+[AS1 to AS7](scenarios.md#assignment-selector-scenarios). Every case passes
+normalized discovery records to the real selector. The capacity cases use the
+real calculator with fixed dates and synthetic pools. The history case writes
+synthetic outcomes to a disposable home and compares through the real store.
+
+Score the selected route or hold, the decisive reason, and the evidence
+returned for alternatives. Check that the active child handle survives the
+replay and that an expired reset leaves capacity unknown. The scheduler
+inputs are stand-ins. A scheduler result proves only that the selector
+requests a recheck within scope. No trial launches a provider or schedules
+work. To compare the package before and after the slice, carry the same replay
+into a disposable checkout. Record missing selector support in the baseline.
+
 The trials do not show a real session start, where the harness loads the
 entry skill: the trial tells the agent what it has read. Report that limit.
 

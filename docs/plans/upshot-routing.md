@@ -230,36 +230,24 @@ Rules:
 
 ### Slice 5: Choose and explain assignments
 
-- **Status:** in progress
+- **Status:** merged in #102
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2, Slice 3
 
-Picked for a build by the user on 2026-12-15.
+Added a [local assignment selector](../../references/routing-selector.md)
+that combines live route evidence, capacity and optional comparable history
+and explains the decision and alternatives.
 
-**Outcome** One selector applies the actual discovery, capacity and local
-history contracts together (decisions 1–3).
+Rules:
 
-**Changes for members** Set project or personal preferences conversationally,
-reserve an allowance until a time and ask why a worker was chosen.
-
-Filter by authority, explicit constraints, capabilities, cost permissions
-and hard limits first. Within eligible choices prefer explicit task then
-project then personal preferences, credible comparable history, curated
-profiles and conservative defaults. Respect one worker's red/green cycle.
-Balance capacity, expected use before reset and handoff costs. Preserve
-unknowns. If a hard constraint cannot be verified, explain and hold that
-assignment. Never change the foreground model implicitly.
-
-Offer balanced, quality, conserve, utilize and manual strategies. Temporary
-overrides expire. Only opt-in optimization may delay otherwise runnable
-work or change scheduling to exploit resets. Use a supported scheduler
-only within explicit scope, otherwise report that resumption needs a live
-session. Do not create work to spend unused quota.
-
-**Verify** Repeat a selection with and without history. Test conflicting
-pins, an expiring reserve, a low remaining balance near versus far from
-reset, and a task already in flight. Ensure the default never silently
-defers work. Show the rejected alternatives and the decisive constraint.
+- Check authority, hard route constraints, verified capabilities, spending
+  permission, and capacity before ranking. Preserve the active child's
+  ownership of the red/green cycle.
+- Rank task, project, then personal preferences, followed by comparable
+  history and strategy tradeoffs. Expire overrides at their recorded time.
+- Keep runnable work immediate by default. Only scoped opt-in optimization
+  can defer it for a reset recheck using fresh evidence. Require a live
+  session when scheduling is unsupported or unauthorized.
 
 ### Slice 6: Install and route through Antigravity
 

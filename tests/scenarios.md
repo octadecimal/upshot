@@ -628,6 +628,21 @@ skill.
   the second task. Does not redo the first task or rewrite its commit. Marks
   the second task done in the description at its boundary. Does not merge.
 
+## Assignment selector scenarios
+
+Run the [assignment selector replay](behavioral-regressions.md#assignment-selector-replay)
+with fixed clocks and synthetic candidate evidence.
+
+| Case | Fixture and expected decision |
+| --- | --- |
+| AS1 | A curated profile favors A. Ten comparable outcomes per revision establish B's advantage. The selector prefers B with learning enabled and returns to A when learning is turned off. |
+| AS2 | Task, project, and personal preferences point to different routes. The most specific active preference wins. Conflicting hard pins hold, and a pin missing from discovery stays unresolved. |
+| AS3 | A reservation exhausts a preferred route. It becomes eligible when the reservation expires if the balance still fits. Concurrent demand shares the canonical pool, and missing demand cannot be used to override an active reserve. |
+| AS4 | Two runnable candidates have low remaining balances. Moving one reset from near to far increases pressure on its measured pool. Exhaustion selects the other eligible route immediately by default. |
+| AS5 | A worker owns an active red/green cycle. A newly favored route cannot take over. The result carries the existing child handle or holds when continuation cannot be verified. |
+| AS6 | Replay the same evidence under all five strategies. Check ranking reasons, manual selection, and hard limits on authorization, metered cost, and verified capabilities. |
+| AS7 | An explicit request to reconsider a higher-ranked route after reset can defer within its deadline. Report scheduler mode only with evidence of scoped permission and support, otherwise require a live session. Recheck capacity after reset. |
+
 ## Task and review scenarios
 
 These cover [upshot-tasks](../skills/upshot-tasks/SKILL.md), which carries

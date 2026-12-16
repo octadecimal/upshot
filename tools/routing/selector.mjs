@@ -89,13 +89,14 @@ function capacityAssessment(candidate, inputs, limits) {
   const unknown = !windows.length || windows.some(window => window.fit === 'unknown');
   const uncertain = windows.filter(window => window.fit === 'uncertain');
   const shortfalls = windows.filter(window => window.fit === 'shortfall');
-  const unverifiableReserve = capacity.limits.some(limit => limit.reservations.length
-    && limit.reserved == null);
+  const unverifiableReserve = windows.some(window => window.reservations.length > 0
+    && window.fit === 'unknown');
+  const uncertainReserve = uncertain.some(window => window.reserved > 0);
   let block = null;
   if (shortfalls.length || capacity.status === 'exhausted') block = reason('capacity-shortfall');
   else if (unverifiableReserve || (limits.requireCapacity === true && unknown)) {
     block = reason('capacity-unverified');
-  } else if (limits.requireCapacity === true && uncertain.length) {
+  } else if (uncertainReserve || (limits.requireCapacity === true && uncertain.length)) {
     block = reason('capacity-fit-uncertain');
   }
   const resetAt = block?.code === 'capacity-shortfall' && !unknown && !unverifiableReserve
@@ -109,6 +110,7 @@ function projectedPressure(windows) {
   return Math.max(...windows.map(window => {
     const burn = window.burnRate && window.timeToResetMs != null
       ? window.burnRate.perHour * window.timeToResetMs / HOUR_MS : 0;
+    if (window.available === 0) return Infinity;
     return (window.demand.max + burn) / window.available;
   }));
 }
@@ -168,8 +170,9 @@ function reconsideration(optimization, entries, winner, task, strategy, now) {
   const target = entries.find(entry => entry.candidate.routeId === optimization.routeId);
   const at = target?.assessment?.resetAt;
   if (!Number.isFinite(at) || at <= now || !Number.isFinite(optimization.latestAt)
-    || at > optimization.latestAt || !difference(target, winner)
-    || difference(target, winner).order >= 0) return null;
+    || at > optimization.latestAt) return null;
+  const advantage = difference(target, winner);
+  if (advantage.order >= 0 || advantage.code === 'stable-route-order') return null;
   const scheduler = optimization.scheduler;
   const canSchedule = scheduler?.supported === true && scheduler.authorized === true
     && at <= scheduler.through;
