@@ -231,26 +231,21 @@ from the remaining records. With learning off no outcome is persisted.
 
 ### Slice 4: Run an independent Antigravity worker
 
-- **Status:** in progress
+- **Status:** merged in #99
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+The [Antigravity provider guide](../../references/providers/antigravity.md)
+records a T3 Code child running Gemini 4 Hydrogen at low effort. The child
+owned the failing regression and passing fix in a disposable Git repository.
+Stubbed authentication and dispatch rejections preserved their fixtures.
 
-**Outcome** Verify a bounded task through an exposed Antigravity dispatch
-route against a disposable repository (decision 1).
+Rules:
 
-**Changes for members** See whether a Gemini worker can actually receive
-a brief, own tests and implementation, and return evidence.
-
-Own the Antigravity provider guide. Check live tools, supported models or
-tiers, workspace mode, clean history, cancellation and follow-up. Distinguish
-a host-mediated child from native execution. Record unsupported paths.
-A test account or available subscription suffices. No upgrade is required
-by this plan. Do not silently fall back to a metered API.
-
-**Verify** Test missing authentication and rejection with stubs. For the
-positive case record the actual route, model evidence, failing then passing
-test and changed paths. A catalog entry or simulated run cannot certify it.
+- Require a real, bounded worker run with executed-model evidence and observed
+  test output before claiming a provider route. Verify host-mediated and native
+  execution separately.
+- Use included quota with credit overages disabled for the worker trial. Stop
+  when the selected route cannot observe that limit.
 
 ### Slice 5: Choose and explain assignments
 
