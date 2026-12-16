@@ -1,10 +1,11 @@
 # Upshot 3.0
 
-**Status:** proposed
+**Status:** complete
 
 Proposed Dec 15, 2026 for [issue #89](https://github.com/octadecimal/upshot/issues/89),
-provider-agnostic routing and dashboard studies 01–05. No slice, merge,
-deployment or publication is authorized.
+provider-agnostic routing and dashboard studies 01–05. The user picked all
+16 slices on Dec 15 (#92). All 16 merged. Deployment and publication
+remain outside this build.
 
 [Planning index](../plans.md)
 
@@ -58,7 +59,9 @@ All decisions below were confirmed Dec 15, 2026.
    a major version.
 10. Preserve explicit `upshot-plan` requests to brainstorm. Use Brainstorm's
    guidance in place every time, even for short sessions. Formal planning
-   starts when requested.
+   starts when requested. Resolve exploration and brief-only requests before
+   indexed planning or formal review. Carry the approved brief into formal
+   planning once (#111).
 11. Keep one self-contained HTML file per slice. Group or copy approved
    studies by identifier and revision so retiring one slice cannot break
    another's links.
@@ -66,6 +69,41 @@ All decisions below were confirmed Dec 15, 2026.
    together so every 3.0.0 installation has the new routing.
 13. Require [backward compatibility with valid Upshot 2.0 plans](../contributing.md#plan-compatibility)
     before releasing 3.0. Existing repositories must work without a migration.
+
+### Rules from the merged slices
+
+- Track eligibility and attempts by harness, provider instance, model and
+  subscription. A partial catalog leaves omitted routes unresolved. Verify
+  tools, permissions and settings with live evidence. Profiles suggest
+  strengths. Unprofiled models can take bounded work with confirmed
+  capabilities. Honor explicit model pins (#94).
+- Verify a worker route with a bounded run, the executed model and observed
+  test output. Check native discovery, relative resources, loader limits and
+  invocation separately. Give the selector live capability and included-usage
+  evidence and dispatch with the selected route's original arguments (#99, #105).
+- Group capacity by canonical pool and window. Apply model and parent limits
+  independently (#98). Check authority, hard constraints, cost and capacity
+  before ranking. Keep one worker through the failing test and fix (#102).
+- Apply unexpired task, project and personal preferences in that order, then
+  comparable history and strategy tradeoffs. Start eligible work immediately
+  by default. Defer for a reset only with scoped consent, recheck fresh
+  evidence and say when resuming needs a live session (#102).
+- Keep personal learning out of repositories and portable handoffs (#95).
+  Export only selected task facts and assets. Keep account data private and
+  submit durable team decisions for review. Verify imported ownership,
+  testing and approval claims against live state and original sources (#96).
+- Record ownership at decisions, approvals, interruptions and task boundaries.
+  Before resuming, reconcile the outgoing owner, Git revision, dirty files,
+  PR and processes. Verify original authority separately. Serialize claims
+  per task across worktrees. Transfers between ledgers require an explicit
+  release tied to the revision and one verified recipient (#108).
+- Keep authorization for brainstorming, formal independent review and
+  implementation separate (#107).
+- Record explicit approval by study ID and revision before advancing the
+  live screen. Save the selected state as standalone HTML outside the served
+  directory. Distinguish rejected, superseded and pending revisions. Update
+  affected notes and briefs after corrections and mark revisions awaiting
+  approval (#97, #100).
 
 ## How the parts fit
 
