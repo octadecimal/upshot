@@ -96,22 +96,23 @@ Rules:
 
 ### Slice 4: Reconcile work underway in T3
 
-- **Status:** in progress
+- **Status:** merged in #130
 - **Depends on:** work-dashboard-repair/3
 - **Merge:** on green
 
-Picked for a build by the user on Dec 15, 2026.
+T3 chat refresh reconciles verified worker runs with published assignments
+in the same dashboard snapshot.
 
-**Outcome** A chat refresh can show verified assignments that started before
-publishers were installed. The refresh coordinator uses supported T3 evidence
-for ownership and current state, associates worktrees with registered roots
-using Git common-directory identity, and emits the same sanitized records.
-Treat branch names, PRs, and plan state as supporting context. When ownership
-or activity coverage is incomplete, retain the unknown state and report the
-verified portion. Reconcile one attempt across its coordinator and workers.
+Rules:
 
-Verify a worktree associated with its registered root, an unrelated project,
-ambiguous ownership, and a current run that appears in both sources.
+- Require the coordinator's stable task and attempt IDs, the exact T3 worker
+  run and a verified coordinator relationship.
+- Match local checkouts to a unique registered Git common directory,
+  including linked worktrees. Ambiguous or missing evidence leaves coverage
+  incomplete.
+- Update only verified attempts, preserve terminal states, and keep raw host
+  handles and thread content out of dashboard observations. Keep independent
+  capacity evidence eligible for the same snapshot.
 
 ### Slice 5: Show measured shared capacity on refresh
 
