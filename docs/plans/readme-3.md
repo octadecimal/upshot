@@ -74,7 +74,10 @@ Rules:
 
 ### Slice 2: Restore the illustrated feature examples
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-15.
 
 Mockup: [Study 09, illustrated adaptation](mockups/readme-3/2.html)
 
