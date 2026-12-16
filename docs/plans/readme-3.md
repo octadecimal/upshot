@@ -1,6 +1,6 @@
 # Upshot 3.0 README
 
-**Status:** complete
+**Status:** active
 
 Proposed Dec 15, 2026 after approval of README study 09. The user picked
 Slice 1 for implementation after this plan merges. Build records the pick.
@@ -40,6 +40,10 @@ The user confirmed these choices on Dec 15, 2026.
 8. Land the README independently, even before the rest of 3.0. Use final
    3.0 wording in the present tense, without preview labels. This decision
    covers the README only. It does not authorize publishing the plugin.
+9. On Dec 15, the user requested a centered tagline and static illustrations
+   faithful to study 09 for the four feature tables. Keep installation commands
+   and reference material selectable. Use recognizable provider icons where
+   they help identify a model or harness.
 
 ## How the parts fit
 
@@ -67,6 +71,38 @@ Rules:
 - Keep the dashboard-first README within 300 lines and preserve its
   installation, requirements, documentation, and historical anchors.
 - Keep the four-group catalog linked and in sync with the installed skills.
+
+### Slice 2: Restore the illustrated feature examples
+
+- **Status:** proposed
+
+Mockup: [Study 09, illustrated adaptation](mockups/readme-3/2.html)
+
+**Changes for members** The tagline sits centered beneath the heading. Readers
+can see the competing export proposals, compare two layouts, trace each task
+to its assigned model and understand the remaining subscription allowance.
+
+Apply Decisions 1, 4, 7 and 9. Preserve the separate heading work in #115.
+Center the bold tagline as text. Replace only the four feature tables with
+locally stored static artwork. Use the original navy panels, amber labels,
+mint highlights, typography and spacing. Keep the two opinions and their
+decision together, show the toolbar and dialog with the same 24 matches,
+and distinguish reserved, usable, exhausted and unknown capacity. Adapt the
+assignment table into rows with a small icon, task, model, harness and reason.
+Use a small teal line icon before each main section heading. Keep the title
+and subheadings plain. Preserve heading text and existing fragment links.
+Use Lobe Icons for provider marks, with visible names and license attribution.
+
+Keep all commands, navigation, installation steps, skill links and technical
+disclosures as text. Give each illustration equivalent alt text and a link
+to the full-size image. Use theme variants where useful. Preserve accurate
+current examples, including the 20 percentage points reserved out of 31.
+
+**Verify** Inspect the rendered README in light and dark themes on desktop
+and phone. Check wrapping, contrast, labels and counts at reading size,
+full-size links and accessible equivalents. Verify the existing anchors,
+setup commands, 16 skill links and 300-line limit. Update README regression
+tests and run the contributor checks.
 
 ## Considered and set aside
 
