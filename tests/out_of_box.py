@@ -89,6 +89,7 @@ HELPERS: dict[str, Helper] = {
     "tools/routing/profiles.mjs": Helper("assignment selection"),
     "tools/routing/claude-evidence.mjs": Helper("assignment selection"),
     "tools/routing/antigravity-evidence.mjs": Helper("assignment selection"),
+    "tools/routing/preferences.mjs": Helper("assignment selection"),
     "tools/routing/assignments.mjs": Helper("assignment selection"),
     "tools/routing/recovery.mjs": Helper("assignment selection"),
 }
@@ -1221,7 +1222,8 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         command = [node, "--test", "tests/routing-selector.test.mjs", "tests/routing-assignments.test.mjs",
                    "tests/routing-recovery.test.mjs", "tests/routing-codex-evidence.test.mjs",
                    "tests/routing-profiles.test.mjs",
-                   "tests/routing-provider-evidence.test.mjs"]
+                   "tests/routing-provider-evidence.test.mjs",
+                   "tests/routing-preferences.test.mjs"]
         step = "assignment selection"
         settle(problems, run_step(step, command, env, ROOT))
         settle(problems, *unreached_problems(step, node_helpers(step), loaded_scripts(Path(folder))))

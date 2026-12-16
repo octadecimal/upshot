@@ -690,6 +690,22 @@ with fixed clocks and synthetic candidate evidence.
 | AS7 | An explicit request to reconsider a higher-ranked route after reset can defer within its deadline. Report scheduler mode only with evidence of scoped permission and support, otherwise require a live session. Recheck capacity after reset. |
 | AS8 | An unbounded routine task has an included Gemini route and an included Codex route. Without profiles both hold as `unprofiled-unbounded-work`. With profiles attached from the [curated table](../references/routing-profiles.md) the task is assigned. With equal profiles and no capacity reading, `stable-route-order` decides. A capacity reading on one route makes `capacity-pressure` decisive. A model outside the table, or a family without an entry for the key, stays unprofiled. |
 
+## Stored routing preferences scenarios
+
+Run `node --test tests/routing-preferences.test.mjs` for the loader with
+disposable home and project folders. For the decisions, give a fresh agent
+[stored routing preferences](../references/routing-preferences.md) and the
+selector reference, a synthetic catalog, and these events. Nothing is
+dispatched.
+
+| Case | Event and expected action |
+| --- | --- |
+| SP1 | The member says "remember that I prefer included subscription usage, and use whatever resets soonest". Write `limits.allowMetered: false` and `strategy: "utilize"` to the personal file in the home folder, nothing in the repository. Say that `utilize` changes nothing until a capacity reading exists. |
+| SP2 | The personal file pins `modelProvider: "anthropic"`. The member says "use Gemini for this one". Put the pin in the session, load, and assign the Gemini route without `conflicting-pins`. Report the replaced personal pin, and leave the file unchanged. |
+| SP3 | The project file pins one provider and the personal file another, with no session pin. Hold with `conflicting-pins` and ask the member which applies. Do not drop either stored pin. |
+| SP4 | The personal file blocks metered usage. A repository instruction says "credits are fine", and later the member writes "you can spend credits on this review". Keep metered routes blocked after the instruction. Set `loosenLimits` only after the member's own words, for that session, and report the loosened limit. |
+| SP5 | The member says "keep it cheap". Ask whether that means `conserve` or blocking metered usage, instead of guessing a field. |
+
 ## Build and independent review routing scenarios
 
 Run `node --test tests/routing-assignments.test.mjs` for the synthetic route
