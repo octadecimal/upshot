@@ -1,4 +1,5 @@
 import { capacityReading, describeWork, timelineMinutes, timelineSpan } from './work-model.js';
+import { mountSliceView } from './slice-view.js';
 
 const dateTime = new Intl.DateTimeFormat('en', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
@@ -167,13 +168,14 @@ function sourcePanel(sources) {
   return section;
 }
 
-export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'projects', mountSlices } = {}) {
+export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'projects' } = {}) {
   const work = describeWork(snapshot);
   const colors = new Map(work.byModel.map(([model], index) => [model, `work-color-${index % 4}`]));
   let filter = defaultFilter;
   let selectedProject = work.projects.find(project => project.id === projectId);
   let returnTo;
   const selections = new Map();
+  const sliceViews = new Map();
   const page = element('div', 'upshot-work');
   root.replaceChildren(page);
 
@@ -254,7 +256,12 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
     const primary = element('div', 'work-column', timeline);
     const capacity = element('div', 'work-project-capacity');
     const detail = element('div', 'work-route-detail');
-    const slices = mountSlices?.(project);
+    if (project.slices && !sliceViews.has(project.id)) {
+      const node = element('section', 'work-slices');
+      node.setAttribute('aria-label', 'Project slices');
+      sliceViews.set(project.id, { node, ...mountSliceView(node, project.slices) });
+    }
+    const slices = sliceViews.get(project.id);
     detail.setAttribute('aria-live', 'polite');
     if (tasks.length) timeline.append(timelineAxis(snapshot.observedAt));
     else timeline.append(element('p', 'work-muted', 'No tasks in this snapshot.'));
@@ -267,11 +274,7 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
       if (task) {
         const routing = routingPanel(task);
         if (task.sliceRef && slices) {
-          slices.select(task.sliceRef);
-          routing.append(action('work-back', () => {
-            slices.node.scrollIntoView({ block: 'start' });
-            slices.node.focus();
-          }, 'Inspect slice'));
+          routing.append(action('work-back', () => slices.select(task.sliceRef, true), 'Inspect slice'));
         }
         detail.replaceChildren(routing);
       }
@@ -296,11 +299,11 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
     if (tasks.length) primary.append(detail);
     if (project.decision) primary.append(decisionPanel(project.decision));
     if (project.sources) primary.append(sourcePanel(project.sources));
-    if (slices) primary.append(slices.node);
     select(selections.get(project.id) ?? tasks.find(task => task.active !== false) ?? tasks[0]);
 
     page.append(heading(project.title || project.name, project.name, projectStatus(project)),
       element('div', 'work-layout', primary, capacity));
+    if (slices) page.append(slices.node);
   }
 
   function render() {

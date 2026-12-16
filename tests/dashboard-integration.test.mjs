@@ -146,6 +146,9 @@ test('refreshes registered projects into the same snapshot with or without a bro
   const html = readFileSync(join(result.sessionDir, 'content', 'dashboard.html'), 'utf8');
   const embedded = html.match(/id="work-snapshot" type="application\/json">([\s\S]*?)<\/script>/)[1];
   assert.deepEqual(JSON.parse(embedded), snapshot);
+  assert.deepEqual([...html.matchAll(/<script[^>]+type="application\/json"/g)].map(([tag]) => tag),
+    ['<script id="work-snapshot" type="application/json"']);
+  assert.ok(readFileSync(join(result.sessionDir, 'content', 'slice-view.js'), 'utf8').length > 0);
   assert.doesNotMatch(html, /<script>globalThis\.dashboardInjected/);
   const browserless = json('snapshot', '--project', a.id, '--observations', evidence);
   assert.ok(!browserless.sessionDir);

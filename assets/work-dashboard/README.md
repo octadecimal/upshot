@@ -1,11 +1,12 @@
 # Work dashboard views
 
-Stage `work.html`, `work-view.js`, `work-model.js` and `work-view.css` as flat
+Stage `work.html`, `work-view.js`, `work-model.js`, `work-view.css`,
+`slice-view.js` and `slice-view.css` as flat
 files in a task-owned [companion session](../../skills/upshot-plan/visual-companion.md).
 For a standalone screen, replace the JSON in `work-snapshot` with the supplied
 snapshot. Escape `<` as `\u003c` in serialized JSON before embedding it in
 HTML. To embed the views in a larger dashboard, import `mountWorkView` from
-`work-view.js`, load the stylesheet, and call it with a dedicated root and an
+`work-view.js`, load both stylesheets, and call it with a dedicated root and an
 already parsed snapshot. Pass `{ projectId }` to open a specific project on
 first render. Reloading creates a new view from the supplied snapshot.
 
@@ -17,7 +18,7 @@ within the supplied root.
 | Record | Fields |
 | --- | --- |
 | Snapshot | `observedAt`, `projects`, `pools` |
-| Project | `id`, `name`, optional `title`, `status`, `progress` with `completed` and `total`, `tasks`, `poolIds`, and `decision` |
+| Project | `id`, `name`, optional `title`, `status`, `progress` with `completed` and `total`, `tasks`, `poolIds`, `decision`, and a `slices` snapshot |
 | Task | `title`, optional `status`, `active` (defaults to true), `startedAt`, `endedAt`, `harness`, `model`, `subscription`, `poolId`, `role`, `rationale`, `learning` with `summary` and `detail` |
 | Pool | `id`, optional `name`, `window`, `remaining`, `unit` (`%` for percentages), `observedAt`, `resetAt` and `stale` |
 | Decision | `title`, optional `detail` and `checklist` (array of strings) |
