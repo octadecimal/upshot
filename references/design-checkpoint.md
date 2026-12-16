@@ -1,0 +1,95 @@
+# Design checkpoint
+
+Keep a short exchange in chat. For a longer discussion, or when the user asks
+to capture it, use the [delivery checkpoint](delivery-checkpoint.md) to let a
+fresh planner continue from the current decision.
+
+## Save the discussion
+
+Use the existing checkpoint under `<git-common-dir>/upshot/`. Outside Git,
+use a durable task directory agreed with the user, when writes are permitted.
+If writes are excluded, give a copyable brief in chat and say which evidence
+will survive the reset. Keep the record local under the current authority.
+Omit transcripts, credentials and keyed preview links. Save at meaningful
+decisions and corrections, on request, and before reset or handoff.
+
+- In the checkpoint, record the active area and revision, the exact open
+  question and what each option means and unlocks. Include the recommendation
+  or tentative default, any other open choices, effects on other areas and the
+  next action. Record the current authority and its source before asking.
+- Record accepted behavior in words with its rationale, exceptions, how it was
+  checked, and the user's approval source and date. Give decisions stable
+  identifiers. For longer work, put the details in focused area notes and link
+  them from the checkpoint. Keep each decision in one place and link to it
+  from dependent notes.
+- Distinguish the current release boundary, the first useful end-to-end
+  milestone, the minimum compatibility needed for future work, and explicitly
+  deferred ideas. A discussion order is insufficient evidence of a dependency.
+- For visual work, link an index from the checkpoint. Give each study a stable
+  ID and revision, a unique title, a portable relative path, a status, a
+  decision link and any actual check results. Use the exact approved revision
+  when referring to accepted evidence. Possible statuses include draft,
+  pending approval, approved, rejected and superseded.
+
+## Resume and hand off
+
+1. Read the checkpoint and linked evidence. Reconcile it with the user's latest
+   words, including changes to scope and permission. Resolve references by
+   study ID and revision. An ambiguous label, stale approval or missing file
+   calls for checking the available evidence. If a consequential gap remains,
+   ask a focused question. Treat a newer draft as exploratory even when its
+   file is the newest one available.
+2. Apply corrections to the canonical decision, affected notes, study index
+   and any brief being reused. Preserve unrelated approvals and identify the
+   earlier decision or revision that was superseded. If the user corrected
+   the intent but has yet to review a revised study, record the corrected
+   behavior and the pending study approval separately. Follow the correction
+   even when an older study still carries approval.
+3. When returning to an open question, briefly tell the user which prior choice
+   applies, why it was made and which revision it superseded. Quote the pending
+   question as recorded, with the recommendation and next action. If the user
+   already answered it, act on the answer once. Carry forward the recorded
+   authority, including limits on writes, publication and implementation.
+4. For a handoff, give the agreed scope and exceptions, pending choices,
+   supporting evidence, first useful milestone and authority with its source.
+   Label future compatibility, deferred ideas and implementation suggestions
+   separately from accepted behavior. A brief request ends with the brief.
+   When the user asks for formal planning, pass the brief to
+   [Plan](../skills/upshot-plan/SKILL.md) and apply whatever authority the user
+   gave for that step.
+
+## Worked example
+
+These are example entries for a synthetic catalog at a reset boundary. Study
+paths are relative to the example index. The HTML files are trial inputs.
+
+**Checkpoint** — Export is active. The user requested local design exploration
+only. Link the Navigation and Export notes and the study index. Ask “Should
+incomplete rows block export or just warn?” Recommend “warn”. Block stops export
+until rows are complete. Warn identifies incomplete rows and still exports.
+Either answer settles the rule so the local design brief can be finished.
+
+**Navigation note** — Both widths use one grouped list. The competing paths
+in A made destinations hard to predict. The user said “I like B. Move on to
+Export” and accepted `nav@2` on December 15, 2026. The same day, “Actually,
+remove the toggle” corrected the intent. The user accepted `nav@3` with the
+toggle removed. It supersedes `nav@2`.
+
+**Export note** — “C now, foundation for D” on December 15, 2026. C exports
+fixed columns. Keep stable column identifiers so a future custom column editor
+can refer to them. The editor is deferred. The incomplete-row rule is open in
+the checkpoint. The first useful milestone exports complete sample rows with
+the agreed columns and verifies the resulting file.
+
+| Study | Title | Relative path | Status | Decision and checks |
+|:---|:---|:---|:---|:---|
+| `nav@2` | Grouped navigation with toggle | `nav-2.html` | Superseded | Navigation note. Grouped list and toggle inspected. |
+| `nav@3` | Grouped navigation without toggle | `nav-3.html` | Approved | Navigation note. Grouped list at both widths and toggle removal inspected. |
+| `nav@4` | Split navigation experiment | `nav-4.html` | Draft | No decision or check recorded. |
+
+On resumption, inspect `nav@3` and continue at the Export question. If the
+user answers “Block incomplete rows” and authorizes only a formal plan PR,
+close the question and include the blocking rule once in that plan. The plan
+keeps the grouped list, fixed columns and stable identifiers. The toggle and
+editor stay out of scope. The earlier navigation discussion establishes no
+dependency for Export. The permission to publish the plan stops there.

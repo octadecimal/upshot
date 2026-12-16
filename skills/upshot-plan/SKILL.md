@@ -131,8 +131,9 @@ of integration, as [planning with plans](planning-with-plans.md#3-writing-the-pl
 For architectural work, compare two or three plausible approaches, then describe
 architecture, components, data flow, errors, boundaries, and verification. Keep
 the design in the task checkpoint directory unless it is an explicit repository
-deliverable; do not commit scratch specs by default. Self-review for completeness,
-contradictions, ambiguity, scope, and unrequested features using the
+deliverable. Keep scratch specs out of commits by default. For multi-turn capture
+or a fresh-planner handoff, use the [design checkpoint](../../references/design-checkpoint.md).
+Self-review for completeness, contradictions, ambiguity, scope, and unrequested features using the
 [spec review checklist](spec-document-reviewer-prompt.md). Use independent review
 where the risk warrants it. Refine the concrete proposal before its one approval;
 auto mode does not introduce a spec approval gate. Then use
