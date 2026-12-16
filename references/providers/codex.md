@@ -65,6 +65,44 @@ discovery](../model-routing.md#t3-code-model-discovery). Keep native Codex
 and T3 provider-instance evidence distinct, including when both list the
 same Codex model.
 
+## Capacity and cost
+
+A Codex route's capacity and billing class come from one App Server reading
+per routing run, collected and applied as
+[capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
+describes, whatever harness the coordinator runs in. The catalog reports
+neither. Use the [App Server collection](../../docs/work-dashboard.md#collect-codex-subscription-capacity)
+in the dashboard guide, with the same private file, deadline and
+exclusions. When the local `codex` command is unavailable or the account
+cannot be verified, leave Codex capacity and cost unknown.
+
+Routing keeps one more field from the same response. Inspect each bucket's
+`credits` in memory and write only `creditsSpendable` beside that bucket's
+`limitId`:
+
+- `true` when `credits.hasCredits` or `credits.unlimited` is `true`.
+- `false` when both are `false`.
+- Otherwise leave the field out.
+
+The balance and every other credit field stay out of the file.
+
+Pass the file's object and the clock to `codexRoutingEvidence(input, now)` in
+`tools/routing/codex-evidence.mjs`. It returns the dashboard's `pools`,
+`observations` and `maxAgeMs`, with the same pool IDs, and `costs` keyed by
+pool ID:
+
+| Reading for the pool | Cost |
+| --- | --- |
+| Remaining allowance in every window | `{ kind: 'included' }` |
+| An exhausted window, credits spendable | `{ kind: 'metered' }` |
+| An exhausted window, no spendable credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
+| No reading, a stale reading, a missing window balance, or an exhausted window without `creditsSpendable` | `null`: cost unknown |
+
+Give each Codex route on the subscription that was read the `poolIds` of
+the `codex` bucket and that pool's cost. Add another bucket's pool only when
+live evidence ties the route's model to that bucket. A route on another
+subscription keeps unknown capacity and cost.
+
 ## Dispatch header
 
 For native Codex dispatch:

@@ -97,46 +97,29 @@ Rules:
 
 ### Slice 2: Codex capacity and cost for the selector
 
-- **Status:** in progress
+- **Status:** merged in #135
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+`codexRoutingEvidence` in `tools/routing/codex-evidence.mjs` turns the
+dashboard's sanitized Codex App Server reading, plus one `creditsSpendable`
+boolean for each bucket, into selector capacity input and a cost for each
+pool. A Codex route whose included allowance is exhausted is held as metered
+when credits can be spent, and as a capacity shortfall with its reset time
+when they cannot.
 
-**Outcome** A coordinator turns a Codex rate-limit reading into selector
-capacity and cost evidence, and a Codex route whose included allowance is
-exhausted is held as metered (Decision 2).
+Rules:
 
-**Changes for members** When Codex's included allowance runs out, Build,
-Review and the other routed skills stop choosing Codex. They choose another
-eligible route or report the hold, instead of spending credits.
-
-The slice covers:
-
-- A routing helper that reuses `tools/dashboard/codex-capacity.mjs` to
-  produce `pools` and `observations` in the
-  [capacity input](../../references/routing-capacity.md) form, with the
-  same pool IDs the dashboard uses.
-- One extra field the routing evidence keeps from the same App Server
-  response: whether credits can be spent, as a boolean. The balance and
-  other credit data stay out, as the dashboard collection already requires.
-- A cost rule for each reading:
-  - Remaining allowance in every applicable window: `{ kind: 'included' }`.
-  - An exhausted window and spendable credits: `{ kind: 'metered' }`.
-  - An exhausted window and no spendable credits: `{ kind: 'included' }`
-    with the exhausted observation, so the selector reports
-    `capacity-shortfall` and the reset time.
-  - No reading, or a credit field that cannot be read: cost unknown.
-- A shared section in [routed assignments](../../references/routed-assignments.md)
-  that says when to collect the reading (once per routing run, fresh within
-  `maxAgeMs`), using the existing App Server collection in the
-  [dashboard guide](../work-dashboard.md#collect-codex-subscription-capacity).
-- The Codex provider file links that section for capacity and cost.
-
-**Verify** Unit tests with sanitized fixtures cover each case of the cost
-rule and show that no balance reaches the output. Selector tests show an
-exhausted Codex route with credits held as `metered-cost-not-authorized`,
-and one without credits held as `capacity-shortfall` with its reset time,
-while an included route is assigned.
+- Collect a provider's reading once per routing run, again once it is
+  `maxAgeMs` old, as
+  [capacity and cost evidence](../../references/routed-assignments.md#capacity-and-cost-evidence)
+  describes. The provider file defines the reading, and the shared reference
+  stays provider-neutral.
+- Codex evidence reuses `tools/dashboard/codex-capacity.mjs` and its pool IDs.
+  The balance and other credit data never enter the file or the output, only
+  `creditsSpendable`.
+- A missing, stale or partial reading, or an exhausted window without
+  `creditsSpendable`, leaves the cost unknown. The selector then holds the
+  route instead of spending.
 
 ### Slice 3: Claude and Antigravity capacity evidence
 

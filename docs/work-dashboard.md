@@ -86,7 +86,10 @@ an object with `version: 1`, `subscription` (a local opaque alias),
 sanitized `rateLimits` and `rateLimitsByLimitId` fields from response 3.
 Copy only each bucket's `limitId` and each `primary` or `secondary` window's
 `usedPercent`, `windowDurationMins`, and `resetsAt` (Unix seconds). Keep
-account details, credit data, and error payloads out of the file. Subscription
+account details, credit data, and error payloads out of the file. A routing
+run adds only the `creditsSpendable` boolean that
+[Codex provider file](../references/providers/codex.md#capacity-and-cost)
+describes, and the snapshot ignores it. Subscription
 aliases and bucket IDs use at most 48 letters, digits, periods, underscores,
 or hyphens and start with a letter or digit.
 
