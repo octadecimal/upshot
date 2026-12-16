@@ -7,6 +7,7 @@ explicit dependencies. Rules for writing plans and recording status live in
 | Document | Read when |
 | --- | --- |
 | [Waypoint 2.0](plans/waypoint-2.md) | Working on plans and slices as a repo format, the plan tools, the planning index that turns the plan workflow on and declares slice fields, the build skill, the skills' names, the rename to Upshot, the README and the pages under `docs/` that it links, or what ships in 2.0.0 |
+| [Provider-agnostic Upshot 3.0](plans/upshot-routing.md) | Routing across subscriptions, Antigravity, learning, recovery, collaborative exploration and the read-only dashboard |
 | [Thread titles](plans/thread-titles.md) | Naming planning, build, batch, and slice threads so related work is recognizable |
 | [Adoption guide](plans/adoption-guide.md) | Working on `docs/adopting.md`: how a repository adopts the plan workflow, links to Upshot, and runs the pinned command |
 | [Build slice table](plans/build-slice-table.md) | Showing the full menu and accepting a pick when Build starts without named slices |
