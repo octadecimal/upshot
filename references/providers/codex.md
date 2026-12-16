@@ -53,7 +53,20 @@ allowlist and capability/cost information, not a price table:
 | Architecture, task decomposition, material replanning, integrated plan review | `Astra` | high |
 | Visual design, layout, interaction, or mockup authoring and revision | `Astra` | high |
 
+## Candidate discovery
+
+For native children, read the live model list for subagents, the
+`collaboration.spawn_agent` schema and the session's instructions about
+using agents. Use the selected model's supported reasoning levels. A model
+offered to the main conversation may be unavailable to a child.
+For a T3-managed child, use [T3 Code model
+discovery](../model-routing.md#t3-code-model-discovery). Keep native Codex
+and T3 provider-instance evidence distinct, including when both list the
+same Codex model.
+
 ## Dispatch header
+
+For native Codex dispatch:
 
 | Field | `collaboration.spawn_agent` translation |
 | --- | --- |
@@ -61,15 +74,30 @@ allowlist and capability/cost information, not a price table:
 | `role` | With `tier`, selects `model` from the role mapping |
 | `tier` | With `role`, selects `model` from the role mapping |
 | `effort` | `reasoning_effort`, a supported level |
-| `history` | `none` → `fork_turns: "none"`; a small partial history → a supported numeric string |
+| `history` | `none` → `fork_turns: "none"`; a small partial history → a bounded excerpt in the brief, or a numeric argument if the live schema supports it |
 | `write_scope` | Stated in `message`; `read-only` means the worker edits nothing |
 | `message` | `message` |
 
-Set model and reasoning effort explicitly. In the current
-`collaboration.spawn_agent` surface, use `fork_turns: "none"` for a focused brief,
-or a supported numeric string for a small partial history. A full-history fork
-inherits the parent and does not accept overrides. Never send the literal value
-`"partial"`. Adapt to the actual tool schema when it differs.
+Set model and reasoning effort explicitly. A full-history fork inherits the
+parent and cannot carry those overrides. Use a fresh brief for a routed
+child. If native dispatch has no worktree option, use an eligible isolation
+path where required and verify the child's checkout before it edits.
+
+## T3 dispatch from Codex or Claude Code
+
+| Field | `delegate_task` translation |
+| --- | --- |
+| `task` | `title` |
+| `role` and `tier` | Select `target.providerInstanceId` and `target.model` from the live catalog. Set the matching supported `role` when applicable, such as `implementation` or `review`. |
+| `effort` | The selected model's reported option key and value in `target.options`. |
+| `history` and `message` | `task` carries the self-contained brief and only the allowed context. A delegate starts with that brief. |
+| `write_scope` | State the scope in `task`. Check the live runtime and permission options if the scope must be enforced. |
+| Checkout isolation | Use `isolation: "worktree"` for a separate checkout and confirm that its base contains the work the child needs. |
+
+Translate fields using the current schema. Verify the returned status and
+child handle. Follow the host's continuation instructions for that task.
+When the host exposes only status or cancellation for it, report the
+follow-up limitation rather than sending a message to an unrelated thread.
 
 ## Thread tools
 
