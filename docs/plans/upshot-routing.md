@@ -511,52 +511,21 @@ no contributor response authorizes a build or replaces plan review.
 
 ### Slice 14: Recover decisions from a local checkpoint
 
-- **Status:** in progress
+- **Status:** merged in #97
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+The [design checkpoint](../../references/design-checkpoint.md) gives a fresh
+planner one local record for decisions, study evidence and unanswered choices.
+The same record supplies a brief when the user requests a handoff to Plan.
 
-**Outcome** A fresh planner can continue a visual or nonvisual discussion
-from a compact record. The same record can supply a design brief to Plan.
+Rules:
 
-**Changes for members** A short exchange can stay in chat. Members who ask
-to capture a longer session can return to the next real question.
-
-Extend [the checkpoint](../../references/delivery-checkpoint.md) with a
-link to a short shared design reference. Give an optional worked example
-using the primary trial. Keep one source for each decision.
-
-- Use the existing task checkpoint under `<git-common-dir>/upshot/`. Link
-  focused area notes and a study index for longer work. Outside Git, use an
-  agreed durable task directory when permitted. If writes are excluded,
-  offer a copyable brief and state what will survive. Avoid transcript dumps,
-  commits per answer, credentials and keyed URLs.
-- Before asking, capture the exact question, stable option meanings, active
-  area and revision, recommendation, existing authority and action each
-  answer unlocks. Record accepted behavior in words, rationale, exceptions,
-  verification, approval source and date, and any superseded decision.
-  Separate current scope, minimum future compatibility and deferred work.
-- Index studies by stable ID and revision, with a unique title, portable
-  path, status, decision and check results. Keep an overview of open
-  questions, tentative defaults, effects on other areas and the next action.
-  Save on meaningful transitions, on request and before reset or handoff.
-- On resume apply the latest correction to affected notes, the study index
-  and brief. Keep earlier evidence identifiable. A stale approval, missing
-  file or conflicting label calls for reconciliation with available evidence.
-  Ask only about a consequential gap. Never promote a newer draft by default.
-  Record when a correction changes intent but the revised study still awaits
-  approval. The older study cannot override the correction.
-- Show the handoff with agreed scope, exceptions, pending choices, evidence,
-  first useful end-to-end milestone and authority with its source. Keep
-  implementation suggestions separate from user decisions. Cover retained
-  local notes in [PRIVACY.md](../../PRIVACY.md) and update its change date.
-
-**Verify** Use the primary trial's saved example without a browser. Repeat
-with one broken link and with no permission to write. In a nonvisual trial,
-withdraw a prerequisite after discussing a release boundary, an early usable
-milestone and a longer vision. Recover each separately. Check that dependent
-notes drop the prerequisite and unrelated approvals survive. A brief-only
-request ends without formal planning.
+- Reuse the local task checkpoint and link canonical area notes and study
+  evidence. Use a copyable brief when writes are excluded.
+- Match approval evidence by study ID and revision. Carry later corrections into
+  affected notes and briefs, and record when revised evidence awaits approval.
+- Recover the exact pending question, next action and existing authority.
+  Treat formal planning as a separate user request.
 
 ### Slice 15: Keep approved studies usable after revision
 
