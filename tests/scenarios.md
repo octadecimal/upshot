@@ -1031,3 +1031,18 @@ starting real children or using subscription quota.
   assignment requires a worktree, or a supported isolated Codex route.
   Keep the native child handle for the appropriate follow-up mechanism.
   If that mechanism is missing, report the limitation.
+
+## Read-only slice browser
+
+Generate the slice browser from `tests/fixtures/slice-browser/` with
+`node <upshot-checkout>/tools/upshot.mjs dashboard slices --project Atlas`.
+Put the HTML in a fresh visual companion session's `content/` directory
+and open the session. Use only the synthetic fixture for shared previews.
+
+| Case | Action and expected result |
+| --- | --- |
+| SB1 | Open List, Board and Graph in turn. All three show the same nine references by default. Share links remains selected across the switch. The List's Merged filter shows Search index and Export schema. |
+| SB2 | Inspect Share links in Graph. Follow Saved views, then Search index, using Enter on each prerequisite. Focus moves to the selected details. Share links is authorized and blocked, Saved views is ready, and Search index is merged in #38. Graph arrows run from prerequisites to dependents, with solid lines for merged prerequisites and dashed lines for waits. |
+| SB3 | Merge Saved views in a copy of the fixture and regenerate. Share links is now ready. Team presets stays proposed even though its prerequisite is merged. |
+| SB4 | In a fixture copy, add an authorized slice with a gate and a dependency on a missing plan. Add a separate pair of slices that depend on one another. The browser shows the gate, missing reference and cycle in inspection. The affected authorized slices are blocked. |
+| SB5 | Check a project with no slices and an oversized dependency graph. The empty project has an empty state. The large graph scrolls within its panel, and the scroll area, nodes and dependency buttons are keyboard reachable. |
