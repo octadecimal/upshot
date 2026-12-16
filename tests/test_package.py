@@ -471,18 +471,14 @@ def readme_catalog_problems(readme: str, version: str, installed: set[str]) -> l
     if re.findall(r"^# Upshot (\S+)$", prose, re.M) != ["3.0"]:
         return ["The overview must be labeled Upshot 3.0"]
 
-    brainstorm = "upshot-brainstorm"
-    # The approved 3.0 overview can ship ahead of this one exact 2.0 package.
-    transitional = version == "2.0.0" and len(installed) == 15 and installed == EXPECTED_SKILLS
-    expected = installed | {brainstorm} if transitional else installed
-    if not transitional and (version != "3.0.0" or len(installed) != 16 or brainstorm not in installed):
-        return ["Expected the 2.0.0 inventory or the complete 3.0.0 inventory"]
+    if version != "3.0.0" or installed != EXPECTED_SKILLS:
+        return ["Expected the complete 3.0.0 inventory"]
 
     counts = re.findall(r"\b(\d+) (?:Upshot )?skills\b", prose)
-    if not counts or set(counts) != {str(len(expected))}:
+    if set(counts) != {str(len(installed))}:
         return ["The stated skill counts must match the catalog"]
 
-    lines = section_lines(readme, f"All {len(expected)} skills")
+    lines = section_lines(readme, f"All {len(installed)} skills")
     catalog = "\n".join(line for number, line, fenced, _ in markdown_lines(readme) if number in lines and not fenced)
     groups = re.findall(r"<details>\s*<summary>[^<]+ · (\d+)</summary>(.*?)</details>", catalog, re.S)
     if [int(count) for count, _ in groups] != [4, 4, 5, 3]:
@@ -491,7 +487,7 @@ def readme_catalog_problems(readme: str, version: str, installed: set[str]) -> l
     names = []
     problems = []
     for count, group in groups:
-        entries = re.findall(r"^- (.+)$", group, re.M)
+        entries = re.findall(r"^[-*+] (.+)$", group, re.M)
         if len(entries) != int(count):
             problems.append("A group count does not match its entries")
         for row in entries:
@@ -503,10 +499,10 @@ def readme_catalog_problems(readme: str, version: str, installed: set[str]) -> l
             name = match[1]
             names.append(name)
             label = f"`{name}`"
-            expected_entry = label if transitional and name == brainstorm else f"[{label}](skills/{name}/SKILL.md)"
+            expected_entry = f"[{label}](skills/{name}/SKILL.md)"
             if entry != expected_entry:
                 problems.append(f"Wrong link for {name}: {entry}")
-    if sorted(names) != sorted(expected):
+    if sorted(names) != sorted(installed):
         problems.append("The catalog must list every expected skill exactly once")
     return problems
 
@@ -1546,8 +1542,7 @@ class PackageTests(unittest.TestCase):
         self.assertIn('src="assets/icon.svg"', readme)
         self.assertTrue((PLUGIN_ROOT / "assets" / "icon.svg").is_file())
 
-    def test_readme_catalog_version_transition(self) -> None:
-        # Synthetic catalog. The 3.0 case runs before that package ships.
+    def test_readme_catalog_rejects_inventory_count_and_link_errors(self) -> None:
         groups = (
             ("Explore and plan", ("start", "brainstorm", "plan", "task-plan")),
             ("Build and coordinate", ("build", "tasks", "parallel", "worktrees")),
@@ -1560,22 +1555,20 @@ class PackageTests(unittest.TestCase):
             sections.append(f"<details>\n<summary>{title} · {len(names)}</summary>\n\n" + "\n".join(rows) + "\n\n</details>")
         current = "\n\n".join(sections)
         brainstorm = "[`upshot-brainstorm`](skills/upshot-brainstorm/SKILL.md)"
-        transitional = current.replace(brainstorm, "`upshot-brainstorm`")
         installed = {f"upshot-{name}" for _, names in groups for name in names}
         older = installed - {"upshot-brainstorm"}
         self.assertEqual(readme_catalog_problems(current, "3.0.0", installed), [])
-        self.assertEqual(readme_catalog_problems(transitional, "2.0.0", older), [])
         for version, skills, catalog in (
-            ("2.0.0", older, current),
-            ("2.0.0", older - {"upshot-plan"}, transitional),
-            ("2.0.0", older | {"upshot-extra"}, transitional),
-            ("2.0.1", older, transitional),
-            ("3.0.0", installed, transitional),
+            ("2.0.0", older, current.replace(brainstorm, "`upshot-brainstorm`")),
+            ("3.0.0", older, current),
+            ("3.0.0", installed | {"upshot-extra"}, current),
+            ("3.0.0", installed, current.replace(brainstorm, "`upshot-brainstorm`")),
             ("3.0.0", installed, current.replace("All 16 skills", "All 15 skills")),
             ("3.0.0", installed, current.replace("Upshot 3.0", "Upshot 2.0")),
             ("3.0.0", installed, current.replace("Build and coordinate · 4", "Build and coordinate · 5")),
             ("3.0.0", installed, current.replace("upshot-plan", "upshot-start")),
             ("3.0.0", installed, current.replace("upshot-plan", "upshot-extra")),
+            ("3.0.0", installed, current.replace("- [`upshot-start`]", "* `upshot-extra`\n- [`upshot-start`]", 1)),
             ("3.0.0", installed, current.replace("skills/upshot-plan/SKILL.md", "skills/upshot-plan/missing.md")),
         ):
             with self.subTest(version=version, skills=skills, catalog=catalog):

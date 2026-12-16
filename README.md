@@ -1,7 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="Upshot icon">
 
 # Upshot 3.0
-
 **Plan, build, and review software with Claude Code, Codex, and Antigravity.**
 
 Upshot is a plugin for coding agents. Compare designs, split a feature into pull requests, and run independent work in parallel. For behavior changes, the same worker writes the failing test and implements the fix. You can start with a single bug without adopting the full planning workflow.
@@ -128,7 +127,7 @@ Upshot opens the pull request, investigates failed checks, and repairs ordinary 
 2. Switch between the options. Check that the button label reflects the new count.
 3. Cancel and reopen Export. Confirm that it defaults to all matches.
 
-“Plan only” leaves implementation for later. “Keep it local” prevents a push. Merge after testing and approval, or explicitly approve selected slices to merge [on green](references/ci-completion.md#the-merge-policy). Deployment is a separate decision.
+“Brainstorm only” keeps exploration within your limits. “Plan only” leaves implementation for later. “Keep it local” prevents a push. Merge after testing and approval, or explicitly approve selected slices to merge [on green](references/ci-completion.md#the-merge-policy). Deployment is a separate decision.
 <details><summary>What if CI fails or the preview cannot start?</summary>
 
 Upshot identifies the failing job, reproduces the issue where possible, and verifies the fix on the current revision. If startup is blocked, you get the specific cause. Docs-only changes get a file walkthrough.
@@ -168,7 +167,7 @@ Upshot can use an approved fallback and keep independent work moving. A pinned a
 
 ## Resume with another provider
 
-Save a private local checkpoint before switching sessions. It records the approved dialog revision and default, which tests passed, and what to try next. You can explicitly transfer a handoff to another machine.
+Save a private local checkpoint before switching sessions. For the CSV example, it records dialog revision 3, all matches as the default, and passing tests for the full export and first page. The next coordinator can add the four-row case on the same branch and PR. You can explicitly transfer a handoff to another machine.
 <details><summary>How does a handoff avoid duplicate work?</summary>
 
 The incoming coordinator checks that the prior owner has stopped before starting another writer. It reconciles the checkpoint with the working tree, open pull requests, previous decisions, and original permissions. Approval stays tied to its original scope.
@@ -191,6 +190,7 @@ Ask in chat which projects need attention, or inspect List, Board, and Graph in 
 Choose one host. Check the [requirements](#requirements) and the [PolyForm Noncommercial license](#license) before installing.
 <a name="claude-code"></a>
 <details><summary>Claude Code</summary>
+
 ```sh
 claude plugin marketplace add octadecimal/upshot
 claude plugin install upshot@upshot
@@ -198,6 +198,7 @@ claude plugin install upshot@upshot
 </details>
 <a name="codex"></a>
 <details><summary>Codex</summary>
+
 ```sh
 git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
 ```
@@ -218,6 +219,7 @@ codex plugin add upshot@personal
 ```
 </details>
 <details><summary>Antigravity CLI</summary>
+
 ```sh
 git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
 cd ~/plugins/upshot
@@ -245,7 +247,7 @@ I request the subagent delegation and model selection that Upshot's routing call
 
 ### Try it in a new session
 
-Start a fresh session and check for the [16 Upshot skills](#all-16-skills), including `upshot-start`. In Antigravity CLI, invoke it with `/upshot-start`.
+Start a fresh session and check for the [16 Upshot skills](#all-16-skills), including `upshot-start` and `upshot-brainstorm`. In Antigravity CLI, use `/upshot-start` to choose a workflow or `/upshot-brainstorm` to explore a design.
 
 > Read this repository and help me brainstorm a small improvement. Show me two options. Don’t change any files.
 
@@ -253,11 +255,11 @@ Start a fresh session and check for the [16 Upshot skills](#all-16-skills), incl
 
 ## All 16 skills
 
-Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Claude Code or `$upshot-plan` in Codex.
+Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Claude Code or `$upshot-plan` in Codex. See [invocation examples](docs/workflow.md#use-natural-prompts).
 <details><summary>Explore and plan · 4</summary>
 
 - [`upshot-start`](skills/upshot-start/SKILL.md) — Choose the workflow for a request.
-- `upshot-brainstorm` — Explore alternatives and preserve design decisions.
+- [`upshot-brainstorm`](skills/upshot-brainstorm/SKILL.md) — Explore alternatives and preserve design decisions.
 - [`upshot-plan`](skills/upshot-plan/SKILL.md) — Turn agreed requirements into a reviewable plan.
 - [`upshot-task-plan`](skills/upshot-task-plan/SKILL.md) — Break an accepted design into executable tasks.
 </details>
@@ -286,7 +288,6 @@ Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Cl
 ## T3 Code integration
 
 With optional [T3 Code](https://t3.codes), you can assign work across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
-
 ## Requirements
 Node.js 24+, Python 3.12+, and Git for repository work. Runtime helpers use standard libraries. For previews, use Chrome or Edge 123+, Firefox 120+, or Safari 17.5+. GitHub delivery needs an authenticated GitHub tool or `gh`.
 
@@ -295,6 +296,5 @@ Node.js 24+, Python 3.12+, and Git for repository work. Runtime helpers use stan
 ## Documentation
 
 [Install and update](docs/install.md) · [Workflow](docs/workflow.md) · [Adopt plans](docs/adopting.md) · [Plan format](references/plan-format.md) · [Dashboard](docs/work-dashboard.md) · [Privacy](PRIVACY.md) · [Contributing](docs/contributing.md) · [Renamed in 2.0](docs/renamed-in-2.0.md)
-
 ## License
 Upshot uses the [PolyForm Noncommercial License 1.0.0](LICENSE). Copies received under MIT, including tagged release v2.0.0, retain their rights. See [NOTICE](NOTICE), [LICENSE-MIT](LICENSE-MIT), and [terms](TERMS.md). Commercial licensing enquiries can go to the [public issue tracker](https://github.com/octadecimal/upshot/issues).
