@@ -64,6 +64,8 @@ All decisions below were confirmed Dec 15, 2026.
    another's links.
 12. Prepare shared guidance first. Introduce the skill, routing and version
    together so every 3.0.0 installation has the new routing.
+13. Require [backward compatibility with valid Upshot 2.0 plans](../contributing.md#plan-compatibility)
+    before releasing 3.0. Existing repositories must work without a migration.
 
 ## How the parts fit
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
@@ -33,6 +33,61 @@ const good = PLAN("## Slice 1: First\n\n- **Status:** merged in #1\n\n## Slice 2
 
 after(() => {
   for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+});
+
+// Frozen inputs and expected CLI behavior verified against the v2.0.0 tag.
+describe("Upshot v2.0.0 plan compatibility", () => {
+  const dependency = "[Catalog](catalog.md#slice-1-catalog)";
+  const files = {
+    "docs/plans.md": INDEX + "| [Catalog](plans/catalog.md) | Always |\n" +
+      "\n## Slice fields\n\n- **Tier:** `^T\\d+$`\n",
+    "docs/plans/catalog.md": "# Catalog\n\n**Status:** active\n\n## Slice 1: Catalog\n\n- **Status:** merged in #17\n",
+    "docs/plans/one.md": PLAN(
+      "## Slice 1: Browse\n\n- **Status:** authorized on Dec 13, 2026\n" +
+      `- **Depends on:** ${dependency}\n- **Tier:** T1, T2\n- **Merge:** on green\n` +
+      "\nMockup: [Browse](mockups/one/1.html)\n\n" +
+      "## Slice 2: Filter\n\n- **Status:** authorized on Dec 13, 2026\n- **Gates:** mockup review\n",
+    ),
+    "docs/plans/mockups/one/1.html": "<!doctype html><title>Browse</title>\n",
+  };
+
+  function query(dir, ...args) {
+    const result = upshot(dir, "plans", ...args, "--json");
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+
+  it("checks and queries frozen plans without rewriting their Markdown or mockup", () => {
+    const dir = repo(files);
+    assert.deepEqual(upshot(dir, "plans", "check"), {
+      code: 0, stdout: "Plan check passed: 2 plans, 3 slices.\n", stderr: "",
+    });
+    const status = query(dir, "status");
+    assert.deepEqual(status.map(({ ref, state }) => [ref, state]), [
+      ["catalog/1", "merged"], ["one/1", "authorized"], ["one/2", "authorized"],
+    ]);
+    assert.deepEqual(status[0].prs, [17]);
+    assert.deepEqual(status[1].dependsOn, [{ text: dependency, resolved: true }]);
+    assert.deepEqual(status[1].fields, { Tier: ["T1", "T2"] });
+    assert.equal(status[1].merge, "on green");
+    assert.deepEqual(query(dir, "ready", "--all"), [
+      { ...status[1], ready: true, reasons: [] },
+      { ...status[2], ready: false, reasons: ["gates: mockup review"] },
+    ]);
+    for (const [path, original] of Object.entries(files)) {
+      assert.equal(readFileSync(join(dir, path), "utf8"), original, path);
+    }
+  });
+
+  it("blocks readiness when the linked slice is reopened", () => {
+    const path = "docs/plans/catalog.md";
+    const dir = repo({ ...files, [path]: files[path].replace("merged in #17", "in progress") });
+    const [browse] = query(dir, "ready", "--all");
+    assert.equal(browse.ref, "one/1");
+    assert.equal(browse.ready, false);
+    assert.deepEqual(browse.dependsOn, [{ text: dependency, resolved: false }]);
+    assert.deepEqual(browse.reasons, [`waits on: ${dependency}`]);
+  });
 });
 
 describe("upshot plans check", () => {

@@ -3,6 +3,21 @@
 Every change goes through a pull request, and [AGENTS.md](../AGENTS.md) has
 the repository's rules. Run the checks below before pushing.
 
+## Plan compatibility
+
+Upshot 3.0 must accept every valid Upshot 2.0 planning index and plan
+without edits, conversion, new fields or dashboard registration. Preserve
+slice references, states, approvals, merge policies, custom fields, gates,
+dependencies, readiness and links to approved mockups.
+
+Before releasing 3.0, run the plan tests under [Validate](#validate) against
+the release candidate. The 2.0 compatibility cases must pass on the original
+inputs. Check that `plans check` accepts them and that `plans status --json`
+and `plans ready --all --json` preserve the results from the `v2.0.0` tag.
+All three commands must leave the files untouched. A regression blocks the
+release. Fix the reader and add a reproducing case. Keep the original
+fixture and its 2.0 expectations intact.
+
 ## Validate
 
 Validation uses the Node.js and Python under
