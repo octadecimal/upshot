@@ -66,6 +66,8 @@ HELPERS: dict[str, Helper] = {
     "tools/upshot.mjs": Helper("plan tools"),
     "tools/dashboard/cli.mjs": Helper("plan tools"),
     "tools/dashboard/registry.mjs": Helper("plan tools"),
+    "tools/dashboard/snapshot.mjs": Helper("plan tools"),
+    "tools/dashboard/stage.mjs": Helper("plan tools"),
     "tools/dashboard/slice-browser.mjs": Helper("plan tools"),
     "tools/dashboard/slice-browser.html": Helper("plan tools"),
     "tools/plans/cli.mjs": Helper("plan tools"),

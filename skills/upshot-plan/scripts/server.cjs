@@ -255,14 +255,18 @@ function createPreviewServer(options) {
   const infoFile = stateFile('server-info');
   const stoppedFile = stateFile('server-stopped');
   const eventsFile = stateFile('events');
+  const readOnly = fs.existsSync(stateFile('dashboard-read-only'));
   fs.rmSync(stoppedFile, { force: true });
 
   const bindHost = options.host || '127.0.0.1';
   const displayHost = options.urlHost || (bindHost === '127.0.0.1' ? 'localhost' : bindHost);
+  if (readOnly && (!LOOPBACK_BIND_HOSTS.has(bindHost) || !LOOPBACK_BIND_HOSTS.has(displayHost))) {
+    throw new Error('Dashboard previews require a loopback address.');
+  }
   const idleTimeoutMs = positiveNumber(options.idleTimeoutMs, FOUR_HOURS_MS);
   const lifecycleCheckMs = positiveNumber(options.lifecycleCheckMs, ONE_MINUTE_MS);
   const ownerPid = positiveNumber(options.ownerPid, null);
-  const token = options.token || storedToken() || crypto.randomBytes(32).toString('hex');
+  const token = (!readOnly && options.token) || storedToken() || crypto.randomBytes(32).toString('hex');
 
   const frameTemplate = fs.readFileSync(path.join(__dirname, 'frame-template.html'), 'utf8');
   const helperSource = fs.readFileSync(path.join(__dirname, 'helper.js'), 'utf8');
@@ -337,7 +341,7 @@ function createPreviewServer(options) {
     if (text !== null && text !== undefined) {
       page = isFullDocument(text) ? text : frameTemplate.replace(CONTENT_MARKER, () => text);
     }
-    return injectScript(page, helperSource);
+    return readOnly ? page : injectScript(page, helperSource);
   }
 
   // Each report restarts the name's wait, so only a quiet file is handled.
@@ -424,7 +428,9 @@ function createPreviewServer(options) {
       return reply(200, 'application/json', JSON.stringify({ status: 'ok', port }));
     }
     if (route === 'POST /__stop') {
-      if (!originAllowed(request)) return reply(403, TEXT_TYPE, 'Forbidden');
+      if (!originAllowed(request) || (readOnly && (!url.searchParams.has('key') || request.headers.origin !== undefined))) {
+        return reply(403, TEXT_TYPE, 'Forbidden');
+      }
       response.on('finish', () => stop('authenticated stop'));
       return reply(202, 'application/json', JSON.stringify({ status: 'stopping' }));
     }
@@ -462,7 +468,7 @@ function createPreviewServer(options) {
   function onUpgradeRequest(request, socket, head) {
     const url = parseRequestUrl(request);
     const clientKey = request.headers['sec-websocket-key'];
-    if (!url || url.pathname !== '/' || !clientKey || !isAuthorized(url, request) || !originAllowed(request)) {
+    if (readOnly || !url || url.pathname !== '/' || !clientKey || !isAuthorized(url, request) || !originAllowed(request)) {
       socket.destroy();
       return;
     }
@@ -598,14 +604,16 @@ function createPreviewServer(options) {
     // Checked first, so a bad port rejects before anything is watched.
     const firstPort = requestedPort();
     for (const screen of listScreens()) seenScreens.add(screen.name);
-    watcher = fs.watch(contentDir, onWatchEvent);
-    // A vanished content directory should not crash the server.
-    watcher.on('error', () => {});
+    if (!readOnly) {
+      watcher = fs.watch(contentDir, onWatchEvent);
+      // A vanished content directory should not crash the server.
+      watcher.on('error', () => {});
+    }
 
     try {
       await listenWithRetry(firstPort);
     } catch (error) {
-      watcher.close();
+      watcher?.close();
       throw error;
     }
 

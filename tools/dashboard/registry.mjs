@@ -24,7 +24,12 @@ export function privateDirectory(path, create = false) {
 export function readLocalJson(path) {
   const status = lstatSync(path);
   if (!status.isFile() || status.nlink !== 1) throw new Error('Expected a regular local dashboard file.');
-  return JSON.parse(readFileSync(path, 'utf8'));
+  const contents = readFileSync(path, 'utf8');
+  try {
+    return JSON.parse(contents);
+  } catch {
+    throw new Error('Invalid local dashboard JSON.');
+  }
 }
 
 export function writePrivate(path, content) {

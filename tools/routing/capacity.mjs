@@ -68,10 +68,14 @@ function createCapacityContext({ now, maxAgeMs, pools, observations = [], reserv
   return { resolveLimits, canonicalRecord, readLimit: currentLimit };
 }
 
-function chooseBalance(observations, now, maxAgeMs) {
-  const dated = observations.filter(entry => Number.isFinite(entry.observedAt) && entry.observedAt <= now
+function datedObservations(observations, now) {
+  return observations.filter(entry => Number.isFinite(entry.observedAt) && entry.observedAt <= now
     && (entry.resetAt == null || Number.isFinite(entry.resetAt) && entry.resetAt > entry.observedAt)
     && (entry.expiresAt == null || Number.isFinite(entry.expiresAt) && entry.expiresAt > entry.observedAt));
+}
+
+function chooseBalance(observations, now, maxAgeMs) {
+  const dated = datedObservations(observations, now);
   const balances = dated.filter(entry => BALANCE_SOURCES.includes(entry.source)
     && amount(entry.remaining) && hasUnit(entry.unit))
     .sort((left, right) => BALANCE_SOURCES.indexOf(left.source) - BALANCE_SOURCES.indexOf(right.source)
@@ -159,6 +163,31 @@ export function interpretCapacity({ poolIds, ...inputs }) {
   const status = statuses.has('exhausted') ? 'exhausted'
     : limits.length === 0 || statuses.has('unknown') ? 'unknown' : 'available';
   return { status, limits };
+}
+
+/** Report expired evidence without treating it as usable capacity. */
+export function capacityEvidence({ poolIds, ...inputs }) {
+  const context = createCapacityContext(inputs);
+  const { now, maxAgeMs } = inputs;
+  const observations = datedObservations(inputs.observations ?? [], now)
+    .filter(entry => entry.source === 'rejection'
+      || BALANCE_SOURCES.includes(entry.source) && amount(entry.remaining) && hasUnit(entry.unit));
+  const latestByLimit = new Map();
+  for (const entry of observations) {
+    const canonical = context.canonicalRecord(entry);
+    const key = limitKey(canonical);
+    if (entry.observedAt > (latestByLimit.get(key)?.observedAt ?? -Infinity)) latestByLimit.set(key, canonical);
+  }
+  return [...context.resolveLimits(poolIds).values()].map(limit => {
+    const reading = context.readLimit(limit);
+    const latest = latestByLimit.get(limitKey(limit));
+    const stale = reading.observedAt == null && latest != null
+      && (latest.resetAt <= now && latest.resetAt != null
+        || latest.expiresAt <= now && latest.expiresAt != null
+        || latest.source !== 'rejection' && now - latest.observedAt >= maxAgeMs);
+    return stale ? { ...reading, stale, observedAt: latest.observedAt, resetAt: latest.resetAt ?? null }
+      : { ...reading, stale: false };
+  });
 }
 
 function sumEstimates(estimates) {

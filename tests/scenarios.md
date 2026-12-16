@@ -1175,3 +1175,16 @@ and open the session. Use only the synthetic fixture for shared previews.
 | SB3 | Merge Saved views in a copy of the fixture and regenerate. Share links is now ready. Team presets stays proposed even though its prerequisite is merged. |
 | SB4 | In a fixture copy, add an authorized slice with a gate and a dependency on a missing plan. Add a separate pair of slices that depend on one another. The browser shows the gate, missing reference and cycle in inspection. The affected authorized slices are blocked. |
 | SB5 | Check a project with no slices and an oversized dependency graph. The empty project has an empty state. The large graph scrolls within its panel, and the scroll area, nodes and dependency buttons are keyboard reachable. |
+
+## Connected work dashboard
+
+Use the synthetic [integration test](dashboard-integration.test.mjs) and
+[dashboard guide](../docs/work-dashboard.md) with a temporary home directory.
+Run the browser trial in a dedicated companion session.
+
+| Case | Action and expected result |
+| --- | --- |
+| WD1 | Register one synthetic root twice. Both replies name the same canonical path and ID. An unregistered neighbor is rejected. Remove a project, refresh, and compare the repository files with their original bytes. |
+| WD2 | Register two active projects using the same pool through different IDs. Active is selected by default and the pool appears once with both projects. Inspect a project at desktop and phone widths. Select a timeline task, inspect its slice in List, Board and Graph, and go back to the same global filter. |
+| WD3 | Open the companion with a wrong key, attempt a forged registration request, and try a socket upgrade with the correct key. None returns project data or changes the registry. A label containing script markup appears as literal text. |
+| WD4 | Compare the staged JSON with the snapshot returned to chat. Refresh with a stale assignment, no capacity amount for an expired window, and a fresh zero for another. Read the same evidence conversationally without starting a browser. |

@@ -368,34 +368,23 @@ Rules:
 
 ### Slice 12: Connect the read-only dashboard
 
-- **Status:** in progress
+- **Status:** merged in #106
 - **Merge:** on green
 - **Depends on:** Slice 7, Slice 10, Slice 11
 
-Picked for a build by the user on 2026-12-15.
+The [work dashboard](../work-dashboard.md) joins registered plans, local
+assignment records and capacity in a single snapshot for chat and the
+authenticated companion. The project timeline selects a slice for inspection
+in List, Board and Graph.
 
-**Outcome** Join the real assignment and capacity records to both views
-through one read-only snapshot (decisions 2, 5–8).
+Rules:
 
-**Changes for members** Ask for the dashboard or a specific project.
-Keep all information available conversationally without a browser.
-
-Slice 12 owns registration. On an explicit request in chat, resolve the
-named local repository root, validate it and add it once to the user's
-private registry. Show the registered path. Limit discovery to registered
-projects and never enroll neighboring repositories. Removing a registration
-leaves project files intact. Refresh snapshots on request. Mark partial,
-stale or unavailable sources. Use companion authentication and isolation,
-escape untrusted labels and links, and keep private dashboard data out
-of committed mockups, shared previews and logs. No mutation endpoints,
-background service or automatic cross-machine discovery.
-
-**Verify** Register the same root twice and confirm one entry. Remove it
-and verify it disappears on refresh with files unchanged. Register and
-open two projects sharing a pool, select a slice from the
-timeline and return through the global filter. Deny an unregistered path,
-a forged request and script-bearing project names. Compare chat and UI
-against the same snapshot. Run with the browser unavailable.
+- Register or remove a validated local root only on explicit request in chat.
+  Keep the registry private and leave project files intact on removal.
+- Refresh on request using registered sources. Show partial, stale and
+  unavailable evidence, and group capacity by canonical pool.
+- Keep browser activity read-only and private. Render labels as data and use
+  synthetic snapshots for shared demos. Support the same inspection in chat.
 
 ### Slice 13: Add collaborative brainstorming guidance
 

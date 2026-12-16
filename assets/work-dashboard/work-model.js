@@ -27,7 +27,7 @@ export function describeWork(snapshot) {
       byModel.set(model, (byModel.get(model) ?? 0) + 1);
     }
 
-    const ids = new Set([...(project.poolIds ?? []), ...tasks.map(task => task.poolId)]);
+    const ids = new Set([...(project.poolIds ?? []), ...tasks.flatMap(task => task.poolIds ?? [task.poolId])]);
     for (const id of ids) {
       if (!id) continue;
       if (!pools.has(id)) pools.set(id, { id });

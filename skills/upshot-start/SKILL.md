@@ -28,6 +28,10 @@ resuming a workflow. Invoke skills as the provider file states.
 
 ## Choose the entry point
 
+For a dashboard, project view, registration, or refresh request, follow
+the [read-only dashboard guide](../../docs/work-dashboard.md). Use the
+same snapshot in chat when the browser is unavailable.
+
 | Task | Skill |
 | --- | --- |
 | New behavior, project, feature, UI direction, or feasibility question | [upshot-plan](../upshot-plan/SKILL.md) |
