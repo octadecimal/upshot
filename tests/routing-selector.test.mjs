@@ -67,6 +67,17 @@ test('comparable history overrides a curated profile only while learning is enab
   assert.equal(selectAssignment(input).routeId, 'a');
 });
 
+test('a missing history does not rank a candidate without a revision ahead of one with a revision', t => {
+  const input = fixture(t);
+  delete input.candidates[0].modelRevision;
+  const result = selectAssignment(input);
+  assert.equal(result.history, null);
+  assert.notEqual(result.decisive.code, 'comparable-history');
+  assert.equal(result.routeId, 'a');
+  input.candidates.reverse();
+  assert.equal(selectAssignment(input).routeId, 'a');
+});
+
 test('task, project and personal preferences cascade but conflicting hard pins hold', t => {
   const input = fixture(t);
   input.preferences = { task: { prefer: [pick('b')] }, project: { prefer: [pick('a')] },
