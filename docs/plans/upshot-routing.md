@@ -191,28 +191,24 @@ Rules:
 
 ### Slice 3: Learn locally from comparable work
 
-- **Status:** in progress
+- **Status:** merged in #95
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+Added an opt-in local outcome store with inspection, correction, project
+deletion and reset. Comparisons report sample counts, confidence intervals
+and a reason when the evidence supports a preference or leaves it undecided.
 
-**Outcome** Comparable outcomes inform choices without exporting history
-(decisions 2 and 5).
+Rules:
 
-**Changes for members** Opt in, inspect sample sizes and reasons, correct
-observations, forget a project or reset all learning. Opting out stops
-collection and use.
-
-Separate model revisions, task classes, difficulty and roles. Record
-first-pass acceptance, rework, attempts, timing and measured usage when
-available. Count retries once per task and distinguish cancellations and
-infra failures. Document a conservative minimum sample and confidence rule
-before applying a ranking. Keep aggregates rebuildable after deletion and
-personal learning separate from repository files.
-
-**Verify** Compare unequal task mixes, sparse history, duplicate completion
-events and a new model revision. Remove one project and reproduce results
-from the remaining records. With learning off no outcome is persisted.
+- Keep personal learning records out of repositories and portable handoffs.
+- Count one terminal outcome per project and task. Treat user corrections as
+  record updates, and rebuild comparisons from the current records.
+- Compare exact model revisions within one role, task class and difficulty.
+  Favor a revision only when every candidate has at least ten accepted or
+  rejected tasks and its lower 95% Wilson bound exceeds every other candidate's
+  upper bound. Report cancellations and infrastructure failures separately.
+- Opting out stops collection and comparisons. The member can inspect,
+  correct or delete stored outcomes independently of the preference.
 
 ### Slice 4: Run an independent Antigravity worker
 
