@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -29,7 +29,7 @@ function setup(t) {
     const root = join(scratch, name);
     cpSync(new URL('./fixtures/slice-browser/', import.meta.url), root, { recursive: true });
     execFileSync('git', ['init', '-q', root]);
-    return realpathSync(root);
+    return realpathSync.native(root);
   }
   return { command, json, project, scratch };
 }
@@ -49,6 +49,37 @@ test('registers a canonical Git root once and removes only its registration', (t
   assert.deepEqual(json('remove', entry.id), entry);
   assert.deepEqual(json('list'), []);
   assert.deepEqual(readFileSync(plan), before);
+});
+
+test('Windows path aliases find one registered root and refresh its plans', { skip: process.platform !== 'win32' }, (t) => {
+  const { command, json, project, scratch } = setup(t);
+  const root = project('Mixed Case Atlas');
+  const alternate = root.toLowerCase();
+  const unregistered = project('Mixed Case Neighbor').toLowerCase();
+  assert.notEqual(alternate, root);
+
+  const entry = json('register', alternate, '--name', 'Atlas');
+  assert.equal(entry.path, root);
+  assert.deepEqual(json('register', root.toUpperCase()), entry);
+  assert.deepEqual(json('list'), [entry]);
+  assert.equal(command('snapshot', '--project', unregistered).code, 2);
+  assert.equal(json('snapshot', '--project', alternate).snapshot.projects[0].sources.plans, 'available');
+  assert.deepEqual(json('remove', root.toUpperCase()), entry);
+
+  json('register', alternate);
+  renameSync(root, join(scratch, 'Moved Atlas'));
+  assert.equal(json('snapshot', '--project', root).snapshot.projects[0].sources.plans, 'unavailable');
+  assert.equal(json('remove', root).id, entry.id);
+  assert.deepEqual(json('list'), []);
+});
+
+test('Linux keeps Git roots with distinct path casing separate', { skip: process.platform !== 'linux' }, (t) => {
+  const { command, json, project } = setup(t);
+  const upper = json('register', project('Atlas'));
+  const lower = json('register', project('atlas'));
+  assert.notEqual(upper.id, lower.id);
+  assert.equal(command('snapshot', '--project', upper.path.toUpperCase()).code, 2);
+  assert.equal(json('snapshot', '--project', lower.path).snapshot.projectId, lower.id);
 });
 
 test('refreshes registered projects into the same snapshot with or without a browser', (t) => {

@@ -1,7 +1,8 @@
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { capacityEvidence } from '../routing/capacity.mjs';
 import { loadPlans } from '../plans/cli.mjs';
+import { canonicalPath } from './registry.mjs';
 import { buildSliceSnapshot } from './slice-browser.mjs';
 
 const activeStates = new Set(['reserved', 'pending', 'started']);
@@ -17,7 +18,7 @@ function keyed(records, key) {
 }
 
 function safePlanSource(path) {
-  if (realpathSync(path) !== path) return false;
+  if (canonicalPath(path) !== path) return false;
   for (const components of [['docs'], ['docs', 'plans']]) {
     if (!lstatSync(join(path, ...components)).isDirectory()) return false;
   }

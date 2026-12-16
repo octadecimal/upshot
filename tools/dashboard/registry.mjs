@@ -6,6 +6,7 @@ import { basename, join, resolve } from 'node:path';
 
 const entryName = /^[a-f0-9]{64}\.json$/;
 const idFor = path => createHash('sha256').update(path).digest('hex');
+export const canonicalPath = realpathSync.native;
 
 function statIfPresent(path) {
   return lstatSync(path, { throwIfNoEntry: false });
@@ -43,7 +44,9 @@ export function writePrivate(path, content) {
 }
 
 function repositoryRoot(input) {
-  const path = realpathSync(input);
+  const requested = resolve(input);
+  if (requested.startsWith('\\\\')) throw new Error('Expected a local Git repository root.');
+  const path = canonicalPath(requested);
   if (path.startsWith('\\\\') || !lstatSync(path).isDirectory() || !statIfPresent(join(path, '.git'))) {
     throw new Error('Expected a local Git repository root.');
   }
@@ -52,16 +55,16 @@ function repositoryRoot(input) {
   try {
     top = execFileSync('git', ['-C', path, 'rev-parse', '--show-toplevel'], {
       env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
-    }).trimEnd();
+    }).replace(/\r?\n$/, '');
   } catch {
     throw new Error('Could not verify the local Git repository root.');
   }
-  if (realpathSync(top) !== path) throw new Error('Expected a local Git repository root.');
+  if (canonicalPath(top) !== path) throw new Error('Expected a local Git repository root.');
   return path;
 }
 
 export function openRegistry(home = homedir()) {
-  const store = join(realpathSync(home), '.upshot-dashboard');
+  const store = join(canonicalPath(home), '.upshot-dashboard');
   const directory = join(store, 'projects');
 
   function list() {
@@ -77,10 +80,22 @@ export function openRegistry(home = homedir()) {
   }
 
   function find(input, entries = list()) {
-    // Only inspect registered roots. A removed or missing root can still be named by ID or stored path.
-    const entry = entries.find(({ id, path }) => id === input || path === resolve(input));
-    if (!entry) throw new Error('Project is not registered. Use a registered ID or path.');
-    return entry;
+    // Match the stored path first so a missing root can still be removed.
+    const requested = resolve(input);
+    const entry = entries.find(({ id, path }) => id === input || path === requested);
+    if (entry) return entry;
+    if (process.platform === 'win32' && entries.length && !requested.startsWith('\\\\')) {
+      // Resolve only the explicitly requested alias before matching it to the registry.
+      let canonical;
+      try {
+        canonical = canonicalPath(requested);
+      } catch {
+        // An unavailable alias has no match.
+      }
+      const alias = entries.find(({ path }) => path === canonical);
+      if (alias) return alias;
+    }
+    throw new Error('Project is not registered. Use a registered ID or path.');
   }
 
   function register(input, name) {
