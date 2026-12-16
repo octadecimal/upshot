@@ -94,36 +94,17 @@ Rules:
 
 ### Slice 3: Illustrate the remaining features
 
-- **Status:** in progress
+- **Status:** merged in #124
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+The full-width parallel build diagram stacks on phones. Static examples
+follow CSV export through testing, review, preview and handoff. Setup,
+skill discovery and optional T3 Code threads also have examples.
 
-Mockup: [Parallel build on desktop and phone](mockups/readme-3/3.html)
+Rules:
 
-**Changes for members** Follow the same export example from concurrent work
-through testing, review, preview and transfer. Each feature has a visual
-example with an accessible text equivalent.
-
-Restore the four numbered nodes, navy panel, mint starting steps and amber
-joins of the original diagram. Replace the two 440px variants. Match the
-illustrations in #118, with a separate narrow layout and full-size links.
-Use locally stored static examples, with synthetic data and no private links.
-
-- Show the failing 10 versus 24 assertion, fix and two passing scopes.
-- Illustrate a reviewer discovering the four-row last page and a browser
-  journey comparing the downloaded IDs to those four visible rows.
-- Show a pre-merge preview with changing counts and the default after reopen.
-- Show a checkpoint at revision 3 and the next test on the same PR, with
-  ownership verified before resuming. Show parallel threads and checks for
-  optional T3 Code integration without implying a real run.
-- Keep the existing examples and dashboard. Include useful examples alongside
-  setup and skill discovery where they help. Preserve selectable commands,
-  lists, requirements, links, license text, heading anchors and disclosures.
-
-**Verify** Check light and dark rendering on desktop and phone, alt text,
-image links, accurate examples, feature coverage and the 300-line limit.
-Update README regression tests and run the contributor checks.
+- Keep the same export counts across examples, including the four-row last page.
+- Keep commands and the skill catalog selectable alongside the illustrations.
 
 ## Considered and set aside
 
