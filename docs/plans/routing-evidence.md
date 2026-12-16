@@ -130,7 +130,10 @@ Rules:
 
 ### Slice 3: Claude and Antigravity capacity evidence
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Claude Code and Antigravity routes carry the best capacity and
 cost evidence each harness supports, and unknown when none exists.
@@ -156,7 +159,10 @@ input and keep stale or missing readings unknown.
 
 ### Slice 4: Curated profiles for every provider
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Upshot ships the `profile` values the selector ranks by, for
 each provider's role and tier, including Gemini. Antigravity is a provider
@@ -193,7 +199,10 @@ the decisive reason is `capacity-pressure`, not `stable-route-order`.
 
 ### Slice 5: Stored routing preferences
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Members record routing preferences once, and coordinators load
 them into the selector's `personal` and `project` scopes.
@@ -231,8 +240,11 @@ still reported, and limits merged from two scopes.
 
 ### Slice 6: Route ordinary delegation through the selector
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 4, Slice 5
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** TDD, Tasks, Parallel, Debug and Deliver choose each worker with
 the selector across every reachable provider, as Build and Review do.
@@ -274,8 +286,11 @@ when no catalog is reachable.
 
 ### Slice 7: Feed the learning store
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Members who opt in get a local outcome record for each routed
 assignment, and the selector compares revisions once enough comparable
@@ -314,7 +329,10 @@ both have ten or more outcomes with separate intervals.
 
 ### Slice 8: Verify Antigravity continuation, cancellation and Neon
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** The Antigravity guide records whether a T3 Code Antigravity child
 accepts a follow-up on the same child and can be cancelled, and whether
@@ -338,8 +356,11 @@ diff, and Neon's executed model with its failing and passing test output.
 
 ### Slice 9: Profile Gemini 4 Neon
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 4, Slice 8
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Gemini 4 Neon has a curated profile when Slice 8's trial
 verified it, so Antigravity can take routine and difficult unbounded work
