@@ -81,26 +81,19 @@ after Slices 4 and 8.
 
 ### Slice 1: Neutral comparable history
 
-- **Status:** in progress
+- **Status:** merged in #134
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+`comparable-history` ranks candidates equally unless the learning store
+returned a preferred revision. A candidate without a `modelRevision` no longer
+outranks one that has a revision when history is absent. The
+[selector reference](../../references/routing-selector.md) states the rule.
 
-**Outcome** `comparable-history` ranks candidates equally unless the learning
-store returned a preferred revision.
+Rules:
 
-The slice covers:
-
-- In `tools/routing/selector.mjs`, give the rank 0 to the preferred revision
-  and 1 to every other candidate only when `history.preferredModelRevision`
-  is a string. Otherwise give every candidate the same value.
-- A regression test with two otherwise equal candidates, one with a
-  `modelRevision` and one without, where the decisive reason is no longer
-  `comparable-history`.
-- Note the rule in [the selector reference](../../references/routing-selector.md).
-
-**Verify** The new test fails on `main` and passes with the fix. Existing
-selector and assignment suites pass.
+- Give rank 0 to the preferred revision and 1 to every other candidate only
+  when `history.preferredModelRevision` is a string. Otherwise every candidate
+  ranks the same on `comparable-history`.
 
 ### Slice 2: Codex capacity and cost for the selector
 
