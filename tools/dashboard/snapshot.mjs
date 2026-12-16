@@ -59,9 +59,15 @@ function describeProject(entry, source, now) {
   const records = list(source?.assignments);
   // The ledger is in attempt order. An old failed attempt no longer owns the task.
   const current = [...keyed(records, 'id').values()].filter(record => assignmentStates.has(record.state));
+  const observedAt = iso(source?.observedAt);
+  const dated = observedAt !== null && source.observedAt <= now;
+  const stale = dated && now - source.observedAt >= ageLimit;
+  const activityEvidence = stale ? 'stale' : dated ? 'current' : 'unverified';
   const assignmentSource = !Array.isArray(source?.assignments) ? 'unavailable'
-    : current.length !== new Set(records.map(record => record?.id)).size || !iso(source.observedAt)
-      || source.observedAt > now ? 'partial' : now - source.observedAt >= ageLimit ? 'stale' : 'available';
+    : stale ? 'stale'
+      : !dated || source.assignmentsComplete === false
+        || records.some(record => !text(record?.id) || !assignmentStates.has(record.state))
+        ? 'partial' : 'available';
   const tasks = current.map(record => {
     const task = details.get(record.id);
     const candidate = candidates.get(record.routeId);
@@ -75,6 +81,7 @@ function describeProject(entry, source, now) {
       sliceRef: slice?.ref,
       status: record.state,
       active: activeStates.has(record.state),
+      activityEvidence,
       startedAt: iso(task?.startedAt),
       endedAt: iso(task?.endedAt),
       harness: text(candidate?.harness),
@@ -88,13 +95,18 @@ function describeProject(entry, source, now) {
   });
   const progress = slices && {
     completed: slices.slices.filter(slice => slice.state === 'merged').length, total: slices.slices.length,
+    inProgress: slices.slices.filter(slice => slice.state === 'in progress').length,
   };
   return {
     project: {
       id: entry.id, name: entry.name, tasks, progress,
+      activeCount: {
+        coverage: assignmentSource === 'available' ? 'complete' : 'incomplete',
+        verified: activityEvidence === 'current' ? tasks.filter(task => task.active).length : 0,
+      },
       decision: pendingDecision(source?.decision),
       sources: { plans: !slices ? 'unavailable' : slices.problems.length ? 'partial' : 'available',
-        assignments: assignmentSource, assignmentsObservedAt: iso(source?.observedAt) },
+        assignments: assignmentSource, assignmentsObservedAt: observedAt },
       slices,
     },
     reservations: current.filter(record => activeStates.has(record.state))
@@ -152,5 +164,11 @@ export function buildDashboardSnapshot(entries, evidence, projectId, now = Date.
   const sources = keyed(evidence?.projects, 'id');
   const work = entries.map(entry => describeProject(entry, sources.get(entry.id), now));
   const capacity = joinCapacity(evidence?.capacity, work, now);
-  return { version: 1, observedAt: iso(now), projectId, projects: work.map(item => item.project), ...capacity };
+  const projects = work.map(item => item.project);
+  const activeCount = {
+    coverage: projects.length && projects.every(project => project.activeCount.coverage === 'complete')
+      ? 'complete' : 'incomplete',
+    verified: projects.reduce((sum, project) => sum + project.activeCount.verified, 0),
+  };
+  return { version: 1, observedAt: iso(now), projectId, projects, activeCount, ...capacity };
 }

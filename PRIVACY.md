@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for the integrated slice browser in version 3.0.0.
+Last changed: December 16, 2026 (UTC), for assignment coverage in version 3.0.0.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -57,7 +57,9 @@ the approved material to the selected provider. See
   reads routing, capacity and decisions from an explicitly supplied local file.
   On request it stages the same snapshot shown in chat for the authenticated
   loopback companion. The project page renders slices directly from that
-  snapshot. The view keeps selection in the browser. Dashboard
+  snapshot. Assignment counts use fresh local evidence. Dated stale
+  records can still appear in the project timeline. The view keeps selection
+  in the browser. Dashboard
   sessions disable browser feedback, socket upgrades and event logs.
   Use only synthetic snapshots in shared demo previews.
 - **Dashboard registration** checks an explicitly named local Git root and

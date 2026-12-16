@@ -1,4 +1,4 @@
-import { capacityReading, describeWork, timelineMinutes, timelineSpan } from './work-model.js';
+import { capacityReading, describeWork, taskEvidence, timelineMinutes, timelineSpan } from './work-model.js';
 import { mountSliceView } from './slice-view.js';
 
 const dateTime = new Intl.DateTimeFormat('en', {
@@ -42,6 +42,12 @@ function count(amount, singular, plural = `${singular}s`) {
   return `${amount} ${amount === 1 ? singular : plural}`;
 }
 
+function activeLabel({ verified, coverage }) {
+  if (coverage === 'complete') return count(verified, 'active task');
+  if (!verified) return 'Active count unknown';
+  return `${count(verified, 'verified active task')} · Incomplete coverage`;
+}
+
 function sectionHeading(title, subtitle) {
   return element('div', 'work-section-heading', element('h2', '', title), caption(subtitle));
 }
@@ -49,7 +55,8 @@ function sectionHeading(title, subtitle) {
 function projectStatus(project) {
   const progress = project.progress;
   const detail = progress && `${progress.completed} of ${progress.total} complete`;
-  return [project.status, detail].filter(Boolean).join(' · ');
+  const inProgress = Number.isInteger(progress?.inProgress) ? `${count(progress.inProgress, 'slice')} in progress` : '';
+  return [project.status, detail, inProgress].filter(Boolean).join(' · ');
 }
 
 function capacityPanel(pools, selected, source) {
@@ -100,10 +107,9 @@ function capacityPanel(pools, selected, source) {
   return panel;
 }
 
-function modelPanel(byModel, total, colors) {
-  const panel = element('section', 'work-panel', sectionHeading('Work by model', count(total, 'active task')));
-  if (!total) {
-    panel.append(element('p', '', 'No active assignments.'));
+function modelPanel(byModel, activeCount, colors) {
+  const panel = element('section', 'work-panel', sectionHeading('Work by model', activeLabel(activeCount)));
+  if (!byModel.length) {
     return panel;
   }
   const bar = element('div', 'work-allocation');
@@ -168,10 +174,10 @@ function sourcePanel(sources) {
   return section;
 }
 
-export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'projects' } = {}) {
+export function mountWorkView(root, snapshot, { projectId, defaultFilter } = {}) {
   const work = describeWork(snapshot);
   const colors = new Map(work.byModel.map(([model], index) => [model, `work-color-${index % 4}`]));
-  let filter = defaultFilter;
+  let filter = defaultFilter ?? work.defaultFilter;
   let selectedProject = work.projects.find(project => project.id === projectId);
   let returnTo;
   const selections = new Map();
@@ -191,7 +197,7 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
     const primary = element('div', 'work-column');
     const countWaiting = work.waiting.length;
     const highlights = element('div', 'work-counts', element('strong', '', count(work.projects.length, 'project')),
-      element('strong', '', count(totalTasks(), 'active task')));
+      element('strong', '', activeLabel(work.activeCount)));
     const title = countWaiting === 1 ? 'One project needs you'
       : countWaiting > 1 ? `${countWaiting} projects need you` : 'Project work';
 
@@ -212,35 +218,34 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
       const button = action('', () => {
         filter = key;
         render().get(key).focus();
-      }, `${label} ${work[key].length}`);
+      }, key === 'active' && work.activeCount.coverage === 'incomplete'
+        ? 'Verified active' : `${label} ${work[key].length}`);
       button.setAttribute('aria-pressed', String(filter === key));
       filters.append(button);
       focus.set(key, button);
     }
     projectPanel.append(element('div', 'work-section-heading', element('h2', '', 'Projects'), filters));
-    if (!work[filter].length) projectPanel.append(element('p', 'work-muted', 'No projects in this view.'));
+    if (!work[filter].length) projectPanel.append(element('p', 'work-muted',
+      filter === 'active' && work.activeCount.coverage === 'incomplete'
+        ? 'No projects with verified activity.' : 'No projects in this view.'));
 
     for (const project of work[filter]) {
-      const active = (project.tasks ?? []).filter(task => task.active !== false);
-      const models = [...new Set(active.map(task => task.model || 'Unknown model'))];
+      const { activeTasks, count: activeCount } = work.activity.get(project);
+      const models = [...new Set(activeTasks.map(task => task.model || 'Unknown model'))];
       const sources = project.sources;
       const issues = sources && [sources.plans !== 'available' && `Plans ${sources.plans}`,
         sources.assignments !== 'available' && `Assignments ${sources.assignments}`].filter(Boolean).join(' · ');
       const button = action('work-project', () => open(project, project),
         element('span', '', element('strong', '', project.name), caption(project.title || '')),
         element('span', '', projectStatus(project) || 'Status unavailable', caption(issues || '')),
-        element('span', 'work-project-models', count(active.length, 'active task'), caption(models.join(' · '))));
+        element('span', 'work-project-models', activeLabel(activeCount), caption(models.join(' · '))));
       focus.set(project, button);
       projectPanel.append(button);
     }
-    primary.append(projectPanel, modelPanel(work.byModel, totalTasks(), colors));
+    primary.append(projectPanel, modelPanel(work.byModel, work.activeCount, colors));
     page.append(heading(title, 'Workspace / This device', '', highlights),
       element('div', 'work-layout', primary, capacityPanel(work.pools, undefined, snapshot.capacitySource)));
     return focus;
-  }
-
-  function totalTasks() {
-    return work.byModel.reduce((sum, [, amount]) => sum + amount, 0);
   }
 
   function heading(title, label, status, extra = '') {
@@ -251,6 +256,8 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
 
   function projectView(project) {
     const tasks = project.tasks ?? [];
+    const { activeTasks, count: activeCount } = work.activity.get(project);
+    const assignmentsObservedAt = project.sources?.assignmentsObservedAt;
     const buttons = [];
     const timeline = element('section', 'work-panel work-timeline', sectionHeading('Project work', `Last ${timelineMinutes} minutes · UTC`));
     const primary = element('div', 'work-column', timeline);
@@ -264,7 +271,8 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
     const slices = sliceViews.get(project.id);
     detail.setAttribute('aria-live', 'polite');
     if (tasks.length) timeline.append(timelineAxis(snapshot.observedAt));
-    else timeline.append(element('p', 'work-muted', 'No tasks in this snapshot.'));
+    else timeline.append(element('p', 'work-muted', activeCount.coverage === 'complete'
+      ? 'No assignments in this snapshot.' : 'No assignment records available.'));
 
     function select(task) {
       selections.set(project.id, task);
@@ -281,7 +289,8 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
     }
 
     for (const task of tasks) {
-      const span = timelineSpan(task, snapshot.observedAt);
+      const evidence = taskEvidence(task, project);
+      const span = timelineSpan(task, snapshot.observedAt, evidence, assignmentsObservedAt);
       const track = element('span', 'work-track');
       track.setAttribute('aria-hidden', 'true');
       if (span) {
@@ -290,18 +299,25 @@ export function mountWorkView(root, snapshot, { projectId, defaultFilter = 'proj
         bar.style.width = `${span.width}%`;
         track.append(bar);
       }
+      const status = element('span', 'work-task-status', task.status || 'Status unavailable');
+      if (evidence === 'stale') {
+        status.append(timestamp(assignmentsObservedAt, 'Stale · Observed', 'Stale · Observation time unavailable'));
+      } else if (evidence === 'unverified') {
+        status.append(caption('Activity unverified'));
+      }
       const button = action('work-task', () => select(task),
         element('span', '', element('strong', '', task.title), caption(task.model || 'Unknown model')),
-        track, element('span', 'work-task-status', task.status || 'Status unavailable'));
+        track, status);
       buttons.push(button);
       timeline.append(button);
     }
     if (tasks.length) primary.append(detail);
     if (project.decision) primary.append(decisionPanel(project.decision));
     if (project.sources) primary.append(sourcePanel(project.sources));
-    select(selections.get(project.id) ?? tasks.find(task => task.active !== false) ?? tasks[0]);
+    select(selections.get(project.id) ?? activeTasks[0] ?? tasks[0]);
 
-    page.append(heading(project.title || project.name, project.name, projectStatus(project)),
+    page.append(heading(project.title || project.name, project.name, projectStatus(project),
+      element('div', 'work-counts', element('strong', '', activeLabel(activeCount)))),
       element('div', 'work-layout', primary, capacity));
     if (slices) page.append(slices.node);
   }

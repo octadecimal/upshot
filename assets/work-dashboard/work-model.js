@@ -1,11 +1,19 @@
 export const timelineMinutes = 30;
 const timelineDuration = timelineMinutes * 60_000;
 
+export function taskEvidence(task, project) {
+  if (task.activityEvidence) return task.activityEvidence;
+  const source = project.sources?.assignments;
+  if (source === 'stale') return 'stale';
+  return source && source !== 'available' ? 'unverified' : 'current';
+}
+
 export function describeWork(snapshot) {
   const projects = snapshot.projects ?? [];
   const active = [];
   const waiting = [];
   const byModel = new Map();
+  const activity = new Map();
   const pools = new Map();
   const poolProjects = new Map();
 
@@ -18,7 +26,11 @@ export function describeWork(snapshot) {
 
   for (const project of projects) {
     const tasks = project.tasks ?? [];
-    const activeTasks = tasks.filter(task => task.active !== false);
+    const activeTasks = tasks.filter(task => task.active !== false && taskEvidence(task, project) === 'current');
+    const age = Date.parse(snapshot.observedAt) - Date.parse(project.sources?.assignmentsObservedAt);
+    const complete = project.sources?.assignments === 'available' && age >= 0 && age < 60 * 60_000;
+    const count = project.activeCount ?? { coverage: complete ? 'complete' : 'incomplete', verified: activeTasks.length };
+    activity.set(project, { activeTasks, count });
     if (activeTasks.length) active.push(project);
     if (project.decision) waiting.push(project);
 
@@ -36,10 +48,18 @@ export function describeWork(snapshot) {
     }
   }
 
+  const counts = [...activity.values()].map(item => item.count);
+  const activeCount = snapshot.activeCount ?? {
+    coverage: counts.length && counts.every(count => count.coverage === 'complete') ? 'complete' : 'incomplete',
+    verified: counts.reduce((sum, count) => sum + count.verified, 0),
+  };
   return {
     projects,
     active,
     waiting,
+    activity,
+    activeCount,
+    defaultFilter: !active.length && activeCount.coverage === 'incomplete' ? 'projects' : 'active',
     byModel: [...byModel].sort((a, b) => b[1] - a[1]),
     pools: [...pools.values()].map(pool => ({ ...pool, projects: poolProjects.get(pool.id) ?? [] })),
   };
@@ -51,11 +71,13 @@ export function capacityReading({ remaining, unit }) {
   return { label: [remaining, unit].filter(value => value != null).join(' ').trim(), percent: null };
 }
 
-export function timelineSpan(task, observedAt) {
+export function timelineSpan(task, observedAt, evidence = task.activityEvidence, assignmentsObservedAt) {
   const end = Date.parse(observedAt);
   const start = end - timelineDuration;
   const taskStart = Math.max(start, Date.parse(task.startedAt));
-  const taskEnd = Math.min(end, Date.parse(task.endedAt ?? observedAt));
+  const inferredEnd = evidence === 'stale' ? assignmentsObservedAt
+    : evidence === 'unverified' ? null : observedAt;
+  const taskEnd = Math.min(end, Date.parse(task.endedAt ?? inferredEnd));
   if (!(taskEnd > taskStart)) return null;
   return { left: 100 * (taskStart - start) / timelineDuration, width: 100 * (taskEnd - taskStart) / timelineDuration };
 }

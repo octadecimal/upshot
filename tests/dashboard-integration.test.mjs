@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
+import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
+import { describeWork } from '../assets/work-dashboard/work-model.js';
 
 const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
 
@@ -33,6 +35,44 @@ function setup(t) {
   }
   return { command, json, project, scratch };
 }
+
+test('reports complete, missing, partial and stale active-count coverage in one refresh', (t) => {
+  const { project } = setup(t);
+  const now = Date.parse('2026-12-15T10:30:00Z');
+  const entries = ['idle', 'missing', 'partial', 'stale', 'undated', 'future', 'malformed']
+    .map(id => ({ id, name: id, path: project(id) }));
+  const attempt = { id: 'one', state: 'started', modelId: 'First' };
+  const evidence = { projects: [
+    { id: 'idle', observedAt: now, assignments: [] },
+    { id: 'partial', observedAt: now, assignmentsComplete: false, assignments: [
+      attempt, { id: 'two', state: 'pending', modelId: 'Second' },
+    ] },
+    { id: 'stale', observedAt: now - 3_600_000, assignments: [attempt] },
+    { id: 'undated', assignments: [attempt] },
+    { id: 'future', observedAt: now + 1, assignments: [attempt] },
+    { id: 'malformed', observedAt: now, assignments: [null, attempt] },
+  ] };
+  const snapshot = buildDashboardSnapshot(entries, evidence, undefined, now);
+  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 3 });
+  assert.deepEqual(snapshot.projects.map(project => project.activeCount), [
+    { coverage: 'complete', verified: 0 },
+    { coverage: 'incomplete', verified: 0 },
+    { coverage: 'incomplete', verified: 2 },
+    { coverage: 'incomplete', verified: 0 },
+    { coverage: 'incomplete', verified: 0 },
+    { coverage: 'incomplete', verified: 0 },
+    { coverage: 'incomplete', verified: 1 },
+  ]);
+  assert.deepEqual(snapshot.projects[1].progress, { completed: 2, total: 9, inProgress: 3 });
+  assert.equal(snapshot.projects[3].tasks[0].activityEvidence, 'stale');
+  assert.equal(snapshot.projects[3].sources.assignmentsObservedAt, '2026-12-15T09:30:00.000Z');
+  const work = describeWork(snapshot);
+  assert.deepEqual(work.active.map(project => project.id), ['partial', 'malformed']);
+  assert.deepEqual(work.byModel, [['First', 2], ['Second', 1]]);
+
+  const idle = buildDashboardSnapshot(entries.slice(0, 1), evidence, undefined, now);
+  assert.deepEqual(idle.activeCount, { coverage: 'complete', verified: 0 });
+});
 
 test('registers a canonical Git root once and removes only its registration', (t) => {
   const { command, json, project } = setup(t);

@@ -99,6 +99,7 @@
 .work-track { align-items: center; background: repeating-linear-gradient(90deg, #35404b 0 1px, transparent 1px 33.333%); display: flex; height: 28px; }
 .work-span { background: var(--work-color, var(--work-blue)); border-radius: 4px; display: block; height: 16px; }
 .work-task-status { color: var(--work-mint); text-align: end; }
+.work-task-status .work-muted { display: block; }
 .upshot-work .work-route { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-block: 12px; }
 .work-route dd { color: var(--work-blue); font-weight: 650; }
 .work-routing details { border-top: 1px solid var(--work-edge); margin-top: 12px; padding-top: 9px; }

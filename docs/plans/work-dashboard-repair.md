@@ -56,25 +56,21 @@ Rules:
 
 ### Slice 2: Distinguish missing assignments from idle work
 
-- **Status:** in progress
+- **Status:** merged in #127
 - **Depends on:** work-dashboard-repair/1
 - **Merge:** on green
 
-Picked for a build by the user on Dec 15, 2026.
+The dashboard and chat share an explicit active-count contract for projects
+and the workspace. Project rows and details retain plan progress separately.
 
-**Outcome** Give each project and the aggregate an explicit active-count
-coverage state in the snapshot. A complete fresh ledger with no active
-attempts reports zero. A missing, partial, or stale ledger makes the full
-count unknown. Show verified counts with incomplete coverage when available,
-and date stale activity without counting it as current. Keep plan completion
-and slices marked in progress visible in project rows and details. Start on
-All when no project has verified activity and at least one project lacks a
-complete fresh ledger. Share these rules across chat, header totals, project
-rows, model allocation, filters, and timeline.
+Rules:
 
-Verify fresh empty, missing, partial, stale, and mixed-project snapshots.
-Include an in-progress plan with absent assignment evidence and a project
-with several active attempts across different models.
+- Report an exact active count only with fresh, complete coverage. With
+  incomplete coverage, show the verified subset or an unknown count.
+- Date stale assignments and exclude them from current totals, model
+  allocation and the Active filter.
+- Show plan completion and the number of slices in progress. Start on All
+  if coverage is incomplete and no project has verified activity.
 
 ### Slice 3: Publish and load assignment observations
 

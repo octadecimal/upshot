@@ -17,13 +17,18 @@ within the supplied root.
 
 | Record | Fields |
 | --- | --- |
-| Snapshot | `observedAt`, `projects`, `pools` |
-| Project | `id`, `name`, optional `title`, `status`, `progress` with `completed` and `total`, `tasks`, `poolIds`, `decision`, and a `slices` snapshot |
-| Task | `title`, optional `status`, `active` (defaults to true), `startedAt`, `endedAt`, `harness`, `model`, `subscription`, `poolId`, `role`, `rationale`, `learning` with `summary` and `detail` |
+| Snapshot | `observedAt`, `projects`, `pools`, `activeCount` |
+| Project | `id`, `name`, `activeCount`, optional `title`, `status`, `progress` with `completed`, `total` and `inProgress`, `tasks`, `poolIds`, `decision`, and a `slices` snapshot |
+| Task | `title`, optional `status`, `active` (defaults to true), `activityEvidence`, `startedAt`, `endedAt`, `harness`, `model`, `subscription`, `poolId`, `role`, `rationale`, `learning` with `summary` and `detail` |
 | Pool | `id`, optional `name`, `window`, `remaining`, `unit` (`%` for percentages), `observedAt`, `resetAt` and `stale` |
 | Decision | `title`, optional `detail` and `checklist` (array of strings) |
 
-An active project has at least one active task. A waiting project has a
+See the [active-count contract](../../docs/work-dashboard.md#active-count-snapshot-contract).
+Older snapshots without coverage fields use recorded assignment source
+status when available. Undated synthetic task lists still display their
+supplied activity with incomplete coverage.
+
+An active project has at least one verified active task. A waiting project has a
 decision to inspect. A project can appear in both filters. Pool identities are
 unique globally, and the newest observation wins if a snapshot repeats a pool.
 Supply freshness with `stale` on a pool reading. Missing amounts and timestamps
