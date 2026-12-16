@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), Antigravity installation and routing.
+Last changed: December 16, 2026 (UTC).
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -153,6 +153,13 @@ each with your own account or your own tools:
    output to Google's Antigravity service through the host's dispatch tool.
    The [provider guide](references/providers/antigravity.md) limits the trial
    to synthetic data and included model usage.
+5. **An authorized brainstorming contribution.** Your harness may send a
+   read-only question, context, and source material within the agreed scope
+   to a selected contributor. Sending work to an additional provider requires
+   consent for that provider and material. A requested follow-up may also send
+   relevant excerpts or choices within that scope. The planner uses the local
+   assignment contract to track who answered and can retain decisions and
+   source pointers in the existing design checkpoint.
 
 ## Files on your machine
 

@@ -405,34 +405,23 @@ against the same snapshot. Run with the browser unavailable.
 
 ### Slice 13: Add collaborative brainstorming guidance
 
-- **Status:** in progress
+- **Status:** merged in #107
 - **Merge:** on green
 - **Depends on:** Slice 7
 
-Picked for a build by the user on 2026-12-15.
+The [shared brainstorming guidance](../../references/collaborative-brainstorming.md)
+covers solo exploration, independent briefs, attributed synthesis, and a
+roundtable on request. Slice 16 links it from the discovery workflow.
 
-**Outcome** Implement independent briefs, attributed synthesis and an
-on-demand conversational roundtable in shared guidance (decision 4).
-Use Slice 7's actual dispatch and independent review rules to separate
-brainstorm contributions from formal plan review. Exercise this guidance
-with a sample brief before Slice 16 makes it discoverable.
+Rules:
 
-**Changes for members** Ask for a quick single-planner exploration, a
-collaborative challenge or an explicit deep exploration. Receive one
-synthesis with attribution. Invite a contributor back on demand.
-
-Keep quick work lightweight. Offer collaboration for substantial work.
-Obtain consent before extra provider work and respect the scope of prior
-review choices. Give each contributor an independent brief before showing
-other answers. Let the planner compare, challenge and synthesize. Preserve
-dissent, sources, decisions and deferred ideas. A roundtable reply grants
-no implementation authority. Do not imply an unavailable model answered.
-
-**Verify** Give two contributors the same question without revealing each
-other's answers. Recover a disagreement and its source, invite one named
-contributor back and preserve the planner's decision record. Repeat with
-one unavailable provider and with no consent for additional work. Confirm
-no contributor response authorizes a build or replaces plan review.
+- Route independent, read-only briefs within the agreed provider and
+  capacity limits. Attribute substantive contributions and gaps using
+  confirmed host evidence.
+- Keep the planner responsible for the decisions, sources, and deferred ideas.
+  Resume a named contributor through the recorded handle within the agreed scope.
+- Brainstorming, formal independent review, and implementation each retain
+  their own authority.
 
 ### Slice 14: Recover decisions from a local checkpoint
 
