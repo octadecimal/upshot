@@ -64,8 +64,9 @@ evidence that should drive a choice reaches it:
 
 ## Boundaries
 
-Update [PRIVACY.md](../../PRIVACY.md) and its date with each slice that adds a
-reader of local files, a helper or a stored setting. Register new helpers in
+Update [PRIVACY.md](../../PRIVACY.md) and its "Last changed" date with each
+slice that changes a hook, a helper, a server, a stored setting or what a
+skill reaches, as [AGENTS.md](../../AGENTS.md) requires. Register new helpers in
 `tests/out_of_box.py` and record changed skill decisions in
 [behavior scenarios](../../tests/scenarios.md). Follow the
 [validation checklist](../contributing.md#validate). Account identifiers,
@@ -73,7 +74,8 @@ balances and personal preferences never enter a repository or a portable
 handoff. Shipped files name no project that uses Upshot.
 
 **Starting together.** Slices 1, 2, 3, 4, 5 and 8 can start at once. Slice 6
-starts after Slice 4. Slice 7 starts after Slice 1.
+starts after Slices 4 and 5. Slice 7 starts after Slice 1. Slice 9 starts
+after Slices 4 and 8.
 
 ## Slices
 
@@ -115,19 +117,27 @@ The slice covers:
   produce `pools` and `observations` in the
   [capacity input](../../references/routing-capacity.md) form, with the
   same pool IDs the dashboard uses.
-- A cost rule: a reading with an exhausted applicable window and credits
-  available makes the route `{ kind: 'metered' }`. A reading with remaining
-  allowance makes it `included`. No reading leaves the cost unknown.
+- One extra field the routing evidence keeps from the same App Server
+  response: whether credits can be spent, as a boolean. The balance and
+  other credit data stay out, as the dashboard collection already requires.
+- A cost rule for each reading:
+  - Remaining allowance in every applicable window: `{ kind: 'included' }`.
+  - An exhausted window and spendable credits: `{ kind: 'metered' }`.
+  - An exhausted window and no spendable credits: `{ kind: 'included' }`
+    with the exhausted observation, so the selector reports
+    `capacity-shortfall` and the reset time.
+  - No reading, or a credit field that cannot be read: cost unknown.
 - A shared section in [routed assignments](../../references/routed-assignments.md)
   that says when to collect the reading (once per routing run, fresh within
   `maxAgeMs`), using the existing App Server collection in the
   [dashboard guide](../work-dashboard.md#collect-codex-subscription-capacity).
 - The Codex provider file links that section for capacity and cost.
 
-**Verify** Unit tests with sanitized fixtures cover an available window, an
-exhausted window with credits, an exhausted window without credits, and no
-reading. A selector test shows an exhausted Codex route held as
-`metered-cost-not-authorized` while an included route is assigned.
+**Verify** Unit tests with sanitized fixtures cover each case of the cost
+rule and show that no balance reaches the output. Selector tests show an
+exhausted Codex route with credits held as `metered-cost-not-authorized`,
+and one without credits held as `capacity-shortfall` with its reset time,
+while an included route is assigned.
 
 ### Slice 3: Claude and Antigravity capacity evidence
 
@@ -172,20 +182,25 @@ The slice covers:
   provider, model family and role tier, with `quality` and `default`, and a
   helper that attaches the profile to a candidate by its live model ID.
   The selector does not read it directly. Unknown models stay unprofiled.
-- Values derived from the existing role tables in the Claude Code and Codex
-  provider files, so the order those tables express is preserved.
+- One scale across providers. Within a provider, values preserve the order
+  that the Claude Code and Codex role tables express. Across providers, a
+  model gets the same value as another provider's model for the same tier
+  unless evidence ranks them. No such evidence exists today, so equal
+  values are proposed. Remaining ties go to capacity pressure, stored
+  preferences (Slice 5) and, once enough outcomes exist, comparable history
+  (Slice 7). The profile reference states this rule.
 - An Antigravity role mapping. Proposed: Gemini 4 Hydrogen for narrow and
   routine work, because a real bounded worker run verified it. Gemini 4 Neon
-  for routine and difficult work only after a bounded trial records its
-  executed model and test output (Decision 2).
+  stays unprofiled here. Slice 9 profiles it after a trial (Decision 2).
 - [Model routing](../../references/model-routing.md) lists the Antigravity
   provider file, and the profile reference explains that a profile ranks
   eligible routes and never establishes a capability.
 
 **Verify** Tests check that every provider-file role entry has a profile,
 that the helper leaves an unlisted model unprofiled, and that a routine
-unbounded task with Hydrogen and a Codex route both included ranks by
-profile, not by route ID.
+unbounded task with Hydrogen and Codex Terra, both included, is assigned
+instead of held. With equal profiles and a capacity reading on one route,
+the decisive reason is `capacity-pressure`, not `stable-route-order`.
 
 ### Slice 5: Stored routing preferences
 
@@ -209,18 +224,26 @@ The slice covers:
   `allowMetered: false`, and "use the allowance that resets soonest" maps to
   `utilize`. It also states that `utilize` and `conserve` change nothing
   without capacity evidence and allowed metered usage, respectively.
-- Instructions in the session that conflict with a stored file win for that
-  session, as task-scope preferences.
+- Precedence when the session's instructions conflict with a stored file.
+  The selector applies every scope's pins and allowlists together, so a
+  task pin cannot simply win. Before calling it, the loader drops a stored
+  `pin` or `allow` field that the session's instructions replace, for that
+  session only. Soft `prefer` and `strategy` already rank task first.
+- Limits merge to the most restrictive value: `allowMetered` is true only
+  when no scope sets it false, and the lowest `maxCost` in a matching
+  currency applies. The session can loosen a stored limit only in the
+  member's own words.
 - PRIVACY.md describes the personal file.
 
 **Verify** Loader tests cover valid files, unknown fields, an expired
-override and a project pin that conflicts with a personal pin, which the
-selector already reports as `conflicting-pins`.
+override, a stored personal pin that a session pin replaces without
+`conflicting-pins`, a project pin that conflicts with a personal pin and is
+still reported, and limits merged from two scopes.
 
 ### Slice 6: Route ordinary delegation through the selector
 
 - **Status:** proposed
-- **Depends on:** Slice 4
+- **Depends on:** Slice 4, Slice 5
 
 **Outcome** TDD, Tasks, Parallel, Debug and Deliver choose each worker with
 the selector across every reachable provider, as Build and Review do.
@@ -233,23 +256,32 @@ The slice covers:
 
 - One procedure in [model routing](../../references/model-routing.md) for a
   single assignment, which the five skills link: discover candidates, attach
-  profiles, load preferences and any capacity evidence, call `routeAssignments`,
-  and dispatch the returned route.
+  profiles, load stored preferences and any capacity evidence, call
+  `routeAssignments` for a new assignment, and dispatch the returned route.
+- A follow-up to a task's existing worker does not go through
+  `routeAssignments`, which holds any request with `task.active`. It calls
+  `selectAssignment` with `task.active`, as
+  [routed assignments](../../references/routed-assignments.md#track-the-attempt)
+  already describes. A route that cannot confirm `continue` is held for
+  continuation, not replaced.
 - When the selector cannot run, for example because no catalog is
   available, the coordinator falls back to the current harness's role table
   and records why.
-- The task's existing worker keeps its red/green cycle through `task.active`.
-  A route that cannot confirm `continue` is held for continuation, not
-  replaced.
-- Update the behavior scenarios for the changed skill decisions.
+- Update the behavior scenarios for the changed skill decisions, and
+  PRIVACY.md for what these five skills now reach: other providers' routes,
+  stored preferences and capacity readings.
 
 This slice depends on Slice 4 because without curated profiles every
 cross-provider candidate is unprofiled, and unbounded routine work could not
-leave the current provider.
+leave the current provider. It depends on Slice 5 because the procedure
+loads stored preferences. Capacity and cost evidence is optional input, so
+its tests use fixtures in the capacity input form and do not wait for
+Slices 2 and 3.
 
-**Verify** Scenario tests show a routine TDD task from a Claude session
-selecting an included Gemini route when Codex is metered, and a fallback to
-the role table when no catalog is reachable.
+**Verify** Scenario tests with fixture evidence show a routine TDD task from
+a Claude session selecting an included Gemini route when Codex is metered,
+a follow-up continuing on the same child, and a fallback to the role table
+when no catalog is reachable.
 
 ### Slice 7: Feed the learning store
 
@@ -265,12 +297,19 @@ outcomes, and members can inspect, correct or reset them.
 
 The slice covers:
 
-- A `modelRevision` derived from the host-reported executed model and its
-  provider, for example the provider and exact executed model ID. Leave it
-  unknown when the host does not report one.
-- Record one terminal outcome per task when the coordinator reconciles a
-  completed, failed or cancelled assignment, with attempts and rework from
-  the run record.
+- One `modelRevision` derivation used both at discovery and when recording:
+  the model provider and the catalog model ID that was dispatched. The
+  executed model the host reports is kept with the attempt. If it differs
+  from the dispatched model by more than a documented effort suffix, such as
+  `-low`, the outcome is not recorded.
+- Record one outcome per task, once, when the task settles: accepted or
+  rejected after the coordinator's review, or cancelled for good. Attempts
+  and rework count every attempt in the run record. A failed attempt that is
+  retried is not an outcome.
+- Persist an explicit opt-out, so that a member who declines is not asked
+  again. The store records the choice without outcomes. This changes
+  `tools/routing/learning.mjs`, which today creates no file when learning is
+  turned off.
 - A command for opting in, opting out and inspecting, through
   `tools/upshot.mjs`, and the one question a coordinator asks when the
   setting has never been chosen.
@@ -278,17 +317,19 @@ The slice covers:
 This slice depends on Slice 1 because supplying revisions without that fix
 would penalize the candidates that have them.
 
-**Verify** Tests show no file is created before opt-in, one record per task
-after opt-in, a duplicate ignored, and a comparison that prefers a revision
-once both have ten or more outcomes with separate intervals.
+**Verify** Tests show no outcome is stored before opt-in, a persisted
+opt-out that `inspect` distinguishes from never chosen, one record per task
+when a failed attempt is retried and then accepted, a skipped record when
+the executed model differs, and a comparison that prefers a revision once
+both have ten or more outcomes with separate intervals.
 
-### Slice 8: Verify Antigravity continuation and cancellation
+### Slice 8: Verify Antigravity continuation, cancellation and Neon
 
 - **Status:** proposed
 
 **Outcome** The Antigravity guide records whether a T3 Code Antigravity child
-accepts a follow-up on the same child and can be cancelled, with execution
-evidence.
+accepts a follow-up on the same child and can be cancelled, and whether
+Gemini 4 Neon completes a bounded worker run, with execution evidence.
 
 The slice covers:
 
@@ -296,14 +337,39 @@ The slice covers:
   worker for a failing regression, then send a narrowed follow-up to the same
   child, and cancel a second run partway through. Use included quota with
   credit overages off (Decision 2).
+- Run the same bounded regression-and-fix trial on Gemini 4 Neon.
 - Record the executed model, child and run IDs, and the fixture's diff and
   status after each step, in the guide's trial evidence.
 - Set the `continue` capability for this route in the guide only if the
   follow-up worked.
 
 **Verify** The guide's trial evidence shows the follow-up's distinct run on
-the same child, or the host's rejection, and the cancelled run's final state
-and diff.
+the same child, or the host's rejection, the cancelled run's final state and
+diff, and Neon's executed model with its failing and passing test output.
+
+### Slice 9: Profile Gemini 4 Neon
+
+- **Status:** proposed
+- **Depends on:** Slice 4, Slice 8
+
+**Outcome** Gemini 4 Neon has a curated profile when Slice 8's trial
+verified it, so Antigravity can take routine and difficult unbounded work
+on the model Decision 2 lets Upshot choose.
+
+The slice covers:
+
+- Add Neon to the profile table for routine and difficult work, on the same
+  cross-provider scale as Slice 4. Neon gets a higher value than Hydrogen
+  only where the trial's evidence supports it.
+- If Slice 8's trial did not complete, record that and leave Neon
+  unprofiled.
+
+This slice depends on Slice 4 for the profile table and on Slice 8 for the
+trial evidence.
+
+**Verify** Tests show a difficult unbounded task assigned to Neon instead of
+held with `unprofiled-unbounded-work`, and the profile reference cites the
+trial.
 
 ## Considered and set aside
 
