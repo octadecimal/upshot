@@ -27,10 +27,22 @@ test('counts projects and active assignments independently and keeps shared pool
   assert.deepEqual(work.active.map(project => project.id), ['a', 'b']);
   assert.deepEqual(work.waiting.map(project => project.id), ['a']);
   assert.deepEqual(work.byModel, [['Example', 2]]);
+  assert.deepEqual(work.activeCount, { coverage: 'incomplete', verified: 2 });
   assert.deepEqual(work.pools.map(pool => pool.id), ['shared', 'separate', 'unknown']);
   assert.equal(work.pools[0].remaining, 0);
   assert.deepEqual(work.pools[0].projects.map(project => project.id), ['a', 'b']);
   assert.deepEqual(work.pools[2].projects.map(project => project.id), ['b']);
+});
+
+test('an older snapshot with unknown or stale activity opens All and yields no verified model counts', () => {
+  const work = describeWork({ projects: [
+    { id: 'missing', sources: { assignments: 'unavailable' } },
+    { id: 'stale', sources: { assignments: 'stale' }, tasks: [{ model: 'Last seen' }] },
+  ] });
+  assert.deepEqual(work.active, []);
+  assert.deepEqual(work.byModel, []);
+  assert.equal(work.defaultFilter, 'projects');
+  assert.deepEqual(work.activeCount, { coverage: 'incomplete', verified: 0 });
 });
 
 test('keeps a measured zero, an explicitly stale reading and a missing amount distinct', () => {
@@ -45,4 +57,10 @@ test('clips task spans to the displayed period and omits unknown or invalid timi
   assert.deepEqual(timelineSpan({ startedAt: '2026-12-15T10:15:00Z' }, observedAt), { left: 50, width: 50 });
   assert.equal(timelineSpan({ startedAt: '2026-12-15T10:45:00Z' }, observedAt), null);
   assert.equal(timelineSpan({}, observedAt), null);
+});
+
+test('an unverified open task does not draw an ongoing timeline span', () => {
+  assert.equal(timelineSpan({
+    startedAt: '2026-12-15T10:15:00Z', activityEvidence: 'unverified',
+  }, '2026-12-15T10:30:00Z'), null);
 });

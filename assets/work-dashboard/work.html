@@ -17,7 +17,7 @@
     try {
       const { mountWorkView } = await import('/files/work-view.js');
       const snapshot = JSON.parse(document.getElementById('work-snapshot').textContent);
-      mountWorkView(root, snapshot, { projectId: snapshot.projectId, defaultFilter: 'active' });
+      mountWorkView(root, snapshot, { projectId: snapshot.projectId });
     } catch {
       root.textContent = 'The project snapshot could not be loaded.';
     }
