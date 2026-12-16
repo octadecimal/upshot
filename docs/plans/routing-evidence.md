@@ -185,44 +185,28 @@ Rules:
 
 ### Slice 5: Stored routing preferences
 
-- **Status:** in progress
+- **Status:** merged in #139
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+`loadRoutingPreferences` in `tools/routing/preferences.mjs` reads
+`~/.upshot-routing/preferences.json` and an optional committed
+`.upshot-routing.json`, validates them, and merges them with the session's
+instructions into the selector's `preferences` and `limits`, with notes on
+what it dropped or loosened.
+[Stored routing preferences](../../references/routing-preferences.md) maps
+instruction prose to the fields and states the precedence.
 
-**Outcome** Members record routing preferences once, and coordinators load
-them into the selector's `personal` and `project` scopes.
+Rules:
 
-**Changes for members** Members can state a strategy, a preferred provider
-order and a metered-usage limit that every routed skill follows.
-
-The slice covers:
-
-- A personal file under the user's home, outside any repository, and an
-  optional project file in the repository for team-wide constraints, each
-  with a version and the selector's existing `pin`, `allow`, `prefer` and
-  `strategy` fields, plus `limits.allowMetered` and `limits.maxCost`.
-  A loader validates both and rejects unknown fields.
-- A reference section that maps common instruction prose to those fields.
-  For example, "prefer included subscription usage" maps to
-  `allowMetered: false`, and "use the allowance that resets soonest" maps to
-  `utilize`. It also states that `utilize` and `conserve` change nothing
-  without capacity evidence and allowed metered usage, respectively.
-- Precedence when the session's instructions conflict with a stored file.
-  The selector applies every scope's pins and allowlists together, so a
-  task pin cannot simply win. Before calling it, the loader drops a stored
-  `pin` or `allow` field that the session's instructions replace, for that
-  session only. Soft `prefer` and `strategy` already rank task first.
-- Limits merge to the most restrictive value: `allowMetered` is true only
-  when no scope sets it false, and the lowest `maxCost` in a matching
-  currency applies. The session can loosen a stored limit only in the
-  member's own words.
-- PRIVACY.md describes the personal file.
-
-**Verify** Loader tests cover valid files, unknown fields, an expired
-override, a stored personal pin that a session pin replaces without
-`conflicting-pins`, a project pin that conflicts with a personal pin and is
-still reported, and limits merged from two scopes.
+- Routed skills load stored preferences through `loadRoutingPreferences`
+  and never pass a stored file's pins or limits to the selector directly.
+- A session `pin` or `allow` replaces that field in both stored files for
+  the session only. Stored pins never replace each other, so a project pin
+  that conflicts with a personal pin holds as `conflicting-pins`.
+- Limits merge to the most restrictive value. A session loosens a stored
+  limit only through `loosenLimits`, set from the member's own words.
+- The project file accepts only `modelProvider`, `modelId`, `modelRevision`
+  and `harness` filters. Neither file accepts `routeId` or an unknown field.
 
 ### Slice 6: Route ordinary delegation through the selector
 
