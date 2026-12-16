@@ -23,6 +23,7 @@ from baseline_lines import tracked_files, tracked_text
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = PLUGIN_ROOT / ".codex-plugin" / "plugin.json"
 CLAUDE_MANIFEST_PATH = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
+ANTIGRAVITY_MANIFEST_PATH = PLUGIN_ROOT / ".antigravity-plugin" / "plugin.json"
 CLAUDE_MARKETPLACE_PATH = PLUGIN_ROOT / ".claude-plugin" / "marketplace.json"
 EXPECTED_SKILLS = {
     "upshot-start", "upshot-plan", "upshot-build", "upshot-deliver",
@@ -246,7 +247,13 @@ RETIRED_NAMES = {
     "the earlier major version": re.compile(r"(?<![\w.])v?1\." + r"x\b", re.IGNORECASE),
     "the earlier workflow plugin": re.compile("super" + "powers", re.IGNORECASE),
 }
-MANIFESTS = (".codex-plugin/plugin.json", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "package.json")
+MANIFESTS = (
+    ".codex-plugin/plugin.json",
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    ".antigravity-plugin/plugin.json",
+    "package.json",
+)
 # The earlier workflow plugin is named only in the plans, which keep the record of what was decided.
 PLANS_FOLDER = "docs/plans/"
 PLANNING_INDEX = "`docs/plans.md`"
@@ -701,12 +708,22 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((PLUGIN_ROOT / "hooks").exists())
         self.assertTrue((PLUGIN_ROOT / "skills").is_dir())
 
-    def test_versions_match_in_both_manifests_and_package_json(self) -> None:
+    def test_antigravity_manifest_packages_shared_skills(self) -> None:
+        manifest = json.loads(ANTIGRAVITY_MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["name"], "upshot")
+        self.assertEqual(manifest["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
+        self.assertTrue((PLUGIN_ROOT / manifest["logo"]).is_file())
+        for component in ("agents", "rules", "hooks.json", "mcp_config.json", "sidecars"):
+            self.assertFalse((PLUGIN_ROOT / component).exists(), component)
+
+    def test_versions_match_in_all_manifests_and_package_json(self) -> None:
         claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
+        antigravity = json.loads(ANTIGRAVITY_MANIFEST_PATH.read_text(encoding="utf-8"))
         package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
         versions = {
             ".codex-plugin/plugin.json": self.manifest["version"],
             ".claude-plugin/plugin.json": claude["version"],
+            ".antigravity-plugin/plugin.json": antigravity["version"],
             "package.json": package["version"],
         }
         for version in versions.values():
@@ -810,9 +827,9 @@ class PackageTests(unittest.TestCase):
         notice = (PLUGIN_ROOT / "NOTICE").read_text(encoding="utf-8")
         self.assertIn("Required Notice: Copyright (c) 2026 Dylan Heyes", notice)
         self.assertIn("the tagged v2.0.0 release, retain their MIT", notice)
-        for manifest in ("package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
-            with self.subTest(manifest=manifest):
-                data = json.loads((PLUGIN_ROOT / manifest).read_text(encoding="utf-8"))
+        for path in (PLUGIN_ROOT / "package.json", CLAUDE_MANIFEST_PATH, MANIFEST_PATH, ANTIGRAVITY_MANIFEST_PATH):
+            with self.subTest(manifest=path.relative_to(PLUGIN_ROOT)):
+                data = json.loads(path.read_text(encoding="utf-8"))
                 self.assertEqual(data.get("license"), "PolyForm-Noncommercial-1.0.0")
         readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("## License", readme)

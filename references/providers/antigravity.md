@@ -1,8 +1,10 @@
 # Antigravity worker dispatch
 
-This guide covers an explicitly requested worker trial. Use a disposable
-repository with synthetic inputs, a bounded brief and an account with included
-model quota. Keep the repository, raw tool output and session records local.
+Use this guide when the host exposes an Antigravity worker route. For a trial,
+use a disposable repository with synthetic inputs, a bounded brief and an
+account with included model quota. Keep the repository, raw tool output and
+session records local. The [native package](../../docs/install.md#install-locally-in-antigravity)
+has its own installation and verification steps.
 
 ## Resolve the route
 
@@ -23,6 +25,28 @@ changes and credit purchases outside the trial.
 [Google's model list](https://antigravity.google/docs/models/) and
 [overage settings](https://antigravity.google/docs/plans/#overages) describe
 the provider side.
+
+## Select the assignment
+
+Translate the live catalog and permission evidence using the
+[selector contract](../routing-selector.md). A T3 Code ACP candidate has the
+Antigravity harness, the provider instance returned by T3, the exact listed
+model ID, and its account route when known. Keep the native CLI entry separate.
+Map `thought_level` to the requested effort capability only when the catalog
+supports that value. Confirm the required file access, tools and brief mode.
+The T3 personal OAuth route used in the trial had no `useG1Credits` override,
+so the documented CLI default of off applied. Treat unverified cost as unknown
+and send capacity and demand evidence at its actual scope. [CLI settings](https://antigravity.google/docs/settings/?tab=cli)
+
+Call `selectAssignment(input)` from `tools/routing/selector.mjs` with the
+authorized task and its preferences, limits and candidate evidence. Map each
+candidate's `routeId` to its original dispatch arguments. Dispatch only the
+route in an `assigned` result, reusing that entry's `providerInstanceId`,
+driver, model ID and effort options. For a `continued` result, use the returned
+child handle through the host's supported continuation. A `held` result stops
+dispatch and carries the decisive reason. Only explicit optimization can yield
+a `deferred` result. Keep host acceptance and executed model evidence with the
+attempt so the route's discovery and execution records stay distinct.
 
 ## Dispatch and inspect
 
@@ -75,3 +99,13 @@ The simulated authentication and workspace rejections each stopped after one
 stubbed dispatch and left the fixture unchanged. The live tool schemas expose
 cancellation and follow-up. The successful trial ran to completion in one turn,
 so cancellation and follow-up remain unverified in execution.
+
+On the same date, a second synthetic trial passed live Antigravity evidence
+through `selectAssignment`. With metered usage disallowed, the selector
+returned `assigned` and `only-eligible-route` for the ACP route. Capacity was
+unknown. With the cost evidence removed as a control, it returned `held`
+with `cost-unverified`. T3 Code dispatched the selected route and recorded
+`gemini-4-hydrogen-low` as the executed model. The child's command logs showed
+the empty-string assertion fail with `1 != 0` before the fix, and two passing
+tests afterward. Only `counter.py` and `test_counter.py` changed. An
+independent run passed both tests.

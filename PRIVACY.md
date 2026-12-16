@@ -1,8 +1,8 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), build assignments and independent review.
+Last changed: December 16, 2026 (UTC), Antigravity installation and routing.
 
-Upshot is a plugin for Claude Code and Codex. Its developer is Dylan Heyes,
+Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
 <https://github.com/octadecimal/upshot>. This page says what the plugin does
 with data. It describes version 2.0.0 and changes whenever the code it
@@ -14,10 +14,10 @@ The developer collects no personal data. There is no Upshot server, no
 account, no telemetry, and no analytics, so nothing you do with the plugin
 reaches the developer.
 
-Upshot's own code runs on your machine. The harness that runs it, Claude Code
-or Codex, handles your conversation under its provider's own terms and privacy
-policy. A child task runs through the harness on the authorized provider
-route. If you agree to a cross-provider review or explicitly request an
+Upshot's own code runs on your machine. Each harness handles your conversation
+under its provider's terms and privacy policy. A child task runs through the
+harness on the authorized provider route. If you agree to a cross-provider
+review or explicitly request an
 Antigravity worker trial, the harness may send the approved material to the
 selected provider. See [What reaches a network](#what-reaches-a-network).
 
@@ -33,6 +33,9 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
 
 - **The skills** are instructions to the agent in your harness. They are
   text, and they run nothing by themselves.
+- **Antigravity installation** uses the host's CLI to copy the local package
+  into its own configuration directory. The Antigravity manifest declares no
+  lifecycle hook, agent, rule, or external tool connection.
 - **One hook, in Claude Code only.** At session start, a Node.js script reads
   the start skill from the plugin's own folder and prints it as context. It
   opens no network connection.
@@ -104,7 +107,7 @@ as part of your conversation.
 Upshot sends nothing by itself. These actions may reach a network on your behalf,
 each with your own account or your own tools:
 
-1. **Your conversation.** The agent works in Claude Code or Codex. What it
+1. **Your conversation.** What the agent
    reads while following a skill, such as your request, files, diffs, command
    output, and preview clicks, is part of the conversation that your harness
    sends to its model provider. That provider's terms and privacy policy

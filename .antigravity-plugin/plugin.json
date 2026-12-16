@@ -1,0 +1,9 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "upshot",
+  "displayName": "Upshot",
+  "version": "2.0.0",
+  "description": "Skills for planning, implementation, review, and delivery.",
+  "logo": "assets/icon.png",
+  "license": "PolyForm-Noncommercial-1.0.0"
+}
