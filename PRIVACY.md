@@ -50,6 +50,9 @@ provider's model, as [What reaches a network](#what-reaches-a-network) says.
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository
   fails a helper that loads a network module.
+- **The capacity calculator** reads allowance observations, reservation
+  records, and estimate ranges supplied by its caller. It calculates in
+  memory. It reads no account, writes no records, and sends nothing.
 
 The preview's launcher holds the plugin's one outbound request call. It uses
 it to ask a preview's server for its status, when starting or checking a

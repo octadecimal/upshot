@@ -43,7 +43,7 @@ WINDOWS = sys.platform == "win32"
 # in the environment's own folder, so the real interpreter is the one it was made from.
 REAL_PYTHON = Path((getattr(sys, "_base_executable", "") if WINDOWS else "") or sys.executable)
 
-STEPS = ("preview", "plan tools", "hook", "python helpers")
+STEPS = ("preview", "plan tools", "hook", "python helpers", "capacity")
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,7 @@ HELPERS: dict[str, Helper] = {
     "tools/plans/cli.mjs": Helper("plan tools"),
     "tools/plans/plan-queries.mjs": Helper("plan tools"),
     "tools/plans/plan-status.mjs": Helper("plan tools"),
+    "tools/routing/capacity.mjs": Helper("capacity"),
     "scripts/claude-session-start.cjs": Helper("hook"),
     "skills/upshot-tasks/scripts/task_workspace.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/task_brief.py": Helper("python helpers"),
@@ -1171,6 +1172,10 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
             python_helpers(narrow, launcher, Path(scratch), problems)
     tests = ["-m", "unittest", "tests.test_task_helpers", "tests.test_quality_helpers", "-v"]
     settle(problems, run_step("python helper tests", [*next(iter(narrow.launchers.values())), *tests], narrow.env, ROOT))
+    with tempfile.TemporaryDirectory() as folder:
+        env = with_coverage(narrow.env, folder)
+        settle(problems, run_step("capacity", [node, "--test", "tests/capacity.test.mjs"], env, ROOT))
+        settle(problems, *unreached_problems("capacity", node_helpers("capacity"), loaded_scripts(Path(folder))))
 
 
 def main(arguments: list[str]) -> int:
