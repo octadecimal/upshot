@@ -130,32 +130,30 @@ Rules:
 
 ### Slice 3: Claude and Antigravity capacity evidence
 
-- **Status:** in progress
+- **Status:** merged in #141
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+`claudeRoutingEvidence` in `tools/routing/claude-evidence.mjs` and
+`antigravityRoutingEvidence` in `tools/routing/antigravity-evidence.mjs` turn
+a dated reading into selector capacity input and cost. Claude Code documents
+one reading, the status line's `rate_limits`, which only a status line command
+receives. A coordinator uses it when the member's instructions name a file
+their status line saves. Antigravity's `agy usage --json` has no documented
+fields, so its capacity comes only from the member. Its overage evidence is
+the `useG1Credits` key of the CLI's `settings.json`. Each provider file
+defines the one question a coordinator asks when a hold depends on a missing
+reading.
 
-**Outcome** Claude Code and Antigravity routes carry the best capacity and
-cost evidence each harness supports, and unknown when none exists.
+Rules:
 
-The slice covers:
-
-- Find a supported, non-interactive source of remaining allowance and reset
-  time for each harness, from vendor documentation and observed behavior.
-  Use a source only if its output is documented. Otherwise record that none
-  exists.
-- For a harness without one, define a dated `user` observation the member can
-  supply, with the expiry the capacity calculator already applies, and the
-  one question a coordinator asks when an assignment is held on unknown
-  capacity.
-- Antigravity cost is `included` only with evidence that credit overages are
-  off for the route. Otherwise it is unknown, as the
-  [Antigravity guide](../../references/providers/antigravity.md) already requires.
-- Update both provider files and PRIVACY.md for any new local read.
-
-**Verify** Provider files name each source or its absence with the evidence
-used. Tests convert each supported or user-supplied reading into capacity
-input and keep stale or missing readings unknown.
+- Use a provider's quota output only when its fields are documented.
+  Otherwise the reading is a dated `user` report from the member, which lapses
+  after `maxAgeMs` or at its reset.
+- Upshot installs and changes no status line or provider setting. It reads
+  only a file the member names and the single `useG1Credits` key.
+- Antigravity cost is `included` only when overages are verified off. Claude
+  and Codex share one cost rule, `allowanceCost`: an exhausted window without
+  a spendable-credit boolean leaves the cost unknown.
 
 ### Slice 4: Curated profiles for every provider
 
