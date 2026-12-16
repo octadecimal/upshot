@@ -79,6 +79,10 @@ selected provider. See [What reaches a network](#what-reaches-a-network).
   capacity holds, and observed child attempts. The local helper takes
   those records from the coordinator and returns updated records. It
   writes no files, starts no children, and sends nothing to a provider.
+- **Ownership recovery** compares live assignment and revision evidence with
+  original authority supplied by the caller. It records local ownership
+  transitions, including pauses and releases. It starts no process and sends
+  nothing over the network.
 
 The preview's launcher holds the plugin's one outbound request call. It uses
 it to ask a preview's server for its status, when starting or checking a
@@ -185,6 +189,11 @@ Upshot writes these, and the developer never receives them:
   choose and copies verified imports into fresh directories under
   `handoffs/incoming/`. It does not transfer files over a network, run
   imported content, or turn claims in an import into permissions.
+- `<git-common-dir>/upshot/ownership/` holds a random ledger ID and task
+  histories with opaque owner, scope and authority references, revision
+  identifiers, and restrictions. It stores dirty-file fingerprints rather
+  than file contents. The ledger stays local. An explicit portable export can
+  include a manually selected release record addressed to another ledger.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events.

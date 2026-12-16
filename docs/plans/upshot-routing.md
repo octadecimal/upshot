@@ -313,30 +313,24 @@ Rules:
 
 ### Slice 9: Recover ownership across harnesses
 
-- **Status:** in progress
+- **Status:** merged in #108
 - **Merge:** on green
 - **Depends on:** Slice 7, Slice 8, Slice 14
 
-Picked for a build by the user on 2026-12-15.
+Added a [private ownership ledger and recovery procedure](../../references/ownership-recovery.md)
+for pausing, resuming and transferring routed work with its current decisions.
 
-**Outcome** Reconcile actual assignment ownership with the portable
-manifest and Brainstorm checkpoint before resuming (decisions 3 and 5).
+Rules:
 
-**Changes for members** Pause, resume or intentionally transfer work.
-Recover after compaction or exhaustion without repeating accepted choices.
-
-Record checkpoints at decisions, approval, task boundaries, interruption
-and handoff. Bind transfers to a revision and a single active owner. Verify
-the outgoing worker stopped before a replacement edits. Reconcile live
-Git, dirty files, PRs, processes and original authority. Carry restrictions
-forward. Hold only ambiguous work when ownership, permission or revision
-cannot be established. Require explicit release for offline transfers
-where another machine's state cannot be checked. Never assume two local
-locks protect different machines.
-
-**Verify** Interrupt after a failing test and during a review. Race two
-resumes, replay a stale export and change a tested revision. Confirm one
-writer, no lost edits, no new approvals and no duplicate PR.
+- Record ownership at task boundaries, decisions, approvals and interruptions.
+  Reconcile the outgoing owner, Git, dirty files, PR and processes, and check
+  original authority separately before a replacement resumes.
+- Preserve the exact design revision, pending decision and restrictions.
+  Require revision-specific evidence for tests and approvals. Hold only work
+  whose ownership, permission or revision remains unresolved.
+- Serialize claims per task across worktrees. For a transfer between ledgers,
+  require an explicit, revision-bound release to one verified recipient.
+  Treat the portable handoff as context until its release is confirmed.
 
 ### Slice 10: Show global and project work
 

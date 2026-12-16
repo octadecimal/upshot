@@ -68,6 +68,11 @@ and the original source of authority before resuming work. SHA-256 checks detect
 corruption and establish whether the bytes match the manifest. Anyone who can
 alter the bundle can recompute its hashes.
 
+For a transfer of a routed assignment, follow the
+[ownership release procedure](../references/ownership-recovery.md#transfer-to-a-different-ledger).
+Include the selected release asset and confirm the originating release through
+its original channel before claiming ownership in the destination ledger.
+
 Version 1 limits the record to 64 KiB, the manifest to 128 KiB and the bundle
 to 6 MiB. It accepts up to 32 assets, 1 MiB per asset and 4 MiB combined.
 Asset paths use forward slashes and at most 160 characters. Each segment starts
