@@ -380,28 +380,20 @@ writer, no lost edits, no new approvals and no duplicate PR.
 
 ### Slice 10: Show global and project work
 
-- **Status:** in progress
+- **Status:** merged in #93
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-15.
+The companion work dashboard shows pending decisions, project filters,
+active assignments by model, and shared capacity from fixed local snapshots.
+The project view shows the timeline, selected task's routing evidence,
+capacity, and any decision checklist.
 
-Mockup: [Work and capacity, studies 02 and 03](mockups/upshot-routing/10.html)
+Rules:
 
-**Outcome** Render the approved global overview and project work view from
-fixed local snapshots (decisions 6 and 7).
-
-**Changes for members** See what needs attention, filter active or waiting
-projects and open a project to inspect work, routing and shared capacity.
-
-Use the existing visual companion. Show the project timeline first, then
-the selected task's rationale, model, harness, subscription and learning
-evidence. Show remaining capacity, timestamps, resets and missing readings.
-Count shared subscriptions once globally. Keep project context and filters
-on return. Use natural conversation for all consequential actions.
-
-**Verify** With four fixture projects, inspect a fallback review, filter
-waiting work and return to the same list. Compare zero, stale and unknown
-amounts. Check keyboard operation and narrow and desktop layouts.
+- Keep the dashboard read-only and make consequential decisions in chat.
+- Identify shared pools once, distinguish zero from unknown and stale readings,
+  and show observation and reset times when supplied.
+- Preserve the project filter and selected task as readers move between views.
 
 ### Slice 11: Inspect all slices three ways
 

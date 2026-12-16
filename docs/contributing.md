@@ -15,6 +15,7 @@ python -m unittest discover -s tests -v
 python tests/baseline_lines.py check
 node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
 node --test tests/claude-session-start.test.cjs
+node --test tests/work-dashboard.test.mjs
 node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
 node --test tests/sample-repo.test.mjs
 (cd tests/fixtures/sample-repo && node --test)

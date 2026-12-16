@@ -46,6 +46,11 @@ trial, your harness may send the brief to another provider, as
   folder to whoever holds the key, and nothing else. For a single screen, a skill may
   instead have the agent open an HTML file, or serve its folder with Python's
   built-in server on the loopback address.
+- **The work dashboard** can render a supplied project snapshot in that same
+  companion. Project names, pending decisions, task routing and capacity
+  readings may appear in the authenticated screen. The view keeps selection
+  in the page and sends no dashboard choices to the companion. Use only
+  synthetic snapshots in shared demo previews.
 - **Helper scripts and the plan tools**, which read and write files in the
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository

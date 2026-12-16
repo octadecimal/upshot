@@ -41,6 +41,7 @@ jobs:
       - run: python tests/baseline_lines.py check
       - run: node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
       - run: node --test tests/claude-session-start.test.cjs
+      - run: node --test tests/work-dashboard.test.mjs
 
   # Calls the tools the way an adopting repo does: one pinned npx command, no install step, no npm
   # cache, from a clean directory outside the checkout. The pin is a commit that exists on GitHub:
