@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir as systemTempDirectory } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ const USAGE = 'learning on | off | inspect | reset | forget <project-id>';
 async function fixture(t) {
   const { runLearning } = await import('../tools/routing/learning-cli.mjs');
   const { openLearningStore } = await import('../tools/routing/learning.mjs');
-  const home = mkdtempSync(join(tmpdir(), 'upshot-learning-cli-'));
+  const home = mkdtempSync(join(systemTempDirectory(), 'upshot-learning-cli-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const seed = (projectId, taskId) => openLearningStore(home).record({
     projectId, taskId, role: 'worker', taskClass: 'implementation', difficulty: 'routine',
