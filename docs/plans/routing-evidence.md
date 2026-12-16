@@ -1,9 +1,10 @@
 # Routing evidence
 
-**Status:** proposed
+**Status:** active
 
 Proposed on Dec 16, 2026, after an audit of 3.0 cross-provider selection in a
-live T3 Code session. No slice is authorized.
+live T3 Code session. Slices 1 and 2 merged on Dec 16, 2026. The other slices
+are proposed.
 
 [Planning index](../plans.md)
 
@@ -61,6 +62,12 @@ evidence that should drive a choice reaches it:
    (user, Dec 16, 2026).
 3. A Gemini model reviews this plan's draft as the cross-provider review
    (user, Dec 16, 2026).
+4. Collect a provider's capacity and cost reading once per routing run, and
+   again once it is `maxAgeMs` old. The provider file defines the reading,
+   and the shared
+   [capacity and cost evidence](../../references/routed-assignments.md#capacity-and-cost-evidence)
+   section stays provider-neutral. This applies to Slice 3 as well (promoted
+   from Slice 2, #135).
 
 ## Boundaries
 
