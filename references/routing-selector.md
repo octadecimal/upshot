@@ -30,7 +30,8 @@ and a child starts only when the host confirms it.
   `isolation:worktree` or `effort:medium`. Missing or false means the
   selector cannot rely on it. Curated guidance goes in
   `profile: { quality, default }`, where higher nonnegative quality indicates
-  a better role fit. A task must be bounded to use an unprofiled route.
+  a better role fit. Attach it from the [curated profiles](routing-profiles.md).
+  A task must be bounded to use an unprofiled route.
 - **Cost** on the candidate is `{ kind: 'included' }` for a verified included
   route, or `{ kind: 'metered', upper?, currency? }` for a metered route.
   `limits.allowMetered` must be true to use metered routes.

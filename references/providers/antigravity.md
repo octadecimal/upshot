@@ -29,6 +29,22 @@ changes and credit purchases outside the trial.
 [overage settings](https://antigravity.google/docs/plans/#overages) describe
 the provider side.
 
+## Role mapping
+
+| Key | Model family |
+| --- | --- |
+| `planner` | None. Use another provider's planner |
+| `worker.narrow` | `Hydrogen` |
+| `worker.routine` | `Hydrogen` |
+| `worker.difficult` | None. Gemini 4 Neon is not profiled yet |
+
+Resolve a family to the live catalog's model ID, for example
+`gemini-4-hydrogen`, and record the model the run reports. Hydrogen has these
+tiers because a bounded worker run verified it, as the trial evidence below
+records. A key marked None has no curated profile, so a Gemini route takes
+only bounded work there. The [curated profiles](../routing-profiles.md) give
+each entry its selector value.
+
 ## Select the assignment
 
 Translate the live catalog and permission evidence using the
