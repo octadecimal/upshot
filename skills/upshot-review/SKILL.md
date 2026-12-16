@@ -23,6 +23,11 @@ the fixed brief and read-only capability. For an opted-in cross-provider
 review also apply [independence and replacement scope](../../references/routed-assignments.md#review-scope).
 Record the host-confirmed reviewer and settle the reservation on the observed
 terminal outcome. A held or unstarted review supplies no findings.
+For a registered project, the coordinator
+[publishes assignment observations](../../references/routed-assignments.md#publish-dashboard-observations)
+when reserving, reconciling a dispatch response, or confirming a terminal
+outcome. Publish again on host-verified progress or wait checks, even when
+the state stays the same. Reviewers do not publish.
 
 ### When a review is expected
 

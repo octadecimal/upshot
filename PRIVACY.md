@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for assignment coverage in version 3.0.0.
+Last changed: December 16, 2026 (UTC), for local assignment publications in version 3.0.0.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -53,8 +53,9 @@ the approved material to the selected provider. See
   sample state as standalone HTML in task-owned local storage outside the served
   directory. These copies need no preview key or running server. Stopping the
   preview leaves them in place, and they remain until you delete them.
-- **The work dashboard** reads plans only from registered roots and optionally
-  reads routing, capacity and decisions from an explicitly supplied local file.
+- **The work dashboard** reads plans and local assignment publications
+  for registered projects. An explicitly supplied local file can replace
+  those publications and supply routing, capacity and decisions.
   On request it stages the same snapshot shown in chat for the authenticated
   loopback companion. The project page renders slices directly from that
   snapshot. Assignment counts use fresh local evidence. Dated stale
@@ -211,6 +212,14 @@ Upshot writes these, and the developer never receives them:
   Its content can include project names, plan excerpts, pending decisions,
   task routing and capacity. The files remain on the device after the
   companion stops. Use the snapshot command without staging for chat only.
+- `~/.upshot-dashboard/observations/<project-id>/` holds one versioned file
+  per Build or Review coordinator run. The publisher writes an allowlist of
+  opaque identifiers, assignment states, display labels, model and harness
+  names, verification and lifecycle times, slice references and opaque pool
+  identifiers. It stores no dispatch handles, prompts, thread contents,
+  account identifiers, or credentials. It contacts no host. Files remain
+  local until you delete them. Removing a registration hides its evidence
+  from refresh and leaves the files on disk.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events.

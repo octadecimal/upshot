@@ -1,9 +1,10 @@
 import { strict as assert } from 'node:assert';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
@@ -16,9 +17,11 @@ function setup(t) {
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const home = join(scratch, 'home');
   mkdirSync(home);
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const run = (...args) => promisify(execFile)(process.execPath, [cli, 'dashboard', ...args], { cwd: scratch, env });
   const command = (...args) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', ...args], {
-      cwd: scratch, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8',
+      cwd: scratch, env, encoding: 'utf8',
     });
     return { code: status, stdout, stderr };
   };
@@ -33,8 +36,62 @@ function setup(t) {
     execFileSync('git', ['init', '-q', root]);
     return realpathSync.native(root);
   }
-  return { command, json, project, scratch };
+  return { command, json, project, scratch, home, run };
 }
+
+test('default refresh merges independent publications without reviving or refreshing unchecked work', async (t) => {
+  const { command, json, project, scratch, home, run } = setup(t);
+  const { id } = json('register', project('demo'));
+  const now = Date.now();
+  const stale = now - 3_600_000;
+  const runA = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+  const runB = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+  const active = { id: 'task-a', attemptId: 'attempt-a', state: 'started', title: 'Active worker',
+    modelId: 'Demo', harness: 'Demo', childHandle: 'raw-child-handle', prompt: 'private prompt' };
+  const old = { id: 'task-b', attemptId: 'attempt-b', state: 'started', title: 'Unchecked worker' };
+  const publish = (runId, observedAt, assignments, projectId = id) => {
+    const file = join(scratch, runId + '.json');
+    writeFileSync(file, JSON.stringify({ version: 1, runId, projectId, observedAt, assignments }));
+    return file;
+  };
+  const first = publish(runA, stale, [active, old]);
+  const second = publish(runB, now, [{ id: 'task-c', attemptId: 'attempt-c', state: 'pending' }]);
+  await Promise.all([run('publish', first), run('publish', second)]);
+  assert.deepEqual(json('snapshot').snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
+  json('publish', publish(runA, now, [active]));
+  let snapshot = json('snapshot').snapshot;
+  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 2 });
+  assert.equal(snapshot.projects[0].tasks.find(task => task.title === old.title).activityEvidence, 'stale');
+
+  json('publish', publish(runA, now, [{ ...active, state: 'completed' }]));
+  json('publish', publish(runA, now + 1, [active]));
+  json('publish', publish(runB, now + 1, [active]));
+  snapshot = json('snapshot').snapshot;
+  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
+  assert.deepEqual(snapshot.projects[0].tasks.filter(task => task.title === active.title)
+    .map(task => task.status), ['completed']);
+  const stored = readFileSync(join(home, '.upshot-dashboard', 'observations', id, runA + '.json'), 'utf8');
+  assert.doesNotMatch(stored, /raw-child-handle|private prompt/);
+  assert.equal(command('publish', publish(runA, now, [], 'unregistered')).code, 2);
+
+  const retry = { ...active, attemptId: 'retry-a', title: 'Replacement worker' };
+  const newUpdate = publish(runA, now + 2, [retry]);
+  const snapshots = await Promise.all([run('publish', newUpdate), ...Array.from({ length: 4 },
+    () => run('snapshot'))]);
+  for (const result of snapshots.slice(1)) {
+    const { activeCount } = JSON.parse(result.stdout).snapshot;
+    assert.equal(activeCount.coverage, 'incomplete');
+    assert.ok([1, 2].includes(activeCount.verified));
+  }
+  assert.deepEqual(json('snapshot').snapshot.activeCount, { coverage: 'incomplete', verified: 2 });
+
+  const override = join(scratch, 'override.json');
+  writeFileSync(override, JSON.stringify({ version: 1, projects: [{ id, observedAt: now, assignments: [] }] }));
+  assert.deepEqual(json('snapshot', '--observations', override).snapshot.activeCount,
+    { coverage: 'complete', verified: 0 });
+  json('remove', id);
+  assert.deepEqual(json('snapshot').snapshot.projects, []);
+});
 
 test('reports complete, missing, partial and stale active-count coverage in one refresh', (t) => {
   const { project } = setup(t);

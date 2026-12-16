@@ -341,6 +341,9 @@ If work is held for a route or limit, report the reason and continue other
 eligible work. Inline fallback applies only when the dispatch forms are absent.
 Reconcile and release reservations when the host confirms completion,
 cancellation or failure. A pending start stays reserved.
+At each of these points, the coordinator
+[publishes the verified assignment updates](../../references/routed-assignments.md#publish-dashboard-observations)
+for a registered project, including the reservation before dispatch.
 
 **In this session, one after another.** Only here does the coordinator write
 slice code. Deliver each slice with
@@ -379,6 +382,8 @@ tier for a mechanical slice. Record each owner's id and branch.
 Follow [Monitor, check, and merge slices](references/monitor-slices.md)
 for PR events, checks and review findings, merge policy and order, user
 testing, and ownership changes.
+During progress and wait checks, publish a heartbeat whenever the host
+verifies an assignment, even if its state is unchanged.
 
 ### Recheck immediately before every merge
 

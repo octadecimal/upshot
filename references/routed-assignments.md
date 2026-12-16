@@ -7,9 +7,9 @@ The helper calls the [assignment selector](routing-selector.md). The
 coordinator owns live discovery, dispatch, the run record, and any user
 question. The helper runs locally and starts no work by itself.
 
-On a dashboard refresh request, provide the current ledger and its verified
-observations for the registered project using the
-[dashboard input contract](../docs/work-dashboard.md#supply-current-observations).
+On dashboard refresh, read the published evidence using the
+[dashboard guide](../docs/work-dashboard.md#read-or-refresh). Use the explicit
+input contract when a caller has its own evidence to supply.
 
 For example, from the plugin root, run the selector and reservation helper
 on an input JSON file prepared from the current run's evidence:
@@ -99,6 +99,36 @@ Record the original owner and checkpoint using
 [ownership recovery](ownership-recovery.md). If a task was interrupted or a
 handoff arrived, reconcile the attempt and checkpoint through that same
 procedure before replacing its owner or editing.
+
+## Publish dashboard observations
+
+The Build or Review coordinator is the sole writer for its run. Find the
+existing registration for the source repository with `dashboard list`. From a
+linked worktree, resolve the registered source root rather than registering
+the worktree. Skip publication when the project is unregistered. Generate a
+random UUID once per coordinator run and keep it in the private checkpoint
+so that a resumed owner reuses it. Workers and reviewers never publish.
+
+Publish after storing reservations, after each reconciled dispatch result
+(including pending startup), and after each confirmed completion, cancellation
+or failure. On every host progress or wait check, publish the attempts the
+check verified, even when their states did not change. Use the verification
+time from that check. A wait timeout, cached ledger or CI observation alone
+does not verify an assignment. Reconcile resumed attempts through their
+original host before refreshing their timestamps. Publish only the rows
+verified together at that time, and keep attempt IDs stable on every retry of
+the publication. A replacement assignment gets a new attempt ID under the
+same task ID.
+
+Use the [publication format](../docs/work-dashboard.md#publish-assignment-observations)
+to project the ledger into a private input file. Select display-safe fields
+explicitly. Preserve opaque task and attempt IDs across repeat observations
+and keep them unique within the project for distinct work. Use the confirmed
+harness and model. Keep host dispatch handles, route payloads, account and
+subscription identifiers, prompts, and thread content in the coordinator's
+private working context. If publication fails, keep the coordinator ledger
+and retry with the original evidence time. Publication does not change
+assignment authority or the host reservation.
 
 ## Review scope
 
