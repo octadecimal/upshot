@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 15, 2026 (UTC).
+Last changed: December 16, 2026 (UTC).
 
 Upshot is a plugin for Claude Code and Codex. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -16,9 +16,9 @@ reaches the developer.
 
 Upshot's own code runs on your machine. The harness that runs it, Claude Code
 or Codex, handles your conversation under its provider's own terms and privacy
-policy. Upshot adds one other recipient, and only if you choose it: an accepted
-cross-provider review sends the plan, a diff, or your request to the other
-provider's model, as [What reaches a network](#what-reaches-a-network) says.
+policy. If you choose a cross-provider review or request an Antigravity worker
+trial, your harness may send the brief to another provider, as
+[What reaches a network](#what-reaches-a-network) says.
 
 | Question | Answer |
 | --- | --- |
@@ -75,7 +75,7 @@ as part of your conversation.
 
 ## What reaches a network
 
-Upshot sends nothing by itself. Three things reach a network on your behalf,
+Upshot sends nothing by itself. These actions may reach a network on your behalf,
 each with your own account or your own tools:
 
 1. **Your conversation.** The agent works in Claude Code or Codex. What it
@@ -113,6 +113,11 @@ each with your own account or your own tools:
    sent to an eligible replacement model at that same provider, subject to
    your model, provider, and cost limits. Nothing is sent unless you say yes
    or ask for the review by name.
+4. **An explicitly requested Antigravity worker trial.** Your harness may send
+   a synthetic task brief, the disposable fixture path and contents, and test
+   output to Google's Antigravity service through the host's dispatch tool.
+   The [provider guide](references/providers/antigravity.md) limits the trial
+   to synthetic data and included model usage.
 
 ## Files on your machine
 
