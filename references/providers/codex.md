@@ -123,8 +123,9 @@ with each subagent in its own worktree.
 
 ## Other provider
 
-For [cross-provider review](../cross-provider-review.md), the other provider is
-Anthropic.
+The following is the Claude route profile for
+[cross-provider review](../cross-provider-review.md). Compare it with all
+other eligible independent routes through the shared selector.
 
 | Key | Value |
 | --- | --- |

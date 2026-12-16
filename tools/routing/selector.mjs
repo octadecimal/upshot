@@ -2,7 +2,7 @@ import { estimateBuild, interpretCapacity } from './capacity.mjs';
 import { openLearningStore } from './learning.mjs';
 
 const SCOPES = ['task', 'project', 'personal'];
-const ROUTE_FIELDS = ['routeId', 'modelId', 'modelRevision', 'harness', 'providerInstance', 'subscriptionId'];
+const ROUTE_FIELDS = ['routeId', 'modelId', 'modelRevision', 'modelProvider', 'harness', 'providerInstance', 'subscriptionId'];
 const STRATEGIES = ['balanced', 'quality', 'conserve', 'utilize', 'manual'];
 const HOUR_MS = 3_600_000;
 const reason = (code, evidence = {}) => ({ code, ...evidence });
@@ -57,6 +57,12 @@ function routeBlock(candidate, task, policy, limits) {
     }
   }
   if (task.active && task.active.routeId !== candidate.routeId) return reason('cycle-owner');
+  if (task.independentOf?.length) {
+    if (typeof candidate.modelProvider !== 'string' || !candidate.modelProvider.trim()) {
+      return reason('model-provider-unverified');
+    }
+    if (task.independentOf.includes(candidate.modelProvider)) return reason('same-model-provider');
+  }
   const discovery = candidate.discovery ?? {};
   if (discovery.enabled === false) return reason('provider-disabled');
   if (discovery.attempt === 'rejected') return reason('dispatch-rejected');
@@ -80,6 +86,9 @@ function routeBlock(candidate, task, policy, limits) {
 function capacityAssessment(candidate, inputs, limits) {
   const poolIds = candidate.poolIds ?? [];
   const capacity = interpretCapacity({ ...inputs, poolIds });
+  if (inputs.requireIdentifiedPools && !poolIds.length) {
+    return { capacity, windows: [], block: reason('capacity-pool-unidentified'), resetAt: null };
+  }
   const build = poolIds.length ? estimateBuild({
     ...inputs, jobs: [...(inputs.concurrentJobs ?? []), { poolIds, estimates: candidate.estimates }],
   }) : { status: 'unknown', limits: [] };
@@ -194,10 +203,11 @@ export function selectAssignment({
     throw new TypeError('Expected distinct nonempty route IDs');
   }
   let history = null;
+  let eligibleRouteIds = [];
   function result(status, decisive, selection = null, resume = null) {
     return {
       status, strategy: policy.strategy, decisive, routeId: selection?.candidate.routeId ?? null,
-      childHandle: status === 'continued' ? task.active.childHandle : null, history, resume,
+      childHandle: status === 'continued' ? task.active.childHandle : null, history, resume, eligibleRouteIds,
       alternatives: entries.map(entry => {
         const comparison = selection && entry.rank && entry !== selection ? difference(selection, entry) : null;
         return {
@@ -224,6 +234,7 @@ export function selectAssignment({
   }
   const eligible = entries.filter(entry => !entry.block);
   if (!eligible.length) return result('held', unavailableReason(entries, policy, task));
+  eligibleRouteIds = eligible.map(entry => entry.candidate.routeId);
   if (task.active) return result('continued', reason('cycle-owner'), eligible[0]);
   if (policy.strategy === 'manual' && (eligible.length !== 1 || !Object.keys(policy.pins).length)) {
     return result('held', reason('manual-selection-required'));
@@ -236,6 +247,7 @@ export function selectAssignment({
   }
   for (const entry of entries.filter(entry => entry.assessment)) entry.rank = ranking(entry, policy, history);
   eligible.sort((left, right) => difference(left, right)?.order ?? 0);
+  eligibleRouteIds = eligible.map(entry => entry.candidate.routeId);
   const [winner, runnerUp] = eligible;
   const resume = reconsideration(optimization, entries, winner, task, policy.strategy, capacity.now);
   if (resume) return result('deferred', reason('opt-in-reset-recheck'), null, resume);

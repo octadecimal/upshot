@@ -278,33 +278,24 @@ real routed worker and native entry separately. Document gaps explicitly.
 
 ### Slice 7: Distribute work and independent review
 
-- **Status:** in progress
+- **Status:** merged in #103
 - **Merge:** on green
 - **Depends on:** Slice 5
 
-Picked for a build by the user on 2026-12-15.
+Build and Review now use the [local routing and reservation contract](../../references/routed-assignments.md)
+to choose from eligible providers, show a wave's expected impact, and record
+the reviewer and worker that the host confirms.
 
-**Outcome** Build and Review use the selector across any number of eligible
-providers (decisions 1–3).
+Rules:
 
-**Changes for members** See the proposed assignment per slice, explanations,
-concurrency and expected capacity impact at the existing build pick.
-Once authorized, start eligible assignments within the user's limits
-without a second confirmation. Preserve the existing review choice and
-its scope.
-
-Replace the binary other-provider lookup with an ordered eligible set.
-Check model provider independence separately from harness identity. Honor
-pins, scoped replacement authority, read-only review and existing handoff
-rules. Keep one owner per coupled task. Reserve capacity before fan-out and
-release it on completion, cancellation or reconciled failure. Ask once at
-the existing review boundary. Report actual reviewers and gaps.
-
-**Verify** Route six independent tasks with one unavailable reviewer, a
-shared pool and two harnesses exposing the same model. Exercise single-host
-operation, a rejected pin, an unapproved substitute and a late review.
-Confirm a routine pick within limits starts without an assignment prompt.
-Preserve current findings accounting and merge authority.
+- Preview assignments, reasons, concurrency and capacity at the existing
+  pick. Reserve verified upper demand against canonical pools before fan-out.
+  Keep one owner per task and release holds on reconciled terminal outcomes.
+- Start authorized assignments within their limits without another question.
+  Keep pins binding, preserve the existing review opt-in and require explicit
+  scope for each replacement. Check review independence by model provider.
+- Record actual reviewers, gaps and late findings under the existing findings
+  and merge rules.
 
 ### Slice 8: Define portable and private memory
 

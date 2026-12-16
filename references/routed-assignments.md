@@ -1,0 +1,122 @@
+# Build and review assignments
+
+Build and Review use `routeAssignments(input)` and `reconcileAssignment(record,
+event)` from `tools/routing/assignments.mjs` in the installed plugin. Import
+those functions in a local Node script and pass the records described here.
+The helper calls the [assignment selector](routing-selector.md). The
+coordinator owns live discovery, dispatch, the run record, and any user
+question. The helper runs locally and starts no work by itself.
+
+For example, from the plugin root, run the selector and reservation helper
+on an input JSON file prepared from the current run's evidence:
+
+```sh
+node --input-type=module -e "import { readFileSync } from 'node:fs'; import { routeAssignments } from './tools/routing/assignments.mjs'; console.log(JSON.stringify(routeAssignments(JSON.parse(readFileSync(process.argv[1], 'utf8')))))" routing-input.json
+```
+
+## Prepare the request
+
+1. Read the [live model and host evidence](model-routing.md#candidate-discovery).
+   Use only supported dispatch paths for this assignment. Use opaque task,
+   attempt, and route IDs. Keep the supported dispatch
+   handle alongside each candidate in the coordinator's run record.
+2. Use the selector's task, preference and limit fields, including all
+   approved hard limits. Leave an unknown balance, pool, estimate or price
+   unknown. Canonicalize shared pools using the [capacity input rules](routing-capacity.md).
+   Confirm host slots, enforce total spending limits across the run, and
+   account for other live jobs before allocating any of those slots.
+3. Give each request `{ id, attemptId, task, preferences?, limits?, candidates? }`.
+   Use the run's stable task ID and a unique ID for each attempt. Use
+   `task.authorized: true` only when the actual work has been authorized.
+   Include the exact required capabilities for the operation, including
+   checkout isolation or the required thread and continuation support.
+   A request can narrow the run's candidates to routes compatible with its
+   required launch form. Pass only tasks whose prerequisites can run together
+   in this wave. For later waves use the existing dependency and overlap rules.
+4. Pass `{ requests, candidates, capacity, assignments, maxConcurrent,
+   expiresAt, mode, learningHome? }`. `assignments` contains earlier records
+   in attempt order. `maxConcurrent` is the confirmed slot budget for the
+   run, including its active and pending assignments. `expiresAt` is a
+   future epoch millisecond for this wave's holds. Set it from the expected
+   overlap and evidence horizon. Include external reservations and jobs
+   only once, supplying them separately from these assignment records.
+
+## Preview and reserve
+
+- Use `mode: 'preview'` to calculate one hypothetical wave. The result marks
+  eligible entries `proposed` and returns the original ledger. Show the
+  route, decisive reason, alternatives when relevant, concurrency and
+  per-window impact. Show held slices and why. For a dependent slice, show
+  a provisional route in its own later wave and re-evaluate when it is ready.
+  A preview can check eligibility before authority exists. It issues no
+  reservation and cannot start work.
+- After the existing pick and status checks, use `mode: 'reserve'` (the
+  default) with fresh authority, discovery, capacity, and owner evidence.
+  Only entries with status `reserved` in that result are new dispatches.
+  Store the returned `assignments` in the run record before calling the
+  host. One coordinator serializes selection and updates to that record,
+  even when the host accepts launches in parallel. Reconcile with all
+  other overlapping live work you know about before allocating more slots.
+  Dispatch at once when the work is runnable and authorized. A hold is
+  reconsidered on fresh evidence, such as a completion or a later explicit
+  instruction. Reset scheduling remains a separate [opt-in](routing-selector.md#decisions-and-reset-rechecks).
+- Each decision includes `id`, `status`, `routeId`, `reason`, and the nested
+  selector `decision` when selection was reached. Use its `eligibleRouteIds`
+  in preference order and `alternatives` for per-route reasons. `concurrency`
+  counts current and proposed or reserved work. `impact` reports the new
+  wave's overlapping demand against the baseline by canonical pool and
+  window, with other explicitly supplied concurrent demand included. An
+  unmeasured individual window carries unknown demand. Work with no
+  identified pool can start alone when the host and user's limits allow.
+
+## Track the attempt
+
+The records contain the task and attempt IDs, route, model provider and model
+ID, state, `childHandle`, `actualModelId`, expiry, capacity `poolIds` and
+`reservations`. A hold uses the upper estimate per applicable canonical
+window, including parent limits. When no amount can be verified, a hold for
+the affected window has `amount: null`. Another job cannot use that window
+without verified fit. With no identified pool, keep other launches on hold
+until the outstanding work settles. Completion releases the reservation.
+Recheck the actual balance or account for observed consumption before using
+the released space. The passage of time alone cannot establish a refill.
+
+Use `reconcileAssignment(record, { attemptId, state, childHandle?, actualModelId?,
+confirmed?, failure?, substantiveOutput? })` on host evidence. Replace only
+that attempt in the ledger with the returned record. `pending` retains its
+reservation. `started` requires confirmed startup and a child handle.
+`completed`, `cancelled`, and `failed` require a confirmed terminal outcome
+and return the record with no reservation. An ambiguous dispatch failure
+leaves the reservation and owner unresolved until the host settles it.
+If a hold expires while its owner is unresolved, reconcile the launch and
+current capacity before starting another wave. A running child's follow-up
+uses its recorded route and handle with the selector's `task.active` path.
+Finding a preferable route does not transfer the coupled task. Reconcile live
+ownership before using an imported record or recovering after an interruption.
+
+## Review scope
+
+For independent review, add `review: { approved, independentOf, scopeId }`
+to the request. `independentOf` lists the verified model providers the
+review must be independent of. Cover the plan or work authors in scope. For
+a build offer made before implementation, check against the proposed worker
+and coordinator and repeat against the actual author providers when the
+review starts. Review requires `read-only` capability and verified model
+provider evidence. The same model provider remains ineligible through any
+harness or subscription. A provider whose models can only be listed is
+ineligible until dispatch is supported. Ordinary code review uses the same
+selector and explicitly requires `read-only` without an independence filter.
+
+Preview when offering the existing review choice. Reserve only after approval
+and only for the covered review. Use an opaque `scopeId` for the exact approved
+read-only brief, inputs, revision, and reporting destination. Hold that scope
+fixed through a permitted replacement. Pass `replacement: { previous,
+allowedRouteIds }` with the latest failed attempt and the routes the original
+approval permits as substitutes. Record a confirmed model-specific startup
+rejection as `failure: 'model-availability'` or `failure: 'model-quota'` and
+`substantiveOutput: false` only with evidence. An observed substantive result
+cannot qualify for replacement. The helper accepts at most one replacement
+under the same approval, pins, lists and limits. The coordinator follows
+[the review procedure](cross-provider-review.md#replacement-after-a-rejection)
+for run-wide evidence, reporting and late findings. Keep these records
+private and use the host-reported actual model in the report.
