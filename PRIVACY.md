@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for host-aware curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences and host filters, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, for asking before spending credits when an included allowance is used up, and for parallel launches without demand estimates.
+Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for host-aware curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences and host filters, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, for asking before spending credits when an included allowance is used up, for parallel launches without demand estimates, and for Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -123,10 +123,13 @@ selected provider. See
   per routing run, in memory. When a selection is held on unknown capacity
   or cost without a current reading, the coordinator asks the member for
   their remaining allowance, reset times and whether usage or AI credits can
-  be spent. The readings hold percentages, reset times and those booleans,
-  never account details or balances. Local helpers turn them into capacity
-  and billing-class evidence for the selector in memory. They write no files
-  and send nothing.
+  be spent. For Antigravity, it asks only for the quota group or groups
+  (`Gemini Models`, `Claude and GPT models`, or both) with routes held on
+  unknown capacity or cost, never for routes held for another reason. The
+  readings hold percentages, reset times and those booleans, never account
+  details or balances. Local helpers map models to their quota group and
+  turn the readings into capacity and billing-class evidence for the
+  selector in memory. They write no files and send nothing.
 - **Stored routing preferences.** A coordinator that routes work reads the
   member's personal preferences file and the repository's optional project
   file. A local helper validates them and merges them with the session's

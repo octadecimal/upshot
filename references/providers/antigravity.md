@@ -86,11 +86,13 @@ Antigravity documents no quota reading that Upshot can parse.
 remaining quota and reset of each limit without starting a session, and
 accepts `--json`, but the documentation names none of its output fields. So
 a coordinator does not parse it. The `/usage` panel and the quota indicators
-are interactive. The models in a group, such as the Gemini models, share a
-five-hour and a weekly limit, and some
+are interactive. Antigravity tracks two separate quota groups: `Gemini Models`
+(`gemini`) and `Claude and GPT models` (`claude_gpt`). Each group carries a
+five-hour and a weekly limit, though some
 [plans](https://antigravity.google/docs/plans/#baseline-quota) have only the
-weekly one. Capacity therefore comes from the member as a dated `user`
-reading, and stays unknown without one.
+weekly one. Antigravity's Claude and GPT models share the `claude_gpt` pool
+while staying separate from `gemini`. Capacity therefore comes from the member
+as a dated `user` reading, and stays unknown without one.
 
 Overages decide the cost. `useG1Credits` in
 `~/.gemini/antigravity-cli/settings.json` spends AI credits once quota runs
@@ -107,33 +109,54 @@ the field to the member's answer.
 
 The reading is an object with `version: 1`, `account` (a local opaque alias),
 `observedAt` (UTC epoch milliseconds when the member reported it), `groups`,
-and `creditOveragesOff` when known. `groups` maps a group alias, `gemini` for
-the Gemini models, to its reported `five_hour` and `weekly` windows, each with
-`remainingPercent` and `resetsAt` in Unix seconds. Account details and credit
-balances stay out.
+and `creditOveragesOff` when known. `groups` maps each reported group alias —
+`gemini` for `Gemini Models` and `claude_gpt` for `Claude and GPT models` — to
+its reported `five_hour` and `weekly` windows, each with `remainingPercent`
+and `resetsAt` in Unix seconds. Both groups carry five-hour and weekly
+windows; `claude_gpt` is shared across Antigravity's Claude and GPT models
+while staying separate from `gemini`. Account details and credit balances stay
+out.
 
-When a selection is held as `cost-unverified` or `capacity-unverified` and an
-Antigravity route has no current reading, ask the member once:
+When a selection is held and an Antigravity route has no current reading for
+its group, check which groups have routes held as `capacity-unverified` or
+`cost-unverified` (using `antigravityQuestionGroups(selection, candidates)`):
+
+- Ask for `Gemini Models` only when a `gemini`-group route is held as
+  `capacity-unverified` or `cost-unverified`.
+- Ask for `Claude and GPT models` only when a `claude_gpt`-group route is held
+  as `capacity-unverified` or `cost-unverified` — never when those routes are
+  already held as `host-model-undocumented`, `fallback-only`, or another
+  non-capacity reason.
+- Ask for both `Gemini Models` and `Claude and GPT models` when both groups
+  have routes held as `capacity-unverified` or `cost-unverified`.
+
+Ask the member once, naming only the group(s) needed:
 
 > Antigravity capacity is unknown for this assignment. What does `agy usage`
-> show remaining for the Gemini models' five-hour and weekly limits, when does
-> each reset, and is Use AI Credits off?
+> or `/usage` show remaining for `<group(s)>`'s five-hour and weekly limits,
+> when does each reset, and is Use AI Credits off?
 
-Leave out the last part when the settings file answered it. Record the
-answer with the time of the answer as `observedAt`, leave out what the member
-did not give, and select again. Without an answer the hold stands. The
-reading lapses once it is `maxAgeMs` old or its window resets. Ask again only
-when a later hold depends on a lapsed reading.
+Replace `<group(s)>` with `Gemini Models`, `Claude and GPT models`, or
+`Gemini Models and Claude and GPT models` to match the held group(s). Leave
+out the last part when the settings file answered it. Record the answer with
+the time of the answer as `observedAt`, leave out what the member did not
+give, and select again. Without an answer the hold stands. The reading lapses
+once it is `maxAgeMs` old or its window resets. Ask again only when a later
+hold depends on a lapsed or unreported group reading.
 
 Pass the object and the clock to `antigravityRoutingEvidence(input, now)` in
 `tools/routing/antigravity-evidence.mjs`. It returns a pool for each
-reported group, `antigravity:<account>:<group>`, with that group's windows,
-the `user` observations, a `maxAgeMs` of one hour, and one `cost`:
-`{ kind: 'included' }` when `creditOveragesOff` is `true`, otherwise `null`.
-With overages off, an exhausted window gives `capacity-shortfall` and its
-reset time. Give a route on that account the pool of its model's group, when
-reported, and the cost. A route on another account, or on a Gemini API key,
-keeps unknown capacity and cost.
+reported group, `antigravity:<account>:<group>` (such as
+`antigravity:<account>:gemini` and `antigravity:<account>:claude_gpt`), with
+that group's windows, the `user` observations, a `maxAgeMs` of one hour, and
+one `cost`: `{ kind: 'included' }` when `creditOveragesOff` is `true`,
+otherwise `null`. With overages off, an exhausted window gives
+`capacity-shortfall` and its reset time. Use `antigravityGroupFor(modelId)` to
+map a route's model to `gemini` or `claude_gpt` (or `null` when unrecognized),
+and give a route on that account the pool of its model's group when reported,
+along with the cost. A route whose group was not reported, or that belongs to
+another account or a Gemini API key, keeps unknown capacity (and unknown cost
+when on another account or API key).
 
 ## Dispatch and inspect
 
