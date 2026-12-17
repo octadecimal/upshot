@@ -1,10 +1,10 @@
 # Routing evidence
 
-**Status:** active
+**Status:** complete
 
 Proposed on Dec 16, 2026, after an audit of 3.0 cross-provider selection in a
 live T3 Code session. Slices 1 to 9 merged on Dec 16, 2026. Slices 10 and
-11 are follow-ups that Slice 6 reported, and they are proposed.
+11, follow-ups that Slice 6 reported, merged after the user's testing.
 
 [Planning index](../plans.md)
 
@@ -81,6 +81,15 @@ evidence that should drive a choice reaches it:
    is exhausted, it asks the member first, and only an explicit approval in
    the session, for that specific spend, makes a metered route usable.
    `allowMetered: false` stays the default (user, Dec 16, 2026).
+9. Decision 8's question covers only an included window that is used up.
+   A route that is metered for another reason, such as an API key, follows
+   `allowMetered` without asking (user, Dec 17, 2026, at Slice 10's testing,
+   #149).
+10. A launch without a demand estimate, beside a hold with `amount: null` or
+    an attempt without an identified pool, counts only against the run's
+    slot budget. A launch with a demand estimate still needs a verified fit,
+    and a known exhausted window still holds every later launch (promoted
+    from Slice 11, #150).
 
 ## Boundaries
 
