@@ -133,10 +133,13 @@ capacity reading, ask that provider file's question once and select again.
 When a route is held as `credits-need-approval`, follow
 [ask before spending credits](routed-assignments.md#ask-before-spending-credits).
 Never substitute a route the selector did not return, and never treat a hold
-as a reason to fall back. A request held because a running attempt's
-reservation cannot be verified waits until that attempt settles, as
-[track the attempt](routed-assignments.md#track-the-attempt) describes, so
-Parallel without demand estimates runs such tasks one after another.
+as a reason to fall back. A running attempt without a demand estimate or
+without an identified pool takes one of the run's slots, so Parallel
+without demand estimates starts up to `maxConcurrent` such tasks on a route
+whose window is not known to be exhausted. A request held because its fit
+beside a running attempt's reservation cannot be verified waits until that
+attempt settles, as
+[track the attempt](routed-assignments.md#track-the-attempt) describes.
 
 ### Follow-ups to the same worker
 

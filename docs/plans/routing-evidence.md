@@ -350,26 +350,32 @@ Rules:
 
 ### Slice 11: Parallel launches without demand estimates
 
-- **Status:** in progress
+- **Status:** merged in #150
 - **Depends on:** None
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+A reservation without an amount, and an attempt without an identified pool,
+take one of the run's slots. The selector holds a route without a demand
+estimate as `capacity-unverified` only for a reservation that has an
+amount, and `routeAssignments` no longer holds every launch behind an
+attempt with no pool. A route with an estimate still needs verified fit, so
+it holds beside a reservation without an amount. Parallel and Build start
+up to `maxConcurrent` workers on a route without demand estimates. OD7 in
+`tests/routing-delegation.test.mjs` reserves two estimate-less requests
+within a slot budget of 2, and a window at `remaining: 0` still holds as
+`capacity-shortfall`.
 
-**Outcome** Parallel and Build can start more than one worker on a provider
-when no demand estimate is available.
+Rules:
 
-The slice covers:
-
-- A started attempt without estimates leaves a reservation with no amount,
-  or with no pool. That reservation holds every later launch on the route as
-  capacity, so Parallel runs one worker at a time. Slice 6 reported this gap
-  in #144, and its fixture test needs estimates to reserve a second request.
-- Decide what a reservation without an amount counts against, within the
-  run's slot budget, without letting launches overrun a known `remaining`.
-
-**Verify** Tests show two independent requests without estimates reserved
-within a slot budget of 2, and a route with `remaining: 0` still held.
+- A launch without a demand estimate beside a hold with `amount: null`, or
+  beside an attempt without an identified pool, counts only against the
+  run's slot budget, `maxConcurrent`.
+- A launch with a demand estimate needs verified fit, so a hold with
+  `amount: null` in its window holds it as `capacity-unverified`. A window
+  known to be exhausted, by `remaining: 0` or a live rejection, holds every
+  later launch.
+- A follow-up still leaves out its own reservation (Decision 7). A sized own
+  reservation would hold it as `capacity-unverified`.
 
 ## Considered and set aside
 

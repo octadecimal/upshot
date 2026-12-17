@@ -92,9 +92,6 @@ function routeBlock(candidate, task, policy, limits) {
 function capacityAssessment(candidate, inputs, limits, approved = false) {
   const poolIds = candidate.poolIds ?? [];
   const capacity = interpretCapacity({ ...inputs, poolIds });
-  if (inputs.requireIdentifiedPools && !poolIds.length) {
-    return { capacity, windows: [], block: reason('capacity-pool-unidentified'), resetAt: null };
-  }
   const build = poolIds.length ? estimateBuild({
     ...inputs, jobs: [...(inputs.concurrentJobs ?? []), { poolIds, estimates: candidate.estimates }],
   }) : { status: 'unknown', limits: [] };
@@ -107,7 +104,8 @@ function capacityAssessment(candidate, inputs, limits, approved = false) {
   const uncertain = counted.filter(window => window.fit === 'uncertain');
   const shortfalls = counted.filter(window => window.fit === 'shortfall');
   const unverifiableReserve = counted.some(window => window.reservations.length > 0
-    && window.fit === 'unknown');
+    && window.fit === 'unknown'
+    && (window.demand != null || window.reservations.some(hold => hold.amount != null)));
   const exhausted = !approved && capacity.status === 'exhausted';
   const uncertainReserve = uncertain.some(window => window.reserved > 0);
   let block = null;

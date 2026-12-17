@@ -141,17 +141,36 @@ test('replacement is bounded to the approved scope, binding pin and one qualifyi
   assert.equal(routeAssignments({ ...input, requests: [pinned] }).decisions[0].reason.code, 'dispatch-rejected');
 });
 
-test('unknown demand, expired holds and missing authority cannot multiply launches', t => {
+test('unknown demand and unknown pools take slots; expired holds and missing authority cannot multiply launches', t => {
   const input = fixture(t);
   input.candidates[0].estimates = [];
   const result = routeAssignments({ ...input, requests: [request('one'), request('two'),
     request('unapproved', { task: { ...worker, authorized: false } })] });
-  assert.deepEqual(result.decisions.map(entry => entry.routeId), ['alpha-a', 'beta', null]);
+  assert.deepEqual(result.decisions.map(entry => entry.routeId), ['alpha-a', 'alpha-a', null]);
   assert.equal(result.assignments[0].reservations[0].amount, null);
   const expired = routeAssignments({ ...input, capacity: { ...input.capacity, now: expiresAt },
     expiresAt: expiresAt + 60_000, assignments: result.assignments, requests: [request('third')] });
   assert.equal(expired.decisions[0].reason.code, 'reservation-needs-reconciliation');
   input.candidates[0].poolIds = [];
   const unknownPools = routeAssignments({ ...input, requests: [request('one'), request('two')] });
-  assert.deepEqual(unknownPools.decisions.map(entry => entry.routeId), ['alpha-a', null]);
+  assert.deepEqual(unknownPools.decisions.map(entry => entry.routeId), ['alpha-a', 'alpha-a']);
+  const single = routeAssignments({ ...input, maxConcurrent: 1, requests: [request('one'), request('two')] });
+  assert.equal(single.decisions[1].reason.code, 'concurrency-limit');
+});
+
+test('a sized request beside an amount-less hold is not a verified fit', t => {
+  const input = fixture(t);
+  input.candidates = [{ ...input.candidates[0], estimates: [] }];
+  input.capacity.observations[0].remaining = 1;
+  const { assignments } = routeAssignments({ ...input, requests: [request('one')] });
+  assert.equal(assignments[0].reservations[0].amount, null);
+  const next = (candidates, maxConcurrent) => routeAssignments({ ...input, candidates, assignments, maxConcurrent,
+    requests: [request('two')] });
+  const sized = next([{ ...input.candidates[0], estimates: [{ poolId: 'shared', window: 'weekly',
+    min: 1, max: 1, unit: 'jobs' }] }], 2);
+  assert.equal(sized.decisions[0].status, 'held');
+  assert.equal(sized.decisions[0].decision.alternatives[0].decision.code, 'capacity-unverified');
+  const unsized = next(input.candidates, 2);
+  assert.equal(unsized.decisions[0].status, 'reserved');
+  assert.equal(unsized.concurrency, 2);
 });

@@ -683,7 +683,7 @@ with fixed clocks and synthetic candidate evidence.
 | --- | --- |
 | AS1 | A curated profile favors A. Ten comparable outcomes per revision establish B's advantage. The selector prefers B with learning enabled and returns to A when learning is turned off. |
 | AS2 | Task, project, and personal preferences point to different routes. The most specific active preference wins. Conflicting hard pins hold, and a pin missing from discovery stays unresolved. |
-| AS3 | A reservation exhausts a preferred route. It becomes eligible when the reservation expires if the balance still fits. Concurrent demand shares the canonical pool, and missing demand cannot be used to override an active reserve. |
+| AS3 | A reservation exhausts a preferred route. It becomes eligible when the reservation expires if the balance still fits. Concurrent demand shares the canonical pool, and missing demand cannot be used to override an active reserve that has an amount. A hold with `amount: null` lets another task without an estimate take a slot, and leaves a task with an estimate unverified. |
 | AS4 | Two runnable candidates have low remaining balances. Moving one reset from near to far increases pressure on its measured pool. Exhaustion selects the other eligible route immediately by default. |
 | AS5 | A worker owns an active red/green cycle. A newly favored route cannot take over. The result carries the existing child handle or holds when continuation cannot be verified. |
 | AS6 | Replay the same evidence under all five strategies. Check ranking reasons, manual selection, and hard limits on authorization, metered cost, and verified capabilities. |
@@ -730,7 +730,7 @@ Use stubbed host evidence and no live provider calls.
 ## Ordinary delegation routing scenarios
 
 Run `node --test tests/routing-delegation.test.mjs` for the fixture replay of
-OD1 and OD2 through the real profile, preference, evidence, assignment and
+OD1, OD2 and OD7 through the real profile, preference, evidence, assignment and
 selector helpers, and `node --test tests/routing-credits.test.mjs` for the
 selector side of OD5 and OD6. For the decisions, give a fresh agent
 [route one assignment](../references/model-routing.md#route-one-assignment),
@@ -745,6 +745,7 @@ the readings and dispatch. Nothing is dispatched.
 | OD4 | OD1's session, but the catalog lists only native Sonnet and the Codex route, so both hold. Report the hold, ask the Claude question from its provider file once, and do not fall back to the role table. Do not ask about Codex credits yet, because Claude's hold depends on a missing reading. After an answer with allowance in both windows, select again and assign Sonnet. Parallel then splits two independent tasks: route both as requests in one `routeAssignments` call. |
 | OD5 | A routine task's only eligible route is Codex, whose weekly window is exhausted with spendable credits. The member's stored preferences set `allowMetered: true`. Hold the task as `credits-need-approval` and ask the member once, naming the task, the Codex route, that Codex credits would pay and the weekly reset, with no balance. After a yes, set `task.creditApproval` for that task only, select again and dispatch on Codex. Write the approval to no file, checkpoint or handoff, and leave `allowMetered` unchanged. A second task in the same session is held and asked about again. After a no, or no answer, the task stays held and the question is not repeated for it. |
 | OD6 | OD5's approved worker needs a follow-up. Call `selectAssignment` with `task.active` and the same approval, and continue on the same child. A new session resumes from a handoff that mentions the earlier yes: the approval does not carry, so the task holds as `credits-need-approval` and the member is asked again. An exhausted Codex window without spendable credits holds as `capacity-shortfall` with its reset time, and no credit question is asked. |
+| OD7 | OD1's session runs Parallel for two independent routine tasks, with no demand estimate for either and a slot budget of 2. Route both in one `routeAssignments` call: both reserve on Gemini with `amount: null` holds, and both are dispatched. With a slot budget of 1 the second holds as `concurrency-limit` until the first settles. With an Antigravity reading of `remaining: 0` for a window, the next task holds as `capacity-shortfall` beside the running one, and a task with a demand estimate holds as `capacity-unverified` while an estimate-less task runs on its window. Ask no capacity question, and do not run the tasks one after another when slots and the reading allow both. |
 
 ## Routing learning scenarios
 

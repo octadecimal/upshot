@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, and for asking before spending credits when an included allowance is used up.
+Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, for asking before spending credits when an included allowance is used up, and for parallel launches without demand estimates.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -101,8 +101,10 @@ selected provider. See
   It writes no records, sends nothing, and starts no work or scheduler.
 - **Build and review routing** also tracks proposed routes, in-session
   capacity holds, and observed child attempts. The local helper takes
-  those records from the coordinator and returns updated records. It
-  writes no files, starts no children, and sends nothing to a provider.
+  those records from the coordinator and returns updated records. A hold
+  without a demand estimate counts against the run's slot budget in those
+  same records. It writes no files, starts no children, and sends nothing
+  to a provider.
 - **Codex capacity in routing.** A coordinator with a Codex route reads
   the same App Server rate limits as the dashboard refresh, once per
   routing run, through the same private file. That file also holds one
