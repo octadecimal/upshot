@@ -127,27 +127,32 @@ panels backed by `snapshot.insights` and the loopback dashboard API:
     its friendly display name, first-pass acceptance (`k / n`), a 95% Wilson
     confidence interval bar (`[lower, upper]` on 0–100%) toward the 10-sample
     non-overlapping threshold, cancellation and infrastructure failure counts,
-    and a status badge (`Preferred`, `Overlapping`, `Need 10 samples`,
-    `Single model`, `Cancellations / failures only`, or `Paused`).
+    and a status badge (`Preferred`, `Outranked`, `Overlapping`,
+    `Need 10 samples`, `Single model`, `Cancellations / failures only`, or
+    `Paused`).
   - **Effective routing policy stack:** Displays the merged policy for the
     active project—the tracked `.upshot-routing.json` layer (always labeled
     `Read-only`), the personal `~/.upshot-routing/preferences.json` layer,
-    active timed overrides with expiry countdowns (or expired notices),
-    effective `strategy`, `pin`, `allow`, `prefer`, metered/cost limits
-    (`allowMetered`, `maxCost`), and clear error banners when either file fails
-    validation or is a refused symlink.
+    active timed overrides with live expiry countdowns that flip to expired on
+    time even when auto-refresh is `Off`, effective `strategy`, `pin`, `allow`,
+    `prefer`, metered/cost limits (`allowMetered`, `maxCost`), and clear error
+    banners when either file fails validation or is a refused symlink. In
+    multi-project All-projects overview, the card explicitly labels itself as
+    `Personal routing policy` (`Personal only`) until a project is selected.
   - **Curated model profiles:** Renders `snapshot.insights.profiles` grouped by
     host (`Claude Code`, `Codex`, `Antigravity`) and role key with quality rank
     and default badges.
 - **`⚙ Settings`:**
   - **Personal routing preferences:** Edits `strategy`, `pin`, `allow`,
-    `prefer`, `limits` (`allowMetered`, `maxCost`), and timed `override` by
-    patching the existing `personalRaw` object so newer or unmanaged top-level
-    keys are preserved intact. `POST /api/settings` (`action: "validate"` and
+    `prefer`, `limits` (3-state `Unset (inherit)` / `Allow` / `Block`
+    `allowMetered` and `maxCost`), and timed `override` by patching the
+    existing `personalRaw` object so newer or unmanaged top-level keys are
+    preserved intact. `POST /api/settings` (`action: "validate"` and
     `action: "save"` with `expectedRevision`) acts as the single server-side
-    validator. Tracked `.upshot-routing.json` remains read-only, and `409`
-    conflict (reload or reapply) and `503` read-only storage errors keep form
-    inputs intact.
+    validator. Tracked `.upshot-routing.json` remains read-only, `409` conflict
+    (reload or reapply) and `503` read-only storage errors keep form inputs
+    intact, and background polls defer structural re-renders while an input,
+    textarea, or select has focus.
   - **Local learning controls:** Toggles local recording (`set-enabled`),
     forgets a project chosen strictly from `insights.learning.projectIds`
     (reporting the exact deleted count returned by the server, never using
@@ -156,8 +161,12 @@ panels backed by `snapshot.insights` and the loopback dashboard API:
   - **Manual capacity readings:** Picks an existing known pool/scope from the
     current snapshot or enters a new Codex (`300 min` / `10080 min`), Claude
     (`five_hour` / `seven_day`), or Antigravity (`gemini` / `claude_gpt` with
-    `five_hour` / `weekly`) scope, saves remaining percentages and optional
-    reset times, or clears persisted readings.
+    `five_hour` / `weekly`) scope. Each manual pool saves under a deterministic
+    per-pool storage scope so distinct pools on the same account never
+    overwrite one another, untouched stale/past snapshot windows stay read-only
+    rather than prefilled, and clearing refuses blank scopes and targets only
+    the selected manual pool (requiring two-step confirmation before clearing a
+    shared provider telemetry scope).
   - **Dashboard UI preferences:** Saves auto-refresh cadence
     (`Off / 30s / 60s / 5m`), default timezone (`Local / UTC`), default slice
     scope (`Open only` vs `Include merged`), and default view

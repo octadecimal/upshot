@@ -386,22 +386,26 @@ Rules:
 - `insights-view.js` labels local learning as recorded history grouped by
   `(role, taskClass, difficulty, host)` distinct from live route eligibility,
   renders 95% Wilson CI bars via CSSOM (`--l`, `--w`, `--c`, `--p`) across all
-  states (`Preferred`, `Overlapping`, `Need 10 samples`, `Single model`,
-  `Cancellations / failures only` for `interval === null`, `Paused`), surfaces
-  `learningError` / `projectError` / `personalError` banners, labels tracked
-  `.upshot-routing.json` read-only, and groups curated profiles by host and
-  role key.
+  states (`Preferred`, `Outranked`, `Overlapping`, `Need 10 samples`,
+  `Single model`, `Cancellations / failures only` for `interval === null`,
+  `Paused`), surfaces `learningError` / `projectError` / `personalError`
+  banners, labels tracked `.upshot-routing.json` read-only, labels multi-project
+  All-projects overview policy explicitly as personal-only, ticks timed-override
+  expiry countdowns live (cleaning up timers in `destroy()`), and groups curated
+  profiles by host and role key.
 - `settings-view.js` patches `personalRaw` so unmanaged top-level keys (such as
-  `fallback`) survive edits intact, treats `POST /api/settings` as the single
-  server-side schema validator, preserves unsaved form inputs across `409`
-  conflict (reload/reapply), `503` read-only storage, and background polls,
-  populates `forget-project` strictly from `insights.learning.projectIds` (never
-  dashboard registry hashes), gates `reset` behind an inline two-step
-  confirmation, emits canonical provider capacity windows (`300 min` /
-  `10080 min`, `five_hour` / `seven_day`, `five_hour` / `weekly`), applies UI
-  preferences immediately via `host.shell.applyUiPrefs` + `host.api.refresh()`,
-  and disables all write controls with a read-only banner when
-  `!host.api.available`.
+  `fallback`) survive edits intact, provides a 3-state `limits.allowMetered`
+  control (`Unset` / `Allow` / `Block`), treats `POST /api/settings` as the
+  single server-side schema validator, preserves unsaved form inputs and active
+  control focus/selection/scroll across `409` conflict (reload/reapply), `503`
+  read-only storage, and background polls, populates `forget-project` strictly
+  from `insights.learning.projectIds` (never dashboard registry hashes), gates
+  `reset` behind an inline two-step confirmation, stores manual capacity
+  readings under deterministic per-pool scopes with canonical provider windows
+  without pre-submitting untouched stale/past windows, refuses blank-scope
+  clears and isolates per-pool clears, applies UI preferences immediately via
+  `host.shell.applyUiPrefs` + `host.api.refresh()`, and disables all write
+  controls with a read-only banner when `!host.api.available`.
 
 ## Considered and set aside
 

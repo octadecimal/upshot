@@ -4,6 +4,14 @@ export const ready = true;
 
 export const ROUTING_STRATEGIES = Object.freeze(['balanced', 'quality', 'conserve', 'utilize', 'manual']);
 
+export const ALLOW_METERED_OPTIONS = Object.freeze([
+  Object.freeze({ value: undefined, key: 'unset', label: 'Unset (inherit)' }),
+  Object.freeze({ value: true, key: 'allow', label: 'Allow' }),
+  Object.freeze({ value: false, key: 'block', label: 'Block' }),
+]);
+
+export const SCOPE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
+
 export const REFRESH_OPTIONS = Object.freeze([
   Object.freeze({ value: 0, label: 'Off' }),
   Object.freeze({ value: 30, label: '30s' }),
@@ -244,6 +252,51 @@ export function patchPersonalPreferences(personalRaw, formValues = {}) {
   return { ok: true, payload: base };
 }
 
+/** Derive the canonical pool ID for a manual capacity target. */
+export function canonicalPoolIdFor({ poolId, provider, scope, limitId, group } = {}) {
+  if (typeof poolId === 'string' && poolId.trim()) {
+    const trimmed = poolId.trim();
+    const parts = trimmed.split(':');
+    if (parts.length === 2 && (parts[0] === 'claude' || parts[0] === 'claude-code')) {
+      return `claude-subscription:${parts[1]}`;
+    }
+    if (parts.length === 3 && parts[0] === 'codex') {
+      return `codex-chatgpt:${parts[1]}:${parts[2]}`;
+    }
+    return trimmed;
+  }
+  const cleanScope = typeof scope === 'string' ? scope.trim() : '';
+  if (!cleanScope) return '';
+  if (provider === 'codex') {
+    const lim = typeof limitId === 'string' && limitId.trim() ? limitId.trim() : 'codex';
+    return `codex-chatgpt:${cleanScope}:${lim}`;
+  }
+  if (provider === 'claude') return `claude-subscription:${cleanScope}`;
+  if (provider === 'antigravity') {
+    const grp = group === 'claude_gpt' ? 'claude_gpt' : 'gemini';
+    return `antigravity:${cleanScope}:${grp}`;
+  }
+  return `manual:${cleanScope}`;
+}
+
+/**
+ * Deterministic browser-safe per-pool storage scope (`p-<16 hex chars>`) so
+ * distinct pools on the same account (e.g. `antigravity:acct-a:gemini` vs
+ * `antigravity:acct-a:claude_gpt`, or Codex vs Claude) never overwrite each
+ * other's `manual-<hash>.json` file in `capacity-store.mjs`.
+ */
+export function poolStorageScope(poolId) {
+  const normalized = canonicalPoolIdFor({ poolId });
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash ^= BigInt(normalized.charCodeAt(i));
+    hash = (hash * prime) & mask;
+  }
+  return `p-${hash.toString(16).padStart(16, '0')}`;
+}
+
 /** Extract distinct known capacity pools from the current snapshot for the manual capacity selector. */
 export function extractKnownCapacityPools(snapshot) {
   const pools = Array.isArray(snapshot?.pools) ? snapshot.pools : [];
@@ -295,6 +348,8 @@ export function extractKnownCapacityPools(snapshot) {
       entry.windows[pool.window.trim()] = {
         remaining: Number.isFinite(pool.remaining) ? pool.remaining : null,
         resetAt: typeof pool.resetAt === 'string' ? pool.resetAt : '',
+        stale: Boolean(pool.stale),
+        observedAt: typeof pool.observedAt === 'string' ? pool.observedAt : null,
       };
     }
   }
@@ -358,34 +413,38 @@ export function buildManualCapacityPayload(formValues = {}, now = Date.now()) {
     return { ok: false, error: 'Enter a remaining percentage for at least one window.' };
   }
 
+  let canonicalPoolId;
+  if (typeof formValues.poolId === 'string' && formValues.poolId.trim()) {
+    canonicalPoolId = canonicalPoolIdFor({ poolId: formValues.poolId });
+  } else {
+    const scope = typeof formValues.scope === 'string' ? formValues.scope.trim() : '';
+    if (!scope || !SCOPE_PATTERN.test(scope)) {
+      return { ok: false, error: 'Enter a valid scope token (for example, demo or acct-a).' };
+    }
+    const limitId = typeof formValues.limitId === 'string' && formValues.limitId.trim()
+      ? formValues.limitId.trim()
+      : 'codex';
+    if (provider === 'codex' && !SCOPE_PATTERN.test(limitId)) {
+      return { ok: false, error: 'Enter a valid Codex limit ID (for example, codex).' };
+    }
+    canonicalPoolId = canonicalPoolIdFor({
+      provider,
+      scope,
+      limitId,
+      group: formValues.group === 'claude_gpt' ? 'claude_gpt' : 'gemini',
+    });
+  }
+
   const reading = {
     version: 1,
     observedAt: Math.trunc(now),
     source: 'user',
-    windows,
+    scope: poolStorageScope(canonicalPoolId),
+    pools: [{
+      poolId: canonicalPoolId,
+      windows,
+    }],
   };
-
-  if (typeof formValues.poolId === 'string' && formValues.poolId.trim()) {
-    reading.poolId = formValues.poolId.trim();
-    if (typeof formValues.scope === 'string' && formValues.scope.trim()) {
-      reading.scope = formValues.scope.trim();
-    }
-  } else {
-    const scope = typeof formValues.scope === 'string' ? formValues.scope.trim() : '';
-    if (!scope) {
-      return { ok: false, error: 'Enter a scope token (for example, demo or acct-a).' };
-    }
-    reading.targetProvider = provider;
-    reading.scope = scope;
-    if (provider === 'codex') {
-      const limitId = typeof formValues.limitId === 'string' && formValues.limitId.trim()
-        ? formValues.limitId.trim()
-        : 'codex';
-      reading.limitId = limitId;
-    } else if (provider === 'antigravity') {
-      reading.group = formValues.group === 'claude_gpt' ? 'claude_gpt' : 'gemini';
-    }
-  }
 
   return {
     ok: true,
@@ -397,12 +456,28 @@ export function buildManualCapacityPayload(formValues = {}, now = Date.now()) {
   };
 }
 
-/** Build a `POST /api/capacity` clear payload. */
-export function buildClearCapacityPayload({ all = false, provider, scope } = {}) {
+/**
+ * Build a `POST /api/capacity` clear payload.
+ * Refuses blank/invalid scope for non-`all` clears (returns `null`).
+ * When `poolId` and `manualOnly` are set, targets only that pool's `manual`
+ * storage file (`poolStorageScope(poolId)`) without touching sibling pools.
+ */
+export function buildClearCapacityPayload({ all = false, provider, scope, poolId, manualOnly = false } = {}) {
   if (all) return { action: 'clear', all: true };
-  const payload = { action: 'clear' };
+  if (manualOnly) {
+    const targetPoolId = canonicalPoolIdFor({ poolId, provider, scope });
+    if (!targetPoolId) return null;
+    if (!poolId && (!scope || !SCOPE_PATTERN.test(String(scope).trim()))) return null;
+    return {
+      action: 'clear',
+      provider: 'manual',
+      scope: poolStorageScope(targetPoolId),
+    };
+  }
+  const cleanScope = typeof scope === 'string' ? scope.trim() : '';
+  if (!cleanScope || !SCOPE_PATTERN.test(cleanScope)) return null;
+  const payload = { action: 'clear', scope: cleanScope };
   if (typeof provider === 'string' && provider.trim()) payload.provider = provider.trim();
-  if (typeof scope === 'string' && scope.trim()) payload.scope = scope.trim();
   return payload;
 }
 
@@ -458,14 +533,6 @@ export function classifyApiFailure(result) {
 function defaultCapacityForm(knownPools) {
   if (knownPools.length > 0) {
     const first = knownPools[0];
-    const windows = {};
-    for (const spec of CANONICAL_PROVIDER_WINDOWS[first.provider] ?? []) {
-      const existing = first.windows?.[spec.window];
-      windows[spec.window] = {
-        remaining: existing && Number.isFinite(existing.remaining) ? String(existing.remaining) : '',
-        resetAt: existing?.resetAt ?? '',
-      };
-    }
     return {
       selection: first.key,
       poolId: first.poolId,
@@ -473,7 +540,7 @@ function defaultCapacityForm(knownPools) {
       scope: first.scope,
       limitId: first.limitId || 'codex',
       group: first.group || 'gemini',
-      windows,
+      windows: resetCapacityWindows(first.provider),
     };
   }
   return {
@@ -483,23 +550,46 @@ function defaultCapacityForm(knownPools) {
     scope: '',
     limitId: 'codex',
     group: 'gemini',
-    windows: {
-      '300 min': { remaining: '', resetAt: '' },
-      '10080 min': { remaining: '', resetAt: '' },
-    },
+    windows: resetCapacityWindows('codex'),
   };
 }
 
-function resetCapacityWindows(provider, existingWindows = {}) {
+function resetCapacityWindows(provider) {
   const windows = {};
   for (const spec of CANONICAL_PROVIDER_WINDOWS[provider] ?? []) {
-    const prev = existingWindows?.[spec.window];
-    windows[spec.window] = {
-      remaining: prev && Number.isFinite(prev.remaining) ? String(prev.remaining) : '',
-      resetAt: prev?.resetAt ?? '',
-    };
+    windows[spec.window] = { remaining: '', resetAt: '' };
   }
   return windows;
+}
+
+function isNodeInside(root, node) {
+  if (!root || !node) return false;
+  if (typeof root.contains === 'function') return root.contains(node);
+  let cur = node;
+  while (cur) {
+    if (cur === root) return true;
+    cur = cur.parentNode;
+  }
+  return false;
+}
+
+function isEditableControl(node) {
+  const tag = String(node?.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function formatCurrentWindowSummary(info, now) {
+  if (!info) return 'No reading';
+  const parts = [];
+  if (Number.isFinite(info.remaining)) parts.push(`Current: ${info.remaining}%`);
+  else parts.push('Current: unknown');
+  if (info.stale) parts.push('Stale');
+  if (info.resetAt) {
+    const resetMs = Date.parse(info.resetAt);
+    if (Number.isFinite(resetMs) && resetMs <= now) parts.push('Reset elapsed');
+    else parts.push(`Resets ${info.resetAt}`);
+  }
+  return parts.join(' · ');
 }
 
 export function mountPanel(container, initialState, host = {}) {
@@ -537,7 +627,10 @@ export function mountPanel(container, initialState, host = {}) {
   let capacityStatus = { tone: 'dim', text: 'Persisted under ~/.upshot-dashboard/capacity/' };
   let capacityBanner = null;
   let capacityConfirmClearAll = false;
+  let capacityConfirmClearScope = null;
   let capacityBusy = false;
+  let deferredRender = false;
+  let destroyed = false;
 
   function isApiAvailable() {
     if (host?.api && typeof host.api.available === 'boolean') return host.api.available;
@@ -586,7 +679,7 @@ export function mountPanel(container, initialState, host = {}) {
             scope: matched.scope,
             limitId: matched.limitId || 'codex',
             group: matched.group || 'gemini',
-            windows: resetCapacityWindows(matched.provider, matched.windows),
+            windows: resetCapacityWindows(matched.provider),
           };
         } else {
           capacityForm = defaultCapacityForm(known);
@@ -864,6 +957,11 @@ export function mountPanel(container, initialState, host = {}) {
       const res = await host.api.post('/api/capacity', built.payload);
       if (res?.ok) {
         capacityDirty = false;
+        capacityConfirmClearScope = null;
+        capacityForm = {
+          ...capacityForm,
+          windows: resetCapacityWindows(capacityForm.provider),
+        };
         capacityStatus = { tone: 'mint', text: 'Saved manual capacity reading.' };
         await host.api.refresh?.({ background: false });
       } else {
@@ -883,24 +981,115 @@ export function mountPanel(container, initialState, host = {}) {
     if (!isApiAvailable() || capacityBusy) return;
     const scope = typeof capacityForm.scope === 'string' ? capacityForm.scope.trim() : '';
     const provider = capacityForm.provider;
-    if (!scope && !provider) {
-      capacityStatus = { tone: 'rose', text: 'Select a pool or enter a provider and scope to clear.' };
+    if (!scope || !SCOPE_PATTERN.test(scope)) {
+      capacityStatus = {
+        tone: 'rose',
+        text: 'Select a pool or enter a scope token to clear, or use Clear all.',
+      };
       render();
       return;
     }
+
+    const canonicalPoolId = canonicalPoolIdFor(capacityForm);
+    const knownPools = extractKnownCapacityPools(state.snapshot);
+    const siblingPools = knownPools.filter(kp => kp.provider === provider && kp.scope === scope);
+    const manualPayload = buildClearCapacityPayload({
+      poolId: canonicalPoolId,
+      provider,
+      scope,
+      manualOnly: true,
+    });
+    if (!manualPayload) {
+      capacityStatus = {
+        tone: 'rose',
+        text: 'Select a pool or enter a scope token to clear, or use Clear all.',
+      };
+      render();
+      return;
+    }
+
     capacityBusy = true;
     capacityBanner = null;
+    capacityConfirmClearScope = null;
     capacityStatus = { tone: 'sub', text: 'Clearing capacity reading…' };
     render();
     try {
-      const payload = buildClearCapacityPayload({ provider, scope: scope || undefined });
-      const res = await host.api.post('/api/capacity', payload);
-      if (res?.ok) {
-        const cleared = Number.isFinite(res.data?.cleared) ? res.data.cleared : 0;
+      const manualRes = await host.api.post('/api/capacity', manualPayload);
+      if (!manualRes?.ok) {
+        const fail = classifyApiFailure(manualRes);
+        if (fail.kind === 'readonly' || fail.kind === 'forbidden') {
+          capacityBanner = fail;
+        }
+        capacityStatus = { tone: 'rose', text: fail.message };
+        return;
+      }
+
+      const manualCleared = Number.isFinite(manualRes.data?.cleared) ? manualRes.data.cleared : 0;
+      if (manualCleared > 0) {
+        capacityDirty = false;
+        capacityStatus = {
+          tone: 'mint',
+          text: `Cleared ${manualCleared} manual capacity ${manualCleared === 1 ? 'record' : 'records'} for ${canonicalPoolId}.`,
+        };
+        await host.api.refresh?.({ background: false });
+        return;
+      }
+
+      // No per-pool manual record existed; if sibling pools share (provider, scope), confirm before clearing the shared scope.
+      if (siblingPools.length > 1) {
+        capacityConfirmClearScope = {
+          provider,
+          scope,
+          siblingLabels: siblingPools.map(kp => kp.label),
+        };
+        capacityStatus = {
+          tone: 'amber',
+          text: `Shared ${provider} scope "${scope}" covers ${siblingPools.length} pools. Confirm below to clear the entire scope.`,
+        };
+        return;
+      }
+
+      const scopePayload = buildClearCapacityPayload({ provider, scope });
+      const scopeRes = await host.api.post('/api/capacity', scopePayload);
+      if (scopeRes?.ok) {
+        const cleared = Number.isFinite(scopeRes.data?.cleared) ? scopeRes.data.cleared : 0;
         capacityDirty = false;
         capacityStatus = {
           tone: 'mint',
           text: `Cleared ${cleared} persisted capacity ${cleared === 1 ? 'record' : 'records'}.`,
+        };
+        await host.api.refresh?.({ background: false });
+      } else {
+        const fail = classifyApiFailure(scopeRes);
+        if (fail.kind === 'readonly' || fail.kind === 'forbidden') {
+          capacityBanner = fail;
+        }
+        capacityStatus = { tone: 'rose', text: fail.message };
+      }
+    } finally {
+      capacityBusy = false;
+      render();
+    }
+  }
+
+  async function confirmClearCapacityScope() {
+    if (!isApiAvailable() || capacityBusy || !capacityConfirmClearScope) return;
+    const { provider, scope } = capacityConfirmClearScope;
+    const scopePayload = buildClearCapacityPayload({ provider, scope });
+    if (!scopePayload) return;
+    capacityBusy = true;
+    capacityBanner = null;
+    capacityStatus = { tone: 'sub', text: `Clearing ${provider} scope "${scope}"…` };
+    render();
+    try {
+      const res = await host.api.post('/api/capacity', scopePayload);
+      if (res?.ok) {
+        const cleared = Number.isFinite(res.data?.cleared) ? res.data.cleared : 0;
+        capacityDirty = false;
+        capacityConfirmClearScope = null;
+        capacityStatus = {
+          tone: 'mint',
+          text: `Cleared ${cleared} persisted capacity ${cleared === 1 ? 'record' : 'records'} for scope "${scope}".`,
         };
         await host.api.refresh?.({ background: false });
       } else {
@@ -1003,25 +1192,33 @@ export function mountPanel(container, initialState, host = {}) {
     stratField.append(stratSeg);
     box.append(stratField);
 
-    // Allow metered credits toggle
-    const meteredSwitch = btn(doc, 'switch-btn', () => {
-      routingForm = {
-        ...routingForm,
-        allowMetered: routingForm.allowMetered === true ? false : true,
-      };
-      routingDirty = true;
-      render();
-    });
-    meteredSwitch.setAttribute('aria-pressed', String(routingForm.allowMetered === true));
-    meteredSwitch.setAttribute('aria-label', 'Allow metered credits');
-    meteredSwitch.disabled = readOnly || routingBusy;
-    box.append(
-      el(doc, 'div', 'toggle-row',
-        el(doc, 'div', '',
-          el(doc, 'b', '', 'Allow metered credit overages'),
-          el(doc, 'div', 'toggle-desc', 'Block paid overages unless explicitly enabled')),
-        meteredSwitch),
+    // Allow metered credits 3-state control (Unset / Allow / Block)
+    const meteredField = el(doc, 'div', 'field');
+    const meteredLabelState = routingForm.allowMetered === true
+      ? 'Allow'
+      : routingForm.allowMetered === false
+        ? 'Block'
+        : 'Unset (inherit)';
+    meteredField.append(
+      el(doc, 'label', '',
+        el(doc, 'span', '', 'Metered credit overages (limits.allowMetered)'),
+        el(doc, 'span', 'field-accent', meteredLabelState)),
     );
+    const meteredSeg = el(doc, 'div', 'seg full');
+    meteredSeg.setAttribute('role', 'group');
+    meteredSeg.setAttribute('aria-label', 'Allow metered credits');
+    for (const opt of ALLOW_METERED_OPTIONS) {
+      const b = btn(doc, '', () => {
+        routingForm = { ...routingForm, allowMetered: opt.value };
+        routingDirty = true;
+        render();
+      }, opt.label);
+      b.setAttribute('aria-pressed', String(routingForm.allowMetered === opt.value));
+      b.disabled = readOnly || routingBusy;
+      meteredSeg.append(b);
+    }
+    meteredField.append(meteredSeg);
+    box.append(meteredField);
 
     // Max cost amount + currency
     const costRow = el(doc, 'div', 'field-row');
@@ -1518,6 +1715,7 @@ export function mountPanel(container, initialState, host = {}) {
     poolSel.addEventListener('change', event => {
       const val = event.target.value;
       capacityDirty = true;
+      capacityConfirmClearScope = null;
       if (val === '__new__') {
         capacityForm = {
           selection: '__new__',
@@ -1538,7 +1736,7 @@ export function mountPanel(container, initialState, host = {}) {
             scope: matched.scope,
             limitId: matched.limitId || 'codex',
             group: matched.group || 'gemini',
-            windows: resetCapacityWindows(matched.provider, matched.windows),
+            windows: resetCapacityWindows(matched.provider),
           };
         }
       }
@@ -1623,12 +1821,21 @@ export function mountPanel(container, initialState, host = {}) {
       box.append(scopeRow);
     }
 
-    // Canonical window inputs
+    // Canonical window inputs (leave untouched windows blank so stale/past snapshot values are never silently re-saved)
+    const selectedKnownPool = capacityForm.selection !== '__new__'
+      ? knownPools.find(kp => kp.key === capacityForm.selection) ?? null
+      : null;
+    const nowMs = Math.max(Date.now(), Date.parse(state.snapshot?.observedAt) || 0);
     const specs = CANONICAL_PROVIDER_WINDOWS[capacityForm.provider] ?? [];
     for (const spec of specs) {
       const currentWin = capacityForm.windows?.[spec.window] ?? { remaining: '', resetAt: '' };
+      const snapshotWin = selectedKnownPool?.windows?.[spec.window] ?? null;
       const grid = el(doc, 'div', 'cap-window-grid');
-      grid.append(el(doc, 'div', 'cap-window-title', el(doc, 'span', '', spec.label)));
+      const titleRow = el(doc, 'div', 'cap-window-title', el(doc, 'span', '', spec.label));
+      if (snapshotWin) {
+        titleRow.append(el(doc, 'span', 'field-hint', formatCurrentWindowSummary(snapshotWin, nowMs)));
+      }
+      grid.append(titleRow);
 
       const remField = el(doc, 'div', 'field');
       const remId = `set-cap-rem-${spec.window.replace(/\s+/g, '-')}`;
@@ -1637,15 +1844,18 @@ export function mountPanel(container, initialState, host = {}) {
       const remInput = el(doc, 'input', 'panel-input');
       remInput.id = remId;
       remInput.type = 'text';
-      remInput.placeholder = '0–100';
+      remInput.placeholder = snapshotWin && Number.isFinite(snapshotWin.remaining)
+        ? `Blank keeps unchanged (was ${snapshotWin.remaining}%)`
+        : '0–100 (leave blank to skip)';
       remInput.value = currentWin.remaining;
       remInput.disabled = readOnly || capacityBusy;
       remInput.addEventListener('input', event => {
+        const prevWin = capacityForm.windows?.[spec.window] ?? { remaining: '', resetAt: '' };
         capacityForm = {
           ...capacityForm,
           windows: {
             ...capacityForm.windows,
-            [spec.window]: { ...currentWin, remaining: event.target.value },
+            [spec.window]: { ...prevWin, remaining: event.target.value },
           },
         };
         capacityDirty = true;
@@ -1663,11 +1873,12 @@ export function mountPanel(container, initialState, host = {}) {
       resetInput.value = currentWin.resetAt;
       resetInput.disabled = readOnly || capacityBusy;
       resetInput.addEventListener('input', event => {
+        const prevWin = capacityForm.windows?.[spec.window] ?? { remaining: '', resetAt: '' };
         capacityForm = {
           ...capacityForm,
           windows: {
             ...capacityForm.windows,
-            [spec.window]: { ...currentWin, resetAt: event.target.value },
+            [spec.window]: { ...prevWin, resetAt: event.target.value },
           },
         };
         capacityDirty = true;
@@ -1676,6 +1887,22 @@ export function mountPanel(container, initialState, host = {}) {
 
       grid.append(remField, resetField);
       box.append(grid);
+    }
+
+    if (capacityConfirmClearScope && !readOnly) {
+      const confirmScopeBtn = btn(doc, 'btn-danger', () => confirmClearCapacityScope(), 'Confirm clear scope');
+      const cancelScopeBtn = btn(doc, 'btn-secondary', () => {
+        capacityConfirmClearScope = null;
+        render();
+      }, 'Cancel');
+      confirmScopeBtn.disabled = capacityBusy;
+      cancelScopeBtn.disabled = capacityBusy;
+      box.append(
+        el(doc, 'div', 'inline-confirm',
+          el(doc, 'span', '',
+            `Clear all persisted ${capacityConfirmClearScope.provider} telemetry for scope "${capacityConfirmClearScope.scope}" (${capacityConfirmClearScope.siblingLabels.join(', ')})?`),
+          el(doc, 'div', 'panel-banner-actions', confirmScopeBtn, cancelScopeBtn)),
+      );
     }
 
     if (capacityConfirmClearAll && !readOnly) {
@@ -1713,8 +1940,41 @@ export function mountPanel(container, initialState, host = {}) {
     return box;
   }
 
+  function captureFocusState() {
+    const active = doc?.activeElement;
+    if (!active || !active.id || !isNodeInside(container, active)) return null;
+    return {
+      id: active.id,
+      selectionStart: typeof active.selectionStart === 'number' ? active.selectionStart : null,
+      selectionEnd: typeof active.selectionEnd === 'number' ? active.selectionEnd : null,
+      scrollTop: typeof active.scrollTop === 'number' ? active.scrollTop : 0,
+    };
+  }
+
+  function restoreFocusState(saved) {
+    if (!saved || !saved.id || !container?.querySelector) return;
+    const target = container.querySelector(`#${saved.id}`);
+    if (!target || target.disabled) return;
+    if (typeof target.focus === 'function') target.focus();
+    if (saved.selectionStart !== null && saved.selectionEnd !== null) {
+      if (typeof target.setSelectionRange === 'function') {
+        try {
+          target.setSelectionRange(saved.selectionStart, saved.selectionEnd);
+        } catch {
+          // Non-text inputs ignore setSelectionRange.
+        }
+      } else {
+        target.selectionStart = saved.selectionStart;
+        target.selectionEnd = saved.selectionEnd;
+      }
+    }
+    if (typeof target.scrollTop === 'number') target.scrollTop = saved.scrollTop;
+  }
+
   function render() {
-    if (!container || !doc) return;
+    if (destroyed || !container || !doc) return;
+    const savedFocus = captureFocusState();
+    deferredRender = false;
     const readOnly = !isApiAvailable();
     const nodes = [];
 
@@ -1735,6 +1995,20 @@ export function mountPanel(container, initialState, host = {}) {
 
     nodes.push(grid);
     container.replaceChildren(...nodes);
+    restoreFocusState(savedFocus);
+  }
+
+  function onContainerFocusOut() {
+    if (destroyed || !deferredRender) return;
+    const nextActive = doc?.activeElement;
+    if (nextActive && isEditableControl(nextActive) && isNodeInside(container, nextActive)) {
+      return;
+    }
+    render();
+  }
+
+  if (typeof container?.addEventListener === 'function') {
+    container.addEventListener('focusout', onContainerFocusOut);
   }
 
   render();
@@ -1742,9 +2016,19 @@ export function mountPanel(container, initialState, host = {}) {
   return {
     update(nextState) {
       syncFromState(nextState);
+      const active = doc?.activeElement;
+      if (active && isEditableControl(active) && isNodeInside(container, active)) {
+        deferredRender = true;
+        return;
+      }
       render();
     },
     destroy() {
+      destroyed = true;
+      deferredRender = false;
+      if (typeof container?.removeEventListener === 'function') {
+        container.removeEventListener('focusout', onContainerFocusOut);
+      }
       if (container?.replaceChildren) container.replaceChildren();
     },
   };

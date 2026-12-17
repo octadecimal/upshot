@@ -177,8 +177,8 @@ export function formatWilsonRow(candidate, group = {}, learning = {}, minSamples
     badge = { label: 'Preferred', tagClass: 't-prog', tone: 'mint', colorVar: 'var(--mint)' };
     statusNote = 'Non-overlapping 95% CI winner';
   } else if (hasWinner) {
-    badge = { label: 'Overlapping', tagClass: 't-prop', tone: 'sub', colorVar: 'var(--sky)' };
-    statusNote = 'Outranked by preferred model';
+    badge = { label: 'Outranked', tagClass: 't-prop', tone: 'sub', colorVar: 'var(--sub)' };
+    statusNote = 'Outranked by preferred model (non-overlapping 95% CI)';
   } else if (group?.reason === 'fewer-than-two-candidates' || candidateCount < 2) {
     badge = { label: 'Single model', tagClass: 't-merg', tone: 'sky', colorVar: 'var(--sky)' };
     statusNote = samples < minSamples
@@ -305,6 +305,9 @@ export function formatPolicyStack(routing, projectId = null, now = Date.now()) {
   if (!routing || typeof routing !== 'object') {
     return {
       available: false,
+      scopeMode: 'none',
+      headingTitle: 'Effective routing policy',
+      scopeBadge: 'Merged stack',
       projectName: null,
       projectPresent: false,
       projectSummary: '.upshot-routing.json (none)',
@@ -330,6 +333,14 @@ export function formatPolicyStack(routing, projectId = null, now = Date.now()) {
   const selectedProj = projectId
     ? projectList.find(p => p.id === projectId) ?? null
     : (projectList.length === 1 ? projectList[0] : null);
+  const isMultiProjectOverview = !projectId && projectList.length > 1;
+  const scopeMode = selectedProj ? 'project' : (isMultiProjectOverview ? 'personal-overview' : 'personal');
+  const headingTitle = selectedProj
+    ? `Effective routing policy · ${selectedProj.name}`
+    : isMultiProjectOverview
+      ? 'Personal routing policy (select a project to inspect project overrides)'
+      : 'Effective routing policy';
+  const scopeBadge = isMultiProjectOverview ? 'Personal only' : 'Merged stack';
 
   const projectPref = selectedProj?.project ?? null;
   const personalPref = routing.personal ?? null;
@@ -341,19 +352,23 @@ export function formatPolicyStack(routing, projectId = null, now = Date.now()) {
 
   const effProj = effective.preferences?.project ?? null;
   const effPers = effective.preferences?.personal ?? null;
+  const activeProjOv = effProj?.override && Number.isFinite(effProj.override.expiresAt) && effProj.override.expiresAt > now
+    ? effProj.override : null;
+  const activePersOv = effPers?.override && Number.isFinite(effPers.override.expiresAt) && effPers.override.expiresAt > now
+    ? effPers.override : null;
   const notes = Array.isArray(effective.notes) ? effective.notes : [];
 
   // Effective strategy precedence: project.override -> project -> personal.override -> personal -> balanced
   let strategy = 'balanced';
   let strategySource = 'default';
-  if (effProj?.override?.strategy) {
-    strategy = effProj.override.strategy;
+  if (activeProjOv?.strategy) {
+    strategy = activeProjOv.strategy;
     strategySource = 'project override';
   } else if (effProj?.strategy) {
     strategy = effProj.strategy;
     strategySource = 'project';
-  } else if (effPers?.override?.strategy) {
-    strategy = effPers.override.strategy;
+  } else if (activePersOv?.strategy) {
+    strategy = activePersOv.strategy;
     strategySource = 'personal override';
   } else if (effPers?.strategy) {
     strategy = effPers.strategy;
@@ -362,21 +377,21 @@ export function formatPolicyStack(routing, projectId = null, now = Date.now()) {
 
   // Hard pins (applied together across scopes)
   const pins = [];
-  if (effProj?.override?.pin) pins.push({ scope: 'project override', text: formatFilterSummary(effProj.override.pin) });
+  if (activeProjOv?.pin) pins.push({ scope: 'project override', text: formatFilterSummary(activeProjOv.pin) });
   if (effProj?.pin) pins.push({ scope: 'project', text: formatFilterSummary(effProj.pin) });
-  if (effPers?.override?.pin) pins.push({ scope: 'personal override', text: formatFilterSummary(effPers.override.pin) });
+  if (activePersOv?.pin) pins.push({ scope: 'personal override', text: formatFilterSummary(activePersOv.pin) });
   if (effPers?.pin) pins.push({ scope: 'personal', text: formatFilterSummary(effPers.pin) });
 
   // Hard allowlists
   const allows = [];
-  if (effProj?.override?.allow?.length) {
-    allows.push({ scope: 'project override', text: formatFilterListSummary(effProj.override.allow) });
+  if (activeProjOv?.allow?.length) {
+    allows.push({ scope: 'project override', text: formatFilterListSummary(activeProjOv.allow) });
   }
   if (effProj?.allow?.length) {
     allows.push({ scope: 'project', text: formatFilterListSummary(effProj.allow) });
   }
-  if (effPers?.override?.allow?.length) {
-    allows.push({ scope: 'personal override', text: formatFilterListSummary(effPers.override.allow) });
+  if (activePersOv?.allow?.length) {
+    allows.push({ scope: 'personal override', text: formatFilterListSummary(activePersOv.allow) });
   }
   if (effPers?.allow?.length) {
     allows.push({ scope: 'personal', text: formatFilterListSummary(effPers.allow) });
@@ -384,14 +399,14 @@ export function formatPolicyStack(routing, projectId = null, now = Date.now()) {
 
   // Soft prefer lists (ordered project then personal)
   const prefers = [];
-  if (effProj?.override?.prefer?.length) {
-    prefers.push({ scope: 'project override', text: formatFilterListSummary(effProj.override.prefer) });
+  if (activeProjOv?.prefer?.length) {
+    prefers.push({ scope: 'project override', text: formatFilterListSummary(activeProjOv.prefer) });
   }
   if (effProj?.prefer?.length) {
     prefers.push({ scope: 'project', text: formatFilterListSummary(effProj.prefer) });
   }
-  if (effPers?.override?.prefer?.length) {
-    prefers.push({ scope: 'personal override', text: formatFilterListSummary(effPers.override.prefer) });
+  if (activePersOv?.prefer?.length) {
+    prefers.push({ scope: 'personal override', text: formatFilterListSummary(activePersOv.prefer) });
   }
   if (effPers?.prefer?.length) {
     prefers.push({ scope: 'personal', text: formatFilterListSummary(effPers.prefer) });
@@ -438,6 +453,9 @@ export function formatPolicyStack(routing, projectId = null, now = Date.now()) {
 
   return {
     available: true,
+    scopeMode,
+    headingTitle,
+    scopeBadge,
     projectName: selectedProj?.name ?? null,
     projectPresent: Boolean(projectPref),
     projectSummary,
@@ -618,10 +636,13 @@ function renderPolicyBox(doc, routing, projectId, now) {
   const box = el(doc, 'section', 'box');
   const policy = formatPolicyStack(routing, projectId, now);
 
+  const badgeEl = policy.scopeMode === 'personal-overview'
+    ? el(doc, 'span', 'tag t-prop', policy.scopeBadge)
+    : el(doc, 'span', 'panel-subhead', policy.scopeBadge);
   box.append(
     el(doc, 'div', 'panel-box-head',
-      el(doc, 'h3', '', policy.projectName ? `Effective routing policy · ${policy.projectName}` : 'Effective routing policy'),
-      el(doc, 'span', 'panel-subhead', 'Merged stack')),
+      el(doc, 'h3', '', policy.headingTitle),
+      badgeEl),
   );
 
   if (!policy.available) {
@@ -743,21 +764,54 @@ function renderProfilesBox(doc, profiles) {
 export function mountPanel(container, initialState, _host) {
   let currentState = initialState ?? {};
   const doc = container?.ownerDocument ?? globalThis.document;
+  let countdownTimer = null;
+  let destroyed = false;
+
+  function clearCountdownTimer() {
+    if (countdownTimer !== null) {
+      clearTimeout(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  function currentClockMs(snapshot) {
+    const observedMs = Date.parse(snapshot?.observedAt);
+    const liveMs = Date.now();
+    return Number.isFinite(observedMs) ? Math.max(liveMs, observedMs) : liveMs;
+  }
+
+  function scheduleOverrideCountdown(routing, projectId, now) {
+    clearCountdownTimer();
+    if (destroyed) return;
+    const policy = formatPolicyStack(routing, projectId, now);
+    const activeExpiries = policy.overrides
+      .filter(ov => ov.active && Number.isFinite(ov.expiresAt) && ov.expiresAt > now)
+      .map(ov => ov.expiresAt);
+    if (!activeExpiries.length) return;
+    const earliest = Math.min(...activeExpiries);
+    const delay = Math.min(30_000, Math.max(50, earliest - now + 20));
+    countdownTimer = setTimeout(() => {
+      countdownTimer = null;
+      if (!destroyed) render();
+    }, delay);
+  }
 
   function render() {
-    if (!container || !doc) return;
+    if (destroyed || !container || !doc) return;
     const snapshot = currentState?.snapshot ?? {};
     const insights = snapshot.insights ?? null;
-    const now = Date.parse(snapshot.observedAt) || Date.now();
+    const now = currentClockMs(snapshot);
+    const effectiveProjectId = currentState?.projectId ?? currentState?.project?.id ?? null;
 
     const grid = el(doc, 'div', 'ins-grid');
     const leftBox = renderLearningBox(doc, insights?.learning ?? null);
     const rightStack = el(doc, 'div', 'ins-stack',
-      renderPolicyBox(doc, insights?.routing ?? null, currentState?.projectId ?? null, now),
+      renderPolicyBox(doc, insights?.routing ?? null, effectiveProjectId, now),
       renderProfilesBox(doc, insights?.profiles ?? []));
 
     grid.append(leftBox, rightStack);
     container.replaceChildren(grid);
+    scheduleOverrideCountdown(insights?.routing ?? null, effectiveProjectId, now);
   }
 
   render();
@@ -768,6 +822,8 @@ export function mountPanel(container, initialState, _host) {
       render();
     },
     destroy() {
+      destroyed = true;
+      clearCountdownTimer();
       if (container?.replaceChildren) container.replaceChildren();
     },
   };
