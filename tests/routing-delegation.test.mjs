@@ -1,0 +1,117 @@
+import { strict as assert } from 'node:assert';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir as tempDirectory } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
+import { antigravityRoutingEvidence } from '../tools/routing/antigravity-evidence.mjs';
+import { codexRoutingEvidence } from '../tools/routing/codex-evidence.mjs';
+import { loadRoutingPreferences } from '../tools/routing/preferences.mjs';
+import { attachProfile } from '../tools/routing/profiles.mjs';
+import { selectAssignment } from '../tools/routing/selector.mjs';
+
+const now = Date.UTC(2026, 11, 17, 12);
+const expiresAt = now + 3_600_000;
+const reset = Math.floor(now / 1000) + 3600;
+const task = { authorized: true, role: 'worker', taskClass: 'implementation',
+  difficulty: 'routine', requiredCapabilities: ['edit'] };
+const geminiId = 'gemini-4-hydrogen';
+
+function route(routeId, harness, providerInstance, modelProvider, modelId, extra = {}) {
+  return { routeId, harness, providerInstance, modelProvider, modelId,
+    discovery: { listed: true, enabled: true, dispatchSupported: true },
+    capabilities: { edit: true, continue: true }, ...extra };
+}
+
+function fixture(t) {
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-delegation-'));
+  const home = mkdtempSync(join(tempDirectory(), 'upshot-delegation-home-'));
+  t.after(() => { rmSync(learningHome, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true }); });
+  const codex = codexRoutingEvidence({ version: 1, subscription: 'demo', observedAt: now - 1000,
+    result: { rateLimits: { limitId: 'codex', creditsSpendable: true,
+      primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: reset },
+      secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: reset } } } }, now);
+  const antigravity = antigravityRoutingEvidence({ version: 1, account: 'demo', observedAt: now - 1000,
+    creditOveragesOff: true, groups: { gemini: { five_hour: { remainingPercent: 80, resetsAt: reset },
+      weekly: { remainingPercent: 60, resetsAt: reset } } } }, now);
+  const raw = [
+    route('claude-native', 'claude-code', 'claude', 'anthropic', 'claude-sonnet-5-5'),
+    route('codex-t3', 't3-codex', 'codex', 'openai', 'gpt-terra', { cost: codex.costs[codex.pools[0].id],
+      poolIds: [codex.pools[0].id] }),
+    route('gemini-t3', 't3-antigravity', 'antigravity', 'google', geminiId, { cost: antigravity.cost,
+      poolIds: [antigravity.pools[0].id] }),
+  ];
+  const candidates = raw.map(candidate => attachProfile(candidate, 'worker.routine'));
+  const loaded = loadRoutingPreferences({ session: {}, now, home });
+  return { raw, candidates, learningHome, preferences: loaded.preferences, limits: loaded.limits,
+    capacity: { now, maxAgeMs: Math.max(codex.maxAgeMs, antigravity.maxAgeMs),
+      pools: [...codex.pools, ...antigravity.pools],
+      observations: [...codex.observations, ...antigravity.observations] } };
+}
+
+const codeOf = (alternatives, routeId) => alternatives.find(entry => entry.routeId === routeId).decision?.code;
+
+function reserved(input) {
+  const { preferences, limits, candidates, capacity, learningHome } = input;
+  return routeAssignments({ requests: [{ id: 'tdd', attemptId: 'tdd-1', task, preferences, limits }],
+    candidates, capacity, assignments: [], maxConcurrent: 1, expiresAt, mode: 'reserve', learningHome });
+}
+
+test('OD1: a routine unbounded task selects the included Gemini route', t => {
+  const input = fixture(t);
+  assert.ok(input.candidates.every(candidate => candidate.profile));
+  const [decision] = reserved(input).decisions;
+  assert.equal(decision.status, 'reserved');
+  assert.equal(decision.routeId, 'gemini-t3');
+  const { alternatives } = decision.decision;
+  assert.equal(codeOf(alternatives, 'codex-t3'), 'metered-cost-not-authorized');
+  assert.equal(codeOf(alternatives, 'claude-native'), 'cost-unverified');
+  const bare = input.raw.map(candidate => ({ ...candidate }));
+  const dropped = reserved({ ...input, candidates: bare }).decisions[0];
+  assert.equal(dropped.routeId, null);
+  assert.equal(codeOf(dropped.decision.alternatives, 'gemini-t3'), 'unprofiled-unbounded-work');
+});
+
+test('OD2: a follow-up continues on the same child or holds', t => {
+  const input = fixture(t);
+  const { assignments: [record] } = reserved(input);
+  const started = reconcileAssignment(record, { attemptId: 'tdd-1', state: 'started',
+    childHandle: 'child-1', actualModelId: geminiId, confirmed: true });
+  assert.equal(started.state, 'started');
+  const active = { routeId: 'gemini-t3', childHandle: 'child-1' };
+  const followUp = { ...task, active };
+  const { preferences, limits, learningHome } = input;
+  const held = routeAssignments({ requests: [{ id: 'tdd', attemptId: 'tdd-2', task: followUp, preferences, limits }],
+    candidates: input.candidates, capacity: input.capacity, assignments: [], maxConcurrent: 1,
+    expiresAt, mode: 'reserve', learningHome });
+  assert.equal(held.decisions[0].status, 'held');
+  assert.equal(held.decisions[0].reason.code, 'cycle-owner-requires-continuation');
+  assert.deepEqual(held.assignments, []);
+
+  const favoured = input.candidates.map(candidate => candidate.routeId === 'claude-native'
+    ? { ...candidate, cost: { kind: 'included' }, profile: { quality: 9, default: true } }
+    : candidate.routeId === 'gemini-t3' ? { ...candidate, discovery: { ...candidate.discovery, attempt: 'started' } }
+      : candidate);
+  const select = (candidates, capacity = input.capacity) => selectAssignment({ task: followUp,
+    candidates, capacity, preferences, limits, learningHome });
+  const continued = select(favoured);
+  assert.equal(continued.status, 'continued', JSON.stringify(continued.decisive));
+  assert.equal(continued.routeId, 'gemini-t3');
+  assert.equal(continued.childHandle, 'child-1');
+
+  const own = select(favoured, { ...input.capacity, reservations: started.reservations });
+  assert.equal(own.status, 'held');
+  assert.equal(own.decisive.code, 'capacity-unverified');
+
+  const unconfirmed = select(favoured.map(candidate => candidate.routeId === 'gemini-t3'
+    ? { ...candidate, capabilities: { edit: true } } : candidate));
+  assert.equal(unconfirmed.status, 'held');
+  assert.equal(unconfirmed.routeId, null);
+  assert.equal(unconfirmed.childHandle, null);
+  assert.equal(unconfirmed.decisive.code, 'capability-unverified');
+  assert.deepEqual(unconfirmed.decisive.requirements, ['continue']);
+  assert.deepEqual(unconfirmed.eligibleRouteIds, []);
+  assert.equal(codeOf(unconfirmed.alternatives, 'claude-native'), 'cycle-owner');
+  assert.equal(codeOf(unconfirmed.alternatives, 'codex-t3'), 'cycle-owner');
+});

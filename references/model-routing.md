@@ -55,8 +55,10 @@ dispatch or any extra spending.
 Use the [assignment selector](routing-selector.md) to apply preferences,
 capacity, and comparable history to the discovered routes.
 For Build and Review, [route the wave](routed-assignments.md) before host
-dispatch and reconcile each attempt against the live outcome. Keep model
-provider identity distinct from the harness and the provider instance.
+dispatch and reconcile each attempt against the live outcome. Every other
+worker is chosen as [route one assignment](#route-one-assignment) describes.
+Keep model provider identity distinct from the harness and the provider
+instance.
 
 ## T3 Code model discovery
 
@@ -73,6 +75,85 @@ provider flags remain visible. If a needed family or exact id is unresolved,
 look it up only if the host permits another call. Reuse the result for
 dispatch. When no eligible model can be confirmed, explain the gap and
 follow the applicable role fallback within the user's limits.
+
+## Route one assignment
+
+TDD, Tasks, Parallel, Debug and Deliver choose each worker this way, across
+every reachable provider. Build and Review route a wave with
+[Build and review assignments](routed-assignments.md) instead. The
+coordinator's work in one session is one routing run: one preference load,
+one capacity reading for each provider until it is `maxAgeMs` old, and one
+private record of attempts. Keep that record in the coordinator's working
+context, or in the [delivery checkpoint](delivery-checkpoint.md) when the
+work spans turns. Ordinary delegation publishes no dashboard observations.
+
+For a new assignment:
+
+1. **Classify.** Take the role and tier from
+   [required implementation routing](#required-implementation-routing). The
+   role-mapping key is `planner` or `worker.<tier>`. Build the selector
+   `task` as [the selector inputs](routing-selector.md#inputs) describe:
+   `authorized: true` only for authorized work, `bounded: true` only for
+   bounded work, and the exact `requiredCapabilities`, such as `edit`, the
+   effort and any checkout isolation.
+2. **Discover.** List the current harness's native routes from its provider
+   file and, through T3 Code, the routes of every other provider, as
+   [candidate discovery](#candidate-discovery) and
+   [T3 Code model discovery](#t3-code-model-discovery) describe.
+3. **Profile.** Pass each candidate through `attachProfile(candidate, key)`
+   from `tools/routing/profiles.mjs` with the key from step 1. Never write a
+   profile by hand.
+4. **Load preferences** with `loadRoutingPreferences`, as
+   [loading preferences](routing-preferences.md#loading-preferences)
+   describes. Pass its `preferences` and `limits` unchanged.
+5. **Collect capacity and cost** as
+   [capacity and cost evidence](routed-assignments.md#capacity-and-cost-evidence)
+   describes. A route without a reading keeps unknown cost.
+6. **Select.** Call `routeAssignments` from `tools/routing/assignments.mjs`
+   with one request, `mode: 'reserve'`, the run's earlier records as
+   `assignments`, the session's confirmed free slots as `maxConcurrent`, and
+   an `expiresAt` that covers the expected work, as
+   [prepare the request](routed-assignments.md#prepare-the-request)
+   describes. Parallel passes its independent tasks as requests in one call.
+7. **Dispatch** only a `reserved` decision, on its route, with the provider
+   file's dispatch translation. Store the returned record first, and record
+   the task, model, effort and the decisive reason as the routing reason.
+   Reconcile host evidence with `reconcileAssignment`, as
+   [track the attempt](routed-assignments.md#track-the-attempt) describes.
+
+A `held` decision stops that dispatch. Report its decisive reason. When the
+hold depends on a missing capacity reading, ask the provider file's question
+once and select again. Never substitute a route the selector did not return,
+and never treat a hold as a reason to fall back.
+
+### Follow-ups to the same worker
+
+A fix or next step for a task whose worker has started goes to that worker,
+which keeps its complete RED/GREEN cycle. Do not call `routeAssignments`: it
+holds any request with `task.active`. Call `selectAssignment` from
+`tools/routing/selector.mjs` with the same task and `active: { routeId,
+childHandle }` from the recorded attempt, fresh discovery, the run's
+preferences and limits, and the recorded route's
+`discovery.attempt: 'started'`. Pass the run's capacity input with the
+reservations of its other active attempts. Leave out this attempt's own
+reservation, which already covers its follow-ups. Set
+`capabilities.continue: true` on that route only when its provider file or
+observed behavior on that route confirms a follow-up.
+
+A `continued` result returns the child handle. Send the follow-up through
+the provider file's follow-up mechanism. Any other result holds the task for
+continuation: do not dispatch a new worker on another route, even one that
+ranks first. Report the hold and its reason. Replacing the owner follows
+[ownership recovery](ownership-recovery.md).
+
+### When the selector cannot run
+
+The selector cannot run when no catalog is reachable, that is, when the host
+lists no routes beyond the current harness's native dispatch, or when the
+routing helpers cannot run, for example without Node.js or the installed
+plugin. Then choose from the current harness's role table in its provider
+file, dispatch natively, and record why the selector did not run with the
+routing reason. Try the selector again at the next new assignment.
 
 ## Roles
 
@@ -129,7 +210,9 @@ Minimize the cost of reaching a verified result, including context, retries, and
 review. Choose capability using ambiguity, consequence of error, and strength of
 acceptance checks. The following are starting candidates, conditional on the
 session's actual allowlist and capability/cost information, not a price table.
-The provider file maps each role and tier to models.
+The provider file maps each role and tier to models. The table gives the
+role and tier that [route one assignment](#route-one-assignment) passes to
+the selector.
 
 | Work | Starting role and tier | Effort |
 | --- | --- | --- |

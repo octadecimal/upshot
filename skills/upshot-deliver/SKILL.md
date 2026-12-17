@@ -16,7 +16,9 @@ coordinator runs on the provider's planner model, or automatically dispatch/reus
 a read-only planner. Preserve the existing
 mode and authorization boundary; return material scope changes to the user.
 This skill authorizes bounded delegation with model selection; read
-[model routing](../../references/model-routing.md) before any repair edit.
+[model routing](../../references/model-routing.md) before any repair edit, and
+choose each repair worker as [route one assignment](../../references/model-routing.md#route-one-assignment)
+describes.
 
 The coordinator is the only integration owner. Follow project instructions for
 worktrees, commits, verification, merge method, and runtime safety. Derive repository

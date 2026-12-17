@@ -68,9 +68,11 @@ authorized that exception.
 
 ### Model routing
 
-Read [model routing](../../references/model-routing.md) before dispatching,
-record the task, model, effort, and routing reason, then dispatch or reuse the
-selected worker. Routine code and test edits go to a cheaper capable worker in
+Read [model routing](../../references/model-routing.md) before dispatching.
+Choose each worker as [route one assignment](../../references/model-routing.md#route-one-assignment)
+describes, and send fixes to the same worker as its follow-ups. Record the
+task, model, effort, and routing reason, then dispatch or reuse the selected
+worker. Routine code and test edits go to a cheaper capable worker in
 both ways: briefing cost, task size, coupling, and sequential order are not
 exceptions, and sequential does not mean inline. Scale up only with evidence.
 
