@@ -135,112 +135,34 @@ files and can run in parallel once Slice 3 merges.
 
 ### Slice 1: Capacity store, pool normalization, and enriched snapshots
 
-- **Status:** in progress
+- **Status:** merged in #162
 - **Merge:** on green
 
-Picked for a build by the user on Dec 16, 2026.
+Added `tools/dashboard/capacity-store.mjs` and `tools/dashboard/ui-prefs.mjs`,
+extended `sanitizeAttempt` with display-safe routing context, added opt-in
+`buildDashboardInsights` with lazy `learning.mjs` loading, and extended the
+dashboard CLI with `capacity save|list|clear`, `--synthetic`, and `--insights`.
 
-**Outcome** Sanitized provider capacity persists under
-`~/.upshot-dashboard/capacity/`, pool aliases normalize cleanly without
-conflating distinct accounts or crashing `capacity.mjs` on duplicates,
-published observations retain display-safe routing context, and opt-in
-read-only insights and UI preferences are available for the dashboard API
-(Decisions 4 and 6).
+Rules:
 
-**Changes for members** Ordinary dashboard refreshes retain persisted Codex,
-Claude, and Antigravity capacity readings, display human-readable provider pool
-names instead of repeated `Unknown subscription` cards, and preserve task
-rationale, subscription, and learning summaries.
-
-The slice covers:
-
-- Add `tools/dashboard/capacity-store.mjs` and `tools/dashboard/ui-prefs.mjs`,
-  both registered in `HELPERS` under step `"plan tools"` in `tests/out_of_box.py`:
-  - `capacity-store.mjs` stores version-1 sanitized capacity records under
-    `~/.upshot-dashboard/capacity/` (`0o700` dir, atomic `0o600` writes via
-    `writePrivate` with bounded retry on transient Windows `EPERM`, symlink and
-    hardlink rejection via `lstatSync` with `isFile() && nlink === 1` and POSIX
-    `0o077` mode checks).
-  - Require explicit `--provider <codex|claude|antigravity|manual>` on save;
-    validate Codex (`codexCapacity`), Claude (`claudeRoutingEvidence`),
-    Antigravity (`antigravityRoutingEvidence`), and manual readings (using
-    canonical provider window names: Codex `300 min` / `10080 min`, Claude
-    `five_hour` / `seven_day`, Antigravity `gemini` / `claude_gpt` with
-    `five_hour` / `weekly`; `remaining` 0–100%, optional `resetsAt > observedAt`,
-    `observedAt <= now`, `source: 'telemetry' | 'user'`). Strip account IDs,
-    credentials, and credit balances.
-  - Define the canonical `scope` token (`/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/`)
-    consistently across storage, CLI, API, and Settings: the `subscription`
-    segment for Codex (`codex-chatgpt:<subscription>:<limitId>`) and Claude
-    (`claude-subscription:<subscription>`), the `account` segment for
-    Antigravity (`antigravity:<account>:<group>`), and either the targeted
-    pool's subscription/account segment or an opaque token for `manual`
-    readings. Key files deterministically by `provider` + SHA-256 of `scope`
-    (no path traversal); auto-prune persisted files older than 7 days on
-    save/clear while retaining stale readings (1h–7d) as dated stale evidence.
-  - Export `mergeCapacityEvidence(...sources)` to deduplicate pools by
-    canonical ID (combining window lists and observations so duplicate pool IDs
-    never throw in `tools/routing/capacity.mjs` and blank the strip; an overlay
-    replaces persisted readings for the same `(provider, scope)`).
-  - Normalize only known provider-prefix aliases while preserving the opaque
-    account/subscription segment (`claude:<sub...>` -> `claude-subscription:<sub...>`;
-    never remap one account alias onto another). Derive human-readable fallback
-    `provider` (`'codex' | 'claude' | 'antigravity' | 'other'`), `name`, and
-    `subscription` for unknown-balance pools (`antigravity:<acct>:gemini` ->
-    `Antigravity · Gemini Models`, `claude_gpt` -> `Antigravity · Claude & GPT`,
-    distinct accounts kept separate; legacy synthetic fixture IDs preserved).
-  - `ui-prefs.mjs` reads and validates `~/.upshot-dashboard/ui-prefs.json` with
-    closed allowlist (`refreshIntervalSec`: `0 | 30 | 60 | 300`, `timeZoneMode`:
-    `'local' | 'utc'`, `defaultOpenOnly`: boolean, `defaultView`:
-    `'list' | 'board' | 'graph' | 'timeline'`), returning `{ prefs, revision }`
-    (SHA-256 of raw bytes or `null` when absent).
-- Extend `sanitizeAttempt` in `tools/dashboard/observations.mjs` to retain
-  optional printable, control-char-free `subscription` (<= 80 chars),
-  `rationale` (<= 400 chars), and `learning` (`{ summary <= 160, detail? <= 400 }`)
-  while stripping prompts, handles, credentials, and unknown fields.
-- Add `buildDashboardInsights(entries, home, now)` in `tools/dashboard/snapshot.mjs`
-  (lazy-importing `../routing/learning.mjs` via dynamic `import()` so `plans`
-  commands never load `node:sqlite`):
-  - `learning`: `{ enabled, chosen, totalOutcomes, minSamples: 10, projectIds, groups, error }`
-    grouping outcomes by `(role, taskClass, difficulty, host)` (`host: null`
-    when absent, staying forward-compatible with `host-aware-routing/5`),
-    computing 95% Wilson CI (matching `learning.mjs`, `interval: null` when
-    only cancellations/infrastructure failures exist), reporting distinct
-    learning `projectIds` with counts for `forget-project`, and catching corrupt
-    DB rows into `error` without crashing the snapshot.
-  - `routing`: `{ personal, personalRaw, personalRevision, personalError, projects }`
-    reading `~/.upshot-routing/preferences.json` and each canonical registered
-    project's `.upshot-routing.json` (rejecting symlinks/hardlinks with a clear
-    `projectError` warning), merging via `mergeRoutingPreferences`, and keeping
-    `personalRaw` so Slice 6 can patch without dropping unknown fields.
-  - `profiles`: curated rows from `PROFILES` in `tools/routing/profiles.mjs`.
-- Keep `buildDashboardSnapshot(entries, evidence, projectId, now)` 100% pure
-  and `$HOME`-free by default (attaching normalized `provider` and fallback
-  pool labels on every pool). Never include personal `insights` in ordinary CLI
-  `snapshot` stdout or staged `content/dashboard.html` on disk unless explicit
-  `--insights` is passed (preventing personal preferences and learning stats
-  from leaking into chat transcripts or static files on disk).
-- Extend `tools/dashboard/cli.mjs` with `upshot dashboard capacity save --provider <P> FILE`,
-  `capacity list`, and `capacity clear [--provider P] [--scope S | --all]`, and
-  add explicit `--synthetic` flag on `snapshot`. Keep `--observations FILE` as
-  the live T3 refresh override (and keep `--codex-capacity FILE` non-mutating
-  on `snapshot` so existing tests pass); only `--synthetic` isolates a demo
-  snapshot from persisted capacity and disables the API.
-- Wire `tests/dashboard-capacity-store.test.mjs` into `helpers_part` (`"plan tools"`)
-  in `tests/out_of_box.py`. Update `PRIVACY.md` (and "Last changed" date),
-  `docs/work-dashboard.md` (documenting capacity persistence, canonical pool ID
-  publication rules, and `--synthetic`), `references/routed-assignments.md`
-  (publish exact canonical `poolIds` from evidence helpers), and `tests/scenarios.md`.
-
-**Verify** `tests/dashboard-capacity-store.test.mjs` proves atomic writes,
-symlink/hardlink rejection, all four `--provider` formats, 7-day pruning,
-duplicate pool merging without blanking capacity, prefix-only alias
-normalization keeping distinct Antigravity accounts separate, fallback labels,
-enriched `sanitizeAttempt` validation, Wilson 95% CI grouping (including
-single-candidate, cancellations-only, `host` separation, and corrupt-DB error
-containment), `--insights` opt-in isolation, and `--synthetic` vs
-`--observations` behavior; existing `dashboard-integration.test.mjs`,
-`t3-dashboard.test.mjs`, and `python tests/out_of_box.py` pass.
+- Persist sanitized provider capacity only through `tools/dashboard/capacity-store.mjs`
+  (`~/.upshot-dashboard/capacity/`, `0o700` dir, `0o600` atomic writes, symlink
+  and hardlink rejection, deterministic `provider` + SHA-256(`scope`) filenames,
+  7-day auto-pruning on save/clear, 1h–7d stale retention).
+- Use the canonical `scope` token (`/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/`) and
+  `mergeCapacityEvidence(...sources)` so duplicate pool IDs merge safely and
+  overlays replace persisted readings for matching `(provider, scope)` without
+  conflating distinct accounts.
+- Normalize only known provider-prefix aliases (`claude:<sub...>` ->
+  `claude-subscription:<sub...>`, `codex:<sub...>` -> `codex-chatgpt:<sub...>`)
+  while preserving opaque account/subscription segments and legacy fixture IDs.
+- Keep `buildDashboardSnapshot` pure and `$HOME`-free, keep `../routing/learning.mjs`
+  lazily imported inside `buildDashboardInsights` so `plans` commands never load
+  `node:sqlite`, and never include personal `insights` in default CLI stdout or
+  staged HTML unless `--insights` is explicitly passed.
+- Keep `--codex-capacity FILE` non-mutating on `snapshot`, keep `--observations FILE`
+  as the live refresh override, and use `--synthetic` to isolate demo snapshots
+  from persisted local capacity.
 
 ### Slice 2: Authenticated loopback API for live snapshots and personal settings
 
