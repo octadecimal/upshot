@@ -1,9 +1,10 @@
 # Routing evidence
 
-**Status:** complete
+**Status:** active
 
 Proposed on Dec 16, 2026, after an audit of 3.0 cross-provider selection in a
-live T3 Code session. All nine slices merged on Dec 16, 2026.
+live T3 Code session. Slices 1 to 9 merged on Dec 16, 2026. Slices 10 and
+11 are follow-ups that Slice 6 reported, and they are proposed.
 
 [Planning index](../plans.md)
 
@@ -315,6 +316,48 @@ Rules:
 - A model's profile row, its role-mapping entry and a cited trial change in
   the same pull request.
 - A model without evidence that ranks it above another has an equal value.
+
+### Slice 10: Spend credits when an included window is exhausted
+
+- **Status:** proposed
+- **Depends on:** None
+
+**Outcome** A member who allows metered usage can run work on Codex or
+Claude after the included window is exhausted, when the account still has
+spendable credits.
+
+The slice covers:
+
+- Slices 2 and 3 map an exhausted included window with spendable credits to
+  metered cost. The selector checks the exhausted pool first and holds the
+  route as `capacity-shortfall`, so `allowMetered` never makes it usable.
+  Slice 6 reported this gap in #144.
+- Decide how an exhausted window with credits reaches the selector, so that
+  Decision 2 holds: metered usage stays blocked unless the member allows it.
+
+**Verify** Tests show an exhausted window with credits held with
+`metered-cost-not-authorized` without `allowMetered`, and assigned as
+metered with it. A window without credits stays `capacity-shortfall`.
+
+### Slice 11: Parallel launches without demand estimates
+
+- **Status:** proposed
+- **Depends on:** None
+
+**Outcome** Parallel and Build can start more than one worker on a provider
+when no demand estimate is available.
+
+The slice covers:
+
+- A started attempt without estimates leaves a reservation with no amount,
+  or with no pool. That reservation holds every later launch on the route as
+  capacity, so Parallel runs one worker at a time. Slice 6 reported this gap
+  in #144, and its fixture test needs estimates to reserve a second request.
+- Decide what a reservation without an amount counts against, within the
+  run's slot budget, without letting launches overrun a known `remaining`.
+
+**Verify** Tests show two independent requests without estimates reserved
+within a slot budget of 2, and a route with `remaining: 0` still held.
 
 ## Considered and set aside
 
