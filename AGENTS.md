@@ -25,6 +25,10 @@ that other projects install.
   - a slice PR whose `- **Merge:**` item says `on green`
   - a build's Finish PR that only promotes rules flagged in merged slice PRs,
     updates plan status, and resets unbuilt slices
+- Releases go through a release pull request (on branch `release-<version>`)
+  that bumps the version across the plugin manifests, `package.json`,
+  `docs/install.md`, and `tests/test_package.py` and updates
+  [CHANGELOG.md](CHANGELOG.md).
 - Publishing a release and changing another repository need separate
   authorization. Never infer either from green CI.
 - The repository is `octadecimal/upshot`. Never create a repository under the
