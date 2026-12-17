@@ -2,6 +2,21 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [3.2.0] - 2026-12-17
+
+### Added
+
+- **Command Center work dashboard (`dashboard-redesign/3`, #164).** Rebuilt the browser dashboard shell (`assets/work-dashboard/work-view.js`, `work-view.css`, `work-model.js`, `work-icons.js`, `work.html`, `work-boot.js`) with a sticky top header, project and plan switchers, live segmented provider capacity meters with reserve markers and unknown-capacity hatching, compact coverage/source status popover pill, All-projects overview, visibility-aware auto-refresh (`Off / 30s / 60s / 5m`, default `60s`), dynamic single-link asset staging in `tools/dashboard/stage.mjs`, and a frozen Shell C panel host contract under a strict zero-`'unsafe-inline'` CSP.
+- **Persistent normalized provider capacity and enriched snapshots (`dashboard-redesign/1`, #162).** Added `tools/dashboard/capacity-store.mjs` (`~/.upshot-dashboard/capacity/` with deterministic `provider` + SHA-256(`scope`) keying, 7-day auto-pruning, 1h–7d stale retention, and `mergeCapacityEvidence` deduplication), `tools/dashboard/ui-prefs.mjs`, `dashboard capacity save|list|clear` CLI commands, `--synthetic` and opt-in `--insights` snapshot flags, display-safe `subscription`/`rationale`/`learning` retention in `tools/dashboard/observations.mjs`, and `buildDashboardInsights`.
+- **Authenticated loopback dashboard API (`dashboard-redesign/2`, #163).** Added `tools/dashboard/api.mjs` and loopback server enforcement in `skills/upshot-plan/scripts/server.cjs` exposing `GET /api/snapshot`, `POST /api/settings`, `POST /api/learning`, and `POST /api/capacity` gated by session cookie, server-derived loopback `Host`/`Origin`, `Sec-Fetch-Site`, per-session `X-Upshot-CSRF`, strict CSP, `expectedRevision` `409` conflict detection, monotonic read-only flooring, and atomic private writes to personal local files only.
+- **Plan-isolated List, Board, and Graph with docked inspector (`dashboard-redesign/4`, #166).** Upgraded `assets/work-dashboard/slice-view.js` and `slice-view.css` with per-plan progress bars, `Open only` defaults with `Include merged`, quick search, independently scrollable viewport-capped Board lanes with collapsible `Merged` grouping, plan-scoped Graph with transitive upstream/downstream dependency highlighting, docked sticky right-rail inspection, and preserved standalone `upshot dashboard slices` compatibility.
+- **Interactive Timeline view (`dashboard-redesign/5`, #165).** Upgraded `assets/work-dashboard/timeline-view.js` and `timeline-view.css` with `30m · 2h · 6h · 24h · All` (30-day cap and untimed fallback) range selection, `Local / UTC` formatting, active-first pinning with collapsible history, plan filtering via `task.sliceRef`, minimum visible bar clamping, focus/scroll preservation, and one-click slice jumps.
+- **Routing & Learning Insights and validated Settings editor (`dashboard-redesign/6`, #167).** Added `assets/work-dashboard/insights-view.js`, `settings-view.js`, and `panels-view.css` surfacing 95% Wilson CI learning bars, merged routing policy stack with live timed-override expiry countdowns, curated model profiles, raw-JSON personal routing edits preserving unmanaged keys, learning toggles/forget/reset controls, per-pool manual capacity readings, and UI preferences.
+
+### Changed
+
+- **Dashboard redesign plan and docs (#160, #161, #168).** Added and completed [docs/plans/dashboard-redesign.md](docs/plans/dashboard-redesign.md), updated `PRIVACY.md`, `docs/work-dashboard.md`, `references/routed-assignments.md`, `assets/work-dashboard/README.md`, and `tests/scenarios.md` (`WD9`–`WD11`).
+
 ## [3.1.1] - 2026-12-16
 
 ### Changed
@@ -53,6 +68,7 @@ All notable changes to Upshot are documented in this file.
 - **Zero-install plan CLI (#9, #13).** Added `tools/upshot.mjs` (`plans check|status|ready`) runnable via pinned `npx github:octadecimal/upshot#<sha>`.
 - **Out-of-the-box validation and packaging (#37, #40, #43, #54, #55).** Restricted runtime helpers to Node.js, Python, and Git standard libraries, moved diagrams to Mermaid, hardened preview launcher ownership checks, documented CI and merge-queue completion rules, added plugin directory packaging, and published `README.md`, `docs/`, `PRIVACY.md`, and `TERMS.md`.
 
+[3.2.0]: https://github.com/octadecimal/upshot/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/octadecimal/upshot/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/octadecimal/upshot/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/octadecimal/upshot/compare/v2.0.0...v3.0.0
