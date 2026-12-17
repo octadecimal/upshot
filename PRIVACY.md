@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for host-aware curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences and host filters, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, for asking before spending credits when an included allowance is used up, for parallel launches without demand estimates, and for Antigravity quota groups in routing.
+Last changed: December 17, 2026 (UTC), for persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -55,16 +55,22 @@ selected provider. See
   sample state as standalone HTML in task-owned local storage outside the served
   directory. These copies need no preview key or running server. Stopping the
   preview leaves them in place, and they remain until you delete them.
-- **The work dashboard** reads plans and local assignment publications
-  for registered projects. An explicitly supplied local file can replace
-  those publications and supply routing, capacity and decisions.
-  On request it stages the same snapshot shown in chat for the authenticated
-  loopback companion. The project page renders slices directly from that
-  snapshot. Assignment counts use fresh local evidence. Dated stale
+- **The work dashboard** reads plans, persisted sanitized provider capacity,
+  and local assignment publications for registered projects. An explicitly
+  supplied local file can replace those publications and supply routing,
+  capacity and decisions. Pass `--synthetic` for demo snapshots to isolate
+  them from persisted local capacity. Ordinary CLI snapshots and staged HTML
+  files never include personal routing preferences or learning statistics
+  unless `--insights` is explicitly requested, in which case the helper
+  reads `~/.upshot-learning/outcomes.sqlite`, `~/.upshot-routing/preferences.json`,
+  and each registered project's regular `.upshot-routing.json` locally in
+  memory. On request it stages the same snapshot shown in chat for the
+  authenticated loopback companion. The project page renders slices directly
+  from that snapshot. Assignment counts use fresh local evidence. Dated stale
   records can still appear in the project timeline. The view keeps selection
-  in the browser. Dashboard
-  sessions disable browser feedback, socket upgrades and event logs.
-  Use only synthetic snapshots in shared demo previews.
+  in the browser. Dashboard sessions disable browser feedback, socket
+  upgrades and event logs. Use only synthetic snapshots in shared demo
+  previews.
 - **Codex capacity on refresh.** The chat coordinator uses the signed-in
   local Codex App Server to identify the account type and read ChatGPT
   subscription limits. It passes window usage, timestamps, bucket names
@@ -291,11 +297,23 @@ Upshot writes these, and the developer never receives them:
   Its content can include project names, plan excerpts, pending decisions,
   task routing and capacity. The files remain on the device after the
   companion stops. Use the snapshot command without staging for chat only.
+- `~/.upshot-dashboard/capacity/` holds versioned sanitized provider capacity
+  readings saved through `dashboard capacity save` (for Codex, Claude,
+  Antigravity, or manual readings). Files are keyed by provider and a SHA-256
+  hash of the opaque scope token, written atomically (`0o600` inside `0o700`
+  on POSIX), and store only window percentages, reset times, and display
+  labels—never account identifiers, credentials, or credit balances. Files
+  older than 7 days are pruned automatically on save or clear, while stale
+  readings between 1 hour and 7 days remain visible as dated stale evidence.
+- `~/.upshot-dashboard/ui-prefs.json` holds optional local dashboard UI
+  preferences (auto-refresh interval, timezone mode, default slice scope,
+  and default view) validated against a closed allowlist.
 - `~/.upshot-dashboard/observations/<project-id>/` holds one versioned file
   per Build or Review coordinator run. The publisher writes an allowlist of
   opaque identifiers, assignment states, display labels, model and harness
-  names, verification and lifecycle times, slice references and opaque pool
-  identifiers. It stores no dispatch handles, prompts, thread contents,
+  names, optional display-safe subscription, rationale, and learning
+  summaries, verification and lifecycle times, slice references and opaque
+  pool identifiers. It stores no dispatch handles, prompts, thread contents,
   account identifiers, or credentials. It contacts no host. Files remain
   local until you delete them. Removing a registration hides its evidence
   from refresh and leaves the files on disk.
@@ -333,6 +351,13 @@ agent makes for you are your own work, in your own repository.
 
 - Edit or delete your routing preferences file at any time. Without it,
   routing follows only the session's instructions and the project file.
+
+- List or clear persisted dashboard capacity readings at any time with
+  `node tools/upshot.mjs dashboard capacity list` or
+  `dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]`,
+  or delete `~/.upshot-dashboard/capacity/` and `~/.upshot-dashboard/ui-prefs.json`.
+  Use `--synthetic` on `dashboard snapshot` to isolate demo snapshots from
+  persisted local capacity.
 
 - Delete any of the files above at any time. Stop a preview before deleting
   its session folder.

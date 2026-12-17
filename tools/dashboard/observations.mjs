@@ -6,10 +6,18 @@ const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 const token = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+const controlChars = /[\x00-\x1f\x7f-\x9f]/;
 const states = ['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed'];
 const terminal = state => states.indexOf(state) >= 3;
 const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
 const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
+
+function printableField(value, maxLength) {
+  if (typeof value !== 'string' || !value.trim() || value.length > maxLength || controlChars.test(value)) {
+    return undefined;
+  }
+  return value;
+}
 
 export function sanitizeAttempt(record, observedAt, now) {
   if (!matches(record?.id, token) || !matches(record.attemptId, token) || !states.includes(record.state)) {
@@ -23,6 +31,17 @@ export function sanitizeAttempt(record, observedAt, now) {
   if (matches(record.sliceRef, sliceRefPattern)) attempt.sliceRef = record.sliceRef;
   if (typeof record.title === 'string' && record.title.length <= 160 && !/[\x00-\x1f\x7f]/.test(record.title)) {
     attempt.title = record.title;
+  }
+  const subscription = printableField(record.subscription, 80);
+  if (subscription !== undefined) attempt.subscription = subscription;
+  const rationale = printableField(record.rationale, 400);
+  if (rationale !== undefined) attempt.rationale = rationale;
+  if (record.learning && typeof record.learning === 'object' && !Array.isArray(record.learning)) {
+    const summary = printableField(record.learning.summary, 160);
+    if (summary !== undefined) {
+      const detail = printableField(record.learning.detail, 400);
+      attempt.learning = detail !== undefined ? { summary, detail } : { summary };
+    }
   }
   for (const field of ['startedAt', 'endedAt']) {
     if (isTime(record[field], now)) attempt[field] = record[field];

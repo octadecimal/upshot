@@ -31,8 +31,20 @@ For a Codex chat refresh, collect [Codex subscription capacity](#collect-codex-s
 before running the snapshot.
 
 ```text
-node <plugin-root>/tools/upshot.mjs dashboard snapshot [--project ID] [--observations FILE | --codex-capacity FILE] [--stage]
+node <plugin-root>/tools/upshot.mjs dashboard snapshot [--project ID] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights] [--stage]
 ```
+
+Ordinary snapshots merge persisted provider capacity from
+`~/.upshot-dashboard/capacity/` with the registered projects' publications.
+Passing `--observations FILE` overrides persisted observations (such as a live
+T3 refresh) while still merging persisted capacity and letting any capacity
+in the overlay replace persisted readings for the same `(provider, scope)`.
+Passing `--codex-capacity FILE` overlays Codex capacity without mutating
+`~/.upshot-dashboard/capacity/`. Pass `--synthetic` to isolate a demo snapshot
+from persisted local capacity. Personal routing preferences and learning
+statistics are never included in CLI stdout or staged `content/dashboard.html`
+unless `--insights` is explicitly passed (and `--insights` cannot be combined
+with `--synthetic`).
 
 Use the returned `snapshot` to answer in chat, including when the browser
 or local companion is unavailable. Read `activeCount` on the snapshot and
@@ -118,6 +130,46 @@ verified exhausted window as zero. A reading at least one hour old or past
 its reset shows as stale with unknown remaining capacity. A missing window
 balance is unknown.
 
+## Persist provider capacity
+
+Refresh coordinators can persist sanitized provider capacity locally under
+`~/.upshot-dashboard/capacity/` so ordinary dashboard refreshes retain Codex,
+Claude, Antigravity, and manual readings without re-supplying files every time:
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard capacity save --provider <codex|claude|antigravity|manual> FILE
+node <plugin-root>/tools/upshot.mjs dashboard capacity list
+node <plugin-root>/tools/upshot.mjs dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]
+```
+
+`capacity save` requires an explicit `--provider` and validates each format
+strictly (Codex via `codexCapacity`, Claude via `claudeRoutingEvidence`,
+Antigravity via `antigravityRoutingEvidence`, and `manual` readings with
+canonical provider window names: Codex `300 min` / `10080 min`, Claude
+`five_hour` / `seven_day`, Antigravity `gemini` / `claude_gpt` with
+`five_hour` / `weekly`; `remaining` 0–100%, optional `resetsAt > observedAt`,
+`observedAt <= now`, `source: 'telemetry' | 'user'`). Account IDs, credentials,
+and credit balances are stripped before writing.
+
+Each saved record is keyed deterministically by `provider` and a SHA-256 hash
+of its canonical `scope` token (`/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/`): the
+`subscription` segment for Codex (`codex-chatgpt:<subscription>:<limitId>`)
+and Claude (`claude-subscription:<subscription>`), the `account` segment for
+Antigravity (`antigravity:<account>:<group>`), or the targeted pool's
+subscription/account segment (or an opaque token) for `manual` readings. Files
+older than 7 days are pruned automatically on `save` or `clear`, while readings
+between 1 hour and 7 days remain visible as dated stale evidence.
+
+Publish the exact canonical `poolIds` produced by the provider evidence helpers
+(`codex-chatgpt:<subscription>:<limitId>`, `claude-subscription:<subscription>`,
+`antigravity:<account>:<group>`). The snapshot normalizes only known
+provider-prefix aliases (`claude:<sub...>` -> `claude-subscription:<sub...>`,
+`codex:<sub...>` -> `codex-chatgpt:<sub...>:codex`) while keeping distinct
+account/subscription segments strictly separate, deduplicating overlapping pool
+definitions, and deriving human-readable provider names (`Antigravity · Gemini
+Models`, `Antigravity · Claude & GPT`, `Claude subscription`, `Codex ChatGPT`)
+even when a pool's balance is unknown.
+
 ## Publish assignment observations
 
 Build and Review coordinators publish verified updates from the
@@ -134,8 +186,13 @@ milliseconds), and `assignments`. Each row contains opaque `id` (task ID),
 `attemptId`, and `state` (`reserved`, `pending`, `started`, `completed`,
 `cancelled` or `failed`). Optional fields are `kind: "review"`,
 `sliceRef`, a display-safe `title`, `modelId`, `actualModelId`, `harness`,
-`startedAt`, `endedAt`, and opaque `poolIds`. IDs, model and harness fields
-use letters, digits, periods, underscores, colons, and hyphens. A publication
+`subscription` (printable, control-char-free, at most 80 characters),
+`rationale` (printable, control-char-free, at most 400 characters),
+`learning` (`{ summary <= 160, detail? <= 400 }`, printable and
+control-char-free), `startedAt`, `endedAt`, and exact canonical opaque
+`poolIds` from the provider evidence helper. IDs, model and harness fields
+use letters, digits, periods, underscores, colons, and hyphens. Prompts,
+handles, credentials, and unknown fields are stripped. A publication
 updates just the supplied attempts. An empty array adds no assignment
 evidence. A verified heartbeat advances only the supplied attempts' times.
 

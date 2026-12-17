@@ -1,16 +1,32 @@
-import { lstatSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { capacityEvidence } from '../routing/capacity.mjs';
+import {
+  mergeRoutingPreferences,
+  parseRoutingPreferences,
+  PROJECT_PREFERENCES_FILE,
+} from '../routing/preferences.mjs';
+import { PROFILES } from '../routing/profiles.mjs';
 import { loadPlans } from '../plans/cli.mjs';
+import {
+  describePoolIdentity,
+  displayPoolName,
+  mergeCapacityEvidence,
+  normalizePoolId,
+} from './capacity-store.mjs';
 import { canonicalPath } from './registry.mjs';
 import { buildSliceSnapshot } from './slice-browser.mjs';
 
 const activeStates = new Set(['reserved', 'pending', 'started']);
 const assignmentStates = new Set([...activeStates, 'completed', 'cancelled', 'failed']);
 const ageLimit = 60 * 60_000;
+const MIN_LEARNING_SAMPLES = 10;
+const WILSON_Z_95 = 1.96;
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === 'string' && value.trim() ? value : undefined;
-const poolIds = value => list(value).filter(text);
+const poolIds = value => list(value).filter(text).map(normalizePoolId);
 const iso = value => Number.isFinite(value) && Math.abs(value) <= 8.64e15 ? new Date(value).toISOString() : null;
 
 function keyed(records, key) {
@@ -55,6 +71,13 @@ function evidenceAt(value, now) {
   return now - value >= ageLimit ? 'stale' : 'current';
 }
 
+function extractLearning(source) {
+  const summary = text(source?.summary);
+  if (!summary) return undefined;
+  const detail = text(source?.detail);
+  return detail ? { summary, detail } : { summary };
+}
+
 function describeProject(entry, source, now) {
   const slices = projectPlans(entry, source?.githubRepo);
   const byRef = keyed(slices?.slices, 'ref');
@@ -76,9 +99,7 @@ function describeProject(entry, source, now) {
     const candidate = candidates.get(record.routeId);
     const reason = reasons.get(record.id);
     const slice = byRef.get(task?.sliceRef);
-    const learning = text(task?.learning?.summary) ? {
-      summary: task.learning.summary, detail: text(task.learning.detail),
-    } : undefined;
+    const learning = extractLearning(task?.learning) ?? extractLearning(record.learning);
     return {
       title: slice?.title ?? text(task?.title) ?? 'Assignment',
       sliceRef: slice?.ref,
@@ -90,9 +111,10 @@ function describeProject(entry, source, now) {
       endedAt: iso(task?.endedAt),
       harness: text(candidate?.harness) ?? text(record.harness),
       model: text(record.actualModelId) ?? text(record.modelId),
-      subscription: text(task?.subscription),
+      subscription: text(task?.subscription) ?? text(record.subscription),
       role: record.kind === 'review' ? 'Review' : 'Implementation',
-      rationale: text(task?.rationale) ?? (reason?.routeId === record.routeId ? text(reason?.reason?.code) : undefined),
+      rationale: text(task?.rationale) ?? text(record.rationale)
+        ?? (reason?.routeId === record.routeId ? text(reason?.reason?.code) : undefined),
       learning,
       poolIds: poolIds(record.poolIds),
     };
@@ -121,25 +143,45 @@ function describeProject(entry, source, now) {
 }
 
 function joinCapacity(observed, projects, workspacePoolIds, now) {
-  const inputs = { ...observed, now, reservations: [...list(observed?.reservations),
-    ...projects.flatMap(project => project.reservations)] };
+  const mergedObserved = observed ? mergeCapacityEvidence(observed) : null;
+  const projectHolds = projects.flatMap(project => project.reservations).map(hold => (
+    typeof hold?.poolId === 'string' ? { ...hold, poolId: normalizePoolId(hold.poolId) } : hold
+  ));
+  const inputs = mergedObserved ? {
+    ...mergedObserved,
+    now,
+    reservations: [...list(mergedObserved.reservations), ...projectHolds],
+  } : null;
   const canonical = new Map();
   const pools = new Map();
-  const names = keyed(observed?.pools, 'id');
-  let status = observed ? 'available' : 'unavailable';
+  const names = keyed(mergedObserved?.pools, 'id');
+  let status = mergedObserved ? 'available' : 'unavailable';
   const used = new Set([...poolIds(workspacePoolIds),
     ...projects.flatMap(({ project, pools }) => [...pools, ...project.tasks.flatMap(task => task.poolIds)])]);
   try {
-    if (observed) {
+    if (inputs) {
       for (const id of used) {
         const limits = capacityEvidence({ ...inputs, poolIds: [id] });
         canonical.set(id, limits.map(limit => {
           const key = JSON.stringify([limit.poolId, limit.window]);
+          const identity = describePoolIdentity(limit.poolId);
+          const poolMeta = names.get(limit.poolId);
+          const resolvedName = displayPoolName(limit.poolId, poolMeta?.name);
+          const resolvedSub = text(poolMeta?.subscription) ?? identity.subscription;
           pools.set(key, {
-            id: key, groupId: limit.poolId, name: text(names.get(limit.poolId)?.name),
-            window: text(limit.window), remaining: limit.remaining, unit: text(limit.unit),
-            reserved: limit.reserved, available: limit.available,
-            observedAt: iso(limit.observedAt), resetAt: iso(limit.resetAt), stale: limit.stale,
+            id: key,
+            groupId: limit.poolId,
+            provider: identity.provider,
+            name: resolvedName,
+            ...(resolvedSub ? { subscription: resolvedSub } : {}),
+            window: text(limit.window),
+            remaining: limit.remaining,
+            unit: text(limit.unit),
+            reserved: limit.reserved,
+            available: limit.available,
+            observedAt: iso(limit.observedAt),
+            resetAt: iso(limit.resetAt),
+            stale: limit.stale,
           });
           return key;
         }));
@@ -155,7 +197,15 @@ function joinCapacity(observed, projects, workspacePoolIds, now) {
   for (const id of used) {
     if (canonical.has(id)) continue;
     canonical.set(id, [id]);
-    pools.set(id, { id, remaining: null });
+    const identity = describePoolIdentity(id);
+    pools.set(id, {
+      id,
+      groupId: id,
+      provider: identity.provider,
+      ...(identity.name ? { name: identity.name } : {}),
+      ...(identity.subscription ? { subscription: identity.subscription } : {}),
+      remaining: null,
+    });
   }
   for (const { project, pools } of projects) {
     project.poolIds = [...new Set([...pools, ...project.tasks.flatMap(task => task.poolIds)]
@@ -181,4 +231,239 @@ export function buildDashboardSnapshot(entries, evidence, projectId, now = Date.
     verified: projects.reduce((sum, project) => sum + project.activeCount.verified, 0),
   };
   return { version: 1, observedAt: iso(now), projectId, projects, activeCount, ...capacity };
+}
+
+function wilsonInterval95(successes, samples) {
+  if (samples === 0) return null;
+  const proportion = successes / samples;
+  const zSquaredOverN = (WILSON_Z_95 * WILSON_Z_95) / samples;
+  const midpoint = proportion + zSquaredOverN / 2;
+  const halfWidth = WILSON_Z_95 * Math.sqrt((proportion * (1 - proportion) + zSquaredOverN / 4) / samples);
+  const denom = 1 + zSquaredOverN;
+  return {
+    lower: Math.max(0, (midpoint - halfWidth) / denom),
+    upper: Math.min(1, (midpoint + halfWidth) / denom),
+  };
+}
+
+/** Pure aggregator for local learning outcomes grouped by (role, taskClass, difficulty, host). */
+export function summarizeLearningOutcomes(outcomes, { enabled = false, chosen = false } = {}) {
+  const projectCounts = new Map();
+  const groupMap = new Map();
+
+  for (const entry of list(outcomes)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const projectId = text(entry.projectId);
+    if (projectId) projectCounts.set(projectId, (projectCounts.get(projectId) ?? 0) + 1);
+    const host = text(entry.host) ?? null;
+    const groupKey = JSON.stringify([entry.role, entry.taskClass, entry.difficulty, host]);
+    let group = groupMap.get(groupKey);
+    if (!group) {
+      group = {
+        role: entry.role,
+        taskClass: entry.taskClass,
+        difficulty: entry.difficulty,
+        host,
+        candidates: new Map(),
+      };
+      groupMap.set(groupKey, group);
+    }
+    let candidate = group.candidates.get(entry.modelRevision);
+    if (!candidate) {
+      candidate = {
+        modelRevision: entry.modelRevision,
+        samples: 0,
+        firstPassAccepted: 0,
+        cancellations: 0,
+        infrastructureFailures: 0,
+      };
+      group.candidates.set(entry.modelRevision, candidate);
+    }
+    if (entry.result === 'cancelled') candidate.cancellations += 1;
+    else if (entry.result === 'infrastructure-failure') candidate.infrastructureFailures += 1;
+    else {
+      candidate.samples += 1;
+      if (entry.firstPassAccepted) candidate.firstPassAccepted += 1;
+    }
+  }
+
+  const groups = [...groupMap.values()].map(group => {
+    const candidates = [...group.candidates.values()].map(candidate => ({
+      ...candidate,
+      rate: candidate.samples > 0 ? candidate.firstPassAccepted / candidate.samples : null,
+      interval: wilsonInterval95(candidate.firstPassAccepted, candidate.samples),
+    })).sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1)
+      || b.samples - a.samples
+      || String(a.modelRevision).localeCompare(String(b.modelRevision)));
+
+    let preferredModelRevision = null;
+    let reason;
+    if (!enabled) {
+      reason = 'disabled';
+    } else if (candidates.length < 2) {
+      reason = 'fewer-than-two-candidates';
+    } else if (candidates.some(c => c.samples < MIN_LEARNING_SAMPLES)) {
+      reason = 'insufficient-samples';
+    } else {
+      const winner = candidates.find(candidate => candidates.every(other =>
+        candidate === other || candidate.interval.lower > other.interval.upper));
+      if (winner) {
+        preferredModelRevision = winner.modelRevision;
+        reason = 'higher-first-pass-acceptance';
+      } else {
+        reason = 'overlapping-intervals';
+      }
+    }
+
+    return {
+      role: group.role,
+      taskClass: group.taskClass,
+      difficulty: group.difficulty,
+      host: group.host,
+      preferredModelRevision,
+      reason,
+      candidates,
+    };
+  }).sort((a, b) => String(a.role).localeCompare(String(b.role))
+    || String(a.taskClass).localeCompare(String(b.taskClass))
+    || String(a.difficulty).localeCompare(String(b.difficulty))
+    || String(a.host ?? '').localeCompare(String(b.host ?? '')));
+
+  const projectIds = [...projectCounts.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([projectId, count]) => ({ projectId, count }));
+
+  return {
+    enabled: Boolean(enabled),
+    chosen: Boolean(chosen),
+    totalOutcomes: list(outcomes).length,
+    minSamples: MIN_LEARNING_SAMPLES,
+    projectIds,
+    groups,
+    error: null,
+  };
+}
+
+async function readLearningInsights(home) {
+  try {
+    const { openLearningStore } = await import('../routing/learning.mjs');
+    const state = openLearningStore(home).inspect();
+    return summarizeLearningOutcomes(state.outcomes, { enabled: state.enabled, chosen: state.chosen });
+  } catch (error) {
+    return {
+      enabled: false,
+      chosen: false,
+      totalOutcomes: 0,
+      minSamples: MIN_LEARNING_SAMPLES,
+      projectIds: [],
+      groups: [],
+      error: text(error?.message) ?? 'Could not read local learning store.',
+    };
+  }
+}
+
+function readSafeJsonFile(filePath, label) {
+  const stat = lstatSync(filePath, { throwIfNoEntry: false });
+  if (!stat) return { present: false, raw: null, revision: null, error: null };
+  if (!stat.isFile() || stat.nlink !== 1) {
+    return {
+      present: true,
+      raw: null,
+      revision: null,
+      error: `Refused ${label}: symlinks and hardlinks are not allowed.`,
+    };
+  }
+  const bytes = readFileSync(filePath);
+  const revision = createHash('sha256').update(bytes).digest('hex');
+  try {
+    const raw = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+    return { present: true, raw, revision, error: null };
+  } catch (error) {
+    return { present: true, raw: null, revision, error: `${label}: ${error.message}` };
+  }
+}
+
+function readRoutingInsights(entries, home, now) {
+  let personal = null;
+  let personalRaw = null;
+  let personalRevision = null;
+  let personalError = null;
+
+  try {
+    const personalDir = join(canonicalPath(home), '.upshot-routing');
+    const dirStat = lstatSync(personalDir, { throwIfNoEntry: false });
+    if (dirStat && !dirStat.isDirectory()) {
+      personalError = 'Refused personal routing preferences directory: symlinks are not allowed.';
+    } else if (dirStat) {
+      const read = readSafeJsonFile(join(personalDir, 'preferences.json'), 'personal routing preferences');
+      personalRevision = read.revision;
+      personalRaw = read.raw;
+      if (read.error) {
+        personalError = read.error;
+      } else if (read.present) {
+        try {
+          personal = parseRoutingPreferences(read.raw, 'personal');
+        } catch (error) {
+          personalError = error.message;
+        }
+      }
+    }
+  } catch (error) {
+    personalError = text(error?.message) ?? 'Could not read personal routing preferences.';
+  }
+
+  const projects = list(entries).map(entry => {
+    let project = null;
+    let projectError = null;
+    try {
+      const rootStat = lstatSync(entry.path, { throwIfNoEntry: false });
+      if (rootStat) {
+        if (canonicalPath(entry.path) !== entry.path) {
+          projectError = `Refused ${PROJECT_PREFERENCES_FILE}: project root path is not canonical.`;
+        } else {
+          const read = readSafeJsonFile(join(entry.path, PROJECT_PREFERENCES_FILE), PROJECT_PREFERENCES_FILE);
+          if (read.error) {
+            projectError = read.error;
+          } else if (read.present) {
+            try {
+              project = parseRoutingPreferences(read.raw, 'project');
+            } catch (error) {
+              projectError = error.message;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      projectError = text(error?.message) ?? `Could not read ${PROJECT_PREFERENCES_FILE}.`;
+    }
+    const effective = mergeRoutingPreferences({ personal, project, now });
+    return {
+      id: entry.id,
+      name: entry.name,
+      project,
+      projectError,
+      effective,
+    };
+  });
+
+  return {
+    personal,
+    personalRaw,
+    personalRevision,
+    personalError,
+    projects,
+  };
+}
+
+/** Opt-in personal insights builder (lazy-loads learning store so plans commands avoid node:sqlite). */
+export async function buildDashboardInsights(entries, home = homedir(), now = Date.now()) {
+  const [learning, routing] = await Promise.all([
+    readLearningInsights(home),
+    Promise.resolve(readRoutingInsights(entries, home, now)),
+  ]);
+  return {
+    learning,
+    routing,
+    profiles: PROFILES.map(row => ({ ...row })),
+  };
 }

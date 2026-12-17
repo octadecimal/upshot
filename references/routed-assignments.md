@@ -186,13 +186,16 @@ same task ID.
 
 Use the [publication format](../docs/work-dashboard.md#publish-assignment-observations)
 to project the ledger into a private input file. Select display-safe fields
-explicitly. Preserve opaque task and attempt IDs across repeat observations
+explicitly. Publish the exact canonical `poolIds` returned by the provider's
+evidence helper rather than hand-crafted aliases, and include optional
+display-safe `subscription`, `rationale`, and `learning` summaries when
+available. Preserve opaque task and attempt IDs across repeat observations
 and keep them unique within the project for distinct work. Use the confirmed
 harness and model. Keep host dispatch handles, route payloads, account and
-subscription identifiers, prompts, and thread content in the coordinator's
-private working context. If publication fails, keep the coordinator ledger
-and retry with the original evidence time. Publication does not change
-assignment authority or the host reservation.
+subscription identifiers, credentials, prompts, and thread content in the
+coordinator's private working context. If publication fails, keep the
+coordinator ledger and retry with the original evidence time. Publication does
+not change assignment authority or the host reservation.
 
 ## Review scope
 
