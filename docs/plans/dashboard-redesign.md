@@ -208,106 +208,42 @@ Rules:
 
 ### Slice 3: Command Center shell, telemetry strip, overview, and auto-refresh
 
-- **Status:** in progress
+- **Status:** merged in #164
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2
 
-Picked for a build by the user on Dec 16, 2026.
+Rebuilt the work dashboard into the Study 02 Command Center shell (`work-view.js`,
+`work-view.css`, `work.html`, `work-icons.js`, `work-model.js`) with a sticky
+topbar, sticky telemetry strip, All-projects overview, docked sticky right-rail
+inspector, visibility-aware live polling, initial `timeline-view.js` and
+ready-gated `insights-view.js`/`settings-view.js` stubs, dynamic regular-file
+asset staging in `tools/dashboard/stage.mjs`, and contract tests wired into
+`tests/out_of_box.py` and `docs/contributing.md`.
 
-**Outcome** Replace the stacked dashboard with the Command Center shell (sticky
-header, telemetry strip, All-projects overview, docked right-rail inspector,
-provider icons, friendly model names, and visibility-aware live polling), with
-zero regressions on `main` and stable host contracts so Slices 4, 5, and 6 can
-run in parallel (Decisions 1 and 6).
+Rules:
 
-**Changes for members** The dashboard opens in the Command Center layout with
-project and plan switchers, live segmented provider capacity meters, a compact
-coverage/source pill replacing the Source status card, and automatic 60-second
-in-place refreshes.
-
-The slice covers:
-
-- Add `assets/work-dashboard/work-icons.js` (DOM `createElementNS` inline SVG
-  builders for the Upshot glyph matching `assets/icon-glyph-dark.svg` and
-  Codex, Claude, Antigravity, and fallback provider icons), preserving Slice 2's
-  external `work-boot.js` bootstrap and strict zero-`'unsafe-inline'` CSP.
-- Update `assets/work-dashboard/work-model.js`:
-  - Preserve existing exports (`capacityReading`, `describeWork`, `taskEvidence`,
-    `timelineMinutes`, `timelineSpan`) for `tests/work-dashboard.test.mjs`.
-  - Add pure exported helpers (testable with zero DOM dependencies): friendly
-    model display-name formatter (primary display name + raw slug metadata),
-    provider inference, plan progress aggregation, capacity gauge threshold /
-    reserve / unknown / reset-countdown descriptors, coverage pill summary,
-    snapshot diff/patch state helper, and an injectable-`fetch` API client
-    (`createApiClient({ fetch, readCsrf })` attaching `X-Upshot-Poll: 1` on
-    background polls and `X-Upshot-CSRF` on `POST`).
-- Rebuild `assets/work-dashboard/work-view.js`, `work-view.css`, and `work.html`:
-  - Sticky top header: Upshot glyph, `Project` switcher (`All projects (Overview)`
-    + registered projects), `Plan` isolation dropdown (`All plans` + each plan
-    with `merged/total` counts), `✦ Insights` and `⚙ Settings` toggles (shown
-    only when their mounted panel modules export `ready === true`, so `main`
-    never ships dead buttons before Slice 6 merges), compact coverage/source
-    status pill with detail popover, and live auto-refresh control
-    (`Auto 60s ↻` / manual refresh / `Live refresh paused (server stopped)`
-    recovery state / disabled cleanly in `--synthetic` mode).
-  - Sticky Telemetry Strip: clickable active task pills on left (provider icon,
-    concise title, live status; opens task routing in right-rail inspector with
-    one-click jump to linked slice) and compact segmented provider capacity
-    gauges on right (Codex, Claude, Antigravity — provider icons, reserve
-    markers, color-coded thresholds, diagonal hatch for unknown, stale badge,
-    reset countdown tooltips).
-  - All-projects Overview surface (pending decisions, `All / Active / Waiting`
-    project cards, plan progress bars, model allocation).
-  - Project workspace with `List · Board · Graph · Timeline` switcher and
-    docked sticky right-rail Inspector. Calls `sliceHandle.update(...)` if
-    available (Slice 4) or preserves `sliceRef` via `select()` on change-only
-    re-mount until Slice 4 lands.
-  - Visibility-aware polling (`Off / 30s / 60s / 5m`, default `60s`): pauses
-    when `document.visibilityState === 'hidden'`, refreshes on return if
-    overdue, patches state in place preserving project, tab, plan filter,
-    selection, and scroll.
-- Define and freeze the **Shell C panel host contract** so Slices 4, 5, and 6
-  never need to edit `work-view.js`, `work-model.js`, or `stage.mjs`:
-  - Panel mount signature: `mountPanel(container, state, host)` returning
-    `{ update(nextState), destroy?() }`, where
-    `state = { snapshot, projectId, project, planFilter, uiPrefs, selectedSliceRef, selectedTaskId, apiAvailable }`
-    and `host` exposes
-    `{ api: { available, post, refresh, getCsrf }, shell: { selectSlice(ref), selectTask(task), setInspector(node), applyUiPrefs(prefs), setPlanFilter(plan) } }`.
-  - Slice view contract: Shell C mounts `mountSliceView(root, project.slices, options)`
-    and patches via `update(nextSlices, nextOptions)` with exact
-    `options = { planFilter, inspectorEl, openOnly, onSelect }` (propagating
-    `planFilter` and `uiPrefs.defaultOpenOnly` updates whenever header controls
-    or `applyUiPrefs` change).
-  - `assets/work-dashboard/timeline-view.js` + `timeline-view.css`: wraps the
-    existing working task timeline inside the `Timeline` tab (zero regression
-    on `main` until Slice 5 upgrades it).
-  - `assets/work-dashboard/insights-view.js`, `settings-view.js`, and
-    `panels-view.css`: minimal stubs exporting `ready = false` until Slice 6
-    replaces them and sets `ready = true`.
-  - Update `tools/dashboard/stage.mjs` to stage all regular single-link `.js`
-    and `.css` files in `assets/work-dashboard/` dynamically instead of a
-    hardcoded filename list, and update `PRIVACY.md` (and its "Last changed"
-    date) for the `stage.mjs` helper change.
-- Update `assets/work-dashboard/README.md`, and add initial contract tests plus
-  CI entries for `tests/slice-view.test.mjs`, `tests/timeline-view.test.mjs`,
-  and `tests/insights-settings.test.mjs` in `.github/workflows/validate.yml` and
-  `docs/contributing.md#validate` so Slices 4, 5, and 6 never collide on CI or
-  staging files.
-- Add a static security test in `tests/work-dashboard.test.mjs` failing if any
-  `.js` file under `assets/work-dashboard/` contains `innerHTML`, `outerHTML`,
-  `insertAdjacentHTML`, `document.write`, `eval(`, `new Function`,
-  `setAttribute('style'`, `setAttribute("style"`, or `<style` (preventing
-  both DOM XSS sinks and silent `style-src 'self'` CSP violations).
-
-**Verify** `tests/work-dashboard.test.mjs` covers friendly model names,
-provider inference, gauge reserve/threshold/unknown/countdown logic, coverage
-pill formatting, injectable-`fetch` polling + CSRF client + dead-server state,
-Shell C contract checks verifying exact `state` and `mountSliceView` / `update`
-fields, static DOM-sink and inline-style ban, and module load without a DOM;
-`dashboard-integration.test.mjs` verifies dynamic staging copies `work-boot.js`,
-`work-icons.js`, `timeline-view.js`, `insights-view.js`, and `settings-view.js`
-while skipping symlinks, hardlinks, and non-`.js`/`.css` files; and
-`python tests/out_of_box.py` passes.
+- Panel modules (`timeline-view.js`, `insights-view.js`, `settings-view.js`)
+  export `ready` (boolean; Shell C shows `✦ Insights` and `⚙ Settings` only
+  when `ready === true`) and `mountPanel(container, state, host)` returning
+  `{ update(nextState), destroy?() }`, where `state` has exact keys
+  `{ snapshot, projectId, project, planFilter, uiPrefs, selectedSliceRef, selectedTaskId, apiAvailable }`
+  and `host` exposes
+  `{ api: { available, post, refresh, getCsrf }, shell: { selectSlice, selectTask, setInspector, applyUiPrefs, setPlanFilter } }`.
+- Shell C mounts `mountSliceView(root, project.slices, options)` and patches
+  in place via `update(nextSlices, nextOptions)` with exact
+  `options = { planFilter, inspectorEl, openOnly, onSelect }`.
+- Every `.js` file under `assets/work-dashboard/` must remain free of
+  `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`,
+  `new Function`, `setAttribute('style'`, `setAttribute("style"`, and `<style`,
+  using `createElement` / `createElementNS` and CSSOM `style.setProperty(...)`
+  under strict zero-`'unsafe-inline'` CSP (enforced statically in
+  `tests/work-dashboard.test.mjs`).
+- `tools/dashboard/stage.mjs` dynamically stages only regular single-link `.js`
+  and `.css` files in `assets/work-dashboard/` (skipping symlinks, hardlinks,
+  subdirectories, and other files), and `tests/out_of_box.py` runs
+  `tests/work-dashboard.test.mjs`, `tests/slice-view.test.mjs`,
+  `tests/timeline-view.test.mjs`, and `tests/insights-settings.test.mjs` on
+  both Ubuntu and Windows CI.
 
 ### Slice 4: Plan-isolated List, Board, and Graph with docked inspector
 
