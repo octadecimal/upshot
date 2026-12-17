@@ -315,30 +315,24 @@ both have ten or more outcomes with separate intervals.
 
 ### Slice 8: Verify Antigravity continuation, cancellation and Neon
 
-- **Status:** in progress
-- **Merge:** after testing
+- **Status:** merged in #142
+- **Merge:** on green
 
-Picked for a build by the user on Dec 16, 2026.
+The [Antigravity guide](../../references/providers/antigravity.md#follow-up-cancellation-and-neon-trials)
+records live trials on the T3 personal OAuth route with credit overages off.
+A follow-up sent to a completed child started a distinct run on the same
+child and worked, so this route sets `continue`. A cancelled run ended
+`interrupted` with a partial diff in its fixture. Gemini 4 Neon completed a
+bounded regression-and-fix run and stays unprofiled until Slice 9.
 
-**Outcome** The Antigravity guide records whether a T3 Code Antigravity child
-accepts a follow-up on the same child and can be cancelled, and whether
-Gemini 4 Neon completes a bounded worker run, with execution evidence.
+Rules:
 
-The slice covers:
-
-- In a disposable repository with synthetic inputs, run one bounded Gemini
-  worker for a failing regression, then send a narrowed follow-up to the same
-  child, and cancel a second run partway through. Use included quota with
-  credit overages off (Decision 2).
-- Run the same bounded regression-and-fix trial on Gemini 4 Neon.
-- Record the executed model, child and run IDs, and the fixture's diff and
-  status after each step, in the guide's trial evidence.
-- Set the `continue` capability for this route in the guide only if the
-  follow-up worked.
-
-**Verify** The guide's trial evidence shows the follow-up's distinct run on
-the same child, or the host's rejection, the cancelled run's final state and
-diff, and Neon's executed model with its failing and passing test output.
+- A route's `continue` capability is true only after a follow-up ran as a
+  distinct run on the same child.
+- A cancelled run's fixture is inspected before reuse, because it can hold a
+  partial diff.
+- A model's profile cites a trial that reports the executed model with its
+  failing and passing output.
 
 ### Slice 9: Profile Gemini 4 Neon
 
