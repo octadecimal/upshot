@@ -1,8 +1,9 @@
 # Host-aware routing
 
-**Status:** proposed
+**Status:** active
 
-Proposed on Dec 16, 2026. Nothing is authorized yet.
+Proposed on Dec 16, 2026. Slices 1 and 2 merged on Dec 16, 2026. Slices 3 to
+5 remain proposed.
 
 [Planning index](../plans.md)
 
