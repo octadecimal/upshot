@@ -54,7 +54,9 @@ and a child starts only when the host confirms it.
   the same fields with `expiresAt`. Within its lifetime it can replace soft
   preferences or strategy at that scope, and add hard constraints. It
   expires at that instant. Use the session's authoritative instructions
-  to populate these records.
+  to populate the task scope. The
+  [stored preferences loader](routing-preferences.md) supplies the project
+  and personal scopes and the merged `limits`.
 - **Learning** compares exact revisions of eligible candidates on the given
   task class, role, and difficulty. It uses the current user's opt-in
   setting in the local learning store. `learningHome` is an optional trusted

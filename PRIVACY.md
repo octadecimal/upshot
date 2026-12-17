@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for curated routing profiles, and for Claude and Antigravity capacity and cost evidence in routing.
+Last changed: December 16, 2026 (UTC), for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, and for stored routing preferences.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -123,6 +123,12 @@ the approved material to the selected provider. See
   never account details or balances. Local helpers turn them into capacity
   and billing-class evidence for the selector in memory. They write no files
   and send nothing.
+- **Stored routing preferences.** A coordinator that routes work reads the
+  member's personal preferences file and the repository's optional project
+  file. A local helper validates them and merges them with the session's
+  instructions in memory for the selector. It reads only those two files,
+  writes nothing, and sends nothing. The agent writes the personal file only
+  when you ask it to record a preference.
 - **Ownership recovery** compares live assignment and revision evidence with
   original authority supplied by the caller. It records local ownership
   transitions, including pauses and releases. It starts no process and sends
@@ -224,6 +230,15 @@ Upshot writes these, and the developer never receives them:
   accepts a fixed set of fields and has no network or export interface. It
   stores no prompt text, code, credentials or account identifiers.
 
+- `~/.upshot-routing/preferences.json`, when you ask for one, holds your
+  routing preferences: a strategy, preferred and allowed models, providers,
+  harnesses, host instances or subscription aliases, and metered-usage and
+  cost limits. It stays outside every repository, and no run record or
+  portable handoff copies it.
+- `.upshot-routing.json` at a repository root, when the team adds one, holds
+  shared routing constraints. It is committed like any other project file,
+  so the helper rejects account and host identifiers in it.
+
 - `.upshot/` in the working tree, which holds task briefs and review
   packages.
 - `<git-common-dir>/upshot/`, which holds checkpoints and task plans.
@@ -284,6 +299,9 @@ agent makes for you are your own work, in your own repository.
 - Turn local learning on or off. Turning it off stops collection and use in
   comparisons. Inspect or correct saved outcomes, forget a project's outcomes,
   or clear the entire learning history separately.
+
+- Edit or delete your routing preferences file at any time. Without it,
+  routing follows only the session's instructions and the project file.
 
 - Delete any of the files above at any time. Stop a preview before deleting
   its session folder.
