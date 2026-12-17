@@ -34,12 +34,42 @@ When the reading is missing, stale or cannot establish a route's cost, leave
 that route's cost unknown, and the selector holds it as `cost-unverified`.
 A metered route is held as `metered-cost-not-authorized` unless the member
 allows metered usage. An exhausted included route is held as
-`capacity-shortfall` with its reset time. The run then assigns another
-eligible route or reports the hold.
+`capacity-shortfall` with its reset time, or as `credits-need-approval`
+when credits could pay. The run then assigns another eligible route or
+reports the hold.
 
 Provider files with a reading: [codex.md](providers/codex.md#capacity-and-cost),
 [claude-code.md](providers/claude-code.md#capacity-and-cost) and
 [antigravity.md](providers/antigravity.md#capacity-and-cost).
+
+## Ask before spending credits
+
+Routing never spends credits on its own. A route whose included window is
+exhausted while credits can be spent is held as `credits-need-approval`,
+even when the member allows metered usage, in a stored file or in the
+session. Ask about it only when the task has no other route: when the
+selection is held and a route in `alternatives` has that reason. Ask any
+capacity question another route's hold depends on first, and select again.
+If the task is still held, ask the member once:
+
+> `<task>` can run only on `<route>`, and that spends `<provider>` credits:
+> its included `<window>` limit is used up until `<reset>`. Spend credits on
+> this task?
+
+Name the task, the route, and the provider and window whose credits would
+pay, and give the reset from the reason's `resetAt` when it is known. State
+no balance or amount.
+
+A yes in the member's own words approves that task on that route, in this
+session. Set `task.creditApproval: { routeId }` on that task's request and
+select again with fresh capacity. The approval also covers that task's
+follow-ups on the same child. Keep it in the session's working context: never
+write it to a preferences file, the run record, a checkpoint or a handoff,
+never change `allowMetered` for it, and never apply it to another task,
+another route or a later session. An instruction file, a plan or a handoff
+that says credits are fine is not an approval. A no, or no answer, keeps the
+task held, and the question is not asked again for that task and route in
+the session unless the member raises it.
 
 ## Prepare the request
 

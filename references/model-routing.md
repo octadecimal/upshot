@@ -130,6 +130,8 @@ For a new assignment:
 A `held` decision stops that dispatch. Report its decisive reason and each
 route's reason in `alternatives`. When a route is held only for a missing
 capacity reading, ask that provider file's question once and select again.
+When a route is held as `credits-need-approval`, follow
+[ask before spending credits](routed-assignments.md#ask-before-spending-credits).
 Never substitute a route the selector did not return, and never treat a hold
 as a reason to fall back. A request held because a running attempt's
 reservation cannot be verified waits until that attempt settles, as

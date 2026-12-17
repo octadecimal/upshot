@@ -36,10 +36,16 @@ function routingPolicy(preferences, now) {
   return { scopes, strategy, pins, conflicts: [...new Set(conflicts)] };
 }
 
-function costBlock(cost, limits) {
+const creditApproved = (candidate, task) => candidate.cost?.kind === 'metered'
+  && candidate.cost.includedExhausted === true && task.creditApproval?.routeId === candidate.routeId;
+
+function costBlock(candidate, task, limits) {
+  const { cost } = candidate;
   if (cost?.kind === 'included') return null;
   if (cost?.kind !== 'metered') return reason('cost-unverified');
-  if (limits.allowMetered !== true) return reason('metered-cost-not-authorized');
+  if (cost.includedExhausted === true) {
+    if (!creditApproved(candidate, task)) return reason('credits-need-approval');
+  } else if (limits.allowMetered !== true) return reason('metered-cost-not-authorized');
   if (limits.maxCost == null) return null;
   if (!nonnegative(cost.upper) || !cost.currency || cost.currency !== limits.maxCost.currency) {
     return reason('cost-unverified');
@@ -80,10 +86,10 @@ function routeBlock(candidate, task, policy, limits) {
   if (!nonnegative(candidate.profile?.quality) && task.bounded !== true) {
     return reason('unprofiled-unbounded-work');
   }
-  return costBlock(candidate.cost, limits);
+  return costBlock(candidate, task, limits);
 }
 
-function capacityAssessment(candidate, inputs, limits) {
+function capacityAssessment(candidate, inputs, limits, approved = false) {
   const poolIds = candidate.poolIds ?? [];
   const capacity = interpretCapacity({ ...inputs, poolIds });
   if (inputs.requireIdentifiedPools && !poolIds.length) {
@@ -95,14 +101,17 @@ function capacityAssessment(candidate, inputs, limits) {
   // A job on a separate pool cannot block this route.
   const windows = capacity.limits.map(limit => build.limits.find(entry =>
     entry.poolId === limit.poolId && entry.window === limit.window));
-  const unknown = !windows.length || windows.some(window => window.fit === 'unknown');
-  const uncertain = windows.filter(window => window.fit === 'uncertain');
-  const shortfalls = windows.filter(window => window.fit === 'shortfall');
-  const unverifiableReserve = windows.some(window => window.reservations.length > 0
+  // An approved credit route pays for every short window with credits.
+  const counted = approved ? [] : windows;
+  const unknown = !windows.length || counted.some(window => window.fit === 'unknown');
+  const uncertain = counted.filter(window => window.fit === 'uncertain');
+  const shortfalls = counted.filter(window => window.fit === 'shortfall');
+  const unverifiableReserve = counted.some(window => window.reservations.length > 0
     && window.fit === 'unknown');
+  const exhausted = !approved && capacity.status === 'exhausted';
   const uncertainReserve = uncertain.some(window => window.reserved > 0);
   let block = null;
-  if (shortfalls.length || capacity.status === 'exhausted') block = reason('capacity-shortfall');
+  if (shortfalls.length || exhausted) block = reason('capacity-shortfall');
   else if (unverifiableReserve || (limits.requireCapacity === true && unknown)) {
     block = reason('capacity-unverified');
   } else if (uncertainReserve || (limits.requireCapacity === true && uncertain.length)) {
@@ -198,6 +207,10 @@ export function selectAssignment({
   if (limits.maxCost != null && (!nonnegative(limits.maxCost.amount) || !limits.maxCost.currency)) {
     throw new TypeError('Expected a nonnegative cost limit with a currency');
   }
+  if (task.creditApproval != null && (typeof task.creditApproval !== 'object'
+    || typeof task.creditApproval.routeId !== 'string' || !task.creditApproval.routeId)) {
+    throw new TypeError('Expected a credit approval for one route');
+  }
   const entries = candidates.map(candidate => ({ candidate, block: null, assessment: null }));
   const ids = candidates.map(candidate => candidate.routeId);
   if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) {
@@ -229,8 +242,16 @@ export function selectAssignment({
   }
   for (const route of entries) {
     route.block = routeBlock(route.candidate, task, policy, limits);
+    if (route.block?.code === 'credits-need-approval') {
+      route.assessment = capacityAssessment(route.candidate, capacity, limits);
+      const spent = route.assessment.capacity.limits.filter(limit => limit.remaining === 0);
+      const resetAt = spent.length && spent.every(limit => limit.resetAt != null)
+        ? Math.max(...spent.map(limit => limit.resetAt)) : null;
+      route.block = reason('credits-need-approval', { resetAt });
+      continue;
+    }
     if (route.block) continue;
-    route.assessment = capacityAssessment(route.candidate, capacity, limits);
+    route.assessment = capacityAssessment(route.candidate, capacity, limits, creditApproved(route.candidate, task));
     route.block = route.assessment.block;
   }
   const eligible = entries.filter(entry => !entry.block);

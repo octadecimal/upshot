@@ -12,7 +12,9 @@ and a child starts only when the host confirms it.
   `requiredCapabilities` (an array), and optional `bounded` and `foreground`
   flags. Set `active: { routeId, childHandle }` from a task's existing child
   when its red/green cycle has started. Use the same work classification as
-  the learning store.
+  the learning store. Set `creditApproval: { routeId }` only on the task the
+  member approved, as [ask before spending credits](routed-assignments.md#ask-before-spending-credits)
+  describes.
 - **Candidates** carry a unique opaque `routeId`, the harness,
   `providerInstance`, `modelId`, optional `subscriptionId`, and the
   `modelRevision` that [routing learning](routing-learning.md#model-revisions)
@@ -36,6 +38,12 @@ and a child starts only when the host confirms it.
 - **Cost** on the candidate is `{ kind: 'included' }` for a verified included
   route, or `{ kind: 'metered', upper?, currency? }` for a metered route.
   `limits.allowMetered` must be true to use metered routes.
+  `includedExhausted: true` on a metered cost means an included window is
+  used up and credits would pay. The selector holds that route as
+  `credits-need-approval`, with the window's `resetAt` when known, whatever
+  `allowMetered` says. Only a matching `task.creditApproval` makes it usable,
+  and then none of its windows hold it on capacity, because credits pay
+  once any limit is reached.
   `limits.maxCost: { amount, currency }` requires a verified, matching upper
   estimate. An unknown billing class leaves the assignment held if there
   is no other eligible route.

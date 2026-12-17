@@ -6,7 +6,8 @@ export function allowanceCost({ pool, observations, spendable, now, maxAgeMs }) 
     && entry.window === window && now - entry.observedAt < maxAgeMs
     && (entry.resetAt === undefined || entry.resetAt > now)));
   if (usable.some(entry => entry && entry.remaining <= 0)) {
-    return spendable === true ? { kind: 'metered' } : spendable === false ? { kind: 'included' } : null;
+    if (spendable === true) return { kind: 'metered', includedExhausted: true };
+    return spendable === false ? { kind: 'included' } : null;
   }
   return usable.length && usable.every(entry => entry && entry.remaining > 0)
     ? { kind: 'included' } : null;

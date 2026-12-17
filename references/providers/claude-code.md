@@ -127,7 +127,7 @@ pool ID:
 | Reading for the pool | Cost |
 | --- | --- |
 | Remaining allowance in both windows | `{ kind: 'included' }` |
-| An exhausted window, usage credits spendable | `{ kind: 'metered' }` |
+| An exhausted window, usage credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../routed-assignments.md#ask-before-spending-credits) for a task |
 | An exhausted window, no spendable usage credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
 | No reading, a stale reading, a missing window, or an exhausted window without `usageCreditsSpendable` | `null`: cost unknown |
 

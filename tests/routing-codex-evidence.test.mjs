@@ -36,7 +36,7 @@ test('remaining allowance in every window is included and reuses the capacity ou
 test('an exhausted window is metered only when credits are spendable', () => {
   const exhausted = creditsSpendable => ({
     rateLimits: { ...bucket('codex', { creditsSpendable }), ...windows(40, 100) } });
-  assert.deepEqual(costOf(exhausted(true)), { kind: 'metered' });
+  assert.deepEqual(costOf(exhausted(true)), { kind: 'metered', includedExhausted: true });
   const evidence = codexRoutingEvidence(reading(exhausted(false)), now);
   assert.deepEqual(evidence.costs[poolId], { kind: 'included' });
   const spent = evidence.observations.find(entry => entry.remaining === 0);
@@ -83,7 +83,7 @@ test('each bucket carries its own cost and the multi-bucket entry overrides the 
   const { costs } = codexRoutingEvidence(reading(result), now);
   assert.deepEqual(Object.keys(costs).sort(), [poolId, otherId]);
   assert.deepEqual(costs[poolId], { kind: 'included' });
-  assert.deepEqual(costs[otherId], { kind: 'metered' });
+  assert.deepEqual(costs[otherId], { kind: 'metered', includedExhausted: true });
   const legacy = { rateLimits: bucket('codex', { creditsSpendable: true }),
     rateLimitsByLimitId: { codex: { ...bucket('codex', { creditsSpendable: false }), ...windows(40, 100) } } };
   assert.deepEqual(costOf(legacy), { kind: 'included' });
@@ -127,11 +127,11 @@ const alternative = (result, routeId) => result.alternatives.find(entry => entry
 const exhausted = creditsSpendable => ({
   rateLimits: { ...bucket('codex', { creditsSpendable }), ...windows(40, 100) } });
 
-test('selector declines unauthorized metered spend', t => {
+test('selector holds exhausted-window credit spend for approval', t => {
   const result = route(t, exhausted(true));
   assert.equal(result.status, 'assigned');
   assert.equal(result.routeId, 'other');
-  assert.equal(alternative(result, 'codex').decision.code, 'metered-cost-not-authorized');
+  assert.equal(alternative(result, 'codex').decision.code, 'credits-need-approval');
 });
 
 test('selector reports a capacity shortfall with the exhausted window reset time', t => {

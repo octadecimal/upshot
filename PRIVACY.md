@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, for recording routing outcomes and a saved learning choice, and for routing ordinary delegation across providers.
+Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, and for asking before spending credits when an included allowance is used up.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -138,6 +138,12 @@ selected provider. See
   above, and keeps its attempt records in the conversation or the local
   checkpoint. It publishes nothing to the dashboard. Without a catalog it
   uses the current harness's own workers.
+- **Asking before spending credits.** When a route's included allowance is
+  used up and only credits could pay for a task, routing holds that route
+  and the coordinator asks you first, naming the task, the route and the
+  provider whose credits would pay, never a balance. A yes covers that one
+  task in that session. It stays in the conversation and is never saved to
+  a file, a checkpoint or a handoff. Stored preferences cannot approve it.
 - **Ownership recovery** compares live assignment and revision evidence with
   original authority supplied by the caller. It records local ownership
   transitions, including pauses and releases. It starts no process and sends
