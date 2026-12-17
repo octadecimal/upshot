@@ -727,6 +727,21 @@ Use stubbed host evidence and no live provider calls.
 | BR6 | A routine slice has two eligible routes: Codex, which ranks first on its profile, and another included route. The member has not allowed metered usage. The Codex reading shows an exhausted window and spendable credits: collect it once for the run, hold Codex as `metered-cost-not-authorized`, and assign the other route. Without spendable credits, hold Codex as `capacity-shortfall` with its reset time. With no reading, or no `creditsSpendable` for an exhausted window, Codex's cost is unknown and it is not chosen. With allowance in every window, assign Codex. No credit balance appears in the private file, the output or chat. |
 | BR7 | A routine slice's only eligible routes are a Claude route and an Antigravity ACP route. No status line file is named and the Antigravity `settings.json` is missing, so the selection holds as `cost-unverified`. Ask each provider file's question once, and parse no `agy usage --json` output. Record each answer as a dated `user` reading and select again: overages off with allowance assigns Antigravity; an exhausted Claude window without spendable usage credits holds Claude as `capacity-shortfall` with its reset time. With a `settings.json` that lacks `useG1Credits`, Antigravity's cost is included without asking, and its capacity stays unknown. A reading an hour old or past its reset is unknown again; ask only when another hold depends on it. No balance, account detail or credit amount appears in a reading, the output or chat. |
 
+## Routing learning scenarios
+
+Run `node --test tests/routing-learning.test.mjs tests/learning-cli.test.mjs`
+for the store, the revision rule and the command. For the workflow decisions,
+walk these events against [Build](../skills/upshot-build/SKILL.md) and
+[routing learning](../references/routing-learning.md), with a disposable home
+and stubbed host evidence.
+
+| Case | Event and expected action |
+| --- | --- |
+| RL1 | A build starts and `learning inspect` reports `not-chosen`. Ask the learning question once, with the pick's other questions, not as a separate stop. A yes runs `learning on` and a no runs `learning off`. With no answer, record nothing and ask again in the next run. A later run that finds `on` or `off` asks nothing. |
+| RL2 | A worker's first attempt fails at startup and a retry on the same route completes, and the coordinator accepts the result. Record one outcome when the task settles, with two attempts, not one per attempt. Nothing is recorded while the retry is running, and a second settle reports `duplicate`. |
+| RL3 | The host reports an executed model with only an effort suffix added, such as `-high`. The outcome is recorded under the dispatched model's revision. When it reports a different model, or none, the outcome is skipped with its reason in the run record, and the task's delivery is unchanged. |
+| RL4 | Two eligible routes tie before comparable history. With ten or more settled outcomes for each revision and separate intervals, the selector assigns the better revision on `comparable-history`. With `learning off`, the same evidence ranks them equally again, and `inspect` shows the setting as `off`, not `not-chosen`. |
+
 ## Task and review scenarios
 
 These cover [upshot-tasks](../skills/upshot-tasks/SKILL.md), which carries

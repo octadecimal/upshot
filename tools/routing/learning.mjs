@@ -9,11 +9,33 @@ const APPLICATION_ID = 0x5550534c; // UPSL
 const RESULTS = new Set(['accepted', 'rejected', 'cancelled', 'infrastructure-failure']);
 const CONFIDENCE_LEVELS = new Set(['low', 'medium', 'high']);
 
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
+export const EFFORT_SUFFIXES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const OPEN_STATES = new Set(['reserved', 'pending', 'started']);
+
 function identifier(value, field) {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/.test(value)) {
+  if (typeof value !== 'string' || !IDENTIFIER.test(value)) {
     throw new TypeError(`Expected an opaque identifier for ${field}`);
   }
   return value;
+}
+
+/** The provider-qualified revision for a dispatched model, or null when it is not a safe identifier. */
+export function modelRevision({ modelProvider, modelId } = {}) {
+  if (typeof modelProvider !== 'string' || typeof modelId !== 'string') return null;
+  const revision = `${modelProvider}:${modelId}`;
+  return IDENTIFIER.test(revision) ? revision : null;
+}
+
+function withoutEffort(id) {
+  const suffix = EFFORT_SUFFIXES.find((value) => id.endsWith(`-${value}`));
+  return suffix ? id.slice(0, -(suffix.length + 1)) : id;
+}
+
+/** True when the executed model is the dispatched model, ignoring one trailing effort suffix on either. */
+export function sameDispatchedModel(dispatchedModelId, executedModelId) {
+  return typeof dispatchedModelId === 'string' && typeof executedModelId === 'string'
+    && withoutEffort(dispatchedModelId) === withoutEffort(executedModelId);
 }
 
 function count(value, field, minimum = 0) {
@@ -160,6 +182,10 @@ function ensureSchema(db, create) {
  * difficulty. At least ten accepted or rejected tasks per revision and
  * nonoverlapping 95% Wilson intervals are needed to recommend a revision.
  * Cancellations and infrastructure failures remain visible in the counts.
+ *
+ * Nothing is stored until the user chooses: setEnabled(true) opts in, and
+ * setEnabled(false) records an opt-out. settle() turns a task's assignment
+ * attempts into one outcome, skipping work it cannot attribute to a revision.
  */
 export function openLearningStore(homeDirectory = homedir()) {
   if (!isAbsolute(homeDirectory)) throw new TypeError('Expected an absolute user home directory');
@@ -188,24 +214,47 @@ export function openLearningStore(homeDirectory = homedir()) {
     }
   }
 
+  function save(input) {
+    return access((db) => {
+      if (!enabled(db)) return 'disabled';
+      const entry = outcomeRecord(input);
+      const { changes } = db.prepare('INSERT INTO outcomes VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+        .run(entry.projectId, entry.taskId, JSON.stringify(entry));
+      return changes === 1 ? 'recorded' : 'duplicate';
+    }, 'disabled', { write: true });
+  }
+
   return {
     setEnabled(value) {
       if (typeof value !== 'boolean') throw new TypeError('Expected a boolean learning preference');
       access((db) => db.prepare('UPDATE settings SET enabled = ? WHERE id = 1').run(Number(value)),
-        undefined, { write: true, create: value });
+        undefined, { write: true, create: true });
     },
     inspect() {
-      return access((db) => ({ enabled: enabled(db), outcomes: outcomes(db) }),
-        { enabled: false, outcomes: [] });
+      return access((db) => ({ enabled: enabled(db), chosen: true, outcomes: outcomes(db) }),
+        { enabled: false, chosen: false, outcomes: [] });
     },
-    record(input) {
-      return access((db) => {
-        if (!enabled(db)) return 'disabled';
-        const entry = outcomeRecord(input);
-        const { changes } = db.prepare('INSERT INTO outcomes VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-          .run(entry.projectId, entry.taskId, JSON.stringify(entry));
-        return changes === 1 ? 'recorded' : 'duplicate';
-      }, 'disabled', { write: true });
+    record: save,
+    settle({ assignments, ...input }) {
+      if (!Array.isArray(assignments)) throw new TypeError('Expected the run assignment ledger');
+      const attempts = assignments.filter((record) => record.id === input.taskId);
+      if (attempts.some((record) => OPEN_STATES.has(record.state))) {
+        throw new Error('Settle a task only after its attempts settle');
+      }
+      const final = attempts.at(-1);
+      if ((input.result === 'accepted' || input.result === 'rejected') && final?.state !== 'completed') {
+        throw new Error(`Settle a ${input.result} task only when its last attempt completed`);
+      }
+      if (!final) return { status: 'skipped', reason: 'no-attempt' };
+      const revision = modelRevision(final);
+      if (revision === null) return { status: 'skipped', reason: 'model-revision-unknown' };
+      if (typeof final.actualModelId !== 'string') return { status: 'skipped', reason: 'executed-model-unknown' };
+      if (!sameDispatchedModel(final.modelId, final.actualModelId)) {
+        return { status: 'skipped', reason: 'executed-model-differs' };
+      }
+      const outcome = { ...input, modelRevision: revision, attempts: attempts.length };
+      for (const field of ['elapsedMs', 'usage']) if (outcome[field] === undefined) delete outcome[field];
+      return { status: save(outcome) };
     },
     correct(input) {
       const entry = outcomeRecord(input);
