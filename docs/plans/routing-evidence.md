@@ -1,10 +1,9 @@
 # Routing evidence
 
-**Status:** active
+**Status:** complete
 
 Proposed on Dec 16, 2026, after an audit of 3.0 cross-provider selection in a
-live T3 Code session. Slices 1 and 2 merged on Dec 16, 2026. The other slices
-are proposed.
+live T3 Code session. All nine slices merged on Dec 16, 2026.
 
 [Planning index](../plans.md)
 
@@ -68,6 +67,15 @@ evidence that should drive a choice reaches it:
    [capacity and cost evidence](../../references/routed-assignments.md#capacity-and-cost-evidence)
    section stays provider-neutral. This applies to Slice 3 as well (promoted
    from Slice 2, #135).
+5. Routed skills load stored preferences through `loadRoutingPreferences`
+   and never pass a stored file's pins or limits to the selector directly
+   (promoted from Slice 5, #139).
+6. A session pin drops the personal allowlist for that session. A project
+   allowlist still applies, and a pin outside it is held and reported
+   (user, Dec 16, 2026; promoted from Slice 5, #139).
+7. A follow-up's `selectAssignment` capacity input leaves out the attempt's
+   own reservation, which already covers its follow-ups. This applies to
+   Build follow-ups as well (promoted from Slice 6, #144).
 
 ## Boundaries
 
