@@ -164,3 +164,42 @@ test('plain metered cost still needs allowMetered and no approval', t => {
   assert.equal(selectAssignment(input).decisive.code, 'metered-cost-not-authorized');
   assert.equal(selectAssignment({ ...input, limits: { allowMetered: true } }).status, 'assigned');
 });
+
+const shortFive = creditsSpendable => ({ rateLimits: { limitId: 'codex', creditsSpendable,
+  primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: reset },
+  secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: weeklyReset } } });
+
+function shortFixture(t, creditsSpendable = true) {
+  const input = fixture(t, { result: shortFive(creditsSpendable) });
+  const [codex] = input.candidates;
+  codex.estimates = codex.estimates.map(entry => ({ ...entry, min: 2, max: 3 }));
+  return input;
+}
+const fiveHour = result => alternative(result, 'codex').demand.find(entry => entry.window === '300 min');
+
+test('an approved credit route is not held for a window that is short but not at zero', t => {
+  const input = shortFixture(t);
+  const asked = select(input);
+  assert.equal(asked.status, 'held');
+  assert.equal(asked.decisive.code, 'credits-need-approval');
+  assert.equal(fiveHour(asked).fit, 'shortfall');
+  const approved = select(input, { ...base, creditApproval: approval });
+  assert.equal(approved.status, 'assigned');
+  assert.equal(approved.routeId, 'codex');
+  assert.equal(fiveHour(approved).fit, 'shortfall');
+});
+
+test('without spendable credits a short window stays a capacity shortfall despite approval', t => {
+  const result = select(shortFixture(t, false), { ...base, creditApproval: approval });
+  assert.equal(result.status, 'held');
+  assert.equal(result.decisive.code, 'capacity-shortfall');
+});
+
+test('an approved credit route ignores a window filled by a concurrent reservation', t => {
+  const input = shortFixture(t);
+  input.capacity.reservations = [{ id: 'busy', poolId, window: '300 min', amount: 1, unit: '%',
+    expiresAt: now + 60_000 }];
+  const result = select(input, { ...base, creditApproval: approval });
+  assert.equal(result.status, 'assigned');
+  assert.equal(result.routeId, 'codex');
+});

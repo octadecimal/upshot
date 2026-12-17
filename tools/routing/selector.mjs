@@ -101,15 +101,14 @@ function capacityAssessment(candidate, inputs, limits, approved = false) {
   // A job on a separate pool cannot block this route.
   const windows = capacity.limits.map(limit => build.limits.find(entry =>
     entry.poolId === limit.poolId && entry.window === limit.window));
-  // An approved credit route pays for its exhausted windows with credits.
-  const paid = limit => approved && limit.remaining === 0;
-  const counted = windows.filter((window, index) => !paid(capacity.limits[index]));
+  // An approved credit route pays for every short window with credits.
+  const counted = approved ? [] : windows;
   const unknown = !windows.length || counted.some(window => window.fit === 'unknown');
   const uncertain = counted.filter(window => window.fit === 'uncertain');
   const shortfalls = counted.filter(window => window.fit === 'shortfall');
   const unverifiableReserve = counted.some(window => window.reservations.length > 0
     && window.fit === 'unknown');
-  const exhausted = capacity.limits.some(limit => !paid(limit) && limit.status === 'exhausted');
+  const exhausted = !approved && capacity.status === 'exhausted';
   const uncertainReserve = uncertain.some(window => window.reserved > 0);
   let block = null;
   if (shortfalls.length || exhausted) block = reason('capacity-shortfall');

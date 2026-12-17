@@ -42,7 +42,8 @@ and a child starts only when the host confirms it.
   used up and credits would pay. The selector holds that route as
   `credits-need-approval`, with the window's `resetAt` when known, whatever
   `allowMetered` says. Only a matching `task.creditApproval` makes it usable,
-  and then the exhausted windows no longer count as a capacity shortfall.
+  and then none of its windows hold it on capacity, because credits pay
+  once any limit is reached.
   `limits.maxCost: { amount, currency }` requires a verified, matching upper
   estimate. An unknown billing class leaves the assignment held if there
   is no other eligible route.

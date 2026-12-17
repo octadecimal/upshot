@@ -331,8 +331,8 @@ Rules:
 credits as `{ kind: 'metered', includedExhausted: true }`. The selector holds
 that route as `credits-need-approval`, with the window's reset, before any
 capacity check and whatever `allowMetered` says. Only
-`task.creditApproval: { routeId }` makes it usable, and the exhausted
-windows then no longer count as a shortfall.
+`task.creditApproval: { routeId }` makes it usable, and then none of its
+windows hold it on capacity, because credits pay once any limit is reached.
 [Ask before spending credits](../../references/routed-assignments.md#ask-before-spending-credits)
 holds the one question and keeps the approval in the session.
 
@@ -345,6 +345,8 @@ Rules:
   in one session. It is never stored, written to a checkpoint or handoff, or
   turned into `allowMetered`.
 - A metered cost without `includedExhausted` keeps the `allowMetered` rule.
+- Never ask for an approval that cannot run: with it, the route's windows
+  are paid by credits and do not hold it on capacity.
 
 ### Slice 11: Parallel launches without demand estimates
 
