@@ -36,6 +36,13 @@ One scale applies across providers:
   unless evidence ranks them. No such evidence exists today, so the values
   are equal.
 
+Gemini 4 Neon is profiled for `worker.routine` and `worker.difficult` on one
+bounded regression-and-fix trial, run at the `low` thought level and recorded
+in the [Antigravity guide](providers/antigravity.md#follow-up-cancellation-and-neon-trials).
+That trial verified Neon as a worker, so it takes unbounded routine and
+difficult work. It does not rank Neon above Hydrogen, so the two have equal
+values for `worker.routine`, and Hydrogen stays the default.
+
 Equal profiles leave the choice to the selector's later reasons: capacity
 pressure, included allowance, stored preferences and, once enough outcomes
 exist, comparable history. Change a value only with evidence, such as a trial

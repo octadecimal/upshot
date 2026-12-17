@@ -35,14 +35,15 @@ the provider side.
 | --- | --- |
 | `planner` | None. Use another provider's planner |
 | `worker.narrow` | `Hydrogen` |
-| `worker.routine` | `Hydrogen` |
-| `worker.difficult` | None. Gemini 4 Neon is not profiled yet |
+| `worker.routine` | `Hydrogen`, `Neon` |
+| `worker.difficult` | `Neon` |
 
 Resolve a family to the live catalog's model ID, for example
-`gemini-4-hydrogen`, and record the model the run reports. Hydrogen has these
-tiers because a bounded worker run verified it, as the trial evidence below
-records. A key marked None has no curated profile, so a Gemini route takes
-only bounded work there. The [curated profiles](../routing-profiles.md) give
+`gemini-4-hydrogen`, and record the model the run reports. Hydrogen and Neon
+have these tiers because a bounded worker run verified each, as the trial
+evidence below records. Hydrogen is the default for `worker.routine`. Neon is
+the alternative there and the only family for `worker.difficult`. A key marked
+None has no curated profile, so a Gemini route takes only bounded work there. The [curated profiles](../routing-profiles.md) give
 each entry its selector value.
 
 ## Select the assignment
@@ -229,5 +230,7 @@ diff, so inspect it before reuse.
 child changed `counter.py` to `text.split()`, the same command passed two
 tests. The diff changed only `counter.py` and `test_counter.py`, and an
 independent rerun passed. Neon completed a bounded worker run, with one trial
-and only the `low` setting. This guide's role mapping leaves Neon unprofiled,
-and the [profile reference](../routing-profiles.md) is the place that changes.
+and only the `low` setting. The role mapping above names Neon for
+`worker.routine` and `worker.difficult` on that evidence. One low-thought run
+does not show Neon better than Hydrogen, so its value there equals
+Hydrogen's.
