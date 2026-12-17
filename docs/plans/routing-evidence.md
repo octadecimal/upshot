@@ -341,8 +341,11 @@ metered with it. A window without credits stays `capacity-shortfall`.
 
 ### Slice 11: Parallel launches without demand estimates
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** None
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Parallel and Build can start more than one worker on a provider
 when no demand estimate is available.
