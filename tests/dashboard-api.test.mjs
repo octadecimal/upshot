@@ -1016,3 +1016,169 @@ test('interactive GET /api/snapshot without X-Upshot-Poll keeps the server alive
   }
   assert.equal(existsSync(stoppedFile), false, 'interactive requests must refresh the idle timer');
 });
+
+test('monotonic read-only floor: deleting or hardlinking state/dashboard-read-only cannot fail open', async (t) => {
+  const { home, scratch, onCleanup } = setupEnv(t);
+  const sessionDir = join(scratch, 'ro-floor-session');
+  mkdirSync(join(sessionDir, 'state'), { recursive: true });
+  mkdirSync(join(sessionDir, 'content'), { recursive: true });
+  const roFlag = join(sessionDir, 'state', 'dashboard-read-only');
+  writeFileSync(roFlag, '1');
+  writeFileSync(join(sessionDir, 'content', 'dashboard.html'), '<!doctype html><body>Read-only floor</body>');
+
+  const preview = createPreviewServer({ sessionDir, home });
+  const info = await preview.start();
+  onCleanup(() => preview.stop('test complete'));
+  const { key, cookie } = await authenticate(info);
+
+  const openWs = () => new Promise((resolve, reject) => {
+    const socket = net.connect(info.port, info.host);
+    const wsKey = createHash('sha256').update('ws-check').digest('base64').slice(0, 24);
+    let data = '';
+    const timer = setTimeout(() => { socket.destroy(); reject(new Error('timeout')); }, 2000);
+    socket.on('connect', () => socket.write(
+      `GET /?key=${encodeURIComponent(key)} HTTP/1.1\r\n`
+      + `Host: ${hostOf(info)}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n`
+      + `Sec-WebSocket-Key: ${wsKey}\r\nSec-WebSocket-Version: 13\r\nOrigin: ${originOf(info)}\r\n\r\n`,
+    ));
+    socket.on('data', chunk => {
+      data += chunk.toString('utf8');
+      if (data.includes('\r\n\r\n')) {
+        clearTimeout(timer);
+        socket.destroy();
+        if (data.startsWith('HTTP/1.1 101')) resolve(true);
+        else reject(new Error('rejected'));
+      }
+    });
+    socket.on('close', () => { clearTimeout(timer); reject(new Error('closed')); });
+    socket.on('error', err => { clearTimeout(timer); reject(err); });
+  });
+
+  // Delete state/dashboard-read-only on the running server.
+  rmSync(roFlag);
+  const pageAfterDelete = await httpRequest(info, '/', { headers: { Cookie: cookie } });
+  assert.equal(pageAfterDelete.status, 200);
+  assert.doesNotMatch(pageAfterDelete.text, /upshotPreview/);
+  await assert.rejects(openWs(), /closed|rejected/);
+  assert.equal((await httpRequest(info, '/__stop', { method: 'POST', headers: { Cookie: cookie } })).status, 403);
+
+  // Replace state/dashboard-read-only with a hardlink.
+  const externalFlag = join(scratch, 'external-ro-flag');
+  writeFileSync(externalFlag, '1');
+  linkSync(externalFlag, roFlag);
+  const pageAfterHardlink = await httpRequest(info, '/', { headers: { Cookie: cookie } });
+  assert.equal(pageAfterHardlink.status, 200);
+  assert.doesNotMatch(pageAfterHardlink.text, /upshotPreview/);
+  await assert.rejects(openWs(), /closed|rejected/);
+  assert.equal((await httpRequest(info, '/__stop', { method: 'POST', headers: { Cookie: cookie } })).status, 403);
+});
+
+test('API activation requires both dashboard-read-only and dashboard-api regular flags', async (t) => {
+  const { home, cliJson, createProject } = setupEnv(t);
+  cliJson('register', createProject('atlas'), '--name', 'Atlas');
+  const { sessionDir } = cliJson('snapshot', '--stage');
+  // Remove dashboard-read-only leaving only dashboard-api = '1'.
+  rmSync(join(sessionDir, 'state', 'dashboard-read-only'));
+
+  // Startup still refuses non-loopback hosts when only dashboard-api exists.
+  assert.throws(() => createPreviewServer({ sessionDir, host: '0.0.0.0', home }), /loopback/i);
+
+  const preview = createPreviewServer({ sessionDir, home });
+  const info = await preview.start();
+  try {
+    const { cookie, page } = await authenticate(info);
+    assert.doesNotMatch(page.text, /upshot-csrf/);
+    assert.doesNotMatch(page.text, /upshotPreview/);
+    const snap = await httpRequest(info, '/api/snapshot', {
+      headers: { Cookie: cookie, Host: hostOf(info) },
+    });
+    assert.equal(snap.status, 404);
+    assert.match(snap.headers['content-type'], /^application\/json/i);
+  } finally {
+    await preview.stop('test complete');
+  }
+});
+
+test('raw filesystem and path-bearing errors never leak local or UNC paths in /api/* JSON responses', async (t) => {
+  const { home, cliJson, createProject } = setupEnv(t);
+  cliJson('register', createProject('atlas'), '--name', 'Atlas');
+  const { sessionDir } = cliJson('snapshot', '--stage');
+  const payload = { version: 1, strategy: 'balanced' };
+
+  const enoentRes = await handleDashboardApiRequest({
+    method: 'POST',
+    pathname: '/api/settings',
+    searchParams: new URLSearchParams(),
+    body: { target: 'routing', action: 'save', payload, expectedRevision: null },
+    sessionDir,
+    home,
+    writeFileImpl: () => {
+      const err = new Error("ENOENT: no such file or directory, open '/root/.upshot-routing/preferences.json.1.tmp'");
+      err.code = 'ENOENT';
+      err.syscall = 'open';
+      throw err;
+    },
+  });
+  assert.equal(enoentRes.status, 500);
+  const enoentText = JSON.stringify(enoentRes.body);
+  assert.doesNotMatch(enoentText, /\/root\/|preferences\.json|ENOENT/);
+
+  const uncRes = await handleDashboardApiRequest({
+    method: 'POST',
+    pathname: '/api/settings',
+    searchParams: new URLSearchParams(),
+    body: { target: 'routing', action: 'save', payload, expectedRevision: null },
+    sessionDir,
+    home,
+    writeFileImpl: () => {
+      throw new Error('Could not write \\\\srv\\share\\preferences.json');
+    },
+  });
+  assert.equal(uncRes.status, 400);
+  const uncText = JSON.stringify(uncRes.body);
+  assert.doesNotMatch(uncText, /srv|share|preferences\.json/);
+
+  const optRes = await handleDashboardApiRequest({
+    method: 'POST',
+    pathname: '/api/settings',
+    searchParams: new URLSearchParams(),
+    body: { target: 'routing', action: 'save', payload, expectedRevision: null },
+    sessionDir,
+    home,
+    writeFileImpl: () => {
+      throw new Error('Unexpected failure under /opt/upshot/work');
+    },
+  });
+  assert.equal(optRes.status, 400);
+  assert.doesNotMatch(JSON.stringify(optRes.body), /\/opt\//);
+});
+
+test('POSIX save tightens an existing 0o755 ~/.upshot-routing directory to 0o700 and writes 0o600 preferences.json', { skip: !isPosix }, async (t) => {
+  const { home, cliJson, createProject, onCleanup } = setupEnv(t);
+  cliJson('register', createProject('atlas'), '--name', 'Atlas');
+  const { sessionDir } = cliJson('snapshot', '--stage');
+
+  const routingDir = join(home, '.upshot-routing');
+  mkdirSync(routingDir, { recursive: true, mode: 0o755 });
+  chmodSync(routingDir, 0o755);
+  assert.equal(lstatSync(routingDir).mode & 0o777, 0o755);
+
+  const preview = createPreviewServer({ sessionDir, home });
+  const info = await preview.start();
+  onCleanup(() => preview.stop('test complete'));
+  const { cookie, csrf } = await authenticate(info);
+
+  const saveRes = await httpRequest(info, '/api/settings', {
+    method: 'POST',
+    headers: apiPostHeaders(info, cookie, csrf),
+    body: JSON.stringify({
+      target: 'routing',
+      action: 'save',
+      payload: { version: 1, strategy: 'balanced' },
+      expectedRevision: null,
+    }),
+  });
+  assert.equal(saveRes.status, 200);
+  assert.equal(lstatSync(routingDir).mode & 0o777, 0o700);
+  assert.equal(lstatSync(join(routingDir, 'preferences.json')).mode & 0o777, 0o600);
+});

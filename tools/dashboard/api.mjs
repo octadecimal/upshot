@@ -68,13 +68,20 @@ function isUnsafePathError(error) {
   return /unsafe|symlink|hardlink|private learning directory|regular private local dashboard file/i.test(msg);
 }
 
+const PATH_OR_ERRNO = /[A-Za-z]:\\|\\\\[^\\]+\\|(?:^|[\s'"`(])\/[^\s'"`)]+\/[^\s'"`)]+|\bE(?:NOENT|EXIST|NOTDIR|LOOP|ACCES|PERM|ROFS|ISDIR|BUSY|AGAIN|MFILE|NFILE|NOSPC|IO):/;
+
+function isSystemError(error) {
+  return typeof error?.syscall === 'string'
+    || /^E[A-Z0-9_]+$/.test(String(error?.code ?? ''));
+}
+
 function sanitizeClientMessage(message, fallback) {
   if (typeof message !== 'string') return fallback;
   const trimmed = message.trim();
   if (!trimmed) return fallback;
-  // Never leak local filesystem paths or multi-line stack traces.
+  // Never leak local filesystem paths, errno strings, or multi-line stack traces.
   const firstLine = trimmed.split(/\r?\n/, 1)[0];
-  if (/[A-Za-z]:\\|\/(?:Users|home|tmp|var|etc|private|mnt)\b/i.test(firstLine)) {
+  if (PATH_OR_ERRNO.test(firstLine)) {
     return fallback;
   }
   return firstLine.slice(0, 240);
@@ -117,6 +124,12 @@ function mapErrorResponse(error) {
         error: 'Refused unsafe local settings path (symlinks, hardlinks, or shared permissions are not allowed).',
         code: 'UNSAFE_PATH',
       },
+    };
+  }
+  if (isSystemError(error)) {
+    return {
+      status: 500,
+      body: { error: 'Could not access local dashboard storage.' },
     };
   }
   if (error instanceof TypeError || error instanceof RangeError || error instanceof Error) {
@@ -248,12 +261,19 @@ function assertSafeRoutingPaths(home, createDir = false) {
   if (!dirStat && createDir) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (isPosix) {
-      try { chmodSync(dir, 0o700); } catch { /* ignore */ }
+      chmodSync(dir, 0o700);
     }
     dirStat = lstatSync(dir, { throwIfNoEntry: false });
   }
   if (dirStat && !dirStat.isDirectory()) {
     throw apiError(403, 'Refused unsafe personal routing directory (symlinks are not allowed).', 'UNSAFE_PATH');
+  }
+  if (dirStat && createDir && isPosix && (dirStat.mode & 0o077) !== 0) {
+    chmodSync(dir, 0o700);
+    dirStat = lstatSync(dir, { throwIfNoEntry: false });
+    if (!dirStat || !dirStat.isDirectory() || (dirStat.mode & 0o077) !== 0) {
+      throw apiError(403, 'Refused unsafe personal routing directory permissions.', 'UNSAFE_PATH');
+    }
   }
   const filePath = join(dir, 'preferences.json');
   const fileStat = dirStat ? lstatSync(filePath, { throwIfNoEntry: false }) : null;
@@ -268,7 +288,11 @@ function writeAtomicPrivateFile(dir, filePath, content, writeFileImpl = writeFil
   try {
     writeFileImpl(pending, content, { mode: 0o600, flag: 'wx' });
     if (isPosix) {
-      try { chmodSync(pending, 0o600); } catch { /* ignore */ }
+      chmodSync(pending, 0o600);
+      const pendingStat = lstatSync(pending, { throwIfNoEntry: false });
+      if (!pendingStat || !pendingStat.isFile() || pendingStat.nlink !== 1 || (pendingStat.mode & 0o077) !== 0) {
+        throw apiError(403, 'Refused unsafe personal routing preferences file permissions.', 'UNSAFE_PATH');
+      }
     }
     retryWindowsFs(() => renameSync(pending, filePath));
   } finally {

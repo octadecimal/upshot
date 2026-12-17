@@ -294,8 +294,18 @@ function createPreviewServer(options) {
   const infoFile = stateFile('server-info');
   const stoppedFile = stateFile('server-stopped');
   const eventsFile = stateFile('events');
+  const hasRegularFlag = (name, requireOne = false) => {
+    const file = stateFile(name);
+    if (!regularContentStat(stateDir, file)) return false;
+    if (!requireOne) return true;
+    const text = readTextOrNull(file);
+    return text !== null && text.trim() === '1';
+  };
+  const hasDashboardReadOnlyFlag = () => hasRegularFlag('dashboard-read-only', false);
+  const hasDashboardApiFlag = () => hasRegularFlag('dashboard-api', true);
   const hasStartupDashboardFlag = fs.existsSync(stateFile('dashboard-read-only'))
     || fs.existsSync(stateFile('dashboard-api'));
+  const startupDashboardReadOnly = hasStartupDashboardFlag || hasDashboardReadOnlyFlag() || hasDashboardApiFlag();
   fs.rmSync(stoppedFile, { force: true });
 
   const bindHost = options.host || '127.0.0.1';
@@ -377,24 +387,16 @@ function createPreviewServer(options) {
     return newest && newest.file;
   }
 
-  function hasRegularFlag(name, requireOne = false) {
-    const file = stateFile(name);
-    if (!regularContentStat(stateDir, file)) return false;
-    if (!requireOne) return true;
-    const text = readTextOrNull(file);
-    return text !== null && text.trim() === '1';
-  }
-
   function isDashboardReadOnly() {
-    return hasRegularFlag('dashboard-read-only', false);
+    return startupDashboardReadOnly || hasDashboardReadOnlyFlag() || hasDashboardApiFlag();
   }
 
-  function hasDashboardApiFlag() {
-    return hasRegularFlag('dashboard-api', true);
+  function hasBothDashboardApiFlags() {
+    return hasDashboardReadOnlyFlag() && hasDashboardApiFlag();
   }
 
   function isDashboardApiActive() {
-    return hasDashboardApiFlag() && isLoopbackHost(bindHost) && isLoopbackHost(displayHost);
+    return hasBothDashboardApiFlags() && isLoopbackHost(bindHost) && isLoopbackHost(displayHost);
   }
 
   function allowedApiHosts() {
@@ -553,7 +555,7 @@ function createPreviewServer(options) {
     if (!hasValidSessionCookie(request)) {
       return sendJson(response, 403, { error: 'Session authentication required.' });
     }
-    if (!hasDashboardApiFlag()) {
+    if (!hasBothDashboardApiFlags()) {
       return sendJson(response, 404, { error: 'Dashboard API is not enabled.' });
     }
     if (!isLoopbackHost(bindHost) || !isLoopbackHost(displayHost)) {
@@ -694,7 +696,7 @@ function createPreviewServer(options) {
       return reply(200, 'application/json', JSON.stringify({ status: 'ok', port }));
     }
     if (route === 'POST /__stop') {
-      const readOnlyActive = isDashboardReadOnly() || hasDashboardApiFlag();
+      const readOnlyActive = isDashboardReadOnly();
       if (!originAllowed(request) || (readOnlyActive && (!url.searchParams.has('key') || request.headers.origin !== undefined))) {
         return reply(403, TEXT_TYPE, 'Forbidden');
       }
@@ -735,7 +737,7 @@ function createPreviewServer(options) {
   function onUpgradeRequest(request, socket, head) {
     const url = parseRequestUrl(request);
     const clientKey = request.headers['sec-websocket-key'];
-    const readOnlyActive = isDashboardReadOnly() || hasDashboardApiFlag();
+    const readOnlyActive = isDashboardReadOnly();
     if (readOnlyActive || !url || url.pathname !== '/' || !clientKey || !isAuthorized(url, request) || !originAllowed(request)) {
       socket.destroy();
       return;
