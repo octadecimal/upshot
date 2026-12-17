@@ -1,10 +1,11 @@
 # Routing evidence
 
-**Status:** complete
+**Status:** active
 
 Proposed on Dec 16, 2026, after an audit of 3.0 cross-provider selection in a
 live T3 Code session. Slices 1 to 9 merged on Dec 16, 2026. Slices 10 and
 11, follow-ups that Slice 6 reported, merged after the user's testing.
+Slice 12, a follow-up for default demand rates, is proposed.
 
 [Planning index](../plans.md)
 
@@ -385,6 +386,47 @@ Rules:
   later launch.
 - A follow-up still leaves out its own reservation (Decision 7). A sized own
   reservation would hold it as `capacity-unverified`.
+
+### Slice 12: Default demand rates for routed work
+
+- **Status:** proposed
+- **Depends on:** None
+
+**Outcome** Routing starts from a dated default demand rate for each model,
+so a task gets a demand range instead of `unknown`. Real readings and
+learned outcomes replace a default once they exist.
+
+The slice covers:
+
+- Ship a dated table in the plugin, like the curated profiles of Slice 4,
+  that gives each model's share of its weekly allowance per active hour.
+  The user chose to ship it in Upshot on Dec 17, 2026. Its first values come
+  from a usage chart the user shared that day as a rough reference: the
+  share of a weekly allowance used by 40 active coding hours, with one model
+  used exclusively.
+
+  | Model | % of weekly allowance per active hour |
+  | --- | --- |
+  | gemini-4-hydrogen | 0.70 |
+  | gpt-6.2-sol | 0.84 |
+  | claude-opus-5-5 | 0.86 |
+  | gemini-4-neon | 1.12 |
+  | gpt-6.3-astra | 1.34 |
+  | claude-fable-5-2 | 6.17 |
+
+- Turn a rate into an estimate range by multiplying it by a typical
+  duration for the task's tier (narrow, routine, difficult), with a margin.
+  The table and the durations apply to weekly windows only. The chart
+  excludes five-hour caps, so a five-hour window stays unknown without a
+  reading.
+- A measured reading, and later a learned outcome for the same model,
+  takes precedence over a default. A model the table does not list keeps
+  an unknown estimate.
+- The table holds no account data and no member's own usage.
+
+**Verify** Tests show a routine task on a listed model getting an estimate
+range from the table, a reading or learned outcome replacing it, an
+unlisted model staying unknown, and a five-hour window staying unknown.
 
 ## Considered and set aside
 
