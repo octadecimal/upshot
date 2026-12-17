@@ -444,6 +444,9 @@ test('CSS clamps right-edge 4px minimum bars inside .gantt and widens status col
   assert.match(css, /\.upshot-work \.gbar\s*\{[^}]*max-width:\s*100%/);
   assert.match(css, /\.upshot-work \.axis\s*\{[^}]*grid-template-columns:\s*42% 1fr minmax\(84px, auto\)/);
   assert.match(css, /\.upshot-work \.t-row\s*\{[^}]*grid-template-columns:\s*42% 1fr minmax\(84px, auto\)/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /\.upshot-work \.t-row \.gantt\s*\{[^}]*grid-column:\s*1 \/ -1/);
+  assert.match(css, /\.upshot-work \.axis > span:first-child/);
 
   const observedAt = '2026-12-16T12:00:00Z';
   const range24h = timelinePanel.computeTimelineRange([], observedAt, '24h');

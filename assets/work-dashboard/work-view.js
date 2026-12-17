@@ -107,6 +107,17 @@ function safeGithubLink(doc, href, label) {
   }
 }
 
+function isDescendant(container, target) {
+  if (!container || !target) return false;
+  if (typeof container.contains === 'function') return container.contains(target);
+  let cur = target;
+  while (cur) {
+    if (cur === container) return true;
+    cur = cur.parentNode;
+  }
+  return false;
+}
+
 function readCsrfMeta(doc) {
   const meta = doc?.querySelector?.('meta[name="upshot-csrf"]');
   return meta?.getAttribute?.('content') || null;
@@ -154,6 +165,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     apiErrorStatus: null,
     refreshing: false,
     coverageOpen: false,
+    mobileInspectorOpen: false,
   };
 
   let customInspectorNode = null;
@@ -183,12 +195,58 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   const subbarEl = el(doc, 'div', 'subbar');
   const splitEl = el(doc, 'div', 'split');
   const mainPaneEl = el(doc, 'div', 'main-pane');
+  const inspectorBackdropEl = el(doc, 'div', 'inspector-backdrop');
+  inspectorBackdropEl.setAttribute('aria-hidden', 'true');
+  const inspectorSheetEl = el(doc, 'div', 'inspector-sheet');
+  const inspectorSheetHandleEl = el(doc, 'span', 'inspector-sheet-handle');
+  inspectorSheetHandleEl.setAttribute('aria-hidden', 'true');
+  const inspectorSheetTitleEl = el(doc, 'span', 'inspector-sheet-title', 'Details');
+  const inspectorCloseBtn = btn(doc, 'insp-close-btn', () => closeMobileInspector(), 'Close ×');
+  inspectorCloseBtn.setAttribute('aria-label', 'Close inspector');
+  const inspectorSheetBarEl = el(
+    doc,
+    'div',
+    'inspector-sheet-bar',
+    inspectorSheetHandleEl,
+    el(doc, 'div', 'inspector-sheet-bar-row', inspectorSheetTitleEl, inspectorCloseBtn),
+  );
   const inspectorEl = el(doc, 'aside', 'inspector');
   inspectorEl.setAttribute('aria-label', 'Inspector');
+  inspectorSheetEl.append(inspectorSheetBarEl, inspectorEl);
+  inspectorBackdropEl.addEventListener('click', () => closeMobileInspector());
   const footerEl = el(doc, 'footer', 'work-footer');
-  splitEl.append(mainPaneEl, inspectorEl);
+  splitEl.append(mainPaneEl, inspectorBackdropEl, inspectorSheetEl);
   app.append(stickyHeadEl, subbarEl, splitEl, footerEl);
   root.replaceChildren(app);
+
+  function syncMobileInspectorChrome() {
+    const visible = state.surface === 'work' && Boolean(state.project);
+    if (!visible) state.mobileInspectorOpen = false;
+    inspectorEl.hidden = !visible;
+    inspectorSheetEl.hidden = !visible;
+    inspectorBackdropEl.hidden = !visible;
+    const sheetOpen = visible && state.mobileInspectorOpen;
+    inspectorSheetEl.classList.toggle('mobile-inspector-open', sheetOpen);
+    inspectorBackdropEl.classList.toggle('mobile-inspector-open', sheetOpen);
+    inspectorSheetTitleEl.textContent = customInspectorNode
+      ? 'Details'
+      : state.inspectKind === 'task'
+        ? 'Task routing'
+        : 'Slice details';
+  }
+
+  function openMobileInspector() {
+    if (state.surface !== 'work' || !state.project) return;
+    state.mobileInspectorOpen = true;
+    inspectorEl.scrollTop = 0;
+    syncMobileInspectorChrome();
+  }
+
+  function closeMobileInspector() {
+    if (!state.mobileInspectorOpen) return;
+    state.mobileInspectorOpen = false;
+    syncMobileInspectorChrome();
+  }
 
   function syncStickyHeadHeight() {
     const height = stickyHeadEl?.offsetHeight;
@@ -231,6 +289,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         } else {
           inspectorOwner = 'slice';
         }
+        openMobileInspector();
       },
     };
   }
@@ -272,8 +331,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     }
     state.selectedSliceRef = ref;
     state.inspectKind = 'slice';
+    state.mobileInspectorOpen = true;
     if (state.mode === 'timeline') state.mode = 'list';
     renderAll();
+    inspectorEl.scrollTop = 0;
     sliceHandle?.select?.(ref, true);
   }
 
@@ -317,10 +378,12 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     state.surface = 'work';
     state.selectedTaskId = targetId;
     state.inspectKind = 'task';
+    state.mobileInspectorOpen = true;
     if (targetTask && !state.project) {
       state.project = targetProject;
     }
     renderAll();
+    inspectorEl.scrollTop = 0;
   }
 
   function setInspector(node) {
@@ -494,8 +557,30 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     }
   }
 
+  function onDocumentKeyDown(event) {
+    if (destroyed || event?.key !== 'Escape') return;
+    if (state.coverageOpen) {
+      state.coverageOpen = false;
+      renderTopbar();
+      return;
+    }
+    if (state.mobileInspectorOpen) {
+      closeMobileInspector();
+    }
+  }
+
+  function onDocumentClick(event) {
+    if (destroyed || !state.coverageOpen) return;
+    const covWrap = topbarEl.querySelector?.('.cov-wrap');
+    if (covWrap && isDescendant(covWrap, event?.target)) return;
+    state.coverageOpen = false;
+    renderTopbar();
+  }
+
   if (typeof doc?.addEventListener === 'function') {
     doc.addEventListener('visibilitychange', onVisibilityChange);
+    doc.addEventListener('keydown', onDocumentKeyDown);
+    doc.addEventListener('click', onDocumentClick);
   }
 
   function currentProjectTasks() {
@@ -597,6 +682,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         } else {
           inspectorOwner = 'slice';
         }
+        openMobileInspector();
       }
     });
     sliceProjectId = state.project.id;
@@ -659,6 +745,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       state.planFilter = 'all';
       state.selectedSliceRef = null;
       state.selectedTaskId = null;
+      state.mobileInspectorOpen = false;
       customInspectorNode = null;
       state.surface = 'work';
       renderAll();
@@ -701,7 +788,8 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     const covWrap = el(doc, 'div', 'cov-wrap');
     const covDot = el(doc, 'span', 'cov-dot');
     covDot.style.setProperty('--c', toneVar(coverage.tone));
-    const covBtn = btn(doc, 'cov-pill', () => {
+    const covBtn = btn(doc, 'cov-pill', event => {
+      event?.stopPropagation?.();
       state.coverageOpen = !state.coverageOpen;
       renderTopbar();
     }, covDot, el(doc, 'span', '', coverage.pillLabel));
@@ -710,9 +798,18 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
 
     const covPop = el(doc, 'div', 'cov-popover');
     covPop.hidden = !state.coverageOpen;
+    covPop.addEventListener('click', event => event?.stopPropagation?.());
+    const covCloseBtn = btn(doc, 'cov-close-btn', event => {
+      event?.stopPropagation?.();
+      state.coverageOpen = false;
+      renderTopbar();
+    }, '×');
+    covCloseBtn.setAttribute('aria-label', 'Close source & coverage status');
     covPop.append(el(doc, 'div', 'cov-popover-head',
       el(doc, 'span', '', 'Source & coverage status'),
-      el(doc, 'span', '', coverage.pillLabel)));
+      el(doc, 'span', 'cov-popover-head-right',
+        el(doc, 'span', '', coverage.pillLabel),
+        covCloseBtn)));
     const covKv = el(doc, 'div', 'kv-box');
     for (const row of coverage.details) {
       const val = el(doc, 'span', 'kv-val', row.value);
@@ -828,8 +925,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
           state.surface = 'work';
           state.selectedTaskId = entry.id;
           state.inspectKind = 'task';
+          state.mobileInspectorOpen = true;
           customInspectorNode = null;
           renderAll();
+          inspectorEl.scrollTop = 0;
         },
         createProviderIcon(provider, doc),
         el(doc, 'span', 't-pill-title', label),
@@ -903,6 +1002,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         state.surface = 'work';
         state.mode = mode;
         state.inspectKind = mode === 'timeline' ? 'task' : 'slice';
+        state.mobileInspectorOpen = false;
         customInspectorNode = null;
         renderAll();
       }, MODE_LABELS[mode]);
@@ -1197,11 +1297,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   }
 
   function renderInspector() {
+    syncMobileInspectorChrome();
     if (state.surface !== 'work' || !state.project) {
-      inspectorEl.hidden = true;
       return;
     }
-    inspectorEl.hidden = false;
 
     if (customInspectorNode) {
       inspectorOwner = 'custom';
@@ -1419,6 +1518,8 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       }
       if (typeof doc?.removeEventListener === 'function') {
         doc.removeEventListener('visibilitychange', onVisibilityChange);
+        doc.removeEventListener('keydown', onDocumentKeyDown);
+        doc.removeEventListener('click', onDocumentClick);
       }
     },
     getState: () => buildPanelState(),

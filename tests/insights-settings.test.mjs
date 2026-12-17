@@ -1277,3 +1277,37 @@ test('Findings 1, 2, & 3 E2E: per-pool storage prevents overwrites, targeted cle
       && saved.observations[0].remaining === 88;
   });
 });
+
+test('Settings mobile keyboard attributes and panels-view.css mobile ergonomics', () => {
+  const { doc } = createMockDom();
+  const container = doc.createElement('div');
+  const snapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [],
+    pools: [],
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'local', defaultOpenOnly: true, defaultView: 'list' },
+    insights: {
+      learning: { enabled: false, chosen: false, totalOutcomes: 0, projectIds: [], groups: [], error: null },
+      routing: { personal: null, personalRaw: null, personalRevision: null, personalError: null, projects: [] },
+      profiles: [],
+    },
+  };
+  const handle = settingsPanel.mountPanel(container, { snapshot, uiPrefs: snapshot.uiPrefs, apiAvailable: true }, {
+    api: { available: true, post: async () => ({ ok: true }), refresh: async () => ({ ok: true }) },
+    shell: { applyUiPrefs() {} },
+  });
+
+  assert.equal(container.querySelector('#set-max-cost-amount').getAttribute('inputmode'), 'decimal');
+  assert.equal(container.querySelector('#set-max-cost-currency').getAttribute('autocapitalize'), 'characters');
+  assert.equal(container.querySelector('#set-routing-pin').getAttribute('autocapitalize'), 'none');
+  assert.equal(container.querySelector('#set-routing-pin').getAttribute('spellcheck'), 'false');
+  assert.equal(container.querySelector('#set-cap-rem-300-min').getAttribute('inputmode'), 'decimal');
+  assert.equal(container.querySelector('#set-cap-reset-300-min').getAttribute('autocapitalize'), 'none');
+  handle.destroy();
+
+  const css = readFileSync(new URL('../assets/work-dashboard/panels-view.css', import.meta.url), 'utf8');
+  assert.match(css, /\.upshot-work \.panel-input,\s*\.upshot-work \.panel-select,\s*\.upshot-work \.panel-textarea\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.upshot-work \.switch-btn\s*\{[^}]*width:\s*44px;[^}]*height:\s*26px/);
+  assert.match(css, /\.upshot-work \.prof-table thead\s*\{\s*display:\s*none;/);
+  assert.match(css, /\.upshot-work \.policy-kv \.kv\s*\{[^}]*flex-direction:\s*column/);
+});

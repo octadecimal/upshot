@@ -1226,6 +1226,7 @@ export function mountPanel(container, initialState, host = {}) {
     const amountInput = el(doc, 'input', 'panel-input');
     amountInput.id = 'set-max-cost-amount';
     amountInput.type = 'text';
+    amountInput.setAttribute('inputmode', 'decimal');
     amountInput.placeholder = 'Optional (e.g. 2.50)';
     amountInput.value = routingForm.maxCostAmount;
     amountInput.disabled = readOnly || routingBusy;
@@ -1241,6 +1242,9 @@ export function mountPanel(container, initialState, host = {}) {
     const currInput = el(doc, 'input', 'panel-input mono');
     currInput.id = 'set-max-cost-currency';
     currInput.type = 'text';
+    currInput.setAttribute('autocapitalize', 'characters');
+    currInput.setAttribute('autocorrect', 'off');
+    currInput.setAttribute('spellcheck', 'false');
     currInput.placeholder = 'USD';
     currInput.value = routingForm.maxCostCurrency;
     currInput.disabled = readOnly || routingBusy;
@@ -1263,6 +1267,9 @@ export function mountPanel(container, initialState, host = {}) {
     const pinInput = el(doc, 'input', 'panel-input mono');
     pinInput.id = 'set-routing-pin';
     pinInput.type = 'text';
+    pinInput.setAttribute('autocapitalize', 'none');
+    pinInput.setAttribute('autocorrect', 'off');
+    pinInput.setAttribute('spellcheck', 'false');
     pinInput.placeholder = 'modelProvider=anthropic, host=claude-code';
     pinInput.value = routingForm.pinText;
     pinInput.disabled = readOnly || routingBusy;
@@ -1282,6 +1289,9 @@ export function mountPanel(container, initialState, host = {}) {
     allowLbl.setAttribute('for', 'set-routing-allow');
     const allowInput = el(doc, 'textarea', 'panel-textarea mono');
     allowInput.id = 'set-routing-allow';
+    allowInput.setAttribute('autocapitalize', 'none');
+    allowInput.setAttribute('autocorrect', 'off');
+    allowInput.setAttribute('spellcheck', 'false');
     allowInput.placeholder = 'modelProvider=anthropic\nmodelProvider=google';
     allowInput.value = routingForm.allowText;
     allowInput.disabled = readOnly || routingBusy;
@@ -1298,6 +1308,9 @@ export function mountPanel(container, initialState, host = {}) {
     preferLbl.setAttribute('for', 'set-routing-prefer');
     const preferInput = el(doc, 'textarea', 'panel-textarea mono');
     preferInput.id = 'set-routing-prefer';
+    preferInput.setAttribute('autocapitalize', 'none');
+    preferInput.setAttribute('autocorrect', 'off');
+    preferInput.setAttribute('spellcheck', 'false');
     preferInput.placeholder = 'modelProvider=anthropic\nmodelProvider=google';
     preferInput.value = routingForm.preferText;
     preferInput.disabled = readOnly || routingBusy;
@@ -1349,6 +1362,9 @@ export function mountPanel(container, initialState, host = {}) {
     const ovPinInput = el(doc, 'input', 'panel-input mono');
     ovPinInput.id = 'set-override-pin';
     ovPinInput.type = 'text';
+    ovPinInput.setAttribute('autocapitalize', 'none');
+    ovPinInput.setAttribute('autocorrect', 'off');
+    ovPinInput.setAttribute('spellcheck', 'false');
     ovPinInput.placeholder = 'modelProvider=google';
     ovPinInput.value = routingForm.overridePinText;
     ovPinInput.disabled = readOnly || routingBusy;
@@ -1368,6 +1384,9 @@ export function mountPanel(container, initialState, host = {}) {
     ovAllowLbl.setAttribute('for', 'set-override-allow');
     const ovAllowInput = el(doc, 'textarea', 'panel-textarea mono');
     ovAllowInput.id = 'set-override-allow';
+    ovAllowInput.setAttribute('autocapitalize', 'none');
+    ovAllowInput.setAttribute('autocorrect', 'off');
+    ovAllowInput.setAttribute('spellcheck', 'false');
     ovAllowInput.placeholder = '1 filter/line';
     ovAllowInput.value = routingForm.overrideAllowText;
     ovAllowInput.disabled = readOnly || routingBusy;
@@ -1382,6 +1401,9 @@ export function mountPanel(container, initialState, host = {}) {
     ovPreferLbl.setAttribute('for', 'set-override-prefer');
     const ovPreferInput = el(doc, 'textarea', 'panel-textarea mono');
     ovPreferInput.id = 'set-override-prefer';
+    ovPreferInput.setAttribute('autocapitalize', 'none');
+    ovPreferInput.setAttribute('autocorrect', 'off');
+    ovPreferInput.setAttribute('spellcheck', 'false');
     ovPreferInput.placeholder = '1 filter/line';
     ovPreferInput.value = routingForm.overridePreferText;
     ovPreferInput.disabled = readOnly || routingBusy;
@@ -1399,6 +1421,9 @@ export function mountPanel(container, initialState, host = {}) {
     const ovExpInput = el(doc, 'input', 'panel-input mono');
     ovExpInput.id = 'set-override-expires';
     ovExpInput.type = 'text';
+    ovExpInput.setAttribute('autocapitalize', 'none');
+    ovExpInput.setAttribute('autocorrect', 'off');
+    ovExpInput.setAttribute('spellcheck', 'false');
     ovExpInput.placeholder = '2026-12-21T22:00:00Z';
     ovExpInput.value = routingForm.overrideExpiresAt;
     ovExpInput.disabled = readOnly || routingBusy;
@@ -1775,6 +1800,9 @@ export function mountPanel(container, initialState, host = {}) {
       const scopeInput = el(doc, 'input', 'panel-input mono');
       scopeInput.id = 'set-cap-scope';
       scopeInput.type = 'text';
+      scopeInput.setAttribute('autocapitalize', 'none');
+      scopeInput.setAttribute('autocorrect', 'off');
+      scopeInput.setAttribute('spellcheck', 'false');
       scopeInput.placeholder = 'demo or acct-a';
       scopeInput.value = capacityForm.scope;
       scopeInput.disabled = readOnly || capacityBusy;
@@ -1792,6 +1820,9 @@ export function mountPanel(container, initialState, host = {}) {
         const limInput = el(doc, 'input', 'panel-input mono');
         limInput.id = 'set-cap-limit';
         limInput.type = 'text';
+        limInput.setAttribute('autocapitalize', 'none');
+        limInput.setAttribute('autocorrect', 'off');
+        limInput.setAttribute('spellcheck', 'false');
         limInput.placeholder = 'codex';
         limInput.value = capacityForm.limitId;
         limInput.disabled = readOnly || capacityBusy;
@@ -1844,6 +1875,7 @@ export function mountPanel(container, initialState, host = {}) {
       const remInput = el(doc, 'input', 'panel-input');
       remInput.id = remId;
       remInput.type = 'text';
+      remInput.setAttribute('inputmode', 'decimal');
       remInput.placeholder = snapshotWin && Number.isFinite(snapshotWin.remaining)
         ? `Blank keeps unchanged (was ${snapshotWin.remaining}%)`
         : '0–100 (leave blank to skip)';
@@ -1869,6 +1901,9 @@ export function mountPanel(container, initialState, host = {}) {
       const resetInput = el(doc, 'input', 'panel-input mono');
       resetInput.id = resetId;
       resetInput.type = 'text';
+      resetInput.setAttribute('autocapitalize', 'none');
+      resetInput.setAttribute('autocorrect', 'off');
+      resetInput.setAttribute('spellcheck', 'false');
       resetInput.placeholder = '+4h or ISO timestamp';
       resetInput.value = currentWin.resetAt;
       resetInput.disabled = readOnly || capacityBusy;
