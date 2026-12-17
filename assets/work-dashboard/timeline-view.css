@@ -43,7 +43,7 @@
 
 .upshot-work .axis {
   display: grid;
-  grid-template-columns: 42% 1fr 56px;
+  grid-template-columns: 42% 1fr minmax(84px, auto);
   gap: 8px;
   font: 10px/1.2 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   color: var(--dim, #6f7f91);
@@ -73,7 +73,7 @@
 
 .upshot-work .t-row {
   display: grid;
-  grid-template-columns: 42% 1fr 56px;
+  grid-template-columns: 42% 1fr minmax(84px, auto);
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -160,9 +160,10 @@
   height: 10px;
   border-radius: 999px;
   background: var(--c, var(--mint, #5ce1b0));
-  margin-left: var(--x, 0%);
+  margin-left: min(var(--x, 0%), calc(100% - 4px));
   width: var(--w, 0%);
   min-width: 4px;
+  max-width: 100%;
   flex-shrink: 0;
 }
 
@@ -231,6 +232,6 @@
 @media (max-width: 680px) {
   .upshot-work .axis,
   .upshot-work .t-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 56px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(84px, auto);
   }
 }

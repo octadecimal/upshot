@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import * as timelinePanel from '../assets/work-dashboard/timeline-view.js';
@@ -17,13 +18,19 @@ function createMockNode(tag, ns = null) {
     open: false,
     scrollTop: 0,
     children: [],
+    parentNode: null,
     ownerDocument: null,
+    focusCalls: [],
     style: {
       setProperty(k, v) { styles.set(k, String(v)); },
       getPropertyValue(k) { return styles.get(k) ?? ''; },
     },
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.get(k) ?? null; },
+    focus(opts) {
+      node.focusCalls.push(opts ?? null);
+      if (node.ownerDocument) node.ownerDocument.activeElement = node;
+    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
@@ -39,11 +46,15 @@ function createMockNode(tag, ns = null) {
         if (typeof item === 'string') {
           node.textContent += item;
         } else if (item) {
+          item.parentNode = node;
           node.children.push(item);
         }
       }
     },
     replaceChildren(...items) {
+      for (const child of node.children) {
+        if (child && typeof child === 'object') child.parentNode = null;
+      }
       node.children = [];
       node.textContent = '';
       node.append(...items);
@@ -54,6 +65,7 @@ function createMockNode(tag, ns = null) {
 
 function createMockDoc() {
   const doc = {
+    activeElement: null,
     createElement(tag) {
       const n = createMockNode(tag);
       n.ownerDocument = doc;
@@ -241,6 +253,7 @@ test('formatAxisTicks and formatTimestamp format Local and UTC accurately with N
 });
 
 test('mountPanel renders Study 02 toolbar, provider icons, friendly models, collapsible history, slice jump, plan filter, and preserves state across update()', () => {
+  timelinePanel.resetTimelineStateCache();
   const doc = createMockDoc();
   const container = doc.createElement('div');
   const host = makeHost();
@@ -422,4 +435,134 @@ test('mountPanel renders Study 02 toolbar, provider icons, friendly models, coll
 
   handle.destroy();
   assert.equal(root.children.length, 0);
+});
+
+test('CSS clamps right-edge 4px minimum bars inside .gantt and widens status column to minmax(84px, auto)', () => {
+  const css = readFileSync(new URL('../assets/work-dashboard/timeline-view.css', import.meta.url), 'utf8');
+  assert.match(css, /\.upshot-work \.gbar\s*\{[^}]*margin-left:\s*min\(var\(--x,\s*0%\),\s*calc\(100% - 4px\)\)/);
+  assert.match(css, /\.upshot-work \.gbar\s*\{[^}]*min-width:\s*4px/);
+  assert.match(css, /\.upshot-work \.gbar\s*\{[^}]*max-width:\s*100%/);
+  assert.match(css, /\.upshot-work \.axis\s*\{[^}]*grid-template-columns:\s*42% 1fr minmax\(84px, auto\)/);
+  assert.match(css, /\.upshot-work \.t-row\s*\{[^}]*grid-template-columns:\s*42% 1fr minmax\(84px, auto\)/);
+
+  const observedAt = '2026-12-16T12:00:00Z';
+  const range24h = timelinePanel.computeTimelineRange([], observedAt, '24h');
+  const recent = timelinePanel.computeBarGeometry({
+    startedAt: '2026-12-16T11:59:30Z',
+  }, range24h, { observedAt, evidence: 'current' });
+  assert.ok(recent);
+  assert.equal(recent.left, 99.5);
+  assert.equal(recent.width, 0.5);
+});
+
+test('preserves keyboard focus across update(), range toggles, and tz toggles without stealing external focus', () => {
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const container = doc.createElement('div');
+  const host = makeHost();
+
+  const state = {
+    snapshot: { observedAt: '2026-12-16T12:00:00Z', projects: [], pools: [] },
+    projectId: 'atlas',
+    project: {
+      id: 'atlas',
+      name: 'Atlas',
+      tasks: [
+        { id: 't1', title: 'Search filters', sliceRef: 'release-24/3', status: 'started', active: true, startedAt: '2026-12-16T11:45:00Z' },
+        { id: 't2', title: 'Done work', status: 'completed', active: false, startedAt: '2026-12-16T10:15:00Z', endedAt: '2026-12-16T10:45:00Z' },
+      ],
+      sources: { assignments: 'available', assignmentsObservedAt: '2026-12-16T12:00:00Z' },
+    },
+    planFilter: 'all',
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'local', defaultOpenOnly: true, defaultView: 'timeline' },
+    selectedSliceRef: null,
+    selectedTaskId: 't1',
+    apiAvailable: false,
+  };
+
+  const handle = timelinePanel.mountPanel(container, state, host);
+  const root = container.children[0];
+
+  // Focus a task row, then trigger update() -> focus is restored to the new row with preventScroll.
+  const firstRow = findAll(root, n => n.className === 't-row')[0];
+  firstRow.focus();
+  handle.update({ ...state, snapshot: { observedAt: '2026-12-16T12:01:00Z', projects: [], pools: [] } });
+  const restoredRow = findAll(root, n => n.className === 't-row')[0];
+  assert.notEqual(restoredRow, firstRow);
+  assert.equal(doc.activeElement, restoredRow);
+  assert.deepEqual(restoredRow.focusCalls[0], { preventScroll: true });
+
+  // Focus a range button and click it -> focus stays on the newly rendered range button.
+  const range6h = findAll(root, n => n.getAttribute('data-range') === '6h')[0];
+  range6h.focus();
+  range6h.click();
+  const restored6h = findAll(root, n => n.getAttribute('data-range') === '6h')[0];
+  assert.equal(doc.activeElement, restored6h);
+
+  // Focus UTC toggle and click it -> focus stays on UTC toggle.
+  const utcBtn = findAll(root, n => n.getAttribute('data-tz') === 'utc')[0];
+  utcBtn.focus();
+  utcBtn.click();
+  assert.equal(doc.activeElement, findAll(root, n => n.getAttribute('data-tz') === 'utc')[0]);
+
+  // When focus is outside root (e.g. a topbar button), update() must NOT steal focus.
+  const externalBtn = doc.createElement('button');
+  externalBtn.focus();
+  handle.update({ ...state, snapshot: { observedAt: '2026-12-16T12:02:00Z', projects: [], pools: [] } });
+  assert.equal(doc.activeElement, externalBtn);
+
+  handle.destroy();
+});
+
+test('unmount and remount for the same project preserves range, manual timezone override, and history collapse state', () => {
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const container = doc.createElement('div');
+  const host = makeHost();
+
+  const makeState = (projectId) => ({
+    snapshot: { observedAt: '2026-12-16T12:00:00Z', projects: [], pools: [] },
+    projectId,
+    project: {
+      id: projectId,
+      name: projectId,
+      tasks: [
+        { id: 'a1', title: 'Active task', status: 'started', active: true, startedAt: '2026-12-16T11:45:00Z' },
+        { id: 'h1', title: 'Done task', status: 'completed', active: false, startedAt: '2026-12-16T10:15:00Z', endedAt: '2026-12-16T10:45:00Z' },
+      ],
+      sources: { assignments: 'available', assignmentsObservedAt: '2026-12-16T12:00:00Z' },
+    },
+    planFilter: 'all',
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'local', defaultOpenOnly: true, defaultView: 'timeline' },
+    selectedSliceRef: null,
+    selectedTaskId: null,
+    apiAvailable: false,
+  });
+
+  const handle1 = timelinePanel.mountPanel(container, makeState('atlas'), host);
+  const root1 = container.children[0];
+  findAll(root1, n => n.getAttribute('data-range') === '24h')[0].click();
+  findAll(root1, n => n.getAttribute('data-tz') === 'utc')[0].click();
+  const details1 = findAll(root1, n => n.tagName === 'DETAILS')[0];
+  details1.open = true;
+  details1.dispatch('toggle');
+
+  // Unmount (e.g. slice jump to List or visiting Insights/Settings).
+  handle1.destroy();
+
+  // Remount for the same project -> restores 24h, UTC, and expanded history.
+  const handle2 = timelinePanel.mountPanel(container, makeState('atlas'), host);
+  const root2 = container.children[0];
+  assert.equal(findAll(root2, n => n.getAttribute('data-range') === '24h')[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(findAll(root2, n => n.getAttribute('data-tz') === 'utc')[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(findAll(root2, n => n.tagName === 'DETAILS')[0].open, true);
+  handle2.destroy();
+
+  // Mounting a different project starts with default 30m, Local, and collapsed history.
+  const handle3 = timelinePanel.mountPanel(container, makeState('grove'), host);
+  const root3 = container.children[0];
+  assert.equal(findAll(root3, n => n.getAttribute('data-range') === '30m')[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(findAll(root3, n => n.getAttribute('data-tz') === 'local')[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(findAll(root3, n => n.tagName === 'DETAILS')[0].open, false);
+  handle3.destroy();
 });

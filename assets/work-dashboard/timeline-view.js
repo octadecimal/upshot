@@ -22,6 +22,70 @@ const RANGE_DURATIONS = Object.freeze({
 const FALLBACK_WINDOW_MS = RANGE_DURATIONS['30m'];
 const DAY_MS = 24 * 60 * 60_000;
 const TERMINAL_STATUSES = new Set(['completed', 'cancelled', 'failed', 'done']);
+const MAX_STATE_CACHE_ENTRIES = 32;
+const FOCUS_KEY_ATTRS = ['data-range', 'data-tz', 'data-task-id', 'data-slice-jump', 'data-history-summary'];
+
+const projectViewStateCache = new Map();
+
+/** Clear module-level per-project timeline UI state cache (ranges, manual tz, history collapse). */
+export function resetTimelineStateCache() {
+  projectViewStateCache.clear();
+}
+
+function projectCacheKey(state) {
+  return state?.projectId ?? state?.project?.id ?? '__default__';
+}
+
+function saveProjectViewState(key, viewState) {
+  if (!key) return;
+  projectViewStateCache.delete(key);
+  projectViewStateCache.set(key, { ...viewState });
+  while (projectViewStateCache.size > MAX_STATE_CACHE_ENTRIES) {
+    const oldest = projectViewStateCache.keys().next().value;
+    projectViewStateCache.delete(oldest);
+  }
+}
+
+function isDescendant(root, target) {
+  if (!root || !target) return false;
+  if (typeof root.contains === 'function') return root.contains(target);
+  let cur = target;
+  while (cur) {
+    if (cur === root) return true;
+    cur = cur.parentNode;
+  }
+  return false;
+}
+
+function captureFocusKey(doc, root) {
+  const active = doc?.activeElement;
+  if (!active || !isDescendant(root, active)) return null;
+  for (const attr of FOCUS_KEY_ATTRS) {
+    const val = active.getAttribute?.(attr);
+    if (val !== null && val !== undefined) {
+      return { attr, value: String(val) };
+    }
+  }
+  return null;
+}
+
+function findByAttr(node, attr, value) {
+  if (!node) return null;
+  if (node.getAttribute?.(attr) === value) return node;
+  for (const child of node.children ?? []) {
+    const match = findByAttr(child, attr, value);
+    if (match) return match;
+  }
+  return null;
+}
+
+function restoreFocusKey(root, focusKey) {
+  if (!focusKey) return;
+  const target = findByAttr(root, focusKey.attr, focusKey.value);
+  if (typeof target?.focus === 'function') {
+    target.focus({ preventScroll: true });
+  }
+}
 
 function make(doc, tag, className, ...children) {
   const node = doc.createElement(tag);
@@ -377,6 +441,7 @@ function buildTaskItem(doc, entry, rangeInfo, { observedAt, selectedTaskId, time
   const row = makeButton(doc, 't-row', () => {
     host?.shell?.selectTask?.(task);
   });
+  row.setAttribute('data-task-id', id);
   row.setAttribute('aria-pressed', String(selectedTaskId === id));
   row.title = formatTaskTooltip(task, evidence, taskObservedAt, timeZoneMode);
 
@@ -428,6 +493,7 @@ function buildTaskItem(doc, entry, rangeInfo, { observedAt, selectedTaskId, time
       () => host?.shell?.selectSlice?.(task.sliceRef),
       `↳ ${task.sliceRef}`,
     );
+    sliceBtn.setAttribute('data-slice-jump', id);
     sliceBtn.title = `Inspect linked slice ${task.sliceRef}`;
     sliceBtn.setAttribute('aria-label', `Inspect linked slice ${task.sliceRef}`);
     item.append(make(doc, 'div', 'tl-row-actions', sliceBtn));
@@ -447,17 +513,31 @@ export function mountPanel(container, initialState, host) {
   container.replaceChildren(root);
 
   let currentState = initialState;
-  let selectedRange = '30m';
+  let currentCacheKey = projectCacheKey(initialState);
+  const initialCached = projectViewStateCache.get(currentCacheKey);
+  let selectedRange = initialCached?.range ?? '30m';
   let lastPrefTz = resolveTimeZoneMode(initialState?.uiPrefs);
-  let timeZoneMode = lastPrefTz;
-  let userToggledTz = false;
-  let historyOpen = false;
+  let manualTimeZoneMode = initialCached?.manualTimeZoneMode ?? null;
+  let timeZoneMode = resolveTimeZoneMode(initialState?.uiPrefs, manualTimeZoneMode);
+  let historyOpen = Boolean(initialCached?.historyOpen);
   let historyDetailsEl = null;
+
+  function persistState() {
+    if (historyDetailsEl) {
+      historyOpen = Boolean(historyDetailsEl.open);
+    }
+    saveProjectViewState(currentCacheKey, {
+      range: selectedRange,
+      manualTimeZoneMode,
+      historyOpen,
+    });
+  }
 
   function render() {
     if (historyDetailsEl) {
       historyOpen = Boolean(historyDetailsEl.open);
     }
+    const focusKey = captureFocusKey(doc, root);
     const rootScroll = root.scrollTop;
     const containerScroll = container.scrollTop;
     historyDetailsEl = null;
@@ -487,8 +567,10 @@ export function mountPanel(container, initialState, host) {
       const b = makeButton(doc, '', () => {
         if (selectedRange === r) return;
         selectedRange = r;
+        persistState();
         render();
       }, rangeButtonLabel(r));
+      b.setAttribute('data-range', r);
       b.setAttribute('aria-pressed', String(selectedRange === r));
       rangeSeg.append(b);
     }
@@ -500,9 +582,11 @@ export function mountPanel(container, initialState, host) {
       const b = makeButton(doc, '', () => {
         if (timeZoneMode === mode) return;
         timeZoneMode = mode;
-        userToggledTz = true;
+        manualTimeZoneMode = mode;
+        persistState();
         render();
       }, label);
+      b.setAttribute('data-tz', mode);
       b.setAttribute('aria-pressed', String(timeZoneMode === mode));
       tzSeg.append(b);
     }
@@ -536,6 +620,7 @@ export function mountPanel(container, initialState, host) {
       ));
       root.scrollTop = rootScroll;
       container.scrollTop = containerScroll;
+      restoreFocusKey(root, focusKey);
       return;
     }
 
@@ -564,8 +649,10 @@ export function mountPanel(container, initialState, host) {
       if (historyOpen) details.setAttribute('open', '');
       details.addEventListener('toggle', () => {
         historyOpen = Boolean(details.open);
+        persistState();
       });
       const summary = make(doc, 'summary', 'tl-history-summary', `Completed / history (${history.length})`);
+      summary.setAttribute('data-history-summary', 'true');
       const listEl = make(doc, 'div', 'tl-history-list');
       for (const entry of history) {
         listEl.append(buildTaskItem(doc, entry, rangeInfo, rowCtx));
@@ -577,22 +664,37 @@ export function mountPanel(container, initialState, host) {
 
     root.scrollTop = rootScroll;
     container.scrollTop = containerScroll;
+    restoreFocusKey(root, focusKey);
   }
 
   render();
 
   return {
     update(nextState) {
+      const nextKey = projectCacheKey(nextState);
+      if (nextKey !== currentCacheKey) {
+        persistState();
+        currentCacheKey = nextKey;
+        const cached = projectViewStateCache.get(currentCacheKey);
+        selectedRange = cached?.range ?? '30m';
+        manualTimeZoneMode = cached?.manualTimeZoneMode ?? null;
+        historyOpen = Boolean(cached?.historyOpen);
+        historyDetailsEl = null;
+      }
       const nextPrefTz = resolveTimeZoneMode(nextState?.uiPrefs);
-      if (!userToggledTz || nextPrefTz !== lastPrefTz) {
+      if (nextPrefTz !== lastPrefTz) {
+        manualTimeZoneMode = null;
         timeZoneMode = nextPrefTz;
-        userToggledTz = false;
+      } else {
+        timeZoneMode = resolveTimeZoneMode(nextState?.uiPrefs, manualTimeZoneMode);
       }
       lastPrefTz = nextPrefTz;
       currentState = nextState;
+      persistState();
       render();
     },
     destroy() {
+      persistState();
       historyDetailsEl = null;
       root.replaceChildren();
     },
