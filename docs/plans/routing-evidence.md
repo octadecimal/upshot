@@ -260,7 +260,7 @@ when no catalog is reachable.
 
 - **Status:** merged in #140
 - **Depends on:** Slice 1
-- **Merge:** after testing
+- **Merge:** on green
 
 `modelRevision` in `tools/routing/learning.mjs` derives a route's revision
 from its model provider and dispatched catalog model ID, for discovery and
