@@ -553,11 +553,10 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
   reindexSnapshot(initialSnapshot);
 
-  let lastOptionPlanFilter = typeof currentOptions.planFilter === "string" ? currentOptions.planFilter : undefined;
   let lastOptionOpenOnly = typeof currentOptions.openOnly === "boolean" ? currentOptions.openOnly : undefined;
 
   let view = "list";
-  let planFilter = lastOptionPlanFilter || "all";
+  let planFilter = typeof currentOptions.planFilter === "string" ? (currentOptions.planFilter || "all") : "all";
   let openOnly = lastOptionOpenOnly !== undefined ? lastOptionOpenOnly : true;
   let boardMergedExpanded = !openOnly;
   let statusFilter = "all";
@@ -567,6 +566,24 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   let sliceNodes = new Map();
   let graphState = null;
   let edgeNodes = [];
+  let restoreToken = 0;
+  let pendingRafId = null;
+
+  function isPlanControlled() {
+    return typeof currentOptions.planFilter === "string";
+  }
+
+  function isOpenOnlyControlled() {
+    return typeof currentOptions.openOnly === "boolean";
+  }
+
+  function cancelPendingRestore() {
+    restoreToken += 1;
+    if (pendingRafId !== null && typeof globalThis.cancelAnimationFrame === "function") {
+      globalThis.cancelAnimationFrame(pendingRafId);
+      pendingRafId = null;
+    }
+  }
 
   function pickDefaultSelection() {
     const filtered = filterSlices(snapshot, { planFilter, openOnly, statusFilter, query: searchQuery });
@@ -628,6 +645,8 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
   // Persistent DOM skeleton so in-place update() preserves search focus and scroll.
   root.classList.add("upshot-slices");
+  root.addEventListener("pointerdown", cancelPendingRestore);
+  root.addEventListener("keydown", cancelPendingRestore);
 
   const header = make("header", { class: "header" });
   const headerTitle = make("div", { class: "header-title" });
@@ -694,8 +713,8 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     searchQuery = "";
     searchInput.value = "";
     syncSearchClear();
-    renderWorkspace();
-    searchInput.focus?.();
+    renderWorkspace({ preserveFocus: false });
+    focusNoScroll(searchInput);
   });
   searchClearBtn.hidden = true;
 
@@ -728,6 +747,8 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     class: "inspector slice-inspector",
     "aria-label": "Selected slice details",
   });
+  standaloneInspector.addEventListener("pointerdown", cancelPendingRestore);
+  standaloneInspector.addEventListener("keydown", cancelPendingRestore);
 
   layout.append(mainSurface);
   root.replaceChildren(header, notices, layout);
@@ -745,9 +766,9 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
       layout.append(standaloneInspector);
     }
 
-    const controlledPlan = currentOptions.planFilter !== undefined;
+    const controlledPlan = isPlanControlled();
     planWrap.hidden = controlledPlan || planProgress.plans.length === 0;
-    const controlledOpenOnly = currentOptions.openOnly !== undefined;
+    const controlledOpenOnly = isOpenOnlyControlled();
     standaloneScope.hidden = controlledOpenOnly;
   }
 
@@ -810,43 +831,61 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
   }
 
-  function focusInspector() {
-    getInspectorTarget()?.querySelector?.(".insp-title")?.focus?.();
+  function focusNoScroll(node) {
+    if (!node || typeof node.focus !== "function") return;
+    try {
+      node.focus({ preventScroll: true });
+    } catch {
+      node.focus();
+    }
   }
 
-  function selectInternal(ref, { jump = false, notify = false } = {}) {
+  function focusInspector() {
+    cancelPendingRestore();
+    focusNoScroll(getInspectorTarget()?.querySelector?.(".insp-title"));
+  }
+
+  function selectInternal(ref, { jump = false, notify = false, fromInspector = false } = {}) {
     if (!ref || !byRef.has(ref)) return false;
     const slice = byRef.get(ref);
+    const planControlled = isPlanControlled();
+    const openOnlyControlled = isOpenOnlyControlled();
+    const canRevealMerged = !openOnlyControlled || (!fromInspector && jump);
+    const canSwitchPlan = !planControlled;
     let needsRender = false;
 
     if (slice.state === "merged") {
-      if (openOnly) {
+      if (openOnly && canRevealMerged) {
         openOnly = false;
         needsRender = true;
       }
-      if (!boardMergedExpanded) {
+      if (!boardMergedExpanded && (!openOnly || canRevealMerged)) {
         boardMergedExpanded = true;
         needsRender = true;
       }
     }
-    if (planFilter !== "all" && slice.plan !== planFilter) {
+    if (planFilter !== "all" && slice.plan !== planFilter && canSwitchPlan) {
       planFilter = slice.plan;
       needsRender = true;
     }
-    if (statusFilter !== "all" && !matchesStatusFilter(slice, statusFilter)) {
-      statusFilter = "all";
-      needsRender = true;
-    }
-    if (searchQuery && !matchesSliceQuery(slice, searchQuery, planNames.get(slice.plan))) {
-      searchQuery = "";
-      searchInput.value = "";
-      syncSearchClear();
-      needsRender = true;
+    const hiddenByControlledFilter = (planFilter !== "all" && slice.plan !== planFilter)
+      || (openOnly && slice.state === "merged");
+    if (!hiddenByControlledFilter) {
+      if (statusFilter !== "all" && !matchesStatusFilter(slice, statusFilter)) {
+        statusFilter = "all";
+        needsRender = true;
+      }
+      if (searchQuery && !matchesSliceQuery(slice, searchQuery, planNames.get(slice.plan))) {
+        searchQuery = "";
+        searchInput.value = "";
+        syncSearchClear();
+        needsRender = true;
+      }
     }
 
     selected = ref;
     if (needsRender) {
-      renderAll();
+      renderAll({ preserveFocus: !jump });
     } else {
       applySelectionHighlights();
       renderInspector();
@@ -941,12 +980,16 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
       if (openOnly && filtered.mergedCount > 0 && !searchQuery) {
         empty.append(
           make("p", { class: "dim" }, "All " + filtered.mergedCount + " slices in this view are merged."),
-          button("Include merged (" + filtered.mergedCount + ")", { class: "slice-action-btn" }, () => {
+        );
+        if (isOpenOnlyControlled()) {
+          empty.append(make("p", { class: "dim" }, "Switch to Include merged above to view them."));
+        } else {
+          empty.append(button("Include merged (" + filtered.mergedCount + ")", { class: "slice-action-btn" }, () => {
             openOnly = false;
             boardMergedExpanded = true;
             renderAll();
-          }),
-        );
+          }));
+        }
       } else {
         empty.append(make("p", { class: "dim" }, "No slices match this filter."));
       }
@@ -1117,12 +1160,16 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
       if (openOnly && snapshot.slices.length > 0) {
         empty.append(
           make("p", { class: "dim" }, "No active plans to graph in Open-only mode."),
-          button("Include merged plans", { class: "slice-action-btn" }, () => {
+        );
+        if (isOpenOnlyControlled()) {
+          empty.append(make("p", { class: "dim" }, "Switch to Include merged above to view completed plans."));
+        } else {
+          empty.append(button("Include merged plans", { class: "slice-action-btn" }, () => {
             openOnly = false;
             boardMergedExpanded = true;
             renderAll();
-          }),
-        );
+          }));
+        }
       } else {
         empty.append(make("p", { class: "dim" }, "No slices in this plan scope."));
       }
@@ -1269,10 +1316,14 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return list;
   }
 
-  function refButton(ref, currentPlan) {
+  function refButton(ref, currentPlan, section = "") {
     const target = byRef.get(ref);
     const label = target ? ref + " · " + target.title : ref;
-    const node = button(label, { class: "insp-link" }, () => selectInternal(ref, { jump: true, notify: true }));
+    const node = button(label, {
+      class: "insp-link",
+      "data-insp-ref": ref,
+      "data-insp-section": section || undefined,
+    }, () => selectInternal(ref, { jump: true, notify: true, fromInspector: true }));
     if (target && currentPlan && target.plan !== currentPlan) {
       node.setAttribute("data-cross-plan", target.plan);
     }
@@ -1307,13 +1358,33 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
     const titleNode = make("h4", { class: "insp-title", tabindex: "-1" }, slice.title);
 
+    const planTitle = planNames.get(slice.plan) || slice.plan;
     const statusRow = make("div", { class: "slice-insp-meta" });
     statusRow.append(
       createTagNode(slice),
-      make("span", { class: "slice-insp-plan" }, planNames.get(slice.plan) || slice.plan),
+      make("span", { class: "slice-insp-plan" }, planTitle),
     );
 
     wrapper.append(head, titleNode, statusRow);
+
+    const hiddenByPlan = planFilter !== "all" && slice.plan !== planFilter;
+    const hiddenByOpenOnly = openOnly && slice.state === "merged" && (
+      view === "list"
+      || (view === "board" && !boardMergedExpanded)
+      || (view === "graph" && (!graphState || !graphState.scopedSet.has(slice.ref)))
+    );
+    let filterNote = "";
+    if (hiddenByPlan && hiddenByOpenOnly) {
+      filterNote = "In plan " + planTitle + " and hidden by current Open only filter (switch Plan and scope filters to view in list/board/graph)";
+    } else if (hiddenByPlan) {
+      filterNote = "In plan " + planTitle + " (switch Plan filter to view in list/board/graph)";
+    } else if (hiddenByOpenOnly) {
+      filterNote = "Hidden by current Open only filter";
+    }
+    if (filterNote) {
+      wrapper.append(make("p", { class: "slice-insp-note", role: "status" }, filterNote));
+    }
+
     if (slice.summary) {
       wrapper.append(make("p", { class: "insp-desc" }, slice.summary));
     }
@@ -1345,7 +1416,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
     if (cycleByRef.has(slice.ref)) {
       addFact(facts, "Cycle", renderFactList(cycleByRef.get(slice.ref), (item, ref) => {
-        item.append(refButton(ref, slice.plan));
+        item.append(refButton(ref, slice.plan, "cycle"));
       }));
     }
 
@@ -1357,7 +1428,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
         );
       } else {
         item.append(
-          refButton(dependency.target, slice.plan),
+          refButton(dependency.target, slice.plan, "depends"),
           make("span", { class: "fact-status " + (dependency.resolved ? "ready" : "waiting") },
             dependency.resolved ? "Merged" : "Waiting"),
         );
@@ -1366,14 +1437,75 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
     const depsOut = dependents.get(slice.ref) ?? [];
     addFact(facts, "Dependents", renderFactList(depsOut, (item, edge) => {
-      item.append(refButton(edge.to, slice.plan));
+      item.append(refButton(edge.to, slice.plan, "dependents"));
     }));
 
     wrapper.append(facts);
     target.replaceChildren(wrapper);
   }
 
-  function captureScrollPositions() {
+  function isNodeInside(container, target) {
+    if (!container || !target) return false;
+    if (typeof container.contains === "function") return container.contains(target);
+    let cursor = target;
+    while (cursor) {
+      if (cursor === container) return true;
+      cursor = cursor.parentNode;
+    }
+    return false;
+  }
+
+  function canRestoreFocus() {
+    const active = doc?.activeElement;
+    if (!active) return true;
+    if (active === doc?.body || active === doc?.documentElement) return true;
+    return isNodeInside(root, active) || isNodeInside(getInspectorTarget(), active);
+  }
+
+  function captureFocus() {
+    const active = doc?.activeElement;
+    if (!active) return null;
+    const inspTarget = getInspectorTarget();
+    const inRoot = isNodeInside(root, active);
+    const inInspector = isNodeInside(inspTarget, active);
+    if (!inRoot && !inInspector) return null;
+
+    if (active === searchInput) {
+      return {
+        kind: "search",
+        start: Number.isInteger(searchInput.selectionStart) ? searchInput.selectionStart : null,
+        end: Number.isInteger(searchInput.selectionEnd) ? searchInput.selectionEnd : null,
+      };
+    }
+    if (active === planSelect) return { kind: "plan-select" };
+    if (active === searchClearBtn) return { kind: "search-clear" };
+
+    const filterKey = active.getAttribute?.("data-filter");
+    if (filterKey) return { kind: "status-chip", key: filterKey };
+    const scopeKey = active.getAttribute?.("data-scope");
+    if (scopeKey) return { kind: "scope-chip", key: scopeKey };
+    const modeKey = active.getAttribute?.("data-mode");
+    if (modeKey) return { kind: "mode-btn", key: modeKey };
+    if (active.getAttribute?.("data-toggle-merged")) return { kind: "merged-banner" };
+
+    const ref = active.getAttribute?.("data-ref");
+    if (ref) return { kind: "slice-node", ref, view };
+
+    if (inInspector) {
+      const inspRef = active.getAttribute?.("data-insp-ref");
+      if (inspRef) {
+        return {
+          kind: "insp-link",
+          ref: inspRef,
+          section: active.getAttribute?.("data-insp-section") || "",
+        };
+      }
+      if (active.classList?.contains?.("insp-title")) return { kind: "insp-title" };
+    }
+    return null;
+  }
+
+  function captureUiState(preserveFocus = true) {
     const laneScroll = new Map();
     for (const laneList of workspace.querySelectorAll?.(".lane-list") ?? []) {
       const id = laneList.getAttribute("data-lane");
@@ -1383,7 +1515,11 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     const graphScroll = viewport
       ? { left: viewport.scrollLeft || 0, top: viewport.scrollTop || 0 }
       : null;
-    return { laneScroll, graphScroll };
+    return {
+      laneScroll,
+      graphScroll,
+      focus: preserveFocus ? captureFocus() : null,
+    };
   }
 
   function restoreScrollPositions({ laneScroll, graphScroll }) {
@@ -1402,8 +1538,96 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
   }
 
-  function renderWorkspace() {
-    const savedScroll = captureScrollPositions();
+  function findFocusTarget(focusInfo) {
+    if (!focusInfo) return null;
+    if (focusInfo.kind === "search") return searchInput;
+    if (focusInfo.kind === "plan-select") return planWrap.hidden ? null : planSelect;
+    if (focusInfo.kind === "search-clear") return searchClearBtn.hidden ? null : searchClearBtn;
+    if (focusInfo.kind === "status-chip") {
+      return [...statusChipsEl.children].find((node) => node.getAttribute?.("data-filter") === focusInfo.key) ?? null;
+    }
+    if (focusInfo.kind === "scope-chip") {
+      return standaloneScope.hidden
+        ? null
+        : ([...standaloneScope.children].find((node) => node.getAttribute?.("data-scope") === focusInfo.key) ?? null);
+    }
+    if (focusInfo.kind === "mode-btn") {
+      return [...modes.children].find((node) => node.getAttribute?.("data-mode") === focusInfo.key) ?? null;
+    }
+    if (focusInfo.kind === "merged-banner") {
+      return workspace.querySelector?.(".merged-banner") ?? null;
+    }
+    if (focusInfo.kind === "slice-node") {
+      return focusInfo.view === view ? (sliceNodes.get(focusInfo.ref) ?? null) : null;
+    }
+    const inspTarget = getInspectorTarget();
+    if (focusInfo.kind === "insp-link" && inspTarget) {
+      const links = [...(inspTarget.querySelectorAll?.(".insp-link") ?? [])];
+      return links.find((node) => (
+        node.getAttribute?.("data-insp-ref") === focusInfo.ref
+        && (!focusInfo.section || node.getAttribute?.("data-insp-section") === focusInfo.section)
+      )) ?? links.find((node) => node.getAttribute?.("data-insp-ref") === focusInfo.ref) ?? null;
+    }
+    if (focusInfo.kind === "insp-title" && inspTarget) {
+      return inspTarget.querySelector?.(".insp-title") ?? null;
+    }
+    return null;
+  }
+
+  function restoreFocus(focusInfo) {
+    if (!focusInfo || !canRestoreFocus()) return;
+    const target = findFocusTarget(focusInfo);
+    if (!target) return;
+    focusNoScroll(target);
+    if (
+      focusInfo.kind === "search"
+      && typeof target.setSelectionRange === "function"
+      && focusInfo.start !== null
+      && focusInfo.end !== null
+    ) {
+      try {
+        target.setSelectionRange(focusInfo.start, focusInfo.end);
+      } catch {
+        // Ignore selection range errors on non-selectable inputs.
+      }
+    }
+  }
+
+  function applyRestoredState(saved) {
+    restoreScrollPositions(saved);
+    restoreFocus(saved.focus);
+  }
+
+  function scheduleDeferredRestore(saved) {
+    cancelPendingRestore();
+    const token = restoreToken;
+    const hasScroll = Boolean(
+      (saved.graphScroll && (saved.graphScroll.left > 0 || saved.graphScroll.top > 0))
+      || (saved.laneScroll && [...saved.laneScroll.values()].some((val) => val > 0)),
+    );
+    if (!saved.focus && !hasScroll) return;
+
+    const run = () => {
+      if (token !== restoreToken || root.isConnected === false) return;
+      applyRestoredState(saved);
+    };
+
+    if (typeof globalThis.queueMicrotask === "function") {
+      globalThis.queueMicrotask(run);
+    } else {
+      Promise.resolve().then(run);
+    }
+
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      pendingRafId = globalThis.requestAnimationFrame(() => {
+        pendingRafId = null;
+        run();
+      });
+    }
+  }
+
+  function renderWorkspace({ saved, preserveFocus = true } = {}) {
+    const uiState = saved ?? captureUiState(preserveFocus);
     sliceNodes = new Map();
     edgeNodes = [];
     graphState = null;
@@ -1413,6 +1637,8 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
       statusChipsEl.hidden = true;
       workspace.replaceChildren(make("p", { class: "panel dim", role: "status" }, "No slices in this project."));
       renderInspector();
+      applyRestoredState(uiState);
+      scheduleDeferredRestore(uiState);
       return;
     }
 
@@ -1434,31 +1660,35 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     else surface = renderListView(filtered);
 
     workspace.replaceChildren(surface);
-    restoreScrollPositions(savedScroll);
     applySelectionHighlights();
     renderInspector();
+    applyRestoredState(uiState);
+    scheduleDeferredRestore(uiState);
   }
 
-  function renderAll() {
+  function renderAll({ preserveFocus = true } = {}) {
+    const saved = captureUiState(preserveFocus);
     syncLayoutChrome();
     renderHeader();
     renderNotices();
-    renderWorkspace();
+    renderWorkspace({ saved, preserveFocus });
   }
 
   function update(nextSnapshot, nextOptions) {
     if (nextOptions && typeof nextOptions === "object") {
-      if (typeof nextOptions.planFilter === "string" && nextOptions.planFilter !== lastOptionPlanFilter) {
+      currentOptions = { ...currentOptions, ...nextOptions };
+      if (typeof nextOptions.planFilter === "string") {
         planFilter = nextOptions.planFilter || "all";
-        lastOptionPlanFilter = nextOptions.planFilter;
       }
-      if (typeof nextOptions.openOnly === "boolean" && nextOptions.openOnly !== lastOptionOpenOnly) {
+      if (typeof nextOptions.openOnly === "boolean") {
+        const openOnlyChanged = nextOptions.openOnly !== lastOptionOpenOnly;
         openOnly = nextOptions.openOnly;
         lastOptionOpenOnly = nextOptions.openOnly;
-        boardMergedExpanded = !openOnly;
+        if (openOnlyChanged) {
+          boardMergedExpanded = !openOnly;
+        }
         if (openOnly && statusFilter === "merged") statusFilter = "all";
       }
-      currentOptions = { ...currentOptions, ...nextOptions };
     }
 
     if (nextSnapshot !== undefined) {
@@ -1484,7 +1714,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   }
 
   function select(ref, jump = false) {
-    return selectInternal(ref, { jump, notify: false });
+    return selectInternal(ref, { jump, notify: false, fromInspector: false });
   }
 
   renderAll();

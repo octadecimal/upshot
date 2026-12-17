@@ -22,6 +22,17 @@ const sliceCssPath = fileURLToPath(new URL('../assets/work-dashboard/slice-view.
 const fixtureRepo = fileURLToPath(new URL('./fixtures/slice-browser/', import.meta.url));
 
 function createMockDom() {
+  let doc = null;
+
+  function resetDetachedSubtree(target) {
+    target.scrollTop = 0;
+    target.scrollLeft = 0;
+    if (doc && doc.activeElement === target) {
+      doc.activeElement = doc.body;
+    }
+    for (const child of target.children) resetDetachedSubtree(child);
+  }
+
   function makeNode(tag, ns = null) {
     const attrs = new Map();
     const styles = new Map();
@@ -44,12 +55,38 @@ function createMockDom() {
       tabIndex: 0,
       scrollTop: 0,
       scrollLeft: 0,
+      selectionStart: 0,
+      selectionEnd: 0,
       textContent: '',
       children: [],
       parentNode: null,
       ownerDocument: null,
+      get isConnected() {
+        if (!doc) return false;
+        let cur = node;
+        while (cur) {
+          if (cur === doc.body) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
       get focused() { return focused; },
-      focus() { focused = true; },
+      focus() {
+        focused = true;
+        if (doc) doc.activeElement = node;
+      },
+      setSelectionRange(start, end) {
+        node.selectionStart = start;
+        node.selectionEnd = end;
+      },
+      contains(target) {
+        let cur = target;
+        while (cur) {
+          if (cur === node) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
       get className() { return [...classes].join(' '); },
       set className(val) {
         classes.clear();
@@ -106,6 +143,11 @@ function createMockDom() {
           if (typeof item === 'string') {
             node.textContent += item;
           } else if (item && typeof item === 'object') {
+            if (item.parentNode) {
+              const prevIdx = item.parentNode.children.indexOf(item);
+              if (prevIdx >= 0) item.parentNode.children.splice(prevIdx, 1);
+              resetDetachedSubtree(item);
+            }
             item.parentNode = node;
             node.children.push(item);
           }
@@ -115,6 +157,11 @@ function createMockDom() {
         const nodes = [];
         for (const item of items) {
           if (item && typeof item === 'object') {
+            if (item.parentNode) {
+              const prevIdx = item.parentNode.children.indexOf(item);
+              if (prevIdx >= 0) item.parentNode.children.splice(prevIdx, 1);
+              resetDetachedSubtree(item);
+            }
             item.parentNode = node;
             nodes.push(item);
           }
@@ -122,7 +169,10 @@ function createMockDom() {
         node.children.unshift(...nodes);
       },
       replaceChildren(...items) {
-        for (const child of node.children) child.parentNode = null;
+        for (const child of node.children) {
+          child.parentNode = null;
+          resetDetachedSubtree(child);
+        }
         node.children = [];
         node.textContent = '';
         node.append(...items);
@@ -134,6 +184,7 @@ function createMockDom() {
           other.parentNode = node.parentNode;
           node.parentNode.children[idx] = other;
           node.parentNode = null;
+          resetDetachedSubtree(node);
         }
       },
       remove() {
@@ -141,6 +192,7 @@ function createMockDom() {
         const idx = node.parentNode.children.indexOf(node);
         if (idx >= 0) node.parentNode.children.splice(idx, 1);
         node.parentNode = null;
+        resetDetachedSubtree(node);
       },
       get lastElementChild() { return node.children[node.children.length - 1] ?? null; },
       querySelector(selector) { return findAll(node, selector)[0] ?? null; },
@@ -173,8 +225,10 @@ function createMockDom() {
     return [node.textContent, ...node.children.map(collectText)].filter(Boolean).join(' ');
   }
 
-  const doc = {
+  doc = {
     visibilityState: 'visible',
+    body: null,
+    activeElement: null,
     createElement(tag) {
       const n = makeNode(tag);
       n.ownerDocument = doc;
@@ -189,6 +243,8 @@ function createMockDom() {
     addEventListener() {},
     removeEventListener() {},
   };
+  doc.body = doc.createElement('body');
+  doc.activeElement = doc.body;
   return { doc, findAll, collectText };
 }
 
@@ -291,12 +347,19 @@ test('slice-view.js exports mountSliceView and helpers without a DOM and stays z
   assert.doesNotMatch(source, /<\/script/i, 'slice-view.js must contain no closing script literal');
 
   const css = readFileSync(sliceCssPath, 'utf8');
+  const whereRootMatch = css.match(/:where\(:root\)\s*\{([^}]+)\}/);
+  assert.ok(whereRootMatch, 'slice-view.css must declare fallback tokens inside :where(:root)');
+  const whereRootBlock = whereRootMatch[1];
   for (const token of [
     '--bg:', '--surface:', '--panel:', '--elev:', '--edge:', '--edge-strong:',
     '--ink:', '--sub:', '--dim:', '--mint:', '--amber:', '--sky:', '--violet:', '--rose:',
   ]) {
-    assert.ok(css.includes(token), `slice-view.css must define fallback token ${token}`);
+    assert.ok(whereRootBlock.includes(token), `slice-view.css :where(:root) must define fallback token ${token}`);
   }
+  const containerMatch = css.match(/\.upshot-slices\s*,\s*\.slice-insp\s*\{([^}]+)\}/);
+  assert.ok(containerMatch, 'slice-view.css must style .upshot-slices, .slice-insp');
+  assert.doesNotMatch(containerMatch[1], /--(?:bg|surface|panel|elev|edge|ink|sub|dim|mint|amber|sky|violet|rose)\s*:/,
+    'slice-view.css must not override inherited Shell C tokens on .upshot-slices, .slice-insp');
 });
 
 test('renderSliceBrowser embeds slice-view.js safely with no unescaped closing script tags', () => {
@@ -612,21 +675,184 @@ test('real mountSliceView integrates end-to-end with Shell C mountWorkView (Task
     mountSlice: mountSliceView,
     apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
   });
+  try {
+    doc.body.append(root);
 
-  const inspector = findAll(root, '.inspector')[0];
-  assert.match(collectText(inspector), /release-24\/3/);
-  assert.equal(findAll(inspector, '.slice-insp').length, 1);
+    const inspector = findAll(root, '.inspector')[0];
+    assert.match(collectText(inspector), /release-24\/3/);
+    assert.equal(findAll(inspector, '.slice-insp').length, 1);
 
-  // Click active task pill -> inspector switches to Task routing.
-  findAll(root, '.t-pill')[0].click();
-  assert.match(collectText(inspector), /Routing · Build/);
+    // Click active task pill -> inspector switches to Task routing.
+    findAll(root, '.t-pill')[0].click();
+    assert.match(collectText(inspector), /Routing · Build/);
 
-  // Switch back to Graph tab -> Shell C hands inspectorEl back cleanly to Slice 4 via renderInspector().
-  findAll(root, '.seg')[0].children.find(b => b.textContent === 'Graph').click();
-  assert.doesNotMatch(collectText(inspector), /Routing · Build/);
-  assert.equal(findAll(inspector, '.slice-insp').length, 1);
-  assert.match(collectText(inspector), /release-24\/3/);
-  assert.equal(findAll(root, '.graph-wrap').length, 1);
+    // Switch back to Graph tab -> Shell C hands inspectorEl back cleanly to Slice 4 via renderInspector().
+    findAll(root, '.seg')[0].children.find(b => b.textContent === 'Graph').click();
+    assert.doesNotMatch(collectText(inspector), /Routing · Build/);
+    assert.equal(findAll(inspector, '.slice-insp').length, 1);
+    assert.match(collectText(inspector), /release-24\/3/);
+    assert.equal(findAll(root, '.graph-wrap').length, 1);
+  } finally {
+    controller.destroy();
+  }
+});
 
-  controller.destroy();
+test('Shell C polls preserve lane/graph scroll and keyboard focus across mainPaneEl.replaceChildren detach/re-attach without stealing Shell focus', async () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const externalBtn = doc.createElement('button');
+  externalBtn.id = 'external-shell-ctrl';
+  doc.body.append(externalBtn, root);
+
+  const workSnapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{
+      id: 'atlas',
+      name: 'Atlas',
+      slices: makeRichSnapshot(),
+      tasks: [],
+    }],
+    pools: [],
+  };
+
+  const controller = mountWorkView(root, workSnapshot, {
+    projectId: 'atlas',
+    document: doc,
+    mountSlice: mountSliceView,
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  try {
+    // 1. Search input focus & caret range survive Shell C poll (replaceChildren detaches sliceHost and resets activeElement to body).
+    const searchInput = findAll(root, '.slice-search')[0];
+    searchInput.focus();
+    searchInput.value = 'export';
+    searchInput.setSelectionRange(2, 5);
+    searchInput.dispatch('input', { target: searchInput });
+
+    controller.update(structuredClone(workSnapshot));
+    await Promise.resolve();
+    assert.ok(doc.activeElement === searchInput, 'search input focus must restore after Shell C replaceChildren');
+    assert.equal(searchInput.selectionStart, 2);
+    assert.equal(searchInput.selectionEnd, 5);
+
+    // Clear search for board/list tests.
+    searchInput.value = '';
+    searchInput.dispatch('input', { target: searchInput });
+
+    // 2. Board lane scrollTop and focused [data-ref] card survive Shell C poll + microtask flush.
+    findAll(root, '.seg')[0].children.find(b => b.textContent === 'Board').click();
+    const authLane = findAll(root, '.lane-list').find(el => el.getAttribute('data-lane') === 'authorized');
+    authLane.scrollTop = 148;
+    const card = findAll(root, '[data-ref="release-24/4"]')[0];
+    card.focus();
+    assert.ok(doc.activeElement === card);
+
+    controller.update(structuredClone(workSnapshot));
+    await Promise.resolve();
+    const authLaneAfter = findAll(root, '.lane-list').find(el => el.getAttribute('data-lane') === 'authorized');
+    assert.equal(authLaneAfter.scrollTop, 148, 'Board lane scrollTop must restore after Shell C replaceChildren');
+    assert.equal(doc.activeElement.getAttribute('data-ref'), 'release-24/4', 'focused board card must restore after poll');
+
+    // 3. Graph viewport scrollLeft/scrollTop survive Shell C poll + microtask flush.
+    findAll(root, '.seg')[0].children.find(b => b.textContent === 'Graph').click();
+    const viewport = findAll(root, '.viewport')[0];
+    viewport.scrollLeft = 92;
+    viewport.scrollTop = 44;
+    controller.update(structuredClone(workSnapshot));
+    await Promise.resolve();
+    const viewportAfter = findAll(root, '.viewport')[0];
+    assert.equal(viewportAfter.scrollLeft, 92, 'Graph viewport scrollLeft must restore after poll');
+    assert.equal(viewportAfter.scrollTop, 44, 'Graph viewport scrollTop must restore after poll');
+
+    // 4. List status chip click keeps keyboard focus on that chip (does not drop to body).
+    findAll(root, '.seg')[0].children.find(b => b.textContent === 'List').click();
+    const authChip = findAll(root, '[data-filter="authorized"]')[0];
+    authChip.focus();
+    authChip.click();
+    await Promise.resolve();
+    assert.equal(doc.activeElement.getAttribute('data-filter'), 'authorized', 'status chip focus must stay on clicked chip');
+
+    // 5. Never steal focus from controls outside the slice view while still restoring lane scroll.
+    findAll(root, '.seg')[0].children.find(b => b.textContent === 'Board').click();
+    const laneBefore = findAll(root, '.lane-list').find(el => el.getAttribute('data-lane') === 'authorized');
+    laneBefore.scrollTop = 96;
+    externalBtn.focus();
+    controller.update(structuredClone(workSnapshot));
+    await Promise.resolve();
+    assert.ok(doc.activeElement === externalBtn, 'must not steal focus from controls outside slice view');
+    const laneAfter = findAll(root, '.lane-list').find(el => el.getAttribute('data-lane') === 'authorized');
+    assert.equal(laneAfter.scrollTop, 96, 'lane scroll still restores when external control holds focus');
+  } finally {
+    controller.destroy();
+  }
+});
+
+test('Shell C controlled inspector dependency links inspect hidden slices with a note without desyncing Shell filters, while standalone auto-reveals', () => {
+  const { doc, findAll, collectText } = createMockDom();
+  const root = doc.createElement('main');
+  doc.body.append(root);
+
+  const workSnapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{
+      id: 'atlas',
+      name: 'Atlas',
+      slices: makeRichSnapshot(),
+      tasks: [],
+    }],
+    pools: [],
+  };
+
+  const controller = mountWorkView(root, workSnapshot, {
+    projectId: 'atlas',
+    document: doc,
+    mountSlice: mountSliceView,
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  try {
+    const inspector = findAll(root, '.inspector')[0];
+    // Initially release-24/3 is selected in Open only mode; release-24/1 (merged) is hidden in List.
+    assert.equal(findAll(root, '[data-ref="release-24/1"]').length, 0);
+    const depLink = findAll(inspector, '.insp-link').find(b => b.getAttribute('data-insp-ref') === 'release-24/1');
+    assert.ok(depLink);
+
+    // Clicking merged dependency link in Shell C inspects release-24/1 with a hidden-by-filter note without mutating Open only!
+    depLink.click();
+    assert.match(collectText(inspector), /release-24\/1/);
+    assert.match(collectText(inspector), /Hidden by current Open only filter/);
+    assert.equal(findAll(root, '[data-ref="release-24/1"]').length, 0, 'merged rows must stay hidden while Shell C Open only is active');
+    const openChip = findAll(root, '.chip').find(c => c.textContent === 'Open only');
+    assert.equal(openChip.getAttribute('aria-pressed'), 'true');
+
+    // Subsequent poll preserves truthful Open only filtering and keeps inspecting release-24/1 with its note.
+    controller.update(structuredClone(workSnapshot));
+    assert.equal(findAll(root, '[data-ref="release-24/1"]').length, 0);
+    assert.match(collectText(inspector), /release-24\/1/);
+    assert.match(collectText(inspector), /Hidden by current Open only filter/);
+
+    // Narrow Shell C Plan filter to saved-views, select saved-views/1, click cross-plan link release-24/1 -> shows cross-plan note without mutating Plan filter.
+    const planSel = findAll(root, '#work-plan-sel')[0];
+    planSel.value = 'saved-views';
+    planSel.dispatch('change', { target: planSel });
+    findAll(root, '[data-ref="saved-views/1"]')[0].click();
+    const crossDep = findAll(inspector, '.insp-link').find(b => b.getAttribute('data-insp-ref') === 'release-24/1');
+    crossDep.click();
+    assert.match(collectText(inspector), /In plan Release 2\.4/);
+    assert.equal(findAll(root, '[data-ref="release-24/3"]').length, 0, 'List must stay scoped to saved-views');
+  } finally {
+    controller.destroy();
+  }
+
+  // Standalone mode (no external openOnly / planFilter) STILL auto-reveals merged and switches plan on inspector link click.
+  const standaloneRoot = doc.createElement('section');
+  doc.body.append(standaloneRoot);
+  mountSliceView(standaloneRoot, makeRichSnapshot());
+  assert.equal(findAll(standaloneRoot, '[data-ref="release-24/1"]').length, 0);
+  const standaloneInsp = findAll(standaloneRoot, '.slice-inspector')[0];
+  const standaloneLink = findAll(standaloneInsp, '.insp-link').find(b => b.getAttribute('data-insp-ref') === 'release-24/1');
+  standaloneLink.click();
+  assert.equal(findAll(standaloneRoot, '[data-ref="release-24/1"]').length, 1, 'standalone click auto-reveals merged slice');
+  assert.equal(findAll(standaloneInsp, '.slice-insp-note').length, 0, 'no hidden note once revealed in standalone mode');
 });

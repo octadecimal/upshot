@@ -273,14 +273,17 @@ Rules:
 - `assets/work-dashboard/slice-view.js` must remain zero-import, zero-`fetch`,
   free of `</script` literals, and callable as `mountSliceView(root, snapshot)`
   without extra arguments for standalone `upshot dashboard slices`;
-  `assets/work-dashboard/slice-view.css` must define its own Study 02 fallback
-  color tokens.
+  `assets/work-dashboard/slice-view.css` declares standalone Study 02 fallback
+  color tokens inside `:where(:root)` so Shell C's tokens take precedence.
 - `mountSliceView(root, snapshot, options)` honors
   `{ planFilter, inspectorEl, openOnly, onSelect }` and returns
-  `{ update, select, setView, renderInspector }`, preserving search query, user
-  merged toggle (unless `nextOptions.openOnly` explicitly changes), view mode,
-  selection, and lane/viewport scroll positions across in-place `update()`, and
-  auto-revealing merged slices when `select(ref)` targets a merged slice.
+  `{ update, select, setView, renderInspector }`, keeping externally controlled
+  `planFilter` and `openOnly` strictly in sync with Shell C (showing an inline
+  hidden-by-filter note on inspector dependency clicks rather than desyncing
+  Shell C's toolbar), preserving search query, local Board merged toggle, view
+  mode, selection, lane/viewport scroll, and keyboard focus across in-place
+  `update()` and Shell C DOM re-attach, and auto-revealing merged slices in
+  standalone mode or on explicit `select(ref, true)`.
 - Pure model helpers (`normalizeSliceSnapshot`, `describeSliceTag`,
   `computePlanProgress`, `matchesSliceQuery`, `filterSlices`, `groupBoardLanes`,
   `buildScopedGraph`, `computeDependencyChain`) stay exported from
