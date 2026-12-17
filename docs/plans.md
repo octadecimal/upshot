@@ -18,3 +18,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Work dashboard repair](plans/work-dashboard-repair.md) | Integrating the project slice browser and supplying verified assignment and capacity evidence |
 | [Routing evidence](plans/routing-evidence.md) | Feeding capacity, cost, curated profiles, stored preferences and learning into the routing selector, and routing ordinary delegation across providers |
 | [Host-aware routing](plans/host-aware-routing.md) | Distinguishing which host serves a model, mapping host-specific quota pools and demand rates, blocking undocumented host-model pairs by default, and reserving fallback routes for independent reviews |
+| [Dashboard redesign](plans/dashboard-redesign.md) | Redesigning the work dashboard into a Command Center layout with plan-isolated slice views, interactive timeline, routing and learning insights, persistent normalized provider capacity, and an authenticated loopback settings API |
