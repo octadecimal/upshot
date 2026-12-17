@@ -31,7 +31,7 @@ EXPECTED_SKILLS = {
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
     "upshot-author-skills", "upshot-update", "upshot-init",
 }
-EXPECTED_VERSION = "3.0.0"
+EXPECTED_VERSION = "3.1.0"
 README_HEADING = (
     '<h1 align="center"><picture>'
     '<source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png">'
@@ -480,8 +480,8 @@ def readme_catalog_problems(readme: str, version: str, installed: set[str]) -> l
     if not readme.startswith(README_HEADING + "\n\n"):
         return ["The overview must open with the centered Upshot 3.0 heading"]
 
-    if version != "3.0.0" or installed != EXPECTED_SKILLS:
-        return ["Expected the complete 3.0.0 inventory"]
+    if version != EXPECTED_VERSION or installed != EXPECTED_SKILLS:
+        return [f"Expected the complete {EXPECTED_VERSION} inventory"]
 
     counts = re.findall(r"\b(\d+) (?:Upshot )?skills\b", prose)
     if set(counts) != {str(len(installed))}:
@@ -1588,23 +1588,23 @@ class PackageTests(unittest.TestCase):
         brainstorm = "[`upshot-brainstorm`](skills/upshot-brainstorm/SKILL.md)"
         installed = {f"upshot-{name}" for _, names in groups for name in names}
         older = installed - {"upshot-brainstorm"}
-        self.assertEqual(readme_catalog_problems(current, "3.0.0", installed), [])
+        self.assertEqual(readme_catalog_problems(current, EXPECTED_VERSION, installed), [])
         for version, skills, catalog in (
             ("2.0.0", older, current.replace(brainstorm, "`upshot-brainstorm`")),
-            ("3.0.0", older, current),
-            ("3.0.0", installed | {"upshot-extra"}, current),
-            ("3.0.0", installed, current.replace(brainstorm, "`upshot-brainstorm`")),
-            ("3.0.0", installed, current.replace("All 16 skills", "All 15 skills")),
-            ("3.0.0", installed, current.replace('alt="Upshot 3.0"', 'alt="Upshot 2.0"')),
-            ("3.0.0", installed, current.replace(README_HEADING, '<img src="assets/icon.svg">\n\n# Upshot 3.0')),
-            ("3.0.0", installed, current.replace('<h1 align="center">', '<h1>')),
-            ("3.0.0", installed, current.replace("prefers-color-scheme: dark", "prefers-color-scheme: light")),
-            ("3.0.0", installed, current.replace("upshot-light.png", "upshot-dark.png")),
-            ("3.0.0", installed, current.replace("Build and coordinate · 4", "Build and coordinate · 5")),
-            ("3.0.0", installed, current.replace("upshot-plan", "upshot-start")),
-            ("3.0.0", installed, current.replace("upshot-plan", "upshot-extra")),
-            ("3.0.0", installed, current.replace("- [`upshot-start`]", "* `upshot-extra`\n- [`upshot-start`]", 1)),
-            ("3.0.0", installed, current.replace("skills/upshot-plan/SKILL.md", "skills/upshot-plan/missing.md")),
+            (EXPECTED_VERSION, older, current),
+            (EXPECTED_VERSION, installed | {"upshot-extra"}, current),
+            (EXPECTED_VERSION, installed, current.replace(brainstorm, "`upshot-brainstorm`")),
+            (EXPECTED_VERSION, installed, current.replace("All 16 skills", "All 15 skills")),
+            (EXPECTED_VERSION, installed, current.replace('alt="Upshot 3.0"', 'alt="Upshot 2.0"')),
+            (EXPECTED_VERSION, installed, current.replace(README_HEADING, '<img src="assets/icon.svg">\n\n# Upshot 3.0')),
+            (EXPECTED_VERSION, installed, current.replace('<h1 align="center">', '<h1>')),
+            (EXPECTED_VERSION, installed, current.replace("prefers-color-scheme: dark", "prefers-color-scheme: light")),
+            (EXPECTED_VERSION, installed, current.replace("upshot-light.png", "upshot-dark.png")),
+            (EXPECTED_VERSION, installed, current.replace("Build and coordinate · 4", "Build and coordinate · 5")),
+            (EXPECTED_VERSION, installed, current.replace("upshot-plan", "upshot-start")),
+            (EXPECTED_VERSION, installed, current.replace("upshot-plan", "upshot-extra")),
+            (EXPECTED_VERSION, installed, current.replace("- [`upshot-start`]", "* `upshot-extra`\n- [`upshot-start`]", 1)),
+            (EXPECTED_VERSION, installed, current.replace("skills/upshot-plan/SKILL.md", "skills/upshot-plan/missing.md")),
         ):
             with self.subTest(version=version, skills=skills, catalog=catalog):
                 self.assertTrue(readme_catalog_problems(catalog, version, skills))
