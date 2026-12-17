@@ -693,9 +693,10 @@ with fixed clocks and synthetic candidate evidence.
 ## Build and independent review routing scenarios
 
 Run `node --test tests/routing-assignments.test.mjs` for the synthetic route
-and host-event replay, and `node --test tests/routing-codex-evidence.test.mjs`
-for Codex readings. For the workflow decisions, walk the following events
-against [Build](../skills/upshot-build/SKILL.md) and
+and host-event replay, `node --test tests/routing-codex-evidence.test.mjs`
+for Codex readings, and `node --test tests/routing-provider-evidence.test.mjs`
+for Claude and Antigravity readings. For the workflow decisions, walk the
+following events against [Build](../skills/upshot-build/SKILL.md) and
 [reviews during a build](../skills/upshot-build/references/review-during-a-build.md).
 Use stubbed host evidence and no live provider calls.
 
@@ -707,6 +708,7 @@ Use stubbed host evidence and no live provider calls.
 | BR4 | Reject a pinned route. Show the rejection and hold just that assignment. For an approved review with a terminal model-specific quota failure, hold if the substitute is outside its approved scope. Allow one substitution inside the existing approval, with the unchanged brief and revision. An ambiguous timeout keeps the existing hold; a confirmed terminal event releases it. |
 | BR5 | A review is still pending when its slice becomes ready. Continue CI and the appropriate merge or testing path. If a real finding arrives before merge, check it against the current head and send it with the other findings. If a held report can only be delivered after merge, check it on the default branch and record a still-real finding as a proposed follow-up. Count two attempts for a permitted replacement as at most one review. Report findings, real findings, fixed findings and follow-ups alongside late or unstarted reviews and the actual model. The review report grants no merge authority. |
 | BR6 | A routine slice has two eligible routes: Codex, which ranks first on its profile, and another included route. The member has not allowed metered usage. The Codex reading shows an exhausted window and spendable credits: collect it once for the run, hold Codex as `metered-cost-not-authorized`, and assign the other route. Without spendable credits, hold Codex as `capacity-shortfall` with its reset time. With no reading, or no `creditsSpendable` for an exhausted window, Codex's cost is unknown and it is not chosen. With allowance in every window, assign Codex. No credit balance appears in the private file, the output or chat. |
+| BR7 | A routine slice's only eligible routes are a Claude route and an Antigravity ACP route. No status line file is named and the Antigravity `settings.json` is missing, so the selection holds as `cost-unverified`. Ask each provider file's question once, and parse no `agy usage --json` output. Record each answer as a dated `user` reading and select again: overages off with allowance assigns Antigravity; an exhausted Claude window without spendable usage credits holds Claude as `capacity-shortfall` with its reset time. With a `settings.json` that lacks `useG1Credits`, Antigravity's cost is included without asking, and its capacity stays unknown. A reading an hour old or past its reset is unknown again; ask only when another hold depends on it. No balance, account detail or credit amount appears in a reading, the output or chat. |
 
 ## Task and review scenarios
 

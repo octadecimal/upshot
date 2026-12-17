@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for curated routing profiles.
+Last changed: December 16, 2026 (UTC), for curated routing profiles, and for Claude and Antigravity capacity and cost evidence in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -111,6 +111,18 @@ the approved material to the selected provider. See
 - **Curated routing profiles.** A local helper attaches the profile values
   Upshot ships to caller-supplied route candidates, by model ID, in memory.
   It reads no files or accounts, writes nothing and sends nothing.
+- **Claude and Antigravity capacity in routing.** A coordinator with a
+  Claude route reads the private file the member's own status line saves,
+  only when the member's instructions name it. Upshot installs and changes
+  no status line. A coordinator with an Antigravity CLI or ACP route reads
+  one key, `useG1Credits`, from the Antigravity CLI's `settings.json`, once
+  per routing run, in memory. When a selection is held on unknown capacity
+  or cost without a current reading, the coordinator asks the member for
+  their remaining allowance, reset times and whether usage or AI credits can
+  be spent. The readings hold percentages, reset times and those booleans,
+  never account details or balances. Local helpers turn them into capacity
+  and billing-class evidence for the selector in memory. They write no files
+  and send nothing.
 - **Ownership recovery** compares live assignment and revision evidence with
   original authority supplied by the caller. It records local ownership
   transitions, including pauses and releases. It starts no process and sends
