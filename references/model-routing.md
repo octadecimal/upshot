@@ -115,10 +115,10 @@ For a new assignment:
    describes. A route without a reading keeps unknown cost.
 6. **Select.** Call `routeAssignments` from `tools/routing/assignments.mjs`
    with one request, `mode: 'reserve'`, the run's earlier records as
-   `assignments`, the session's confirmed free slots as `maxConcurrent`, and
-   an `expiresAt` that covers the expected work, as
+   `assignments`, the run's slot budget as `maxConcurrent`, and an
+   `expiresAt` that covers the expected work, all as
    [prepare the request](routed-assignments.md#prepare-the-request)
-   describes. Parallel passes its independent tasks as requests in one call.
+   defines them. Parallel passes its independent tasks as requests in one call.
 7. **Dispatch** only a `reserved` decision, on its route, with the provider
    file's dispatch translation. Store the returned record first, and record
    the task, model, effort and the decisive reason as the routing reason.
