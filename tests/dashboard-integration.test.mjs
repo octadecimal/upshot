@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
+import { stageDashboard } from '../tools/dashboard/stage.mjs';
 import { describeWork } from '../assets/work-dashboard/work-model.js';
 
 const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
@@ -317,4 +318,83 @@ test('refreshes registered projects into the same snapshot with or without a bro
   assert.equal(json('snapshot').snapshot.projects[0].sources.assignments, 'unavailable');
   json('remove', b.id);
   assert.equal(json('snapshot').snapshot.projects.length, 1);
+});
+
+test('dynamic dashboard staging copies regular single-link JS/CSS assets and skips symlinks, hardlinks, and other files', (t) => {
+  const { scratch, home } = setup(t);
+  const store = join(home, '.upshot-dashboard');
+  const snapshot = { version: 1, observedAt: new Date().toISOString(), projects: [], pools: [] };
+
+  // Default staging copies all Command Center assets and skips README.md.
+  const session = stageDashboard(store, snapshot);
+  const contentDir = join(session, 'content');
+  for (const expected of [
+    'dashboard.html',
+    'work-boot.js',
+    'work-view.js',
+    'work-model.js',
+    'work-icons.js',
+    'slice-view.js',
+    'timeline-view.js',
+    'insights-view.js',
+    'settings-view.js',
+    'work-view.css',
+    'slice-view.css',
+    'timeline-view.css',
+    'panels-view.css',
+  ]) {
+    assert.equal(existsSync(join(contentDir, expected)), true, `expected staged asset: ${expected}`);
+  }
+  assert.equal(existsSync(join(contentDir, 'README.md')), false, 'non-JS/CSS README.md must not be staged');
+
+  // Custom asset directory verifying symlink, hardlink, subdirectory, and non-JS/CSS skipping.
+  const customAssets = join(scratch, 'custom-assets');
+  const externalFile = join(scratch, 'outside.js');
+  const hardlinkTarget = join(scratch, 'hardlink-source.js');
+  mkdirSync(customAssets);
+  mkdirSync(join(customAssets, 'subdir.js'));
+  writeFileSync(join(customAssets, 'work.html'), '<!doctype html><script id="work-snapshot" type="application/json">{"projects":[],"pools":[]}</script>');
+  for (const core of ['work-boot.js', 'work-view.js', 'work-model.js', 'work-view.css']) {
+    writeFileSync(join(customAssets, core), `/* ${core} */\n`);
+  }
+  writeFileSync(join(customAssets, 'regular.js'), 'export const ok = 1;\n');
+  writeFileSync(join(customAssets, 'regular.css'), 'body {}\n');
+  writeFileSync(join(customAssets, 'notes.txt'), 'ignore me\n');
+  writeFileSync(externalFile, 'export const secret = true;\n');
+  writeFileSync(hardlinkTarget, 'export const linked = true;\n');
+  linkSync(hardlinkTarget, join(customAssets, 'hardlinked.js'));
+  let symlinkCreated = false;
+  try {
+    symlinkSync(externalFile, join(customAssets, 'symlinked.js'));
+    symlinkCreated = true;
+  } catch {
+    // Platform without file symlink privilege
+  }
+
+  const customStore = join(scratch, 'custom-store');
+  const customSession = stageDashboard(customStore, snapshot, { assetsDir: customAssets });
+  const customContent = join(customSession, 'content');
+  assert.equal(existsSync(join(customContent, 'regular.js')), true);
+  assert.equal(existsSync(join(customContent, 'regular.css')), true);
+  assert.equal(existsSync(join(customContent, 'notes.txt')), false);
+  assert.equal(existsSync(join(customContent, 'subdir.js')), false);
+  assert.equal(existsSync(join(customContent, 'hardlinked.js')), false, 'hardlinked JS file must be skipped');
+  if (symlinkCreated) {
+    assert.equal(existsSync(join(customContent, 'symlinked.js')), false, 'symlinked JS file must be skipped');
+  }
+
+  // Missing or hardlinked required core asset fails fast without writing dashboard.html.
+  const brokenAssets = join(scratch, 'broken-assets');
+  mkdirSync(brokenAssets);
+  writeFileSync(join(brokenAssets, 'work.html'), '<!doctype html><script id="work-snapshot" type="application/json">{"projects":[],"pools":[]}</script>');
+  for (const core of ['work-view.js', 'work-model.js', 'work-view.css']) {
+    writeFileSync(join(brokenAssets, core), `/* ${core} */\n`);
+  }
+  linkSync(hardlinkTarget, join(brokenAssets, 'work-boot.js'));
+  const brokenStore = join(scratch, 'broken-store');
+  assert.throws(
+    () => stageDashboard(brokenStore, snapshot, { assetsDir: brokenAssets }),
+    /Missing or unsafe required dashboard asset: work-boot\.js/,
+  );
+  assert.equal(existsSync(join(brokenStore, 'preview', 'content', 'dashboard.html')), false);
 });

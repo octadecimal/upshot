@@ -1,0 +1,141 @@
+.tl-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.tl-sub {
+  font-size: 11.5px;
+  color: var(--sub, #9aa9ba);
+}
+
+.tl-note,
+.tl-empty {
+  margin: 4px 0 8px;
+  font-size: 11.5px;
+  color: var(--dim, #6f7f91);
+}
+
+.upshot-work .axis {
+  display: grid;
+  grid-template-columns: 42% 1fr 78px;
+  gap: 8px;
+  font: 10px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--dim, #6f7f91);
+  margin-bottom: 5px;
+  padding-inline: 8px;
+}
+
+.upshot-work .axis-t {
+  display: flex;
+  justify-content: space-between;
+}
+
+.upshot-work .t-row {
+  display: grid;
+  grid-template-columns: 42% 1fr 78px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  margin-bottom: 2px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.upshot-work .t-row:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.upshot-work .t-row[aria-pressed="true"] {
+  background: rgba(92, 225, 176, 0.10);
+  border-color: rgba(92, 225, 176, 0.34);
+}
+
+.tl-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tl-meta .stitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-model {
+  font-size: 10.5px;
+  color: var(--sub, #9aa9ba);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.upshot-work .gantt {
+  height: 20px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 25%);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.upshot-work .gbar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--c, var(--mint, #5ce1b0));
+  margin-left: var(--x, 0%);
+  width: var(--w, 0%);
+  flex-shrink: 0;
+}
+
+.tl-outside {
+  font-size: 10px;
+  color: var(--dim, #6f7f91);
+  padding-left: 6px;
+}
+
+.tl-status {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.tl-status-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c, var(--mint, #5ce1b0));
+}
+
+.tl-evidence {
+  font-size: 9.5px;
+  color: var(--dim, #6f7f91);
+}
+
+@media (max-width: 680px) {
+  .upshot-work .axis,
+  .upshot-work .t-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 68px;
+  }
+}

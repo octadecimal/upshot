@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 17, 2026 (UTC), for Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -65,10 +65,14 @@ selected provider. See
   reads `~/.upshot-learning/outcomes.sqlite`, `~/.upshot-routing/preferences.json`,
   and each registered project's regular `.upshot-routing.json` locally in
   memory. On request it stages the same snapshot shown in chat for the
-  authenticated loopback companion. The project page renders slices directly
+  authenticated loopback companion, copying only regular single-link `.js` and
+  `.css` dashboard view files (skipping symlinks, hardlinks, and other files).
+  The project page renders slices directly
   from that snapshot. Assignment counts use fresh local evidence. Dated stale
   records can still appear in the project timeline. The view keeps selection
-  in the browser. Dashboard sessions disable browser feedback, socket
+  in the browser and, when live API mode is active, polls `GET /api/snapshot`
+  on the local companion with `X-Upshot-Poll: 1` while the tab is visible.
+  Dashboard sessions disable browser feedback, socket
   upgrades and event logs. Live staging (without `--synthetic`) enables an
   authenticated loopback API (`GET /api/snapshot`, `POST /api/settings`,
   `POST /api/learning`, and `POST /api/capacity`) guarded by the

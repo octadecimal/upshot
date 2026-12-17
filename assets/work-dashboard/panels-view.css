@@ -1,0 +1,19 @@
+/* Stylesheet reserved for Insights and Settings panels (populated by Slice 6). */
+.upshot-work .ins-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 10px;
+}
+
+.upshot-work .set-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 740px) {
+  .upshot-work .ins-grid,
+  .upshot-work .set-grid {
+    grid-template-columns: 1fr;
+  }
+}
