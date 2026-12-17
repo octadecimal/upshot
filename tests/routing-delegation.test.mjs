@@ -65,7 +65,7 @@ test('OD1: a routine unbounded task selects the included Gemini route', t => {
   assert.equal(decision.status, 'reserved');
   assert.equal(decision.routeId, 'gemini-t3');
   const { alternatives } = decision.decision;
-  assert.equal(codeOf(alternatives, 'codex-t3'), 'metered-cost-not-authorized');
+  assert.equal(codeOf(alternatives, 'codex-t3'), 'credits-need-approval');
   assert.equal(codeOf(alternatives, 'claude-native'), 'cost-unverified');
   const bare = input.raw.map(candidate => ({ ...candidate }));
   const dropped = reserved({ ...input, candidates: bare }).decisions[0];

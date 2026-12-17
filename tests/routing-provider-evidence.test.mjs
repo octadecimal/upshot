@@ -72,7 +72,7 @@ test('old readings and passed resets are unknown', () => {
 
 test('an exhausted window is metered only when credits are spendable', () => {
   const rateLimits = claudeLimits(40, 100);
-  assert.deepEqual(claudeCost({ rateLimits, usageCreditsSpendable: true }), { kind: 'metered' });
+  assert.deepEqual(claudeCost({ rateLimits, usageCreditsSpendable: true }), { kind: 'metered', includedExhausted: true });
   assert.deepEqual(claudeCost({ rateLimits, usageCreditsSpendable: false }), { kind: 'included' });
   assert.equal(claudeCost({ rateLimits }), null);
   for (const value of ['yes', 1, null, 'true']) {
@@ -187,7 +187,7 @@ test('allowanceCost matches the Codex rule', () => {
   const args = { pool, spendable: undefined, now, maxAgeMs: hour };
   assert.deepEqual(allowanceCost({ ...args, observations: usable(5) }), { kind: 'included' });
   assert.equal(allowanceCost({ ...args, observations: usable(0) }), null);
-  assert.deepEqual(allowanceCost({ ...args, observations: usable(0), spendable: true }), { kind: 'metered' });
+  assert.deepEqual(allowanceCost({ ...args, observations: usable(0), spendable: true }), { kind: 'metered', includedExhausted: true });
   assert.equal(allowanceCost({ ...args, observations: [] }), null);
   assert.equal(typeof codexRoutingEvidence, 'function');
 });
@@ -242,11 +242,11 @@ test('selector reports a Claude capacity shortfall with the window reset', t => 
   assert.equal(short[0].resetAt, (reset + 7200) * 1000);
 });
 
-test('selector declines unauthorized Claude credit spend and holds unverified cost', t => {
+test('selector holds Claude credit spend for approval and holds unverified cost', t => {
   const rateLimits = claudeLimits(40, 100);
   const metered = claudeRoute(t, { rateLimits, usageCreditsSpendable: true });
   assert.equal(metered.routeId, 'other');
-  assert.equal(alternative(metered, 'claude').decision.code, 'metered-cost-not-authorized');
+  assert.equal(alternative(metered, 'claude').decision.code, 'credits-need-approval');
   const unknown = claudeRoute(t, { rateLimits }, { only: true });
   assert.equal(unknown.status, 'held');
   assert.equal(unknown.decisive.code, 'cost-unverified');

@@ -75,6 +75,12 @@ A spending cap does not allow metered usage by itself. `allowMetered`
 stays as it was unless the member also says metered usage is allowed, and
 until then the cap has nothing to limit.
 
+`allowMetered` never approves spending credits once an included window is
+used up. Routing asks the member about that spend for each task, and the
+answer is never recorded here, as
+[ask before spending credits](routed-assignments.md#ask-before-spending-credits)
+describes.
+
 Two strategies depend on evidence that may be missing. `utilize` changes
 nothing without capacity evidence, because no reset time is verified, so
 routes rank as they would under the remaining tradeoffs. `conserve` changes
