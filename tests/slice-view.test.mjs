@@ -856,3 +856,62 @@ test('Shell C controlled inspector dependency links inspect hidden slices with a
   assert.equal(findAll(standaloneRoot, '[data-ref="release-24/1"]').length, 1, 'standalone click auto-reveals merged slice');
   assert.equal(findAll(standaloneInsp, '.slice-insp-note').length, 0, 'no hidden note once revealed in standalone mode');
 });
+
+test('standalone slice-view mobile inspector sheet opens on tap and closes via button, backdrop, Escape, and mode switch', () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('section');
+  doc.body.append(root);
+  mountSliceView(root, makeRichSnapshot());
+
+  const sheet = findAll(root, '.slice-inspector-sheet')[0];
+  const backdrop = findAll(root, '.slice-sheet-backdrop')[0];
+  const closeBtn = findAll(root, '.slice-sheet-close')[0];
+  assert.ok(sheet && backdrop && closeBtn);
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Search input carries mobile keyboard hints.
+  const searchInput = findAll(root, '.slice-search')[0];
+  assert.equal(searchInput.getAttribute('autocapitalize'), 'none');
+  assert.equal(searchInput.getAttribute('enterkeyhint'), 'search');
+
+  // Tapping a slice row opens the standalone mobile inspector sheet.
+  findAll(root, '[data-ref="release-24/3"]')[0].click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.equal(backdrop.classList.contains('mobile-inspector-open'), true);
+
+  // Close button dismisses sheet.
+  closeBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Tapping again then clicking backdrop dismisses sheet.
+  findAll(root, '[data-ref="release-24/4"]')[0].click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  backdrop.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Pressing Escape inside standalone view dismisses sheet.
+  findAll(root, '[data-ref="release-24/4"]')[0].click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  root.dispatch('keydown', { key: 'Escape' });
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Switching to Board closes any open sheet.
+  findAll(root, '[data-ref="release-24/4"]')[0].click();
+  findAll(root, '[data-mode="board"]')[0].click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // When mounted with external inspectorEl (Shell C), standalone sheet chrome is omitted.
+  const shellRoot = doc.createElement('section');
+  const externalInspector = doc.createElement('aside');
+  mountSliceView(shellRoot, makeRichSnapshot(), { inspectorEl: externalInspector });
+  assert.equal(findAll(shellRoot, '.slice-inspector-sheet').length, 0);
+  assert.equal(findAll(shellRoot, '.slice-sheet-backdrop').length, 0);
+
+  // Responsive mobile CSS guards in slice-view.css.
+  const css = readFileSync(sliceCssPath, 'utf8');
+  assert.match(css, /\.upshot-slices \.slice-search\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.upshot-slices \.sel-wrap select\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.upshot-slices \.lane,\s*\.upshot-slices \.merged-lane\s*\{[^}]*max-height:\s*none/);
+  assert.match(css, /\.upshot-slices \.lane-list\s*\{[^}]*overflow-y:\s*visible/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+});

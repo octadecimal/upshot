@@ -562,6 +562,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   let statusFilter = "all";
   let searchQuery = "";
   let selected = null;
+  let standaloneSheetOpen = false;
 
   let sliceNodes = new Map();
   let graphState = null;
@@ -646,7 +647,12 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   // Persistent DOM skeleton so in-place update() preserves search focus and scroll.
   root.classList.add("upshot-slices");
   root.addEventListener("pointerdown", cancelPendingRestore);
-  root.addEventListener("keydown", cancelPendingRestore);
+  root.addEventListener("keydown", (event) => {
+    cancelPendingRestore();
+    if (event?.key === "Escape" && standaloneSheetOpen && !currentOptions.inspectorEl) {
+      closeStandaloneSheet();
+    }
+  });
 
   const header = make("header", { class: "header" });
   const headerTitle = make("div", { class: "header-title" });
@@ -661,6 +667,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   planSelect.addEventListener("change", (event) => {
     const nextPlan = event?.target?.value || "all";
     planFilter = nextPlan;
+    standaloneSheetOpen = false;
     renderAll();
   });
   planWrap.append(planLabel, planSelect);
@@ -670,6 +677,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     modes.append(button(modeLabel, { "data-mode": modeKey }, () => {
       if (view === modeKey) return;
       view = modeKey;
+      standaloneSheetOpen = false;
       renderAll();
     }));
   }
@@ -703,6 +711,10 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     class: "slice-search",
     placeholder: "Search ref, title, or summary…",
     "aria-label": "Search slices",
+    autocapitalize: "none",
+    autocorrect: "off",
+    spellcheck: "false",
+    enterkeyhint: "search",
   });
   const searchClearBtn = button("×", {
     class: "slice-search-clear",
@@ -743,12 +755,49 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   const workspace = make("div", { class: "slice-workspace" });
   mainSurface.append(toolbar, workspace);
 
+  const standaloneBackdrop = make("div", {
+    class: "slice-sheet-backdrop",
+    "aria-hidden": "true",
+  });
+  const standaloneSheet = make("div", { class: "slice-inspector-sheet" });
+  const standaloneSheetHandle = make("span", { class: "slice-sheet-handle", "aria-hidden": "true" });
+  const standaloneSheetTitle = make("span", { class: "slice-sheet-title" }, "Slice details");
+  const standaloneCloseBtn = button("Close ×", {
+    class: "slice-sheet-close",
+    "aria-label": "Close slice details",
+  }, () => closeStandaloneSheet());
+  const standaloneSheetRow = make("div", { class: "slice-sheet-bar-row" });
+  standaloneSheetRow.append(standaloneSheetTitle, standaloneCloseBtn);
+  const standaloneSheetBar = make("div", { class: "slice-sheet-bar" });
+  standaloneSheetBar.append(standaloneSheetHandle, standaloneSheetRow);
+
   const standaloneInspector = make("aside", {
     class: "inspector slice-inspector",
     "aria-label": "Selected slice details",
   });
   standaloneInspector.addEventListener("pointerdown", cancelPendingRestore);
   standaloneInspector.addEventListener("keydown", cancelPendingRestore);
+  standaloneSheet.append(standaloneSheetBar, standaloneInspector);
+  standaloneBackdrop.addEventListener("click", () => closeStandaloneSheet());
+
+  function syncStandaloneSheet() {
+    const open = standaloneSheetOpen && !currentOptions.inspectorEl;
+    standaloneSheet.classList.toggle("mobile-inspector-open", open);
+    standaloneBackdrop.classList.toggle("mobile-inspector-open", open);
+  }
+
+  function openStandaloneSheet() {
+    if (currentOptions.inspectorEl) return;
+    standaloneSheetOpen = true;
+    standaloneInspector.scrollTop = 0;
+    syncStandaloneSheet();
+  }
+
+  function closeStandaloneSheet() {
+    if (!standaloneSheetOpen) return;
+    standaloneSheetOpen = false;
+    syncStandaloneSheet();
+  }
 
   layout.append(mainSurface);
   root.replaceChildren(header, notices, layout);
@@ -761,10 +810,14 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     const externalInspector = Boolean(currentOptions.inspectorEl);
     layout.classList.toggle("slice-split", !externalInspector);
     if (externalInspector) {
-      if (standaloneInspector.parentNode === layout) standaloneInspector.remove();
-    } else if (standaloneInspector.parentNode !== layout) {
-      layout.append(standaloneInspector);
+      standaloneSheetOpen = false;
+      if (standaloneBackdrop.parentNode === layout) standaloneBackdrop.remove();
+      if (standaloneSheet.parentNode === layout) standaloneSheet.remove();
+    } else {
+      if (standaloneBackdrop.parentNode !== layout) layout.append(standaloneBackdrop);
+      if (standaloneSheet.parentNode !== layout) layout.append(standaloneSheet);
     }
+    syncStandaloneSheet();
 
     const controlledPlan = isPlanControlled();
     planWrap.hidden = controlledPlan || planProgress.plans.length === 0;
@@ -892,6 +945,9 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
     if (notify && typeof currentOptions.onSelect === "function") {
       currentOptions.onSelect(ref);
+    }
+    if (notify && !currentOptions.inspectorEl) {
+      openStandaloneSheet();
     }
     if (jump) focusInspector();
     return true;

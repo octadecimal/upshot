@@ -166,8 +166,8 @@ function createMockDom() {
       const idx = list.indexOf(fn);
       if (idx >= 0) list.splice(idx, 1);
     },
-    trigger(type) {
-      for (const fn of docListeners.get(type) ?? []) fn();
+    trigger(type, event = {}) {
+      for (const fn of docListeners.get(type) ?? []) fn(event);
     },
   };
   return { doc, findAll };
@@ -958,4 +958,116 @@ test('static security ban: no dashboard JS file uses DOM HTML sinks, eval, or in
       assert.doesNotMatch(source, pattern, `${name} must not contain forbidden sink/CSP pattern: ${label}`);
     }
   }
+});
+
+test('mobile inspector sheet opens on slice/task tap and closes on button, backdrop, Escape, and surface change, and coverage popover dismisses cleanly', () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  let capturedSliceOpts = null;
+
+  const snapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{
+      id: 'atlas',
+      name: 'Atlas',
+      slices: {
+        plans: [{ name: 'release-24', title: 'Release 2.4' }],
+        slices: [{ ref: 'release-24/1', plan: 'release-24', title: 'First slice', state: 'in progress', ready: true, dependsOn: [], prs: [], path: 'p', anchor: 'a' }],
+      },
+      tasks: [{
+        id: 't1', title: 'Build mobile sheet', status: 'started', active: true,
+        model: 'gemini-4-neon', role: 'Implementation', sliceRef: 'release-24/1',
+      }],
+      sources: { plans: 'available', assignments: 'available', assignmentsObservedAt: '2026-12-16T12:00:00Z' },
+    }],
+    pools: [],
+  };
+
+  const controller = mountWorkView(root, snapshot, {
+    projectId: 'atlas',
+    document: doc,
+    mountSlice: (_el, _snap, opts) => {
+      capturedSliceOpts = opts;
+      return { update() {}, select() {}, setView() {}, renderInspector() {} };
+    },
+    panels: {
+      timeline: { ready: true, mountPanel: () => ({ update() {}, destroy() {} }) },
+      insights: { ready: true, mountPanel: () => ({ update() {}, destroy() {} }) },
+      settings: { ready: true, mountPanel: () => ({ update() {}, destroy() {} }) },
+    },
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  const sheet = findAll(root, '.inspector-sheet')[0];
+  const backdrop = findAll(root, '.inspector-backdrop')[0];
+  const closeBtn = findAll(root, '.insp-close-btn')[0];
+  assert.ok(sheet && backdrop && closeBtn);
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false, 'sheet starts closed on mobile');
+
+  // Tapping an active task pill opens the mobile inspector sheet.
+  findAll(root, '.t-pill')[0].click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.equal(backdrop.classList.contains('mobile-inspector-open'), true);
+  assert.equal(findAll(root, '.inspector-sheet-title')[0].textContent, 'Task routing');
+
+  // Background poll preserves open mobile inspector sheet.
+  controller.update(structuredClone(snapshot));
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+
+  // Close button dismisses the sheet.
+  closeBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Selecting a slice opens the sheet with Slice details title; backdrop dismisses it.
+  capturedSliceOpts.onSelect('release-24/1');
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.equal(findAll(root, '.inspector-sheet-title')[0].textContent, 'Slice details');
+  backdrop.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Opening coverage popover -> Escape closes coverage first without hiding an open inspector sheet; second Escape closes sheet.
+  capturedSliceOpts.onSelect('release-24/1');
+  findAll(root, '.cov-pill')[0].click();
+  assert.equal(findAll(root, '.cov-popover')[0].hidden, false);
+  doc.trigger('keydown', { key: 'Escape' });
+  assert.equal(findAll(root, '.cov-popover')[0].hidden, true);
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  doc.trigger('keydown', { key: 'Escape' });
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Coverage popover also closes via its close button and outside clicks.
+  findAll(root, '.cov-pill')[0].click();
+  assert.equal(findAll(root, '.cov-popover')[0].hidden, false);
+  findAll(root, '.cov-close-btn')[0].click();
+  assert.equal(findAll(root, '.cov-popover')[0].hidden, true);
+
+  findAll(root, '.cov-pill')[0].click();
+  assert.equal(findAll(root, '.cov-popover')[0].hidden, false);
+  doc.trigger('click', { target: findAll(root, '.main-pane')[0] });
+  assert.equal(findAll(root, '.cov-popover')[0].hidden, true);
+
+  // Switching to Insights hides and resets the mobile inspector sheet.
+  capturedSliceOpts.onSelect('release-24/1');
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  findAll(root, '.icon-tab').find(b => b.textContent.includes('Insights')).click();
+  assert.equal(sheet.hidden, true);
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  controller.destroy();
+});
+
+test('work.html and work-view.css enforce mobile viewport, iOS zoom guards, popover containment, and reduced motion', () => {
+  const html = readFileSync(new URL('../assets/work-dashboard/work.html', import.meta.url), 'utf8');
+  assert.match(html, /viewport-fit=cover/);
+
+  const css = readFileSync(new URL('../assets/work-dashboard/work-view.css', import.meta.url), 'utf8');
+  assert.match(css, /overflow-x:\s*clip/);
+  assert.match(css, /min-height:\s*100dvh/);
+  assert.match(css, /touch-action:\s*manipulation/);
+  assert.match(css, /\.inspector-sheet\.mobile-inspector-open/);
+  assert.match(css, /\.topbar \.sel-wrap select\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.live-select\s*\{[^}]*font-size:\s*16px/);
+  assert.match(css, /\.cov-popover\s*\{[^}]*left:\s*10px;[^}]*right:\s*10px/);
+  assert.match(css, /\.active-pills\s*\{[^}]*overflow-x:\s*auto/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
