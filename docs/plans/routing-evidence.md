@@ -318,7 +318,7 @@ both have ten or more outcomes with separate intervals.
 ### Slice 8: Verify Antigravity continuation, cancellation and Neon
 
 - **Status:** merged in #142
-- **Merge:** after testing
+- **Merge:** on green
 
 The [Antigravity guide](../../references/providers/antigravity.md#follow-up-cancellation-and-neon-trials)
 records live trials on the T3 personal OAuth route with credit overages off.
