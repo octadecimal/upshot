@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync,
 import { tmpdir as systemTempDirectory } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openLearningStore } from '../tools/routing/learning.mjs';
+import { EFFORT_SUFFIXES, modelRevision, openLearningStore, sameDispatchedModel } from '../tools/routing/learning.mjs';
+import { selectAssignment } from '../tools/routing/selector.mjs';
 
 const work = { role: 'worker', taskClass: 'implementation', difficulty: 'routine' };
 const selection = { ...work, modelRevisions: ['model-a@1', 'model-b@1'] };
@@ -38,15 +39,15 @@ test('opt out blocks collection and ranking across instances while preserving in
   assert.equal(store.record(entry), 'recorded');
   const other = openLearningStore(home);
   const saved = { ...entry, firstPassAccepted: true };
-  assert.deepEqual(other.inspect(), { enabled: true, outcomes: [saved] });
+  assert.deepEqual(other.inspect(), { enabled: true, chosen: true, outcomes: [saved] });
   other.setEnabled(false);
   assert.equal(store.record(outcome('two', 'model-a@1')), 'disabled');
   assert.deepEqual(store.compare(selection), {
     preferredModelRevision: null, reason: 'disabled', candidates: [],
   });
-  assert.deepEqual(store.inspect(), { enabled: false, outcomes: [saved] });
+  assert.deepEqual(store.inspect(), { enabled: false, chosen: true, outcomes: [saved] });
   assert.equal(store.reset(), 1);
-  assert.deepEqual(other.inspect(), { enabled: false, outcomes: [] });
+  assert.deepEqual(other.inspect(), { enabled: false, chosen: true, outcomes: [] });
 });
 
 test('counts a task once, exposes rework and measurements, and requires an explicit correction', (t) => {
@@ -121,7 +122,7 @@ test('rebuilds comparisons from remaining records when a project is forgotten', 
   assert.deepEqual(store.compare(selection), remaining);
   assert.ok(store.inspect().outcomes.every(({ projectId }) => projectId === 'project-1'));
   assert.equal(store.reset(), 20);
-  assert.deepEqual(store.inspect(), { enabled: true, outcomes: [] });
+  assert.deepEqual(store.inspect(), { enabled: true, chosen: true, outcomes: [] });
 });
 
 test('rejects invalid records and does not replace an incompatible store', (t) => {
@@ -148,4 +149,115 @@ test('refuses a learning directory redirected to another location', (t) => {
   symlinkSync(target, join(home, '.upshot-learning'), 'junction');
   assert.throws(() => store.setEnabled(true), /private learning directory/);
   assert.deepEqual(readdirSync(target), []);
+});
+
+const provider = 'prov';
+function attempt(id, attemptId, state, fields = {}) {
+  return {
+    id, attemptId, state, modelProvider: provider, modelId: 'gpt-x', actualModelId: 'gpt-x', ...fields,
+  };
+}
+function task(taskId, ledger, fields = {}) {
+  return { projectId: 'project-1', taskId, ...work, result: 'accepted', rework: 0, assignments: ledger, ...fields };
+}
+
+test('settle stores nothing before opt-in', (t) => {
+  const { home, store } = fixture(t);
+  assert.deepEqual(store.settle(task('t1', [attempt('t1', 'a1', 'completed')])), { status: 'disabled' });
+  assert.deepEqual(readdirSync(home), []);
+});
+
+test('an opt-out is persisted and visible from another instance', (t) => {
+  const { home, store } = fixture(t);
+  assert.deepEqual(store.inspect(), { enabled: false, chosen: false, outcomes: [] });
+  store.setEnabled(false);
+  const chosen = { enabled: false, chosen: true, outcomes: [] };
+  assert.deepEqual(store.inspect(), chosen);
+  assert.deepEqual(openLearningStore(home).inspect(), chosen);
+  assert.deepEqual(store.settle(task('t1', [attempt('t1', 'a1', 'completed')])), { status: 'disabled' });
+  assert.deepEqual(store.inspect(), chosen);
+});
+
+test('a retried task settles to one outcome', (t) => {
+  const { store } = fixture(t);
+  store.setEnabled(true);
+  const ledger = [
+    attempt('t1', 'a1', 'failed'), attempt('other', 'x1', 'completed'),
+    attempt('t1', 'a2', 'completed', { actualModelId: 'gpt-x-high' }),
+  ];
+  assert.deepEqual(store.settle(task('t1', ledger, { elapsedMs: 5 })), { status: 'recorded' });
+  const { outcomes } = store.inspect();
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0].attempts, 2);
+  assert.equal(outcomes[0].firstPassAccepted, false);
+  assert.equal(outcomes[0].modelRevision, 'prov:gpt-x');
+  assert.equal(outcomes[0].elapsedMs, 5);
+  assert.deepEqual(store.settle(task('t1', ledger)), { status: 'duplicate' });
+  assert.throws(() => store.settle(task('t2', [attempt('t2', 'b1', 'started')])), /only after its attempts settle/);
+  assert.throws(() => store.settle(task('t3', [attempt('t3', 'c1', 'failed')])), /completed/);
+  assert.throws(() => store.settle(task('t3', 'nope')), TypeError);
+  assert.deepEqual(store.settle(task('none', [], { result: 'cancelled', attempts: 0 })),
+    { status: 'skipped', reason: 'no-attempt' });
+});
+
+test('settle skips outcomes it cannot attribute', (t) => {
+  const { store } = fixture(t);
+  store.setEnabled(true);
+  const skip = (fields) => store.settle(task('t1', [attempt('t1', 'a1', 'completed', fields)]));
+  assert.deepEqual(skip({ actualModelId: 'gpt-y' }), { status: 'skipped', reason: 'executed-model-differs' });
+  assert.deepEqual(skip({ actualModelId: null }), { status: 'skipped', reason: 'executed-model-unknown' });
+  assert.deepEqual(skip({ modelProvider: null }), { status: 'skipped', reason: 'model-revision-unknown' });
+  assert.deepEqual(store.inspect().outcomes, []);
+});
+
+test('derives model revisions and matches dispatched models', () => {
+  assert.equal(modelRevision({ modelProvider: 'p', modelId: 'm-1' }), 'p:m-1');
+  assert.equal(modelRevision({ modelProvider: 'p', modelId: 'a/b' }), null);
+  assert.equal(modelRevision({ modelId: 'm' }), null);
+  assert.deepEqual(EFFORT_SUFFIXES, ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+  assert.equal(sameDispatchedModel('gpt-x', 'gpt-x-high'), true);
+  assert.equal(sameDispatchedModel('gpt-x-low', 'gpt-x'), true);
+  assert.equal(sameDispatchedModel('gpt-x', 'gpt-y'), false);
+  assert.equal(sameDispatchedModel('gpt-x', null), false);
+  assert.equal(sameDispatchedModel('gpt-x', 'gpt-x-turbo'), false);
+});
+
+test('settled outcomes drive selection end to end', (t) => {
+  const { home, store } = fixture(t);
+  store.setEnabled(true);
+  const good = { modelProvider: provider, modelId: 'good' };
+  const bad = { modelProvider: provider, modelId: 'bad' };
+  for (let index = 0; index < 10; index += 1) {
+    for (const [model, result] of [[good, 'accepted'], [bad, 'rejected']]) {
+      const id = `${model.modelId}-${index}`;
+      const ledger = [{ ...attempt(id, `${id}-1`, 'completed', { ...model, actualModelId: model.modelId }) }];
+      assert.equal(store.settle(task(id, ledger, { result })).status, 'recorded');
+    }
+  }
+  const revisions = [modelRevision(good), modelRevision(bad)];
+  const comparison = store.compare({ ...work, modelRevisions: revisions });
+  assert.equal(comparison.preferredModelRevision, revisions[0]);
+  assert.equal(comparison.reason, 'higher-first-pass-acceptance');
+
+  const hour = 3_600_000;
+  const now = Date.UTC(2026, 11, 15, 12);
+  const route = (routeId, model) => ({
+    routeId, modelRevision: modelRevision(model), harness: 'worker-host', providerInstance: 'instance',
+    subscriptionId: routeId, modelId: model.modelId,
+    discovery: { listed: true, enabled: true, dispatchSupported: true },
+    capabilities: { edit: true, continue: true }, cost: { kind: 'included' },
+    profile: { quality: 1, default: false }, poolIds: [routeId],
+    estimates: [{ poolId: routeId, window: 'weekly', min: 2, max: 3, unit: 'percent' }],
+  });
+  const ids = ['z-good', 'a-bad'];
+  const result = selectAssignment({
+    task: { authorized: true, ...work, requiredCapabilities: ['edit', 'continue'], bounded: true },
+    candidates: [route(ids[0], good), route(ids[1], bad)],
+    capacity: { now, maxAgeMs: hour, pools: ids.map((id) => ({ id, windows: ['weekly'] })),
+      observations: ids.map((poolId) => ({ poolId, window: 'weekly', source: 'telemetry', remaining: 20,
+        observedAt: now - 1000, resetAt: now + 5 * hour, unit: 'percent' })) },
+    learningHome: home,
+  });
+  assert.equal(result.routeId, 'z-good');
+  assert.equal(result.decisive.code, 'comparable-history');
 });

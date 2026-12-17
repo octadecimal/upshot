@@ -86,6 +86,8 @@ one capacity reading for each provider until it is `maxAgeMs` old, and one
 private record of attempts. Keep that record in the coordinator's working
 context, or in the [delivery checkpoint](delivery-checkpoint.md) when the
 work spans turns. Ordinary delegation publishes no dashboard observations.
+Before the run's first selection, run the
+[learning question](routing-learning.md#the-question) check.
 
 For a new assignment:
 
@@ -99,7 +101,9 @@ For a new assignment:
 2. **Discover.** List the current harness's native routes from its provider
    file and, through T3 Code, the routes of every other provider, as
    [candidate discovery](#candidate-discovery) and
-   [T3 Code model discovery](#t3-code-model-discovery) describe.
+   [T3 Code model discovery](#t3-code-model-discovery) describe. Set each
+   candidate's `modelRevision` as
+   [model revisions](routing-learning.md#model-revisions) describes.
 3. **Profile.** Pass each candidate through `attachProfile(candidate, key)`
    from `tools/routing/profiles.mjs` with the key from step 1. Never write a
    profile by hand.
@@ -120,6 +124,8 @@ For a new assignment:
    the task, model, effort and the decisive reason as the routing reason.
    Reconcile host evidence with `reconcileAssignment`, as
    [track the attempt](routed-assignments.md#track-the-attempt) describes.
+   When the task settles, record its outcome once, as
+   [record an outcome](routing-learning.md#record-an-outcome) describes.
 
 A `held` decision stops that dispatch. Report its decisive reason and each
 route's reason in `alternatives`. When a route is held only for a missing

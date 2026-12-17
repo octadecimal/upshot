@@ -177,6 +177,13 @@ yes, read [reviews during a build](references/review-during-a-build.md) now:
 it says when each slice's review starts and what you do with its findings.
 With any other answer, no review runs.
 
+**The learning question.** Run `learning inspect` as
+[routing learning](../../references/routing-learning.md#the-question) says.
+When the setting is `not-chosen`, ask its question once, with the pick's
+other questions, and save the answer with `learning on` or `learning off`.
+When each slice's task settles, record its outcome as that reference
+describes.
+
 ## 2. Record authority and merge the status pull request
 
 Write the run's record in the session, and keep it current:

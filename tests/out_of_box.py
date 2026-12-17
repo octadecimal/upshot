@@ -84,6 +84,7 @@ HELPERS: dict[str, Helper] = {
     "skills/upshot-tasks/scripts/review_package.py": Helper("python helpers"),
     "skills/upshot-debug/scripts/find_test_polluter.py": Helper("python helpers", caller_command=True),
     "tools/routing/learning.mjs": Helper("local learning"),
+    "tools/routing/learning-cli.mjs": Helper("local learning"),
     "tools/routing/selector.mjs": Helper("assignment selection"),
     "tools/routing/codex-evidence.mjs": Helper("assignment selection"),
     "tools/routing/profiles.mjs": Helper("assignment selection"),
@@ -1214,7 +1215,7 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         settle(problems, *unreached_problems("capacity", node_helpers("capacity"), loaded_scripts(Path(folder))))
     with tempfile.TemporaryDirectory() as folder:
         env = with_coverage(narrow.env, folder)
-        command = [node, "--test", "tests/routing-learning.test.mjs"]
+        command = [node, "--test", "tests/routing-learning.test.mjs", "tests/learning-cli.test.mjs"]
         settle(problems, run_step("local learning", command, env, ROOT))
         settle(problems, *unreached_problems("local learning", node_helpers("local learning"), loaded_scripts(Path(folder))))
     with tempfile.TemporaryDirectory() as folder:

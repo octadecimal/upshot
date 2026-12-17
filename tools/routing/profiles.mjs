@@ -26,6 +26,8 @@ export const PROFILES = Object.freeze([
   row('openai', 'astra', 'worker.difficult', 2, false),
   row('google', 'hydrogen', 'worker.narrow', 2, true),
   row('google', 'hydrogen', 'worker.routine', 2, true),
+  row('google', 'neon', 'worker.routine', 2, false),
+  row('google', 'neon', 'worker.difficult', 2, true),
 ]);
 
 /** Find the provider and family in a live model ID, or null. See references/routing-profiles.md. */

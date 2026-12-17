@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for routing ordinary delegation across providers.
+Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, for recording routing outcomes and a saved learning choice, and for routing ordinary delegation across providers.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -235,11 +235,16 @@ each with your own account or your own tools:
 
 Upshot writes these, and the developer never receives them:
 
-- With explicit opt-in, `~/.upshot-learning/outcomes.sqlite` holds a versioned
-  local record of opaque project and task IDs, model revisions, work categories,
-  results, attempts, rework and optional measurements. The learning helper
-  accepts a fixed set of fields and has no network or export interface. It
-  stores no prompt text, code, credentials or account identifiers.
+- `~/.upshot-learning/outcomes.sqlite` holds your learning choice once you
+  make one. With explicit opt-in, it also holds a versioned local record of
+  opaque project and task IDs, model revisions, work categories, results,
+  attempts, rework and optional measurements. A model revision is the model
+  provider and the model ID that was dispatched. A coordinator records one
+  outcome when each routed task settles, and only when the host reported the
+  model that ran. When you decline, the file holds only that choice, so you
+  are not asked again. The learning helper and its `learning` command accept
+  a fixed set of fields and have no network or export interface. They store
+  no prompt text, code, credentials or account identifiers.
 
 - `~/.upshot-routing/preferences.json`, when you ask for one, holds your
   routing preferences: a strategy, preferred and allowed models, providers,
@@ -307,9 +312,12 @@ agent makes for you are your own work, in your own repository.
 
 ## Your controls
 
-- Turn local learning on or off. Turning it off stops collection and use in
-  comparisons. Inspect or correct saved outcomes, forget a project's outcomes,
-  or clear the entire learning history separately.
+- Turn local learning on or off with `node tools/upshot.mjs learning on` or
+  `learning off`. Turning it off stops collection and use in comparisons.
+  `learning inspect` shows the choice and saved outcomes, `learning forget`
+  removes a project's outcomes, and `learning reset` clears the entire
+  learning history. A coordinator can correct a saved outcome for you. See
+  [routing learning](references/routing-learning.md).
 
 - Edit or delete your routing preferences file at any time. Without it,
   routing follows only the session's instructions and the project file.

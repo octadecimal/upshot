@@ -68,7 +68,8 @@ test('modelFamily finds the family in live IDs and nothing else', () => {
   assert.deepEqual(modelFamily('GPT-6-Terra'), { modelProvider: 'openai', family: 'terra' });
   assert.deepEqual(modelFamily('gpt-6.1-luna'), { modelProvider: 'openai', family: 'luna' });
   assert.deepEqual(modelFamily('gemini-4-hydrogen'), { modelProvider: 'google', family: 'hydrogen' });
-  for (const id of ['gemini-4-neon', 'gemini-4-hydrogen-low', 'gpt-6-terra-mini', 'terra',
+  assert.deepEqual(modelFamily('gemini-4-neon'), { modelProvider: 'google', family: 'neon' });
+  for (const id of ['gemini-4-neon-low', 'gemini-4-hydrogen-low', 'gpt-6-terra-mini', 'terra',
     'claude-opus-5-5[1m]', 'claude-opus-sonnet', 'mystery-model', '', null, 5]) {
     assert.equal(modelFamily(id), null, String(id));
   }
@@ -79,7 +80,10 @@ test('profileFor and attachProfile', () => {
   assert.deepEqual(profileFor('gpt-6-sol', 'worker.routine'), { quality: 2, default: false });
   assert.deepEqual(profileFor('claude-opus-5', 'planner'), { quality: 1, default: false });
   assert.equal(profileFor('gpt-6-terra', 'worker.narrow'), null);
-  assert.equal(profileFor('gemini-4-neon', 'worker.routine'), null);
+  assert.equal(profileFor('gemini-4-neon', 'worker.narrow'), null);
+  assert.equal(profileFor('gemini-4-hydrogen', 'worker.difficult'), null);
+  assert.deepEqual(profileFor('gemini-4-neon', 'worker.routine'), { quality: 2, default: false });
+  assert.deepEqual(profileFor('gemini-4-neon', 'worker.difficult'), { quality: 2, default: true });
   assert.notEqual(profileFor('gpt-6-terra', 'worker.routine'), profileFor('gpt-6-terra', 'worker.routine'));
   assert.throws(() => profileFor('gpt-6-terra', 'worker'), TypeError);
   assert.throws(() => attachProfile({ modelId: 'x' }, 'nope'), TypeError);
@@ -135,4 +139,19 @@ test('selector holds unprofiled unbounded work and ranks profiled routes', t => 
   assert.equal(pressured.status, 'assigned');
   assert.equal(pressured.routeId, 'b-codex');
   assert.equal(pressured.decisive.code, 'capacity-pressure');
+});
+
+test('a difficult unbounded task goes to Neon, and is held without a profile', t => {
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-neon-'));
+  t.after(() => rmSync(learningHome, { recursive: true, force: true }));
+  const difficult = { ...task, difficulty: 'difficult' };
+  const capacity = { now, maxAgeMs: hour, pools: [], observations: [] };
+  const neon = base('a-antigravity', 'gemini-4-neon');
+  const held = selectAssignment({ task: difficult, learningHome, capacity, candidates: [neon] });
+  assert.equal(held.status, 'held');
+  assert.equal(held.decisive.code, 'unprofiled-unbounded-work');
+  const assigned = selectAssignment({ task: difficult, learningHome, capacity,
+    candidates: [attachProfile(neon, 'worker.difficult')] });
+  assert.equal(assigned.status, 'assigned');
+  assert.equal(assigned.routeId, 'a-antigravity');
 });

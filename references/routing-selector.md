@@ -14,8 +14,9 @@ and a child starts only when the host confirms it.
   when its red/green cycle has started. Use the same work classification as
   the learning store.
 - **Candidates** carry a unique opaque `routeId`, the harness,
-  `providerInstance`, `modelId`, optional `subscriptionId`, and exact
-  provider-qualified `modelRevision` when known. Preserve separate IDs for
+  `providerInstance`, `modelId`, optional `subscriptionId`, and the
+  `modelRevision` that [routing learning](routing-learning.md#model-revisions)
+  derives, when it is known. Preserve separate IDs for
   different dispatch paths and subscriptions. Keep the original dispatch
   handle and discovery source with the caller's route record.
   For independence, set `modelProvider` to the verified provider of the
@@ -59,8 +60,9 @@ and a child starts only when the host confirms it.
   and personal scopes and the merged `limits`.
 - **Learning** compares exact revisions of eligible candidates on the given
   task class, role, and difficulty. It uses the current user's opt-in
-  setting in the local learning store. `learningHome` is an optional trusted
-  absolute home directory for isolated execution.
+  setting in the local learning store, and the outcomes that
+  [routing learning](routing-learning.md) records. `learningHome` is an
+  optional trusted absolute home directory for isolated execution.
 
 ## Strategies
 

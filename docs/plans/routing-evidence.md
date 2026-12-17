@@ -243,46 +243,29 @@ Rules:
 
 ### Slice 7: Feed the learning store
 
-- **Status:** in progress
+- **Status:** merged in #140
 - **Depends on:** Slice 1
-- **Merge:** after testing
+- **Merge:** on green
 
-Picked for a build by the user on Dec 16, 2026.
+`modelRevision` in `tools/routing/learning.mjs` derives a route's revision
+from its model provider and dispatched catalog model ID, for discovery and
+recording alike. The store's `settle` records one outcome per task from the
+run's assignment ledger, and skips it when the host reported another model
+or none. An opt-out is saved, and `node tools/upshot.mjs learning` turns
+learning on or off, inspects it, forgets a project or resets it. The
+[routing learning](../../references/routing-learning.md) reference holds the
+one question and when to record, and Build asks that question at the pick.
 
-**Outcome** Members who opt in get a local outcome record for each routed
-assignment, and the selector compares revisions once enough comparable
-outcomes exist.
+Rules:
 
-**Changes for members** Coordinators ask once whether to keep local routing
-outcomes, and members can inspect, correct or reset them.
-
-The slice covers:
-
-- One `modelRevision` derivation used both at discovery and when recording:
-  the model provider and the catalog model ID that was dispatched. The
-  executed model the host reports is kept with the attempt. If it differs
-  from the dispatched model by more than a documented effort suffix, such as
-  `-low`, the outcome is not recorded.
-- Record one outcome per task, once, when the task settles: accepted or
-  rejected after the coordinator's review, or cancelled for good. Attempts
-  and rework count every attempt in the run record. A failed attempt that is
-  retried is not an outcome.
-- Persist an explicit opt-out, so that a member who declines is not asked
-  again. The store records the choice without outcomes. This changes
-  `tools/routing/learning.mjs`, which today creates no file when learning is
-  turned off.
-- A command for opting in, opting out and inspecting, through
-  `tools/upshot.mjs`, and the one question a coordinator asks when the
-  setting has never been chosen.
-
-This slice depends on Slice 1 because supplying revisions without that fix
-would penalize the candidates that have them.
-
-**Verify** Tests show no outcome is stored before opt-in, a persisted
-opt-out that `inspect` distinguishes from never chosen, one record per task
-when a failed attempt is retried and then accepted, a skipped record when
-the executed model differs, and a comparison that prefers a revision once
-both have ten or more outcomes with separate intervals.
+- A revision is `<model provider>:<dispatched model ID>`. An executed model
+  that differs by more than one trailing effort suffix, or is not reported,
+  records nothing.
+- Record once, when a task settles: accepted or rejected after review, or
+  cancelled for good. Every attempt in the ledger counts; a retried failure
+  is not an outcome.
+- Ask the learning question only while the setting is `not-chosen`, with the
+  run's first question, and save either answer.
 
 ### Slice 8: Verify Antigravity continuation, cancellation and Neon
 
@@ -307,30 +290,23 @@ Rules:
 
 ### Slice 9: Profile Gemini 4 Neon
 
-- **Status:** in progress
+- **Status:** merged in #143
 - **Depends on:** Slice 4, Slice 8
-- **Merge:** after testing
+- **Merge:** on green
 
-Picked for a build by the user on Dec 16, 2026.
+The [profile reference](../../references/routing-profiles.md) and the
+[Antigravity role mapping](../../references/providers/antigravity.md#role-mapping)
+now name Gemini 4 Neon for `worker.routine` and `worker.difficult`, citing
+Slice 8's bounded `gemini-4-neon-low` trial. Neon's value equals Hydrogen's
+for routine, because one low-thought trial does not rank them, and Hydrogen
+stays the routine default. A difficult unbounded task goes to Neon instead of
+being held with `unprofiled-unbounded-work`.
 
-**Outcome** Gemini 4 Neon has a curated profile when Slice 8's trial
-verified it, so Antigravity can take routine and difficult unbounded work
-on the model Decision 2 lets Upshot choose.
+Rules:
 
-The slice covers:
-
-- Add Neon to the profile table for routine and difficult work, on the same
-  cross-provider scale as Slice 4. Neon gets a higher value than Hydrogen
-  only where the trial's evidence supports it.
-- If Slice 8's trial did not complete, record that and leave Neon
-  unprofiled.
-
-This slice depends on Slice 4 for the profile table and on Slice 8 for the
-trial evidence.
-
-**Verify** Tests show a difficult unbounded task assigned to Neon instead of
-held with `unprofiled-unbounded-work`, and the profile reference cites the
-trial.
+- A model's profile row, its role-mapping entry and a cited trial change in
+  the same pull request.
+- A model without evidence that ranks it above another has an equal value.
 
 ## Considered and set aside
 

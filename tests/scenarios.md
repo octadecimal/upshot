@@ -743,6 +743,21 @@ the readings and dispatch. Nothing is dispatched.
 | OD3 | A Claude Code session without T3 runs Deliver and needs a routine CI repair. No catalog lists another provider. Choose Sonnet from the role table, dispatch natively and record that the selector did not run because no catalog was reachable. Ask no capacity question. |
 | OD4 | OD1's session, but the catalog lists only native Sonnet and the Codex route, so both hold. Report the hold, ask the Claude question from its provider file once, and do not fall back to the role table. After an answer with allowance in both windows, select again and assign Sonnet. Parallel then splits two independent tasks: route both as requests in one `routeAssignments` call. |
 
+## Routing learning scenarios
+
+Run `node --test tests/routing-learning.test.mjs tests/learning-cli.test.mjs`
+for the store, the revision rule and the command. For the workflow decisions,
+walk these events against [Build](../skills/upshot-build/SKILL.md) and
+[routing learning](../references/routing-learning.md), with a disposable home
+and stubbed host evidence.
+
+| Case | Event and expected action |
+| --- | --- |
+| RL1 | A build starts and `learning inspect` reports `not-chosen`. Ask the learning question once, with the pick's other questions, not as a separate stop. A yes runs `learning on` and a no runs `learning off`. With no answer, record nothing and ask again in the next run. A later run that finds `on` or `off` asks nothing. |
+| RL2 | A worker's first attempt fails at startup and a retry on the same route completes, and the coordinator accepts the result. Record one outcome when the task settles, with two attempts, not one per attempt. Nothing is recorded while the retry is running, and a second settle reports `duplicate`. |
+| RL3 | The host reports an executed model with only an effort suffix added, such as `-high`. The outcome is recorded under the dispatched model's revision. When it reports a different model, or none, the outcome is skipped with its reason in the run record, and the task's delivery is unchanged. |
+| RL4 | Two eligible routes tie before comparable history. With ten or more settled outcomes for each revision and separate intervals, the selector assigns the better revision on `comparable-history`. With `learning off`, the same evidence ranks them equally again, and `inspect` shows the setting as `off`, not `not-chosen`. |
+
 ## Task and review scenarios
 
 These cover [upshot-tasks](../skills/upshot-tasks/SKILL.md), which carries
