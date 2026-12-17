@@ -186,7 +186,7 @@ Rules:
 ### Slice 5: Stored routing preferences
 
 - **Status:** merged in #139
-- **Merge:** after testing
+- **Merge:** on green
 
 `loadRoutingPreferences` in `tools/routing/preferences.mjs` reads
 `~/.upshot-routing/preferences.json` and an optional committed
