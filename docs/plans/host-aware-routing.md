@@ -123,45 +123,29 @@ Rules:
 
 ### Slice 2: Antigravity quota groups for Claude and GPT models
 
-- **Status:** in progress
+- **Status:** merged in #156
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+Added `ANTIGRAVITY_GROUPS`, `antigravityGroupFor(modelId)`, and
+`antigravityQuestionGroups(selection, candidates)` in
+`tools/routing/antigravity-evidence.mjs` without changing
+`antigravityRoutingEvidence`'s input contract, documented the `gemini` and
+`claude_gpt` quota groups and conditional capacity question in
+`references/providers/antigravity.md`, updated `PRIVACY.md`, and added tests
+in `tests/routing-provider-evidence.test.mjs`.
 
-**Outcome** Antigravity capacity collection and evidence distinguish the
-`gemini` (`Gemini Models`) and `claude_gpt` (`Claude and GPT models`) quota
-groups from `agy usage` or `/usage`, assigning each route the pool for its
-model family while asking only for groups with held routes (Decision 6).
+Rules:
 
-**Changes for members** When an Antigravity route is held for missing capacity
-or cost, Upshot asks only for the quota group(s) whose routes depend on that
-reading (`Gemini Models`, `Claude and GPT models`, or both) and tracks them in
-separate pools.
-
-The slice covers:
-
-- Document the `claude_gpt` group alias alongside `gemini` in
-  `references/providers/antigravity.md`, noting both carry 5-hour and weekly
-  windows and that `claude_gpt` is shared across Antigravity's Claude and GPT
-  models while staying separate from `gemini`.
-- Export a pure helper (such as `antigravityGroupFor(modelId)`) in
-  `tools/routing/antigravity-evidence.mjs` so routes map to `gemini` or
-  `claude_gpt` without changing `antigravityRoutingEvidence`'s input contract.
-- Extend the Antigravity capacity question in
-  `references/providers/antigravity.md` so it asks for `Gemini Models` only
-  when a `gemini`-group route is held as `capacity-unverified` or
-  `cost-unverified`, asks for `Claude and GPT models` only when a
-  `claude_gpt`-group route is held that way (never for routes already held as
-  `host-model-undocumented` or `fallback-only`), and asks for both when both
-  groups have such holds; update `PRIVACY.md` and its "Last changed" date.
-
-**Verify** Tests show a reading with both `gemini` and `claude_gpt` groups
-produces two distinct pools (`antigravity:<account>:gemini` and
-`antigravity:<account>:claude_gpt`), an exhausted `claude_gpt` pool holds
-Antigravity Opus as `capacity-shortfall` while leaving Gemini eligible, an
-absent `claude_gpt` group leaves Antigravity Opus capacity unknown, and an
-ordinary Gemini hold does not ask about `Claude and GPT models` when
-Antigravity Opus is held as `fallback-only` or `host-model-undocumented`.
+- Antigravity tracks `Gemini Models` (`gemini`) and `Claude and GPT models`
+  (`claude_gpt`) in separate pools (`antigravity:<account>:gemini` and
+  `antigravity:<account>:claude_gpt`), each with five-hour and weekly limits.
+- Map Antigravity routes to their quota group via `antigravityGroupFor(modelId)`
+  and leave capacity unknown when that group was not reported or the model maps
+  to no group.
+- Ask for a group's Antigravity capacity reading only when a route in that
+  group is held as `capacity-unverified` or `cost-unverified`
+  (`antigravityQuestionGroups`), never for routes already held as
+  `host-model-undocumented`, `fallback-only`, or another non-capacity reason.
 
 ### Slice 3: Fallback-only routes
 
