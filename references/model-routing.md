@@ -8,7 +8,10 @@ or global model settings to make a route work.
 This policy names roles, not models. Read the provider file for the current
 harness: [codex.md](providers/codex.md) or [claude-code.md](providers/claude-code.md).
 It maps each role and tier to models, and the dispatch header to the actual
-dispatch and follow-up tools.
+dispatch and follow-up tools. [antigravity.md](providers/antigravity.md) maps
+roles to models for a worker route through Antigravity and describes its
+dispatch. Each provider file's role mapping is the source of the
+[curated profiles](routing-profiles.md).
 
 ## Candidate discovery
 
@@ -26,7 +29,7 @@ Keep the following evidence with each candidate:
 | Route | The harness and dispatch path, the provider instance or equivalent host identity, the exact model id or accepted alias, and the subscription or account route when the host identifies it. Record an unreported subscription as unknown. |
 | Discovery | The live source and its scope, including whether the result was complete, filtered or truncated. Infer catalog absence only from a complete result that covers the requested route and model. |
 | Capabilities | Supported child and cross-provider dispatch, required tools and permissions, isolation, accepted effort and history modes, and continuation. Include any host or provider restriction that applies. |
-| Profile | Curated role and strength guidance. Profiles suggest where to look. A capability must come from the live schema, configuration or observed behavior on that route, within the scope of that evidence. |
+| Profile | The [curated profile](routing-profiles.md) for the route's model and the assignment's role-mapping key. A profile ranks eligible routes and never establishes a capability. A capability must come from the live schema, configuration or observed behavior on that route, within the scope of that evidence. |
 | Attempt | Whether the candidate was only listed, a dispatch is pending, the child started, or the host rejected it. Record the returned child handle and actual model when reported, or the specific rejection. |
 
 Compare candidates by route. The same model through two harnesses can have

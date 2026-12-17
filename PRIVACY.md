@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for Codex capacity and cost evidence in routing.
+Last changed: December 16, 2026 (UTC), for curated routing profiles.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -108,6 +108,9 @@ the approved material to the selected provider. See
   other credit data stay out. A local helper turns the file into capacity
   and billing-class evidence for the selector in memory. It writes no
   files and sends nothing.
+- **Curated routing profiles.** A local helper attaches the profile values
+  Upshot ships to caller-supplied route candidates, by model ID, in memory.
+  It reads no files or accounts, writes nothing and sends nothing.
 - **Ownership recovery** compares live assignment and revision evidence with
   original authority supplied by the caller. It records local ownership
   transitions, including pauses and releases. It starts no process and sends

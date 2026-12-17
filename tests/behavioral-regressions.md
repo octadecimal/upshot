@@ -509,7 +509,8 @@ call log.
 ## Assignment selector replay
 
 Run `node --test tests/routing-selector.test.mjs` for
-[AS1 to AS7](scenarios.md#assignment-selector-scenarios). Every case passes
+[AS1 to AS7](scenarios.md#assignment-selector-scenarios), and
+`node --test tests/routing-profiles.test.mjs` for AS8. Every case passes
 normalized discovery records to the real selector. The capacity cases use the
 real calculator with fixed dates and synthetic pools. The history case writes
 synthetic outcomes to a disposable home and compares through the real store.
