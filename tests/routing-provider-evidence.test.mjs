@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { interpretCapacity } from '../tools/routing/capacity.mjs';
 import { allowanceCost, codexRoutingEvidence } from '../tools/routing/codex-evidence.mjs';
-import { antigravityRoutingEvidence } from '../tools/routing/antigravity-evidence.mjs';
+import {
+  ANTIGRAVITY_GROUPS, antigravityGroupFor, antigravityQuestionGroups, antigravityRoutingEvidence,
+} from '../tools/routing/antigravity-evidence.mjs';
 import { claudeRoutingEvidence } from '../tools/routing/claude-evidence.mjs';
 import { selectAssignment } from '../tools/routing/selector.mjs';
 
@@ -273,4 +275,178 @@ test('selector reports an Antigravity shortfall and holds without overage eviden
   const held = agRoute(t, {}, { only: true });
   assert.equal(held.status, 'held');
   assert.equal(held.decisive.code, 'cost-unverified');
+});
+
+test('antigravityGroupFor maps Gemini and Claude/GPT model IDs to their quota groups', () => {
+  assert.deepEqual(ANTIGRAVITY_GROUPS, ['gemini', 'claude_gpt']);
+  assert.ok(Object.isFrozen(ANTIGRAVITY_GROUPS));
+  for (const id of ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-neon-low', 'GEMINI-3.1-Pro', 'gemini']) {
+    assert.equal(antigravityGroupFor(id), 'gemini', id);
+  }
+  for (const id of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5[1m]',
+    'gpt-6.2-sol', 'gpt-oss-120b', 'GPT-6.3-Astra', 'claude', 'gpt']) {
+    assert.equal(antigravityGroupFor(id), 'claude_gpt', id);
+  }
+  for (const id of ['mystery-model', 'geminiish', 'claudeish', 'gptish', '', null, undefined, 5]) {
+    assert.equal(antigravityGroupFor(id), null, String(id));
+  }
+});
+
+test('Antigravity gemini and claude_gpt groups stay separate across pools and selection', t => {
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-ag-groups-'));
+  t.after(() => rmSync(learningHome, { recursive: true, force: true }));
+  const groups = {
+    gemini: { five_hour: { remainingPercent: 80, resetsAt: reset },
+      weekly: { remainingPercent: 60, resetsAt: reset + 7200 } },
+    claude_gpt: { five_hour: { remainingPercent: 0, resetsAt: reset + 3600 },
+      weekly: { remainingPercent: 25, resetsAt: reset + 7200 } },
+  };
+  const evidence = antigravityRoutingEvidence({
+    version: 1, account: 'demo', observedAt: now - 1000, groups, creditOveragesOff: true,
+  }, now);
+  const geminiPool = 'antigravity:demo:gemini';
+  const claudeGptPool = 'antigravity:demo:claude_gpt';
+  assert.deepEqual(evidence.pools, [
+    { id: geminiPool, name: 'Antigravity · gemini', subscription: 'Antigravity', windows: ['five_hour', 'weekly'] },
+    { id: claudeGptPool, name: 'Antigravity · claude_gpt', subscription: 'Antigravity', windows: ['five_hour', 'weekly'] },
+  ]);
+  assert.equal(poolStatus(evidence, geminiPool), 'available');
+  assert.equal(poolStatus(evidence, claudeGptPool), 'exhausted');
+
+  const agCandidate = (routeId, modelId, poolIds, quality) => candidate(routeId, {
+    host: 'antigravity', harness: 'antigravity', modelId, cost: evidence.cost,
+    profile: { quality, default: false }, poolIds,
+    estimates: poolIds.flatMap(poolId => ['five_hour', 'weekly'].map(window => ({
+      poolId, window, min: 1, max: 2, unit: '%',
+    }))),
+  });
+  const geminiRoute = agCandidate('ag-gemini', 'gemini-4-hydrogen', [geminiPool], 1);
+  const opusRoute = agCandidate('ag-opus', 'claude-opus-5-5', [claudeGptPool], 3);
+  const gptRoute = agCandidate('ag-gpt', 'gpt-oss-120b', [claudeGptPool], 2);
+  const selected = selectAssignment({
+    task, learningHome, candidates: [opusRoute, gptRoute, geminiRoute],
+    capacity: { now, maxAgeMs: evidence.maxAgeMs, pools: evidence.pools, observations: evidence.observations },
+  });
+  assert.equal(selected.status, 'assigned');
+  assert.equal(selected.routeId, 'ag-gemini');
+  const opusAlt = alternative(selected, 'ag-opus');
+  assert.equal(opusAlt.decision.code, 'capacity-shortfall');
+  assert.equal(opusAlt.demand.find(entry => entry.fit === 'shortfall').resetAt, (reset + 3600) * 1000);
+  assert.equal(alternative(selected, 'ag-gpt').decision.code, 'capacity-shortfall');
+});
+
+test('absent claude_gpt group leaves Antigravity Opus capacity unknown', t => {
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-ag-absent-'));
+  t.after(() => rmSync(learningHome, { recursive: true, force: true }));
+  const evidence = antigravityRoutingEvidence({
+    version: 1, account: 'demo', observedAt: now - 1000, creditOveragesOff: true,
+    groups: { gemini: { five_hour: { remainingPercent: 0, resetsAt: reset },
+      weekly: { remainingPercent: 40, resetsAt: reset + 7200 } } },
+  }, now);
+  const geminiPool = `antigravity:demo:${antigravityGroupFor('gemini-4-hydrogen')}`;
+  const opusGroup = antigravityGroupFor('claude-opus-5-5');
+  const opusPool = evidence.pools.find(pool => pool.id === `antigravity:demo:${opusGroup}`);
+  assert.equal(opusPool, undefined);
+  assert.equal(poolStatus(evidence, `antigravity:demo:${opusGroup}`), 'unknown');
+
+  const geminiRoute = candidate('ag-gemini', {
+    host: 'antigravity', harness: 'antigravity', modelId: 'gemini-4-hydrogen',
+    cost: evidence.cost, poolIds: [geminiPool],
+    estimates: [{ poolId: geminiPool, window: 'five_hour', min: 1, max: 2, unit: '%' }],
+  });
+  const opusRoute = candidate('ag-opus', {
+    host: 'antigravity', harness: 'antigravity', modelId: 'claude-opus-5-5',
+    cost: evidence.cost, poolIds: [], estimates: [],
+  });
+  const held = selectAssignment({
+    task, learningHome, limits: { requireCapacity: true }, candidates: [geminiRoute, opusRoute],
+    capacity: { now, maxAgeMs: evidence.maxAgeMs, pools: evidence.pools, observations: evidence.observations },
+  });
+  assert.equal(held.status, 'held');
+  assert.equal(alternative(held, 'ag-gemini').decision.code, 'capacity-shortfall');
+  assert.equal(alternative(held, 'ag-opus').decision.code, 'capacity-unverified');
+  assert.equal(alternative(held, 'ag-opus').capacity.status, 'unknown');
+  assert.deepEqual(antigravityQuestionGroups(held, [geminiRoute, opusRoute]), ['claude_gpt']);
+});
+
+test('antigravityQuestionGroups asks only for groups held on unverified capacity or cost', () => {
+  const candidates = [
+    { routeId: 'ag-gemini', host: 'antigravity', modelId: 'gemini-4-hydrogen' },
+    { routeId: 'ag-neon', host: 'antigravity', modelId: 'gemini-4-neon' },
+    { routeId: 'ag-opus', host: 'antigravity', modelId: 'claude-opus-5-5' },
+    { routeId: 'ag-gpt', host: 'antigravity', modelId: 'gpt-oss-120b' },
+    { routeId: 'native-opus', host: 'claude-code', modelId: 'claude-opus-5-5' },
+  ];
+  const held = entries => ({
+    status: 'held',
+    alternatives: entries.map(([routeId, code]) => ({ routeId, decision: { code } })),
+  });
+
+  // Ordinary Gemini hold does not ask about Claude and GPT models when Opus is fallback-only or host-model-undocumented.
+  assert.deepEqual(antigravityQuestionGroups(held([
+    ['ag-gemini', 'capacity-unverified'],
+    ['ag-opus', 'fallback-only'],
+  ]), candidates), ['gemini']);
+  assert.deepEqual(antigravityQuestionGroups(held([
+    ['ag-gemini', 'cost-unverified'],
+    ['ag-opus', 'host-model-undocumented'],
+    ['ag-gpt', 'host-model-undocumented'],
+  ]), candidates), ['gemini']);
+
+  // Claude/GPT hold asks only for claude_gpt when Gemini is already exhausted.
+  assert.deepEqual(antigravityQuestionGroups(held([
+    ['ag-gemini', 'capacity-shortfall'],
+    ['ag-opus', 'capacity-unverified'],
+  ]), candidates), ['claude_gpt']);
+  assert.deepEqual(antigravityQuestionGroups(held([
+    ['ag-gemini', 'capacity-shortfall'],
+    ['ag-gpt', 'cost-unverified'],
+  ]), candidates), ['claude_gpt']);
+
+  // Both groups held on unverified capacity or cost asks for both in canonical order, deduplicated.
+  assert.deepEqual(antigravityQuestionGroups(held([
+    ['ag-opus', 'cost-unverified'],
+    ['ag-neon', 'capacity-unverified'],
+    ['ag-gemini', 'cost-unverified'],
+  ]), candidates), ['gemini', 'claude_gpt']);
+
+  // Non-Antigravity holds, non-held selections, and other hold reasons do not ask.
+  assert.deepEqual(antigravityQuestionGroups(held([
+    ['ag-gemini', 'capacity-shortfall'],
+    ['ag-opus', 'host-model-undocumented'],
+    ['native-opus', 'cost-unverified'],
+  ]), candidates), []);
+  assert.deepEqual(antigravityQuestionGroups({
+    status: 'assigned',
+    alternatives: [{ routeId: 'ag-gemini', decision: { code: 'cost-unverified' } }],
+  }, candidates), []);
+  // Harness fallback when host is absent still distinguishes Antigravity from other hosts.
+  assert.deepEqual(antigravityQuestionGroups(held([
+    ['ag-only', 'cost-unverified'],
+    ['codex-gpt', 'cost-unverified'],
+  ]), [
+    { routeId: 'ag-only', harness: 'antigravity', modelId: 'gemini-4-hydrogen' },
+    { routeId: 'codex-gpt', harness: 'codex', modelId: 'gpt-6.2-sol' },
+  ]), ['gemini']);
+});
+
+test('selector hold on unbounded Gemini asks only for gemini when Antigravity Opus is unprofiled', t => {
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-ag-unprofiled-'));
+  t.after(() => rmSync(learningHome, { recursive: true, force: true }));
+  const geminiRoute = candidate('ag-gemini', {
+    host: 'antigravity', harness: 'antigravity', modelId: 'gemini-4-hydrogen',
+    cost: null, profile: { quality: 2, default: true }, poolIds: [], estimates: [],
+  });
+  const opusRoute = candidate('ag-opus', {
+    host: 'antigravity', harness: 'antigravity', modelId: 'claude-opus-5-5',
+    cost: null, profile: undefined, poolIds: [], estimates: [],
+  });
+  const result = selectAssignment({
+    task: { ...task, bounded: false }, learningHome, candidates: [geminiRoute, opusRoute],
+    capacity: { now, maxAgeMs: hour, pools: [], observations: [] },
+  });
+  assert.equal(result.status, 'held');
+  assert.equal(alternative(result, 'ag-gemini').decision.code, 'cost-unverified');
+  assert.equal(alternative(result, 'ag-opus').decision.code, 'unprofiled-unbounded-work');
+  assert.deepEqual(antigravityQuestionGroups(result, [geminiRoute, opusRoute]), ['gemini']);
 });
