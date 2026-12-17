@@ -370,89 +370,38 @@ static DOM-sink ban) passes.
 
 ### Slice 6: Routing & Learning Insights and validated Settings editor
 
-- **Status:** in progress
+- **Status:** merged in #167
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build by the user on Dec 16, 2026.
+Implemented `assets/work-dashboard/insights-view.js`,
+`assets/work-dashboard/settings-view.js`, and
+`assets/work-dashboard/panels-view.css` (exporting `ready = true` on both
+panels to unlock Shell C's `✦ Insights` and `⚙ Settings` buttons), added unit,
+DOM, and loopback end-to-end tests in `tests/insights-settings.test.mjs`, and
+updated `docs/work-dashboard.md` and `tests/scenarios.md` (`WD11`).
 
-**Outcome** Implement `✦ Insights` (95% Wilson CI learning bars, effective
-merged routing policy stack, curated profiles table) and `⚙ Settings`
-(server-validated personal preferences patching, learning controls, manual
-capacity readings, and UI preferences) wired to Slice 2's authenticated
-loopback API (Decisions 4, 5, and 6).
+Rules:
 
-**Changes for members** Clicking `✦ Insights` reveals local learning progress,
-merged routing policies, and curated model profiles; clicking `⚙ Settings`
-safely edits personal routing preferences, toggles or forgets learning data,
-enters or clears manual capacity readings, and updates auto-refresh and
-timezone defaults.
-
-The slice covers:
-
-- Own `assets/work-dashboard/insights-view.js`,
-  `assets/work-dashboard/settings-view.js`,
-  `assets/work-dashboard/panels-view.css`, and
-  `tests/insights-settings.test.mjs` exclusively among code/asset files (export
-  `ready = true` on both panels so Shell C reveals `✦ Insights` and `⚙ Settings`
-  without editing `work-view.js`, `work-model.js`, or `stage.mjs`).
-- **`✦ Insights` (`insights-view.js`):**
-  - **Local learning:** Show enabled/paused/not-yet-enabled state, total
-    outcomes, and `learningError` banner if the DB could not be read. Label
-    clearly as recorded history by `(role, taskClass, difficulty, host)` (distinct
-    from live route eligibility). Render friendly model names, first-pass
-    acceptance (`k / n`), **95% Wilson CI** horizontal bars (`[lower, upper]`
-    on 0–100%), `n / 10` sample progress, status badges (`Preferred`,
-    `Overlapping`, `Need 10 samples`, `Single model`, `Cancellations / failures only`,
-    `Paused`), and cancellation / infrastructure failure counts.
-  - **Effective merged routing policy stack:** Show read-only project layer
-    (`.upshot-routing.json`, explicitly labeled read-only in browser), personal
-    layer (`~/.upshot-routing/preferences.json`), active timed override with
-    expiry countdown (or expired notice), effective strategy/pin/allow/prefer,
-    spending/metered limits (`allowMetered`, `maxCost`), and clear error
-    banners if either file failed validation or was a rejected symlink.
-  - **Curated model profiles table:** Render `snapshot.insights.profiles`
-    grouped by host (`Claude Code`, `Codex`, `Antigravity`) and role key with
-    quality rank and default badge.
-- **`⚙ Settings` (`settings-view.js`):**
-  - **Personal routing preferences:** Edit `strategy`, `pin`, `allow`, `prefer`,
-    `limits` (`allowMetered`, `maxCost`), and timed `override` by **patching
-    `personalRaw`** so any newer/unmanaged top-level fields (such as `fallback`
-    from `host-aware-routing/3`) are preserved intact rather than silently
-    dropped. Use `POST /api/settings` (`action: 'validate'` dry-run and
-    `action: 'save'` with `expectedRevision`) as the **single validator** (no
-    duplicated client-side schema parser). Show clear read-only banner for
-    tracked `.upshot-routing.json` and handle `409 Conflict` (reload/reapply)
-    and `503` (sandbox read-only) gracefully without discarding form input.
-  - **Local learning controls:** Toggle learning on/off (`set-enabled`), forget
-    outcomes by selecting from the distinct learning `projectIds` returned by
-    `insights.learning.projectIds` (showing the exact deleted count returned by
-    the server — never passing the dashboard's registry hash), and `reset`
-    behind an inline two-step confirmation via `POST /api/learning`.
-  - **Manual capacity readings:** Pick an existing known pool/scope from the
-    current snapshot (or enter a new provider scope) for Codex (`300 min` /
-    `10080 min`), Claude (`five_hour` / `seven_day`), or Antigravity
-    (`gemini` / `claude_gpt` `five_hour` / `weekly`), save remaining % and
-    optional reset time, or clear persisted readings via `POST /api/capacity`.
-  - **Dashboard UI preferences:** Configure auto-refresh (`Off / 30s / 60s / 5m`),
-    default timezone (`Local / UTC`), default slice scope (`Open only` vs
-    `Include merged`), and default view via `POST /api/settings`, applying
-    immediately through `host.shell.applyUiPrefs` and triggering
-    `host.api.refresh()`.
-  - Disable write controls with a clear read-only notice when
-    `host.api.available` is `false` (synthetic or static mode).
-- Update `docs/work-dashboard.md` (Insights and Settings user guide) and
-  `tests/scenarios.md`.
-
-**Verify** `tests/insights-settings.test.mjs` tests Wilson CI bar/badge
-formatting across all states (including `interval === null`, single model,
-`host` separation, and `learningError`), merged policy stack display, raw-JSON
-patching that preserves unknown keys like `fallback`, `expectedRevision` and
-`409` / `503` handling, learning `forget-project` using `projectIds` from
-`inspect()`, manual capacity payload construction with canonical provider
-windows, read-only fallback when API is absent, and end-to-end persistence
-against Slice 2's loopback server; `tests/work-dashboard.test.mjs` (including
-static DOM-sink ban) passes.
+- `insights-view.js` labels local learning as recorded history grouped by
+  `(role, taskClass, difficulty, host)` distinct from live route eligibility,
+  renders 95% Wilson CI bars via CSSOM (`--l`, `--w`, `--c`, `--p`) across all
+  states (`Preferred`, `Overlapping`, `Need 10 samples`, `Single model`,
+  `Cancellations / failures only` for `interval === null`, `Paused`), surfaces
+  `learningError` / `projectError` / `personalError` banners, labels tracked
+  `.upshot-routing.json` read-only, and groups curated profiles by host and
+  role key.
+- `settings-view.js` patches `personalRaw` so unmanaged top-level keys (such as
+  `fallback`) survive edits intact, treats `POST /api/settings` as the single
+  server-side schema validator, preserves unsaved form inputs across `409`
+  conflict (reload/reapply), `503` read-only storage, and background polls,
+  populates `forget-project` strictly from `insights.learning.projectIds` (never
+  dashboard registry hashes), gates `reset` behind an inline two-step
+  confirmation, emits canonical provider capacity windows (`300 min` /
+  `10080 min`, `five_hour` / `seven_day`, `five_hour` / `weekly`), applies UI
+  preferences immediately via `host.shell.applyUiPrefs` + `host.api.refresh()`,
+  and disables all write controls with a read-only banner when
+  `!host.api.available`.
 
 ## Considered and set aside
 
