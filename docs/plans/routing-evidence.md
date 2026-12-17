@@ -323,38 +323,28 @@ Rules:
 
 ### Slice 10: Ask before spending credits when an included window is exhausted
 
-- **Status:** in progress
+- **Status:** merged in #149
 - **Depends on:** None
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026, and revised by the user's
-"ask first" decision (Decision 8).
+`allowanceCost` marks an exhausted Codex or Claude window with spendable
+credits as `{ kind: 'metered', includedExhausted: true }`. The selector holds
+that route as `credits-need-approval`, with the window's reset, before any
+capacity check and whatever `allowMetered` says. Only
+`task.creditApproval: { routeId }` makes it usable, and the exhausted
+windows then no longer count as a shortfall.
+[Ask before spending credits](../../references/routed-assignments.md#ask-before-spending-credits)
+holds the one question and keeps the approval in the session.
 
-**Outcome** When a member's included Codex or Claude window is exhausted and
-the account still has spendable credits, routing asks the member before it
-spends them. It never spends credits on its own.
+Rules:
 
-The slice covers:
-
-- Slices 2 and 3 map an exhausted included window with spendable credits to
-  metered cost. The selector checks the exhausted pool first and holds the
-  route as `capacity-shortfall`, so the member never learns that credits
-  could run the work. Slice 6 reported this gap in #144.
-- Such a route is held with a reason that says credits are available and
-  need approval. The coordinator asks the member once, naming the route,
-  the task and the spend, and selects again only after a yes.
-- A yes approves that one spend in that session. It is not stored, does not
-  change `allowMetered`, and does not carry to another task, session or
-  handoff. `allowMetered: false` stays the default, and a stored
-  `allowMetered: true` does not skip the question (Decision 8).
-- A no, or no answer, keeps the route held. A window without credits stays
-  `capacity-shortfall`.
-
-**Verify** Tests show an exhausted window with credits held with the
-approval reason, both with and without `allowMetered`, and the route
-assigned as metered only with a session approval for that task. A window
-without credits stays `capacity-shortfall`, and an approval for one task
-does not make the route usable for another.
+- Ask about credits only when the task has no other route, after any
+  capacity question another route's hold depends on, and once for each
+  task and route in a session.
+- An approval covers one task, including its follow-ups on the same child,
+  in one session. It is never stored, written to a checkpoint or handoff, or
+  turned into `allowMetered`.
+- A metered cost without `includedExhausted` keeps the `allowMetered` rule.
 
 ### Slice 11: Parallel launches without demand estimates
 
