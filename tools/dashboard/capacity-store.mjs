@@ -67,9 +67,6 @@ export function normalizePoolId(id) {
   if (parts.length === 3 && parts[0] === 'codex' && isScope(parts[1]) && isScope(parts[2])) {
     return `codex-chatgpt:${parts[1]}:${parts[2]}`;
   }
-  if (parts.length === 2 && parts[0] === 'codex' && isScope(parts[1])) {
-    return `codex-chatgpt:${parts[1]}:codex`;
-  }
   return id;
 }
 
@@ -368,15 +365,14 @@ function pruneExpiredFiles(dir, now, excludeFileName = null) {
     const match = FILE_PATTERN.exec(name);
     if (!match) continue;
     const fullPath = join(dir, name);
-    assertPrivateCapacityFile(fullPath, false);
     try {
       const record = readStoredRecord(fullPath, match[1], match[2]);
       if (now - record.observedAt > CAPACITY_PRUNE_AGE_MS) {
         unlinkSync(fullPath);
         pruned += 1;
       }
-    } catch (error) {
-      if (error.message.startsWith('Unsafe')) throw error;
+    } catch {
+      // Skip unsafe, unreadable, or corrupt unrelated files without aborting save/clear.
     }
   }
   return pruned;
@@ -412,7 +408,13 @@ export function listCapacity(store, now = Date.now()) {
     const match = FILE_PATTERN.exec(name);
     if (!match) continue;
     const fullPath = join(dir, name);
-    const record = readStoredRecord(fullPath, match[1], match[2]);
+    assertPrivateCapacityFile(fullPath, false);
+    let record;
+    try {
+      record = readStoredRecord(fullPath, match[1], match[2]);
+    } catch {
+      continue;
+    }
     if (record.observedAt > now || now - record.observedAt > CAPACITY_PRUNE_AGE_MS) continue;
     const maxAgeMs = Number.isFinite(record.maxAgeMs) && record.maxAgeMs > 0
       ? record.maxAgeMs : CAPACITY_MAX_AGE_MS;
@@ -460,7 +462,8 @@ export function clearCapacity(store, { provider, scope, all } = {}, now = Date.n
     if (!match) continue;
     const [, fileProvider, fileHash] = match;
     const fullPath = join(dir, name);
-    assertPrivateCapacityFile(fullPath, false);
+    const stat = lstatSync(fullPath, { throwIfNoEntry: false });
+    if (!stat || stat.isDirectory()) continue;
     const matchesTarget = Boolean(all)
       || ((provider === undefined || fileProvider === provider)
         && (targetHash === null || fileHash === targetHash));
@@ -469,14 +472,38 @@ export function clearCapacity(store, { provider, scope, all } = {}, now = Date.n
       cleared += 1;
       continue;
     }
+    let record;
     try {
-      const record = readStoredRecord(fullPath, fileProvider, fileHash);
-      if (now - record.observedAt > CAPACITY_PRUNE_AGE_MS) {
-        unlinkSync(fullPath);
-        pruned += 1;
+      record = readStoredRecord(fullPath, fileProvider, fileHash);
+    } catch {
+      continue;
+    }
+    if (fileProvider === 'manual' && record.pools.length > 0) {
+      const remainingPools = record.pools.filter(pool => {
+        const identity = describePoolIdentity(pool?.id);
+        const providerOk = provider === undefined || identity.provider === provider;
+        const scopeOk = scope === undefined || identity.scope === scope;
+        return !(providerOk && scopeOk);
+      });
+      if (remainingPools.length < record.pools.length) {
+        if (remainingPools.length === 0 || now - record.observedAt > CAPACITY_PRUNE_AGE_MS) {
+          unlinkSync(fullPath);
+        } else {
+          const keptIds = new Set(remainingPools.map(pool => normalizePoolId(pool.id)));
+          const remainingObservations = record.observations.filter(obs => keptIds.has(normalizePoolId(obs?.poolId)));
+          writePrivate(fullPath, JSON.stringify({
+            ...record,
+            pools: remainingPools,
+            observations: remainingObservations,
+          }, null, 2) + '\n');
+        }
+        cleared += 1;
+        continue;
       }
-    } catch (error) {
-      if (error.message.startsWith('Unsafe')) throw error;
+    }
+    if (now - record.observedAt > CAPACITY_PRUNE_AGE_MS) {
+      unlinkSync(fullPath);
+      pruned += 1;
     }
   }
   return { cleared, pruned };

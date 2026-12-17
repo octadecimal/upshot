@@ -314,18 +314,26 @@ test('capacity-store and ui-prefs reject symlinks, hardlinks, and unsafe POSIX p
   const [storedName] = readdirSync(capDir);
   const storedPath = join(capDir, storedName);
 
-  // Hardlink rejection on capacity file
+  // Hardlink rejection on capacity file: reads and target writes reject, snapshot degrades gracefully, clear recovers
   const hardlinkPath = join(scratch, 'hardlink-cap.json');
+  const originalContent = readFileSync(storedPath, 'utf8');
   linkSync(storedPath, hardlinkPath);
   assert.throws(() => readPersistedCapacity(registry.store, NOW), /Unsafe|regular/i);
   assert.throws(() => saveCapacity(registry.store, 'codex', codexPayload('demo'), NOW), /Unsafe|regular/i);
-  assert.throws(() => clearCapacity(registry.store, { provider: 'codex', scope: 'demo' }, NOW), /Unsafe|regular/i);
+  // Unrelated saveCapacity still succeeds while another file is hardlinked
+  saveCapacity(registry.store, 'claude', claudePayload('unrelated-acct'), NOW);
+  // Targeted clear removes the offending hardlinked entry cleanly without modifying external target
+  assert.equal(clearCapacity(registry.store, { provider: 'codex', scope: 'demo' }, NOW).cleared, 1);
+  assert.equal(readFileSync(hardlinkPath, 'utf8'), originalContent);
   rmSync(hardlinkPath);
   assert.equal(listCapacity(registry.store, NOW).length, 1);
+  clearCapacity(registry.store, { all: true }, NOW);
 
   // Symlink rejection on capacity file (best-effort on Windows if developer mode disabled)
+  saveCapacity(registry.store, 'codex', codexPayload('demo'), NOW);
   const targetFile = join(scratch, 'target.json');
-  writeFileSync(targetFile, readFileSync(storedPath, 'utf8'));
+  const targetContent = readFileSync(storedPath, 'utf8');
+  writeFileSync(targetFile, targetContent);
   rmSync(storedPath);
   let symlinkCreated = false;
   try {
@@ -337,16 +345,17 @@ test('capacity-store and ui-prefs reject symlinks, hardlinks, and unsafe POSIX p
   if (symlinkCreated) {
     assert.throws(() => readPersistedCapacity(registry.store, NOW), /Unsafe|regular/i);
     assert.throws(() => saveCapacity(registry.store, 'codex', codexPayload('demo'), NOW), /Unsafe|regular/i);
-    assert.throws(() => clearCapacity(registry.store, { provider: 'codex', scope: 'demo' }, NOW), /Unsafe|regular/i);
-    rmSync(storedPath);
+    // clear --all recovers by unlinking symlink entry without touching external target
+    assert.equal(clearCapacity(registry.store, { all: true }, NOW).cleared, 1);
+    assert.equal(readFileSync(targetFile, 'utf8'), targetContent);
   }
 
-  // POSIX permission check
+  // POSIX permission check: reads reject, clear --all recovers
   if (isPosix) {
     saveCapacity(registry.store, 'codex', codexPayload('demo'), NOW);
     chmodSync(storedPath, 0o644);
     assert.throws(() => readPersistedCapacity(registry.store, NOW), /Unsafe|permission/i);
-    chmodSync(storedPath, 0o600);
+    assert.equal(clearCapacity(registry.store, { all: true }, NOW).cleared, 1);
   }
 
   // ui-prefs symlink/hardlink rejection
@@ -386,7 +395,7 @@ test('pool normalization keeps distinct accounts separate, merges duplicates saf
   assert.equal(normalizePoolId('claude:acct-b'), 'claude-subscription:acct-b');
   assert.equal(normalizePoolId('claude-subscription:acct-a'), 'claude-subscription:acct-a');
   assert.equal(normalizePoolId('codex:demo:codex'), 'codex-chatgpt:demo:codex');
-  assert.equal(normalizePoolId('codex:demo'), 'codex-chatgpt:demo:codex');
+  assert.equal(normalizePoolId('codex:demo'), 'codex:demo');
   assert.equal(normalizePoolId('antigravity:acct-a:gemini'), 'antigravity:acct-a:gemini');
   assert.equal(normalizePoolId('antigravity:acct-b:gemini'), 'antigravity:acct-b:gemini');
   assert.equal(normalizePoolId('shared'), 'shared');
@@ -819,4 +828,99 @@ test('buildDashboardSnapshot stays pure and HOME-free and plans commands never l
     .map(entry => entry.url ?? '');
   assert.ok(!loadedUrls.some(url => url.includes('learning.mjs') || url.includes('sqlite')),
     `Unexpected sqlite/learning load during plans check: ${loadedUrls.filter(u => u.includes('learning') || u.includes('sqlite')).join(', ')}`);
+});
+
+test('corrupt, future-version, or unsafe capacity files do not break listCapacity or dashboard snapshot', (t) => {
+  const { json, project, registry, scratch } = setup(t);
+  const atlasRoot = project('atlas');
+  json('register', atlasRoot, '--name', 'Atlas');
+  const now = Date.now();
+  const resetSec = Math.floor(now / 1000) + 7200;
+
+  saveCapacity(registry.store, 'claude', {
+    version: 1, subscription: 'acct-a', source: 'telemetry', observedAt: now - 1000,
+    rateLimits: { five_hour: { used_percentage: 25, resets_at: resetSec } },
+  }, now);
+
+  const capDir = join(registry.store, 'capacity');
+  // Corrupt JSON file matching the capacity filename pattern
+  writeFileSync(join(capDir, `codex-${'a'.repeat(64)}.json`), '{not valid json', { mode: 0o600 });
+  // Future version: 2 file matching the capacity filename pattern
+  writeFileSync(join(capDir, `codex-${'b'.repeat(64)}.json`), JSON.stringify({
+    version: 2, provider: 'codex', scope: 'future', observedAt: now - 1000, pools: [], observations: [],
+  }), { mode: 0o600 });
+
+  const listed = listCapacity(registry.store, now);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].scope, 'acct-a');
+
+  const persisted = readPersistedCapacity(registry.store, now);
+  assert.ok(persisted);
+  assert.deepEqual(persisted.pools.map(p => p.id), ['claude-subscription:acct-a']);
+
+  const snap = json('snapshot').snapshot;
+  assert.equal(snap.projects.length, 1);
+  assert.equal(snap.projects[0].sources.plans, 'available');
+  assert.ok(snap.pools.some(p => p.groupId === 'claude-subscription:acct-a' && p.remaining === 75));
+
+  // Even an unsafe hardlinked capacity file does not crash dashboard snapshot; capacity clear --all recovers it
+  const validName = readdirSync(capDir).find(name => name.startsWith('claude-'));
+  const hardlinkPath = join(scratch, 'external-link.json');
+  linkSync(join(capDir, validName), hardlinkPath);
+  const degraded = json('snapshot').snapshot;
+  assert.equal(degraded.projects.length, 1);
+  assert.equal(degraded.projects[0].sources.plans, 'available');
+  assert.equal(json('capacity', 'clear', '--all').cleared, 3);
+  assert.equal(listCapacity(registry.store, now).length, 0);
+  rmSync(hardlinkPath);
+});
+
+test('clearCapacity clears opaque-scope manual readings by targeted pool provider and scope, including partial removal', (t) => {
+  const { registry } = setup(t);
+
+  // Single-pool manual reading with opaque scope cleared by provider + targeted scope
+  saveCapacity(registry.store, 'manual', {
+    version: 1,
+    scope: 'phone-note',
+    observedAt: NOW - 1000,
+    pools: [{
+      poolId: 'claude-subscription:acct-b',
+      windows: [{ window: 'five_hour', remaining: 40 }],
+    }],
+  }, NOW);
+  assert.equal(clearCapacity(registry.store, { provider: 'claude', scope: 'acct-b' }, NOW).cleared, 1);
+  assert.equal(readPersistedCapacity(registry.store, NOW), null);
+
+  // Single-pool manual reading cleared by targeted --scope alone
+  saveCapacity(registry.store, 'manual', {
+    version: 1,
+    scope: 'phone-note-2',
+    observedAt: NOW - 1000,
+    pools: [{
+      poolId: 'claude-subscription:acct-b',
+      windows: [{ window: 'five_hour', remaining: 40 }],
+    }],
+  }, NOW);
+  assert.equal(clearCapacity(registry.store, { scope: 'acct-b' }, NOW).cleared, 1);
+  assert.equal(readPersistedCapacity(registry.store, NOW), null);
+
+  // Multi-pool manual reading: partial removal rewrites file keeping non-matching pools and observations
+  saveCapacity(registry.store, 'manual', {
+    version: 1,
+    scope: 'multi-note',
+    observedAt: NOW - 1000,
+    pools: [
+      { poolId: 'claude-subscription:acct-b', windows: [{ window: 'five_hour', remaining: 40 }] },
+      { poolId: 'antigravity:acct-a:gemini', windows: [{ window: 'five_hour', remaining: 85 }] },
+    ],
+  }, NOW);
+  assert.equal(clearCapacity(registry.store, { provider: 'claude', scope: 'acct-b' }, NOW).cleared, 1);
+  const afterPartial = readPersistedCapacity(registry.store, NOW);
+  assert.ok(afterPartial);
+  assert.deepEqual(afterPartial.pools.map(p => p.id), ['antigravity:acct-a:gemini']);
+  assert.deepEqual(afterPartial.observations.map(o => [o.poolId, o.remaining]), [['antigravity:acct-a:gemini', 85]]);
+
+  // Removing the last remaining pool deletes the manual file
+  assert.equal(clearCapacity(registry.store, { provider: 'antigravity', scope: 'acct-a' }, NOW).cleared, 1);
+  assert.equal(readPersistedCapacity(registry.store, NOW), null);
 });

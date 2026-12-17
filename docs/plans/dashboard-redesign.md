@@ -153,9 +153,10 @@ Rules:
   `mergeCapacityEvidence(...sources)` so duplicate pool IDs merge safely and
   overlays replace persisted readings for matching `(provider, scope)` without
   conflating distinct accounts.
-- Normalize only known provider-prefix aliases (`claude:<sub...>` ->
-  `claude-subscription:<sub...>`, `codex:<sub...>` -> `codex-chatgpt:<sub...>`)
-  while preserving opaque account/subscription segments and legacy fixture IDs.
+- Normalize only known provider-prefix aliases (`claude:<sub>` /
+  `claude-code:<sub>` -> `claude-subscription:<sub>`,
+  `codex:<sub>:<limitId>` -> `codex-chatgpt:<sub>:<limitId>`) while preserving
+  all segments, opaque account/subscription identifiers, and legacy fixture IDs.
 - Keep `buildDashboardSnapshot` pure and `$HOME`-free, keep `../routing/learning.mjs`
   lazily imported inside `buildDashboardInsights` so `plans` commands never load
   `node:sqlite`, and never include personal `insights` in default CLI stdout or

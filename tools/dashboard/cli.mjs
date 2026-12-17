@@ -104,7 +104,14 @@ export async function runDashboard([command, ...args]) {
           : readLocalJson(values.observations);
         if (evidence?.version !== 1) throw new Error('Unsupported dashboard observations.');
 
-        const persisted = isSynthetic ? null : readPersistedCapacity(registry.store, now);
+        let persisted = null;
+        if (!isSynthetic) {
+          try {
+            persisted = readPersistedCapacity(registry.store, now);
+          } catch {
+            persisted = null;
+          }
+        }
         let overlay = null;
         if (values.observations === undefined && values['codex-capacity'] !== undefined) {
           overlay = { ...codexCapacity(readLocalJson(values['codex-capacity']), now), overlay: true };

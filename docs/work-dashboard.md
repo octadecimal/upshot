@@ -163,12 +163,13 @@ between 1 hour and 7 days remain visible as dated stale evidence.
 Publish the exact canonical `poolIds` produced by the provider evidence helpers
 (`codex-chatgpt:<subscription>:<limitId>`, `claude-subscription:<subscription>`,
 `antigravity:<account>:<group>`). The snapshot normalizes only known
-provider-prefix aliases (`claude:<sub...>` -> `claude-subscription:<sub...>`,
-`codex:<sub...>` -> `codex-chatgpt:<sub...>:codex`) while keeping distinct
-account/subscription segments strictly separate, deduplicating overlapping pool
-definitions, and deriving human-readable provider names (`Antigravity · Gemini
-Models`, `Antigravity · Claude & GPT`, `Claude subscription`, `Codex ChatGPT`)
-even when a pool's balance is unknown.
+provider-prefix aliases (`claude:<sub>` / `claude-code:<sub>` ->
+`claude-subscription:<sub>`, `codex:<sub>:<limitId>` ->
+`codex-chatgpt:<sub>:<limitId>`) while keeping distinct account/subscription
+segments strictly separate, deduplicating overlapping pool definitions, and
+deriving human-readable provider names (`Antigravity · Gemini Models`,
+`Antigravity · Claude & GPT`, `Claude subscription`, `Codex ChatGPT`) even
+when a pool's balance is unknown.
 
 ## Publish assignment observations
 
