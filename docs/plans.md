@@ -17,3 +17,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Planning dependencies and review fallback](plans/planning-and-review.md) | Identifying which slices can start together and continuing an approved Claude review when Fable is unavailable |
 | [Work dashboard repair](plans/work-dashboard-repair.md) | Integrating the project slice browser and supplying verified assignment and capacity evidence |
 | [Routing evidence](plans/routing-evidence.md) | Feeding capacity, cost, curated profiles, stored preferences and learning into the routing selector, and routing ordinary delegation across providers |
+| [Host-aware routing](plans/host-aware-routing.md) | Distinguishing which host serves a model, mapping host-specific quota pools and demand rates, blocking undocumented host-model pairs by default, and reserving fallback routes for independent reviews |

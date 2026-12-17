@@ -1,11 +1,11 @@
 # Routing evidence
 
-**Status:** active
+**Status:** complete
 
 Proposed on Dec 16, 2026, after an audit of 3.0 cross-provider selection in a
 live T3 Code session. Slices 1 to 9 merged on Dec 16, 2026. Slices 10 and
 11, follow-ups that Slice 6 reported, merged after the user's testing.
-Slice 12, a follow-up for default demand rates, is proposed.
+Slice 12 was superseded by [host-aware-routing/5](host-aware-routing.md#slice-5-default-demand-rates-by-host-and-model).
 
 [Planning index](../plans.md)
 
@@ -389,7 +389,7 @@ Rules:
 
 ### Slice 12: Default demand rates for routed work
 
-- **Status:** proposed
+- **Status:** superseded by [host-aware-routing/5](host-aware-routing.md#slice-5-default-demand-rates-by-host-and-model)
 - **Depends on:** None
 
 **Outcome** Routing starts from a dated default demand rate for each model,
