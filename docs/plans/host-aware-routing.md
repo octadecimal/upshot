@@ -97,7 +97,10 @@ preferences. Slice 4 integrates Slices 1 and 3. Slice 5 waits on Slice 1's
 
 ### Slice 1: Host-aware curated profiles
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** `attachProfile` and `profileFor` assign a curated profile only
 when the candidate's `host` provider file documents that model's family, and
@@ -134,7 +137,10 @@ task to Antigravity Opus.
 
 ### Slice 2: Antigravity quota groups for Claude and GPT models
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Antigravity capacity collection and evidence distinguish the
 `gemini` (`Gemini Models`) and `claude_gpt` (`Claude and GPT models`) quota
