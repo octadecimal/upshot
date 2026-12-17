@@ -116,8 +116,8 @@ and the same command passed both tests. The fixture diff changed only
 
 The simulated authentication and workspace rejections each stopped after one
 stubbed dispatch and left the fixture unchanged. The live tool schemas expose
-cancellation and follow-up. The successful trial ran to completion in one turn,
-so cancellation and follow-up remain unverified in execution.
+cancellation and follow-up. The first trial ran to completion in one turn, so
+the trials below, from December 16, 2026, exercise both.
 
 On the same date, a second synthetic trial passed live Antigravity evidence
 through `selectAssignment`. With metered usage disallowed, the selector
@@ -128,3 +128,45 @@ with `cost-unverified`. T3 Code dispatched the selected route and recorded
 the empty-string assertion fail with `1 != 0` before the fix, and two passing
 tests afterward. Only `counter.py` and `test_counter.py` changed. An
 independent run passed both tests.
+
+### Follow-up, cancellation and Neon trials
+
+On December 16, 2026, three fresh shared children ran against separate
+disposable fixtures outside this repository, on the T3 personal OAuth route.
+A search of T3's settings and the CLI's configuration found no `useG1Credits`
+override, so the documented CLI default of off applied and credit overages
+stayed off. Each fixture held `counter.py`, whose `count_words` split on a
+single space, and a `test_basic` test. Child ids below are the UUID in the
+child thread id, and run ids are the ordinal of the run in that thread.
+
+| Trial | Model reported | Child | Run |
+| --- | --- | --- | --- |
+| Hydrogen regression and follow-up | `gemini-4-hydrogen-low` | `72c276b6-f9c9-4927-b275-1a7d04c6ff43` | 1, then 2 |
+| Neon regression | `gemini-4-neon-low` | `2e0dbbee-4c49-41fb-beb3-78349dbea16a` | 1 |
+| Cancelled Hydrogen run | `gemini-4-hydrogen-low` | `cc415098-7adf-464d-9bc6-7e6a346b7d12` | 1 |
+
+**Follow-up.** Run 1 added `test_empty`, which failed with `1 != 0`, fixed
+`count_words` to use `text.split()` and passed two tests. After it completed,
+`t3_thread_send` in `queue` mode sent a narrowed task to the same child: add
+`test_whitespace_only` and run the tests. The host started run 2 on the same
+child thread, which completed and reported three passing tests. The fixture
+diff afterward changed only `counter.py` and `test_counter.py`, and an
+independent rerun passed three tests. The follow-up worked, so this route
+sets the `continue` capability to true.
+
+**Cancellation.** The brief asked for ten regression tests added one at a time.
+After about twenty seconds the fixture held three new tests and an unchanged
+`counter.py`. `task_cancel` returned `cancel_requested`, and `task_status`
+then reported `interrupted` with the reason given. The final diff was the
+three added tests in `test_counter.py`, with `counter.py` unmodified, and it did
+not change after the status settled. Cancellation worked and left a partial
+diff, so inspect it before reuse.
+
+**Neon.** The same regression-and-fix brief ran on `gemini-4-neon` at
+`thought_level` `low`. The host reported `gemini-4-neon-low`. The child added
+`test_empty`, and `python -B -m unittest -v` failed with `1 != 0`. After the
+child changed `counter.py` to `text.split()`, the same command passed two
+tests. The diff changed only `counter.py` and `test_counter.py`, and an
+independent rerun passed. Neon completed a bounded worker run, with one trial
+and only the `low` setting. This guide's role mapping leaves Neon unprofiled,
+and the [profile reference](../routing-profiles.md) is the place that changes.
