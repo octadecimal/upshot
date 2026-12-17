@@ -61,7 +61,7 @@ ask the member which field they mean instead of guessing.
 | --- | --- |
 | "Prefer included subscription usage", "don't pay extra", "no credits" | `limits.allowMetered: false` |
 | "Metered usage is fine", "spend credits if you must" | `limits.allowMetered: true` |
-| "Never spend more than $2 on a task" | `limits.maxCost: { amount: 2, currency: "USD" }` and `allowMetered: true` |
+| "Never spend more than $2 on a task" | `limits.maxCost: { amount: 2, currency: "USD" }` only |
 | "Use the allowance that resets soonest", "use it or lose it" | `strategy: "utilize"` |
 | "Save my allowance", "cheapest first" | `strategy: "conserve"` |
 | "Best model for the job" | `strategy: "quality"` |
@@ -70,6 +70,10 @@ ask the member which field they mean instead of guessing.
 | "Only ever use OpenAI models" | `pin: { modelProvider: "openai" }` |
 | "Anthropic or Google models only" | `allow: [{ modelProvider: "anthropic" }, { modelProvider: "google" }]` |
 | "This week, use Google's models first" | `override` with that `prefer` and `expiresAt` |
+
+A spending cap does not allow metered usage by itself. `allowMetered`
+stays as it was unless the member also says metered usage is allowed, and
+until then the cap has nothing to limit.
 
 Two strategies depend on evidence that may be missing. `utilize` changes
 nothing without capacity evidence, because no reset time is verified, so
@@ -88,7 +92,12 @@ scope's together. Two pins that disagree on a field hold the assignment as
 `conflicting-pins`, so a session pin cannot simply win. When the session's
 instructions give a `pin` or an `allow`, the loader drops that field from
 both stored files, including from an active `override`, for this session
-only, and reports each drop. Pins in the two stored files are never dropped
+only, and reports each drop. A session `pin` also drops the personal
+file's `allow`, and its override's `allow`, because the member's own pin
+replaces their own allowlist. The project file's `allow` is the team's
+constraint and still applies: a session pin outside it is held as
+`route-outside-allowlist` and reported (user, Dec 16, 2026). Pins in the
+two stored files are never dropped
 for each other: a project pin that conflicts with a personal pin stays, and
 the selector reports `conflicting-pins` for the member to settle.
 

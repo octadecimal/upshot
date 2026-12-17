@@ -178,6 +178,33 @@ test('a session allow replaces stored allows and override pins', t => {
   assert.equal(result.routeId, 'google');
 });
 
+test('a session pin also drops the personal allow but never the project allow', t => {
+  const session = { pin: { modelProvider: 'google' } };
+  const stored = personal({ allow: [{ modelProvider: 'anthropic' }] });
+  const dropped = mergeRoutingPreferences({ personal: stored, session, now });
+  assert.deepEqual(dropped.notes, [{ code: 'replaced-by-session', scope: 'personal', field: 'allow' }]);
+  assert.equal(dropped.preferences.personal, undefined);
+  const result = select(t, dropped);
+  assert.equal(result.status, 'assigned');
+  assert.equal(result.routeId, 'google');
+  const kept = mergeRoutingPreferences({ project: project({ allow: [{ modelProvider: 'anthropic' }] }),
+    session, now });
+  assert.deepEqual(kept.notes, []);
+  assert.deepEqual(kept.preferences.project, { allow: [{ modelProvider: 'anthropic' }] });
+  const blocked = select(t, kept);
+  assert.equal(blocked.status, 'held');
+  const google = blocked.alternatives.find(route => route.routeId === 'google');
+  assert.equal(google.decision.code, 'route-outside-allowlist');
+  assert.equal(google.decision.scope, 'project');
+  const temporary = personal({ override: { allow: [{ modelProvider: 'anthropic' }], expiresAt: future } });
+  const overridden = mergeRoutingPreferences({ personal: temporary, session, now });
+  assert.deepEqual(overridden.notes, [{ code: 'replaced-by-session', scope: 'personal', field: 'override.allow' }]);
+  assert.equal(overridden.preferences.personal, undefined);
+  const both = mergeRoutingPreferences({ personal: stored,
+    session: { ...session, allow: [{ modelProvider: 'google' }] }, now });
+  assert.deepEqual(both.notes, [{ code: 'replaced-by-session', scope: 'personal', field: 'allow' }]);
+});
+
 test('a project pin that conflicts with a personal pin is kept and reported', t => {
   const loaded = mergeRoutingPreferences({ personal: personal({ pin: { modelProvider: 'anthropic' } }),
     project: project({ pin: { modelProvider: 'google' } }), now });

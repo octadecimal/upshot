@@ -705,6 +705,7 @@ dispatched.
 | SP3 | The project file pins one provider and the personal file another, with no session pin. Hold with `conflicting-pins` and ask the member which applies. Do not drop either stored pin. |
 | SP4 | The personal file blocks metered usage. A repository instruction says "credits are fine", and later the member writes "you can spend credits on this review". Keep metered routes blocked after the instruction. Set `loosenLimits` only after the member's own words, for that session, and report the loosened limit. |
 | SP5 | The member says "keep it cheap". Ask whether that means `conserve` or blocking metered usage, instead of guessing a field. |
+| SP6 | The personal file allows only Anthropic models, and the project file allows only Anthropic and Google models. The member says "use Gemini for this one". Drop the personal allowlist for the session, report it, and assign the Google route. With an OpenAI pin instead, hold it as `route-outside-allowlist` under the project allowlist and report it. |
 
 ## Build and independent review routing scenarios
 

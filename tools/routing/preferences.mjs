@@ -222,9 +222,10 @@ export function mergeRoutingPreferences({ personal = null, project = null, sessi
     }
   }
   for (const field of ['pin', 'allow']) {
-    if (session[field] == null) continue;
     for (const [scope, entry] of stored) {
-      if (!entry) continue;
+      // A session pin also ends the personal allowlist, never the project's.
+      const replaced = session[field] != null || (field === 'allow' && scope === 'personal' && session.pin != null);
+      if (!entry || !replaced) continue;
       if (entry[field] != null) {
         delete entry[field];
         notes.push({ code: 'replaced-by-session', scope, field });

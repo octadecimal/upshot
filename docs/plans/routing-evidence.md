@@ -201,8 +201,10 @@ Rules:
 - Routed skills load stored preferences through `loadRoutingPreferences`
   and never pass a stored file's pins or limits to the selector directly.
 - A session `pin` or `allow` replaces that field in both stored files for
-  the session only. Stored pins never replace each other, so a project pin
-  that conflicts with a personal pin holds as `conflicting-pins`.
+  the session only. A session pin also drops the personal allowlist for
+  that session, while a project allowlist still applies (user, Dec 16,
+  2026). Stored pins never replace each other, so a project pin that
+  conflicts with a personal pin holds as `conflicting-pins`.
 - Limits merge to the most restrictive value. A session loosens a stored
   limit only through `loosenLimits`, set from the member's own words.
 - The project file accepts only `modelProvider`, `modelId`, `modelRevision`
