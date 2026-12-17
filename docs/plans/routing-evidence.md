@@ -336,30 +336,23 @@ Rules:
 
 ### Slice 9: Profile Gemini 4 Neon
 
-- **Status:** in progress
+- **Status:** merged in #143
 - **Depends on:** Slice 4, Slice 8
 - **Merge:** on green
 
-Picked for a build by the user on Dec 16, 2026.
+The [profile reference](../../references/routing-profiles.md) and the
+[Antigravity role mapping](../../references/providers/antigravity.md#role-mapping)
+now name Gemini 4 Neon for `worker.routine` and `worker.difficult`, citing
+Slice 8's bounded `gemini-4-neon-low` trial. Neon's value equals Hydrogen's
+for routine, because one low-thought trial does not rank them, and Hydrogen
+stays the routine default. A difficult unbounded task goes to Neon instead of
+being held with `unprofiled-unbounded-work`.
 
-**Outcome** Gemini 4 Neon has a curated profile when Slice 8's trial
-verified it, so Antigravity can take routine and difficult unbounded work
-on the model Decision 2 lets Upshot choose.
+Rules:
 
-The slice covers:
-
-- Add Neon to the profile table for routine and difficult work, on the same
-  cross-provider scale as Slice 4. Neon gets a higher value than Hydrogen
-  only where the trial's evidence supports it.
-- If Slice 8's trial did not complete, record that and leave Neon
-  unprofiled.
-
-This slice depends on Slice 4 for the profile table and on Slice 8 for the
-trial evidence.
-
-**Verify** Tests show a difficult unbounded task assigned to Neon instead of
-held with `unprofiled-unbounded-work`, and the profile reference cites the
-trial.
+- A model's profile row, its role-mapping entry and a cited trial change in
+  the same pull request.
+- A model without evidence that ranks it above another has an equal value.
 
 ## Considered and set aside
 
