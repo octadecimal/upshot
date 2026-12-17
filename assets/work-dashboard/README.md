@@ -1,36 +1,77 @@
 # Work dashboard views
 
-Stage `work.html`, `work-view.js`, `work-model.js`, `work-view.css`,
-`slice-view.js` and `slice-view.css` as flat
-files in a task-owned [companion session](../../skills/upshot-plan/visual-companion.md).
-For a standalone screen, replace the JSON in `work-snapshot` with the supplied
-snapshot. Escape `<` as `\u003c` in serialized JSON before embedding it in
-HTML. To embed the views in a larger dashboard, import `mountWorkView` from
-`work-view.js`, load both stylesheets, and call it with a dedicated root and an
-already parsed snapshot. Pass `{ projectId }` to open a specific project on
-first render. Reloading creates a new view from the supplied snapshot.
+The Command Center (Shell C) dashboard lives under `assets/work-dashboard/` and
+runs directly in the browser with zero build step and zero runtime dependencies.
+`tools/dashboard/stage.mjs` dynamically stages every regular, single-link `.js`
+and `.css` file in this directory (skipping symlinks, hardlinks, subdirectories,
+and other file types) alongside `dashboard.html` (rendered from `work.html`).
+
+For a standalone screen, replace the JSON in `#work-snapshot` with the supplied
+snapshot, escaping `<` as `\u003c`. `work-boot.js` loads `work-view.js` as an
+external ES module so live sessions run under a strict zero-`'unsafe-inline'`
+Content-Security-Policy (`script-src 'self'; style-src 'self'`). Every `.js`
+file under `assets/work-dashboard/` must avoid DOM HTML sinks (`innerHTML`,
+`outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`, `new Function`)
+and inline style attributes (`setAttribute('style', ...)` or `<style`), using
+DOM element builders (`createElement` / `createElementNS`) and CSSOM
+(`element.style.setProperty(...)`) instead.
+
+## Assets
+
+- `work.html` and `work-boot.js` — externalized entry document and module loader.
+- `work-view.js` and `work-view.css` — Command Center shell: sticky topbar
+  (Upshot glyph, Project and Plan switchers, compact coverage/source status
+  pill with detail popover, `ready`-gated `✦ Insights` and `⚙ Settings` toggles,
+  visibility-aware auto-refresh control), sticky Telemetry Strip (clickable
+  active task pills + segmented provider capacity gauges), All-projects Overview,
+  and docked sticky right-rail Inspector.
+- `work-model.js` — zero-DOM data helpers (work summary, friendly model names,
+  provider inference, plan progress, capacity gauge descriptors, coverage pill
+  summary, in-place state patching, and injectable-`fetch` loopback API client).
+- `work-icons.js` — pure `createElementNS` SVG builders for the Upshot glyph
+  and `codex`, `claude`, `antigravity`, and `other` provider icons.
+- `slice-view.js` and `slice-view.css` — List, Board, and Graph slice explorer
+  (also embedded standalone by `upshot dashboard slices`; must remain
+  zero-import, zero-`fetch`, and free of `</script` literals).
+- `timeline-view.js` and `timeline-view.css` — `Timeline` tab panel.
+- `insights-view.js`, `settings-view.js`, and `panels-view.css` — `✦ Insights`
+  and `⚙ Settings` panels (header buttons appear only when the corresponding
+  module exports `ready === true`).
+
+## Panel host contract
+
+Panel modules (`timeline-view.js`, `insights-view.js`, `settings-view.js`)
+export `ready` (boolean) and `mountPanel(container, state, host)`, returning
+`{ update(nextState), destroy?() }`:
+
+- `state`: `{ snapshot, projectId, project, planFilter, uiPrefs, selectedSliceRef, selectedTaskId, apiAvailable }`
+- `host`:
+  - `api`: `{ available, post(path, payload), refresh(opts?), getCsrf() }`
+  - `shell`: `{ selectSlice(ref), selectTask(task), setInspector(node), applyUiPrefs(prefs), setPlanFilter(plan) }`
+
+## Slice view contract
+
+Shell C mounts `mountSliceView(root, project.slices, options)` and patches
+in-place via `sliceHandle.update(nextSlices, nextOptions)` when present,
+passing exact `options = { planFilter, inspectorEl, openOnly, onSelect }`.
+When `sliceHandle.update` is not yet provided, Shell C preserves selection
+through `sliceHandle.select(ref)` on change-only re-mounts.
+
+## Snapshot shape
 
 The [synthetic fixture](../../tests/fixtures/work-dashboard.json) illustrates
 the input. Timestamps are ISO 8601 with an offset. IDs are stable opaque local
-strings. The view renders text with DOM APIs and handles its own selection
-within the supplied root.
+strings.
 
 | Record | Fields |
 | --- | --- |
-| Snapshot | `observedAt`, `projects`, `pools`, `activeCount` |
-| Project | `id`, `name`, `activeCount`, optional `title`, `status`, `progress` with `completed`, `total` and `inProgress`, `tasks`, `poolIds`, `decision`, and a `slices` snapshot |
-| Task | `title`, optional `status`, `active` (defaults to true), `activityEvidence`, `startedAt`, `endedAt`, `harness`, `model`, `subscription`, `poolId`, `role`, `rationale`, `learning` with `summary` and `detail` |
-| Pool | `id`, optional `name`, `window`, `remaining`, `unit` (`%` for percentages), `observedAt`, `resetAt` and `stale` |
+| Snapshot | `observedAt`, `projects`, `pools`, `activeCount`, optional `insights`, `uiPrefs`, `uiPrefsRevision` |
+| Project | `id`, `name`, `activeCount`, optional `title`, `status`, `progress` (`completed`, `total`, `inProgress`), `tasks`, `poolIds`, `decision`, `sources`, and `slices` |
+| Task | `title`, optional `status`, `active` (defaults to true), `activityEvidence`, `startedAt`, `endedAt`, `harness`, `model`, `subscription`, `poolId`/`poolIds`, `role`, `rationale`, `sliceRef`, `learning` (`summary`, `detail`) |
+| Pool | `id`, optional `groupId`, `provider`, `name`, `window`, `remaining`, `unit` (`%` for percentages), `reserved`, `available`, `observedAt`, `resetAt`, `stale` |
 | Decision | `title`, optional `detail` and `checklist` (array of strings) |
 
 See the [active-count contract](../../docs/work-dashboard.md#active-count-snapshot-contract).
 Older snapshots without coverage fields use recorded assignment source
 status when available. Undated synthetic task lists still display their
 supplied activity with incomplete coverage.
-
-An active project has at least one verified active task. A waiting project has a
-decision to inspect. A project can appear in both filters. Pool identities are
-unique globally, and the newest observation wins if a snapshot repeats a pool.
-Supply freshness with `stale` on a pool reading. Missing amounts and timestamps
-remain unknown. Tasks with timestamps are plotted within the last 30 minutes
-of the snapshot. Missing task timing leaves the row selectable with an empty track.

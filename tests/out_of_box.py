@@ -1198,6 +1198,11 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
             "tests/dashboard-integration.test.mjs", "tests/t3-dashboard.test.mjs",
         ]
         settle(problems, run_step("plan tools: dashboard integration", command, env, ROOT))
+        command = [
+            node, "--test", "tests/work-dashboard.test.mjs", "tests/slice-view.test.mjs",
+            "tests/timeline-view.test.mjs", "tests/insights-settings.test.mjs",
+        ]
+        settle(problems, run_step("plan tools: dashboard views", command, env, ROOT))
         settle(problems, *unreached_problems("plan tools", node_helpers("plan tools"), loaded_scripts(Path(folder))))
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     hook = manifest["hooks"]["SessionStart"][0]["hooks"][0]["command"]

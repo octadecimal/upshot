@@ -1,11 +1,28 @@
-import { readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mergeCapacityEvidence, normalizePoolId } from './capacity-store.mjs';
 import { privateDirectory, writePrivate } from './registry.mjs';
 
-const assets = new URL('../../assets/work-dashboard/', import.meta.url);
-const asset = name => readFileSync(new URL(name, assets), 'utf8');
+const DEFAULT_ASSETS_DIR = fileURLToPath(new URL('../../assets/work-dashboard/', import.meta.url));
+const STAGEABLE_ASSET = /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(js|css)$/;
 const serialize = value => JSON.stringify(value).replaceAll('<', '\\u003c');
+
+/** List regular single-link .js and .css files directly inside the dashboard asset directory. */
+export function listStageableAssets(assetsDir = DEFAULT_ASSETS_DIR) {
+  const realDir = realpathSync(assetsDir);
+  const files = [];
+  for (const name of readdirSync(assetsDir).sort()) {
+    if (!STAGEABLE_ASSET.test(name)) continue;
+    const fullPath = join(assetsDir, name);
+    const stat = lstatSync(fullPath, { throwIfNoEntry: false });
+    if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) continue;
+    const realFile = realpathSync(fullPath);
+    if (!realFile.startsWith(realDir + sep)) continue;
+    files.push(name);
+  }
+  return files;
+}
 
 const TOKEN = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 const SLICE_REF = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
@@ -200,7 +217,11 @@ export function sanitizeOverlayEvidence(overlay, entries, now = Date.now()) {
   return result;
 }
 
-export function stageDashboard(store, snapshot, { synthetic = false, overlay = null, entries, now = Date.now() } = {}) {
+export function stageDashboard(
+  store,
+  snapshot,
+  { synthetic = false, overlay = null, entries, now = Date.now(), assetsDir = DEFAULT_ASSETS_DIR } = {},
+) {
   privateDirectory(store, true);
   const session = privateDirectory(join(store, 'preview'), true);
   const content = privateDirectory(join(session, 'content'), true);
@@ -222,10 +243,10 @@ export function stageDashboard(store, snapshot, { synthetic = false, overlay = n
     }
   }
 
-  for (const name of ['work-boot.js', 'work-view.js', 'work-model.js', 'work-view.css', 'slice-view.js', 'slice-view.css']) {
-    writePrivate(join(content, name), asset(name));
+  for (const name of listStageableAssets(assetsDir)) {
+    writePrivate(join(content, name), readFileSync(join(assetsDir, name), 'utf8'));
   }
-  const page = asset('work.html')
+  const page = readFileSync(join(assetsDir, 'work.html'), 'utf8')
     .replace('{"projects":[],"pools":[]}', () => serialize(snapshot));
   writePrivate(join(content, 'dashboard.html'), page);
   return session;
