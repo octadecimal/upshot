@@ -212,49 +212,34 @@ Rules:
 
 ### Slice 6: Route ordinary delegation through the selector
 
-- **Status:** in progress
+- **Status:** merged in #144
 - **Depends on:** Slice 4, Slice 5
 - **Merge:** on green
 
-Picked for a build by the user on Dec 16, 2026.
+TDD, Tasks, Parallel, Debug and Deliver choose each worker with
+[route one assignment](../../references/model-routing.md#route-one-assignment):
+discover routes across providers, attach curated profiles, load stored
+preferences and capacity readings, and dispatch only the route that
+`routeAssignments` reserves. A follow-up stays with the task's worker
+through `selectAssignment` with `task.active`. Without a catalog, the
+harness's role table chooses. `tests/routing-delegation.test.mjs` replays a
+routine task that goes to an included Gemini route while Codex is metered,
+and a follow-up that continues on the same child.
 
-**Outcome** TDD, Tasks, Parallel, Debug and Deliver choose each worker with
-the selector across every reachable provider, as Build and Review do.
+Rules:
 
-**Changes for members** Routine implementation can run on Codex or Gemini
-from a Claude session, and on Claude or Gemini from Codex, when that route is
-eligible and ranks first.
-
-The slice covers:
-
-- One procedure in [model routing](../../references/model-routing.md) for a
-  single assignment, which the five skills link: discover candidates, attach
-  profiles, load stored preferences and any capacity evidence, call
-  `routeAssignments` for a new assignment, and dispatch the returned route.
-- A follow-up to a task's existing worker does not go through
-  `routeAssignments`, which holds any request with `task.active`. It calls
-  `selectAssignment` with `task.active`, as
-  [routed assignments](../../references/routed-assignments.md#track-the-attempt)
-  already describes. A route that cannot confirm `continue` is held for
-  continuation, not replaced.
-- When the selector cannot run, for example because no catalog is
-  available, the coordinator falls back to the current harness's role table
-  and records why.
-- Update the behavior scenarios for the changed skill decisions, and
-  PRIVACY.md for what these five skills now reach: other providers' routes,
-  stored preferences and capacity readings.
-
-This slice depends on Slice 4 because without curated profiles every
-cross-provider candidate is unprofiled, and unbounded routine work could not
-leave the current provider. It depends on Slice 5 because the procedure
-loads stored preferences. Capacity and cost evidence is optional input, so
-its tests use fixtures in the capacity input form and do not wait for
-Slices 2 and 3.
-
-**Verify** Scenario tests with fixture evidence show a routine TDD task from
-a Claude session selecting an included Gemini route when Codex is metered,
-a follow-up continuing on the same child, and a fallback to the role table
-when no catalog is reachable.
+- A new assignment goes through `routeAssignments` with one request; Parallel
+  sends its independent tasks as requests in one call. Ordinary delegation
+  publishes no dashboard observations.
+- A follow-up calls `selectAssignment` with `task.active` and the run's
+  capacity without the attempt's own reservation, which already covers its
+  follow-ups. Any result but `continued` holds the task for continuation, and
+  no other route replaces the worker outside ownership recovery.
+- A hold is never a reason to fall back. The role table chooses only when no
+  host catalog lists routes beyond native dispatch, or when the helpers
+  cannot run, and the routing reason records why.
+- Ask a provider file's capacity question only when a route is held for that
+  provider's missing reading.
 
 ### Slice 7: Feed the learning store
 

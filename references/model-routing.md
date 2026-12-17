@@ -121,10 +121,14 @@ For a new assignment:
    Reconcile host evidence with `reconcileAssignment`, as
    [track the attempt](routed-assignments.md#track-the-attempt) describes.
 
-A `held` decision stops that dispatch. Report its decisive reason. When the
-hold depends on a missing capacity reading, ask the provider file's question
-once and select again. Never substitute a route the selector did not return,
-and never treat a hold as a reason to fall back.
+A `held` decision stops that dispatch. Report its decisive reason and each
+route's reason in `alternatives`. When a route is held only for a missing
+capacity reading, ask that provider file's question once and select again.
+Never substitute a route the selector did not return, and never treat a hold
+as a reason to fall back. A request held because a running attempt's
+reservation cannot be verified waits until that attempt settles, as
+[track the attempt](routed-assignments.md#track-the-attempt) describes, so
+Parallel without demand estimates runs such tasks one after another.
 
 ### Follow-ups to the same worker
 
@@ -141,17 +145,20 @@ reservation, which already covers its follow-ups. Set
 observed behavior on that route confirms a follow-up.
 
 A `continued` result returns the child handle. Send the follow-up through
-the provider file's follow-up mechanism. Any other result holds the task for
+the mechanism of the route's dispatch path: the harness's own follow-up for a
+native child, or the host's continuation for a T3 child, as
+[T3 dispatch](providers/codex.md#t3-dispatch-from-codex-or-claude-code)
+describes. Any other result holds the task for
 continuation: do not dispatch a new worker on another route, even one that
 ranks first. Report the hold and its reason. Replacing the owner follows
 [ownership recovery](ownership-recovery.md).
 
 ### When the selector cannot run
 
-The selector cannot run when no catalog is reachable, that is, when the host
-lists no routes beyond the current harness's native dispatch, or when the
-routing helpers cannot run, for example without Node.js or the installed
-plugin. Then choose from the current harness's role table in its provider
+The selector cannot run when no catalog is reachable, that is, when no host
+catalog, such as T3 Code's, lists routes beyond the current harness's native
+dispatch, or when the routing helpers cannot run, for example without
+Node.js or the installed plugin. Then choose from the current harness's role table in its provider
 file, dispatch natively, and record why the selector did not run with the
 routing reason. Try the selector again at the next new assignment.
 
