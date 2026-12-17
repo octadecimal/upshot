@@ -135,8 +135,10 @@ files and can run in parallel once Slice 3 merges.
 
 ### Slice 1: Capacity store, pool normalization, and enriched snapshots
 
-- **Status:** authorized on Dec 16, 2026
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Sanitized provider capacity persists under
 `~/.upshot-dashboard/capacity/`, pool aliases normalize cleanly without
@@ -242,9 +244,11 @@ containment), `--insights` opt-in isolation, and `--synthetic` vs
 
 ### Slice 2: Authenticated loopback API for live snapshots and personal settings
 
-- **Status:** authorized on Dec 16, 2026
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** The dashboard companion server exposes loopback-only,
 CSRF-hardened `GET /api/snapshot`, `POST /api/settings`, `POST /api/learning`,
@@ -366,9 +370,11 @@ existing `preview-companion.test.cjs`, `preview-server-edges.test.cjs`, and
 
 ### Slice 3: Command Center shell, telemetry strip, overview, and auto-refresh
 
-- **Status:** authorized on Dec 16, 2026
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Replace the stacked dashboard with the Command Center shell (sticky
 header, telemetry strip, All-projects overview, docked right-rail inspector,
@@ -467,9 +473,11 @@ while skipping symlinks, hardlinks, and non-`.js`/`.css` files; and
 
 ### Slice 4: Plan-isolated List, Board, and Graph with docked inspector
 
-- **Status:** authorized on Dec 16, 2026
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 3
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Upgrade `slice-view.js` and `slice-view.css` with Plan isolation,
 `Open only` scale defaults and quick search, independently scrollable Board
@@ -526,9 +534,11 @@ static DOM-sink ban) and `python tests/out_of_box.py` pass.
 
 ### Slice 5: Interactive Timeline view
 
-- **Status:** authorized on Dec 16, 2026
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 3
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Upgrade `timeline-view.js` and `timeline-view.css` into a dedicated
 interactive Timeline tab with `30m · 2h · 6h · 24h · All` range selection,
@@ -577,9 +587,11 @@ static DOM-sink ban) passes.
 
 ### Slice 6: Routing & Learning Insights and validated Settings editor
 
-- **Status:** authorized on Dec 16, 2026
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 3
+
+Picked for a build by the user on Dec 16, 2026.
 
 **Outcome** Implement `✦ Insights` (95% Wilson CI learning bars, effective
 merged routing policy stack, curated profiles table) and `⚙ Settings`
