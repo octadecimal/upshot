@@ -2,7 +2,9 @@ import { estimateBuild, interpretCapacity } from './capacity.mjs';
 import { openLearningStore } from './learning.mjs';
 
 const SCOPES = ['task', 'project', 'personal'];
-const ROUTE_FIELDS = ['routeId', 'modelId', 'modelRevision', 'modelProvider', 'harness', 'providerInstance', 'subscriptionId'];
+const ROUTE_FIELDS = [
+  'routeId', 'modelId', 'modelRevision', 'modelProvider', 'host', 'harness', 'providerInstance', 'subscriptionId',
+];
 const STRATEGIES = ['balanced', 'quality', 'conserve', 'utilize', 'manual'];
 const HOUR_MS = 3_600_000;
 const reason = (code, evidence = {}) => ({ code, ...evidence });

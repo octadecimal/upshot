@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
 import { antigravityRoutingEvidence } from '../tools/routing/antigravity-evidence.mjs';
+import { claudeRoutingEvidence } from '../tools/routing/claude-evidence.mjs';
 import { codexRoutingEvidence } from '../tools/routing/codex-evidence.mjs';
 import { loadRoutingPreferences } from '../tools/routing/preferences.mjs';
 import { attachProfile } from '../tools/routing/profiles.mjs';
@@ -17,8 +18,8 @@ const task = { authorized: true, role: 'worker', taskClass: 'implementation',
   difficulty: 'routine', requiredCapabilities: ['edit'] };
 const geminiId = 'gemini-4-hydrogen';
 
-function route(routeId, harness, providerInstance, modelProvider, modelId, extra = {}) {
-  return { routeId, harness, providerInstance, modelProvider, modelId,
+function route(routeId, host, harness, providerInstance, modelProvider, modelId, extra = {}) {
+  return { routeId, host, harness, providerInstance, modelProvider, modelId,
     discovery: { listed: true, enabled: true, dispatchSupported: true },
     capabilities: { edit: true, continue: true }, ...extra };
 }
@@ -36,10 +37,10 @@ function fixture(t) {
     creditOveragesOff: true, groups: { gemini: { five_hour: { remainingPercent: 80, resetsAt: reset },
       weekly: { remainingPercent: 60, resetsAt: reset } } } }, now);
   const raw = [
-    route('claude-native', 'claude-code', 'claude', 'anthropic', 'claude-sonnet-5-5'),
-    route('codex-t3', 't3-codex', 'codex', 'openai', 'gpt-terra', { cost: codex.costs[codex.pools[0].id],
+    route('claude-native', 'claude-code', 'claude-code', 'claude', 'anthropic', 'claude-sonnet-5-5'),
+    route('codex-t3', 'codex', 't3-codex', 'codex', 'openai', 'gpt-terra', { cost: codex.costs[codex.pools[0].id],
       poolIds: [codex.pools[0].id] }),
-    route('gemini-t3', 't3-antigravity', 'antigravity', 'google', geminiId, { cost: antigravity.cost,
+    route('gemini-t3', 'antigravity', 't3-antigravity', 'antigravity', 'google', geminiId, { cost: antigravity.cost,
       poolIds: [antigravity.pools[0].id] }),
   ];
   const candidates = raw.map(candidate => attachProfile(candidate, 'worker.routine'));
@@ -168,4 +169,94 @@ test('OD7: holds without an amount count only against the slot budget', t => {
   const blocked = run(2, empty, [first], requests.slice(1));
   assert.equal(blocked.decisions[0].status, 'held');
   assert.equal(codeOf(blocked.decisions[0].decision.alternatives, 'gemini-t3'), 'capacity-shortfall');
+});
+
+test('host-aware profiles do not route an unbounded difficult task to Antigravity Opus on native Claude shortfall', t => {
+  const input = fixture(t);
+  const claude = claudeRoutingEvidence({
+    version: 1,
+    subscription: 'demo',
+    source: 'telemetry',
+    observedAt: now - 1000,
+    usageCreditsSpendable: false,
+    rateLimits: {
+      five_hour: { used_percentage: 100, resets_at: reset },
+      seven_day: { used_percentage: 40, resets_at: reset },
+    },
+  }, now);
+  const antigravity = antigravityRoutingEvidence({
+    version: 1,
+    account: 'demo',
+    observedAt: now - 1000,
+    creditOveragesOff: true,
+    groups: {
+      claude: {
+        five_hour: { remainingPercent: 80, resetsAt: reset },
+        weekly: { remainingPercent: 70, resetsAt: reset },
+      },
+      gemini: {
+        five_hour: { remainingPercent: 80, resetsAt: reset },
+        weekly: { remainingPercent: 60, resetsAt: reset },
+      },
+    },
+  }, now);
+  const difficultTask = { ...task, difficulty: 'difficult' };
+  const claudePoolId = claude.pools[0].id;
+  const claudeAgPoolId = antigravity.pools.find(pool => pool.id.endsWith(':claude')).id;
+  const geminiAgPoolId = antigravity.pools.find(pool => pool.id.endsWith(':gemini')).id;
+  const capacity = {
+    now,
+    maxAgeMs: Math.max(claude.maxAgeMs, antigravity.maxAgeMs),
+    pools: [...claude.pools, ...antigravity.pools],
+    observations: [...claude.observations, ...antigravity.observations],
+  };
+  const claudeNative = route('claude-native', 'claude-code', 'claude-code', 'claude', 'anthropic', 'claude-opus-5-5', {
+    cost: claude.costs[claudePoolId],
+    poolIds: [claudePoolId],
+  });
+  const antigravityOpus = route('antigravity-opus', 'antigravity', 't3-antigravity', 'antigravity', 'anthropic', 'claude-opus-5-5', {
+    cost: antigravity.cost,
+    poolIds: [claudeAgPoolId],
+  });
+  const geminiNeon = route('gemini-neon', 'antigravity', 't3-antigravity', 'antigravity', 'google', 'gemini-4-neon', {
+    cost: antigravity.cost,
+    poolIds: [geminiAgPoolId],
+  });
+
+  const profiledOpusOnly = [claudeNative, antigravityOpus].map(entry => attachProfile(entry, 'worker.difficult'));
+  assert.ok(profiledOpusOnly[0].profile);
+  assert.equal(profiledOpusOnly[1].profile, undefined);
+
+  const held = routeAssignments({
+    requests: [{ id: 'difficult-held', attemptId: 'difficult-held-1', task: difficultTask,
+      preferences: input.preferences, limits: input.limits }],
+    candidates: profiledOpusOnly,
+    capacity,
+    assignments: [],
+    maxConcurrent: 1,
+    expiresAt,
+    mode: 'reserve',
+    learningHome: input.learningHome,
+  }).decisions[0];
+  assert.equal(held.status, 'held');
+  assert.equal(held.routeId, null);
+  assert.equal(codeOf(held.decision.alternatives, 'claude-native'), 'capacity-shortfall');
+  assert.equal(codeOf(held.decision.alternatives, 'antigravity-opus'), 'unprofiled-unbounded-work');
+
+  const withGemini = [claudeNative, antigravityOpus, geminiNeon].map(entry => attachProfile(entry, 'worker.difficult'));
+  const routed = routeAssignments({
+    requests: [{ id: 'difficult-gemini', attemptId: 'difficult-gemini-1', task: difficultTask,
+      preferences: input.preferences, limits: input.limits }],
+    candidates: withGemini,
+    capacity,
+    assignments: [],
+    maxConcurrent: 1,
+    expiresAt,
+    mode: 'reserve',
+    learningHome: input.learningHome,
+  }).decisions[0];
+  assert.equal(routed.status, 'reserved');
+  assert.equal(routed.routeId, 'gemini-neon');
+  assert.equal(codeOf(routed.decision.alternatives, 'claude-native'), 'capacity-shortfall');
+  assert.equal(codeOf(routed.decision.alternatives, 'antigravity-opus'), 'unprofiled-unbounded-work');
 });

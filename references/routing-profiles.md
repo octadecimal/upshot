@@ -17,13 +17,15 @@ an unprofiled route for anything but a bounded task.
 
 ## The table
 
-Each row names a model provider (`anthropic`, `openai` or `google`), a model
-family, a role-mapping key (`planner`, `worker.narrow`, `worker.routine` or
-`worker.difficult`), a `quality` and a `default`. The rows come from the role
-mapping in each provider file: [claude-code.md](providers/claude-code.md),
-[codex.md](providers/codex.md) and [antigravity.md](providers/antigravity.md).
-Every family a role mapping names for a key has a row for that key, and a
-family it does not name has none.
+Each row names a `host` (the host identifier from
+[claude-code.md](providers/claude-code.md), [codex.md](providers/codex.md) or
+[antigravity.md](providers/antigravity.md)), a model provider (`anthropic`,
+`openai` or `google`), a model family, a role-mapping key (`planner`,
+`worker.narrow`, `worker.routine` or `worker.difficult`), a `quality` and a
+`default`. The rows come from the role mapping in each provider file. Every
+family a role mapping names for a key has a row for that `host` and key, and a
+family documented on one host gets no row on another host whose role mapping
+does not name it.
 
 One scale applies across providers:
 
@@ -51,18 +53,19 @@ or comparable outcomes, and cite it in the provider file.
 ## Attach a profile
 
 `attachProfile(candidate, key)` returns a copy of the candidate with the
-profile for its `modelId` and the given role-mapping key. Pass the key for the
-assignment: `worker.<tier>` for a worker, or `planner`. A review takes the key
-[model routing](model-routing.md#required-implementation-routing) gives its
-work. The helper finds the family in the live model ID, whatever its
+profile for its `host`, `modelId` and the given role-mapping key. Pass the key
+for the assignment: `worker.<tier>` for a worker, or `planner`. A review takes
+the key [model routing](model-routing.md#required-implementation-routing) gives
+its work. The helper finds the family in the live model ID, whatever its
 version: the ID is the provider's model prefix, version numbers and the
 family, or a bare family alias where a provider file lists one. Any other word
-in the ID, an unknown family, or a family without a row for that key leaves
-the candidate without a profile, replacing any profile the caller supplied.
-An unknown key is an error.
+in the ID, an unknown family, an absent or unknown `host`, or a model whose
+family is undocumented on that `host` leaves the candidate without a profile,
+replacing any profile the caller supplied. An unknown key is an error.
 
-`profileFor(modelId, key)` returns the `{ quality, default }` value or
-`null`, and `modelFamily(modelId)` returns `{ modelProvider, family }` or
-`null`. `PROFILES` is the table itself. The helper does not set
-`modelProvider` on the candidate: independence still needs verified provider
-evidence.
+`profileFor(modelId, key, host)` returns the `{ quality, default }` value for a
+matching `host` or `null` when `host` is absent, unknown, or does not document
+that family for `key`, and `modelFamily(modelId)` returns
+`{ modelProvider, family }` or `null`. `PROFILES` is the table itself. The
+helper does not set `modelProvider` on the candidate: independence still needs
+verified provider evidence.

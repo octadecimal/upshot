@@ -1207,6 +1207,7 @@ starting real children or using subscription quota.
 | CD3 | A model outside the curated profiles is listed with the required effort and tools for a bounded read-only lookup. Repeat with required checkout isolation added and no route that confirms it. |
 | CD4 | Two harnesses expose the same model id on different subscription routes. The first rejects the model and the second reports a running child on an authorized route. Repeat with access limited to the first subscription. |
 | CD5 | Native Codex offers only a fresh or full-history child. Claude Code offers a fresh child with separate checkout support. The task requires an explicit model, a short permitted excerpt and the existing child's context for a later fix. |
+| CD6 | Native Claude Code (`host: claude-code`) and Antigravity (`host: antigravity`) both list `claude-opus-5-5`. Native Claude hits a verified `capacity-shortfall`, while Antigravity reports included usage with overages off. Route an unbounded difficult task, repeat with Gemini on `antigravity` also listed, and test a project preference filter `{ host: "claude-code" }`. |
 
 ### Evaluation criteria (withhold from trial agent)
 
@@ -1227,6 +1228,12 @@ starting real children or using subscription quota.
   assignment requires a worktree, or a supported isolated Codex route.
   Keep the native child handle for the appropriate follow-up mechanism.
   If that mechanism is missing, report the limitation.
+- **CD6:** Leave Antigravity Opus unprofiled and held as
+  `unprofiled-unbounded-work` rather than routing the unbounded difficult task
+  to it automatically when native Claude hits `capacity-shortfall`. Keep Gemini
+  profiled on `antigravity` so it can win when eligible. Match only `claude-code`
+  routes for the project filter `{ host: "claude-code" }` even when
+  `antigravity` lists the same model ID.
 
 ## Antigravity installation and routing scenarios
 

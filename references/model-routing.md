@@ -26,10 +26,10 @@ Keep the following evidence with each candidate:
 
 | Evidence | What to record |
 | --- | --- |
-| Route | The harness and dispatch path, the provider instance or equivalent host identity, the exact model id or accepted alias, and the subscription or account route when the host identifies it. Record an unreported subscription as unknown. |
+| Route | The `host` identifier defined by the route's provider file, the harness and dispatch path, the provider instance or equivalent host identity, the exact model id or accepted alias, and the subscription or account route when the host identifies it. Record an unreported subscription as unknown. |
 | Discovery | The live source and its scope, including whether the result was complete, filtered or truncated. Infer catalog absence only from a complete result that covers the requested route and model. |
 | Capabilities | Supported child and cross-provider dispatch, required tools and permissions, isolation, accepted effort and history modes, and continuation. Include any host or provider restriction that applies. |
-| Profile | The [curated profile](routing-profiles.md) for the route's model and the assignment's role-mapping key. A profile ranks eligible routes and never establishes a capability. A capability must come from the live schema, configuration or observed behavior on that route, within the scope of that evidence. |
+| Profile | The [curated profile](routing-profiles.md) for the route's `host`, model and the assignment's role-mapping key. A profile ranks eligible routes and never establishes a capability. A capability must come from the live schema, configuration or observed behavior on that route, within the scope of that evidence. |
 | Attempt | Whether the candidate was only listed, a dispatch is pending, the child started, or the host rejected it. Record the returned child handle and actual model when reported, or the specific rejection. |
 
 Compare candidates by route. The same model through two harnesses can have
@@ -102,11 +102,15 @@ For a new assignment:
    file and, through T3 Code, the routes of every other provider, as
    [candidate discovery](#candidate-discovery) and
    [T3 Code model discovery](#t3-code-model-discovery) describe. Set each
-   candidate's `modelRevision` as
-   [model revisions](routing-learning.md#model-revisions) describes.
+   candidate's `host` from live discovery as its provider file describes,
+   keeping opaque `harness` and `providerInstance` fields unchanged, and set
+   `modelRevision` as [model revisions](routing-learning.md#model-revisions)
+   describes.
 3. **Profile.** Pass each candidate through `attachProfile(candidate, key)`
-   from `tools/routing/profiles.mjs` with the key from step 1. Never write a
-   profile by hand.
+   from `tools/routing/profiles.mjs` with the key from step 1. It assigns a
+   curated profile only when the candidate's `host` provider file documents
+   that model's family for `key`, leaving an absent, unknown, or non-matching
+   `host` unprofiled. Never write a profile by hand.
 4. **Load preferences** with `loadRoutingPreferences`, as
    [loading preferences](routing-preferences.md#loading-preferences)
    describes. Pass its `preferences` and `limits` unchanged.

@@ -15,10 +15,11 @@ and a child starts only when the host confirms it.
   the learning store. Set `creditApproval: { routeId }` only on the task the
   member approved, as [ask before spending credits](routed-assignments.md#ask-before-spending-credits)
   describes.
-- **Candidates** carry a unique opaque `routeId`, the harness,
-  `providerInstance`, `modelId`, optional `subscriptionId`, and the
-  `modelRevision` that [routing learning](routing-learning.md#model-revisions)
-  derives, when it is known. Preserve separate IDs for
+- **Candidates** carry a unique opaque `routeId`, optional `host` (from the
+  route's provider file), the harness, `providerInstance`, `modelId`, optional
+  `subscriptionId`, and the `modelRevision` that
+  [routing learning](routing-learning.md#model-revisions) derives, when it is
+  known. Preserve separate IDs for
   different dispatch paths and subscriptions. Keep the original dispatch
   handle and discovery source with the caller's route record.
   For independence, set `modelProvider` to the verified provider of the

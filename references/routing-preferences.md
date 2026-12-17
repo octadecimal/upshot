@@ -37,11 +37,14 @@ Each file is one JSON object:
   one route filter, `allow` a nonempty list of filters, `prefer` an ordered
   list, and `strategy` one of the selector's
   [strategies](routing-selector.md#strategies).
-- A filter matches route fields exactly. The personal file accepts
+- A filter matches route fields exactly. The personal file accepts `host`,
   `modelProvider`, `modelId`, `modelRevision`, `harness`, `providerInstance`
-  and `subscriptionId`. The project file accepts only the first four,
-  because a committed file must hold no account or host identifiers. Neither
-  accepts `routeId`, which names a route only within one discovery run.
+  and `subscriptionId`. The project file accepts only the first five (`host`,
+  `modelProvider`, `modelId`, `modelRevision`, `harness`), because `host` is a
+  shared provider-file identifier rather than an account or host-instance
+  identifier, while `providerInstance` and `subscriptionId` remain restricted
+  to personal files. Neither accepts `routeId`, which names a route only
+  within one discovery run.
 - `limits.allowMetered` is a boolean. `limits.maxCost` is
   `{ "amount": <nonnegative number>, "currency": "<ISO 4217 code>" }`.
 - `override` holds `pin`, `allow`, `prefer` or `strategy` with a required

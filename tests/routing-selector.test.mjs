@@ -270,3 +270,35 @@ test('concurrent demand and reservations on shared pools protect hard limits', t
   assert.equal(assessment(result, 'a').capacity.limits[0].available, 1);
   assert.equal(assessment(result, 'a').demand[0].demand, null);
 });
+
+test('selectAssignment accepts host in pin, allow and prefer filters and rejects empty host', t => {
+  const input = fixture(t);
+  const [a, b] = input.candidates;
+  a.host = 'claude-code';
+  b.host = 'antigravity';
+  a.harness = 'shared-harness';
+  b.harness = 'shared-harness';
+  a.providerInstance = 'shared-instance';
+  b.providerInstance = 'shared-instance';
+
+  input.preferences = { task: { pin: { host: 'antigravity' } } };
+  let result = selectAssignment(input);
+  assert.equal(result.status, 'assigned');
+  assert.equal(result.routeId, 'b');
+  assert.equal(assessment(result, 'a').decision.code, 'pin-mismatch');
+
+  input.preferences = { project: { allow: [{ host: 'antigravity' }] } };
+  result = selectAssignment(input);
+  assert.equal(result.status, 'assigned');
+  assert.equal(result.routeId, 'b');
+  assert.equal(assessment(result, 'a').decision.code, 'route-outside-allowlist');
+
+  input.preferences = { personal: { prefer: [{ host: 'antigravity' }] } };
+  result = selectAssignment(input);
+  assert.equal(result.status, 'assigned');
+  assert.equal(result.routeId, 'b');
+  assert.equal(result.decisive.code, 'personal-preference');
+
+  input.preferences = { task: { pin: { host: '' } } };
+  assert.throws(() => selectAssignment(input), TypeError);
+});

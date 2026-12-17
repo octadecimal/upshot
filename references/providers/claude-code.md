@@ -44,6 +44,10 @@ translation](codex.md#t3-dispatch-from-codex-or-claude-code). The live T3
 model id and provider instance identify that route. Native aliases and
 native dispatch results describe the separate `Agent` route.
 
+Set `host: "claude-code"` on native `Agent` routes and on T3 Code routes whose
+`orchestrator_capabilities` provider entry reports `driverKind: "claudeAgent"`,
+while keeping opaque `harness` and `providerInstance` values unchanged.
+
 ## Role mapping
 
 | Key | `model` alias |
