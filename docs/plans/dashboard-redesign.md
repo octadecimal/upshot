@@ -317,56 +317,32 @@ static DOM-sink ban) and `python tests/out_of_box.py` pass.
 
 ### Slice 5: Interactive Timeline view
 
-- **Status:** in progress
+- **Status:** merged in #165
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build by the user on Dec 16, 2026.
+Upgraded `assets/work-dashboard/timeline-view.js` and
+`assets/work-dashboard/timeline-view.css` into an interactive Study 02 Timeline
+tab with `30m · 2h · 6h · 24h · All` range controls, a `Local / UTC` toggle
+defaulting to `uiPrefs.timeZoneMode`, active-first ordering with collapsible
+`<details>` history, and routing/slice inspection wired to Shell C.
 
-**Outcome** Upgrade `timeline-view.js` and `timeline-view.css` into a dedicated
-interactive Timeline tab with `30m · 2h · 6h · 24h · All` range selection,
-`Local / UTC` toggle defaulting to local time, active-first ordering with
-collapsible completed/stale history, and sticky routing inspection with
-one-click jump to linked slices (Decision 3).
+Rules:
 
-**Changes for members** The Timeline tab pins active work at the top across
-selectable time windows in local time (or UTC), collapses completed and stale
-history below, respects the Plan filter, and inspects routing evidence with a
-one-click jump to the linked slice.
-
-The slice covers:
-
-- Own `assets/work-dashboard/timeline-view.js`,
-  `assets/work-dashboard/timeline-view.css`, and `tests/timeline-view.test.mjs`
-  exclusively (never editing `work-view.js`, `work-model.js`, `stage.mjs`,
-  `PRIVACY.md`, `docs/work-dashboard.md`, or `tests/scenarios.md`).
-- Export pure timeline model helpers for zero-DOM Node testing:
-  - Range calculation for `30m`, `2h`, `6h`, `24h`, and `All` (`All` spans
-    `[earliestValidStart, observedAt]` capped at 30 days with an explicit note
-    if older tasks exist, and falls back cleanly to a 30-minute axis with an
-    untimed-tasks notice when no task has valid timestamps).
-  - Bar geometry clipping with a minimum visible bar width (`0.5%` / `4px`),
-    preserving existing rules (no ongoing bar for `unverified` tasks; `stale`
-    tasks terminate at `assignmentObservedAt`).
-  - Active-first partitioning: active current tasks pinned at top sorted by
-    most recent start/observation; completed/cancelled/failed/stale/unverified
-    tasks grouped below in a collapsible `<details>` section with count.
-  - Plan filtering via `task.sliceRef` plan prefix, with an explicit caption
-    when unlinked tasks are hidden by a plan filter.
-- `Local / UTC` toggle defaulting to browser local time (or `uiPrefs.timeZoneMode`),
-  formatting axis ticks, hover tooltips, and timestamps with `tabular-nums`.
-- Render provider icons, friendly model display names, and clickable bars that
-  drive Shell C's sticky right-rail Routing inspector via `host.shell.selectTask`
-  and jump to linked slices via `host.shell.selectSlice(task.sliceRef)`.
-- Preserve chosen range, timezone toggle, history collapse state, selected
-  task, and scroll across `update(nextState)` auto-refreshes.
-
-**Verify** `tests/timeline-view.test.mjs` verifies all five ranges (`30m`
-through `All`, including 30-day cap and zero-timestamp fallback), minimum bar
-width, `stale`/`unverified` clipping, active vs history partitioning, plan
-filtering with unlinked-task count, `Local / UTC` formatting, and state
-preservation across `update()`; `tests/work-dashboard.test.mjs` (including
-static DOM-sink ban) passes.
+- Export `ready = true`, `mountPanel(container, state, host)` returning
+  `{ update, destroy }`, and pure timeline helpers (`computeTimelineRange`,
+  `computeBarGeometry`, `partitionTimelineTasks`, `filterTasksByPlan`,
+  `formatAxisTicks`) for zero-DOM Node testing.
+- Cap `All` to 30 days (`[earliestValidStart, observedAt]`) with an explicit
+  note when older tasks exist, fall back to a 30-minute axis with an untimed
+  notice when no task has valid timestamps, enforce `0.5%` / `4px` minimum
+  visible bar width, and preserve `unverified` (no ongoing bar) and `stale`
+  (terminates at `assignmentObservedAt`) rules.
+- Pin active current tasks first by most recent start/observation, group
+  completed/cancelled/failed/stale/unverified tasks in collapsible `<details>`,
+  filter by `task.sliceRef` plan prefix with an unlinked-task notice, and
+  preserve range, `Local / UTC` toggle, collapse state, selection, and scroll
+  across `update(nextState)`.
 
 ### Slice 6: Routing & Learning Insights and validated Settings editor
 
