@@ -113,10 +113,28 @@ export async function runDashboard([command, ...args]) {
           }
         }
         let overlay = null;
+        let stageOverlay = null;
         if (values.observations === undefined && values['codex-capacity'] !== undefined) {
           overlay = { ...codexCapacity(readLocalJson(values['codex-capacity']), now), overlay: true };
-        } else if (values.observations !== undefined && evidence.capacity) {
-          overlay = { ...evidence.capacity, overlay: true };
+          if (!isSynthetic) {
+            stageOverlay = {
+              observedAt: now,
+              capacity: overlay,
+              workspacePoolIds: overlay.pools.map(pool => pool.id),
+            };
+          }
+        } else if (values.observations !== undefined) {
+          if (evidence.capacity) {
+            overlay = { ...evidence.capacity, overlay: true };
+          }
+          if (!isSynthetic) {
+            stageOverlay = {
+              observedAt: now,
+              projects: evidence.projects,
+              ...(overlay ? { capacity: overlay } : {}),
+              ...(Array.isArray(evidence.workspacePoolIds) ? { workspacePoolIds: evidence.workspacePoolIds } : {}),
+            };
+          }
         }
 
         if (persisted || overlay) {
@@ -138,7 +156,14 @@ export async function runDashboard([command, ...args]) {
           snapshot.insights = await buildDashboardInsights(entries, homedir(), now);
         }
         output = { snapshot };
-        if (values.stage) output.sessionDir = stageDashboard(registry.store, snapshot);
+        if (values.stage) {
+          output.sessionDir = stageDashboard(registry.store, snapshot, {
+            synthetic: isSynthetic,
+            overlay: stageOverlay,
+            entries,
+            now,
+          });
+        }
       } else {
         throw new Error('Invalid dashboard command.');
       }

@@ -167,129 +167,44 @@ Rules:
 
 ### Slice 2: Authenticated loopback API for live snapshots and personal settings
 
-- **Status:** in progress
+- **Status:** merged in #163
 - **Merge:** on green
 - **Depends on:** Slice 1
 
-Picked for a build by the user on Dec 16, 2026.
+Added `tools/dashboard/api.mjs`, hardened `skills/upshot-plan/scripts/server.cjs`
+with per-request dashboard flag checks, CSRF/Host/Origin/Sec-Fetch-Site/CSP
+defense-in-depth, and a 64 KiB streaming body cap, updated `stage.mjs` and
+`cli.mjs` for `state/dashboard-api` and `< 1h` sanitized
+`state/overlay-evidence.json`, and externalized `work.html`'s inline script and
+style into `work-boot.js` and `work-view.css`.
 
-**Outcome** The dashboard companion server exposes loopback-only,
-CSRF-hardened `GET /api/snapshot`, `POST /api/settings`, `POST /api/learning`,
-and `POST /api/capacity` endpoints that preserve staging-time overlays, enforce
-optimistic concurrency revisions, validate all personal writes server-side,
-enforce strict CSP, and leave repository files strictly read-only (Decision 5).
+Rules:
 
-**Changes for members** Live dashboards refresh snapshots in place without
-losing T3 or Codex overlay evidence, and safely edit personal routing
-preferences, learning settings, manual capacity, and UI preferences from the
-browser while synthetic demo previews remain strictly static and read-only.
-
-The slice covers:
-
-- Add `tools/dashboard/api.mjs` (registered in `HELPERS` under step `"plan tools"`
-  in `tests/out_of_box.py`; imports no `node:http`, makes zero outbound
-  requests):
-  - Derive the dashboard store from `dirname(sessionDir)` and verify it matches
-    `join(canonicalPath(home), '.upshot-dashboard')` (supporting explicit test
-    `home` injection in `createPreviewServer`).
-  - `GET /api/snapshot` (optional `?project=<id>` validated against registered
-    project IDs -> `400` if invalid): rebuilds a live snapshot from registered
-    projects, plans, observations, persisted capacity, and any non-expired
-    (< 1h) `state/overlay-evidence.json` saved at staging (overlay replaces
-    persisted capacity for the same `(provider, scope)`, while newer store
-    observations win per attempt), plus live `insights` and `uiPrefs` (with
-    revisions) via Slice 1 helpers.
-  - `POST /api/settings`:
-    - Supports `{ target: 'routing', action: 'validate' | 'save' | 'clear', payload, expectedRevision }`
-      and `{ target: 'ui-prefs', payload, expectedRevision }`.
-    - For `routing`: validates strictly with `parseRoutingPreferences(payload, 'personal')`
-      (preserving unknown/newer keys only if `parseRoutingPreferences` accepts
-      them, and always re-serializing with `version: 1` so subsequent
-      `readRoutingPreferences()` calls succeed). Rejects project scope or any
-      filesystem path.
-    - Requires `expectedRevision` (SHA-256 of raw file bytes or `null` when
-      absent) and returns `409 Conflict` with current revision if modified on
-      disk by a CLI/agent since load.
-    - Rejects symlinks and hardlinks on both directory and file before every
-      read and write, serializes in-process writes per target file, and writes
-      atomically (`0o600` inside `0o700` on POSIX; bounded retry on transient
-      Windows `EPERM`; returns `503` JSON with read-only error if blocked by
-      `EACCES`/`EROFS`/`EPERM` in a sandbox).
-  - `POST /api/learning`: closed action allowlist via lazy-loaded
-    `openLearningStore(home)`: `set-enabled` (`enabled: boolean`),
-    `forget-project` (`projectId` opaque learning identifier -> returns
-    `{ deleted }`), and `reset` (requires `confirm: true` -> returns
-    `{ deleted }`).
-  - `POST /api/capacity`: closed action allowlist via `capacity-store.mjs`:
-    `save` (`provider`, validated reading) and `clear` (`provider`, `scope`, or
-    `all: true`).
-  - Return sanitized `application/json` errors on every `/api/*` failure (`400`,
-    `403`, `404`, `405`, `409`, `413`, `415`, `503`) — never HTML
-    `KEY_REQUIRED_PAGE` and never stack traces or local paths.
-- Update `tools/dashboard/stage.mjs`:
-  - Keep writing `state/dashboard-read-only = '1'`.
-  - Write `state/dashboard-api = '1'` for live staging (including `--observations`
-    T3 refreshes) and remove `state/dashboard-api` when `--synthetic` is set.
-  - When staged with `--codex-capacity` or `--observations` (and not
-    `--synthetic`), write sanitized `state/overlay-evidence.json` (`0o600`,
-    stamped with `observedAt`) so live polling preserves overlay evidence for
-    up to 1 hour; remove `state/overlay-evidence.json` when re-staged without
-    an overlay or with `--synthetic`.
-- Update `skills/upshot-plan/scripts/server.cjs`:
-  - Check `state/dashboard-read-only` and `state/dashboard-api` as single-link
-    regular files on **every** `/api/*` and `GET /` request (not only at
-    startup), so restaging a `--synthetic` preview over a running server
-    immediately disables `/api/*` and CSRF `<meta>` injection without needing a
-    server restart. Refuse to start on non-loopback hosts when either flag
-    exists, and refuse `/api/*` unless loopback bind and display hosts hold.
-  - Mint an in-memory 32-byte hex `csrfToken` per server start (distinct from
-    the `?key=` session key, never written to `content/`). Inject
-    `<meta name="upshot-csrf" content="...">` only into authenticated
-    cookie-backed `GET /` responses when `dashboard-api` is active, and return
-    `X-Upshot-CSRF` on authenticated `GET /api/snapshot`.
-  - Enforce defense-in-depth (acknowledging that `SameSite=Strict` cookies are
-    not port-scoped on localhost, so `Host`, `Origin`, and `X-Upshot-CSRF` are
-    the cross-port and cross-origin boundary):
-    - Require valid `HttpOnly; SameSite=Strict` session cookie on all `/api/*`
-      routes (reject `?key=` query auth on `/api/*`).
-    - Validate `Host` case-insensitively against the server's own bound/display
-      loopback host and exact bound port (`${bracketForUrl(host)}:${port}`);
-      reject missing, duplicate, or trailing-dot `localhost.` `Host` headers.
-    - Build the allowed `Origin` set solely from the server's own `bindHost`
-      and `displayHost` on the exact bound `port` (`http://${bracketForUrl(bindHost)}:${port}`
-      and `http://${bracketForUrl(displayHost)}:${port}`, supporting IPv6
-      `http://[::1]:<port>`), never from the request's `Host` header. Require
-      exact match on `POST /api/*` (missing/`null` -> `403`); reject mismatched
-      `Origin` on `GET /api/snapshot`.
-    - When `Sec-Fetch-Site` is present, require `same-origin` on `POST /api/*`
-      and `same-origin` or `none` on `GET /api/snapshot`.
-    - On `POST /api/*`: require timing-safe `X-Upshot-CSRF` header, `Content-Type`
-      `application/json` (optional `charset=utf-8`, case-insensitive; else
-      `415`), and streaming body cap of 64 KiB (abort and return `413`).
-    - Send strict CSP on API-enabled `GET /` (`default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`)
-      and a per-response nonce CSP on `bootstrapPage(token)` (`script-src 'nonce-...'`).
-    - Move `assets/work-dashboard/work.html`'s inline `<script type="module">`
-      into `assets/work-dashboard/work-boot.js` (staged by `stage.mjs`) and its
-      inline `<style>` into `work-view.css` in this slice so the strict CSP
-      never breaks `main` before Slice 3 merges.
-    - Background polls (`X-Upshot-Poll: 1` on `GET /api/snapshot`) do not call
-      `markActive()`, so an unattended tab does not prevent idle shutdown.
-  - Wire `tests/dashboard-api.test.mjs` into `helpers_part` (`"plan tools"`) in
-    `tests/out_of_box.py` so `api.mjs` is verified as loaded and reachable.
-- Update `PRIVACY.md` (and "Last changed" date), `docs/work-dashboard.md`, and
-  `tests/scenarios.md`.
-
-**Verify** `tests/dashboard-api.test.mjs` exercises loopback enforcement, live
-flag flip disabling `/api/*` on a running server, cookie-only CSRF rejection,
-missing/`null`/wrong `Origin` (including IPv6 `[::1]`), DNS-rebinding and
-trailing-dot `Host`, `?key=` rejection on `/api/*`, `Sec-Fetch-Site`, `415`
-content-type (accepting `application/json; charset=utf-8`), `413` body cap,
-`409` revision conflict, `readRoutingPreferences()` round-trip after save,
-`503` sandbox error path, symlink/hardlink rejection, overlay retention across
-`GET /api/snapshot` polls, idle-timer non-reset on `X-Upshot-Poll: 1`,
-`--synthetic` returning `404` on `/api/*`, and tracked repo files untouched;
-existing `preview-companion.test.cjs`, `preview-server-edges.test.cjs`, and
-`python tests/out_of_box.py` pass.
+- `GET /api/snapshot` (optional `?project=<registered-id>`) returns the live
+  snapshot with `insights`, clean `uiPrefs`, and `uiPrefsRevision` (plus
+  `X-Upshot-CSRF`), preserving non-expired (`< 1h`) `state/overlay-evidence.json`
+  while letting newer store observations win per attempt; background polls with
+  `X-Upshot-Poll: 1` do not reset the idle timer.
+- `POST /api/settings` (`routing` `validate`/`save`/`clear` and `ui-prefs`),
+  `POST /api/learning` (`set-enabled`, `forget-project`, `reset` with
+  `confirm: true`), and `POST /api/capacity` (`save` with `provider` + `reading`,
+  `clear`) validate server-side, enforce `expectedRevision` `409` conflicts,
+  reject symlinks/hardlinks, serialize in-process writes per target file, write
+  atomically (`0o600` in `0o700` on POSIX, bounded Windows `EPERM` retry, `503`
+  on read-only storage), and mutate only personal local files.
+- `server.cjs` checks `state/dashboard-read-only` and `state/dashboard-api` as
+  single-link regular files on every `GET /` and `/api/*` request, enforces
+  loopback hosts, strict zero-`'unsafe-inline'` CSP on API-enabled `GET /`,
+  per-response nonce CSP on `bootstrapPage`, cookie-only auth (rejecting `?key=`
+  on `/api/*`), exact server-derived `Host`/`Origin` (including `[::1]`),
+  `Sec-Fetch-Site`, `X-Upshot-CSRF`, `application/json` (`415`), and a 64 KiB
+  body cap (`413`), returning sanitized JSON errors on every `/api/*` failure.
+- `stage.mjs` writes `state/dashboard-api = '1'` and sanitized
+  `state/overlay-evidence.json` (`0o600`) for live stagings, removes both when
+  `--synthetic` is set (immediately disabling `/api/*` and `<meta name="upshot-csrf">`
+  on a running server), and stages externalized `work-boot.js`.
+- `tools/dashboard/api.mjs` imports no `node:http`, makes zero outbound network
+  calls, starts no external CLIs, and lazily imports `../routing/learning.mjs`.
 
 ### Slice 3: Command Center shell, telemetry strip, overview, and auto-refresh
 

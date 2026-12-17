@@ -1,3 +1,9 @@
+body {
+  margin: 0;
+  background: #11161b;
+  color: #eff3f6;
+}
+
 .upshot-work {
   --work-ink: #eff3f6;
   --work-muted: #a8b4c1;

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 17, 2026 (UTC), for the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -69,8 +69,26 @@ selected provider. See
   from that snapshot. Assignment counts use fresh local evidence. Dated stale
   records can still appear in the project timeline. The view keeps selection
   in the browser. Dashboard sessions disable browser feedback, socket
-  upgrades and event logs. Use only synthetic snapshots in shared demo
-  previews.
+  upgrades and event logs. Live staging (without `--synthetic`) enables an
+  authenticated loopback API (`GET /api/snapshot`, `POST /api/settings`,
+  `POST /api/learning`, and `POST /api/capacity`) guarded by the
+  `HttpOnly; SameSite=Strict` session cookie (rejecting `?key=` on `/api/*`),
+  exact server-derived loopback `Host` and `Origin` checks, `Sec-Fetch-Site`
+  checks, an in-memory per-server `X-Upshot-CSRF` token, a 64 KiB body cap,
+  and a strict zero-`'unsafe-inline'` CSP (with a per-response nonce CSP on the
+  key bootstrap page). When staged with `--codex-capacity` or `--observations`
+  (and not `--synthetic`), staging also writes a sanitized, private
+  `state/overlay-evidence.json` file so live `/api/snapshot` polls preserve
+  overlay evidence for up to one hour while letting newer local publications
+  win per attempt. API mutations write only personal local files
+  (`~/.upshot-routing/preferences.json`, `~/.upshot-learning/outcomes.sqlite`,
+  `~/.upshot-dashboard/capacity/`, and `~/.upshot-dashboard/ui-prefs.json`)
+  with symlink/hardlink rejection and optimistic revision checks; tracked
+  repository files stay strictly read-only, no external CLI is started, and no
+  outbound network request is made. Re-staging with `--synthetic` removes
+  `state/dashboard-api` and `state/overlay-evidence.json`, immediately
+  disabling `/api/*` and CSRF meta injection on a running server. Use only
+  synthetic snapshots in shared demo previews.
 - **Codex capacity on refresh.** The chat coordinator uses the signed-in
   local Codex App Server to identify the account type and read ChatGPT
   subscription limits. It passes window usage, timestamps, bucket names
@@ -319,7 +337,11 @@ Upshot writes these, and the developer never receives them:
   from refresh and leaves the files on disk.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
-  lock, the stop record, and the click events.
+  lock, the stop record, and the click events. A dashboard session's `state/`
+  folder also holds `dashboard-read-only`, `dashboard-api` (present on live
+  stagings and removed when `--synthetic` is set), and optional sanitized
+  `overlay-evidence.json` (`0o600`, ignored after one hour and removed when
+  re-staged without an overlay or with `--synthetic`).
 - Any other path a helper is told to write to: the task brief and the review
   package each accept an output path.
 
@@ -349,15 +371,17 @@ agent makes for you are your own work, in your own repository.
   learning history. A coordinator can correct a saved outcome for you. See
   [routing learning](references/routing-learning.md).
 
-- Edit or delete your routing preferences file at any time. Without it,
-  routing follows only the session's instructions and the project file.
+- Edit or delete your routing preferences file at any time, directly or
+  through the live loopback dashboard's `POST /api/settings` endpoint. Without
+  it, routing follows only the session's instructions and the project file.
 
 - List or clear persisted dashboard capacity readings at any time with
   `node tools/upshot.mjs dashboard capacity list` or
   `dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]`,
-  or delete `~/.upshot-dashboard/capacity/` and `~/.upshot-dashboard/ui-prefs.json`.
+  through the live loopback dashboard's `POST /api/capacity` endpoint,
+  or by deleting `~/.upshot-dashboard/capacity/` and `~/.upshot-dashboard/ui-prefs.json`.
   Use `--synthetic` on `dashboard snapshot` to isolate demo snapshots from
-  persisted local capacity.
+  persisted local capacity and disable the dashboard loopback API.
 
 - Delete any of the files above at any time. Stop a preview before deleting
   its session folder.

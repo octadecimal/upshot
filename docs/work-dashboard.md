@@ -64,11 +64,55 @@ in the current conversation and avoid copying snapshots into logs or PRs.
 
 For a browser view, add `--stage` to the same command and use its
 `sessionDir` with the [visual companion](../skills/upshot-plan/visual-companion.md#start-a-task-owned-session).
-Use the loopback companion and its complete keyed URL. After an explicit
-refresh, reload the tab to see the new snapshot. The dashboard companion
-serves files with a key, accepts no dashboard mutations or feedback, and
-writes no browser-event log. Keep private sessions local and use only
-synthetic data for shared demos.
+Use the loopback companion and its complete keyed URL. Live staging writes
+`state/dashboard-api` (`1`) so the loopback companion can serve live snapshots
+and personal settings endpoints; staging with `--synthetic` removes
+`state/dashboard-api` and `state/overlay-evidence.json`, immediately disabling
+`/api/*` on a running server so demo previews stay strictly static and
+read-only. The dashboard companion disables mockup feedback, socket upgrades,
+and browser-event logs. Keep private sessions local and use only synthetic data
+for shared demos.
+
+## Live loopback dashboard API
+
+When a live dashboard is staged on a loopback host (`127.0.0.1`, `localhost`,
+or `::1`) and `state/dashboard-api` is a single-link regular file holding `1`,
+the companion server exposes four JSON endpoints:
+
+- `GET /api/snapshot` (optional `?project=<registered-id>`): rebuilds a live
+  snapshot from registered projects, plans, local publications, persisted
+  capacity, and any non-expired (< 1 hour) sanitized
+  `state/overlay-evidence.json` written during `--codex-capacity` or
+  `--observations` staging (overlay capacity replaces persisted readings for
+  the same `(provider, scope)`, while newer store observations win per
+  attempt), plus live `insights` and `uiPrefs` (with `uiPrefsRevision`).
+  Returns `X-Upshot-CSRF` on `200`. Background polls carrying `X-Upshot-Poll: 1`
+  do not reset the server's idle shutdown timer.
+- `POST /api/settings`: validates or atomically updates personal local settings
+  with optimistic concurrency (`expectedRevision`, returning `409 Conflict`
+  with `currentRevision` on disk drift) and symlink/hardlink rejection:
+  - `{ target: "routing", action: "validate" | "save" | "clear", payload, expectedRevision }`
+    validates against `parseRoutingPreferences(payload, "personal")` and writes
+    `~/.upshot-routing/preferences.json` with `version: 1` (`0o600` inside
+    `0o700` on POSIX). Project scope and filesystem paths are rejected.
+  - `{ target: "ui-prefs", payload, expectedRevision }` validates and writes
+    `~/.upshot-dashboard/ui-prefs.json`.
+- `POST /api/learning`: closed action allowlist (`set-enabled`,
+  `forget-project` with opaque `projectId`, `reset` requiring `confirm: true`)
+  operating on `~/.upshot-learning/outcomes.sqlite`.
+- `POST /api/capacity`: closed action allowlist (`save` with `provider` and
+  validated `reading`, `clear` with `provider`, `scope`, or `all: true`)
+  operating on `~/.upshot-dashboard/capacity/`.
+
+All `/api/*` routes require the `HttpOnly; SameSite=Strict` session cookie
+(rejecting `?key=` query auth), exact server-derived loopback `Host` and
+`Origin` validation, `Sec-Fetch-Site` enforcement, an in-memory per-server
+`X-Upshot-CSRF` header on `POST`, `application/json` (optional
+`charset=utf-8`), and a 64 KiB streaming body cap. Every failure returns
+sanitized `application/json` (`400`, `403`, `404`, `405`, `409`, `413`, `415`,
+or `503`) without stack traces or local filesystem paths. Tracked repository
+files remain strictly read-only, and the server spawns no external CLIs and
+makes no outbound network requests.
 
 ## Collect Codex subscription capacity
 
