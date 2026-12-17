@@ -338,7 +338,7 @@ Rules:
 
 - **Status:** in progress
 - **Depends on:** Slice 4, Slice 8
-- **Merge:** after testing
+- **Merge:** on green
 
 Picked for a build by the user on Dec 16, 2026.
 
