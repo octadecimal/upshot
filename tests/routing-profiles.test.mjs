@@ -9,7 +9,9 @@ import {
 import { selectAssignment } from '../tools/routing/selector.mjs';
 
 const files = [
-  ['anthropic', 'claude-code.md'], ['openai', 'codex.md'], ['google', 'antigravity.md'],
+  ['claude-code', 'anthropic', 'claude-code.md'],
+  ['codex', 'openai', 'codex.md'],
+  ['antigravity', 'google', 'antigravity.md'],
 ];
 
 function roleMapping(name) {
@@ -29,16 +31,21 @@ function roleMapping(name) {
 }
 
 test('profiles match every provider-file role entry and invent none', () => {
-  for (const [modelProvider, name] of files) {
+  const knownHosts = new Set(files.map(([host]) => host));
+  for (const entry of PROFILES) {
+    assert.ok(knownHosts.has(entry.host), `unknown host ${entry.host}`);
+  }
+  for (const [host, modelProvider, name] of files) {
     const entries = roleMapping(name);
     assert.deepEqual(Object.keys(entries), [...PROFILE_KEYS], name);
     for (const key of PROFILE_KEYS) {
       for (const family of entries[key]) {
-        assert.ok(PROFILES.some(row => row.modelProvider === modelProvider
+        assert.ok(PROFILES.some(row => row.host === host && row.modelProvider === modelProvider
           && row.family === family && row.key === key), `${name} ${key} ${family}`);
       }
     }
-    for (const row of PROFILES.filter(entry => entry.modelProvider === modelProvider)) {
+    for (const row of PROFILES.filter(entry => entry.host === host)) {
+      assert.equal(row.modelProvider, modelProvider, `${name} wrong provider ${row.modelProvider}`);
       assert.ok(entries[row.key].includes(row.family), `${name} invents ${row.key} ${row.family}`);
     }
   }
@@ -76,22 +83,40 @@ test('modelFamily finds the family in live IDs and nothing else', () => {
 });
 
 test('profileFor and attachProfile', () => {
-  assert.deepEqual(profileFor('gpt-6-terra', 'worker.routine'), { quality: 2, default: true });
-  assert.deepEqual(profileFor('gpt-6-sol', 'worker.routine'), { quality: 2, default: false });
-  assert.deepEqual(profileFor('claude-opus-5', 'planner'), { quality: 1, default: false });
-  assert.equal(profileFor('gpt-6-terra', 'worker.narrow'), null);
-  assert.equal(profileFor('gemini-4-neon', 'worker.narrow'), null);
-  assert.equal(profileFor('gemini-4-hydrogen', 'worker.difficult'), null);
-  assert.deepEqual(profileFor('gemini-4-neon', 'worker.routine'), { quality: 2, default: false });
-  assert.deepEqual(profileFor('gemini-4-neon', 'worker.difficult'), { quality: 2, default: true });
-  assert.notEqual(profileFor('gpt-6-terra', 'worker.routine'), profileFor('gpt-6-terra', 'worker.routine'));
+  assert.deepEqual(profileFor('gpt-6-terra', 'worker.routine', 'codex'), { quality: 2, default: true });
+  assert.deepEqual(profileFor('gpt-6-sol', 'worker.routine', 'codex'), { quality: 2, default: false });
+  assert.deepEqual(profileFor('claude-opus-5-5', 'worker.difficult', 'claude-code'), { quality: 2, default: true });
+  assert.deepEqual(profileFor('claude-opus-5-5', 'planner', 'claude-code'), { quality: 1, default: false });
+  assert.equal(profileFor('claude-opus-5-5', 'worker.difficult', 'antigravity'), null);
+  assert.equal(profileFor('claude-opus-5-5', 'worker.difficult', 'unknown'), null);
+  assert.equal(profileFor('claude-opus-5-5', 'worker.difficult'), null);
+  assert.equal(profileFor('opus', 'worker.difficult', 'antigravity'), null);
+  assert.equal(profileFor('gpt-6-terra', 'worker.routine', 'antigravity'), null);
+  assert.equal(profileFor('gpt-6-terra', 'worker.narrow', 'codex'), null);
+  assert.equal(profileFor('gemini-4-neon', 'worker.narrow', 'antigravity'), null);
+  assert.equal(profileFor('gemini-4-hydrogen', 'worker.difficult', 'antigravity'), null);
+  assert.deepEqual(profileFor('gemini-4-hydrogen', 'worker.routine', 'antigravity'), { quality: 2, default: true });
+  assert.deepEqual(profileFor('gemini-4-neon', 'worker.routine', 'antigravity'), { quality: 2, default: false });
+  assert.deepEqual(profileFor('gemini-4-neon', 'worker.difficult', 'antigravity'), { quality: 2, default: true });
+  assert.equal(profileFor('gemini-4-hydrogen', 'worker.routine', 'claude-code'), null);
+  assert.equal(profileFor('gemini-4-neon', 'worker.difficult'), null);
+  assert.notEqual(
+    profileFor('gpt-6-terra', 'worker.routine', 'codex'),
+    profileFor('gpt-6-terra', 'worker.routine', 'codex'),
+  );
   assert.throws(() => profileFor('gpt-6-terra', 'worker'), TypeError);
+  assert.throws(() => profileFor('gpt-6-terra', 'worker', 'unknown'), TypeError);
   assert.throws(() => attachProfile({ modelId: 'x' }, 'nope'), TypeError);
-  const input = Object.freeze({ modelId: 'mystery-model', profile: { quality: 9, default: true } });
+  const input = Object.freeze({ modelId: 'mystery-model', host: 'codex', profile: { quality: 9, default: true } });
   const dropped = attachProfile(input, 'worker.routine');
   assert.ok(!('profile' in dropped));
   assert.equal(input.profile.quality, 9);
-  const given = { modelId: 'gpt-6-terra' };
+  const antigravityOpus = Object.freeze({
+    modelId: 'claude-opus-5-5', host: 'antigravity', profile: { quality: 2, default: true },
+  });
+  assert.ok(!('profile' in attachProfile(antigravityOpus, 'worker.difficult')));
+  assert.ok(!('profile' in attachProfile({ modelId: 'claude-opus-5-5', profile: { quality: 2, default: true } }, 'worker.difficult')));
+  const given = { modelId: 'gpt-6-terra', host: 'codex' };
   const attached = attachProfile(given, 'worker.routine');
   assert.deepEqual(attached.profile, { quality: 2, default: true });
   assert.ok(!('profile' in given));
@@ -113,9 +138,10 @@ function pick(t, profiled, withCapacity = false) {
   const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-profiles-'));
   t.after(() => rmSync(learningHome, { recursive: true, force: true }));
   const codex = base('b-codex', 'gpt-6-terra', withCapacity ? {
+    host: 'codex',
     poolIds: ['pool'], estimates: [{ poolId: 'pool', window: 'weekly', min: 1, max: 2, unit: 'percent' }],
-  } : {});
-  const list = [base('a-antigravity', 'gemini-4-hydrogen'), codex]
+  } : { host: 'codex' });
+  const list = [base('a-antigravity', 'gemini-4-hydrogen', { host: 'antigravity' }), codex]
     .map(entry => profiled ? attachProfile(entry, 'worker.routine') : entry);
   const input = { task, learningHome, candidates: list,
     capacity: { now, maxAgeMs: hour, pools: [], observations: [] } };
@@ -146,7 +172,7 @@ test('a difficult unbounded task goes to Neon, and is held without a profile', t
   t.after(() => rmSync(learningHome, { recursive: true, force: true }));
   const difficult = { ...task, difficulty: 'difficult' };
   const capacity = { now, maxAgeMs: hour, pools: [], observations: [] };
-  const neon = base('a-antigravity', 'gemini-4-neon');
+  const neon = base('a-antigravity', 'gemini-4-neon', { host: 'antigravity' });
   const held = selectAssignment({ task: difficult, learningHome, capacity, candidates: [neon] });
   assert.equal(held.status, 'held');
   assert.equal(held.decisive.code, 'unprofiled-unbounded-work');
@@ -154,4 +180,12 @@ test('a difficult unbounded task goes to Neon, and is held without a profile', t
     candidates: [attachProfile(neon, 'worker.difficult')] });
   assert.equal(assigned.status, 'assigned');
   assert.equal(assigned.routeId, 'a-antigravity');
+  const antigravityOpus = attachProfile(
+    base('ag-opus', 'claude-opus-5-5', { host: 'antigravity' }),
+    'worker.difficult',
+  );
+  assert.ok(!('profile' in antigravityOpus));
+  const heldOpus = selectAssignment({ task: difficult, learningHome, capacity, candidates: [antigravityOpus] });
+  assert.equal(heldOpus.status, 'held');
+  assert.equal(heldOpus.decisive.code, 'unprofiled-unbounded-work');
 });

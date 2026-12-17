@@ -281,3 +281,52 @@ test('paths and inputs are validated', () => {
   assert.throws(() => mergeRoutingPreferences({ session: { x: 1 }, now }),
     error => error instanceof TypeError && /^session routing preferences: unknown field "x"/.test(error.message));
 });
+
+test('host is accepted in personal and project filters and filters candidates without altering harness or providerInstance', t => {
+  assert.deepEqual(personal({ pin: { host: 'antigravity' } }), { pin: { host: 'antigravity' } });
+  assert.deepEqual(project({
+    pin: { host: 'codex' },
+    allow: [{ host: 'codex' }],
+    prefer: [{ host: 'codex' }],
+    override: { prefer: [{ host: 'antigravity' }], expiresAt: future },
+  }), {
+    pin: { host: 'codex' },
+    allow: [{ host: 'codex' }],
+    prefer: [{ host: 'codex' }],
+    override: { prefer: [{ host: 'antigravity' }], expiresAt: Date.parse(future) },
+  });
+  rejects({ version: 1, pin: { host: '' } }, 'personal', /host/);
+  rejects({ version: 1, pin: { host: '' } }, 'project', /host/);
+  rejects({ version: 1, allow: [{ host: 123 }] }, 'project', /host/);
+  rejects({ version: 1, pin: { providerInstance: 'i' } }, 'project', /providerInstance/);
+  rejects({ version: 1, prefer: [{ subscriptionId: 's' }] }, 'project', /subscriptionId/);
+
+  const { home, project: root } = folders(t);
+  writePersonal(home, { version: 1, prefer: [{ host: 'antigravity' }] });
+  writeFileSync(projectPreferencesPath(root), JSON.stringify({
+    version: 1,
+    allow: [{ host: 'antigravity' }],
+    override: { pin: { host: 'antigravity' }, expiresAt: future },
+  }));
+  const loaded = loadRoutingPreferences({ home, projectRoot: root, now });
+  const candidates = [
+    candidate('claude', { host: 'claude-code', harness: 'claude-code', providerInstance: 'claude' }),
+    candidate('gemini', { host: 'antigravity', harness: 't3-antigravity', providerInstance: 'ag' }),
+  ];
+  const result = select(t, loaded, candidates);
+  assert.equal(result.status, 'assigned');
+  assert.equal(result.routeId, 'gemini');
+  assert.equal(result.alternatives.find(entry => entry.routeId === 'claude').decision.code, 'pin-mismatch');
+
+  const merged = mergeRoutingPreferences({
+    personal: personal({ pin: { host: 'codex' } }),
+    session: { prefer: [{ host: 'codex' }] },
+    now,
+  });
+  const byHost = select(t, merged, [
+    candidate('ag', { host: 'antigravity', harness: 'worker-host', providerInstance: 'shared' }),
+    candidate('cx', { host: 'codex', harness: 'worker-host', providerInstance: 'shared' }),
+  ]);
+  assert.equal(byHost.status, 'assigned');
+  assert.equal(byHost.routeId, 'cx');
+});

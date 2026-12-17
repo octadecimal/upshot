@@ -4,7 +4,7 @@ import { isAbsolute, join } from 'node:path';
 
 export const PROJECT_PREFERENCES_FILE = '.upshot-routing.json';
 const STRATEGIES = ['balanced', 'quality', 'conserve', 'utilize', 'manual'];
-const SHARED_FIELDS = ['modelProvider', 'modelId', 'modelRevision', 'harness'];
+const SHARED_FIELDS = ['modelProvider', 'modelId', 'modelRevision', 'host', 'harness'];
 const FILTER_FIELDS = { personal: [...SHARED_FIELDS, 'providerInstance', 'subscriptionId'], project: SHARED_FIELDS };
 const SESSION_KEYS = ['pin', 'allow', 'prefer', 'strategy', 'limits', 'loosenLimits'];
 const TOP_KEYS = ['version', 'pin', 'allow', 'prefer', 'strategy', 'limits', 'override'];
