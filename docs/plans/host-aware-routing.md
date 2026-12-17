@@ -97,43 +97,29 @@ preferences. Slice 4 integrates Slices 1 and 3. Slice 5 waits on Slice 1's
 
 ### Slice 1: Host-aware curated profiles
 
-- **Status:** in progress
+- **Status:** merged in #157
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 16, 2026.
+Curated routing profiles in `tools/routing/profiles.mjs` now match on `host`
+as well as model family and role-mapping key, so models listed through another
+provider's host (such as Claude models on Antigravity) stay unprofiled instead
+of taking unbounded planner or difficult work automatically. `host` is also a
+shared route-filter field in `tools/routing/selector.mjs` and
+`tools/routing/preferences.mjs`, documented across the provider guides, routing
+references, `tests/scenarios.md` (`CD6`), and `PRIVACY.md`.
 
-**Outcome** `attachProfile` and `profileFor` assign a curated profile only
-when the candidate's `host` provider file documents that model's family, and
-preference filters accept `host`. Antigravity-hosted Claude routes become
-unprofiled.
+Rules:
 
-**Changes for members** Claude models reached through Antigravity no longer
-take unbounded planner or difficult work automatically, and project or
-personal routing rules can filter on `host`.
-
-The slice covers:
-
-- Add an optional `host` field (`claude-code`, `codex`, or `antigravity`) to
-  candidates, and add `host` to `ROUTE_FIELDS` in `tools/routing/selector.mjs`
-  and `SHARED_FIELDS` in `tools/routing/preferences.mjs` while keeping opaque
-  `harness` and `providerInstance` fields unchanged.
-- Add a `host` column to `PROFILES` and update `profileFor(modelId, key, host)`
-  and `attachProfile(candidate, key)` in `tools/routing/profiles.mjs`; an
-  absent or unknown host leaves the candidate unprofiled.
-- Document how each provider file (`claude-code.md`, `codex.md`,
-  `antigravity.md`) identifies its `host` from live discovery, and update steps
-  2 and 3 of `references/model-routing.md`, `references/routing-profiles.md`,
-  `references/routing-preferences.md`, `tests/scenarios.md`, and `PRIVACY.md`
-  (with its "Last changed" date, updating the profile description from model ID
-  alone to host and model ID).
-
-**Verify** `tests/routing-profiles.test.mjs` checks profile rows per host file in
-both directions, confirms `claude-opus-5-5` gets the `opus` profile on
-`claude-code` and `null` on `antigravity` or with no `host`, confirms Gemini on
-`antigravity` keeps its profile, `tests/routing-preferences.test.mjs` checks
-`host` in personal and project filters, and `tests/routing-delegation.test.mjs`
-shows an exhausted native Claude route no longer routes an unbounded difficult
-task to Antigravity Opus.
+- Set `host` (`claude-code`, `codex`, or `antigravity`) on candidates from live
+  discovery (native dispatch or T3 Code `driverKind`), keeping opaque `harness`
+  and `providerInstance` fields unchanged.
+- `profileFor(modelId, key, host)` and `attachProfile(candidate, key)` attach a
+  curated profile only when `host` matches a row in `PROFILES`; an absent,
+  unknown, or non-matching `host` leaves the candidate unprofiled and drops any
+  caller-supplied `profile`.
+- `host` is accepted in both personal and project preference filters
+  (`SHARED_FIELDS`) and selector filters (`ROUTE_FIELDS`), while
+  `providerInstance` and `subscriptionId` stay restricted to personal files.
 
 ### Slice 2: Antigravity quota groups for Claude and GPT models
 

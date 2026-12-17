@@ -49,9 +49,15 @@ each entry its selector value.
 ## Select the assignment
 
 Translate the live catalog and permission evidence using the
-[selector contract](../routing-selector.md). A T3 Code ACP candidate has the
-Antigravity harness, the provider instance returned by T3, the exact listed
-model ID, and its account route when known. Keep the native CLI entry separate.
+[selector contract](../routing-selector.md). Set `host: "antigravity"` on
+native Antigravity CLI, ACP, or subagent routes and on T3 Code routes whose
+`orchestrator_capabilities` provider entry reports `driverKind: "antigravity"`,
+while keeping opaque `harness` and `providerInstance` values unchanged. A T3
+Code ACP candidate has the Antigravity harness, the provider instance returned
+by T3, the exact listed model ID, and its account route when known. Keep the
+native CLI entry separate. Antigravity's role mapping covers only `Hydrogen`
+and `Neon`, so any other model listed by Antigravity (such as a Claude model)
+still carries `host: "antigravity"` and receives no curated profile.
 Map `thought_level` to the requested effort capability only when the catalog
 supports that value. Confirm the required file access, tools and brief mode.
 The T3 personal OAuth route used in the trial had no `useG1Credits` override,

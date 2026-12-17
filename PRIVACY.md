@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, for asking before spending credits when an included allowance is used up, and for parallel launches without demand estimates.
+Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for host-aware curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences and host filters, for recording routing outcomes and a saved learning choice, for routing ordinary delegation across providers, for asking before spending credits when an included allowance is used up, and for parallel launches without demand estimates.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -113,7 +113,7 @@ selected provider. See
   and billing-class evidence for the selector in memory. It writes no
   files and sends nothing.
 - **Curated routing profiles.** A local helper attaches the profile values
-  Upshot ships to caller-supplied route candidates, by model ID, in memory.
+  Upshot ships to caller-supplied route candidates, by host and model ID, in memory.
   It reads no files or accounts, writes nothing and sends nothing.
 - **Claude and Antigravity capacity in routing.** A coordinator with a
   Claude route reads the private file the member's own status line saves,
@@ -256,12 +256,13 @@ Upshot writes these, and the developer never receives them:
 
 - `~/.upshot-routing/preferences.json`, when you ask for one, holds your
   routing preferences: a strategy, preferred and allowed models, providers,
-  harnesses, host instances or subscription aliases, and metered-usage and
-  cost limits. It stays outside every repository, and no run record or
+  hosts, harnesses, host instances or subscription aliases, and metered-usage
+  and cost limits. It stays outside every repository, and no run record or
   portable handoff copies it.
 - `.upshot-routing.json` at a repository root, when the team adds one, holds
-  shared routing constraints. It is committed like any other project file,
-  so the helper rejects account and host identifiers in it.
+  shared routing constraints (including shared hosts). It is committed like any
+  other project file, so the helper rejects account and host-instance
+  identifiers in it.
 
 - `.upshot/` in the working tree, which holds task briefs and review
   packages.

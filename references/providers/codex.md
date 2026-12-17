@@ -65,6 +65,11 @@ discovery](../model-routing.md#t3-code-model-discovery). Keep native Codex
 and T3 provider-instance evidence distinct, including when both list the
 same Codex model.
 
+Set `host: "codex"` on native Codex subagent routes (`collaboration.spawn_agent`)
+and on T3 Code routes whose `orchestrator_capabilities` provider entry reports
+`driverKind: "codex"`, while keeping native Codex and T3 `harness` and
+`providerInstance` values distinct.
+
 ## Capacity and cost
 
 A Codex route's capacity and billing class come from one App Server reading
