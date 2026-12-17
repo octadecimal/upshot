@@ -51,11 +51,27 @@ export `ready` (boolean) and `mountPanel(container, state, host)`, returning
 
 ## Slice view contract
 
-Shell C mounts `mountSliceView(root, project.slices, options)` and patches
-in-place via `sliceHandle.update(nextSlices, nextOptions)` when present,
-passing exact `options = { planFilter, inspectorEl, openOnly, onSelect }`.
-When `sliceHandle.update` is not yet provided, Shell C preserves selection
-through `sliceHandle.select(ref)` on change-only re-mounts.
+Shell C mounts `mountSliceView(root, project.slices, options)` inside a
+`.shell-slice-host` container (which hides the slice view's internal `.header`
+so Shell C's `List · Board · Graph · Timeline` switcher is the single mode
+control) and passes exact `options = { planFilter, inspectorEl, openOnly, onSelect }`.
+
+A Slice 4+ handle returned by `mountSliceView` exposes:
+- `update(nextSlices, nextOptions)` — patches slice data and options in place
+  and populates `nextOptions.inspectorEl` whenever provided.
+- `select(ref, jump?)` — selects `ref`, auto-revealing merged slices if needed,
+  and populates `options.inspectorEl`.
+- `setView(mode)` — switches between `'list'`, `'board'`, and `'graph'` when
+  Shell C's segmented switcher changes.
+- optional `renderInspector()` — redraws the current slice into `inspectorEl`
+  when returning from Task routing or custom inspector mode (if omitted or if
+  `inspectorEl` stays empty after `update()`/`select()`, Shell C renders its
+  fallback slice inspector).
+
+When `sliceHandle.update` is not provided (legacy `slice-view.js`), Shell C
+derives a filtered snapshot copy honoring `planFilter` and `openOnly`, avoids
+re-mounting on structurally identical polls, and renders the docked right-rail
+slice inspector itself.
 
 ## Snapshot shape
 

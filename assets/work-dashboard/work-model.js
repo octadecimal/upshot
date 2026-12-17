@@ -534,6 +534,49 @@ export function taskIdentity(task, index = 0) {
   return task.id || [task.sliceRef || '', task.title || 'task', task.startedAt || String(index)].join('::');
 }
 
+/** Filter a slices snapshot for legacy slice-view.js (pre-Slice 4) honoring planFilter and openOnly. */
+export function filterSlicesSnapshot(slicesSnapshot, { planFilter = 'all', openOnly = false } = {}) {
+  if (!slicesSnapshot || typeof slicesSnapshot !== 'object') return slicesSnapshot;
+  const rawPlans = Array.isArray(slicesSnapshot.plans) ? slicesSnapshot.plans : [];
+  const rawSlices = Array.isArray(slicesSnapshot.slices) ? slicesSnapshot.slices : [];
+  const rawGraph = slicesSnapshot.graph ?? { columns: [], edges: [], cycles: [], independent: [] };
+
+  const plans = planFilter && planFilter !== 'all'
+    ? rawPlans.filter(plan => plan.name === planFilter)
+    : rawPlans;
+  const filtered = rawSlices.filter(slice =>
+    (!planFilter || planFilter === 'all' || slice.plan === planFilter)
+    && (!openOnly || slice.state !== 'merged'));
+  const keptRefs = new Set(filtered.map(slice => slice.ref));
+
+  const slices = filtered.map(slice => {
+    const dependsOn = Array.isArray(slice.dependsOn)
+      ? slice.dependsOn.map(dep => (dep?.target && !keptRefs.has(dep.target)
+        ? { ...dep, target: null, text: `${dep.target} (${dep.resolved ? 'Merged' : 'Hidden'})` }
+        : dep))
+      : [];
+    return { ...slice, dependsOn };
+  });
+
+  const edges = (Array.isArray(rawGraph.edges) ? rawGraph.edges : [])
+    .filter(edge => keptRefs.has(edge.from) && keptRefs.has(edge.to));
+  const columns = (Array.isArray(rawGraph.columns) ? rawGraph.columns : [])
+    .map(col => col.filter(ref => keptRefs.has(ref)))
+    .filter(col => col.length > 0);
+  const cycles = (Array.isArray(rawGraph.cycles) ? rawGraph.cycles : [])
+    .map(cyc => cyc.filter(ref => keptRefs.has(ref)))
+    .filter(cyc => cyc.length > 0);
+  const independent = (Array.isArray(rawGraph.independent) ? rawGraph.independent : [])
+    .filter(ref => keptRefs.has(ref));
+
+  return {
+    ...slicesSnapshot,
+    plans,
+    slices,
+    graph: { ...rawGraph, columns, edges, cycles, independent },
+  };
+}
+
 /**
  * Patch dashboard UI state in place when a new snapshot arrives, preserving
  * selected project, active surface/mode, plan filter, open-only toggle, and selection.

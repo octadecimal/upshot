@@ -354,6 +354,9 @@ test('dynamic dashboard staging copies regular single-link JS/CSS assets and ski
   mkdirSync(customAssets);
   mkdirSync(join(customAssets, 'subdir.js'));
   writeFileSync(join(customAssets, 'work.html'), '<!doctype html><script id="work-snapshot" type="application/json">{"projects":[],"pools":[]}</script>');
+  for (const core of ['work-boot.js', 'work-view.js', 'work-model.js', 'work-view.css']) {
+    writeFileSync(join(customAssets, core), `/* ${core} */\n`);
+  }
   writeFileSync(join(customAssets, 'regular.js'), 'export const ok = 1;\n');
   writeFileSync(join(customAssets, 'regular.css'), 'body {}\n');
   writeFileSync(join(customAssets, 'notes.txt'), 'ignore me\n');
@@ -379,4 +382,19 @@ test('dynamic dashboard staging copies regular single-link JS/CSS assets and ski
   if (symlinkCreated) {
     assert.equal(existsSync(join(customContent, 'symlinked.js')), false, 'symlinked JS file must be skipped');
   }
+
+  // Missing or hardlinked required core asset fails fast without writing dashboard.html.
+  const brokenAssets = join(scratch, 'broken-assets');
+  mkdirSync(brokenAssets);
+  writeFileSync(join(brokenAssets, 'work.html'), '<!doctype html><script id="work-snapshot" type="application/json">{"projects":[],"pools":[]}</script>');
+  for (const core of ['work-view.js', 'work-model.js', 'work-view.css']) {
+    writeFileSync(join(brokenAssets, core), `/* ${core} */\n`);
+  }
+  linkSync(hardlinkTarget, join(brokenAssets, 'work-boot.js'));
+  const brokenStore = join(scratch, 'broken-store');
+  assert.throws(
+    () => stageDashboard(brokenStore, snapshot, { assetsDir: brokenAssets }),
+    /Missing or unsafe required dashboard asset: work-boot\.js/,
+  );
+  assert.equal(existsSync(join(brokenStore, 'preview', 'content', 'dashboard.html')), false);
 });

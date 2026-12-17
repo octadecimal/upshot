@@ -71,11 +71,15 @@ body {
   color: var(--mint);
 }
 
-/* Sticky Command Center Topbar */
-.topbar {
+/* Unified Sticky Header + Telemetry Container */
+.shell-sticky-head {
   position: sticky;
   top: 0;
   z-index: 30;
+}
+
+/* Command Center Topbar */
+.topbar {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -247,7 +251,8 @@ body {
   overflow: hidden;
 }
 
-.live-wrap.stopped {
+.live-wrap.stopped,
+.live-wrap.errored {
   background: var(--amber-bg);
   border-color: rgba(247, 185, 107, 0.36);
 }
@@ -271,11 +276,13 @@ body {
   background: rgba(92, 225, 176, 0.14);
 }
 
-.live-wrap.stopped .live-pill {
+.live-wrap.stopped .live-pill,
+.live-wrap.errored .live-pill {
   color: var(--amber);
 }
 
-.live-wrap.stopped .live-pill:hover {
+.live-wrap.stopped .live-pill:hover,
+.live-wrap.errored .live-pill:hover {
   background: rgba(247, 185, 107, 0.16);
 }
 
@@ -298,7 +305,8 @@ body {
   cursor: pointer;
 }
 
-.live-wrap.stopped .live-select {
+.live-wrap.stopped .live-select,
+.live-wrap.errored .live-select {
   border-left-color: rgba(247, 185, 107, 0.28);
   color: var(--amber);
 }
@@ -327,11 +335,8 @@ body {
   box-shadow: none;
 }
 
-/* Sticky Compact Telemetry Strip */
+/* Compact Telemetry Strip (flows directly inside .shell-sticky-head) */
 .telemetry {
-  position: sticky;
-  top: 47px;
-  z-index: 20;
   display: grid;
   grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
   gap: 10px;
@@ -574,9 +579,9 @@ body {
   gap: 9px;
   min-width: 0;
   position: sticky;
-  top: 90px;
+  top: var(--sticky-head-h, 96px);
   align-self: start;
-  max-height: calc(100vh - 96px);
+  max-height: calc(100vh - var(--sticky-head-h, 96px));
   overflow-y: auto;
 }
 
@@ -1011,12 +1016,15 @@ body {
   flex-shrink: 0;
 }
 
-/* Legacy Slice View Host Integration (active only before Slice 4 implements update()) */
+/* Shell C Slice View Host Integration */
 .slice-host {
   min-width: 0;
 }
 
-.slice-host.legacy-slice-host .upshot-slices > .header,
+.shell-slice-host .upshot-slices > .header {
+  display: none;
+}
+
 .slice-host.legacy-slice-host .upshot-slices .inspect {
   display: none;
 }
@@ -1041,8 +1049,11 @@ body {
 }
 
 @media (max-width: 820px) {
-  .telemetry {
+  .shell-sticky-head {
     position: static;
+  }
+
+  .telemetry {
     grid-template-columns: 1fr;
   }
 

@@ -6,7 +6,19 @@ import { privateDirectory, writePrivate } from './registry.mjs';
 
 const DEFAULT_ASSETS_DIR = fileURLToPath(new URL('../../assets/work-dashboard/', import.meta.url));
 const STAGEABLE_ASSET = /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(js|css)$/;
+export const REQUIRED_CORE_ASSETS = Object.freeze([
+  'work-boot.js',
+  'work-view.js',
+  'work-model.js',
+  'work-view.css',
+]);
 const serialize = value => JSON.stringify(value).replaceAll('<', '\\u003c');
+
+function isRegularSingleLinkInDir(realDir, fullPath) {
+  const stat = lstatSync(fullPath, { throwIfNoEntry: false });
+  if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) return false;
+  return realpathSync(fullPath).startsWith(realDir + sep);
+}
 
 /** List regular single-link .js and .css files directly inside the dashboard asset directory. */
 export function listStageableAssets(assetsDir = DEFAULT_ASSETS_DIR) {
@@ -15,10 +27,7 @@ export function listStageableAssets(assetsDir = DEFAULT_ASSETS_DIR) {
   for (const name of readdirSync(assetsDir).sort()) {
     if (!STAGEABLE_ASSET.test(name)) continue;
     const fullPath = join(assetsDir, name);
-    const stat = lstatSync(fullPath, { throwIfNoEntry: false });
-    if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) continue;
-    const realFile = realpathSync(fullPath);
-    if (!realFile.startsWith(realDir + sep)) continue;
+    if (!isRegularSingleLinkInDir(realDir, fullPath)) continue;
     files.push(name);
   }
   return files;
@@ -243,10 +252,23 @@ export function stageDashboard(
     }
   }
 
-  for (const name of listStageableAssets(assetsDir)) {
+  const stageable = listStageableAssets(assetsDir);
+  const stageableSet = new Set(stageable);
+  for (const required of REQUIRED_CORE_ASSETS) {
+    if (!stageableSet.has(required)) {
+      throw new Error(`Missing or unsafe required dashboard asset: ${required}`);
+    }
+  }
+  const realDir = realpathSync(assetsDir);
+  const htmlPath = join(assetsDir, 'work.html');
+  if (!isRegularSingleLinkInDir(realDir, htmlPath)) {
+    throw new Error('Missing or unsafe required dashboard asset: work.html');
+  }
+
+  for (const name of stageable) {
     writePrivate(join(content, name), readFileSync(join(assetsDir, name), 'utf8'));
   }
-  const page = readFileSync(join(assetsDir, 'work.html'), 'utf8')
+  const page = readFileSync(htmlPath, 'utf8')
     .replace('{"projects":[],"pools":[]}', () => serialize(snapshot));
   writePrivate(join(content, 'dashboard.html'), page);
   return session;

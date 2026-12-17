@@ -9,6 +9,7 @@ import {
   createApiClient,
   describeCapacityGauge,
   describeWork,
+  filterSlicesSnapshot,
   formatModelName,
   formatResetCountdown,
   inferProvider,
@@ -586,9 +587,351 @@ test('Shell C honors exact panel host contract, slice view contract, and ready-g
   const logo = createUpshotLogo(doc);
   assert.equal(logo.namespaceURI, 'http://www.w3.org/2000/svg');
   assert.equal(logo.children.length, 2);
+  assert.equal(logo.children[0].getAttribute('stroke-linejoin'), 'round');
   const prov = createProviderIcon('codex', doc);
   assert.equal(prov.namespaceURI, 'http://www.w3.org/2000/svg');
   assert.equal(prov.getAttribute('class'), 'prov-icon');
+
+  // Verify unified sticky container wraps topbar and telemetry strip.
+  const stickyHead = findAll(root, '.shell-sticky-head');
+  assert.equal(stickyHead.length, 1);
+  assert.equal(stickyHead[0].children.map(c => c.className).join(','), 'topbar,telemetry');
+
+  controller.destroy();
+});
+
+test('Slice 4 contract (setView, select, shell-slice-host) and Task -> Slice inspectorEl handback fallback', () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const seenViews = [];
+  const seenSelects = [];
+  let mountedEl = null;
+
+  const stubSlice4 = (el, slices, opts) => {
+    mountedEl = el;
+    return {
+      select(ref, jump) { seenSelects.push([ref, jump]); return true; },
+      setView(mode) { seenViews.push(mode); },
+      // Deliberately does NOT write to inspectorEl on update to verify Shell C's fallback handback.
+      update() {},
+    };
+  };
+
+  const snapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{
+      id: 'atlas',
+      name: 'Atlas',
+      slices: {
+        plans: [{ name: 'release-24', title: 'Release 2.4' }],
+        slices: [{ ref: 'release-24/3', plan: 'release-24', title: 'Search filters', state: 'in progress', ready: true, dependsOn: [], prs: [], path: 'docs/plans/release-24.md', anchor: 'slice-3' }],
+        graph: { columns: [], edges: [], cycles: [], independent: [] },
+        problems: [],
+      },
+      tasks: [{ id: 't1', title: 'Search filters', sliceRef: 'release-24/3', status: 'started', active: true, role: 'Implementation', model: 'gemini-4-neon' }],
+    }],
+    pools: [],
+  };
+
+  const controller = mountWorkView(root, snapshot, {
+    projectId: 'atlas',
+    document: doc,
+    mountSlice: stubSlice4,
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  assert.ok(mountedEl.classList.contains('shell-slice-host'), 'Slice 4 host must carry shell-slice-host');
+  assert.equal(mountedEl.classList.contains('legacy-slice-host'), false);
+  assert.deepEqual(seenViews, ['list']);
+
+  // Switch to Board tab -> calls sliceHandle.setView('board').
+  const segButtons = findAll(root, '.seg')[0].children;
+  segButtons.find(b => b.textContent === 'Board').click();
+  assert.ok(seenViews.includes('board'));
+
+  // Click active task pill -> inspector shows Routing.
+  const taskPill = findAll(root, '.t-pill')[0];
+  taskPill.click();
+  const inspector = findAll(root, '.inspector')[0];
+  const collectText = node => [node.textContent, ...node.children.map(collectText)].join(' ');
+  assert.match(collectText(inspector), /Routing · Implementation/);
+
+  // Return to List tab -> stale Routing inspector is cleared and fallback slice inspector renders.
+  findAll(root, '.seg')[0].children.find(b => b.textContent === 'List').click();
+  const afterText = collectText(inspector);
+  assert.doesNotMatch(afterText, /Routing · Implementation/);
+  assert.match(afterText, /release-24\/3/);
+  assert.match(afterText, /Search filters/);
+
+  controller.destroy();
+});
+
+test('selectSlice auto-adjusts planFilter across plans and reveals merged slices', () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const seenSelects = [];
+  let capturedHost = null;
+
+  const stubSlice4 = () => ({
+    select(ref, jump) { seenSelects.push([ref, jump]); return true; },
+    setView() {},
+    update() {},
+  });
+
+  const snapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{
+      id: 'atlas',
+      name: 'Atlas',
+      slices: {
+        plans: [
+          { name: 'release-24', title: 'Release 2.4' },
+          { name: 'saved-views', title: 'Saved views' },
+        ],
+        slices: [
+          { ref: 'release-24/0', plan: 'release-24', title: 'Foundation', state: 'merged', ready: true, dependsOn: [], prs: [], path: 'p', anchor: 'a' },
+          { ref: 'release-24/3', plan: 'release-24', title: 'Search', state: 'in progress', ready: true, dependsOn: [], prs: [], path: 'p', anchor: 'b' },
+          { ref: 'saved-views/1', plan: 'saved-views', title: 'Presets', state: 'authorized', ready: true, dependsOn: [], prs: [], path: 'p', anchor: 'c' },
+        ],
+        graph: { columns: [], edges: [], cycles: [], independent: [] },
+        problems: [],
+      },
+      tasks: [],
+    }],
+    pools: [],
+  };
+
+  const controller = mountWorkView(root, snapshot, {
+    projectId: 'atlas',
+    document: doc,
+    mountSlice: stubSlice4,
+    panels: {
+      timeline: { ready: true, mountPanel: (_c, _s, host) => { capturedHost = host; return { update() {}, destroy() {} }; } },
+      insights: { ready: false, mountPanel: () => ({ update() {}, destroy() {} }) },
+      settings: { ready: false, mountPanel: () => ({ update() {}, destroy() {} }) },
+    },
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  // Switch to Timeline to grab host, then narrow planFilter to release-24.
+  findAll(root, '.seg')[0].children.find(b => b.textContent === 'Timeline').click();
+  capturedHost.shell.setPlanFilter('release-24');
+  assert.equal(controller.getState().planFilter, 'release-24');
+
+  // Jump to saved-views/1 -> planFilter switches from release-24 to saved-views.
+  capturedHost.shell.selectSlice('saved-views/1');
+  assert.equal(controller.getState().planFilter, 'saved-views');
+  assert.equal(controller.getState().selectedSliceRef, 'saved-views/1');
+  assert.deepEqual(seenSelects[seenSelects.length - 1], ['saved-views/1', true]);
+
+  // Jump to merged release-24/0 -> switches planFilter to release-24 and reveals merged (openOnly=false).
+  capturedHost.shell.selectSlice('release-24/0');
+  assert.equal(controller.getState().planFilter, 'release-24');
+  const scopeChips = findAll(root, '.chip');
+  const includeMergedChip = scopeChips.find(c => c.textContent === 'Include merged');
+  assert.equal(includeMergedChip.getAttribute('aria-pressed'), 'true');
+
+  controller.destroy();
+});
+
+test('legacy slice-view filters by Plan and Open only and skips re-mount on structurally identical polls', () => {
+  const { doc } = createMockDom();
+  const root = doc.createElement('main');
+  const mountHistory = [];
+
+  const legacyMount = (_el, slices) => {
+    mountHistory.push(slices);
+    return { select() { return true; } };
+  };
+
+  const baseSnapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{
+      id: 'atlas',
+      name: 'Atlas',
+      slices: {
+        plans: [
+          { name: 'release-24', title: 'Release 2.4' },
+          { name: 'saved-views', title: 'Saved views' },
+        ],
+        slices: [
+          { ref: 'release-24/1', plan: 'release-24', title: 'Merged one', state: 'merged', ready: true, dependsOn: [], prs: [], path: 'p', anchor: 'a' },
+          { ref: 'release-24/2', plan: 'release-24', title: 'Open one', state: 'in progress', ready: true, dependsOn: [{ target: 'release-24/1', resolved: true }], prs: [], path: 'p', anchor: 'b' },
+          { ref: 'saved-views/1', plan: 'saved-views', title: 'Saved one', state: 'authorized', ready: true, dependsOn: [], prs: [], path: 'p', anchor: 'c' },
+        ],
+        graph: {
+          columns: [['release-24/1'], ['release-24/2']],
+          edges: [{ from: 'release-24/1', to: 'release-24/2', resolved: true }],
+          cycles: [],
+          independent: ['saved-views/1'],
+        },
+        problems: [],
+      },
+      tasks: [],
+    }],
+    pools: [],
+  };
+
+  // Pure helper checks: Open only drops merged slice and neutralizes dangling dependsOn/edges safely.
+  const filtered = filterSlicesSnapshot(baseSnapshot.projects[0].slices, { planFilter: 'release-24', openOnly: true });
+  assert.deepEqual(filtered.slices.map(s => s.ref), ['release-24/2']);
+  assert.equal(filtered.slices[0].dependsOn[0].target, null);
+  assert.deepEqual(filtered.graph.edges, []);
+  assert.deepEqual(filtered.graph.columns, [['release-24/2']]);
+
+  const controller = mountWorkView(root, baseSnapshot, {
+    projectId: 'atlas',
+    document: doc,
+    mountSlice: legacyMount,
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  // Initial mount detects legacy (no update) and renders Open-only filtered copy.
+  const initialMountCount = mountHistory.length;
+  assert.deepEqual(mountHistory[mountHistory.length - 1].slices.map(s => s.ref), ['release-24/2', 'saved-views/1']);
+
+  // Two deep-cloned identical polls must NOT re-mount legacy slice-view.js.
+  controller.update(structuredClone(baseSnapshot));
+  controller.update(structuredClone(baseSnapshot));
+  assert.equal(mountHistory.length, initialMountCount, 'identical polls must not re-mount legacy slice-view');
+
+  controller.destroy();
+});
+
+test('non-network API errors (400, 500, 403) update refresh pill, clear invalid projectId on 400, and keep polling on transient errors', async () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const queue = [
+    { ok: false, status: 400, json: async () => ({ error: 'Invalid or unregistered project ID.' }), headers: new Map() },
+    { ok: false, status: 500, json: async () => ({ error: 'Internal failure.' }), headers: new Map() },
+    { ok: false, status: 403, json: async () => ({ error: 'Session authentication required.' }), headers: new Map() },
+  ];
+  const requestedUrls = [];
+  const client = createApiClient({
+    readCsrf: () => 'csrf-token',
+    fetch: async url => {
+      requestedUrls.push(url);
+      return queue.shift();
+    },
+  });
+
+  const snapshot = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{ id: 'atlas', name: 'Atlas', tasks: [] }],
+    pools: [],
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'local', defaultOpenOnly: true, defaultView: 'list' },
+  };
+
+  const controller = mountWorkView(root, snapshot, {
+    projectId: 'atlas',
+    document: doc,
+    apiClient: client,
+  });
+
+  // 400 for invalid ?project=atlas clears projectId to null and updates pill with error state.
+  await controller.refresh({ background: true });
+  assert.equal(requestedUrls[0], '/api/snapshot?project=atlas');
+  assert.equal(controller.getState().projectId, null);
+  assert.match(findAll(root, '.live-pill')[0].textContent, /Refresh error · Auto 60s/);
+
+  // Next poll requests /api/snapshot without ?project= and handles 500 cleanly.
+  await controller.refresh({ background: true });
+  assert.equal(requestedUrls[1], '/api/snapshot');
+  assert.match(findAll(root, '.live-pill')[0].textContent, /Refresh error · Auto 60s/);
+
+  // 403 marks session expired.
+  await controller.refresh({ background: true });
+  assert.match(findAll(root, '.live-pill')[0].textContent, /Session expired/);
+
+  controller.destroy();
+});
+
+test('in-flight background poll does not revert applyUiPrefs and explicit host.api.refresh() queues and runs', async () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  let resolveBgPoll;
+  let fetchCount = 0;
+  const fetchCalls = [];
+  let capturedHost = null;
+
+  const oldSnap = {
+    observedAt: '2026-12-16T12:00:00Z',
+    projects: [{ id: 'atlas', name: 'Atlas', tasks: [] }],
+    pools: [],
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'local', defaultOpenOnly: true, defaultView: 'list' },
+    uiPrefsRevision: 'rev-old',
+  };
+  const newSnap = {
+    observedAt: '2026-12-16T12:01:00Z',
+    projects: [{ id: 'atlas', name: 'Atlas', tasks: [] }],
+    pools: [],
+    uiPrefs: { refreshIntervalSec: 30, timeZoneMode: 'utc', defaultOpenOnly: false, defaultView: 'list' },
+    uiPrefsRevision: 'rev-new',
+  };
+
+  const client = createApiClient({
+    readCsrf: () => 'csrf-1',
+    fetch: async (url, init) => {
+      fetchCount += 1;
+      fetchCalls.push({ url, background: init.headers['X-Upshot-Poll'] === '1' });
+      if (fetchCount === 1) {
+        return new Promise(done => {
+          resolveBgPoll = () => done({
+            ok: true,
+            status: 200,
+            headers: new Map([['X-Upshot-CSRF', 'csrf-1']]),
+            json: async () => oldSnap,
+          });
+        });
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Map([['X-Upshot-CSRF', 'csrf-2']]),
+        json: async () => newSnap,
+      };
+    },
+  });
+
+  const controller = mountWorkView(root, oldSnap, {
+    projectId: 'atlas',
+    document: doc,
+    panels: {
+      timeline: { ready: true, mountPanel: () => ({ update() {}, destroy() {} }) },
+      insights: { ready: false, mountPanel: () => ({ update() {}, destroy() {} }) },
+      settings: { ready: true, mountPanel: (_c, _s, host) => { capturedHost = host; return { update() {}, destroy() {} }; } },
+    },
+    apiClient: client,
+  });
+
+  // Open Settings panel to get host.
+  findAll(root, '.icon-tab').find(b => b.textContent.includes('Settings')).click();
+  assert.ok(capturedHost);
+
+  // Start background poll #1 and hold it open.
+  const bgPromise = controller.refresh({ background: true });
+  assert.equal(fetchCount, 1);
+
+  // While background poll is in flight, Settings calls applyUiPrefs + host.api.refresh().
+  capturedHost.shell.applyUiPrefs({ refreshIntervalSec: 30, timeZoneMode: 'utc', defaultOpenOnly: false });
+  const explicitPromise = capturedHost.api.refresh();
+
+  // Resolve stale background poll with OLD uiPrefs.
+  resolveBgPoll();
+  const bgResult = await bgPromise;
+  assert.equal(bgResult.stale, true, 'stale background poll must be ignored');
+
+  // Queued explicit refresh runs immediately and resolves with fresh snapshot.
+  const explicitResult = await explicitPromise;
+  assert.equal(explicitResult.ok, true);
+  assert.equal(fetchCount, 2);
+  assert.deepEqual(fetchCalls, [
+    { url: '/api/snapshot?project=atlas', background: true },
+    { url: '/api/snapshot?project=atlas', background: false },
+  ]);
+  assert.equal(controller.getState().uiPrefs.refreshIntervalSec, 30);
+  assert.equal(controller.getState().uiPrefs.defaultOpenOnly, false);
+  assert.equal(controller.getState().snapshot.uiPrefsRevision, 'rev-new');
 
   controller.destroy();
 });
@@ -603,6 +946,8 @@ test('static security ban: no dashboard JS file uses DOM HTML sinks, eval, or in
     ['new Function', /\bnew\s+Function\b/],
     ["setAttribute('style'", /setAttribute\s*\(\s*'style'/],
     ['setAttribute("style"', /setAttribute\s*\(\s*"style"/],
+    ['quoted style attribute map key', /['"]style['"]\s*:/],
+    ['inline style object literal key', /(?:\{|,)\s*style\s*:\s*['"`]/],
     ['<style', /<style\b/i],
   ];
   const jsFiles = readdirSync(dashboardAssetsDir).filter(name => name.endsWith('.js')).sort();

@@ -229,18 +229,27 @@ Rules:
   `{ snapshot, projectId, project, planFilter, uiPrefs, selectedSliceRef, selectedTaskId, apiAvailable }`
   and `host` exposes
   `{ api: { available, post, refresh, getCsrf }, shell: { selectSlice, selectTask, setInspector, applyUiPrefs, setPlanFilter } }`.
-- Shell C mounts `mountSliceView(root, project.slices, options)` and patches
-  in place via `update(nextSlices, nextOptions)` with exact
-  `options = { planFilter, inspectorEl, openOnly, onSelect }`.
+- Shell C mounts `mountSliceView(root, project.slices, options)` inside
+  `.shell-slice-host` (hiding the embedded `.header` for both legacy and
+  Slice 4), passing exact `options = { planFilter, inspectorEl, openOnly, onSelect }`.
+  Slice 4 handles implement `update(nextSlices, nextOptions)`,
+  `select(ref, jump?)`, `setView(mode)` (`'list' | 'board' | 'graph'`), and
+  optional `renderInspector()`; `update()` and `select()` populate
+  `options.inspectorEl` whenever provided (Shell C clears `inspectorEl` on
+  Task/custom -> Slice return and falls back to its own slice inspector if
+  `inspectorEl` remains empty).
 - Every `.js` file under `assets/work-dashboard/` must remain free of
   `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`,
-  `new Function`, `setAttribute('style'`, `setAttribute("style"`, and `<style`,
-  using `createElement` / `createElementNS` and CSSOM `style.setProperty(...)`
-  under strict zero-`'unsafe-inline'` CSP (enforced statically in
+  `new Function`, `setAttribute('style'`, `setAttribute("style"`, inline style
+  attribute-map entries (`'style':` / `style: '...'`), and `<style`, using
+  `createElement` / `createElementNS` and CSSOM `style.setProperty(...)` under
+  strict zero-`'unsafe-inline'` CSP (enforced statically in
   `tests/work-dashboard.test.mjs`).
 - `tools/dashboard/stage.mjs` dynamically stages only regular single-link `.js`
-  and `.css` files in `assets/work-dashboard/` (skipping symlinks, hardlinks,
-  subdirectories, and other files), and `tests/out_of_box.py` runs
+  and `.css` files in `assets/work-dashboard/` (skipping extra symlinks,
+  hardlinks, subdirectories, and other files, and failing fast if any required
+  core asset `work-boot.js`, `work-view.js`, `work-model.js`, `work-view.css`,
+  or `work.html` is missing or unsafe), and `tests/out_of_box.py` runs
   `tests/work-dashboard.test.mjs`, `tests/slice-view.test.mjs`,
   `tests/timeline-view.test.mjs`, and `tests/insights-settings.test.mjs` on
   both Ubuntu and Windows CI.

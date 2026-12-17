@@ -69,6 +69,7 @@ export const PROVIDER_ICON_SPECS = Object.freeze({
 function svgNode(doc, tag, attrs) {
   const node = doc.createElementNS(SVG_NS, tag);
   for (const [name, value] of Object.entries(attrs)) {
+    if (name.toLowerCase() === 'style') continue;
     if (value !== undefined && value !== null) node.setAttribute(name, String(value));
   }
   return node;
@@ -95,6 +96,7 @@ export function createUpshotLogo(doc = globalThis.document) {
       stroke: 'currentColor',
       'stroke-width': '48',
       'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
     }),
     svgNode(doc, 'circle', {
       class: 'dot-accent',

@@ -3,6 +3,7 @@ import {
   createApiClient,
   DEFAULT_UI_PREFS,
   describeWork,
+  filterSlicesSnapshot,
   formatModelName,
   inferProvider,
   patchDashboardState,
@@ -83,12 +84,13 @@ function toneVar(tone) {
   return 'var(--dim)';
 }
 
-function formatRefreshLabel(seconds, status, busy) {
+function formatRefreshLabel(seconds, status, busy, errorStatus) {
   if (status === 'stopped') return 'Live refresh paused (server stopped)';
+  if (errorStatus === 403) return 'Session expired';
   if (busy) return 'Refreshing…';
-  if (!seconds) return 'Manual ↻';
-  if (seconds === 300) return 'Auto 5m ↻';
-  return `Auto ${seconds}s ↻`;
+  const cadence = !seconds ? 'Manual ↻' : seconds === 300 ? 'Auto 5m ↻' : `Auto ${seconds}s ↻`;
+  if (status === 'error') return `Refresh error · ${cadence}`;
+  return cadence;
 }
 
 function safeGithubLink(doc, href, label) {
@@ -149,27 +151,35 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     overviewFilter: options.defaultFilter ?? initialWork.defaultFilter,
     apiAvailable: apiClient.isAvailable(),
     apiStatus: apiClient.getStatus().status,
+    apiErrorStatus: null,
     refreshing: false,
     coverageOpen: false,
   };
 
   let customInspectorNode = null;
+  let inspectorOwner = null;
   let activePanelKey = null;
   let activePanelHandle = null;
   let activePanelContainer = null;
   let sliceHost = null;
   let sliceHandle = null;
   let sliceProjectId = null;
-  let sliceDataRef = null;
+  let sliceIsLegacy = false;
+  let sliceFingerprint = null;
   let pollTimer = null;
   let lastRefreshAt = Date.now();
+  let refreshGeneration = 0;
+  let queuedExplicitRefresh = null;
+  let stickyObserver = null;
   let destroyed = false;
 
   // Persistent top-level shell structure so in-place refreshes preserve scroll & mounted panels.
   const app = el(doc, 'section', 'upshot-work app');
   app.setAttribute('aria-label', 'Upshot Command Center');
+  const stickyHeadEl = el(doc, 'div', 'shell-sticky-head');
   const topbarEl = el(doc, 'header', 'topbar');
   const telemetryEl = el(doc, 'div', 'telemetry');
+  stickyHeadEl.append(topbarEl, telemetryEl);
   const subbarEl = el(doc, 'div', 'subbar');
   const splitEl = el(doc, 'div', 'split');
   const mainPaneEl = el(doc, 'div', 'main-pane');
@@ -177,8 +187,20 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   inspectorEl.setAttribute('aria-label', 'Inspector');
   const footerEl = el(doc, 'footer', 'work-footer');
   splitEl.append(mainPaneEl, inspectorEl);
-  app.append(topbarEl, telemetryEl, subbarEl, splitEl, footerEl);
+  app.append(stickyHeadEl, subbarEl, splitEl, footerEl);
   root.replaceChildren(app);
+
+  function syncStickyHeadHeight() {
+    const height = stickyHeadEl?.offsetHeight;
+    if (Number.isFinite(height) && height > 0) {
+      app.style.setProperty('--sticky-head-h', `${height}px`);
+    }
+  }
+
+  if (typeof globalThis.ResizeObserver === 'function') {
+    stickyObserver = new globalThis.ResizeObserver(() => syncStickyHeadHeight());
+    stickyObserver.observe(stickyHeadEl);
+  }
 
   function buildPanelState() {
     return {
@@ -204,8 +226,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         state.selectedSliceRef = ref;
         state.inspectKind = 'slice';
         renderTelemetry();
-        if (typeof sliceHandle?.update !== 'function') {
+        if (sliceIsLegacy || typeof sliceHandle?.update !== 'function') {
           renderInspector();
+        } else {
+          inspectorOwner = 'slice';
         }
       },
     };
@@ -228,12 +252,22 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     if (!ref) return;
     customInspectorNode = null;
     state.surface = 'work';
-    if (!state.project) {
+    let targetSlice = (state.project?.slices?.slices ?? []).find(s => s.ref === ref) ?? null;
+    if (!targetSlice) {
       const owner = (state.snapshot.projects ?? []).find(p =>
         (p.slices?.slices ?? []).some(s => s.ref === ref));
       if (owner) {
         state.project = owner;
         state.projectId = owner.id;
+        targetSlice = (owner.slices?.slices ?? []).find(s => s.ref === ref) ?? null;
+      }
+    }
+    if (targetSlice) {
+      if (state.planFilter !== 'all' && targetSlice.plan && targetSlice.plan !== state.planFilter) {
+        state.planFilter = targetSlice.plan;
+      }
+      if (targetSlice.state === 'merged' && state.openOnly) {
+        state.openOnly = false;
       }
     }
     state.selectedSliceRef = ref;
@@ -296,6 +330,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
 
   function applyUiPrefs(nextPrefs) {
     if (!nextPrefs || typeof nextPrefs !== 'object') return;
+    refreshGeneration += 1;
     const prevOpenOnly = state.uiPrefs.defaultOpenOnly;
     const prevInterval = state.uiPrefs.refreshIntervalSec;
     state.uiPrefs = {
@@ -327,29 +362,77 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   }
 
   async function refresh({ background = false } = {}) {
-    if (destroyed || state.refreshing || !apiClient) return { ok: false, skipped: true };
+    if (destroyed || !apiClient) return { ok: false, skipped: true };
     if (!state.apiAvailable && background) return { ok: false, disabled: true };
+    if (state.refreshing) {
+      if (background) return { ok: false, skipped: true };
+      // Cancel effect of the in-flight poll and run this explicit refresh as soon as it settles.
+      refreshGeneration += 1;
+      if (!queuedExplicitRefresh) {
+        let resolveQueued;
+        const promise = new Promise(resolve => { resolveQueued = resolve; });
+        queuedExplicitRefresh = { promise, resolve: resolveQueued };
+      }
+      return queuedExplicitRefresh.promise;
+    }
+
+    const gen = background ? refreshGeneration : ++refreshGeneration;
+    const requestedProjectId = state.projectId || undefined;
     state.refreshing = true;
     renderTopbar();
-    const result = await apiClient.fetchSnapshot({
-      projectId: state.projectId || undefined,
-      background,
-    });
-    state.refreshing = false;
-    lastRefreshAt = Date.now();
-    state.apiAvailable = apiClient.isAvailable();
-    state.apiStatus = apiClient.getStatus().status;
-    if (result.ok && result.data) {
-      applySnapshot(result.data);
-      schedulePoll();
-    } else {
-      if (result.stopped || result.disabled) {
-        clearPollTimer();
-      }
-      renderTopbar();
-      renderFooter();
+
+    let result;
+    try {
+      result = await apiClient.fetchSnapshot({
+        projectId: requestedProjectId,
+        background,
+      });
+    } finally {
+      state.refreshing = false;
+      lastRefreshAt = Date.now();
     }
-    return result;
+
+    const stale = destroyed || gen !== refreshGeneration;
+    if (!stale) {
+      state.apiAvailable = apiClient.isAvailable();
+      state.apiStatus = apiClient.getStatus().status;
+      if (result.ok && result.data) {
+        state.apiErrorStatus = null;
+        applySnapshot(result.data);
+        schedulePoll();
+      } else {
+        state.apiErrorStatus = result.status || null;
+        let projectCleared = false;
+        if (result.status === 400 && requestedProjectId && state.projectId === requestedProjectId) {
+          state.projectId = null;
+          state.project = null;
+          state.planFilter = 'all';
+          state.selectedSliceRef = null;
+          state.selectedTaskId = null;
+          projectCleared = true;
+        }
+        if (result.stopped || result.disabled || result.status === 403) {
+          clearPollTimer();
+        } else {
+          schedulePoll();
+        }
+        if (projectCleared) renderAll();
+        else {
+          renderTopbar();
+          renderFooter();
+        }
+      }
+    } else if (!destroyed) {
+      renderTopbar();
+    }
+
+    if (!destroyed && queuedExplicitRefresh) {
+      const pending = queuedExplicitRefresh;
+      queuedExplicitRefresh = null;
+      refresh({ background: false }).then(pending.resolve);
+    }
+
+    return stale ? { ok: false, stale: true } : result;
   }
 
   const panelHost = {
@@ -383,7 +466,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
 
   function schedulePoll() {
     clearPollTimer();
-    if (destroyed || !state.apiAvailable || state.apiStatus === 'stopped') return;
+    if (destroyed || !state.apiAvailable || state.apiStatus === 'stopped' || state.apiErrorStatus === 403) return;
     const sec = Number(state.uiPrefs.refreshIntervalSec);
     if (!Number.isFinite(sec) || sec <= 0) return;
     if (doc?.visibilityState === 'hidden') return;
@@ -403,7 +486,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       return;
     }
     const sec = Number(state.uiPrefs.refreshIntervalSec);
-    if (!state.apiAvailable || state.apiStatus === 'stopped' || !sec) return;
+    if (!state.apiAvailable || state.apiStatus === 'stopped' || state.apiErrorStatus === 403 || !sec) return;
     if (Date.now() - lastRefreshAt >= sec * 1000) {
       refresh({ background: true });
     } else {
@@ -462,31 +545,44 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       sliceHost = null;
       sliceHandle = null;
       sliceProjectId = null;
-      sliceDataRef = null;
+      sliceIsLegacy = false;
+      sliceFingerprint = null;
       return null;
     }
     const sameProject = sliceProjectId === state.project.id && sliceHost && sliceHandle;
     const opts = buildSliceOptions();
     if (sameProject) {
-      if (typeof sliceHandle.update === 'function') {
+      if (!sliceIsLegacy && typeof sliceHandle.update === 'function') {
         sliceHost.classList.remove('legacy-slice-host');
+        if (state.inspectKind === 'slice' && inspectorOwner !== 'slice') {
+          inspectorEl.replaceChildren();
+        }
         sliceHandle.update(state.project.slices, opts);
         if (typeof sliceHandle.setView === 'function') {
           sliceHandle.setView(state.mode);
         }
-      } else if (sliceDataRef !== state.project.slices) {
-        sliceDataRef = state.project.slices;
-        sliceHandle = mountSlice(sliceHost, state.project.slices, opts);
-        sliceHost.classList.toggle('legacy-slice-host', typeof sliceHandle?.update !== 'function');
-        if (state.selectedSliceRef) sliceHandle?.select?.(state.selectedSliceRef, false);
-        syncLegacySliceMode();
+        if (state.inspectKind === 'slice' && ((inspectorEl.children?.length ?? 0) > 0 || Boolean(inspectorEl.textContent))) {
+          inspectorOwner = 'slice';
+        }
       } else {
+        const effectiveSlices = filterSlicesSnapshot(state.project.slices, {
+          planFilter: state.planFilter,
+          openOnly: state.openOnly,
+        });
+        const nextFp = JSON.stringify(effectiveSlices);
+        if (nextFp !== sliceFingerprint) {
+          sliceFingerprint = nextFp;
+          sliceHandle = mountSlice(sliceHost, effectiveSlices, opts);
+          sliceIsLegacy = typeof sliceHandle?.update !== 'function';
+          sliceHost.classList.toggle('legacy-slice-host', sliceIsLegacy);
+          if (state.selectedSliceRef) sliceHandle?.select?.(state.selectedSliceRef, false);
+        }
         syncLegacySliceMode();
       }
       return sliceHost;
     }
 
-    sliceHost = el(doc, 'section', 'slice-host');
+    sliceHost = el(doc, 'section', 'slice-host shell-slice-host');
     sliceHost.setAttribute('aria-label', 'Project slices');
     sliceHost.addEventListener('click', event => {
       const target = event?.target?.closest?.('[data-ref]');
@@ -496,22 +592,39 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         customInspectorNode = null;
         state.selectedSliceRef = ref;
         state.inspectKind = 'slice';
-        if (typeof sliceHandle?.update !== 'function') {
+        if (sliceIsLegacy || typeof sliceHandle?.update !== 'function') {
           renderInspector();
+        } else {
+          inspectorOwner = 'slice';
         }
       }
     });
     sliceProjectId = state.project.id;
-    sliceDataRef = state.project.slices;
     sliceHandle = mountSlice(sliceHost, state.project.slices, opts);
-    sliceHost.classList.toggle('legacy-slice-host', typeof sliceHandle?.update !== 'function');
-    if (state.selectedSliceRef) {
-      sliceHandle?.select?.(state.selectedSliceRef, false);
-    }
-    if (typeof sliceHandle?.setView === 'function') {
-      sliceHandle.setView(state.mode);
-    } else {
+    sliceIsLegacy = typeof sliceHandle?.update !== 'function';
+    sliceHost.classList.toggle('legacy-slice-host', sliceIsLegacy);
+    if (sliceIsLegacy) {
+      const effectiveSlices = filterSlicesSnapshot(state.project.slices, {
+        planFilter: state.planFilter,
+        openOnly: state.openOnly,
+      });
+      const rawFp = JSON.stringify(state.project.slices);
+      const filteredFp = JSON.stringify(effectiveSlices);
+      sliceFingerprint = filteredFp;
+      if (filteredFp !== rawFp) {
+        sliceHandle = mountSlice(sliceHost, effectiveSlices, opts);
+      }
+      if (state.selectedSliceRef) sliceHandle?.select?.(state.selectedSliceRef, false);
       syncLegacySliceMode();
+    } else {
+      sliceFingerprint = null;
+      if (state.selectedSliceRef) sliceHandle?.select?.(state.selectedSliceRef, false);
+      if (typeof sliceHandle?.setView === 'function') {
+        sliceHandle.setView(state.mode);
+      }
+      if (state.inspectKind === 'slice' && ((inspectorEl.children?.length ?? 0) > 0 || Boolean(inspectorEl.textContent))) {
+        inspectorOwner = 'slice';
+      }
     }
     return sliceHost;
   }
@@ -639,14 +752,24 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       liveWrap.append(pill);
     } else {
       const stopped = state.apiStatus === 'stopped';
+      const errored = state.apiStatus === 'error' || state.apiErrorStatus === 403;
       if (stopped) liveWrap.classList.add('stopped');
-      const dot = el(doc, 'span', stopped ? 'pulse paused' : state.uiPrefs.refreshIntervalSec ? 'pulse' : 'pulse idle');
+      else if (errored) liveWrap.classList.add('errored');
+      const dot = el(
+        doc,
+        'span',
+        stopped || errored ? 'pulse paused' : state.uiPrefs.refreshIntervalSec ? 'pulse' : 'pulse idle',
+      );
       const pill = btn(doc, 'live-pill', () => {
         refresh({ background: false });
-      }, dot, formatRefreshLabel(state.uiPrefs.refreshIntervalSec, state.apiStatus, state.refreshing));
+      }, dot, formatRefreshLabel(state.uiPrefs.refreshIntervalSec, state.apiStatus, state.refreshing, state.apiErrorStatus));
       pill.title = stopped
         ? 'Dashboard server stopped. Click to retry connecting.'
-        : 'Refresh snapshot in place without reloading the page.';
+        : state.apiErrorStatus === 403
+          ? 'Dashboard session expired. Re-open the keyed preview URL.'
+          : errored
+            ? 'Last refresh failed. Polling will retry or click to refresh now.'
+            : 'Refresh snapshot in place without reloading the page.';
       liveWrap.append(pill);
 
       const intervalSel = el(doc, 'select', 'live-select');
@@ -795,7 +918,8 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       const openBtn = btn(doc, 'chip', () => {
         if (state.openOnly) return;
         state.openOnly = true;
-        if (typeof sliceHandle?.update === 'function' && state.project?.slices) {
+        if (sliceIsLegacy) ensureSliceHost();
+        else if (typeof sliceHandle?.update === 'function' && state.project?.slices) {
           sliceHandle.update(state.project.slices, buildSliceOptions());
         }
         renderSubbar();
@@ -804,7 +928,8 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       const allBtn = btn(doc, 'chip', () => {
         if (!state.openOnly) return;
         state.openOnly = false;
-        if (typeof sliceHandle?.update === 'function' && state.project?.slices) {
+        if (sliceIsLegacy) ensureSliceHost();
+        else if (typeof sliceHandle?.update === 'function' && state.project?.slices) {
           sliceHandle.update(state.project.slices, buildSliceOptions());
         }
         renderSubbar();
@@ -996,94 +1121,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     activePanelHandle = panelModule.mountPanel(activePanelContainer, nextPanelState, panelHost);
   }
 
-  function renderInspector() {
-    if (state.surface !== 'work' || !state.project) {
-      inspectorEl.hidden = true;
-      return;
-    }
-    inspectorEl.hidden = false;
-
-    if (customInspectorNode) {
-      inspectorEl.replaceChildren(customInspectorNode);
-      return;
-    }
-
-    if (state.inspectKind === 'task') {
-      const task = findSelectedTask();
-      if (!task) {
-        inspectorEl.replaceChildren(
-          el(doc, 'div', 'insp-head', el(doc, 'span', '', 'Routing'), el(doc, 'span', 'sticky-tag', 'Sticky')),
-          el(doc, 'p', 'insp-desc', 'Select an active or historical task to inspect its model routing.'),
-        );
-        return;
-      }
-      const evidence = taskEvidence(task, state.project);
-      const color = taskToneColor(task, evidence);
-      const modelFmt = formatModelName(task.model);
-      const provider = inferProvider(task);
-
-      const routeBox = el(doc, 'div', 'route-box');
-      const harnessVal = el(doc, 'b', 'route-val', task.harness || 'Unknown');
-      harnessVal.style.setProperty('--c', 'var(--sky)');
-      const modelVal = el(doc, 'b', 'route-val', createProviderIcon(provider, doc), modelFmt.label);
-      modelVal.style.setProperty('--c', 'var(--mint)');
-      if (modelFmt.raw && modelFmt.raw !== modelFmt.label) modelVal.title = modelFmt.raw;
-      const poolVal = el(doc, 'b', 'route-val', task.subscription || (task.poolIds?.[0] ?? task.poolId) || 'Unknown');
-      poolVal.style.setProperty('--c', 'var(--amber)');
-      routeBox.append(
-        el(doc, 'div', 'route-row', el(doc, 'small', '', 'Harness'), harnessVal),
-        el(doc, 'div', 'route-row', el(doc, 'small', '', 'Model'), modelVal),
-        el(doc, 'div', 'route-row', el(doc, 'small', '', 'Pool'), poolVal),
-      );
-
-      const kv = el(doc, 'div', 'kv-box');
-      if (task.sliceRef) {
-        kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Slice'), el(doc, 'span', 'kv-val', task.sliceRef)));
-      }
-      const stVal = el(doc, 'span', 'kv-val', task.status || 'Unknown');
-      stVal.style.setProperty('--c', color);
-      kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Status'), stVal));
-      if (evidence !== 'current') {
-        const evVal = el(doc, 'span', 'kv-val', evidence);
-        evVal.style.setProperty('--c', 'var(--amber)');
-        kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Evidence'), evVal));
-      }
-
-      const nodes = [
-        el(doc, 'div', 'insp-head',
-          el(doc, 'span', '', `Routing · ${task.role || 'Task'}`),
-          el(doc, 'span', 'sticky-tag', 'Sticky')),
-        el(doc, 'h4', 'insp-title', task.title || 'Assignment'),
-        routeBox,
-        el(doc, 'p', 'insp-desc', task.rationale || 'Routing rationale unavailable.'),
-      ];
-      if (task.learning) {
-        const det = el(doc, 'details', 'insp-details',
-          el(doc, 'summary', '', task.learning.summary || 'Local learning'),
-          el(doc, 'p', '', task.learning.detail || 'Learning details unavailable.'));
-        nodes.push(det);
-      }
-      nodes.push(kv);
-
-      const hasLinkedSlice = Boolean(task.sliceRef
-        && (state.project.slices?.slices ?? []).some(s => s.ref === task.sliceRef));
-      if (hasLinkedSlice) {
-        nodes.push(btn(doc, 'cta', () => selectSlice(task.sliceRef), 'Inspect linked slice →'));
-      } else if (panels.insights?.ready === true) {
-        nodes.push(btn(doc, 'cta', () => {
-          state.surface = 'insights';
-          renderAll();
-        }, 'See model routing insights →'));
-      }
-      inspectorEl.replaceChildren(...nodes);
-      return;
-    }
-
-    // Slice inspection: if Slice 4+ owns inspectorEl via update(), let it keep control.
-    if (typeof sliceHandle?.update === 'function') {
-      return;
-    }
-
+  function renderFallbackSliceInspector() {
     const slice = findSelectedSlice();
     if (!slice) {
       inspectorEl.replaceChildren(
@@ -1156,6 +1194,116 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       }, 'See model routing insights →'));
     }
     inspectorEl.replaceChildren(...nodes);
+  }
+
+  function renderInspector() {
+    if (state.surface !== 'work' || !state.project) {
+      inspectorEl.hidden = true;
+      return;
+    }
+    inspectorEl.hidden = false;
+
+    if (customInspectorNode) {
+      inspectorOwner = 'custom';
+      inspectorEl.replaceChildren(customInspectorNode);
+      return;
+    }
+
+    if (state.inspectKind === 'task') {
+      inspectorOwner = 'task';
+      const task = findSelectedTask();
+      if (!task) {
+        inspectorEl.replaceChildren(
+          el(doc, 'div', 'insp-head', el(doc, 'span', '', 'Routing'), el(doc, 'span', 'sticky-tag', 'Sticky')),
+          el(doc, 'p', 'insp-desc', 'Select an active or historical task to inspect its model routing.'),
+        );
+        return;
+      }
+      const evidence = taskEvidence(task, state.project);
+      const color = taskToneColor(task, evidence);
+      const modelFmt = formatModelName(task.model);
+      const provider = inferProvider(task);
+
+      const routeBox = el(doc, 'div', 'route-box');
+      const harnessVal = el(doc, 'b', 'route-val', task.harness || 'Unknown');
+      harnessVal.style.setProperty('--c', 'var(--sky)');
+      const modelVal = el(doc, 'b', 'route-val', createProviderIcon(provider, doc), modelFmt.label);
+      modelVal.style.setProperty('--c', 'var(--mint)');
+      if (modelFmt.raw && modelFmt.raw !== modelFmt.label) modelVal.title = modelFmt.raw;
+      const poolVal = el(doc, 'b', 'route-val', task.subscription || (task.poolIds?.[0] ?? task.poolId) || 'Unknown');
+      poolVal.style.setProperty('--c', 'var(--amber)');
+      routeBox.append(
+        el(doc, 'div', 'route-row', el(doc, 'small', '', 'Harness'), harnessVal),
+        el(doc, 'div', 'route-row', el(doc, 'small', '', 'Model'), modelVal),
+        el(doc, 'div', 'route-row', el(doc, 'small', '', 'Pool'), poolVal),
+      );
+
+      const kv = el(doc, 'div', 'kv-box');
+      if (task.sliceRef) {
+        kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Slice'), el(doc, 'span', 'kv-val', task.sliceRef)));
+      }
+      const stVal = el(doc, 'span', 'kv-val', task.status || 'Unknown');
+      stVal.style.setProperty('--c', color);
+      kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Status'), stVal));
+      if (evidence !== 'current') {
+        const evVal = el(doc, 'span', 'kv-val', evidence);
+        evVal.style.setProperty('--c', 'var(--amber)');
+        kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Evidence'), evVal));
+      }
+
+      const nodes = [
+        el(doc, 'div', 'insp-head',
+          el(doc, 'span', '', `Routing · ${task.role || 'Task'}`),
+          el(doc, 'span', 'sticky-tag', 'Sticky')),
+        el(doc, 'h4', 'insp-title', task.title || 'Assignment'),
+        routeBox,
+        el(doc, 'p', 'insp-desc', task.rationale || 'Routing rationale unavailable.'),
+      ];
+      if (task.learning) {
+        const det = el(doc, 'details', 'insp-details',
+          el(doc, 'summary', '', task.learning.summary || 'Local learning'),
+          el(doc, 'p', '', task.learning.detail || 'Learning details unavailable.'));
+        nodes.push(det);
+      }
+      nodes.push(kv);
+
+      const hasLinkedSlice = Boolean(task.sliceRef
+        && (state.project.slices?.slices ?? []).some(s => s.ref === task.sliceRef));
+      if (hasLinkedSlice) {
+        nodes.push(btn(doc, 'cta', () => selectSlice(task.sliceRef), 'Inspect linked slice →'));
+      } else if (panels.insights?.ready === true) {
+        nodes.push(btn(doc, 'cta', () => {
+          state.surface = 'insights';
+          renderAll();
+        }, 'See model routing insights →'));
+      }
+      inspectorEl.replaceChildren(...nodes);
+      return;
+    }
+
+    // Slice inspection: hand inspectorEl back cleanly to Slice 4+ when transitioning from task/custom.
+    if (!sliceIsLegacy && typeof sliceHandle?.update === 'function') {
+      const hasContent = () => (inspectorEl.children?.length ?? 0) > 0 || Boolean(inspectorEl.textContent);
+      if (inspectorOwner !== 'slice' || !hasContent()) {
+        inspectorEl.replaceChildren();
+        if (typeof sliceHandle.renderInspector === 'function') {
+          sliceHandle.renderInspector();
+        } else if (state.project?.slices) {
+          sliceHandle.update(state.project.slices, buildSliceOptions());
+        }
+        if (!hasContent() && state.selectedSliceRef) {
+          sliceHandle.select?.(state.selectedSliceRef, false);
+        }
+        if (!hasContent()) {
+          renderFallbackSliceInspector();
+        }
+      }
+      inspectorOwner = 'slice';
+      return;
+    }
+
+    inspectorOwner = 'slice';
+    renderFallbackSliceInspector();
   }
 
   function renderWorkspace() {
@@ -1237,6 +1385,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   function renderAll() {
     renderTopbar();
     renderTelemetry();
+    syncStickyHeadHeight();
     renderSubbar();
     renderWorkspace();
     renderFooter();
@@ -1259,6 +1408,15 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       destroyed = true;
       clearPollTimer();
       destroyActivePanel();
+      if (stickyObserver) {
+        stickyObserver.disconnect();
+        stickyObserver = null;
+      }
+      if (queuedExplicitRefresh) {
+        const pending = queuedExplicitRefresh;
+        queuedExplicitRefresh = null;
+        pending.resolve({ ok: false, skipped: true });
+      }
       if (typeof doc?.removeEventListener === 'function') {
         doc.removeEventListener('visibilitychange', onVisibilityChange);
       }
