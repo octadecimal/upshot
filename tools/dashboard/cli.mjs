@@ -1,58 +1,154 @@
+import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { openRegistry, readLocalJson } from './registry.mjs';
-import { publishObservation, readObservations } from './observations.mjs';
-import { buildDashboardSnapshot } from './snapshot.mjs';
-import { stageDashboard } from './stage.mjs';
+import {
+  clearCapacity,
+  listCapacity,
+  mergeCapacityEvidence,
+  readPersistedCapacity,
+  saveCapacity,
+} from './capacity-store.mjs';
 import { codexCapacity } from './codex-capacity.mjs';
+import { publishObservation, readObservations } from './observations.mjs';
+import { openRegistry, readLocalJson } from './registry.mjs';
+import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
+import { stageDashboard } from './stage.mjs';
 
 const usage = [
   'Usage: upshot dashboard register ROOT [--name NAME]',
   '       upshot dashboard list',
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish FILE',
-  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--stage]',
+  '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
+  '       upshot dashboard capacity list',
+  '       upshot dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]',
+  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights] [--stage]',
 ].join('\n');
 
 const options = {
   register: { name: { type: 'string' } },
   snapshot: {
-    project: { type: 'string' }, observations: { type: 'string' },
-    'codex-capacity': { type: 'string' }, stage: { type: 'boolean' },
+    project: { type: 'string' },
+    observations: { type: 'string' },
+    'codex-capacity': { type: 'string' },
+    synthetic: { type: 'boolean' },
+    insights: { type: 'boolean' },
+    stage: { type: 'boolean' },
   },
 };
 
-export function runDashboard([command, ...args]) {
+const capacityOptions = {
+  save: { provider: { type: 'string' } },
+  list: {},
+  clear: {
+    provider: { type: 'string' },
+    scope: { type: 'string' },
+    all: { type: 'boolean' },
+  },
+};
+
+function runCapacity(registry, [action, ...rest], now) {
+  if (!Object.hasOwn(capacityOptions, action)) {
+    throw new Error('Invalid dashboard capacity command.');
+  }
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: action === 'save',
+    options: capacityOptions[action],
+  });
+  if (action === 'save' && positionals.length === 1) {
+    if (!values.provider) throw new Error('Capacity save requires --provider.');
+    return saveCapacity(registry.store, values.provider, readLocalJson(positionals[0]), now);
+  }
+  if (action === 'list' && positionals.length === 0) {
+    return listCapacity(registry.store, now);
+  }
+  if (action === 'clear' && positionals.length === 0) {
+    return clearCapacity(registry.store, {
+      provider: values.provider,
+      scope: values.scope,
+      all: values.all === true,
+    }, now);
+  }
+  throw new Error('Invalid dashboard capacity command.');
+}
+
+export async function runDashboard([command, ...args]) {
   try {
     const registry = openRegistry();
-    const { values, positionals } = parseArgs({
-      args, allowPositionals: true, options: Object.hasOwn(options, command) ? options[command] : {},
-    });
-    const [project] = positionals;
+    const now = Date.now();
     let output;
-    if (command === 'list' && positionals.length === 0) output = registry.list();
-    else if (command === 'register' && positionals.length === 1) output = registry.register(project, values.name);
-    else if (command === 'remove' && positionals.length === 1) output = registry.remove(project);
-    else if (command === 'publish' && positionals.length === 1) {
-      output = publishObservation(registry, readLocalJson(project), Date.now());
-    }
-    else if (command === 'snapshot' && positionals.length === 0) {
-      const entries = registry.list();
-      const selected = values.project === undefined ? undefined : registry.find(values.project, entries);
-      const now = Date.now();
-      const evidence = values.observations === undefined
-        ? readObservations(registry.store, entries, now) : readLocalJson(values.observations);
-      if (evidence?.version !== 1) throw new Error('Unsupported dashboard observations.');
-      if (values.observations === undefined && values['codex-capacity'] !== undefined) {
-        evidence.capacity = codexCapacity(readLocalJson(values['codex-capacity']), now);
-        evidence.workspacePoolIds = evidence.capacity.pools.map(pool => pool.id);
+    if (command === 'capacity') {
+      output = runCapacity(registry, args, now);
+    } else {
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: Object.hasOwn(options, command) ? options[command] : {},
+      });
+      const [project] = positionals;
+      if (command === 'list' && positionals.length === 0) output = registry.list();
+      else if (command === 'register' && positionals.length === 1) output = registry.register(project, values.name);
+      else if (command === 'remove' && positionals.length === 1) output = registry.remove(project);
+      else if (command === 'publish' && positionals.length === 1) {
+        output = publishObservation(registry, readLocalJson(project), now);
+      } else if (command === 'snapshot' && positionals.length === 0) {
+        const isSynthetic = values.synthetic === true;
+        const includeInsights = values.insights === true;
+        if (isSynthetic && includeInsights) {
+          throw new Error('Cannot combine --insights with --synthetic.');
+        }
+        const entries = registry.list();
+        const selected = values.project === undefined ? undefined : registry.find(values.project, entries);
+        const evidence = values.observations === undefined
+          ? readObservations(registry.store, entries, now)
+          : readLocalJson(values.observations);
+        if (evidence?.version !== 1) throw new Error('Unsupported dashboard observations.');
+
+        let persisted = null;
+        if (!isSynthetic) {
+          try {
+            persisted = readPersistedCapacity(registry.store, now);
+          } catch {
+            persisted = null;
+          }
+        }
+        let overlay = null;
+        if (values.observations === undefined && values['codex-capacity'] !== undefined) {
+          overlay = { ...codexCapacity(readLocalJson(values['codex-capacity']), now), overlay: true };
+        } else if (values.observations !== undefined && evidence.capacity) {
+          overlay = { ...evidence.capacity, overlay: true };
+        }
+
+        if (persisted || overlay) {
+          const merged = mergeCapacityEvidence(persisted, overlay);
+          evidence.capacity = merged;
+          const mergedIds = new Set(merged.pools.map(pool => pool.id));
+          const extraPools = [
+            ...(persisted ? persisted.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
+            ...(values.observations === undefined && overlay
+              ? overlay.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
+          ];
+          if (extraPools.length > 0) {
+            evidence.workspacePoolIds = [...new Set([...(evidence.workspacePoolIds ?? []), ...extraPools])];
+          }
+        }
+
+        const snapshot = buildDashboardSnapshot(entries, evidence, selected?.id, now);
+        if (includeInsights) {
+          snapshot.insights = await buildDashboardInsights(entries, homedir(), now);
+        }
+        output = { snapshot };
+        if (values.stage) output.sessionDir = stageDashboard(registry.store, snapshot);
+      } else {
+        throw new Error('Invalid dashboard command.');
       }
-      const snapshot = buildDashboardSnapshot(entries, evidence, selected?.id, now);
-      output = { snapshot };
-      if (values.stage) output.sessionDir = stageDashboard(registry.store, snapshot);
     }
-    else throw new Error('Invalid dashboard command.');
     return { code: 0, stdout: JSON.stringify(output, null, 2), stderr: '' };
   } catch (error) {
-    return { code: 2, stdout: '', stderr: (error.code ? 'Could not read or update local dashboard files.' : error.message) + '\n' + usage };
+    return {
+      code: 2,
+      stdout: '',
+      stderr: (error.code ? 'Could not read or update local dashboard files.' : error.message) + '\n' + usage,
+    };
   }
 }

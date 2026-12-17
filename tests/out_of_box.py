@@ -64,6 +64,7 @@ HELPERS: dict[str, Helper] = {
     "skills/upshot-plan/scripts/helper.js": Helper("preview", page_socket=True),
     "skills/upshot-plan/scripts/frame-template.html": Helper("preview"),
     "tools/upshot.mjs": Helper("plan tools"),
+    "tools/dashboard/capacity-store.mjs": Helper("plan tools"),
     "tools/dashboard/cli.mjs": Helper("plan tools"),
     "tools/dashboard/codex-capacity.mjs": Helper("plan tools"),
     "tools/dashboard/observations.mjs": Helper("plan tools"),
@@ -71,6 +72,7 @@ HELPERS: dict[str, Helper] = {
     "tools/dashboard/snapshot.mjs": Helper("plan tools"),
     "tools/dashboard/stage.mjs": Helper("plan tools"),
     "tools/dashboard/t3-reconciliation.mjs": Helper("plan tools"),
+    "tools/dashboard/ui-prefs.mjs": Helper("plan tools"),
     "tools/dashboard/slice-browser.mjs": Helper("plan tools"),
     "tools/dashboard/slice-browser.html": Helper("plan tools"),
     "tools/plans/cli.mjs": Helper("plan tools"),
@@ -1190,7 +1192,10 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         command = [node, str(ROOT / "tools" / "upshot.mjs"), "dashboard", "slices"]
         settle(problems, run_step("plan tools: render the slice browser", command, env, sample,
                                   check=lambda view: None if 'id="slice-snapshot"' in view else "missing slice browser"))
-        command = [node, "--test", "tests/dashboard-integration.test.mjs", "tests/t3-dashboard.test.mjs"]
+        command = [
+            node, "--test", "tests/dashboard-capacity-store.test.mjs",
+            "tests/dashboard-integration.test.mjs", "tests/t3-dashboard.test.mjs",
+        ]
         settle(problems, run_step("plan tools: dashboard integration", command, env, ROOT))
         settle(problems, *unreached_problems("plan tools", node_helpers("plan tools"), loaded_scripts(Path(folder))))
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))

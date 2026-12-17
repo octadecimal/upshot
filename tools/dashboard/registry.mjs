@@ -33,11 +33,31 @@ export function readLocalJson(path) {
   }
 }
 
+const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+function pauseMs(ms) {
+  Atomics.wait(sleepCell, 0, 0, ms);
+}
+
 export function writePrivate(path, content) {
+  const existing = statIfPresent(path);
+  if (existing && (!existing.isFile() || existing.nlink !== 1
+    || (process.platform !== 'win32' && (existing.mode & 0o077) !== 0))) {
+    throw new Error('Expected a regular private local dashboard file.');
+  }
   const pending = path + '.' + randomUUID() + '.tmp';
   try {
     writeFileSync(pending, content, { mode: 0o600, flag: 'wx' });
-    renameSync(pending, path);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        renameSync(pending, path);
+        break;
+      } catch (error) {
+        const transient = process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY');
+        if (!transient || attempt >= 4) throw error;
+        pauseMs(10 * (2 ** attempt));
+      }
+    }
   } finally {
     rmSync(pending, { force: true });
   }
