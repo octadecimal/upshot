@@ -111,8 +111,9 @@ remaining uncertainty.
 ## Delegation
 
 When authorized delegation would materially reduce cost or wall time, read
-[model routing](../../references/model-routing.md) and give a worker one bounded
-investigation or reproduction task. The coordinator owns the hypothesis, inspects
+[model routing](../../references/model-routing.md), choose the worker as
+[route one assignment](../../references/model-routing.md#route-one-assignment)
+describes, and give it one bounded investigation or reproduction task. The coordinator owns the hypothesis, inspects
 raw evidence, and never treats a worker's success statement as proof.
 
 ## Stop signs

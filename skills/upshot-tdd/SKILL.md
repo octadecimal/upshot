@@ -6,8 +6,9 @@ description: Use when implementing a feature, bug fix, or intentional behavior c
 # Upshot TDD
 
 Before RED, a coordinator reads [model routing](../../references/model-routing.md),
-records the task/model/effort and reason, and dispatches or reuses the selected
-edit-only worker. That worker owns the complete RED/GREEN cycle and performs it
+chooses the edit-only worker as [route one assignment](../../references/model-routing.md#route-one-assignment)
+describes, records the task/model/effort and reason, and dispatches it or sends
+a fix to the same worker as a follow-up. That worker owns the complete RED/GREEN cycle and performs it
 without recursive delegation. The coordinator reviews and integrates its result.
 
 For behavior changes, prove the test can detect the missing behavior before writing

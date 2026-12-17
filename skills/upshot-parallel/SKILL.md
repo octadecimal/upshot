@@ -9,7 +9,7 @@ Delegate one bounded problem domain to each worker and run independent work conc
 
 **Core principle:** parallelize independent work, keep integration under one coordinator.
 
-Read [model routing](../../references/model-routing.md) before choosing workers. Use the least expensive available model that can reliably complete each task. The live collaboration tool schema and available-model list are authoritative.
+Read [model routing](../../references/model-routing.md) before choosing workers, and choose them together as [route one assignment](../../references/model-routing.md#route-one-assignment) describes, one request for each task. Use the least expensive available model that can reliably complete each task. The live collaboration tool schema and available-model list are authoritative.
 
 ## Decide whether work is independent
 

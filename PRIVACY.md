@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 16, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, and for recording routing outcomes and a saved learning choice.
+Last changed: December 17, 2026 (UTC), for Codex capacity and cost evidence in routing, for curated routing profiles, for Claude and Antigravity capacity and cost evidence in routing, for stored routing preferences, for recording routing outcomes and a saved learning choice, and for routing ordinary delegation across providers.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -15,9 +15,11 @@ reaches the developer.
 
 Upshot's own code runs on your machine. Each harness handles your conversation
 under its provider's terms and privacy policy. A child task runs through the
-harness on the authorized provider route. If you agree to cross-provider
-brainstorming, review, or an Antigravity worker trial, the harness may send
-the approved material to the selected provider. See
+harness on the authorized provider route. That route can belong to another
+provider when it ranks first for routine work, such as a fix or an
+investigation. If you agree to cross-provider brainstorming, review, or an
+Antigravity worker trial, the harness may send the approved material to the
+selected provider. See
 [What reaches a network](#what-reaches-a-network).
 
 | Question | Answer |
@@ -129,6 +131,13 @@ the approved material to the selected provider. See
   instructions in memory for the selector. It reads only those two files,
   writes nothing, and sends nothing. The agent writes the personal file only
   when you ask it to record a preference.
+- **Ordinary delegation routing.** TDD, Tasks, Parallel, Debug and Deliver
+  choose each worker through the selector, as Build and Review do. Their
+  coordinator lists other providers' routes through the host's catalog,
+  reads the stored preferences files and the capacity readings described
+  above, and keeps its attempt records in the conversation or the local
+  checkpoint. It publishes nothing to the dashboard. Without a catalog it
+  uses the current harness's own workers.
 - **Ownership recovery** compares live assignment and revision evidence with
   original authority supplied by the caller. It records local ownership
   transitions, including pauses and releases. It starts no process and sends
@@ -169,7 +178,9 @@ each with your own account or your own tools:
    which can identify a provider instance and its account route. The skill
    uses that information in the conversation to select an eligible route.
    When work is authorized for a child, the harness sends its brief and any
-   permitted context to the selected model provider. Discovery alone sends
+   permitted context to the selected model provider, which can be another
+   provider than the harness's own for ordinary implementation, repair and
+   investigation. Discovery alone sends
    no task brief to a candidate.
    In [collaborative brainstorming](references/collaborative-brainstorming.md),
    contributors receive separate briefs with the relevant material covered by
