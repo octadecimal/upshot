@@ -256,64 +256,39 @@ Rules:
 
 ### Slice 4: Plan-isolated List, Board, and Graph with docked inspector
 
-- **Status:** in progress
+- **Status:** merged in #166
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build by the user on Dec 16, 2026.
+Upgraded `assets/work-dashboard/slice-view.js` and `assets/work-dashboard/slice-view.css`
+to match Study 02's List, Board, Graph, and docked sticky inspector design with
+plan isolation, per-plan progress bars, `Open only` scale defaults, quick search,
+independently scrollable Board lanes with a collapsible `Merged` banner/lane,
+plan-scoped Graph dependency chain highlighting with cross-plan badges, and
+fixed Dependents / Depends-on `.facts` list layout, backed by zero-DOM model and
+mock-DOM integration tests in `tests/slice-view.test.mjs`.
 
-**Outcome** Upgrade `slice-view.js` and `slice-view.css` with Plan isolation,
-`Open only` scale defaults and quick search, independently scrollable Board
-lanes with a collapsible `Merged` lane, plan-scoped Graph dependency chain
-highlighting, and a docked sticky inspector with fixed Dependents list layout
-(Decision 2).
+Rules:
 
-**Changes for members** Projects with 100+ merged slices open fast and scannable
-in `Open only` mode, List/Board/Graph honor the Plan filter with per-plan
-progress bars, Board and Graph keep the slice inspector docked on screen, and
-selecting a Graph node highlights its full upstream and downstream chain.
-
-The slice covers:
-
-- Own `assets/work-dashboard/slice-view.js`, `assets/work-dashboard/slice-view.css`,
-  and `tests/slice-view.test.mjs` exclusively (never editing `work-view.js`,
-  `work-model.js`, `stage.mjs`, `PRIVACY.md`, `docs/work-dashboard.md`, or
-  `tests/scenarios.md`). Keep `slice-view.js` zero-import, zero-`fetch`, and
-  free of `</script` literals; keep `slice-view.css` self-contained with
-  fallback CSS variables for standalone `slice-browser.html`.
-- Export pure model helpers from `slice-view.js` (plan filtering, `Open only` /
-  search filtering, board lane grouping, plan-scoped graph layout + transitive
-  upstream/downstream chain sets) so `tests/slice-view.test.mjs` tests all
-  logic directly in Node without a DOM.
-- **Plan isolation & progress bars:** Honor Shell C's `planFilter` (and provide
-  a standalone plan selector when mounted without Shell C); render per-plan
-  progress bars (`merged/total` + `in progress` count).
-- **Scale defaults:** Default to `Open only` (excluding `merged`) with one-click
-  `Include merged`, plan-scoped status chips, and quick search across ref,
-  title, and summary. Auto-reveal merged slices when `select(ref)` targets a
-  merged slice (e.g., jumping from a historical task in Timeline).
-- **Board:** Independently scrollable lanes capped to viewport height; render
-  `Merged` as a collapsible summary/lane (collapsed by default in `Open only`);
-  group `Not kept` and `Superseded` cleanly without empty columns.
-- **Graph:** Scope nodes and edges to the selected plan (or active plans under
-  `All plans`, showing cross-plan badges for external dependencies); highlight
-  the full transitive upstream and downstream chains on selection while dimming
-  unrelated items; contain horizontal/vertical overflow beside the docked
-  sticky inspector.
-- **Docked sticky inspector & layout fix:** Keep the slice inspector docked in
-  the sticky right rail (or external `options.inspectorEl` supplied by Shell C)
-  across List, Board, and Graph (stacking cleanly on narrow screens), and fix
-  the misaligned list markers in Dependents / Depends-on `.facts` lists.
-- Implement `update(nextSnapshot, nextOptions)` on the returned handle to patch
-  slices in place without resetting search, `Include merged`, mode, selection,
-  or lane scroll positions.
-
-**Verify** `tests/slice-view.test.mjs` verifies plan isolation, `Open only`
-default + `Include merged`, quick search, merged auto-reveal on `select()`,
-collapsible `Merged` lane data, plan-scoped graph filtering and transitive
-chain highlighting, in-place `update()` state preservation, and no `</script`
-in `renderSliceBrowser()` output; `tests/work-dashboard.test.mjs` (including
-static DOM-sink ban) and `python tests/out_of_box.py` pass.
+- `assets/work-dashboard/slice-view.js` must remain zero-import, zero-`fetch`,
+  free of `</script` literals, and callable as `mountSliceView(root, snapshot)`
+  without extra arguments for standalone `upshot dashboard slices`;
+  `assets/work-dashboard/slice-view.css` declares standalone Study 02 fallback
+  color tokens inside `:where(:root)` so Shell C's tokens take precedence.
+- `mountSliceView(root, snapshot, options)` honors
+  `{ planFilter, inspectorEl, openOnly, onSelect }` and returns
+  `{ update, select, setView, renderInspector }`, keeping externally controlled
+  `planFilter` and `openOnly` strictly in sync with Shell C (showing an inline
+  hidden-by-filter note on inspector dependency clicks rather than desyncing
+  Shell C's toolbar), preserving search query, local Board merged toggle, view
+  mode, selection, lane/viewport scroll, and keyboard focus across in-place
+  `update()` and Shell C DOM re-attach, and auto-revealing merged slices in
+  standalone mode or on explicit `select(ref, true)`.
+- Pure model helpers (`normalizeSliceSnapshot`, `describeSliceTag`,
+  `computePlanProgress`, `matchesSliceQuery`, `filterSlices`, `groupBoardLanes`,
+  `buildScopedGraph`, `computeDependencyChain`) stay exported from
+  `slice-view.js` so plan scoping, Board grouping, and transitive Graph chain
+  highlighting remain directly testable in Node without a DOM.
 
 ### Slice 5: Interactive Timeline view
 

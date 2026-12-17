@@ -1,306 +1,1728 @@
-export function mountSliceView(root, snapshot) {
-  const { plans, slices, graph, problems } = snapshot;
-  const byRef = new Map(slices.map((slice) => [slice.ref, slice]));
-  const planNames = new Map(plans.map(({ name, title }) => [name, title]));
-  const states = new Map([
-    ["proposed", "Proposed"], ["authorized", "Authorized"], ["in progress", "In progress"],
-    ["merged", "Merged"], ["not kept", "Not kept"], ["superseded", "Superseded"],
-  ]);
-  const byState = new Map([...states.keys()].map((state) => [state, []]));
-  const dependents = new Map(slices.map(({ ref }) => [ref, []]));
-  const cycleByRef = new Map(graph.cycles.flatMap((cycle) => cycle.map((ref) => [ref, cycle])));
-  for (const slice of slices) byState.get(slice.state).push(slice);
-  for (const edge of graph.edges) dependents.get(edge.from).push(edge);
+const SLICE_STATES = [
+  ["in progress", "In progress"],
+  ["authorized", "Authorized"],
+  ["proposed", "Proposed"],
+  ["merged", "Merged"],
+  ["not kept", "Not kept"],
+  ["superseded", "Superseded"],
+];
 
-  root.classList.add("upshot-slices");
-  const counts = make("p", { class: "dim" });
-  const title = make("div");
-  title.append(make("h2", {}, "Slices"), counts);
-  const modes = make("div", { class: "controls views", role: "group", "aria-label": "Slice view" });
-  const header = make("header", { class: "header" });
-  header.append(title, modes);
-  const notices = make("div");
-  const content = make("div");
-  const inspector = make("section", { class: "panel inspect", "aria-label": "Selected slice details" });
-  root.replaceChildren(header, notices, content);
-  let view = "List";
-  let filter = "all";
-  let selected = byState.get("authorized").find((slice) => !slice.ready)?.ref ?? slices[0]?.ref;
-  let buttons = new Map();
+const STATE_LABELS = new Map(SLICE_STATES);
+const ARCHIVED_STATES = new Set(["not kept", "superseded"]);
+const VALID_VIEWS = new Set(["list", "board", "graph"]);
+
+/** Normalize a slices snapshot defensively so partial fixtures never throw. */
+export function normalizeSliceSnapshot(snapshot) {
+  const rawPlans = Array.isArray(snapshot?.plans) ? snapshot.plans : [];
+  const rawSlices = Array.isArray(snapshot?.slices) ? snapshot.slices : [];
+  const rawProblems = Array.isArray(snapshot?.problems) ? snapshot.problems : [];
+  const planMap = new Map();
+
+  for (const plan of rawPlans) {
+    if (!plan || typeof plan.name !== "string") continue;
+    planMap.set(plan.name, { name: plan.name, title: plan.title || plan.name });
+  }
+
+  const slices = rawSlices
+    .filter((slice) => slice && typeof slice.ref === "string")
+    .map((slice) => {
+      const plan = typeof slice.plan === "string" && slice.plan ? slice.plan : "default";
+      if (!planMap.has(plan)) planMap.set(plan, { name: plan, title: plan });
+      return {
+        ...slice,
+        plan,
+        title: typeof slice.title === "string" && slice.title ? slice.title : slice.ref,
+        summary: typeof slice.summary === "string" ? slice.summary : "",
+        state: typeof slice.state === "string" ? slice.state : "proposed",
+        ready: Boolean(slice.ready),
+        prs: Array.isArray(slice.prs) ? slice.prs : [],
+        dependsOn: Array.isArray(slice.dependsOn) ? slice.dependsOn : [],
+      };
+    });
+
+  const graph = snapshot?.graph && typeof snapshot.graph === "object"
+    ? {
+      columns: Array.isArray(snapshot.graph.columns) ? snapshot.graph.columns : [],
+      independent: Array.isArray(snapshot.graph.independent) ? snapshot.graph.independent : [],
+      edges: Array.isArray(snapshot.graph.edges) ? snapshot.graph.edges : [],
+      cycles: Array.isArray(snapshot.graph.cycles) ? snapshot.graph.cycles : [],
+    }
+    : { columns: [], independent: [], edges: [], cycles: [] };
+
+  return {
+    project: typeof snapshot?.project === "string" ? snapshot.project : "",
+    plans: [...planMap.values()],
+    slices,
+    problems: rawProblems.map((problem) => String(problem)),
+    graph,
+  };
+}
+
+/** Return the Study 02 badge descriptor for a slice. */
+export function describeSliceTag(slice) {
+  if (slice.state === "in progress") return { label: "In progress", toneClass: "t-prog" };
+  if (slice.state === "merged") return { label: "Merged", toneClass: "t-merg" };
+  if (slice.state === "authorized") {
+    return slice.ready
+      ? { label: "Ready", toneClass: "t-auth" }
+      : { label: "Blocked", toneClass: "t-blk" };
+  }
+  if (slice.state === "not kept") return { label: "Not kept", toneClass: "t-prop" };
+  if (slice.state === "superseded") return { label: "Superseded", toneClass: "t-prop" };
+  return { label: "Proposed", toneClass: "t-prop" };
+}
+
+/** Compute per-plan progress bars and summary labels from a slices snapshot. */
+export function computePlanProgress(snapshot) {
+  const normalized = normalizeSliceSnapshot(snapshot);
+  const byPlan = new Map(normalized.plans.map((plan) => [plan.name, {
+    id: plan.name,
+    name: plan.name,
+    title: plan.title,
+    total: 0,
+    merged: 0,
+    inProgress: 0,
+    authorized: 0,
+    ready: 0,
+    blocked: 0,
+    proposed: 0,
+    archived: 0,
+    open: 0,
+  }]));
+
+  for (const slice of normalized.slices) {
+    const entry = byPlan.get(slice.plan);
+    if (!entry) continue;
+    entry.total += 1;
+    if (slice.state === "merged") {
+      entry.merged += 1;
+    } else {
+      entry.open += 1;
+      if (slice.state === "in progress") entry.inProgress += 1;
+      else if (slice.state === "authorized") {
+        entry.authorized += 1;
+        if (slice.ready) entry.ready += 1;
+        else entry.blocked += 1;
+      } else if (slice.state === "proposed") entry.proposed += 1;
+      else if (ARCHIVED_STATES.has(slice.state)) entry.archived += 1;
+    }
+  }
+
+  const plans = [...byPlan.values()].map((entry) => {
+    const pct = entry.total > 0 ? Math.round((entry.merged / entry.total) * 100) : 0;
+    return {
+      ...entry,
+      pct,
+      optionLabel: entry.title + " (" + entry.merged + "/" + entry.total + " merged)",
+    };
+  });
+
+  const total = plans.reduce((sum, plan) => sum + plan.total, 0);
+  const merged = plans.reduce((sum, plan) => sum + plan.merged, 0);
+  const inProgress = plans.reduce((sum, plan) => sum + plan.inProgress, 0);
+  const blocked = plans.reduce((sum, plan) => sum + plan.blocked, 0);
+  const open = plans.reduce((sum, plan) => sum + plan.open, 0);
+  const openPlans = plans.filter((plan) => plan.open > 0).length;
+  const pct = total > 0 ? Math.round((merged / total) * 100) : 0;
+  const allOptionLabel = openPlans > 0
+    ? "All plans (" + openPlans + " open)"
+    : "All plans (" + plans.length + ")";
+
+  return {
+    plans,
+    byPlan: new Map(plans.map((plan) => [plan.name, plan])),
+    summary: {
+      totalPlans: plans.length,
+      openPlans,
+      total,
+      merged,
+      inProgress,
+      blocked,
+      open,
+      pct,
+      allOptionLabel,
+    },
+  };
+}
+
+/** Check whether a slice matches a quick-search query across ref, title, summary, and plan title. */
+export function matchesSliceQuery(slice, query, planTitle = "") {
+  const trimmed = typeof query === "string" ? query.trim().toLowerCase() : "";
+  if (!trimmed) return true;
+  const haystack = [slice.ref, slice.title, slice.summary, planTitle].join(" ").toLowerCase();
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  return tokens.every((token) => haystack.includes(token));
+}
+
+function matchesStatusFilter(slice, statusFilter) {
+  if (!statusFilter || statusFilter === "all") return true;
+  if (statusFilter === "blocked") return slice.state === "authorized" && !slice.ready;
+  return slice.state === statusFilter;
+}
+
+/** Filter slices by plan, Open-only toggle, status chip, and quick search. */
+export function filterSlices(snapshot, {
+  planFilter = "all",
+  openOnly = true,
+  statusFilter = "all",
+  query = "",
+} = {}) {
+  const normalized = normalizeSliceSnapshot(snapshot);
+  const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));
+  const activePlan = planFilter && planFilter !== "all" && planTitles.has(planFilter) ? planFilter : "all";
+
+  const planScoped = activePlan === "all"
+    ? normalized.slices
+    : normalized.slices.filter((slice) => slice.plan === activePlan);
+
+  const scopeSlices = openOnly
+    ? planScoped.filter((slice) => slice.state !== "merged")
+    : planScoped;
+
+  const queryMatchedScope = scopeSlices.filter((slice) => matchesSliceQuery(slice, query, planTitles.get(slice.plan)));
+  const mergedInPlan = planScoped.filter((slice) => slice.state === "merged");
+  const mergedMatches = mergedInPlan.filter((slice) => matchesSliceQuery(slice, query, planTitles.get(slice.plan)));
+
+  const effectiveStatus = openOnly && statusFilter === "merged" ? "all" : (statusFilter || "all");
+  const slices = queryMatchedScope.filter((slice) => matchesStatusFilter(slice, effectiveStatus));
+
+  const counts = {
+    all: queryMatchedScope.length,
+    "in progress": 0,
+    authorized: 0,
+    blocked: 0,
+    proposed: 0,
+    merged: 0,
+    "not kept": 0,
+    superseded: 0,
+  };
+  for (const slice of queryMatchedScope) {
+    if (Object.hasOwn(counts, slice.state)) counts[slice.state] += 1;
+    if (slice.state === "authorized" && !slice.ready) counts.blocked += 1;
+  }
+
+  const chips = [{ key: "all", label: "All", count: counts.all }];
+  const orderedChips = [
+    ["in progress", "In progress"],
+    ["authorized", "Authorized"],
+    ["blocked", "Blocked"],
+    ["proposed", "Proposed"],
+    ["merged", "Merged"],
+    ["not kept", "Not kept"],
+    ["superseded", "Superseded"],
+  ];
+  for (const [key, label] of orderedChips) {
+    if (key === "merged" && openOnly) continue;
+    if (counts[key] > 0 || key === effectiveStatus) {
+      chips.push({ key, label, count: counts[key] });
+    }
+  }
+
+  return {
+    planFilter: activePlan,
+    openOnly: Boolean(openOnly),
+    statusFilter: effectiveStatus,
+    query: typeof query === "string" ? query : "",
+    planScoped,
+    scopeSlices,
+    slices,
+    mergedCount: mergedInPlan.length,
+    mergedMatches,
+    counts,
+    chips,
+  };
+}
+
+/** Group slices into Study 02 Board lanes with collapsible Merged lane and non-empty archived grouping. */
+export function groupBoardLanes(snapshot, {
+  planFilter = "all",
+  openOnly = true,
+  query = "",
+  mergedExpanded,
+} = {}) {
+  const normalized = normalizeSliceSnapshot(snapshot);
+  const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));
+  const activePlan = planFilter && planFilter !== "all" && planTitles.has(planFilter) ? planFilter : "all";
+
+  const planScoped = activePlan === "all"
+    ? normalized.slices
+    : normalized.slices.filter((slice) => slice.plan === activePlan);
+
+  const queryMatched = planScoped.filter((slice) => matchesSliceQuery(slice, query, planTitles.get(slice.plan)));
+
+  const inProgress = [];
+  const authorized = [];
+  const proposed = [];
+  const notKept = [];
+  const superseded = [];
+  const merged = [];
+
+  for (const slice of queryMatched) {
+    if (slice.state === "in progress") inProgress.push(slice);
+    else if (slice.state === "authorized") authorized.push(slice);
+    else if (slice.state === "proposed") proposed.push(slice);
+    else if (slice.state === "not kept") notKept.push(slice);
+    else if (slice.state === "superseded") superseded.push(slice);
+    else if (slice.state === "merged") merged.push(slice);
+  }
+
+  const lanes = [
+    { id: "in progress", label: "In progress", tone: "mint", slices: inProgress },
+    { id: "authorized", label: "Authorized", tone: "violet", slices: authorized },
+    { id: "proposed", label: "Proposed", tone: "sub", slices: proposed },
+  ];
+
+  const archivedSlices = [...notKept, ...superseded];
+  if (archivedSlices.length > 0) {
+    const label = notKept.length > 0 && superseded.length > 0
+      ? "Not kept / Superseded"
+      : notKept.length > 0 ? "Not kept" : "Superseded";
+    lanes.push({ id: "archived", label, tone: "dim", slices: archivedSlices });
+  }
+
+  const totalMergedInPlan = planScoped.filter((slice) => slice.state === "merged").length;
+  const expanded = typeof mergedExpanded === "boolean" ? mergedExpanded : !openOnly;
+
+  return {
+    planFilter: activePlan,
+    lanes,
+    merged: {
+      count: merged.length,
+      totalInPlan: totalMergedInPlan,
+      expanded,
+      slices: merged,
+    },
+  };
+}
+
+function finishOrder(refs, adjacency) {
+  const seen = new Set();
+  const ordered = [];
+  for (const start of refs) {
+    if (seen.has(start)) continue;
+    seen.add(start);
+    const stack = [[start, adjacency.get(start).values()]];
+    while (stack.length) {
+      const [ref, next] = stack[stack.length - 1];
+      const step = next.next();
+      if (step.done) {
+        ordered.push(ref);
+        stack.pop();
+      } else if (!seen.has(step.value)) {
+        seen.add(step.value);
+        stack.push([step.value, adjacency.get(step.value).values()]);
+      }
+    }
+  }
+  return ordered;
+}
+
+/** Build a plan-scoped dependency graph with cross-plan external dependency badges and SCC-safe columns. */
+export function buildScopedGraph(snapshot, {
+  planFilter = "all",
+  openOnly = true,
+} = {}) {
+  const normalized = normalizeSliceSnapshot(snapshot);
+  const progress = computePlanProgress(normalized);
+  const byRef = new Map(normalized.slices.map((slice) => [slice.ref, slice]));
+  const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));
+  const activePlan = planFilter && planFilter !== "all" && planTitles.has(planFilter) ? planFilter : "all";
+
+  let scopedSlices = [];
+  let scopeLabel = "";
+  let hiddenCompletedPlans = 0;
+
+  if (activePlan !== "all") {
+    scopedSlices = normalized.slices.filter((slice) => slice.plan === activePlan);
+    const planMeta = progress.byPlan.get(activePlan);
+    scopeLabel = planMeta ? planMeta.optionLabel : activePlan;
+  } else if (openOnly) {
+    const activePlanIds = new Set(progress.plans.filter((plan) => plan.open > 0).map((plan) => plan.name));
+    hiddenCompletedPlans = progress.plans.length - activePlanIds.size;
+    scopedSlices = normalized.slices.filter((slice) => activePlanIds.has(slice.plan));
+    scopeLabel = activePlanIds.size > 0
+      ? "All active plans (" + activePlanIds.size + " open)"
+      : "No active plans";
+  } else {
+    scopedSlices = normalized.slices;
+    scopeLabel = progress.summary.allOptionLabel;
+  }
+
+  const refs = scopedSlices.map((slice) => slice.ref);
+  const scopedSet = new Set(refs);
+  const forward = new Map(refs.map((ref) => [ref, new Set()]));
+  const reverse = new Map(refs.map((ref) => [ref, new Set()]));
+  const edges = [];
+  const externalDepsByRef = new Map();
+
+  for (const slice of scopedSlices) {
+    const external = [];
+    for (const dep of slice.dependsOn) {
+      if (!dep || !dep.target) continue;
+      if (scopedSet.has(dep.target)) {
+        if (!reverse.get(slice.ref).has(dep.target)) {
+          forward.get(dep.target).add(slice.ref);
+          reverse.get(slice.ref).add(dep.target);
+          edges.push({ from: dep.target, to: slice.ref, resolved: Boolean(dep.resolved) });
+        }
+      } else {
+        const targetSlice = byRef.get(dep.target);
+        external.push({
+          target: dep.target,
+          plan: targetSlice?.plan || dep.target.split("/")[0] || "",
+          planTitle: targetSlice ? (planTitles.get(targetSlice.plan) || targetSlice.plan) : "",
+          title: targetSlice?.title || "",
+          resolved: Boolean(dep.resolved),
+        });
+      }
+    }
+    if (external.length > 0) externalDepsByRef.set(slice.ref, external);
+  }
+
+  // Collapse cycles via Kosaraju SCC so depth assignment always terminates cleanly.
+  const owner = new Map();
+  const components = [];
+  for (const ref of finishOrder(refs, forward).reverse()) {
+    if (owner.has(ref)) continue;
+    const members = [ref];
+    const index = components.length;
+    components.push({ members, depth: 0 });
+    owner.set(ref, index);
+    for (let cursor = 0; cursor < members.length; cursor += 1) {
+      for (const prior of reverse.get(members[cursor])) {
+        if (owner.has(prior)) continue;
+        owner.set(prior, index);
+        members.push(prior);
+      }
+    }
+  }
+
+  const cycles = [];
+  for (const [index, { members, depth }] of components.entries()) {
+    if (members.length > 1 || forward.get(members[0]).has(members[0])) cycles.push(members);
+    for (const ref of members) {
+      for (const next of forward.get(ref)) {
+        const target = owner.get(next);
+        if (target !== index) components[target].depth = Math.max(components[target].depth, depth + 1);
+      }
+    }
+  }
+
+  const columns = [];
+  const independent = [];
+  const connected = new Set();
+  for (const slice of scopedSlices) {
+    const ref = slice.ref;
+    if (reverse.get(ref).size === 0 && forward.get(ref).size === 0) {
+      independent.push(ref);
+    } else {
+      connected.add(ref);
+      const depth = components[owner.get(ref)].depth;
+      if (!columns[depth]) columns[depth] = [];
+      columns[depth].push(ref);
+    }
+  }
+
+  return {
+    planFilter: activePlan,
+    openOnly: Boolean(openOnly),
+    scopeLabel,
+    hiddenCompletedPlans,
+    slices: scopedSlices,
+    scopedSet,
+    connected,
+    columns,
+    independent,
+    edges,
+    cycles,
+    externalDepsByRef,
+  };
+}
+
+/** Compute full transitive upstream and downstream dependency chains for a selected slice. */
+export function computeDependencyChain(edges, selectedRef) {
+  const upstream = new Set();
+  const downstream = new Set();
+  const upstreamEdges = new Set();
+  const downstreamEdges = new Set();
+
+  if (!selectedRef || !Array.isArray(edges)) {
+    return {
+      selected: null,
+      upstream,
+      downstream,
+      chain: new Set(),
+      edges: new Set(),
+      upstreamEdges,
+      downstreamEdges,
+    };
+  }
+
+  const incoming = new Map();
+  const outgoing = new Map();
+  for (const edge of edges) {
+    if (!edge || !edge.from || !edge.to) continue;
+    if (!incoming.has(edge.to)) incoming.set(edge.to, []);
+    incoming.get(edge.to).push(edge);
+    if (!outgoing.has(edge.from)) outgoing.set(edge.from, []);
+    outgoing.get(edge.from).push(edge);
+  }
+
+  const upVisited = new Set([selectedRef]);
+  const upQueue = [selectedRef];
+  while (upQueue.length) {
+    const current = upQueue.shift();
+    for (const edge of incoming.get(current) ?? []) {
+      upstreamEdges.add(edge.from + "->" + edge.to);
+      if (!upVisited.has(edge.from)) {
+        upVisited.add(edge.from);
+        upstream.add(edge.from);
+        upQueue.push(edge.from);
+      }
+    }
+  }
+
+  const downVisited = new Set([selectedRef]);
+  const downQueue = [selectedRef];
+  while (downQueue.length) {
+    const current = downQueue.shift();
+    for (const edge of outgoing.get(current) ?? []) {
+      downstreamEdges.add(edge.from + "->" + edge.to);
+      if (!downVisited.has(edge.to)) {
+        downVisited.add(edge.to);
+        downstream.add(edge.to);
+        downQueue.push(edge.to);
+      }
+    }
+  }
+
+  const chain = new Set([selectedRef, ...upstream, ...downstream]);
+  const chainEdges = new Set([...upstreamEdges, ...downstreamEdges]);
+  return {
+    selected: selectedRef,
+    upstream,
+    downstream,
+    chain,
+    edges: chainEdges,
+    upstreamEdges,
+    downstreamEdges,
+  };
+}
+
+function normalizeViewMode(mode) {
+  if (typeof mode !== "string") return null;
+  const lower = mode.trim().toLowerCase();
+  return VALID_VIEWS.has(lower) ? lower : null;
+}
+
+function isNarrowViewport() {
+  return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(max-width: 820px)").matches;
+}
+
+/** Mount the Study 02 plan-isolated List, Board, and Graph slice explorer. */
+export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
+  const doc = initialOptions?.document ?? root?.ownerDocument ?? globalThis.document;
+  let currentOptions = { ...(initialOptions || {}) };
+  let snapshot = normalizeSliceSnapshot(initialSnapshot);
+
+  let byRef = new Map();
+  let planNames = new Map();
+  let dependents = new Map();
+  let cycleByRef = new Map();
+  let planProgress = computePlanProgress(snapshot);
+
+  function reindexSnapshot(nextSnap) {
+    snapshot = normalizeSliceSnapshot(nextSnap);
+    byRef = new Map(snapshot.slices.map((slice) => [slice.ref, slice]));
+    planNames = new Map(snapshot.plans.map(({ name, title }) => [name, title]));
+    dependents = new Map(snapshot.slices.map(({ ref }) => [ref, []]));
+    for (const slice of snapshot.slices) {
+      for (const dep of slice.dependsOn) {
+        if (!dep || !dep.target || !dependents.has(dep.target)) continue;
+        const list = dependents.get(dep.target);
+        if (!list.some((edge) => edge.to === slice.ref)) {
+          list.push({ from: dep.target, to: slice.ref, resolved: Boolean(dep.resolved) });
+        }
+      }
+    }
+    cycleByRef = new Map(
+      (snapshot.graph.cycles ?? []).flatMap((cycle) => cycle.map((ref) => [ref, cycle])),
+    );
+    planProgress = computePlanProgress(snapshot);
+  }
+
+  reindexSnapshot(initialSnapshot);
+
+  let lastOptionOpenOnly = typeof currentOptions.openOnly === "boolean" ? currentOptions.openOnly : undefined;
+
+  let view = "list";
+  let planFilter = typeof currentOptions.planFilter === "string" ? (currentOptions.planFilter || "all") : "all";
+  let openOnly = lastOptionOpenOnly !== undefined ? lastOptionOpenOnly : true;
+  let boardMergedExpanded = !openOnly;
+  let statusFilter = "all";
+  let searchQuery = "";
+  let selected = null;
+
+  let sliceNodes = new Map();
+  let graphState = null;
   let edgeNodes = [];
+  let restoreToken = 0;
+  let pendingRafId = null;
+
+  function isPlanControlled() {
+    return typeof currentOptions.planFilter === "string";
+  }
+
+  function isOpenOnlyControlled() {
+    return typeof currentOptions.openOnly === "boolean";
+  }
+
+  function cancelPendingRestore() {
+    restoreToken += 1;
+    if (pendingRafId !== null && typeof globalThis.cancelAnimationFrame === "function") {
+      globalThis.cancelAnimationFrame(pendingRafId);
+      pendingRafId = null;
+    }
+  }
+
+  function pickDefaultSelection() {
+    const filtered = filterSlices(snapshot, { planFilter, openOnly, statusFilter, query: searchQuery });
+    const pool = filtered.slices.length ? filtered.slices
+      : filtered.planScoped.length ? filtered.planScoped
+        : snapshot.slices;
+    const candidate = pool.find((slice) => slice.state === "in progress")
+      ?? pool.find((slice) => slice.state === "authorized" && !slice.ready)
+      ?? pool.find((slice) => slice.state === "authorized")
+      ?? pool[0];
+    return candidate?.ref ?? null;
+  }
+
+  selected = pickDefaultSelection();
 
   function make(tag, attributes = {}, text) {
-    const node = document.createElement(tag);
-    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
+    const node = doc.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      if (value === undefined || value === null || name.toLowerCase() === "style") continue;
+      node.setAttribute(name, String(value));
+    }
     if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function svgShape(tag, attributes = {}) {
+    const node = doc.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      if (value === undefined || value === null || name.toLowerCase() === "style") continue;
+      node.setAttribute(name, String(value));
+    }
     return node;
   }
 
   function button(text, attributes, action) {
     const node = make("button", { type: "button", ...attributes }, text);
-    node.addEventListener("click", action);
+    if (action) node.addEventListener("click", action);
     return node;
   }
 
-  function readiness(slice) {
-    if (slice.state !== "authorized") return "";
-    return slice.ready ? "Ready to build" : "Blocked";
-  }
-
-  function focusDetails() {
-    inspector.querySelector(".inspect-heading")?.focus();
-  }
-
-  function select(ref, jump = false) {
-    if (!byRef.has(ref)) return false;
-    if (selected !== ref) {
-      selected = ref;
-      showSelection();
+  function externalLink(value, label) {
+    try {
+      const url = new URL(value);
+      if (url.origin !== "https://github.com" || url.username || url.password) return label;
+      return make("a", { href: url.href, target: "_blank", rel: "noopener noreferrer" }, label);
+    } catch {
+      return label;
     }
-    if (jump) focusDetails();
+  }
+
+  function countWord(number, word) {
+    return number + " " + word + (number === 1 ? "" : "s");
+  }
+
+  function createTagNode(slice) {
+    const { label, toneClass } = describeSliceTag(slice);
+    return make("span", { class: "tag " + toneClass }, label);
+  }
+
+  // Persistent DOM skeleton so in-place update() preserves search focus and scroll.
+  root.classList.add("upshot-slices");
+  root.addEventListener("pointerdown", cancelPendingRestore);
+  root.addEventListener("keydown", cancelPendingRestore);
+
+  const header = make("header", { class: "header" });
+  const headerTitle = make("div", { class: "header-title" });
+  const heading = make("h2", {}, "Slices");
+  const counts = make("p", { class: "dim" });
+  headerTitle.append(heading, counts);
+
+  const headerControls = make("div", { class: "header-controls" });
+  const planWrap = make("div", { class: "sel-wrap slice-plan-wrap" });
+  const planLabel = make("label", { for: "slice-plan-sel" }, "Plan");
+  const planSelect = make("select", { id: "slice-plan-sel", "aria-label": "Filter by plan" });
+  planSelect.addEventListener("change", (event) => {
+    const nextPlan = event?.target?.value || "all";
+    planFilter = nextPlan;
+    renderAll();
+  });
+  planWrap.append(planLabel, planSelect);
+
+  const modes = make("div", { class: "seg views", role: "group", "aria-label": "Slice view" });
+  for (const [modeKey, modeLabel] of [["list", "List"], ["board", "Board"], ["graph", "Graph"]]) {
+    modes.append(button(modeLabel, { "data-mode": modeKey }, () => {
+      if (view === modeKey) return;
+      view = modeKey;
+      renderAll();
+    }));
+  }
+
+  const standaloneScope = make("div", { class: "chips slice-scope-chips", role: "group", "aria-label": "Slice scope" });
+  const scopeOpenBtn = button("Open only", { class: "chip", "data-scope": "open" }, () => {
+    if (openOnly) return;
+    openOnly = true;
+    boardMergedExpanded = false;
+    if (statusFilter === "merged") statusFilter = "all";
+    renderAll();
+  });
+  const scopeAllBtn = button("Include merged", { class: "chip", "data-scope": "all" }, () => {
+    if (!openOnly) return;
+    openOnly = false;
+    boardMergedExpanded = true;
+    renderAll();
+  });
+  standaloneScope.append(scopeOpenBtn, scopeAllBtn);
+  headerControls.append(planWrap, modes, standaloneScope);
+  header.append(headerTitle, headerControls);
+
+  const notices = make("div", { class: "slice-notices" });
+
+  // Persistent compact toolbar (status chips + quick search).
+  const toolbar = make("div", { class: "slice-toolbar" });
+  const statusChipsEl = make("div", { class: "chips slice-status-chips", role: "group", "aria-label": "Filter by status" });
+  const searchWrap = make("div", { class: "slice-search-wrap" });
+  const searchInput = make("input", {
+    type: "search",
+    class: "slice-search",
+    placeholder: "Search ref, title, or summary…",
+    "aria-label": "Search slices",
+  });
+  const searchClearBtn = button("×", {
+    class: "slice-search-clear",
+    "aria-label": "Clear search",
+    title: "Clear search",
+  }, () => {
+    if (!searchQuery) return;
+    searchQuery = "";
+    searchInput.value = "";
+    syncSearchClear();
+    renderWorkspace({ preserveFocus: false });
+    focusNoScroll(searchInput);
+  });
+  searchClearBtn.hidden = true;
+
+  function syncSearchClear() {
+    searchClearBtn.hidden = !searchQuery;
+  }
+
+  searchInput.addEventListener("input", (event) => {
+    searchQuery = String(event?.target?.value ?? "");
+    syncSearchClear();
+    renderWorkspace();
+  });
+  searchInput.addEventListener("keydown", (event) => {
+    if (event?.key === "Escape" && searchQuery) {
+      searchQuery = "";
+      searchInput.value = "";
+      syncSearchClear();
+      renderWorkspace();
+    }
+  });
+  searchWrap.append(searchInput, searchClearBtn);
+  toolbar.append(statusChipsEl, searchWrap);
+
+  const layout = make("div", { class: "slice-layout" });
+  const mainSurface = make("div", { class: "slice-surface" });
+  const workspace = make("div", { class: "slice-workspace" });
+  mainSurface.append(toolbar, workspace);
+
+  const standaloneInspector = make("aside", {
+    class: "inspector slice-inspector",
+    "aria-label": "Selected slice details",
+  });
+  standaloneInspector.addEventListener("pointerdown", cancelPendingRestore);
+  standaloneInspector.addEventListener("keydown", cancelPendingRestore);
+
+  layout.append(mainSurface);
+  root.replaceChildren(header, notices, layout);
+
+  function getInspectorTarget() {
+    return currentOptions.inspectorEl || standaloneInspector;
+  }
+
+  function syncLayoutChrome() {
+    const externalInspector = Boolean(currentOptions.inspectorEl);
+    layout.classList.toggle("slice-split", !externalInspector);
+    if (externalInspector) {
+      if (standaloneInspector.parentNode === layout) standaloneInspector.remove();
+    } else if (standaloneInspector.parentNode !== layout) {
+      layout.append(standaloneInspector);
+    }
+
+    const controlledPlan = isPlanControlled();
+    planWrap.hidden = controlledPlan || planProgress.plans.length === 0;
+    const controlledOpenOnly = isOpenOnlyControlled();
+    standaloneScope.hidden = controlledOpenOnly;
+  }
+
+  function renderHeader() {
+    counts.textContent = [
+      countWord(planProgress.summary.totalPlans, "plan"),
+      countWord(planProgress.summary.total, "slice"),
+      planProgress.summary.inProgress + " in progress",
+      planProgress.summary.blocked + " blocked",
+    ].join(" · ");
+
+    planSelect.replaceChildren();
+    const allOpt = make("option", { value: "all" }, planProgress.summary.allOptionLabel);
+    if (planFilter === "all") allOpt.selected = true;
+    planSelect.append(allOpt);
+    for (const plan of planProgress.plans) {
+      const opt = make("option", { value: plan.name }, plan.optionLabel);
+      if (plan.name === planFilter) opt.selected = true;
+      planSelect.append(opt);
+    }
+    planSelect.value = planFilter;
+
+    for (const control of modes.children) {
+      control.setAttribute("aria-pressed", String(control.getAttribute("data-mode") === view));
+    }
+    scopeOpenBtn.setAttribute("aria-pressed", String(openOnly));
+    scopeAllBtn.setAttribute("aria-pressed", String(!openOnly));
+  }
+
+  function renderNotices() {
+    notices.replaceChildren();
+    if (!snapshot.problems.length) return;
+    const notice = make("details", { class: "panel notice" });
+    const list = make("ul", { class: "notice-list" });
+    for (const problem of snapshot.problems) {
+      list.append(make("li", {}, problem));
+    }
+    notice.append(make("summary", {}, countWord(snapshot.problems.length, "plan issue")), list);
+    notices.append(notice);
+  }
+
+  function renderStatusChips(filtered) {
+    statusChipsEl.replaceChildren();
+    if (view !== "list") {
+      statusChipsEl.hidden = true;
+      return;
+    }
+    statusChipsEl.hidden = false;
+    for (const chip of filtered.chips) {
+      const node = button(chip.label + " " + chip.count, {
+        class: "chip",
+        "data-filter": chip.key,
+        "aria-pressed": String(filtered.statusFilter === chip.key),
+      }, () => {
+        if (statusFilter === chip.key) return;
+        statusFilter = chip.key;
+        renderWorkspace();
+      });
+      statusChipsEl.append(node);
+    }
+  }
+
+  function focusNoScroll(node) {
+    if (!node || typeof node.focus !== "function") return;
+    try {
+      node.focus({ preventScroll: true });
+    } catch {
+      node.focus();
+    }
+  }
+
+  function focusInspector() {
+    cancelPendingRestore();
+    focusNoScroll(getInspectorTarget()?.querySelector?.(".insp-title"));
+  }
+
+  function selectInternal(ref, { jump = false, notify = false, fromInspector = false } = {}) {
+    if (!ref || !byRef.has(ref)) return false;
+    const slice = byRef.get(ref);
+    const planControlled = isPlanControlled();
+    const openOnlyControlled = isOpenOnlyControlled();
+    const canRevealMerged = !openOnlyControlled || (!fromInspector && jump);
+    const canSwitchPlan = !planControlled;
+    let needsRender = false;
+
+    if (slice.state === "merged") {
+      if (openOnly && canRevealMerged) {
+        openOnly = false;
+        needsRender = true;
+      }
+      if (!boardMergedExpanded && (!openOnly || canRevealMerged)) {
+        boardMergedExpanded = true;
+        needsRender = true;
+      }
+    }
+    if (planFilter !== "all" && slice.plan !== planFilter && canSwitchPlan) {
+      planFilter = slice.plan;
+      needsRender = true;
+    }
+    const hiddenByControlledFilter = (planFilter !== "all" && slice.plan !== planFilter)
+      || (openOnly && slice.state === "merged");
+    if (!hiddenByControlledFilter) {
+      if (statusFilter !== "all" && !matchesStatusFilter(slice, statusFilter)) {
+        statusFilter = "all";
+        needsRender = true;
+      }
+      if (searchQuery && !matchesSliceQuery(slice, searchQuery, planNames.get(slice.plan))) {
+        searchQuery = "";
+        searchInput.value = "";
+        syncSearchClear();
+        needsRender = true;
+      }
+    }
+
+    selected = ref;
+    if (needsRender) {
+      renderAll({ preserveFocus: !jump });
+    } else {
+      applySelectionHighlights();
+      renderInspector();
+    }
+    if (notify && typeof currentOptions.onSelect === "function") {
+      currentOptions.onSelect(ref);
+    }
+    if (jump) focusInspector();
     return true;
   }
 
-  function sliceButton(slice, style, detailed = true) {
-    const node = button(undefined, { class: style, "data-ref": slice.ref, "data-state": slice.state, title: slice.title }, () => select(slice.ref, matchMedia("(max-width: 740px)").matches));
-    const label = make("span");
-    label.append(make("span", { class: "label" }, slice.ref), make("strong", {}, slice.title));
-    node.append(label);
-    if (style === "row" || !detailed) node.append(make("span", { class: "state" }, states.get(slice.state)));
-    if (detailed && readiness(slice)) {
-      node.append(make("span", { class: "meta " + (slice.ready ? "ready" : "waiting") }, readiness(slice)));
+  function renderPlanHeader(planMeta) {
+    const hdr = make("div", { class: "plan-hdr" });
+    hdr.append(make("strong", {}, planMeta.title));
+
+    const prog = make("span", { class: "plan-prog" });
+    prog.append(make("span", {}, planMeta.merged + "/" + planMeta.total + " merged"));
+    if (planMeta.inProgress > 0) {
+      prog.append(make("span", { class: "plan-prog-active" }, "· " + planMeta.inProgress + " in progress"));
     }
-    buttons.set(slice.ref, node);
+    const bar = make("span", { class: "prog-bar", "aria-hidden": "true" });
+    const fill = make("i");
+    fill.style.setProperty("--w", planMeta.pct + "%");
+    bar.append(fill);
+    prog.append(bar);
+    hdr.append(prog);
+    return hdr;
+  }
+
+  function renderSliceRow(slice) {
+    const node = button(undefined, {
+      class: "slice-row",
+      "data-ref": slice.ref,
+      "data-slice": slice.ref,
+      "data-state": slice.state,
+      "aria-pressed": String(slice.ref === selected),
+      title: slice.title,
+    }, () => selectInternal(slice.ref, { jump: isNarrowViewport(), notify: true }));
+
+    const textCol = make("span", { class: "slice-row-main" });
+    textCol.append(
+      make("span", { class: "ref" }, slice.ref),
+      make("span", { class: "stitle" }, slice.title),
+    );
+    node.append(textCol, createTagNode(slice));
+    sliceNodes.set(slice.ref, node);
     return node;
   }
 
-  function listView() {
-    const panel = make("div", { class: "panel" });
-    const filters = make("div", { class: "controls filters", role: "group", "aria-label": "Filter by status" });
-    const groups = make("div");
-    function showGroups() {
-      groups.replaceChildren();
-      buttons.clear();
-      for (const control of filters.children) control.setAttribute("aria-pressed", control.dataset.filter === filter);
-      const matching = filter === "all" ? slices : byState.get(filter);
-      const grouped = new Map(plans.map(({ name }) => [name, []]));
-      for (const slice of matching) grouped.get(slice.plan).push(slice);
-      for (const { name, title } of plans) {
-        const listed = grouped.get(name);
-        if (!listed.length) continue;
-        const group = make("section", { class: "plan" });
-        group.append(make("h3", {}, title));
-        for (const slice of listed) group.append(sliceButton(slice, "row"));
-        groups.append(group);
+  function renderBoardCard(slice, showTag = false) {
+    const node = button(undefined, {
+      class: "card",
+      "data-ref": slice.ref,
+      "data-slice": slice.ref,
+      "data-state": slice.state,
+      "aria-pressed": String(slice.ref === selected),
+      title: slice.title,
+    }, () => selectInternal(slice.ref, { jump: isNarrowViewport(), notify: true }));
+
+    node.append(
+      make("span", { class: "ref" }, slice.ref),
+      make("span", { class: "stitle" }, slice.title),
+    );
+    if (showTag || slice.state === "authorized" || ARCHIVED_STATES.has(slice.state)) {
+      const tagRow = make("div", { class: "card-tags" });
+      tagRow.append(createTagNode(slice));
+      node.append(tagRow);
+    }
+    sliceNodes.set(slice.ref, node);
+    return node;
+  }
+
+  function renderListView(filtered) {
+    const container = make("div", { class: "list-view" });
+    const grouped = new Map();
+    for (const slice of filtered.slices) {
+      if (!grouped.has(slice.plan)) grouped.set(slice.plan, []);
+      grouped.get(slice.plan).push(slice);
+    }
+
+    for (const planMeta of planProgress.plans) {
+      const list = grouped.get(planMeta.name);
+      if (!list || !list.length) continue;
+      const group = make("section", { class: "plan-group" });
+      group.append(renderPlanHeader(planMeta));
+      for (const slice of list) group.append(renderSliceRow(slice));
+      container.append(group);
+    }
+
+    if (!filtered.slices.length) {
+      const empty = make("div", { class: "slice-empty", role: "status" });
+      if (openOnly && filtered.mergedCount > 0 && !searchQuery) {
+        empty.append(
+          make("p", { class: "dim" }, "All " + filtered.mergedCount + " slices in this view are merged."),
+        );
+        if (isOpenOnlyControlled()) {
+          empty.append(make("p", { class: "dim" }, "Switch to Include merged above to view them."));
+        } else {
+          empty.append(button("Include merged (" + filtered.mergedCount + ")", { class: "slice-action-btn" }, () => {
+            openOnly = false;
+            boardMergedExpanded = true;
+            renderAll();
+          }));
+        }
+      } else {
+        empty.append(make("p", { class: "dim" }, "No slices match this filter."));
       }
-      if (!matching.length) groups.append(make("p", { class: "dim", role: "status" }, "No slices match this status."));
-      showSelection();
+      container.append(empty);
     }
-    for (const [key, label] of [["all", "All"], ...states]) {
-      const count = key === "all" ? slices.length : byState.get(key).length;
-      if (count === 0) continue;
-      filters.append(button(label + " " + count, { "data-filter": key }, () => {
-        filter = key;
-        showGroups();
-      }));
-    }
-    panel.append(filters, groups);
-    showGroups();
-    return panel;
+
+    return container;
   }
 
-  function boardView() {
-    const board = make("div", { class: "board" });
-    for (const [state, label] of states) {
-      const laneSlices = byState.get(state);
-      if (!laneSlices.length && (state === "not kept" || state === "superseded")) continue;
-      const lane = make("section", { class: "lane", "data-state": state });
-      const title = make("h3", {}, label);
-      title.append(make("span", { class: "dim" }, laneSlices.length));
-      lane.append(title);
-      for (const slice of laneSlices) lane.append(sliceButton(slice, "tile"));
-      board.append(lane);
+  function renderBoardView() {
+    const model = groupBoardLanes(snapshot, {
+      planFilter,
+      openOnly,
+      query: searchQuery,
+      mergedExpanded: boardMergedExpanded,
+    });
+    const wrap = make("div", { class: "board-view" });
+    const board = make("div", {
+      class: model.lanes.length > 3 ? "board has-archived" : "board",
+    });
+
+    for (const lane of model.lanes) {
+      const section = make("section", { class: "lane", "data-lane": lane.id, "data-tone": lane.tone });
+      const headerRow = make("div", { class: "lane-h" });
+      headerRow.append(
+        make("span", { class: "lane-title" }, lane.label),
+        make("span", { class: "lane-count" }, String(lane.slices.length)),
+      );
+      const list = make("div", { class: "lane-list", "data-lane": lane.id });
+      if (lane.slices.length) {
+        for (const slice of lane.slices) list.append(renderBoardCard(slice));
+      } else {
+        list.append(make("span", { class: "lane-empty" }, "None"));
+      }
+      section.append(headerRow, list);
+      board.append(section);
     }
-    return board;
+    wrap.append(board);
+
+    if (model.merged.totalInPlan > 0) {
+      const bannerCount = searchQuery
+        ? model.merged.count + "/" + model.merged.totalInPlan
+        : String(model.merged.count);
+      const bannerText = model.merged.expanded
+        ? "Merged (" + bannerCount + ")"
+        : "Merged (" + bannerCount + ") collapsed — keeps lanes & sticky inspector crisp";
+      const toggleText = model.merged.expanded ? "Hide merged ▾" : "Show merged ▸";
+      const banner = button(undefined, {
+        class: "merged-banner",
+        "aria-expanded": String(model.merged.expanded),
+        "data-toggle-merged": "1",
+      }, () => {
+        boardMergedExpanded = !boardMergedExpanded;
+        renderWorkspace();
+      });
+      banner.append(
+        make("span", {}, bannerText),
+        make("span", { class: "merged-toggle" }, toggleText),
+      );
+      wrap.append(banner);
+
+      if (model.merged.expanded) {
+        const mergedSection = make("section", {
+          class: "lane merged-lane",
+          "data-lane": "merged",
+          "data-tone": "sky",
+        });
+        const mergedList = make("div", { class: "lane-list merged-grid", "data-lane": "merged" });
+        if (model.merged.slices.length) {
+          for (const slice of model.merged.slices) mergedList.append(renderBoardCard(slice, true));
+        } else {
+          mergedList.append(make("span", { class: "lane-empty" }, "No merged slices match this search."));
+        }
+        mergedSection.append(mergedList);
+        wrap.append(mergedSection);
+      }
+    }
+
+    return wrap;
   }
 
-  function svgShape(tag, attributes) {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
+  function renderGraphNode(slice, externalDeps, isSearchMatch) {
+    const classes = ["g-node"];
+    if (slice.state === "merged") classes.push("merged");
+    if (isSearchMatch) classes.push("search-match");
+    const node = button(undefined, {
+      class: classes.join(" "),
+      "data-ref": slice.ref,
+      "data-slice": slice.ref,
+      "data-state": slice.state,
+      "aria-pressed": String(slice.ref === selected),
+      title: slice.title,
+    }, () => selectInternal(slice.ref, { jump: isNarrowViewport(), notify: true }));
+
+    node.append(
+      make("span", { class: "ref" }, slice.ref),
+      make("span", { class: "stitle" }, slice.title),
+    );
+    const metaRow = make("div", { class: "g-node-meta" });
+    metaRow.append(createTagNode(slice));
+    if (externalDeps && externalDeps.length) {
+      for (const ext of externalDeps) {
+        const badge = make("span", {
+          class: "ext-badge " + (ext.resolved ? "ext-resolved" : "ext-waiting"),
+          title: "External prerequisite: " + ext.target + (ext.resolved ? " (Merged)" : " (Waiting)"),
+        }, "↗ " + ext.target);
+        metaRow.append(badge);
+      }
+    }
+    node.append(metaRow);
+    sliceNodes.set(slice.ref, node);
     return node;
   }
 
-  function drawEdges(image, positions, width, height) {
-    for (const edge of graph.edges) {
+  function drawGraphEdges(image, edges, positions, width, height) {
+    for (const edge of edges) {
       const source = positions.get(edge.from);
       const target = positions.get(edge.to);
+      if (!source || !target) continue;
       const start = source.x + width;
       const y = source.y + height / 2;
-      const end = target.x > source.x ? target.x : target.x + width;
-      const targetY = target.y + height / 2;
       const ahead = target.x > source.x;
+      const end = ahead ? target.x : target.x + width;
+      const targetY = target.y + height / 2;
       const bend = ahead ? (start + end) / 2 : start + 30;
       const endY = edge.from === edge.to ? targetY + 20 : targetY;
       const tip = ahead ? end - 8 : end + 8;
-      const group = svgShape("g", { class: edge.resolved ? "edge" : "edge waiting" });
+      const group = svgShape("g", {
+        class: edge.resolved ? "edge" : "edge waiting",
+        "data-edge": edge.from + "->" + edge.to,
+      });
       group.append(
-        svgShape("path", { d: "M" + start + " " + y + " C" + bend + " " + y + " " + bend + " " + endY + " " + tip + " " + endY }),
-        svgShape("polygon", { points: end + "," + endY + " " + tip + "," + (endY - 5) + " " + tip + "," + (endY + 5) }),
+        svgShape("path", {
+          d: "M" + start + " " + y + " C" + bend + " " + y + " " + bend + " " + endY + " " + tip + " " + endY,
+        }),
+        svgShape("polygon", {
+          points: end + "," + endY + " " + tip + "," + (endY - 5) + " " + tip + "," + (endY + 5),
+        }),
       );
       image.append(group);
       edgeNodes.push([edge, group]);
     }
   }
 
-  function graphView() {
-    const panel = make("div", { class: "panel" });
-    const legend = make("div", { class: "legend" });
-    for (const [text, style] of [["Prerequisite merged", ""], ["Waiting for merge", "dash"]]) {
-      const item = make("span");
-      item.append(make("i", { class: style, "aria-hidden": "true" }), text);
-      legend.append(item);
+  function renderGraphView() {
+    graphState = buildScopedGraph(snapshot, { planFilter, openOnly });
+    const wrap = make("div", { class: "graph-wrap" });
+
+    const bar = make("div", { class: "graph-bar" });
+    const scopeEl = make("span", { class: "graph-scope" }, "Scoped to: ");
+    scopeEl.append(make("strong", {}, graphState.scopeLabel));
+    if (graphState.hiddenCompletedPlans > 0) {
+      scopeEl.append(make("span", { class: "graph-note" },
+        " · " + countWord(graphState.hiddenCompletedPlans, "completed plan") + " hidden"));
     }
-    legend.append(make("span", {}, "Prerequisite → dependent"), button("Selected slice details", { class: "link-button" }, focusDetails));
-    panel.append(legend);
-    if (graph.columns.length) {
-      const width = 184, height = 80, gapX = 64, gapY = 12;
-      const viewport = make("div", { class: "viewport", tabindex: "0", role: "region", "aria-label": "Dependency graph" });
+
+    const legend = make("span", { class: "graph-legend" });
+    const mergedLeg = make("span", { class: "graph-legend-item" });
+    mergedLeg.append(make("i", { class: "graph-leg-line", "aria-hidden": "true" }), "Merged prereq");
+    const waitLeg = make("span", { class: "graph-legend-item" });
+    waitLeg.append(make("i", { class: "graph-leg-line dash", "aria-hidden": "true" }), "Waiting");
+    legend.append(mergedLeg, waitLeg);
+    bar.append(scopeEl, legend);
+    wrap.append(bar);
+
+    if (!graphState.slices.length) {
+      const empty = make("div", { class: "slice-empty", role: "status" });
+      if (openOnly && snapshot.slices.length > 0) {
+        empty.append(
+          make("p", { class: "dim" }, "No active plans to graph in Open-only mode."),
+        );
+        if (isOpenOnlyControlled()) {
+          empty.append(make("p", { class: "dim" }, "Switch to Include merged above to view completed plans."));
+        } else {
+          empty.append(button("Include merged plans", { class: "slice-action-btn" }, () => {
+            openOnly = false;
+            boardMergedExpanded = true;
+            renderAll();
+          }));
+        }
+      } else {
+        empty.append(make("p", { class: "dim" }, "No slices in this plan scope."));
+      }
+      wrap.append(empty);
+      return wrap;
+    }
+
+    const hasQuery = Boolean(searchQuery.trim());
+    const matchingRefs = new Set(
+      graphState.slices
+        .filter((slice) => matchesSliceQuery(slice, searchQuery, planNames.get(slice.plan)))
+        .map((slice) => slice.ref),
+    );
+    if (hasQuery) {
+      scopeEl.append(make("span", { class: "graph-note" },
+        " · " + (matchingRefs.size ? countWord(matchingRefs.size, "match").replace("matchs", "matches") : "No matches")));
+    }
+
+    if (graphState.columns.length) {
+      const hasExternal = graphState.externalDepsByRef.size > 0;
+      const width = 196;
+      const height = hasExternal ? 104 : 90;
+      const gapX = 52;
+      const gapY = 12;
+      const viewport = make("div", {
+        class: "viewport",
+        tabindex: "0",
+        role: "region",
+        "aria-label": "Dependency graph",
+      });
       const chart = make("div", { class: "graph" });
       const positions = new Map();
-      const rows = Math.max(...graph.columns.map((column) => column.length));
-      chart.style.gridTemplateColumns = "repeat(" + graph.columns.length + ", " + width + "px)";
+      const rows = Math.max(...graphState.columns.map((col) => col.length));
+      chart.style.gridTemplateColumns = "repeat(" + graphState.columns.length + ", " + width + "px)";
       chart.style.gridAutoRows = height + "px";
       chart.style.gap = gapY + "px " + gapX + "px";
-      chart.style.paddingRight = gapX / 2 + "px";
+      chart.style.paddingRight = (gapX / 2) + "px";
+
       const image = svgShape("svg", {
-        width: graph.columns.length * (width + gapX) - gapX / 2,
+        class: "graph-svg",
+        width: graphState.columns.length * (width + gapX) - gapX / 2,
         height: rows * (height + gapY) - gapY,
         "aria-hidden": "true",
       });
       chart.append(image);
-      graph.columns.forEach((column, x) => column.forEach((ref, y) => {
-        const tile = sliceButton(byRef.get(ref), "tile", false);
-        positions.set(ref, { x: x * (width + gapX), y: y * (height + gapY) });
-        tile.style.gridArea = (y + 1) + " / " + (x + 1);
-        tile.style.height = height + "px";
-        chart.append(tile);
-      }));
-      drawEdges(image, positions, width, height);
+
+      graphState.columns.forEach((column, colIdx) => {
+        column.forEach((ref, rowIdx) => {
+          const slice = byRef.get(ref);
+          if (!slice) return;
+          const node = renderGraphNode(
+            slice,
+            graphState.externalDepsByRef.get(ref),
+            hasQuery && matchingRefs.has(ref),
+          );
+          positions.set(ref, { x: colIdx * (width + gapX), y: rowIdx * (height + gapY) });
+          node.style.gridArea = (rowIdx + 1) + " / " + (colIdx + 1);
+          node.style.height = height + "px";
+          chart.append(node);
+        });
+      });
+
+      drawGraphEdges(image, graphState.edges, positions, width, height);
       viewport.append(chart);
-      panel.append(viewport);
+      wrap.append(viewport);
     }
-    if (graph.independent.length) {
+
+    if (graphState.independent.length) {
+      const indHeading = make("h3", { class: "graph-foot" },
+        graphState.columns.length ? "Independent slices" : "Slices in scope (no intra-plan dependencies)");
       const grid = make("div", { class: "independent" });
-      for (const ref of graph.independent) grid.append(sliceButton(byRef.get(ref), "tile", false));
-      panel.append(make("h3", { class: "label graph-foot" }, "Independent slices"), grid);
+      for (const ref of graphState.independent) {
+        const slice = byRef.get(ref);
+        if (!slice) continue;
+        grid.append(renderGraphNode(
+          slice,
+          graphState.externalDepsByRef.get(ref),
+          hasQuery && matchingRefs.has(ref),
+        ));
+      }
+      wrap.append(indHeading, grid);
     }
-    return panel;
+
+    return wrap;
   }
 
-  function addFact(facts, name, value) {
-    const row = make("div");
-    const detail = make("dd");
-    detail.append(value);
-    row.append(make("dt", {}, name), detail);
+  function applySelectionHighlights() {
+    for (const [ref, node] of sliceNodes) {
+      node.setAttribute("aria-pressed", String(ref === selected));
+    }
+
+    if (view !== "graph" || !graphState) return;
+    const hasConnectedSelection = Boolean(selected && graphState.connected.has(selected));
+    const hasQuery = Boolean(searchQuery.trim());
+    const chain = hasConnectedSelection
+      ? computeDependencyChain(graphState.edges, selected)
+      : null;
+
+    for (const [ref, node] of sliceNodes) {
+      if (chain) {
+        const inChain = chain.chain.has(ref);
+        node.classList.toggle("chain-upstream", chain.upstream.has(ref));
+        node.classList.toggle("chain-downstream", chain.downstream.has(ref));
+        node.classList.toggle("dimmed", !inChain);
+      } else {
+        node.classList.remove("chain-upstream", "chain-downstream");
+        if (hasQuery) {
+          node.classList.toggle("dimmed", !node.classList.contains("search-match"));
+        } else {
+          node.classList.remove("dimmed");
+        }
+      }
+    }
+
+    for (const [edge, group] of edgeNodes) {
+      const key = edge.from + "->" + edge.to;
+      if (chain) {
+        const related = chain.edges.has(key);
+        group.classList.toggle("related", related);
+        group.classList.toggle("dimmed", !related);
+      } else {
+        group.classList.remove("related", "dimmed");
+      }
+    }
+  }
+
+  function addFact(facts, label, value) {
+    const row = make("div", { class: "fact-row" });
+    const dt = make("dt", {}, label);
+    const dd = make("dd");
+    dd.append(value);
+    row.append(dt, dd);
     facts.append(row);
   }
 
-  function items(values, renderItem) {
-    if (!values.length) return "None";
-    const list = make("ul");
+  function renderFactList(values, renderItem) {
+    if (!values.length) return make("span", { class: "fact-none" }, "None");
+    const list = make("ul", { class: "fact-list" });
     for (const value of values) {
-      const item = make("li");
+      const item = make("li", { class: "fact-item" });
       renderItem(item, value);
       list.append(item);
     }
     return list;
   }
 
-  function refButton(ref) {
-    const slice = byRef.get(ref);
-    return button(ref + " · " + slice.title, { class: "link-button" }, () => select(ref, true));
-  }
-
-  function showSelection() {
-    for (const [ref, node] of buttons) node.setAttribute("aria-pressed", ref === selected);
-    for (const [edge, node] of edgeNodes) node.classList.toggle("related", edge.from === selected || edge.to === selected);
-    const slice = byRef.get(selected);
-    if (!slice) return;
-    inspector.dataset.state = slice.state;
-    inspector.replaceChildren(
-      make("div", { class: "label" }, planNames.get(slice.plan) + " / " + slice.ref),
-      make("h3", { class: "inspect-heading", tabindex: "-1" }, slice.title),
-      make("span", { class: "state" }, states.get(slice.state)),
-    );
-    if (slice.summary) inspector.append(make("p", {}, slice.summary));
-    const facts = make("dl", { class: "facts" });
-    if (slice.authorizedOn) addFact(facts, "Authorized on", slice.authorizedOn);
-    if (readiness(slice)) addFact(facts, "Readiness", make("span", { class: slice.ready ? "ready" : "waiting" }, readiness(slice)));
-    if (slice.gates) addFact(facts, "Gates", slice.gates);
-    if (slice.merge) addFact(facts, "Merge policy", slice.merge);
-    addFact(facts, "Plan", slice.planUrl ? externalLink(slice.planUrl, "Open plan section") : slice.path + "#" + slice.anchor);
-    if (slice.prs.length) {
-      addFact(facts, "Delivered in", items(slice.prs, (item, { number, url }) => {
-        item.append(url ? externalLink(url, "PR #" + number) : "PR #" + number);
-      }));
+  function refButton(ref, currentPlan, section = "") {
+    const target = byRef.get(ref);
+    const label = target ? ref + " · " + target.title : ref;
+    const node = button(label, {
+      class: "insp-link",
+      "data-insp-ref": ref,
+      "data-insp-section": section || undefined,
+    }, () => selectInternal(ref, { jump: true, notify: true, fromInspector: true }));
+    if (target && currentPlan && target.plan !== currentPlan) {
+      node.setAttribute("data-cross-plan", target.plan);
     }
-    if (cycleByRef.has(slice.ref)) {
-      addFact(facts, "Dependency cycle", items(cycleByRef.get(slice.ref), (item, ref) => item.append(refButton(ref))));
-    }
-    addFact(facts, "Depends on", items(slice.dependsOn, (item, dependency) => {
-      if (!dependency.target) {
-        item.append(dependency.text, make("span", { class: "waiting" }, " · Unresolved reference"));
-      } else {
-        item.append(refButton(dependency.target), make("span", { class: dependency.resolved ? "ready" : "waiting" },
-          dependency.resolved ? " · Merged" : " · Waiting for merge"));
-      }
-    }));
-    addFact(facts, "Dependents", items(dependents.get(slice.ref), (item, { to }) => item.append(refButton(to))));
-    inspector.append(facts);
+    return node;
   }
 
-  function externalLink(value, label) {
-    const url = URL.parse(value);
-    if (!url || url.origin !== "https://github.com" || url.username || url.password) return label;
-    return make("a", { href: url.href, target: "_blank", rel: "noopener noreferrer" }, label);
-  }
+  function renderInspector() {
+    const target = getInspectorTarget();
+    if (!target) return;
 
-  function render() {
-    for (const control of modes.children) control.setAttribute("aria-pressed", control.textContent === view);
-    buttons = new Map();
-    edgeNodes = [];
-    content.replaceChildren();
-    if (!slices.length) {
-      content.append(make("p", { class: "panel", role: "status" }, "No slices in this project."));
+    const slice = selected ? byRef.get(selected) : null;
+    if (!slice) {
+      const emptyHead = make("div", { class: "insp-head" });
+      emptyHead.append(
+        make("span", {}, "Slice"),
+        make("span", { class: "sticky-tag" }, "Sticky"),
+      );
+      target.replaceChildren(
+        emptyHead,
+        make("p", { class: "insp-desc" }, "No slices available in this project."),
+      );
       return;
     }
-    const page = make("div", { class: view === "List" ? "split" : "" });
-    const surface = { List: listView, Board: boardView, Graph: graphView }[view]();
-    inspector.classList.toggle("below", view !== "List");
-    page.append(surface, inspector);
-    content.append(page);
-    showSelection();
-  }
 
-  const count = (number, word) => number + " " + word + (number === 1 ? "" : "s");
-  const blocked = byState.get("authorized").filter((slice) => !slice.ready).length;
-  counts.textContent = [
-    count(plans.length, "plan"), count(slices.length, "slice"),
-    byState.get("in progress").length + " in progress", blocked + " blocked",
-  ].join(" · ");
+    const wrapper = make("div", { class: "slice-insp", "data-state": slice.state });
 
-  if (problems.length) {
-    const notice = make("details", { class: "panel notice" });
-    notice.append(make("summary", {}, count(problems.length, "plan issue")), items(problems, (item, problem) => item.append(problem)));
-    notices.append(notice);
-  }
-  for (const mode of ["List", "Board", "Graph"]) {
-    modes.append(button(mode, {}, () => {
-      if (mode === view) return;
-      view = mode;
-      render();
+    const head = make("div", { class: "insp-head" });
+    head.append(
+      make("span", {}, slice.ref),
+      make("span", { class: "sticky-tag" }, "Sticky"),
+    );
+
+    const titleNode = make("h4", { class: "insp-title", tabindex: "-1" }, slice.title);
+
+    const planTitle = planNames.get(slice.plan) || slice.plan;
+    const statusRow = make("div", { class: "slice-insp-meta" });
+    statusRow.append(
+      createTagNode(slice),
+      make("span", { class: "slice-insp-plan" }, planTitle),
+    );
+
+    wrapper.append(head, titleNode, statusRow);
+
+    const hiddenByPlan = planFilter !== "all" && slice.plan !== planFilter;
+    const hiddenByOpenOnly = openOnly && slice.state === "merged" && (
+      view === "list"
+      || (view === "board" && !boardMergedExpanded)
+      || (view === "graph" && (!graphState || !graphState.scopedSet.has(slice.ref)))
+    );
+    let filterNote = "";
+    if (hiddenByPlan && hiddenByOpenOnly) {
+      filterNote = "In plan " + planTitle + " and hidden by current Open only filter (switch Plan and scope filters to view in list/board/graph)";
+    } else if (hiddenByPlan) {
+      filterNote = "In plan " + planTitle + " (switch Plan filter to view in list/board/graph)";
+    } else if (hiddenByOpenOnly) {
+      filterNote = "Hidden by current Open only filter";
+    }
+    if (filterNote) {
+      wrapper.append(make("p", { class: "slice-insp-note", role: "status" }, filterNote));
+    }
+
+    if (slice.summary) {
+      wrapper.append(make("p", { class: "insp-desc" }, slice.summary));
+    }
+
+    const facts = make("dl", { class: "facts slice-facts" });
+    addFact(facts, "Status", STATE_LABELS.get(slice.state) || slice.state);
+    if (slice.state === "authorized") {
+      addFact(
+        facts,
+        "Readiness",
+        make("span", { class: slice.ready ? "ready" : "waiting" }, slice.ready ? "Ready to build" : "Blocked"),
+      );
+    }
+    if (slice.authorizedOn) addFact(facts, "Authorized", slice.authorizedOn);
+    if (slice.gates) addFact(facts, "Gates", slice.gates);
+    if (slice.merge) addFact(facts, "Merge", slice.merge);
+
+    const planValue = slice.planUrl
+      ? externalLink(slice.planUrl, "Open plan section")
+      : (slice.path ? slice.path + (slice.anchor ? "#" + slice.anchor : "") : slice.plan);
+    addFact(facts, "Plan", planValue);
+
+    if (slice.prs.length) {
+      addFact(facts, "Delivered in", renderFactList(slice.prs, (item, pr) => {
+        const label = "PR #" + pr.number;
+        item.append(pr.url ? externalLink(pr.url, label) : label);
+      }));
+    }
+
+    if (cycleByRef.has(slice.ref)) {
+      addFact(facts, "Cycle", renderFactList(cycleByRef.get(slice.ref), (item, ref) => {
+        item.append(refButton(ref, slice.plan, "cycle"));
+      }));
+    }
+
+    addFact(facts, "Depends on", renderFactList(slice.dependsOn, (item, dependency) => {
+      if (!dependency.target) {
+        item.append(
+          make("span", {}, dependency.text || "Unresolved"),
+          make("span", { class: "fact-status waiting" }, "Unresolved"),
+        );
+      } else {
+        item.append(
+          refButton(dependency.target, slice.plan, "depends"),
+          make("span", { class: "fact-status " + (dependency.resolved ? "ready" : "waiting") },
+            dependency.resolved ? "Merged" : "Waiting"),
+        );
+      }
     }));
+
+    const depsOut = dependents.get(slice.ref) ?? [];
+    addFact(facts, "Dependents", renderFactList(depsOut, (item, edge) => {
+      item.append(refButton(edge.to, slice.plan, "dependents"));
+    }));
+
+    wrapper.append(facts);
+    target.replaceChildren(wrapper);
   }
-  render();
-  return { select };
+
+  function isNodeInside(container, target) {
+    if (!container || !target) return false;
+    if (typeof container.contains === "function") return container.contains(target);
+    let cursor = target;
+    while (cursor) {
+      if (cursor === container) return true;
+      cursor = cursor.parentNode;
+    }
+    return false;
+  }
+
+  function canRestoreFocus() {
+    const active = doc?.activeElement;
+    if (!active) return true;
+    if (active === doc?.body || active === doc?.documentElement) return true;
+    return isNodeInside(root, active) || isNodeInside(getInspectorTarget(), active);
+  }
+
+  function captureFocus() {
+    const active = doc?.activeElement;
+    if (!active) return null;
+    const inspTarget = getInspectorTarget();
+    const inRoot = isNodeInside(root, active);
+    const inInspector = isNodeInside(inspTarget, active);
+    if (!inRoot && !inInspector) return null;
+
+    if (active === searchInput) {
+      return {
+        kind: "search",
+        start: Number.isInteger(searchInput.selectionStart) ? searchInput.selectionStart : null,
+        end: Number.isInteger(searchInput.selectionEnd) ? searchInput.selectionEnd : null,
+      };
+    }
+    if (active === planSelect) return { kind: "plan-select" };
+    if (active === searchClearBtn) return { kind: "search-clear" };
+
+    const filterKey = active.getAttribute?.("data-filter");
+    if (filterKey) return { kind: "status-chip", key: filterKey };
+    const scopeKey = active.getAttribute?.("data-scope");
+    if (scopeKey) return { kind: "scope-chip", key: scopeKey };
+    const modeKey = active.getAttribute?.("data-mode");
+    if (modeKey) return { kind: "mode-btn", key: modeKey };
+    if (active.getAttribute?.("data-toggle-merged")) return { kind: "merged-banner" };
+
+    const ref = active.getAttribute?.("data-ref");
+    if (ref) return { kind: "slice-node", ref, view };
+
+    if (inInspector) {
+      const inspRef = active.getAttribute?.("data-insp-ref");
+      if (inspRef) {
+        return {
+          kind: "insp-link",
+          ref: inspRef,
+          section: active.getAttribute?.("data-insp-section") || "",
+        };
+      }
+      if (active.classList?.contains?.("insp-title")) return { kind: "insp-title" };
+    }
+    return null;
+  }
+
+  function captureUiState(preserveFocus = true) {
+    const laneScroll = new Map();
+    for (const laneList of workspace.querySelectorAll?.(".lane-list") ?? []) {
+      const id = laneList.getAttribute("data-lane");
+      if (id) laneScroll.set(id, laneList.scrollTop || 0);
+    }
+    const viewport = workspace.querySelector?.(".viewport");
+    const graphScroll = viewport
+      ? { left: viewport.scrollLeft || 0, top: viewport.scrollTop || 0 }
+      : null;
+    return {
+      laneScroll,
+      graphScroll,
+      focus: preserveFocus ? captureFocus() : null,
+    };
+  }
+
+  function restoreScrollPositions({ laneScroll, graphScroll }) {
+    if (laneScroll && laneScroll.size) {
+      for (const laneList of workspace.querySelectorAll?.(".lane-list") ?? []) {
+        const id = laneList.getAttribute("data-lane");
+        if (id && laneScroll.has(id)) laneList.scrollTop = laneScroll.get(id);
+      }
+    }
+    if (graphScroll) {
+      const viewport = workspace.querySelector?.(".viewport");
+      if (viewport) {
+        viewport.scrollLeft = graphScroll.left;
+        viewport.scrollTop = graphScroll.top;
+      }
+    }
+  }
+
+  function findFocusTarget(focusInfo) {
+    if (!focusInfo) return null;
+    if (focusInfo.kind === "search") return searchInput;
+    if (focusInfo.kind === "plan-select") return planWrap.hidden ? null : planSelect;
+    if (focusInfo.kind === "search-clear") return searchClearBtn.hidden ? null : searchClearBtn;
+    if (focusInfo.kind === "status-chip") {
+      return [...statusChipsEl.children].find((node) => node.getAttribute?.("data-filter") === focusInfo.key) ?? null;
+    }
+    if (focusInfo.kind === "scope-chip") {
+      return standaloneScope.hidden
+        ? null
+        : ([...standaloneScope.children].find((node) => node.getAttribute?.("data-scope") === focusInfo.key) ?? null);
+    }
+    if (focusInfo.kind === "mode-btn") {
+      return [...modes.children].find((node) => node.getAttribute?.("data-mode") === focusInfo.key) ?? null;
+    }
+    if (focusInfo.kind === "merged-banner") {
+      return workspace.querySelector?.(".merged-banner") ?? null;
+    }
+    if (focusInfo.kind === "slice-node") {
+      return focusInfo.view === view ? (sliceNodes.get(focusInfo.ref) ?? null) : null;
+    }
+    const inspTarget = getInspectorTarget();
+    if (focusInfo.kind === "insp-link" && inspTarget) {
+      const links = [...(inspTarget.querySelectorAll?.(".insp-link") ?? [])];
+      return links.find((node) => (
+        node.getAttribute?.("data-insp-ref") === focusInfo.ref
+        && (!focusInfo.section || node.getAttribute?.("data-insp-section") === focusInfo.section)
+      )) ?? links.find((node) => node.getAttribute?.("data-insp-ref") === focusInfo.ref) ?? null;
+    }
+    if (focusInfo.kind === "insp-title" && inspTarget) {
+      return inspTarget.querySelector?.(".insp-title") ?? null;
+    }
+    return null;
+  }
+
+  function restoreFocus(focusInfo) {
+    if (!focusInfo || !canRestoreFocus()) return;
+    const target = findFocusTarget(focusInfo);
+    if (!target) return;
+    focusNoScroll(target);
+    if (
+      focusInfo.kind === "search"
+      && typeof target.setSelectionRange === "function"
+      && focusInfo.start !== null
+      && focusInfo.end !== null
+    ) {
+      try {
+        target.setSelectionRange(focusInfo.start, focusInfo.end);
+      } catch {
+        // Ignore selection range errors on non-selectable inputs.
+      }
+    }
+  }
+
+  function applyRestoredState(saved) {
+    restoreScrollPositions(saved);
+    restoreFocus(saved.focus);
+  }
+
+  function scheduleDeferredRestore(saved) {
+    cancelPendingRestore();
+    const token = restoreToken;
+    const hasScroll = Boolean(
+      (saved.graphScroll && (saved.graphScroll.left > 0 || saved.graphScroll.top > 0))
+      || (saved.laneScroll && [...saved.laneScroll.values()].some((val) => val > 0)),
+    );
+    if (!saved.focus && !hasScroll) return;
+
+    const run = () => {
+      if (token !== restoreToken || root.isConnected === false) return;
+      applyRestoredState(saved);
+    };
+
+    if (typeof globalThis.queueMicrotask === "function") {
+      globalThis.queueMicrotask(run);
+    } else {
+      Promise.resolve().then(run);
+    }
+
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      pendingRafId = globalThis.requestAnimationFrame(() => {
+        pendingRafId = null;
+        run();
+      });
+    }
+  }
+
+  function renderWorkspace({ saved, preserveFocus = true } = {}) {
+    const uiState = saved ?? captureUiState(preserveFocus);
+    sliceNodes = new Map();
+    edgeNodes = [];
+    graphState = null;
+
+    if (!snapshot.slices.length) {
+      statusChipsEl.replaceChildren();
+      statusChipsEl.hidden = true;
+      workspace.replaceChildren(make("p", { class: "panel dim", role: "status" }, "No slices in this project."));
+      renderInspector();
+      applyRestoredState(uiState);
+      scheduleDeferredRestore(uiState);
+      return;
+    }
+
+    const filtered = filterSlices(snapshot, {
+      planFilter,
+      openOnly,
+      statusFilter,
+      query: searchQuery,
+    });
+    renderStatusChips(filtered);
+
+    if (!selected || !byRef.has(selected)) {
+      selected = pickDefaultSelection();
+    }
+
+    let surface;
+    if (view === "board") surface = renderBoardView();
+    else if (view === "graph") surface = renderGraphView();
+    else surface = renderListView(filtered);
+
+    workspace.replaceChildren(surface);
+    applySelectionHighlights();
+    renderInspector();
+    applyRestoredState(uiState);
+    scheduleDeferredRestore(uiState);
+  }
+
+  function renderAll({ preserveFocus = true } = {}) {
+    const saved = captureUiState(preserveFocus);
+    syncLayoutChrome();
+    renderHeader();
+    renderNotices();
+    renderWorkspace({ saved, preserveFocus });
+  }
+
+  function update(nextSnapshot, nextOptions) {
+    if (nextOptions && typeof nextOptions === "object") {
+      currentOptions = { ...currentOptions, ...nextOptions };
+      if (typeof nextOptions.planFilter === "string") {
+        planFilter = nextOptions.planFilter || "all";
+      }
+      if (typeof nextOptions.openOnly === "boolean") {
+        const openOnlyChanged = nextOptions.openOnly !== lastOptionOpenOnly;
+        openOnly = nextOptions.openOnly;
+        lastOptionOpenOnly = nextOptions.openOnly;
+        if (openOnlyChanged) {
+          boardMergedExpanded = !openOnly;
+        }
+        if (openOnly && statusFilter === "merged") statusFilter = "all";
+      }
+    }
+
+    if (nextSnapshot !== undefined) {
+      reindexSnapshot(nextSnapshot);
+    }
+
+    if (planFilter !== "all" && !planNames.has(planFilter)) {
+      planFilter = "all";
+    }
+    if (selected && !byRef.has(selected)) {
+      selected = pickDefaultSelection();
+    }
+
+    renderAll();
+  }
+
+  function setView(mode) {
+    const next = normalizeViewMode(mode);
+    if (!next || next === view) return false;
+    view = next;
+    renderAll();
+    return true;
+  }
+
+  function select(ref, jump = false) {
+    return selectInternal(ref, { jump, notify: false, fromInspector: false });
+  }
+
+  renderAll();
+
+  return {
+    update,
+    select,
+    setView,
+    renderInspector,
+  };
 }
