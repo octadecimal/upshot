@@ -7,20 +7,10 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/files/work-view.css">
   <link rel="stylesheet" href="/files/slice-view.css">
-  <style>body { margin: 0; background: #11161b; color: #eff3f6; }</style>
 </head>
 <body>
   <main id="work">Loading project work…</main>
   <script id="work-snapshot" type="application/json">{"projects":[],"pools":[]}</script>
-  <script type="module">
-    const root = document.getElementById('work');
-    try {
-      const { mountWorkView } = await import('/files/work-view.js');
-      const snapshot = JSON.parse(document.getElementById('work-snapshot').textContent);
-      mountWorkView(root, snapshot, { projectId: snapshot.projectId });
-    } catch {
-      root.textContent = 'The project snapshot could not be loaded.';
-    }
-  </script>
+  <script type="module" src="/files/work-boot.js"></script>
 </body>
 </html>

@@ -20,6 +20,9 @@ const ONE_MINUTE_MS = 60 * 1000;
 const WATCH_SETTLE_MS = 100;
 const CONTENT_MARKER = '<!-- CONTENT -->';
 const LOOPBACK_BIND_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+const API_MAX_BODY_BYTES = 64 * 1024;
+const API_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const JSON_TYPE = 'application/json; charset=utf-8';
 
 // Sent on every HTTP response, next to the content type.
 const BASE_HEADERS = Object.fromEntries([
@@ -157,6 +160,42 @@ function bracketForUrl(host) {
   return host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
 }
 
+function normalizeHost(host) {
+  if (typeof host !== 'string') return '';
+  const lower = host.toLowerCase();
+  return lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower;
+}
+
+function isLoopbackHost(host) {
+  return LOOPBACK_BIND_HOSTS.has(normalizeHost(host));
+}
+
+function headerCount(rawHeaders, lowerName) {
+  if (!Array.isArray(rawHeaders)) return 0;
+  let count = 0;
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    if (String(rawHeaders[i]).toLowerCase() === lowerName) count += 1;
+  }
+  return count;
+}
+
+function isJsonContentType(header) {
+  if (typeof header !== 'string') return false;
+  const parts = header.split(';').map(part => part.trim()).filter(Boolean);
+  if (parts.length === 0 || parts[0].toLowerCase() !== 'application/json') return false;
+  for (let i = 1; i < parts.length; i += 1) {
+    if (!/^charset\s*=\s*"?utf-8"?$/i.test(parts[i])) return false;
+  }
+  return true;
+}
+
+function injectCsrfMeta(html, csrfToken) {
+  const tag = `<meta name="upshot-csrf" content="${csrfToken}">\n`;
+  const match = /<\/head\s*>/i.exec(html);
+  if (!match) return tag + html;
+  return html.slice(0, match.index) + tag + html.slice(match.index);
+}
+
 function sameSecret(given, expected) {
   const a = Buffer.from(String(given));
   const b = Buffer.from(String(expected));
@@ -228,9 +267,9 @@ function injectScript(html, source) {
 }
 
 // Moves the key into session storage, then drops it from the address bar.
-function bootstrapPage(token) {
+function bootstrapPage(token, nonce) {
   const literal = JSON.stringify(token).replace(/</g, '\\u003c');
-  return simplePage('Upshot UI Preview', `<script>
+  return simplePage('Upshot UI Preview', `<script nonce="${nonce}">
 (function () {
   try { window.sessionStorage.setItem('upshot-preview-session-key', ${literal}); } catch (error) {}
   window.location.replace('/');
@@ -255,18 +294,22 @@ function createPreviewServer(options) {
   const infoFile = stateFile('server-info');
   const stoppedFile = stateFile('server-stopped');
   const eventsFile = stateFile('events');
-  const readOnly = fs.existsSync(stateFile('dashboard-read-only'));
+  const hasStartupDashboardFlag = fs.existsSync(stateFile('dashboard-read-only'))
+    || fs.existsSync(stateFile('dashboard-api'));
   fs.rmSync(stoppedFile, { force: true });
 
   const bindHost = options.host || '127.0.0.1';
   const displayHost = options.urlHost || (bindHost === '127.0.0.1' ? 'localhost' : bindHost);
-  if (readOnly && (!LOOPBACK_BIND_HOSTS.has(bindHost) || !LOOPBACK_BIND_HOSTS.has(displayHost))) {
+  if (hasStartupDashboardFlag && (!isLoopbackHost(bindHost) || !isLoopbackHost(displayHost))) {
     throw new Error('Dashboard previews require a loopback address.');
   }
+  const dashboardHome = options.home || os.homedir();
   const idleTimeoutMs = positiveNumber(options.idleTimeoutMs, FOUR_HOURS_MS);
   const lifecycleCheckMs = positiveNumber(options.lifecycleCheckMs, ONE_MINUTE_MS);
   const ownerPid = positiveNumber(options.ownerPid, null);
-  const token = (!readOnly && options.token) || storedToken() || crypto.randomBytes(32).toString('hex');
+  const token = (!hasStartupDashboardFlag && options.token) || storedToken() || crypto.randomBytes(32).toString('hex');
+  const csrfToken = crypto.randomBytes(32).toString('hex');
+  let apiModulePromise = null;
 
   const frameTemplate = fs.readFileSync(path.join(__dirname, 'frame-template.html'), 'utf8');
   const helperSource = fs.readFileSync(path.join(__dirname, 'helper.js'), 'utf8');
@@ -334,14 +377,48 @@ function createPreviewServer(options) {
     return newest && newest.file;
   }
 
-  function renderScreen() {
+  function hasRegularFlag(name, requireOne = false) {
+    const file = stateFile(name);
+    if (!regularContentStat(stateDir, file)) return false;
+    if (!requireOne) return true;
+    const text = readTextOrNull(file);
+    return text !== null && text.trim() === '1';
+  }
+
+  function isDashboardReadOnly() {
+    return hasRegularFlag('dashboard-read-only', false);
+  }
+
+  function hasDashboardApiFlag() {
+    return hasRegularFlag('dashboard-api', true);
+  }
+
+  function isDashboardApiActive() {
+    return hasDashboardApiFlag() && isLoopbackHost(bindHost) && isLoopbackHost(displayHost);
+  }
+
+  function allowedApiHosts() {
+    return new Set([
+      `${bracketForUrl(normalizeHost(bindHost))}:${port}`,
+      `${bracketForUrl(normalizeHost(displayHost))}:${port}`
+    ]);
+  }
+
+  function allowedApiOrigins() {
+    const origins = new Set();
+    for (const host of allowedApiHosts()) origins.add(`http://${host}`);
+    return origins;
+  }
+
+  function renderScreen(apiActive, readOnlyActive) {
     let page = WAITING_PAGE;
     const file = newestScreen();
     const text = file && readTextOrNull(file);
     if (text !== null && text !== undefined) {
       page = isFullDocument(text) ? text : frameTemplate.replace(CONTENT_MARKER, () => text);
     }
-    return readOnly ? page : injectScript(page, helperSource);
+    if (apiActive) return injectCsrfMeta(page, csrfToken);
+    return readOnlyActive ? page : injectScript(page, helperSource);
   }
 
   // Each report restarts the name's wait, so only a quiet file is handled.
@@ -371,7 +448,7 @@ function createPreviewServer(options) {
 
   function openBrowserOnce() {
     if (browserRequested || !options.openBrowser || browsers.size > 0) return;
-    if (!LOOPBACK_BIND_HOSTS.has(bindHost)) return;
+    if (!isLoopbackHost(bindHost)) return;
     browserRequested = true;
     const launcher = browserLauncherForPlatform(previewUrl);
     if (!launcher) return;
@@ -389,11 +466,19 @@ function createPreviewServer(options) {
     response.end(body);
   }
 
+  function sendJson(response, status, payload, extraHeaders = {}) {
+    send(response, status, JSON_TYPE, JSON.stringify(payload), extraHeaders);
+  }
+
+  function hasValidSessionCookie(request) {
+    const fromCookie = readCookie(request.headers.cookie, cookieName);
+    return fromCookie !== null && sameSecret(fromCookie, token);
+  }
+
   // An explicit `key` parameter decides alone; otherwise the cookie may.
   function isAuthorized(url, request) {
     if (url.searchParams.has('key')) return sameSecret(url.searchParams.get('key'), token);
-    const fromCookie = readCookie(request.headers.cookie, cookieName);
-    return fromCookie !== null && sameSecret(fromCookie, token);
+    return hasValidSessionCookie(request);
   }
 
   // Requests without an Origin (such as the launcher's) are allowed.
@@ -410,25 +495,207 @@ function createPreviewServer(options) {
     }
   }
 
+  function readJsonBody(request) {
+    return new Promise((resolve, reject) => {
+      const lengthHeader = request.headers['content-length'];
+      if (lengthHeader !== undefined) {
+        const declared = Number(lengthHeader);
+        if (Number.isFinite(declared) && declared > API_MAX_BODY_BYTES) {
+          request.pause();
+          reject({ status: 413, error: 'Request body exceeds 64 KiB limit.' });
+          return;
+        }
+      }
+      const chunks = [];
+      let total = 0;
+      let settled = false;
+      const fail = (status, error) => {
+        if (settled) return;
+        settled = true;
+        reject({ status, error });
+      };
+      request.on('data', chunk => {
+        if (settled) return;
+        total += chunk.length;
+        if (total > API_MAX_BODY_BYTES) {
+          request.pause();
+          fail(413, 'Request body exceeds 64 KiB limit.');
+          return;
+        }
+        chunks.push(chunk);
+      });
+      request.on('error', () => fail(400, 'Could not read request body.'));
+      request.on('aborted', () => fail(400, 'Request body aborted.'));
+      request.on('end', () => {
+        if (settled) return;
+        settled = true;
+        const text = Buffer.concat(chunks).toString('utf8');
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          reject({ status: 400, error: 'Request body must be valid JSON.' });
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          reject({ status: 400, error: 'Request body must be a JSON object.' });
+          return;
+        }
+        resolve(parsed);
+      });
+    });
+  }
+
+  function handleApiRequest(request, response, url) {
+    if (url.searchParams.has('key')) {
+      return sendJson(response, 403, { error: 'Query-string key authentication is not allowed on API routes.' });
+    }
+    if (!hasValidSessionCookie(request)) {
+      return sendJson(response, 403, { error: 'Session authentication required.' });
+    }
+    if (!hasDashboardApiFlag()) {
+      return sendJson(response, 404, { error: 'Dashboard API is not enabled.' });
+    }
+    if (!isLoopbackHost(bindHost) || !isLoopbackHost(displayHost)) {
+      return sendJson(response, 403, { error: 'Dashboard API requires a loopback address.' });
+    }
+
+    if (headerCount(request.rawHeaders, 'host') !== 1) {
+      return sendJson(response, 403, { error: 'Invalid Host header.' });
+    }
+    const hostHeader = String(request.headers.host || '').toLowerCase();
+    if (!allowedApiHosts().has(hostHeader)) {
+      return sendJson(response, 403, { error: 'Invalid Host header.' });
+    }
+
+    const originCount = headerCount(request.rawHeaders, 'origin');
+    if (originCount > 1) {
+      return sendJson(response, 403, { error: 'Invalid Origin header.' });
+    }
+    const originHeader = request.headers.origin;
+    const origins = allowedApiOrigins();
+    if (request.method === 'GET') {
+      if (originHeader !== undefined && !origins.has(String(originHeader).toLowerCase())) {
+        return sendJson(response, 403, { error: 'Origin not allowed.' });
+      }
+    } else {
+      if (typeof originHeader !== 'string' || originHeader === 'null' || !origins.has(originHeader.toLowerCase())) {
+        return sendJson(response, 403, { error: 'Origin not allowed.' });
+      }
+    }
+
+    const fetchSiteCount = headerCount(request.rawHeaders, 'sec-fetch-site');
+    if (fetchSiteCount > 1) {
+      return sendJson(response, 403, { error: 'Invalid Sec-Fetch-Site header.' });
+    }
+    const fetchSite = request.headers['sec-fetch-site'];
+    if (fetchSite !== undefined) {
+      const site = String(fetchSite).toLowerCase();
+      const siteOk = request.method === 'GET' ? (site === 'same-origin' || site === 'none') : site === 'same-origin';
+      if (!siteOk) {
+        return sendJson(response, 403, { error: 'Cross-origin request blocked.' });
+      }
+    }
+
+    const knownMethods = {
+      '/api/snapshot': 'GET',
+      '/api/settings': 'POST',
+      '/api/learning': 'POST',
+      '/api/capacity': 'POST'
+    };
+    if (!Object.hasOwn(knownMethods, url.pathname)) {
+      return sendJson(response, 404, { error: 'Not found.' });
+    }
+    if (request.method !== knownMethods[url.pathname]) {
+      return sendJson(response, 405, { error: 'Method not allowed.' }, { Allow: knownMethods[url.pathname] });
+    }
+
+    if (request.method === 'POST') {
+      if (headerCount(request.rawHeaders, 'x-upshot-csrf') !== 1
+        || !sameSecret(request.headers['x-upshot-csrf'] || '', csrfToken)) {
+        return sendJson(response, 403, { error: 'Invalid or missing CSRF token.' });
+      }
+      if (headerCount(request.rawHeaders, 'content-type') !== 1
+        || !isJsonContentType(request.headers['content-type'])) {
+        return sendJson(response, 415, { error: 'Content-Type must be application/json.' });
+      }
+    }
+
+    const isBackgroundPoll = request.method === 'GET'
+      && url.pathname === '/api/snapshot'
+      && request.headers['x-upshot-poll'] === '1';
+    if (!isBackgroundPoll) markActive();
+
+    const execute = async () => {
+      let body;
+      if (request.method === 'POST') {
+        try {
+          body = await readJsonBody(request);
+        } catch (err) {
+          const status = err?.status || 400;
+          const extra = status === 413 ? { Connection: 'close' } : {};
+          sendJson(response, status, { error: err?.error || 'Invalid request body.' }, extra);
+          if (status === 413) request.resume();
+          return;
+        }
+      }
+      if (!apiModulePromise) apiModulePromise = import('../../../tools/dashboard/api.mjs');
+      const api = await apiModulePromise;
+      const result = await api.handleDashboardApiRequest({
+        method: request.method,
+        pathname: url.pathname,
+        searchParams: url.searchParams,
+        body,
+        sessionDir,
+        home: dashboardHome
+      });
+      const extraHeaders = { ...(result.headers || {}) };
+      if (request.method === 'GET' && url.pathname === '/api/snapshot' && result.status === 200) {
+        extraHeaders['X-Upshot-CSRF'] = csrfToken;
+      }
+      sendJson(response, result.status, result.body, extraHeaders);
+    };
+
+    execute().catch(() => {
+      if (!response.headersSent) sendJson(response, 500, { error: 'Dashboard API request failed.' });
+    });
+  }
+
   function onHttpRequest(request, response) {
     const url = parseRequestUrl(request);
-    if (!url) return send(response, 400, TEXT_TYPE, 'Bad request');
+    if (!url) {
+      if (typeof request.url === 'string' && request.url.startsWith('/api')) {
+        return sendJson(response, 400, { error: 'Bad request.' });
+      }
+      return send(response, 400, TEXT_TYPE, 'Bad request');
+    }
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      return handleApiRequest(request, response, url);
+    }
     if (!isAuthorized(url, request)) return send(response, 403, HTML_TYPE, KEY_REQUIRED_PAGE);
 
     markActive();
     const cookie = { 'Set-Cookie': `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/` };
-    const reply = (status, type, body) => send(response, status, type, body, cookie);
+    const reply = (status, type, body, extraHeaders = {}) => send(response, status, type, body, { ...cookie, ...extraHeaders });
     const route = `${request.method} ${url.pathname}`;
 
     if (route === 'GET /') {
-      if (url.searchParams.has('key')) return reply(200, HTML_TYPE, bootstrapPage(token));
-      return reply(200, HTML_TYPE, renderScreen());
+      if (url.searchParams.has('key')) {
+        const nonce = crypto.randomBytes(16).toString('base64');
+        const bootCsp = `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+        return reply(200, HTML_TYPE, bootstrapPage(token, nonce), { 'Content-Security-Policy': bootCsp });
+      }
+      const apiActive = isDashboardApiActive();
+      const readOnlyActive = isDashboardReadOnly() || apiActive;
+      const extraHeaders = apiActive ? { 'Content-Security-Policy': API_CSP } : {};
+      return reply(200, HTML_TYPE, renderScreen(apiActive, readOnlyActive), extraHeaders);
     }
     if (route === 'GET /__health') {
       return reply(200, 'application/json', JSON.stringify({ status: 'ok', port }));
     }
     if (route === 'POST /__stop') {
-      if (!originAllowed(request) || (readOnly && (!url.searchParams.has('key') || request.headers.origin !== undefined))) {
+      const readOnlyActive = isDashboardReadOnly() || hasDashboardApiFlag();
+      if (!originAllowed(request) || (readOnlyActive && (!url.searchParams.has('key') || request.headers.origin !== undefined))) {
         return reply(403, TEXT_TYPE, 'Forbidden');
       }
       response.on('finish', () => stop('authenticated stop'));
@@ -468,7 +735,8 @@ function createPreviewServer(options) {
   function onUpgradeRequest(request, socket, head) {
     const url = parseRequestUrl(request);
     const clientKey = request.headers['sec-websocket-key'];
-    if (readOnly || !url || url.pathname !== '/' || !clientKey || !isAuthorized(url, request) || !originAllowed(request)) {
+    const readOnlyActive = isDashboardReadOnly() || hasDashboardApiFlag();
+    if (readOnlyActive || !url || url.pathname !== '/' || !clientKey || !isAuthorized(url, request) || !originAllowed(request)) {
       socket.destroy();
       return;
     }
@@ -604,7 +872,7 @@ function createPreviewServer(options) {
     // Checked first, so a bad port rejects before anything is watched.
     const firstPort = requestedPort();
     for (const screen of listScreens()) seenScreens.add(screen.name);
-    if (!readOnly) {
+    if (!hasStartupDashboardFlag) {
       watcher = fs.watch(contentDir, onWatchEvent);
       // A vanished content directory should not crash the server.
       watcher.on('error', () => {});
