@@ -35,7 +35,6 @@ function heldReason(request, latest, active, { mode, maxConcurrent, now }) {
   if (latest && !replacement) return review ? 'review-attempt-settled' : 'assignment-already-settled';
   if (active.length >= maxConcurrent) return 'concurrency-limit';
   if (active.some(record => record.expiresAt <= now)) return 'reservation-needs-reconciliation';
-  if (active.some(record => !record.poolIds.length)) return 'capacity-pool-unidentified';
   return null;
 }
 
@@ -106,7 +105,7 @@ export function routeAssignments({
       task: review ? { ...task, authorized: true, independentOf: review.independentOf,
         requiredCapabilities: [...new Set([...task.requiredCapabilities, 'read-only'])] }
         : { ...task, authorized: true },
-      capacity: { ...holdInputs(), requireIdentifiedPools: active.length > 0 },
+      capacity: holdInputs(),
     });
     const { routeId, decisive: reason } = decision;
     const status = decision.status === 'assigned' ? (mode === 'preview' ? 'proposed' : 'reserved') : 'held';

@@ -53,8 +53,10 @@ and a child starts only when the host confirms it.
   `capacity.concurrentJobs` for other overlapping work not already covered
   by reservations. A confirmed shortfall excludes a route. Set
   `limits.requireCapacity` to true when unknown or uncertain fit must also
-  exclude it. Active reservations always require verified fit in their
-  window. Report unknown evidence without assuming a refill.
+  exclude it. Active reservations require verified fit in their window for
+  a route with a demand estimate. A route without an estimate is held only
+  by a reservation that has an amount; one with `amount: null` leaves it to
+  the caller's slot budget. Report unknown evidence without assuming a refill.
 - **Preferences** are passed as `{ task?, project?, personal? }`. At each
   scope supply an optional `pin`, an `allow` list, an ordered `prefer` list,
   and a `strategy`. A filter is a nonempty record matching route fields

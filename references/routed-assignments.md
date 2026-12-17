@@ -124,8 +124,9 @@ the session unless the member raises it.
   counts current and proposed or reserved work. `impact` reports the new
   wave's overlapping demand against the baseline by canonical pool and
   window, with other explicitly supplied concurrent demand included. An
-  unmeasured individual window carries unknown demand. Work with no
-  identified pool can start alone when the host and user's limits allow.
+  unmeasured individual window carries unknown demand. Work with no demand
+  estimate or no identified pool takes one of the run's slots and starts
+  when the host and user's limits allow.
 
 ## Track the attempt
 
@@ -133,9 +134,13 @@ The records contain the task and attempt IDs, route, model provider and model
 ID, state, `childHandle`, `actualModelId`, expiry, capacity `poolIds` and
 `reservations`. A hold uses the upper estimate per applicable canonical
 window, including parent limits. When no amount can be verified, a hold for
-the affected window has `amount: null`. Another job cannot use that window
-without verified fit. With no identified pool, keep other launches on hold
-until the outstanding work settles. Completion releases the reservation.
+the affected window has `amount: null`. Another job without a demand
+estimate can use that window within the run's slot budget, `maxConcurrent`.
+A job with an estimate cannot, because its fit cannot be verified. An attempt
+with no identified pool counts only against the slot budget. A window known
+to be exhausted still holds later launches, and a job uses a window that
+holds a reservation with an amount only with verified fit. Completion
+releases the reservation.
 Recheck the actual balance or account for observed consumption before using
 the released space. The passage of time alone cannot establish a refill.
 

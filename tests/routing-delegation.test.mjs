@@ -100,7 +100,18 @@ test('OD2: a follow-up continues on the same child or holds', t => {
   assert.equal(continued.routeId, 'gemini-t3');
   assert.equal(continued.childHandle, 'child-1');
 
-  const own = select(favoured, { ...input.capacity, reservations: started.reservations });
+  assert.ok(started.reservations.every(entry => entry.amount == null));
+  assert.equal(select(favoured, { ...input.capacity, reservations: started.reservations }).status, 'continued');
+
+  const sized = input.candidates.map(candidate => candidate.routeId !== 'gemini-t3' ? candidate
+    : { ...candidate, estimates: candidate.poolIds.flatMap(poolId => ['five_hour', 'weekly'].map(window =>
+      ({ poolId, window, min: 1, max: 2, unit: '%' }))) });
+  const { assignments: [sizedRecord] } = routeAssignments({ requests: [{ id: 'tdd', attemptId: 'tdd-3', task,
+    preferences, limits }], candidates: sized, capacity: input.capacity, assignments: [], maxConcurrent: 1,
+    expiresAt, mode: 'reserve', learningHome });
+  assert.equal(sizedRecord.routeId, 'gemini-t3');
+  assert.ok(sizedRecord.reservations.length && sizedRecord.reservations.every(entry => entry.amount === 2));
+  const own = select(favoured, { ...input.capacity, reservations: sizedRecord.reservations });
   assert.equal(own.status, 'held');
   assert.equal(own.decisive.code, 'capacity-unverified');
 
@@ -118,9 +129,6 @@ test('OD2: a follow-up continues on the same child or holds', t => {
 
 test("OD1: maxConcurrent is the run's slot budget, including active attempts", t => {
   const input = fixture(t);
-  input.candidates = input.candidates.map(candidate => candidate.routeId !== 'gemini-t3' ? candidate
-    : { ...candidate, estimates: candidate.poolIds.flatMap(poolId => ['five_hour', 'weekly'].map(window =>
-      ({ poolId, window, min: 1, max: 2, unit: '%' }))) });
   const { assignments: [record] } = reserved(input);
   const started = reconcileAssignment(record, { attemptId: 'tdd-1', state: 'started',
     childHandle: 'child-1', actualModelId: geminiId, confirmed: true });
@@ -135,4 +143,29 @@ test("OD1: maxConcurrent is the run's slot budget, including active attempts", t
   const full = second(1);
   assert.equal(full.decisions[0].status, 'held');
   assert.equal(full.decisions[0].reason.code, 'concurrency-limit');
+});
+
+test('OD7: holds without an amount count only against the slot budget', t => {
+  const input = fixture(t);
+  const { preferences, limits, learningHome, candidates } = input;
+  const requests = ['a', 'b'].map(id => ({ id, attemptId: `${id}-1`, task, preferences, limits }));
+  const run = (maxConcurrent, capacity = input.capacity, assignments = [], list = requests) => routeAssignments({
+    requests: list, candidates, capacity, assignments, maxConcurrent, expiresAt, mode: 'reserve', learningHome });
+  const open = run(2);
+  assert.deepEqual(open.decisions.map(entry => [entry.status, entry.routeId]),
+    [['reserved', 'gemini-t3'], ['reserved', 'gemini-t3']]);
+  assert.ok(open.assignments.every(record => record.reservations.length
+    && record.reservations.every(entry => entry.amount === null)));
+  assert.equal(open.concurrency, 2);
+  const full = run(1);
+  assert.equal(full.decisions[1].status, 'held');
+  assert.equal(full.decisions[1].reason.code, 'concurrency-limit');
+
+  const [first] = run(1, input.capacity, [], requests.slice(0, 1)).assignments;
+  const [poolId] = candidates.find(entry => entry.routeId === 'gemini-t3').poolIds;
+  const empty = { ...input.capacity, observations: [...input.capacity.observations,
+    { poolId, window: 'weekly', source: 'user', observedAt: now - 500, resetAt: reset * 1000, remaining: 0, unit: '%' }] };
+  const blocked = run(2, empty, [first], requests.slice(1));
+  assert.equal(blocked.decisions[0].status, 'held');
+  assert.equal(codeOf(blocked.decisions[0].decision.alternatives, 'gemini-t3'), 'capacity-shortfall');
 });
