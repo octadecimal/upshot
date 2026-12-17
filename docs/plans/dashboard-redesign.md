@@ -1,6 +1,6 @@
 # Dashboard redesign
 
-**Status:** active
+**Status:** complete
 
 Confirmed on Dec 16, 2026 from Study 02 (Command Center design). Slices 1
 through 6 are authorized with `on green` merge policy. No standalone mockup
@@ -95,6 +95,39 @@ Inspecting `assets/work-dashboard/`, `tools/dashboard/`, and
    independent adversarial plan review, merging the plan PR on green once all
    checks pass, and all six slices with `on green` merge policy (user,
    Dec 16, 2026).
+8. **Zero DOM HTML sinks and inline style attributes in dashboard assets.**
+   Every `.js` file under `assets/work-dashboard/` must remain free of DOM HTML
+   sinks (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`,
+   `eval(`, `new Function`) and inline style attributes
+   (`setAttribute('style', ...)`, `<style`), using DOM builders and CSSOM
+   `style.setProperty(...)` under the strict zero-`'unsafe-inline'` CSP (from
+   #164).
+9. **Frozen Shell C panel host contract and single-link staging.** Panel
+   modules under `assets/work-dashboard/` follow the frozen Shell C panel host
+   contract (`ready` + `mountPanel(container, state, host)` returning
+   `{ update, destroy? }`), and `stage.mjs` stages only regular single-link
+   `.js` and `.css` files (from #164).
+10. **Interactive Timeline panel contract.** `timeline-view.js` and
+    `timeline-view.css` export `ready = true`, `mountPanel(container, state, host)`,
+    and pure timeline helpers for `30m · 2h · 6h · 24h · All` (30-day cap +
+    untimed fallback), `Local / UTC` formatting, `0.5%` / `4px` minimum bar
+    width, active-first partitioning with collapsible `<details>` history, plan
+    filtering via `task.sliceRef`, and state preservation across `update()`
+    (from #165).
+11. **Standalone slice-view safety and fallback tokens.**
+    `assets/work-dashboard/slice-view.js` remains zero-import, zero-`fetch`,
+    free of `</script` literals, and callable as `mountSliceView(root, snapshot)`
+    without extra arguments for standalone `upshot dashboard slices`;
+    `assets/work-dashboard/slice-view.css` defines its own fallback color
+    tokens under `:where(:root)` (from #166).
+12. **Shell C slice-view host integration.**
+    `mountSliceView(root, snapshot, options)` honors
+    `{ planFilter, inspectorEl, openOnly, onSelect }`, exposes
+    `{ update, select, setView, renderInspector }`, preserves search query,
+    view mode, selection, focus, and lane/viewport scroll positions across
+    `update()`, keeps Shell-controlled filters synchronized, and auto-reveals
+    merged slices in standalone mode and on explicit `select(mergedRef, true)`
+    (from #166).
 
 ## Boundaries
 
