@@ -227,9 +227,9 @@
           <article class="wf-row">
             <div class="wf-copy">
               <div class="wf-step">04 · Test-Driven Development</div>
-              <h3>Reproduce the failure before writing the fix</h3>
+              <h3>Write a failing test first, then prove the fix</h3>
               <p>
-                When the export dialog promises 24 rows but downloads 10, the same worker writes a failing test that hits the real bug, makes the smallest fix, and refactors while keeping both cases green.
+                For behavior changes, the same worker writes a failing test before touching production code and confirms it fails for the intended reason. A test written after the fix never proves it could have caught the bug; watching it fail on the real assertion turns the test into real regression evidence, not ceremony.
               </p>
               <p class="wf-note">
                 Works standalone for a single bug, with no plan required.
@@ -239,22 +239,26 @@
               <div class="spec-head">Red → Green → Refactor</div>
               <div class="tdd-grid">
                 <div class="tdd-card">
-                  <div class="tdd-label rose">01 · Red</div>
+                  <div class="tdd-label rose">01 · Red (before fix)</div>
                   <code>exportRows(res).length</code>
                   <div class="tdd-out rose">× Expected 24, received 10</div>
-                  <p>Only the paginated slice was read.</p>
+                  <p>Proves the test catches the wrong row count, not an import or setup error.</p>
                 </div>
                 <div class="tdd-card">
                   <div class="tdd-label amber">02 · Green</div>
                   <code>scope === "page"<br>? res.page<br>: res.matches</code>
-                  <p>Smallest change that satisfies both scopes.</p>
+                  <p>Smallest production change that satisfies both scopes.</p>
                 </div>
                 <div class="tdd-card">
                   <div class="tdd-label mint">03 · Refactor</div>
                   <div class="tdd-out mint">✓ All matches · 24 rows</div>
                   <div class="tdd-out mint">✓ This page · 10 rows</div>
-                  <p>Selection extracted; both cases rerun.</p>
+                  <p>Selection extracted; both cases rerun and stay green.</p>
                 </div>
+              </div>
+              <div class="decision-bar">
+                <span class="pill-rose">Why fail first</span>
+                <span>If a test passes immediately or fails on fixture setup, it never proved the behavior is protected against future regressions.</span>
               </div>
             </div>
           </article>

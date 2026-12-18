@@ -562,7 +562,7 @@ code, pre {
   color: var(--mint);
 }
 
-.pill-mint, .pill-amber, .pill-sky, .pill-dim {
+.pill-mint, .pill-amber, .pill-sky, .pill-rose, .pill-dim {
   font: 600 10.5px/1 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -573,6 +573,7 @@ code, pre {
 .pill-mint { background: var(--mint-bg); color: var(--mint); }
 .pill-amber { background: var(--amber-bg); color: var(--amber); }
 .pill-sky { background: var(--sky-bg); color: var(--sky); }
+.pill-rose { background: var(--rose-bg); color: var(--rose); }
 .pill-dim { background: rgba(210, 226, 245, 0.08); color: var(--sub); }
 
 /* Interactive mockup card */
