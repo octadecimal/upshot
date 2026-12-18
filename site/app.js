@@ -92,6 +92,10 @@
       title: "Command Center · Insights",
       caption: "<strong>Insights:</strong> Opt-in local learning (non-overlapping 95% Wilson confidence intervals), merged routing policy, and curated host-by-role model profiles."
     },
+    settings: {
+      title: "Command Center · Settings",
+      caption: "<strong>Settings:</strong> Personal routing strategy, metered credit guards, local learning controls, live refresh defaults, and manual provider capacity readings."
+    },
     overview: {
       title: "Command Center · All-projects Overview",
       caption: "<strong>Overview:</strong> Only repositories you explicitly register appear here, highlighting active model allocation and any project waiting for human testing."
