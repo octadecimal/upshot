@@ -78,6 +78,7 @@ function isUncPath(path) {
 
 function gitPaths(input) {
   if (typeof input !== 'string' || !input.trim()) return null;
+  if (isUncPath(input)) throw new Error('Expected a local path.');
   const requested = resolve(input);
   if (isUncPath(requested)) throw new Error('Expected a local path.');
   let path;
@@ -92,19 +93,25 @@ function gitPaths(input) {
   let output;
   try {
     output = execFileSync('git', [
-      '--no-optional-locks', '-C', path,
-      'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir',
+      '--no-optional-locks',
+      '-c', 'core.fsmonitor=false',
+      '-c', 'protocol.allow=never',
+      '-c', 'core.pager=cat',
+      '-C', path,
+      'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir',
     ], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   } catch {
     return null;
   }
-  const [rawTop, rawCommon] = output.trimEnd().split(/\r?\n/);
-  if (!rawTop || !rawCommon) return null;
+  const [rawTop, rawGitDir, rawCommon] = output.trimEnd().split(/\r?\n/);
+  if (!rawTop || !rawGitDir || !rawCommon) return null;
+  if (isUncPath(rawTop) || isUncPath(rawGitDir) || isUncPath(rawCommon)) return null;
   try {
     const top = canonicalPath(rawTop);
+    const gitDir = canonicalPath(rawGitDir);
     const common = canonicalPath(rawCommon);
-    if (isUncPath(top) || isUncPath(common)) return null;
-    return { top, common };
+    if (isUncPath(top) || isUncPath(gitDir) || isUncPath(common)) return null;
+    return { top, gitDir, common, isLinkedWorktree: gitDir !== common };
   } catch {
     return null;
   }
@@ -202,11 +209,49 @@ export function openRegistry(home = homedir()) {
     return { registered: false, ambiguous: false, project: null };
   }
 
+  function linkedWorktreeKey(input, expectedProjectId) {
+    if (typeof input !== 'string' || !input.trim() || typeof expectedProjectId !== 'string' || !expectedProjectId) {
+      return undefined;
+    }
+    if (isUncPath(input)) return undefined;
+    const requested = resolve(input);
+    if (isUncPath(requested)) return undefined;
+    let target;
+    try {
+      target = gitPaths(requested);
+    } catch {
+      return undefined;
+    }
+    if (!target || !target.isLinkedWorktree) return undefined;
+    const entry = list().find(item => item.id === expectedProjectId);
+    if (!entry || isUncPath(entry.path)) return undefined;
+    let entryCanonical;
+    let entryInfo;
+    try {
+      entryCanonical = canonicalPath(entry.path);
+      entryInfo = gitPaths(entryCanonical);
+    } catch {
+      return undefined;
+    }
+    if (!entryInfo || entryInfo.top !== entryCanonical || entryInfo.common !== target.common) {
+      return undefined;
+    }
+    return idFor(target.top);
+  }
+
   function remove(input) {
     const entry = find(input);
     unlinkSync(join(directory, entry.id + '.json'));
     return entry;
   }
 
-  return { store, list, find, resolve: resolveProject, register, remove };
+  return { store, list, find, resolve: resolveProject, linkedWorktreeKey, register, remove };
+}
+
+export function linkedWorktreeKey(input, expectedProjectId, registryOrHome = homedir()) {
+  if (typeof input !== 'string' || !input.trim() || isUncPath(input)) return undefined;
+  const registry = registryOrHome && typeof registryOrHome.linkedWorktreeKey === 'function'
+    ? registryOrHome
+    : openRegistry(registryOrHome);
+  return registry.linkedWorktreeKey(input, expectedProjectId);
 }

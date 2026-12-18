@@ -21,7 +21,10 @@ import { canonicalPath } from './registry.mjs';
 import { buildSliceSnapshot } from './slice-browser.mjs';
 
 const activeStates = new Set(['reserved', 'pending', 'started']);
-const assignmentStates = new Set([...activeStates, 'completed', 'cancelled', 'failed']);
+const terminalStates = new Set(['completed', 'cancelled', 'failed']);
+const assignmentStates = new Set([...activeStates, ...terminalStates]);
+const sessionSources = new Set(['t3', 'claude-hook']);
+const sha256Pattern = /^[a-f0-9]{64}$/;
 const ageLimit = 60 * 60_000;
 const MIN_LEARNING_SAMPLES = 10;
 const WILSON_Z_95 = 1.96;
@@ -66,6 +69,76 @@ function extractLearning(source) {
   return detail ? { summary, detail } : { summary };
 }
 
+function validSha256(value) {
+  return typeof value === 'string' && sha256Pattern.test(value) ? value : undefined;
+}
+
+function finiteTime(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function recordTier(record) {
+  if (record.kind !== 'session') return 1;
+  if (record.source === 't3') return 2;
+  if (record.source === 'claude-hook') return 3;
+  return 4;
+}
+
+function deduplicateRecords(latest, details, projectObservedAt, now) {
+  const entries = latest.map(record => {
+    const task = details.get(record.id) ?? record;
+    const observedAt = finiteTime(record.observedAt) ?? finiteTime(projectObservedAt);
+    const startedAt = finiteTime(task?.startedAt) ?? finiteTime(record.startedAt);
+    const endedAt = finiteTime(task?.endedAt) ?? finiteTime(record.endedAt);
+    return {
+      record,
+      tier: recordTier(record),
+      active: activeStates.has(record.state),
+      terminal: terminalStates.has(record.state),
+      activityEvidence: evidenceAt(record.observedAt ?? projectObservedAt, now),
+      observedAt,
+      startedAt,
+      endedAt,
+      sessionKey: validSha256(record.sessionKey),
+      worktreeKey: validSha256(record.worktreeKey),
+    };
+  });
+
+  const survivors = [];
+  const suppressed = new Set();
+  for (let tier = 1; tier <= 4; tier += 1) {
+    for (const lower of entries) {
+      if (lower.tier !== tier) continue;
+      if (lower.tier === 1) {
+        survivors.push(lower);
+        continue;
+      }
+      const isSuppressed = survivors.some(higher => {
+        if (higher.tier >= lower.tier) return false;
+        const higherActiveCurrent = higher.active && higher.activityEvidence === 'current';
+        if (lower.sessionKey && higher.sessionKey && lower.sessionKey === higher.sessionKey) {
+          if (higherActiveCurrent) return true;
+          if (higher.terminal) {
+            const higherEnd = higher.endedAt ?? higher.observedAt;
+            const lowerStart = lower.startedAt ?? lower.observedAt;
+            if (higherEnd !== undefined && lowerStart !== undefined && higherEnd >= lowerStart) {
+              return true;
+            }
+          }
+        }
+        if (lower.worktreeKey && higher.worktreeKey && lower.worktreeKey === higher.worktreeKey) {
+          if (higherActiveCurrent) return true;
+        }
+        return false;
+      });
+      if (isSuppressed) suppressed.add(lower.record);
+      else survivors.push(lower);
+    }
+  }
+
+  return latest.filter(record => !suppressed.has(record));
+}
+
 function describeProject(entry, source, now) {
   const { slices, sources: planSources } = projectPlans(entry, source?.githubRepo);
   const byRef = keyed(slices?.slices, 'ref');
@@ -74,12 +147,14 @@ function describeProject(entry, source, now) {
   const reasons = keyed(source?.decisions, 'id');
   const records = list(source?.assignments);
   // The ledger is in attempt order. An old failed attempt no longer owns the task.
-  const current = [...keyed(records, 'id').values()].filter(record => assignmentStates.has(record.state));
+  const latest = [...keyed(records, 'id').values()].filter(record => assignmentStates.has(record.state));
+  const current = deduplicateRecords(latest, details, source?.observedAt, now);
   const observedAt = iso(source?.observedAt);
   const projectEvidence = evidenceAt(source?.observedAt, now);
+  const hasSessionRecord = records.some(record => record?.kind === 'session');
   const assignmentSource = !Array.isArray(source?.assignments) ? 'unavailable'
     : projectEvidence === 'stale' ? 'stale'
-    : projectEvidence !== 'current' || source.assignmentsComplete === false
+    : projectEvidence !== 'current' || source.assignmentsComplete === false || hasSessionRecord
         || records.some(record => !text(record?.id) || !assignmentStates.has(record.state))
         ? 'partial' : 'available';
   const tasks = current.map(record => {
@@ -91,7 +166,11 @@ function describeProject(entry, source, now) {
     const sliceRef = slice?.ref
       ?? (typeof rawSliceRef === 'string' && sliceRefPattern.test(rawSliceRef) ? rawSliceRef : undefined);
     const learning = extractLearning(task?.learning) ?? extractLearning(record.learning);
+    const isSession = record.kind === 'session';
+    const sessionSource = isSession && typeof record.source === 'string' && sessionSources.has(record.source)
+      ? record.source : undefined;
     return {
+      ...(isSession ? { id: record.id, kind: 'session' } : {}),
       title: slice?.title ?? text(task?.title) ?? 'Assignment',
       sliceRef,
       status: record.state,
@@ -103,7 +182,8 @@ function describeProject(entry, source, now) {
       harness: text(candidate?.harness) ?? text(record.harness),
       model: text(record.actualModelId) ?? text(record.modelId),
       subscription: text(task?.subscription) ?? text(record.subscription),
-      role: record.kind === 'review' ? 'Review' : 'Implementation',
+      role: isSession ? 'Session' : record.kind === 'review' ? 'Review' : 'Implementation',
+      ...(sessionSource ? { source: sessionSource } : {}),
       rationale: text(task?.rationale) ?? text(record.rationale)
         ?? (reason?.routeId === record.routeId ? text(reason?.reason?.code) : undefined),
       learning,

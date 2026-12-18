@@ -190,7 +190,12 @@ child gets a new attempt ID under the same task ID.
 
 Use the [publication format](../docs/work-dashboard.md#publish-assignment-observations)
 to project the ledger into a private input file. Select display-safe fields
-explicitly. Publish the exact canonical `poolIds` returned by the provider's
+explicitly. When an assignment executes inside a linked Git worktree for that
+registered project, pass `--worktree PATH` to `upshot dashboard publish FILE`
+(or set an explicit 64-character SHA-256 `worktreeKey` digest of the canonical
+linked worktree root on that assignment) so the dashboard attaches the opaque
+linked-worktree digest only for true linked worktrees without persisting any
+filesystem path. Publish the exact canonical `poolIds` returned by the provider's
 evidence helper rather than hand-crafted aliases, and include optional
 display-safe `subscription`, `rationale`, and `learning` summaries when
 available. Preserve opaque task and attempt IDs across repeat observations
