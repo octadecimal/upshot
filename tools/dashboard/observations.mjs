@@ -212,7 +212,7 @@ function projectDirectory(store, projectId, create = false) {
   return observations && privateDirectory(join(observations, projectId), create);
 }
 
-export function publishObservation(registry, input, now = Date.now()) {
+export function publishObservation(registry, input, now = Date.now(), options = {}) {
   if (input?.version !== 1 || !matches(input.runId, runIdPattern) || !isTime(input.observedAt, now)
     || !Array.isArray(input.assignments)) {
     throw new Error('Invalid dashboard publication.');
@@ -233,19 +233,45 @@ export function publishObservation(registry, input, now = Date.now()) {
     }
     return { ...sanitizeAttempt(record, recordObservedAt, now), firstObservedAt: recordFirstObservedAt };
   });
+  const removeIds = options?.removeAttemptIds
+    ? [...new Set([...options.removeAttemptIds].filter(id => matches(id, token)))]
+    : [];
+  const skipIfNoop = options?.skipIfNoop === true;
   const dir = projectDirectory(registry.store, project.id, true);
   const path = join(dir, input.runId + '.json');
   const lockPath = join(dir, input.runId + '.lock');
   return withRunLock(lockPath, () => {
     const previous = readRun(path, project.id, input.runId, now);
     const attempts = new Map(previous?.assignments.map(record => [record.attemptId, record]));
+    let removed = 0;
+    const isSessionOnly = (!previous || previous.assignments.every(record => record.kind === 'session'))
+      && updates.every(record => record.kind === 'session');
+    if (removeIds.length > 0 && isSessionOnly) {
+      for (const attemptId of removeIds) {
+        if (attempts.delete(attemptId)) removed += 1;
+      }
+    }
+    if (skipIfNoop && updates.length === 0 && removed === 0) {
+      return {
+        projectId: project.id,
+        runId: input.runId,
+        observedAt: previous?.observedAt ?? input.observedAt,
+        removed: 0,
+        written: false,
+      };
+    }
     for (const update of updates) mergeAttempt(attempts, update);
     const observedAt = Math.max(input.observedAt, previous?.observedAt ?? 0);
     const assignments = boundSessionAttempts([...attempts.values()], now);
     writePrivate(path, JSON.stringify({
       version: 1, projectId: project.id, runId: input.runId, observedAt, assignments,
     }));
-    return { projectId: project.id, runId: input.runId, observedAt };
+    const result = { projectId: project.id, runId: input.runId, observedAt };
+    if (options?.removeAttemptIds || skipIfNoop) {
+      result.removed = removed;
+      result.written = true;
+    }
+    return result;
   });
 }
 

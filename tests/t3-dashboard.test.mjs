@@ -1,14 +1,15 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { publishObservation } from '../tools/dashboard/observations.mjs';
+import { publishObservation, readObservations } from '../tools/dashboard/observations.mjs';
 import { openRegistry } from '../tools/dashboard/registry.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
 import { codexCapacity } from '../tools/dashboard/codex-capacity.mjs';
-import { reconcileT3Observations } from '../tools/dashboard/t3-reconciliation.mjs';
+import { publishT3Sessions, reconcileT3Observations } from '../tools/dashboard/t3-reconciliation.mjs';
 
 const now = Date.parse('2026-12-16T08:00:00Z');
 const checked = now - 1000;
@@ -183,4 +184,417 @@ test('reconciled T3 work combines with Codex capacity in one snapshot', t => {
     [pool, 75],
     ['codex-chatgpt:demo:codex_extra', null],
   ]);
+});
+
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+
+test('default reconcileT3Observations stays bound-only and read-only while attaching sessionKey and linked worktreeKey', t => {
+  const { registry, entry, root, linked } = setup(t);
+  const { input } = fixture(root, linked);
+  input.reads.push({
+    thread: {
+      threadId: 'unbound-thread', projectId: 't3-project', worktreePath: root,
+      activeRunId: 'unbound-run', latestRunId: 'unbound-run', status: 'running',
+      title: 'Secret ad-hoc title',
+    },
+    recentRuns: [{
+      runId: 'unbound-run', status: 'running', model: 'Demo', executedModel: 'Demo-fast',
+      requestedAt: stamp(now - 5000), startedAt: stamp(now - 4000), completedAt: null,
+    }],
+    checkedAt: checked,
+  });
+
+  const evidence = reconcileT3Observations(registry, input, now);
+  assert.equal(evidence.projects.length, 1);
+  assert.equal(evidence.projects[0].assignments.length, 1);
+  const [bound] = evidence.projects[0].assignments;
+  assert.equal(bound.id, 'task-a');
+  assert.equal(bound.sessionKey, sha256('t3:worker'));
+  assert.equal(bound.worktreeKey, sha256(realpathSync.native(linked)));
+  assert.equal(existsSync(join(registry.store, 'observations')), false, 'default reconcile must write zero files');
+
+  // Bound worker in Git primary checkout gets sessionKey but omits worktreeKey.
+  const primary = fixture(root, root);
+  const primaryEvidence = reconcileT3Observations(registry, primary.input, now);
+  assert.equal(primaryEvidence.projects[0].assignments[0].sessionKey, sha256('t3:worker'));
+  assert.equal(primaryEvidence.projects[0].assignments[0].worktreeKey, undefined);
+});
+
+test('reconcileT3Observations with includeUnbound emits active and terminal ad-hoc sessions without disk writes or privacy leaks', t => {
+  const { registry, entry, root, linked, unrelated } = setup(t);
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const rootBranch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD').trim();
+  const branchWt = join(root, '..', 'branch-wt');
+  git(root, 'worktree', 'add', '-b', 'feat/ad-hoc-ui', branchWt);
+
+  const primaryThread = {
+    threadId: 'adhoc-primary', projectId: 't3-project', worktreePath: null,
+    activeRunId: 'run-p1', latestRunId: 'run-p1', status: 'running',
+    title: 'SENSITIVE_TITLE_PRIMARY with prompt leak',
+  };
+  const linkedDetachedThread = {
+    threadId: 'adhoc-detached-wt', projectId: 't3-project', worktreePath: linked,
+    activeRunId: null, latestRunId: 'run-l1', status: 'completed',
+    title: 'SENSITIVE_TITLE_LINKED',
+  };
+  const linkedBranchThread = {
+    threadId: 'adhoc-branch-wt', projectId: 't3-project', worktreePath: branchWt,
+    activeRunId: 'run-b1', latestRunId: 'run-b1', status: 'preparing',
+    title: 'SENSITIVE_TITLE_BRANCH',
+  };
+  const input = {
+    version: 1,
+    environmentId: 'env-local',
+    bindings: [],
+    projects: [{ id: 't3-project', workspaceRoot: root, environmentId: 'env-local' }],
+    reads: [
+      {
+        thread: primaryThread,
+        recentRuns: [{
+          runId: 'run-p1', status: 'running', model: 'ModelA', executedModel: 'ModelA-exec',
+          requestedAt: stamp(now - 9000), startedAt: stamp(now - 8000), completedAt: null,
+        }],
+        checkedAt: now - 2000,
+        items: [{ text: 'SENSITIVE_PROMPT_TEXT' }],
+      },
+      {
+        thread: linkedDetachedThread,
+        recentRuns: [{
+          runId: 'run-l1', status: 'completed', model: 'ModelB', executedModel: 'ModelB-exec',
+          requestedAt: stamp(now - 7000), startedAt: stamp(now - 6000), completedAt: stamp(now - 3000),
+        }],
+        checkedAt: now - 1500,
+      },
+      {
+        thread: linkedBranchThread,
+        recentRuns: [{
+          runId: 'run-b1', status: 'preparing', model: 'ModelC',
+          requestedAt: stamp(now - 4000), startedAt: null, completedAt: null,
+        }],
+        checkedAt: now - 1000,
+      },
+      // Skipped cases: stale, future, remote environment, unregistered repo, UNC path, missing path.
+      {
+        thread: { threadId: 'stale-t', projectId: 't3-project', worktreePath: root, activeRunId: 'r', latestRunId: 'r', status: 'running' },
+        recentRuns: [{ runId: 'r', status: 'running', requestedAt: stamp(stale - 1000), startedAt: stamp(stale - 500), completedAt: null }],
+        checkedAt: stale,
+      },
+      {
+        thread: { threadId: 'future-t', projectId: 't3-project', worktreePath: root, activeRunId: 'r', latestRunId: 'r', status: 'running' },
+        recentRuns: [{ runId: 'r', status: 'running', requestedAt: stamp(now - 1000), startedAt: stamp(now - 500), completedAt: null }],
+        checkedAt: now + 1,
+      },
+      {
+        thread: {
+          threadId: 'remote-t', projectId: 't3-project', worktreePath: root,
+          environmentId: 'env-remote', activeRunId: 'r', latestRunId: 'r', status: 'running',
+        },
+        recentRuns: [{ runId: 'r', status: 'running', requestedAt: stamp(now - 1000), startedAt: stamp(now - 500), completedAt: null }],
+        checkedAt: checked,
+      },
+      {
+        thread: { threadId: 'unreg-t', projectId: 't3-other', worktreePath: unrelated, activeRunId: 'r', latestRunId: 'r', status: 'running' },
+        recentRuns: [{ runId: 'r', status: 'running', requestedAt: stamp(now - 1000), startedAt: stamp(now - 500), completedAt: null }],
+        checkedAt: checked,
+      },
+      {
+        thread: { threadId: 'unc-t', projectId: 't3-other', worktreePath: '\\\\server\\share\\repo', activeRunId: 'r', latestRunId: 'r', status: 'running' },
+        recentRuns: [{ runId: 'r', status: 'running', requestedAt: stamp(now - 1000), startedAt: stamp(now - 500), completedAt: null }],
+        checkedAt: checked,
+      },
+      {
+        thread: { threadId: 'missing-t', projectId: 't3-other', worktreePath: join(root, 'does-not-exist'), activeRunId: 'r', latestRunId: 'r', status: 'running' },
+        recentRuns: [{ runId: 'r', status: 'running', requestedAt: stamp(now - 1000), startedAt: stamp(now - 500), completedAt: null }],
+        checkedAt: checked,
+      },
+    ],
+  };
+
+  const evidence = reconcileT3Observations(registry, input, now, { includeUnbound: true });
+  assert.equal(existsSync(join(registry.store, 'observations')), false, 'includeUnbound overlay must write zero files');
+  assert.equal(evidence.projects.length, 1);
+  const byId = new Map(evidence.projects[0].assignments.map(a => [a.id, a]));
+  assert.equal(byId.size, 3);
+
+  const primaryRec = byId.get('t3-' + sha256('t3:adhoc-primary').slice(0, 16));
+  assert.equal(primaryRec.attemptId, 't3-' + sha256('t3:adhoc-primary:run-p1').slice(0, 24));
+  assert.equal(primaryRec.kind, 'session');
+  assert.equal(primaryRec.source, 't3');
+  assert.equal(primaryRec.state, 'started');
+  assert.equal(primaryRec.observedAt, now - 2000);
+  assert.equal(primaryRec.firstObservedAt, now - 9000);
+  assert.equal(primaryRec.sequence, 1);
+  assert.equal(primaryRec.sessionKey, sha256('t3:adhoc-primary'));
+  assert.equal(primaryRec.worktreeKey, undefined);
+  assert.equal(primaryRec.harness, 'T3');
+  assert.equal(primaryRec.modelId, 'ModelA');
+  assert.equal(primaryRec.actualModelId, 'ModelA-exec');
+  assert.equal(primaryRec.startedAt, now - 8000);
+  assert.equal(primaryRec.title, `T3 \u00b7 ${rootBranch}`);
+
+  const detachedRec = byId.get('t3-' + sha256('t3:adhoc-detached-wt').slice(0, 16));
+  assert.equal(detachedRec.state, 'completed');
+  assert.equal(detachedRec.endedAt, now - 3000);
+  assert.equal(detachedRec.worktreeKey, sha256(realpathSync.native(linked)));
+  assert.equal(detachedRec.title, 'T3 \u00b7 linked');
+
+  const branchRec = byId.get('t3-' + sha256('t3:adhoc-branch-wt').slice(0, 16));
+  assert.equal(branchRec.state, 'pending');
+  assert.equal(branchRec.worktreeKey, sha256(realpathSync.native(branchWt)));
+  assert.equal(branchRec.title, 'T3 \u00b7 feat/ad-hoc-ui');
+
+  // input.includeUnbound === true works identically without options argument.
+  const viaFlag = reconcileT3Observations(registry, { ...input, includeUnbound: true }, now);
+  assert.deepEqual(viaFlag, evidence);
+
+  // Detached primary checkout falls back strictly to "T3 session".
+  git(root, 'checkout', '--detach', 'HEAD');
+  const detachedPrimary = reconcileT3Observations(registry, {
+    version: 1, bindings: [], projects: [{ id: 't3-project', workspaceRoot: root }],
+    reads: [{
+      thread: { threadId: 'det-main', projectId: 't3-project', worktreePath: null, activeRunId: 'r1', latestRunId: 'r1', status: 'running', title: 'Hidden' },
+      recentRuns: [{ runId: 'r1', status: 'running', requestedAt: stamp(now - 2000), startedAt: stamp(now - 1500), completedAt: null }],
+      checkedAt: checked,
+    }],
+  }, now, { includeUnbound: true });
+  assert.equal(detachedPrimary.projects[0].assignments[0].title, 'T3 session');
+
+  // Verify snapshot projection and strict privacy (no raw titles, paths, thread IDs, run IDs, or prompts).
+  const snapshot = buildDashboardSnapshot([entry], evidence, undefined, now);
+  assert.equal(snapshot.projects[0].sources.assignments, 'partial');
+  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 2 });
+  for (const task of snapshot.projects[0].tasks) {
+    assert.equal(task.kind, 'session');
+    assert.equal(task.role, 'Session');
+    assert.equal(task.source, 't3');
+    assert.equal(task.sessionKey, undefined);
+    assert.equal(task.worktreeKey, undefined);
+    assert.equal(task.sequence, undefined);
+  }
+  const serialized = JSON.stringify({ evidence, snapshot });
+  for (const forbidden of [
+    'SENSITIVE_TITLE', 'SENSITIVE_PROMPT', 'adhoc-primary', 'adhoc-detached-wt', 'adhoc-branch-wt',
+    'run-p1', 'run-l1', 'run-b1', root, linked, branchWt,
+  ]) {
+    assert.equal(serialized.includes(forbidden), false, `serialized output leaked: ${forbidden}`);
+  }
+});
+
+test('unbound discovery excludes bound runs, waiting bound coordinators, and represented subagent parents, while emitting post-bound ad-hoc runs', t => {
+  const { registry, entry, root, linked, unrelated } = setup(t);
+  registry.register(unrelated, 'Other project');
+
+  // 1. Active bound worker + waiting bound coordinator + unbound waiting parents (same vs different project).
+  const { input, coordinator } = fixture(root, linked);
+  coordinator.status = 'waiting';
+  coordinator.activeRunId = 'coord-run';
+  coordinator.latestRunId = 'coord-run';
+  input.reads[0].recentRuns = [{
+    runId: 'coord-run', status: 'waiting', model: 'Demo',
+    requestedAt: stamp(now - 5000), startedAt: stamp(now - 4500), completedAt: null,
+  }];
+  // Unbound waiting parent whose subagent is represented in the SAME project -> excluded by (c).
+  input.reads.push(
+    {
+      thread: {
+        threadId: 'parent-same', projectId: 't3-project', worktreePath: root,
+        activeRunId: 'ps-run', latestRunId: 'ps-run', status: 'waiting',
+        pendingBackgroundTasks: [{ kind: 'subagent', childThreadId: 'sub-same' }],
+      },
+      recentRuns: [{ runId: 'ps-run', status: 'waiting', requestedAt: stamp(now - 4000), startedAt: stamp(now - 3500), completedAt: null }],
+      checkedAt: checked,
+    },
+    {
+      thread: {
+        threadId: 'sub-same', projectId: 't3-project', worktreePath: root,
+        parentThreadId: 'parent-same', relationshipToParent: 'subagent',
+        activeRunId: 'ss-run', latestRunId: 'ss-run', status: 'running',
+      },
+      recentRuns: [{ runId: 'ss-run', status: 'running', requestedAt: stamp(now - 3000), startedAt: stamp(now - 2500), completedAt: null }],
+      checkedAt: checked,
+    },
+    // Unbound waiting parent whose subagent is in a DIFFERENT project -> NOT excluded.
+    {
+      thread: {
+        threadId: 'parent-cross', projectId: 't3-project', worktreePath: root,
+        activeRunId: 'pc-run', latestRunId: 'pc-run', status: 'waiting',
+        pendingBackgroundTasks: [{ kind: 'subagent', childThreadId: 'sub-other-proj' }],
+      },
+      recentRuns: [{ runId: 'pc-run', status: 'waiting', requestedAt: stamp(now - 3000), startedAt: stamp(now - 2500), completedAt: null }],
+      checkedAt: checked,
+    },
+    {
+      thread: {
+        threadId: 'sub-other-proj', projectId: 't3-other', worktreePath: unrelated,
+        activeRunId: 'so-run', latestRunId: 'so-run', status: 'running',
+      },
+      recentRuns: [{ runId: 'so-run', status: 'running', requestedAt: stamp(now - 2000), startedAt: stamp(now - 1500), completedAt: null }],
+      checkedAt: checked,
+    },
+  );
+
+  const evidence = reconcileT3Observations(registry, input, now, { includeUnbound: true });
+  const rootProject = evidence.projects.find(p => p.id === entry.id);
+  const rootIds = new Set(rootProject.assignments.map(a => a.id));
+  assert.equal(rootIds.has('task-a'), true, 'bound Tier 1 worker must be present');
+  assert.equal(rootIds.has('t3-' + sha256('t3:worker').slice(0, 16)), false, 'bound worker excluded by (a)');
+  assert.equal(rootIds.has('t3-' + sha256('t3:coordinator').slice(0, 16)), false, 'waiting bound coordinator excluded by (b)');
+  assert.equal(rootIds.has('t3-' + sha256('t3:parent-same').slice(0, 16)), false, 'waiting parent of represented subagent excluded by (c)');
+  assert.equal(rootIds.has('t3-' + sha256('t3:sub-same').slice(0, 16)), true, 'represented subagent emitted');
+  assert.equal(rootIds.has('t3-' + sha256('t3:parent-cross').slice(0, 16)), true, 'parent whose subagent is in another project emitted');
+
+  // 2. Previously bound thread whose bound run completed and moved on to a newer ad-hoc run emits the new run.
+  publishObservation(registry, {
+    version: 1, projectId: entry.id, runId: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
+    observedAt: now - 10_000,
+    assignments: [{
+      id: 'task-a', attemptId: 'attempt-a', state: 'completed',
+      sessionKey: sha256('t3:worker'), startedAt: now - 20_000, endedAt: now - 10_000,
+    }],
+  }, now);
+  const postBound = fixture(root, linked);
+  postBound.worker.activeRunId = 'worker-run-2';
+  postBound.worker.latestRunId = 'worker-run-2';
+  postBound.worker.status = 'running';
+  postBound.input.reads[1].recentRuns = [
+    { runId: 'worker-run', status: 'completed', requestedAt: stamp(now - 20_000), startedAt: stamp(now - 20_000), completedAt: stamp(now - 10_000) },
+    { runId: 'worker-run-2', status: 'running', model: 'Demo', requestedAt: stamp(now - 5000), startedAt: stamp(now - 4000), completedAt: null },
+  ];
+
+  const postEvidence = reconcileT3Observations(registry, postBound.input, now, { includeUnbound: true });
+  const postAssignments = postEvidence.projects.find(p => p.id === entry.id).assignments;
+  const newAdHocId = 't3-' + sha256('t3:worker').slice(0, 16);
+  const adhoc = postAssignments.find(a => a.id === newAdHocId);
+  assert.ok(adhoc, 'newer run in previously bound thread must be emitted as ad-hoc session');
+  assert.equal(adhoc.attemptId, 't3-' + sha256('t3:worker:worker-run-2').slice(0, 24));
+  assert.equal(adhoc.state, 'started');
+
+  const snapshot = buildDashboardSnapshot([entry], postEvidence, undefined, now);
+  const adhocTask = snapshot.projects[0].tasks.find(task => task.id === newAdHocId);
+  assert.ok(adhocTask, 'snapshot deduplication must keep post-bound ad-hoc run visible');
+  assert.equal(adhocTask.active, true);
+  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
+});
+
+test('publishT3Sessions advances sequence across same-ms turns, clears newly-bound ghosts, ages omitted threads, and handles registered linked worktrees', t => {
+  const { registry, entry, root, linked } = setup(t);
+  const buildRunId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+  publishObservation(registry, {
+    version: 1, projectId: entry.id, runId: buildRunId, observedAt: now - 20_000,
+    assignments: [{ id: 'upshot-slice', attemptId: 'upshot-att', state: 'completed' }],
+  }, now);
+  const buildFilePath = join(registry.store, 'observations', entry.id, buildRunId + '.json');
+  const buildFileBefore = readFileSync(buildFilePath, 'utf8');
+
+  // Choose two runIds for same thread where turn2's attemptId hash sorts lexicographically BEFORE turn1's.
+  const threadId = 'multi-turn-thread';
+  let run1Id = 'r-1';
+  let run2Id = 'r-2';
+  for (let i = 0; i < 100; i += 1) {
+    const a = `turn-a-${i}`;
+    const b = `turn-b-${i}`;
+    if (sha256(`t3:${threadId}:${b}`).slice(0, 24) < sha256(`t3:${threadId}:${a}`).slice(0, 24)) {
+      run1Id = a;
+      run2Id = b;
+      break;
+    }
+  }
+  assert.ok(sha256(`t3:${threadId}:${run2Id}`).slice(0, 24) < sha256(`t3:${threadId}:${run1Id}`).slice(0, 24));
+
+  const sameMs = now - 5000;
+  // Turn 1 (completed) + another thread that will be omitted later + a thread that will become bound later.
+  const res1 = publishT3Sessions(registry, {
+    version: 1, bindings: [], projects: [{ id: 'p', workspaceRoot: root }],
+    reads: [
+      {
+        thread: { threadId, projectId: 'p', worktreePath: root, activeRunId: null, latestRunId: run1Id, status: 'completed', title: 'Private 1' },
+        recentRuns: [{ runId: run1Id, status: 'completed', requestedAt: stamp(sameMs), startedAt: stamp(sameMs), completedAt: stamp(sameMs) }],
+        checkedAt: sameMs,
+      },
+      {
+        thread: { threadId: 'ephemeral-thread', projectId: 'p', worktreePath: root, activeRunId: 'e-1', latestRunId: 'e-1', status: 'running', title: 'Private 2' },
+        recentRuns: [{ runId: 'e-1', status: 'running', requestedAt: stamp(now - 3_500_000), startedAt: stamp(now - 3_500_000), completedAt: null }],
+        checkedAt: now - 3_500_000,
+      },
+      {
+        thread: { threadId: 'soon-bound', projectId: 'p', worktreePath: linked, activeRunId: 'sb-1', latestRunId: 'sb-1', status: 'running', title: 'Private 3' },
+        recentRuns: [{ runId: 'sb-1', status: 'running', requestedAt: stamp(now - 4000), startedAt: stamp(now - 3000), completedAt: null }],
+        checkedAt: now - 2000,
+      },
+    ],
+  }, now);
+  assert.equal(res1.projectsUpdated, 1);
+  assert.equal(res1.sessionsPublished, 3);
+  assert.equal(res1.sessionsCleared, 0);
+  assert.doesNotMatch(JSON.stringify(res1), /Private|multi-turn-thread|ephemeral-thread|soon-bound/);
+  assert.equal(readFileSync(buildFilePath, 'utf8'), buildFileBefore, 'Upshot Build run file must never be mutated');
+
+  // Turn 2 at the EXACT SAME millisecond as Turn 1, omitting ephemeral-thread, and binding soon-bound!
+  const res2 = publishT3Sessions(registry, {
+    version: 1,
+    bindings: [{
+      id: 'slice-bound', attemptId: 'att-bound', coordinatorThreadId: 'coord-1',
+      childThreadId: 'soon-bound', childRunId: 'sb-1',
+    }],
+    projects: [{ id: 'p', workspaceRoot: root }],
+    reads: [
+      {
+        thread: { threadId, projectId: 'p', worktreePath: root, activeRunId: run2Id, latestRunId: run2Id, status: 'running', title: 'Private 1b' },
+        recentRuns: [
+          { runId: run1Id, status: 'completed', requestedAt: stamp(sameMs), startedAt: stamp(sameMs), completedAt: stamp(sameMs) },
+          { runId: run2Id, status: 'running', requestedAt: stamp(sameMs), startedAt: stamp(sameMs), completedAt: null },
+        ],
+        checkedAt: now - 1000,
+      },
+      {
+        thread: { threadId: 'soon-bound', projectId: 'p', worktreePath: linked, activeRunId: 'sb-1', latestRunId: 'sb-1', status: 'running' },
+        recentRuns: [{ runId: 'sb-1', status: 'running', requestedAt: stamp(now - 4000), startedAt: stamp(now - 3000), completedAt: null }],
+        checkedAt: now - 1000,
+      },
+    ],
+  }, now);
+  assert.equal(res2.projectsUpdated, 1);
+  assert.equal(res2.sessionsPublished, 1);
+  assert.equal(res2.sessionsCleared, 1);
+
+  const stored = readObservations(registry.store, registry.list(), now).projects[0];
+  const multiId = 't3-' + sha256('t3:' + threadId).slice(0, 16);
+  const multiTurns = stored.assignments.filter(a => a.id === multiId);
+  assert.deepEqual(multiTurns.map(a => [a.sequence, a.state]), [[1, 'completed'], [2, 'started']]);
+  assert.equal(stored.assignments.some(a => a.id === 't3-' + sha256('t3:soon-bound').slice(0, 16)), false,
+    'newly-bound run must be cleared from T3 sessions run file');
+
+  // Ordinary snapshot sees Turn 2 as active, zero ghost for soon-bound, and ephemeral-thread ages out after 1 hour.
+  const later = now + 200_000;
+  const snapshotLater = buildDashboardSnapshot([entry], readObservations(registry.store, registry.list(), later), undefined, later);
+  const multiTask = snapshotLater.projects[0].tasks.find(task => task.id === multiId);
+  assert.equal(multiTask.status, 'started');
+  assert.equal(multiTask.activityEvidence, 'current');
+  const ephemeralTask = snapshotLater.projects[0].tasks.find(task => task.id === 't3-' + sha256('t3:ephemeral-thread').slice(0, 16));
+  assert.equal(ephemeralTask.activityEvidence, 'stale', 'omitted thread must retain prior observedAt and age out after 1h');
+
+  // Linked worktree classification uses gitDir !== gitCommonDir even when the linked worktree itself is registered.
+  registry.remove(entry.id);
+  const linkedEntry = registry.register(linked, 'Registered Linked WT');
+  const resLinked = publishT3Sessions(registry, {
+    version: 1, bindings: [], projects: [{ id: 'p', workspaceRoot: root }],
+    reads: [
+      {
+        thread: { threadId: 'in-linked', projectId: 'p', worktreePath: linked, activeRunId: 'rl-1', latestRunId: 'rl-1', status: 'running' },
+        recentRuns: [{ runId: 'rl-1', status: 'running', requestedAt: stamp(now - 2000), startedAt: stamp(now - 1500), completedAt: null }],
+        checkedAt: checked,
+      },
+      {
+        thread: { threadId: 'in-primary', projectId: 'p', worktreePath: root, activeRunId: 'rp-1', latestRunId: 'rp-1', status: 'running' },
+        recentRuns: [{ runId: 'rp-1', status: 'running', requestedAt: stamp(now - 2000), startedAt: stamp(now - 1500), completedAt: null }],
+        checkedAt: checked,
+      },
+    ],
+  }, now);
+  assert.equal(resLinked.sessionsPublished, 2);
+  const linkedObs = readObservations(registry.store, [linkedEntry], now).projects[0].assignments;
+  const inLinkedRec = linkedObs.find(a => a.id === 't3-' + sha256('t3:in-linked').slice(0, 16));
+  const inPrimaryRec = linkedObs.find(a => a.id === 't3-' + sha256('t3:in-primary').slice(0, 16));
+  assert.equal(inLinkedRec.worktreeKey, sha256(realpathSync.native(linked)));
+  assert.equal(inPrimaryRec.worktreeKey, undefined);
 });

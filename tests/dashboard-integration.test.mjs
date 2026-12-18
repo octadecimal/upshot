@@ -840,3 +840,92 @@ test('staged dashboard snapshot includes passive linked worktrees without leakin
   assert.equal(html.includes(root), false, 'staged HTML must not leak raw repository path');
   assert.equal(JSON.stringify(result.snapshot).includes(linked), false, 'snapshot JSON must not leak raw worktree path');
 });
+
+test('dashboard t3-publish CLI persists unbound sessions concurrently without lost updates or privacy leaks', async (t) => {
+  const { command, home, json, project, run, scratch } = setup(t);
+  const root = project('t3-cli-demo');
+  const entry = json('register', root, '--name', 'T3 Demo');
+  const now = Date.now();
+  const stamp = time => new Date(time).toISOString();
+  const sha = text => createHash('sha256').update(text).digest('hex');
+
+  // Launch 6 concurrent `dashboard t3-publish FILE` processes targeting the same registered project.
+  const files = Array.from({ length: 6 }, (_, idx) => {
+    const file = join(scratch, `t3-input-${idx}.json`);
+    const threadId = `cli-thread-${idx}`;
+    const runId = `cli-run-${idx}`;
+    writeFileSync(file, JSON.stringify({
+      version: 1,
+      bindings: [],
+      projects: [{ id: 't3-proj', workspaceRoot: root }],
+      reads: [{
+        thread: {
+          threadId,
+          projectId: 't3-proj',
+          worktreePath: null,
+          activeRunId: runId,
+          latestRunId: runId,
+          status: 'running',
+          title: `SECRET_CLI_TITLE_${idx}`,
+        },
+        recentRuns: [{
+          runId,
+          status: 'running',
+          model: 'DemoModel',
+          executedModel: 'DemoModel-v2',
+          requestedAt: stamp(now - 5000 + idx),
+          startedAt: stamp(now - 4000 + idx),
+          completedAt: null,
+        }],
+        checkedAt: now - 1000,
+        items: [{ text: `SECRET_CLI_PROMPT_${idx}` }],
+      }],
+    }));
+    return file;
+  });
+
+  const results = await Promise.all(files.map(file => run('t3-publish', file)));
+  for (const res of results) {
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(parsed.version, 1);
+    assert.equal(parsed.projectsUpdated, 1);
+    assert.equal(parsed.sessionsPublished, 1);
+    assert.doesNotMatch(res.stdout, /SECRET_CLI_|cli-thread-|cli-run-/);
+  }
+
+  // Every concurrent session survived without lost updates and integrates cleanly into snapshot + staged HTML.
+  const { snapshot, sessionDir } = json('snapshot', '--stage');
+  const proj = snapshot.projects.find(item => item.id === entry.id);
+  assert.equal(proj.sources.assignments, 'partial');
+  assert.deepEqual(proj.activeCount, { coverage: 'incomplete', verified: 6 });
+  const taskIds = new Set(proj.tasks.map(task => task.id));
+  for (let idx = 0; idx < 6; idx += 1) {
+    const expectedId = 't3-' + sha(`t3:cli-thread-${idx}`).slice(0, 16);
+    assert.equal(taskIds.has(expectedId), true, `missing concurrent t3-publish session ${idx}`);
+  }
+  for (const task of proj.tasks) {
+    assert.equal(task.kind, 'session');
+    assert.equal(task.role, 'Session');
+    assert.equal(task.source, 't3');
+    assert.equal(task.harness, 'T3');
+    assert.equal(task.sessionKey, undefined);
+    assert.equal(task.worktreeKey, undefined);
+    assert.equal(task.sequence, undefined);
+  }
+  const stagedHtml = readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8');
+  assert.doesNotMatch(stagedHtml, /SECRET_CLI_|cli-thread-|cli-run-/);
+  assert.equal(stagedHtml.includes(root), false, 'staged HTML must never contain raw repository root path');
+
+  // Lockfile cleaned up and invalid invocation returns exit code 2.
+  const runHex = sha('upshot-t3-sessions-v1:' + entry.id).slice(0, 32);
+  const expectedRunId = [
+    runHex.slice(0, 8),
+    runHex.slice(8, 12),
+    '5' + runHex.slice(13, 16),
+    ((parseInt(runHex[16], 16) & 0x3) | 0x8).toString(16) + runHex.slice(17, 20),
+    runHex.slice(20, 32),
+  ].join('-');
+  assert.equal(existsSync(join(home, '.upshot-dashboard', 'observations', entry.id, expectedRunId + '.lock')), false);
+  assert.equal(command('t3-publish').code, 2);
+  assert.equal(command('t3-publish', join(scratch, 'missing.json')).code, 2);
+});
