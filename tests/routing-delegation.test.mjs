@@ -260,3 +260,110 @@ test('host-aware profiles do not route an unbounded difficult task to Antigravit
   assert.equal(codeOf(routed.decision.alternatives, 'claude-native'), 'capacity-shortfall');
   assert.equal(codeOf(routed.decision.alternatives, 'antigravity-opus'), 'unprofiled-unbounded-work');
 });
+
+test('Neon on Antigravity is admitted for unbounded planning and 3-way independent plan review, and outranks quality-1 Opus', t => {
+  const input = fixture(t);
+  const claude = claudeRoutingEvidence({
+    version: 1,
+    subscription: 'demo',
+    source: 'telemetry',
+    observedAt: now - 1000,
+    usageCreditsSpendable: false,
+    rateLimits: {
+      five_hour: { used_percentage: 20, resets_at: reset },
+      seven_day: { used_percentage: 30, resets_at: reset },
+    },
+  }, now);
+  const antigravity = antigravityRoutingEvidence({
+    version: 1,
+    account: 'demo',
+    observedAt: now - 1000,
+    creditOveragesOff: true,
+    groups: {
+      gemini: {
+        five_hour: { remainingPercent: 80, resetsAt: reset },
+        weekly: { remainingPercent: 60, resetsAt: reset },
+      },
+    },
+  }, now);
+  const claudePoolId = claude.pools[0].id;
+  const geminiAgPoolId = antigravity.pools[0].id;
+  const capacity = {
+    now,
+    maxAgeMs: Math.max(claude.maxAgeMs, antigravity.maxAgeMs),
+    pools: [...claude.pools, ...antigravity.pools],
+    observations: [...claude.observations, ...antigravity.observations],
+  };
+  const plannerTask = {
+    authorized: true, role: 'planner', taskClass: 'planning', requiredCapabilities: ['read-only'],
+  };
+  const claudeOpus = route('claude-opus', 'claude-code', 'claude-code', 'claude', 'anthropic', 'claude-opus-5-5', {
+    cost: claude.costs[claudePoolId],
+    poolIds: [claudePoolId],
+    capabilities: { 'read-only': true, continue: true },
+  });
+  const codexAstra = route('codex-astra', 'codex', 't3-codex', 'codex', 'openai', 'gpt-6-astra', {
+    cost: { kind: 'included' },
+    capabilities: { 'read-only': true, continue: true },
+  });
+  const geminiNeon = route('gemini-neon', 'antigravity', 't3-antigravity', 'antigravity', 'google', 'gemini-4-neon', {
+    cost: antigravity.cost,
+    poolIds: [geminiAgPoolId],
+    capabilities: { 'read-only': true, continue: true },
+  });
+
+  // Unprofiled Neon or Neon on another host is held for unbounded planner work.
+  const heldBare = routeAssignments({
+    requests: [{ id: 'plan-bare', attemptId: 'plan-bare-1', task: plannerTask,
+      preferences: input.preferences, limits: input.limits }],
+    candidates: [geminiNeon, attachProfile({ ...geminiNeon, routeId: 'codex-neon', host: 'codex' }, 'planner')],
+    capacity,
+    assignments: [],
+    maxConcurrent: 1,
+    expiresAt,
+    mode: 'reserve',
+    learningHome: input.learningHome,
+  }).decisions[0];
+  assert.equal(heldBare.status, 'held');
+  assert.equal(codeOf(heldBare.decision.alternatives, 'gemini-neon'), 'unprofiled-unbounded-work');
+  assert.equal(codeOf(heldBare.decision.alternatives, 'codex-neon'), 'unprofiled-unbounded-work');
+
+  // Quality-2 Neon outranks quality-1 Opus when Fable is unavailable.
+  const ranked = routeAssignments({
+    requests: [{ id: 'plan-rank', attemptId: 'plan-rank-1', task: plannerTask,
+      preferences: input.preferences, limits: input.limits }],
+    candidates: [claudeOpus, geminiNeon].map(entry => attachProfile(entry, 'planner')),
+    capacity,
+    assignments: [],
+    maxConcurrent: 1,
+    expiresAt,
+    mode: 'reserve',
+    learningHome: input.learningHome,
+  }).decisions[0];
+  assert.equal(ranked.status, 'reserved');
+  assert.equal(ranked.routeId, 'gemini-neon');
+  assert.equal(ranked.decision.decisive.code, 'curated-profile');
+
+  // 3-way independent cross-provider plan review admits Neon on Antigravity.
+  const review = routeAssignments({
+    requests: [{
+      id: 'plan-review',
+      attemptId: 'plan-review-1',
+      task: { ...plannerTask, taskClass: 'review' },
+      review: { approved: true, independentOf: ['anthropic', 'openai'], scopeId: 'fixed-read-only-brief-and-head' },
+      preferences: input.preferences,
+      limits: input.limits,
+    }],
+    candidates: [claudeOpus, codexAstra, geminiNeon].map(entry => attachProfile(entry, 'planner')),
+    capacity,
+    assignments: [],
+    maxConcurrent: 1,
+    expiresAt,
+    mode: 'reserve',
+    learningHome: input.learningHome,
+  }).decisions[0];
+  assert.equal(review.status, 'reserved');
+  assert.equal(review.routeId, 'gemini-neon');
+  assert.equal(codeOf(review.decision.alternatives, 'claude-opus'), 'same-model-provider');
+  assert.equal(codeOf(review.decision.alternatives, 'codex-astra'), 'same-model-provider');
+});

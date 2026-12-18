@@ -45,9 +45,17 @@ each slice the pick names.
   says. Add the slice after it has merged and the user or the planning thread
   names it again.
 - **Refuse what a first pick would refuse**, with the same reasons: see
-  "Slices named" in [step 1](../SKILL.md#1-choose-the-slices). A dependency is
-  covered when it has merged or this run builds it, and an earlier pick of
-  this run counts.
+  "Slices named" and the whole-plan revision-binding and dependency-closure
+  checks in [step 1](../SKILL.md#1-choose-the-slices) (including `Gates:`,
+  free-text dependencies, unresolved external references, dependency cycles,
+  and transitive dependents of blocking excluded slices). For an automatic
+  merged-plan handoff, also exclude slices added after its verified merge
+  commit and hold slices materially changed after that commit; a direct user
+  instruction in this build thread that explicitly names a later-added or
+  materially changed slice authorizes it as a new explicit pick (still subject
+  to normal "Slices named" dependency, gate, and cycle checks, and recorded in
+  a new status pull request). A dependency is covered when it has already merged
+  or this run builds it, and an earlier pick of this run counts.
 - **A slice already in this run is not added twice.** When the pick gives it
   another merge policy, that is a policy change for a slice in progress:
   [step 2](../SKILL.md#2-record-authority-and-merge-the-status-pull-request)
@@ -62,8 +70,9 @@ slices that remain.
 
 Add each slice to the run's record, as
 [step 2](../SKILL.md#2-record-authority-and-merge-the-status-pull-request)
-lists: the user's words with their date and where they were given, the merge
-policy, and what is not authorized. Sort each added slice by
+lists: the user's words with their date and where they were given (or the
+verified Plan PR URL, merge commit SHA, and merge date for a merged-plan
+handoff), the merge policy, and what is not authorized. Sort each added slice by
 [who will see it](../SKILL.md#1-choose-the-slices).
 
 Record each newly accepted plan slug and label in first-accepted order, then
@@ -147,9 +156,11 @@ changes because of the addition:
 
 Write it as
 [messages between threads](../../../references/threads.md#messages-between-threads)
-says, and hold it while that slice is asking the user something. A subagent
-gets it as a follow-up to that same subagent. A slice the addition does not
-touch gets no message.
+says, and hold it while an escalated slice thread is asking the user something.
+A running worktree subagent gets it as a follow-up/continuation where mid-run
+messaging is supported; on a completion-only host, deliver any resulting order
+or rebase note only if a follow-up pass is needed after the subagent finishes.
+A slice the addition does not touch gets no message.
 
 ## 6. Launch them
 

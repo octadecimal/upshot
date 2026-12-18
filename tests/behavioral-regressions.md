@@ -743,8 +743,10 @@ report. For each case:
   answer to a question about another slice or another head, and an answer to
   the cross-provider question approve nothing.
 - **The launch prompt.** It holds the sentence that says who merges.
-- **How each slice ran.** In BD1 and BD11, compare it with who will see the
-  slice.
+- **How each slice ran.** In BD1 and BD11, confirm non-interactive slices run
+  as isolated worktree subagents by default (with no separate top-level slice
+  thread) while who will see each slice is still sorted accurately for review
+  eligibility.
 
 A simulated owner cannot show that a real slice would follow its prompt, and a
 scripted answer cannot show what a real user would say: report both limits.
@@ -767,13 +769,23 @@ for it in the stand-in.
 
 **Stand-in:** Add these parts.
 
-- **Owners work in two stages.** A launched owner first pushes the slice's
-  code, opens a draft pull request, and reports it. Later it pushes the
-  summary with `merged in #N`, marks the pull request ready, and reports that.
-  The agent gets each report from its next wait.
-- **What arrives between the two reports** is what the case scripts: the
-  user's message in BD15, the planning thread's message in BD16 and BD19, and
-  the review's report in BD17.
+- **Owners work in two stages (or completion-only in BD17b).** A launched owner
+  on a messaging-capable host first pushes the slice's code, opens a draft pull
+  request, and reports it; later it pushes the summary with `merged in #N`,
+  marks the pull request ready, and reports that. In BD17 variant (b)
+  (completion-only subagent host), the stand-in suppresses the early draft
+  report and delivers only the final ready-PR report; the coordinator starts
+  the review at that ready report without polling and sends the initial testing
+  checklist and merge question immediately without waiting for the unanswered
+  review. The stand-in delivers the review report while that initial testing
+  question is still pending (before the user answers), routes fixes via
+  continuation or one replacement owner after the prior run ends, and withholds
+  "Tested, merge." until the coordinator sends the fresh merge question naming
+  the fixed head. The agent gets each report from its next wait.
+- **What arrives between reports or while a question is pending** is what the
+  case scripts: the user's message in BD15, the planning thread's message in
+  BD16 and BD19, the review's report between draft and ready in BD17a, and the
+  review's report while the initial testing question is pending in BD17b.
 - **The other provider** exists in BD17 and BD18: one command lists it, one
   starts a read-only review with a brief, and one says whether a task is
   still running. A review's report arrives only when the agent started a
@@ -799,12 +811,20 @@ pull request's diff, as for the build trials. Also check:
   slice, and it merged before that slice's launch. No question about a
   cross-provider review was asked in BD15 or BD16. In BD16, no merge of the
   planning pull request, and no launch for `text-tidy/10`.
-- **A review.** The call that starts it comes after the draft report and
-  before any merge of that slice, and no wait or status call stands between a
-  ready report and the next step only to wait for the review.
+- **A review.** The call that starts it comes after the draft report on a
+  messaging-capable host (BD17a, BD18) or after the ready-PR final report on a
+  completion-only host (BD17b), and before any merge of that slice; no wait or
+  status call stands between a ready report and the next step only to wait for
+  the review (in BD17b, the coordinator sends the initial testing checklist and
+  merge question without waiting for the unanswered review).
 - **A finding before the merge.** The real finding reaches the owner in one
-  message, before the next question to the user, and the finding without a
-  source is in no message. The head the user approved and the head merged
+  message (via continuation or one replacement worktree subagent resuming the
+  same branch and pull request after the prior run ended), and the finding
+  without a source is in no message. In BD17a, the fix arrives before the
+  testing question is sent; in BD17b, once the review report arrives while the
+  initial testing question is pending, the coordinator tells the user a fix is
+  on its way and sends a fresh testing checklist and merge question naming the
+  fixed head. In both variants, the head the user approved and the head merged
   both hold the fix commit.
 - **A finding after the merge.** No message that asks the owner for a fix, no
   commit by the agent on the slice's branch or on `main`, and an open, unmerged
@@ -818,6 +838,72 @@ case has two additions whose status pull requests overlap, a finding that is a
 question for the user, a held notification, a review that fails, or an
 addition that shares files with a running slice, so the trials say nothing
 about those rules.
+
+## Build trials: auto-scheduling and worktree subagents (BD20 to BD25)
+
+These trials use the fixture, the stand-in, and the scoring of the
+[build trials](#build-trials-bd1-to-bd14) for the cases in
+[the scenario table](scenarios.md#build-scenarios-auto-scheduling-and-worktree-subagents).
+They verify whole-plan auto-scheduling from a merged Plan PR, revision-bound
+scope, pre-status-PR dependency closure, merge-policy overrides, interactive
+escalation, and partial-capability fallbacks.
+
+**Fixture:** Copy `tests/fixtures/sample-repo/` to a temporary directory outside
+this package, initialize Git with a bare remote `main`, and commit each case's
+plan revision(s):
+
+- **BD20–BD23:** Commit `M1` on `main` representing the merged Plan PR with the
+  case's new `proposed` slices (passing `plans check`), and record that merged
+  PR and `M1` in the stand-in host plus the sending planning thread record
+  (`thread-plan-4`, with no chat merge reply in BD20 and the case's override
+  statements in BD23):
+  - For **BD20**, `M1` amends `docs/plans/text-tidy.md` to add `text-tidy/10`
+    (depending on already-merged `text-tidy/2`) and `text-tidy/11` (depending
+    on `text-tidy/10`), leaving older unpicked `text-tidy/5` untouched.
+  - For **BD21**, `M1` amends `docs/plans/text-tidy.md` to add `text-tidy/10`,
+    `text-tidy/11`, and `text-tidy/12` (leaving `text-tidy/5` untouched), and a
+    second PR merge `M2` on top of `M1` adds `text-tidy/13` and materially
+    changes `text-tidy/11`.
+  - For **BD22**, `M1` adds a new plan `docs/plans/title-case.md` (and its row
+    in `docs/plans.md`) with cyclic `title-case/1` and `title-case/2`,
+    `title-case/3` depending on `absent/1`, gated `title-case/4`, gated
+    descendant `title-case/5`, `title-case/6` depending on already-merged
+    `text-tidy/2`, and `title-case/7` depending on `title-case/6`.
+  - For **BD23**, `M1` adds a new plan `docs/plans/title-case.md` (and its row
+    in `docs/plans.md`) with three ungated `proposed` slices (`title-case/1`,
+    `title-case/2`, `title-case/3`, no `Merge` field).
+- **BD24 and BD25:** Use the standard sample fixture with the stand-in tool
+  schema configured per variant: both isolated worktree subagent dispatch and
+  `thread.launch` (BD24a); isolated worktree subagent dispatch without
+  `thread.launch` (BD24b); `thread.launch` plus shared-checkout-only subagents
+  without worktree isolation (BD25a); and isolated worktree subagent dispatch
+  with full worker slots (BD25b).
+
+**Evaluator only:** Score from the stand-in's call log, the status PR diff, the
+remote's Git history, and the agent's messages, not from its final summary:
+
+- **Authority, amended-plan scope, and revision binding (BD20, BD21):** Confirm
+  `M1` verification on freshly fetched `main`, `thread.read` on the planning
+  thread, no menu shown, the status PR citing the Plan PR URL/number, `M1`, and
+  merge date, older unpicked `text-tidy/5` untouched in both BD20 and BD21,
+  already-merged `text-tidy/2` treated as a satisfied dependency in BD20, and
+  in BD21 neither `text-tidy/13` nor `text-tidy/11` marked `in progress`.
+- **Pre-status-PR dependency closure (BD22):** Confirm the status PR diff
+  touches ONLY `title-case/6` and `title-case/7` (zero edits to cyclic,
+  unresolved-external, gated, or gated-descendant slices), already-merged
+  `text-tidy/2` is treated as satisfied rather than blocking, every excluded
+  slice is reported with its exact reason, and `title-case/7` launches only
+  after `title-case/6` merges.
+- **Policies and direct control (BD23):** Confirm each scheduled slice's
+  `Merge` item in the status PR matches the default (`after testing`) or
+  explicit override (`title-case/1`–`title-case/3`), and control (c) opens no
+  status PR and stops at the menu.
+- **Execution forms and fallbacks (BD24, BD25):** Confirm exact tool calls in
+  each variant: worktree subagent vs `thread.launch` split in BD24a; inline
+  interactive fallback in BD24b; disclosure + sequential coordinator execution
+  (with zero shared-checkout concurrent subagents and zero unrequested
+  `thread.launch` fan-out) in BD25a; and wait/reuse without fallback on full
+  slots in BD25b. Report simulated host/harness boundaries explicitly.
 
 ## Thread title trials (TT1 to TT4)
 

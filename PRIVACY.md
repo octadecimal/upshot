@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 17, 2026 (UTC), for pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -159,8 +159,9 @@ selected provider. See
   and billing-class evidence for the selector in memory. It writes no
   files and sends nothing.
 - **Curated routing profiles.** A local helper attaches the profile values
-  Upshot ships to caller-supplied route candidates, by host and model ID, in memory.
-  It reads no files or accounts, writes nothing and sends nothing.
+  Upshot ships to caller-supplied route candidates, by host and model ID, in memory
+  (including Gemini 4 Neon for `planner` and cross-provider plan review on
+  Antigravity). It reads no files or accounts, writes nothing and sends nothing.
 - **Claude and Antigravity capacity in routing.** A coordinator with a
   Claude route reads the private file the member's own status line saves,
   only when the member's instructions name it. Upshot installs and changes

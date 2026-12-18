@@ -72,11 +72,17 @@ implies `on green`. The status pull request and a build's Finish pull request,
 which only record what you already decided, also merge on green. The rules are
 stated once, in [merge exceptions](../references/ci-completion.md#merge-exceptions).
 
-**How slices run.** With thread tools, such as those T3 Code provides, a slice
-that members will see runs in its own thread with its own worktree. A small
-slice only contributors see runs as a subagent. Without thread tools every slice
-runs as a subagent, and without subagents the coordinator builds them one after
-another. It tells you which it used. See [threads](../references/threads.md).
+**How slices run.** The build coordinator runs in its own top-level `Build:`
+thread when the host supports thread launch, keeping one conversation for the
+whole build. Inside that build, each non-interactive slice—whether members or
+only contributors will see it—runs by default as an isolated worktree subagent
+with its own branch and per-slice model routing. A slice escalates to its own
+top-level thread only when it genuinely needs direct interactive back-and-forth
+with the user or when you ask for one. When isolated worktree subagent dispatch
+is unavailable (even if thread launch exists alongside shared-checkout-only
+subagents), the coordinator discloses the missing capability and runs slices
+sequentially on their own branches unless you explicitly ask to fan out into
+separate threads. See [threads](../references/threads.md).
 
 **An optional second opinion.** When the session can reach the other provider,
 planning asks once whether you want a cross-provider review, and a build asks

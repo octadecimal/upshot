@@ -1,12 +1,25 @@
 # Monitor, check, and merge slices
 
-Slices take a long time. Wait for their messages and for pull request events,
-and end the turn while you wait, saying what you are waiting for. Watch each
-slice's pull request once its number is known, with the harness's pull request
-notifications when it has them, otherwise with one bounded watch of the host's
-checks. A subagent receives no pull request events, so its pull request is
-always watched here. Never poll: no sleep loops, no repeated short waits, and
-no scheduled job that reads a thread.
+Slices take a long time. Wait for their messages, subagent completions, and
+pull request events, and end the turn while you wait, saying what you are
+waiting for. Watch each slice's pull request once its number is known, with the
+harness's pull request notifications when it has them, otherwise with one
+bounded watch of the host's checks. A subagent receives no pull request events,
+so its pull request is always watched here:
+
+- **Messaging-capable subagent host (or escalated slice thread):** the slice
+  notifies the coordinator with its draft pull request URL and full head SHA as
+  soon as the draft opens, enabling immediate PR watching and parallel opted-in
+  cross-provider review.
+- **Completion-only subagent host:** the worktree subagent delivers through a
+  ready, green pull request and reports its PR URL and full head SHA in its
+  final report; the coordinator immediately verifies the PR on the host,
+  watches any pending checks or follow-up pushes, and starts any opted-in
+  cross-provider review that has not yet run (still obeying "a review that has
+  not answered holds nothing").
+
+Never poll: no sleep loops, no repeated short waits, and no scheduled job that
+reads a thread or checks a subagent.
 
 Apply host events to [the assignment attempt](../../../references/routed-assignments.md#track-the-attempt)
 and [publish verified updates](../../../references/routed-assignments.md#publish-dashboard-observations)
@@ -20,11 +33,14 @@ slice, publish a new `attemptId` under the same task `id`. A draft or PR status
 by itself cannot establish that the child has stopped. Use the released slots
 with fresh capacity evidence when selecting the next authorized wave.
 
-**When a slice's draft pull request opens** and the run's cross-provider
-answer is yes, start that slice's review, as
+**When a slice's draft pull request opens** (reported early by a
+messaging-capable subagent or slice thread, or observed on the host) and the
+run's cross-provider answer is yes, start that slice's review, as
 [reviews during a build](review-during-a-build.md#starting-a-review)
-says. Then carry on. Nothing in this step waits for a review that has not
-answered.
+says. On a completion-only host where the first report is the ready pull
+request, start any opted-in review that has not yet run once you verify the PR
+on the host. Then carry on. Nothing in this step waits for a review that has
+not answered.
 
 **A report is evidence to check.** When a slice says its pull request is ready
 and green, look yourself:
@@ -36,8 +52,11 @@ and green, look yourself:
    plan it changes only the slice's own section: the summary, `Rules:`, and
    `merged in #N` with this pull request's number.
 
-Send anything that fails back to the slice as one message. A CI failure on a
-draft belongs to its slice.
+Send anything that fails back to the slice owner in one message (via
+continuation/follow-up to the same worktree subagent where supported, a single
+replacement worktree subagent resuming the same branch and PR once the prior
+run has confirmed completion, or `thread.send` for an escalated slice thread).
+A CI failure on a draft belongs to its slice.
 
 **Review findings in hand come first.** When a review has reported on this
 slice, weigh its findings before you go on, and send the real ones to the
@@ -59,16 +78,20 @@ again each time, as
   repository's own command. Ask the user nothing.
 - **`after testing`, and its turn:** the user tests the revision that holds
   the fixes for every real review finding in hand, so those come first, as
-  above. Never wait for a review that has not answered. Then send the user
-  the review checklist: the pull request URL and full head SHA, what changed, the slice's
-  "Changes for members", the preview when one applies, and two to four actions
-  with the result to expect. Then ask one question that names the slice and
-  that head: tested and merge this revision, changes needed, or hold. Only
-  "tested and merge" is approval, and only of the head the question named.
-  On "changes needed", send them to the slice and wait for its new report. On
-  "hold", merge nothing and ask nothing more until the user returns to it.
-  After approval, [recheck](#recheck-immediately-before-every-merge) and
-  merge.
+  above. Never wait for a review that has not answered. The coordinator
+  conducts the review checklist and merge approval directly in `Build: <plan>`
+  (whether the slice ran as a worktree subagent, a sequential pass, or an
+  escalated slice thread): send the user the pull request URL and full head
+  SHA, what changed, the slice's "Changes for members", the preview when one
+  applies, and two to four actions with the result to expect. Then ask one
+  question that names the slice and that head: tested and merge this revision,
+  changes needed, or hold. Only "tested and merge" is approval, and only of the
+  head the question named. On "changes needed", route the fixes to the slice
+  owner (via subagent continuation, a single replacement worktree subagent
+  resuming the same branch and PR after the prior run ended, or `thread.send`
+  for a slice thread) and wait for its new report. On "hold", merge nothing and
+  ask nothing more until the user returns to it. After approval,
+  [recheck](#recheck-immediately-before-every-merge) and merge.
 
 When the base branch merges through a queue, the merge command only queues
 the pull request: read it and act on it as
@@ -129,11 +152,14 @@ says.
 2. Tell the user: the pull request, the merge commit, and the slice's "Changes
    for members", whatever its policy. For a slice members will see that has
    no such callout, say in one line what members can now see or use.
-3. Tell the slice, so it can clean up and settle. A subagent that has ended
-   needs no message.
-4. Tell the next slices in the order what merged and what changed in the
-   files they share. Each rebases only if it must.
-5. For each slice that was waiting on this one, run the
+3. Tell an escalated slice thread, so it can clean up and settle. A worktree
+   subagent that has already ended needs no message.
+4. Tell the next active slices in the order what merged and what changed in the
+   files they share (via `thread.send` or mid-run subagent follow-up where
+   supported; on a completion-only host, deliver any rebase note only if a
+   follow-up pass is needed after the subagent finishes). Each rebases only if
+   it must.
+5. For each later-wave slice that was waiting on this one, run the
    [recheck before a launch](../SKILL.md#5-launch-each-slice), and launch it when
    everything it depends on has now merged.
 
@@ -150,8 +176,12 @@ with the user's words and their date, and have it list the decision under
 "Promote".
 
 Follow [one voice](../../../references/threads.md#one-voice) for every message
-into a slice. When the user changes a policy or drops a slice, update the
-record, tell the slice, and note a dropped slice for the Finish pull request.
+into a slice. Route decisions, policy changes, and drops via `thread.send` for
+an escalated slice thread, via continuation for a worktree subagent where
+supported, or via a single replacement worktree subagent resuming the same
+branch and PR once the prior run has ended. When the user changes a policy or
+drops a slice, update the record, tell the slice owner, and note a dropped
+slice for the Finish pull request.
 
 **When a slice's owner is lost,** launch one new owner that resumes the same
 branch and pull request, as step 3 says. Replace an owner only on evidence

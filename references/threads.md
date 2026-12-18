@@ -2,8 +2,12 @@
 
 How Upshot's skills use threads: separate conversations in one harness, each
 with its own context, that the user can open, read, and answer. A planning
-thread, a build coordinator, and each slice it runs are separate threads when
-the harness allows.
+thread and a build coordinator run as separate top-level threads when the
+harness allows. Inside a build, slice implementers run by default as isolated
+worktree subagents under the single `Build: <plan>` coordinator thread so a
+build keeps one clean inbox thread and supports per-slice model routing; a
+slice escalates to its own top-level thread only when it genuinely needs direct
+interactive back-and-forth with the user or when the user asks for one.
 
 This page names capabilities, not tools. The "Thread tools" table in the
 provider file for the current harness, [codex.md](providers/codex.md) or
@@ -197,42 +201,74 @@ thread is finished.
 
 ## Fallback when thread tools are absent
 
-With threads, the slice's type decides how it runs: a thread for a slice
-members will see, or one that needs a preview or the user's testing, and a
-subagent in its own worktree for a small slice only contributors see whose
-policy is `on green`.
+A build keeps its coordinator in a dedicated top-level `Build: <plan>` (or
+`Batch: <labels>`) thread when `thread.launch` exists, and runs slice
+implementers according to slice interactivity and live capabilities:
 
-Without `thread.launch`, use the first of these that the live tool schema
-supports:
+- **Non-interactive slices (default for both member-visible and
+  contributor-only slices):** run as isolated worktree subagents (via host
+  worktree delegation or native worktree subagent dispatch) under the
+  coordinator thread. Each subagent is the one Git owner of its branch, opens
+  its own pull request, and receives a standalone prompt.
+- **Interactive slices:** escalate to a separate top-level slice thread
+  (`thread.launch` with worktree isolation) only when a slice genuinely
+  requires direct interactive back-and-forth with the user or when the user
+  explicitly requests one.
 
-1. **Subagents.** Every slice runs as a subagent in its own worktree. The
-   subagent is the one Git owner of its branch, and it opens its own pull
-   request. Its prompt stands alone, exactly as a thread's would.
-2. **One after another.** When subagent dispatch is missing too, the
-   coordinator runs the slices in its own session, in the merge order, each on
-   its own branch with its own pull request. It finishes or parks one slice
-   before it starts the next.
+When a required capability is absent from the live tool schema (checked through
+tool search when the harness defers tools), use this fallback matrix:
 
-**Tell the user which one you used, and why**, before the first slice starts:
-name the capability that is missing and how you checked. A full set of worker
-slots is not a missing capability, so wait or reuse a worker.
+1. **Isolated worktree subagent dispatch is absent** (including hosts that
+   expose `thread.launch` alongside shared-checkout-only subagents, or hosts
+   with no subagent dispatch): run non-interactive slices sequentially in the
+   coordinator session, in the merge order, each on its own branch/worktree
+   with its own pull request (finishing or parking one before starting the
+   next). That preserves isolated Git ownership and one clean inbox thread; do
+   not run concurrent slices in shared-checkout-only subagents, and do not
+   silently fan out into top-level slice threads via `thread.launch` unless the
+   user explicitly asks to.
+2. **`thread.launch` is absent, while isolated worktree subagent dispatch
+   exists:** run non-interactive slices as isolated worktree subagents as
+   usual, and run interactive slices sequentially in the coordinator session,
+   where direct user interaction already lives.
+3. **Neither `thread.launch` nor isolated worktree subagent dispatch exists:**
+   run every slice sequentially in the coordinator session, in the merge order,
+   each on its own branch with its own pull request.
 
-What changes in the fallback, and what does not:
+**Tell the user which fallback you used, and why**, before the first slice
+starts: name the capability that is missing and how you checked. Temporary
+worker slot exhaustion is not a missing capability, so wait or reuse a worker
+instead of falling back.
+
+What changes across worktree subagents and fallbacks, and what does not:
 
 - **Authority and `Merge` policy do not change.** A slice that is
   `after testing` still stops at a green pull request for the user's testing
   and approval, however it ran.
-- **The coordinator's session is the only conversation with the user.** It
-  brings each preview, test checklist, and question to the user itself, one at
-  a time, and passes the answer to the subagent that needs it.
-- **Messages become results.** A subagent's final report replaces its
-  messages, and the coordinator's follow-up to that same subagent replaces
-  `thread.send`. Subagents receive no pull request events, so the coordinator
-  watches each pull request and checks every report against it.
+- **The coordinator's session is the single user conversation** for every
+  worktree subagent and sequential slice. It brings each preview, test
+  checklist, and question to the user itself in `Build: <plan>`, and routes
+  the answer or fixes back to the slice owner.
+- **Subagent notification and follow-up paths.** Subagents receive no pull
+  request events, so the coordinator watches each pull request once its number
+  is known and checks every report against the host:
+  - *Messaging-capable subagent host:* the worktree subagent notifies the
+    coordinator with its draft pull request URL and head SHA as soon as the
+    draft opens, enabling immediate pull request watching and parallel opted-in
+    cross-provider review. Follow-up fixes and review findings go to that same
+    subagent via continuation/follow-up where supported.
+  - *Completion-only subagent host:* the worktree subagent delivers through a
+    ready, green pull request (retaining one Git owner and repairing draft CI
+    failures itself) and gives its pull request URL and full head SHA in its
+    final report. The coordinator verifies the pull request on the host,
+    watches any pending checks or follow-up pushes, starts any opted-in review
+    that has not yet run (without waiting on an unanswered review or polling),
+    and sends fixes via continuation or a single replacement worktree subagent
+    resuming the same branch and pull request once the prior run has ended.
 - **A notification with no thread to receive it goes to the user**, in the
   session, as the run's report. A step that would launch another thread either
   continues in the same session or tells the user what to start.
 - **Titles and settling are skipped** when their capabilities are missing.
 
-Thread tools can exist for only part of a run. Use the fallback for the part
+Capabilities can exist for only part of a run. Use the fallback for the part
 that lacks them, and tell the user when that changes how a slice runs.
