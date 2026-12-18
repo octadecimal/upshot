@@ -4,6 +4,20 @@ Ask for the dashboard, a registered project, or a refresh in chat. The
 same snapshot supports the browser and a conversational summary of active
 work, waiting decisions, routing, capacity, and project slices.
 
+## Dashboard views
+
+All screenshots below use synthetic sample data (never live user data).
+
+[![All-projects Overview showing a pending testing decision for Relay, four registered projects with merge progress and active model chips, and a model allocation bar.](../assets/readme/atlas-overview.png)](../assets/readme/atlas-overview.png)
+
+*All-projects Overview with sample data. Waiting decisions appear first above project progress, active model chips, and model allocation.*
+
+[![Atlas Command Center Graph showing slice dependency edges from merged prerequisites to ready and blocked slices alongside the docked inspector.](../assets/readme/atlas-graph.png)](../assets/readme/atlas-graph.png)
+
+*Graph view with sample plans. Selecting Share links highlights its merged prerequisite (`release-24/1`) and waiting dependency (`saved-workspaces/1`).*
+
+See [README.md](../README.md#see-whats-happening) for the Timeline, Board, and Insights screenshots.
+
 ## Register a project
 
 Registration and removal require an explicit request in chat. Resolve the

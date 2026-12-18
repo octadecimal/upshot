@@ -1,21 +1,16 @@
 <h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png"><img src="assets/readme/upshot-light.png" width="219" alt="Upshot 3.0"></picture></h1>
 
+<p align="center"><a href="https://www.upshot-plugin.com">www.upshot-plugin.com</a></p>
+
 <p align="center"><strong>Plan, build, and review software with Claude Code, Codex, and Antigravity.</strong></p>
 
 Upshot is a plugin for coding agents. Compare designs, split a feature into pull requests, and run independent work in parallel. For behavior changes, the same worker writes the failing test and implements the fix. You can start with a single bug without adopting the full planning workflow.
 
-<p align="center">
-  <a href="#get-started">Get started</a> ·
-  <a href="#build-in-parallel">Parallel builds</a> ·
-  <a href="#test-driven-development">TDD</a> ·
-  <a href="#choose-models-automatically">Model selection</a> ·
-  <a href="#all-16-skills">Skills</a> ·
-  <a href="#documentation">Documentation</a>
-</p>
+<p align="center"><a href="#get-started">Get started</a> · <a href="#build-in-parallel">Parallel builds</a> · <a href="#test-driven-development">TDD</a> · <a href="#choose-models-automatically">Model selection</a> · <a href="#all-16-skills">Skills</a> · <a href="#documentation">Documentation</a></p>
 
-[![Atlas project dashboard showing Gemini building CSV export, Astra taking over empty-state review from Fable, and subscription readings](assets/readme/atlas-project.png)](assets/readme/atlas-project.png)
+[![Atlas Command Center dashboard showing active tasks in the telemetry strip, segmented Codex, Claude, and Google AI capacity gauges, an interactive Timeline, and the sticky Routing inspector where Astra took over empty-state review from Fable](assets/readme/atlas-project.png)](assets/readme/atlas-project.png)
 
-*Project dashboard with sample data. Gemini builds CSV export while Astra reviews the empty states. The review moved to Astra when Fable reached its limit.*
+*Command Center dashboard with sample data. Gemini builds CSV export and tests Search filters while Astra reviews Empty states after Fable reached its limit.*
 
 We used Upshot to plan and coordinate its own 3.0 build. Of the 16 slices in the [plan](docs/plans/upshot-routing.md), nine could start independently. Follow the [dashboard PR](https://github.com/octadecimal/upshot/pull/106) and the [merged PR history](https://github.com/octadecimal/upshot/pulls?q=is%3Apr+is%3Amerged).
 <a name="how-it-works"></a>
@@ -168,11 +163,15 @@ The incoming coordinator checks that the prior owner has stopped before starting
 
 > Register this repository and show me the dashboard.
 
-Ask in chat which projects need attention, or inspect List, Board, and Graph in the read-only dashboard. Only projects you register appear in the global view. Authorize changes in the conversation.
+Ask in chat which projects need attention, or inspect Overview, List, Board, Graph, Timeline, Insights, and Settings in the local dashboard. Only projects you register appear in the global view, tracked repository files stay read-only, and code or plan changes happen in chat. See [more dashboard views](docs/work-dashboard.md#dashboard-views).
 
-[![Atlas Board with slices grouped by status. Saved views is authorized and ready. Share links is authorized and waiting for Saved views to merge.](assets/readme/atlas-board.png)](assets/readme/atlas-board.png)
+[![Atlas Command Center Board showing slices grouped by status with a docked inspector on Share links, which is authorized and waiting for Saved views to merge.](assets/readme/atlas-board.png)](assets/readme/atlas-board.png)
 
-*Board view with sample plans. Saved views and Share links are both authorized. Saved views is ready, while Share links waits on a prerequisite.*
+*Board view with sample plans. Saved views is authorized and ready, while Share links waits on Saved views in the docked inspector.*
+
+[![Atlas Command Center Insights panel showing local learning 95% Wilson confidence intervals, effective routing policy stack with timed override, and curated model profiles.](assets/readme/atlas-insights.png)](assets/readme/atlas-insights.png)
+
+*Insights panel with sample data. Local learning tracks first-pass acceptance with 95% Wilson intervals beside the merged routing policy and curated model profiles.*
 <a name="install"></a>
 
 ## <img src="assets/readme/icons/start.svg" width="32" alt="">Get started
