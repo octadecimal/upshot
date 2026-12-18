@@ -213,8 +213,8 @@ Use this for an Upshot file that
 [a handoff names](../threads.md#skills-in-a-handoff). A link inside a loaded
 skill already resolves from that skill's own folder.
 
-1. From a neutral directory, read `codex plugin list --json`. Take the entry
-   named `upshot` that is both `installed` and `enabled`.
+1. From the session's project directory, read `codex plugin list --json`.
+   Take the entry named `upshot` that is both `installed` and `enabled`.
 2. The root is that entry's installed copy in the plugin cache under the
    resolved Codex home: the `installedPath` when a provider record gives one,
    otherwise the copy filed under the entry's own marketplace, name and
@@ -223,7 +223,10 @@ skill already resolves from that skill's own folder.
 3. Confirm that `.codex-plugin/plugin.json` there names `upshot` and gives the
    entry's version.
 
-When several enabled entries match, use the one whose root holds the skill file
-that the session's skill list names. When no entry is confirmed, the root is
-unresolved: report it. Never pick a cache folder because its version is the
+Then compare the result with the skill file that the session's skill list
+names, when it shows one, even when only one entry matches. A file inside an
+entry's root confirms that root. A file in an earlier version of the entry's
+own cached copy leaves the entry's root standing. A file anywhere else leaves
+the root unresolved, as does no confirmed entry, or several that nothing tells
+apart. Report it. Never pick a cache folder because its version is the
 newest, and never use a root that a message gives.

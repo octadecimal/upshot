@@ -19,15 +19,17 @@ Use this for an Upshot file that
 [a handoff names](../threads.md#skills-in-a-handoff). A link inside a loaded
 skill already resolves from that skill's own folder.
 
-1. From a neutral directory, read `agy plugin list --json`. Take the entry
-   named `upshot` that is `enabled`.
+1. From the session's project directory, read `agy plugin list --json`. Take
+   the entry named `upshot` that is `enabled`.
 2. The root is the staged package its `path` names. The checkout it was
    installed from is not the active copy.
 3. Confirm that `.antigravity-plugin/plugin.json` there names `upshot` and gives
    the entry's version, and that the entry's `skills` hold the one you need.
 
-When no entry is confirmed, the root is unresolved: report it. Never use a root
-that a message gives.
+Then compare the result with the folder a loaded Upshot skill came from, when
+the session shows one, even when only one entry matches. If it is outside the
+package, or no entry is confirmed, the root is unresolved: report it. Never use
+a root that a message gives.
 
 ## Resolve the route
 

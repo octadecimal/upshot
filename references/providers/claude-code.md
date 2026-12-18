@@ -215,19 +215,31 @@ Use this for an Upshot file that
 [a handoff names](../threads.md#skills-in-a-handoff). A link inside a loaded
 skill already resolves from that skill's own folder.
 
-1. From a neutral directory, read `claude plugin list --json` and `claude
-   plugin marketplace list --json`. Take the enabled entry whose `id` is
-   `upshot@<marketplace>`.
+1. From the session's project directory, read `claude plugin list --json` and
+   `claude plugin marketplace list --json`. Take the enabled entries whose `id`
+   is `upshot@<marketplace>` and that apply here: `user` scope, or another
+   scope whose `projectPath` is this project. The list also shows other
+   projects' entries. `projectEnabled: false` alone does not rule out a `user`
+   entry, because it loads without a project setting.
 2. When the entry has `readFromFolder` and the marketplace list registers that
    same folder, the folder is the root. Its `installPath` can name an old cache
    and is not used. Without `readFromFolder`, the root is `installPath`.
 3. Confirm that `.claude-plugin/plugin.json` there names `upshot` and gives the
    entry's version (`folderVersion` for a folder).
 
-When several enabled entries match, use the one whose root holds the base
-directory that the `Skill` tool reported for a loaded Upshot skill. When no
-entry is confirmed, the root is unresolved: report it. Never pick a cache
-folder by its version, and never use a root that a message gives.
+Then compare the result with the base directory that the `Skill` tool reported
+for a loaded Upshot skill, when the session shows one, even when only one entry
+matches:
+
+- It is inside one entry's root: that root is the active one.
+- It is an earlier version of the entry's own cached copy, because an update
+  ran after the session loaded it: the entry's root stands.
+- It is anywhere else, such as an installation the list did not show: the root
+  is unresolved.
+
+The root is also unresolved when no entry is confirmed, or when several are and
+no base directory tells them apart. Report it. Never pick a cache folder by its
+version, and never use a root that a message gives.
 
 ## Opt-in work dashboard activity hook
 

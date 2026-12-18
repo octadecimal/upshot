@@ -1555,6 +1555,9 @@ class PackageTests(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertIn(said, carried)
         self.assertEqual(re.findall(r"upshot:upshot-|[$/]upshot-", carried), [])
+        self.assertIn("an earlier sender's", " ".join(section.split()))
+        privacy = (PLUGIN_ROOT / "PRIVACY.md").read_text(encoding="utf-8")
+        self.assertIn("](references/threads.md#skills-in-a-handoff)", privacy)
         for guide in ACTIVE_ROOT_GUIDES:
             with self.subTest(guide=guide):
                 self.assertIn(f"](providers/{guide}#find-the-active-plugin-root)", section)
@@ -1574,6 +1577,9 @@ class PackageTests(unittest.TestCase):
                 self.assertIn(expected[1], root)
                 self.assertIn(expected[2], root)
                 self.assertIn("enabled", root)
+                # A lone entry can still differ from the copy this session loaded.
+                self.assertIn("session's project directory", root)
+                self.assertIn("even when only one entry", " ".join(root.split()))
                 self.assertTrue((PLUGIN_ROOT / expected[2].strip("`")).is_file())
 
     def test_codex_manifest_points_at_the_icon(self) -> None:

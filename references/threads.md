@@ -133,9 +133,10 @@ text the user pastes.
   the action that needs it.
   ```
 
-- Reads the finished text before it goes out, quoted parts included. A path
-  into the sender's installation becomes the skill or file name. Everything
-  else stays exact: repository and plan paths, branches, worktrees, pull
+- Reads the finished text before it goes out, quoted and forwarded parts
+  included. A path into any Upshot installation, this one or an earlier
+  sender's on any machine, becomes the skill or file name. Everything else
+  stays exact: repository and plan paths, branches, worktrees, pull
   request URLs, commit SHAs, scope, authority, ownership, and the
   repository's pinned command, which never follows the installed version.
 
