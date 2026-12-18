@@ -201,7 +201,7 @@ OpenAI's directory takes a ZIP file, and it refuses one that holds a lifecycle
 hook. Build the ZIP from the tag, at the repository's root:
 
 ```text
-git archive --format=zip --output=upshot-codex-3.4.1.zip <tag> -- . ':!.claude-plugin' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs' ':!scripts/claude-activity-hook.cjs' ':!tests/claude-activity-hook.test.cjs'
+git archive --format=zip --output=upshot-codex-3.5.0.zip <tag> -- . ':!.claude-plugin' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs' ':!scripts/claude-activity-hook.cjs' ':!tests/claude-activity-hook.test.cjs'
 ```
 
 Type it as one line in PowerShell or a POSIX shell. `cmd.exe` does not read

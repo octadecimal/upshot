@@ -2,6 +2,18 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [3.5.0] - 2026-12-18
+
+### Added
+
+- **Portable skill and file handoff resolution (`plugin-freshness/1`, #213).** Updated handoff rules in [references/threads.md](references/threads.md#skills-in-a-handoff) and provider guides (`references/providers/claude-code.md`, `references/providers/codex.md`, `references/providers/antigravity.md`) so handoffs name skills and Upshot files neutrally without embedding versioned plugin cache paths, and receivers resolve and corroborate their own active plugin root; added scenarios `SH1`–`SH6` and package test coverage.
+- **Guidance freshness preflight before build handoff and startup (`plugin-freshness/2`, #212).** Added [references/guidance-preflight.md](references/guidance-preflight.md) and wired `upshot-plan` and `upshot-build` to check the session's active installation once per run against the latest published release tag, refresh confirmed stale guidance from a verified local source without pulling unreleased commits, reread session guidance from the verified root, and honor `no update` opt-out; updated `docs/install.md`, `PRIVACY.md`, `tests/scenarios.md`, and `tests/test_package.py`.
+- **Automatic post-publication installation refresh in `upshot-release` (`plugin-freshness/3`, #211).** Updated `.agents/skills/upshot-release/SKILL.md` so confirmed `octadecimal/upshot` release publications automatically refresh existing Upshot installations on the publishing machine and every reachable linked T3 environment discovered via `t3_environment_links` with per-target commit verification and outcome reporting (`current`, `refreshed`, `skipped`, `blocked`, `failed`); added scenarios `RU1`–`RU9` and updated `PRIVACY.md`.
+
+### Changed
+
+- **Plugin freshness plan completion (#214).** Marked [docs/plans/plugin-freshness.md](docs/plans/plugin-freshness.md) complete and promoted the Slice 1 handoff rule into Decisions.
+
 ## [3.4.1] - 2026-12-18
 
 ### Changed
@@ -109,6 +121,7 @@ All notable changes to Upshot are documented in this file.
 - **Zero-install plan CLI (#9, #13).** Added `tools/upshot.mjs` (`plans check|status|ready`) runnable via pinned `npx github:octadecimal/upshot#<sha>`.
 - **Out-of-the-box validation and packaging (#37, #40, #43, #54, #55).** Restricted runtime helpers to Node.js, Python, and Git standard libraries, moved diagrams to Mermaid, hardened preview launcher ownership checks, documented CI and merge-queue completion rules, added plugin directory packaging, and published `README.md`, `docs/`, `PRIVACY.md`, and `TERMS.md`.
 
+[3.5.0]: https://github.com/octadecimal/upshot/compare/v3.4.1...v3.5.0
 [3.4.1]: https://github.com/octadecimal/upshot/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/octadecimal/upshot/compare/08da6a53738b82378d1e496ef9694f0af0130fa6...v3.4.0
 [3.3.0]: https://github.com/octadecimal/upshot/compare/ab8b27680facdcb1e03bffb11f8153986707a925...v3.3.0
