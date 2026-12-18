@@ -73,41 +73,16 @@ The slice covers:
 
 ### Slice 3: Worktree project resolution and complete build/review observation publishing
 
-- **Status:** in progress
+- **Status:** merged in #173
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 17, 2026.
+Added `registry.resolve(input)` in `tools/dashboard/registry.mjs` and `upshot dashboard resolve [PATH]` in `tools/dashboard/cli.mjs` to map repository roots, subdirectories, and linked Git worktrees to registered dashboard projects without mutating registrations, and updated `upshot-build`, `references/routed-assignments.md`, `docs/work-dashboard.md`, `PRIVACY.md`, and `tests/scenarios.md` to cover inline slice passes and build-scoped cross-provider reviews under the coordinator's single `runId`.
 
-**Outcome** Build coordinators running from a repository root or any linked Git worktree can resolve their registered dashboard project in one read-only command with unambiguous handling of duplicate worktree registrations, and `upshot-build` publishes verified observations for external launches, inline slice execution, and build-scoped cross-provider reviews without conflating PR/CI status with live assignment verification.
+Rules:
 
-**Changes for members** Running `upshot dashboard resolve [PATH]` maps a repository or linked worktree to its registered dashboard project without mutating registrations, and single-thread or inline slice builds plus their cross-provider reviews appear live in the dashboard's active tasks and timeline.
-
-The slice covers:
-
-- Adding `registry.resolve(input = process.cwd())` in `tools/dashboard/registry.mjs` and the CLI subcommand `upshot dashboard resolve [PATH]` in `tools/dashboard/cli.mjs`:
-  - Verify `input` is a non-UNC local path, canonicalize it, and run local read-only `git --no-optional-locks -C <path> rev-parse --path-format=absolute --show-toplevel --git-common-dir` (stripping `GIT_*` env vars, setting `GIT_OPTIONAL_LOCKS: '0'`, `GIT_NO_LAZY_FETCH: '1'`, `GIT_TERMINAL_PROMPT: '0'`, and `windowsHide: true`).
-  - Match in strict precedence order:
-    1. **Exact registered root match:** if canonical `show-toplevel` equals a registered entry's canonical `path` (whether `input` is that root or a subdirectory inside it), return `{ registered: true, ambiguous: false, project: entry }`.
-    2. **Unique Git common-dir match:** otherwise compare canonical `--git-common-dir` against all registered entries' canonical Git common directories. If exactly one matches, return `{ registered: true, ambiguous: false, project: entry }`.
-    3. **Ambiguous match:** if multiple registered entries share that Git common directory (for example both a main root and a linked worktree were registered) and `input` is a third worktree, return `{ registered: false, ambiguous: true, project: null, matches }` (exiting `0`) so the coordinator never confuses ambiguity with an unregistered project and can skip misattribution with a clear note.
-    4. **Unregistered or outside Git:** return `{ registered: false, ambiguous: false, project: null }` (exiting `0`, never creating or mutating any registration).
-  - Keep `dashboard remove` strictly matched against registered ID or registered root path so passing a linked worktree path never unregisters the main repository.
-- Updating `skills/upshot-build/SKILL.md`:
-  - In Step 2 ("Record authority and merge the status pull request"): run `upshot dashboard resolve` once at build start, record `projectId` when `registered: true` (skip quietly when `registered: false && !ambiguous`; note the ambiguity and skip publication when `ambiguous: true`), and generate one `runId` UUID kept in the coordinator's run record.
-  - In Step 5 ("Launch each slice") under "In this session, one after another", define the exact inline publication lifecycle matching `mergeAttempt`'s immutable-terminal contract:
-    - Use a stable opaque task `id` for the slice (e.g. `<plan>-<slice-id>`) and a distinct `attemptId` per active coding pass (e.g. `<task-id>-inline-1`, incrementing to `<task-id>-inline-2` on follow-up edits).
-    - Publish `started` (with `sliceRef`, display title, and the coordinator's confirmed harness and model) when starting the slice's coding pass, and verified heartbeats only during active coordinator work on that pass.
-    - Publish `completed` for that `attemptId` when the slice finishes **or** when it is parked at a green, ready pull request waiting for user testing (before moving on to another slice or ending the turn), so a parked slice does not remain active alongside later work.
-    - If user feedback ("changes needed") or review findings trigger another coding pass on that slice, publish a new `attemptId` under the same task `id` (`started` -> `completed`), and publish `cancelled` or `failed` if an active pass is dropped or aborted.
-  - In Step 6 ("Monitor, check, and merge") and `skills/upshot-build/references/monitor-slices.md`: preserve the existing verification boundary from `references/routed-assignments.md` — publish heartbeats **only** on verified host/thread run checks (never from CI or PR status alone), and publish terminal states (`completed`, `cancelled`, `failed`) when the **host** confirms a child run has ended (for example at a ready PR waiting for testing, or on stop/failure), not delayed until PR merge. When follow-up fixes resume or relaunch a child for that slice, publish a new `attemptId` under the same task `id`.
-- Updating `skills/upshot-build/references/review-during-a-build.md` to link `publish-dashboard-observations` when reserving/starting a cross-provider review (`kind: "review"`), on qualifying replacement attempts (distinct `attemptId` under the same review task `id`), and when a review report arrives or terminates (`completed`, `failed`, `cancelled`).
-- Updating `references/routed-assignments.md#publish-dashboard-observations`, `docs/work-dashboard.md`, and `PRIVACY.md` (including its "Last changed" date) to document `upshot dashboard resolve [PATH]` and confirm that external routed launches, inline coordinator slice passes, and build-scoped cross-provider reviews all publish under the coordinator's single `runId` while keeping PR/CI status separate from live assignment verification.
-- Adding repeatable behavior scenarios to `tests/scenarios.md` covering:
-  1. An inline build coordinator running from a linked worktree resolves its registered project via `upshot dashboard resolve`, parks slice A (`attemptId` 1 -> `completed`), starts slice B (`attemptId` 1 -> `started`), and handles "changes needed" on slice A with a new `attemptId` (`attemptId` 2 -> `started` -> `completed`) under slice A's task `id`.
-  2. An external child worker ending at a ready PR waiting for testing is published `completed` from host run evidence (not held open until merge), with no heartbeat published from a PR check alone.
-  3. A build coordinator starting a cross-provider review publishes `kind: "review"` on start, replacement (new `attemptId`), and completion.
-
-**Verify** Unit tests in `tests/work-dashboard.test.mjs` cover `dashboard resolve` from a registered repo root, a subdirectory, a linked worktree root, a linked worktree subdirectory, an unregistered repo, a non-Git directory, exact-root precedence when both a main root and a linked worktree are registered, `ambiguous: true` from a third linked worktree in that setup, and `dashboard remove` refusing a linked worktree path. All checks in `docs/contributing.md#validate` pass, and the new behavior scenarios in `tests/scenarios.md` verify the updated build and review publishing decisions.
+- `dashboard resolve [PATH]` uses local read-only Git plumbing (`--no-optional-locks`, `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`, `GIT_TERMINAL_PROMPT=0`) and matches in strict order: exact registered root, unique Git common-dir, `ambiguous: true` on multiple common-dir matches, or `registered: false`.
+- `dashboard remove` matches only registered ID or registered root path and refuses linked worktree paths.
+- Build coordinators resolve `projectId` once at build start, publish external launches, inline slice passes (with a stable task `id` and per-pass `attemptId`, completing on park at a ready PR), and `kind: "review"` attempts under one `runId`, and never publish heartbeats or completions from PR/CI status alone.
 
 ## Considered and set aside
 
