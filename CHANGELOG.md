@@ -2,6 +2,12 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [3.4.1] - 2026-12-18
+
+### Changed
+
+- **Plugin freshness plan (#208).** Added [docs/plans/plugin-freshness.md](docs/plans/plugin-freshness.md) to the planning index (`docs/plans.md`) and noted its supersession of installation-refresh propagation in [docs/plans/upshot-release.md](docs/plans/upshot-release.md).
+
 ## [3.4.0] - 2026-12-18
 
 ### Added
@@ -103,6 +109,7 @@ All notable changes to Upshot are documented in this file.
 - **Zero-install plan CLI (#9, #13).** Added `tools/upshot.mjs` (`plans check|status|ready`) runnable via pinned `npx github:octadecimal/upshot#<sha>`.
 - **Out-of-the-box validation and packaging (#37, #40, #43, #54, #55).** Restricted runtime helpers to Node.js, Python, and Git standard libraries, moved diagrams to Mermaid, hardened preview launcher ownership checks, documented CI and merge-queue completion rules, added plugin directory packaging, and published `README.md`, `docs/`, `PRIVACY.md`, and `TERMS.md`.
 
+[3.4.1]: https://github.com/octadecimal/upshot/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/octadecimal/upshot/compare/08da6a53738b82378d1e496ef9694f0af0130fa6...v3.4.0
 [3.3.0]: https://github.com/octadecimal/upshot/compare/ab8b27680facdcb1e03bffb11f8153986707a925...v3.3.0
 [3.2.0]: https://github.com/octadecimal/upshot/compare/v3.1.1...ab8b27680facdcb1e03bffb11f8153986707a925
