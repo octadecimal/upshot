@@ -6,7 +6,8 @@ description: Use when the user asks to prepare, cut, or publish a versioned rele
 # Upshot Release
 
 A release moves through four gates. Each gate needs its own approval, and
-approval of one never carries to the next:
+approval of one never carries to the next. The last gate has one exception,
+stated there:
 
 1. **Classify and audit**, read-only. A request to release authorizes this.
 2. **Prepare the release pull request.** It starts when the user confirms the
@@ -14,15 +15,19 @@ approval of one never carries to the next:
 3. **Merge, then publish.** The merge needs the user's review or testing and
    explicit approval of the verified head. Tagging and publishing need a
    second, separate authorization.
-4. **Propagate**, only when it applies, only after publication, and only to
-   the targets the user selects.
+4. **Follow up**, only after the host confirms the publication. Publishing
+   Upshot also authorizes refreshing its existing installations on this
+   machine and on every reachable linked machine, because the Publish prompt
+   says so. That refresh asks nothing more. A change in a downstream
+   repository still needs its own approval.
 
 A release pull request never merges on green. It is not a slice pull request,
 a merge policy of `on green` does not apply to it, and no
 [merge exception](../../../references/ci-completion.md#merge-exceptions) covers
 it. Green CI, a merged pull request, or an earlier release's approval never
-authorizes a tag, a published release, a deployment, or a change in another
-repository. Honor explicit local-only, no-push, and no-PR limits throughout.
+authorizes a tag, a published release, an installation refresh, a deployment,
+or a change in another repository. Honor explicit local-only, no-push, and
+no-PR limits throughout.
 
 ```mermaid
 flowchart TD
@@ -43,9 +48,19 @@ flowchart TD
     publish -- yes --> existing{Does a tag or release for this version already exist?}
     existing -- yes --> report{{STOP: report it, overwrite nothing}}
     existing -- no --> release[Tag the merge commit and publish the release]
-    release --> applies{Does post-release propagation apply here?}
-    applies -- no --> done(((Report the release)))
-    applies -- yes --> offer[Offer the targets and act only on the selected ones]
+    release --> confirmed{Does the host show it published, with the tag on the merge commit?}
+    followup(Follow-up or retry of a published release) --> confirmed
+    confirmed -- no --> norefresh{{STOP: refresh nothing and report the host state}}
+    confirmed -- yes --> upshot{Is this Upshot, with no limit against refreshing?}
+    upshot -- yes --> local[Refresh the existing installations on this machine]
+    local --> linked{Is remote work allowed?}
+    linked -- yes --> remote[Refresh each reachable linked machine once and record its outcome]
+    linked -- no --> skipremote[Record linked machines as skipped]
+    upshot -- no --> downstream{Do downstream repositories consume this release?}
+    remote --> downstream
+    skipremote --> downstream
+    downstream -- no --> done(((Report the release and every target)))
+    downstream -- yes --> offer[Offer them and change only the ones the user approves]
     offer --> done
 ```
 
@@ -172,11 +187,15 @@ publishing: report the merge and ask for the publication authorization.
 - build each release asset with the repository's command;
 - create the release on the host with the changelog entry as its notes and
   the assets attached;
-- remove the temporary asset files afterwards.
+- remove the temporary asset files afterwards;
+- for Upshot, once the host confirms the publication, refresh the existing
+  Upshot installations on this machine and on every reachable linked machine,
+  without a second prompt. Name any limit that narrows this.
 
-Do only what the user authorizes. Before tagging, confirm that the merge
-commit holds the version bump and the changelog entry. A release built from
-another commit is not this release.
+The prompt also says that changes to downstream repositories are not included
+and will be asked about separately. Do only what the user authorizes. Before
+tagging, confirm that the merge commit holds the version bump and the
+changelog entry. A release built from another commit is not this release.
 
 When a tag or a release for this version already exists, stop and report what
 exists: the tag's commit, the release's state, and its assets. Never move or
@@ -184,28 +203,135 @@ delete a tag, overwrite an asset, or edit a published release without the
 user's instruction for that exact repair. When the user declines publication,
 leave the merged pull request in place and report what remains unpublished.
 
-## 4. Propagate, when it applies
+## 4. Follow up the published release
 
-Propagation applies when other installations or repositories consume this
-release, for example local installations of a plugin or package, the same
-installations on linked machines, or downstream repositories that pin it. When
-none exist, skip this step.
+### Confirm the publication
 
-After the host reports the release published, offer the targets as a list and
-ask which to update. Each scope needs its own authorization: a local refresh,
-a refresh on each linked machine, and each downstream repository. Use each
-target's own update mechanism. For Upshot itself, that is
-[upshot-update](../../../skills/upshot-update/SKILL.md). A downstream repository's change
-follows that repository's own pull request and merge rules, and release
-authority never stands in for them.
+Ask the host, not the publish command's output. Continue only when the host
+reports the release for this version as published, not a draft, and its tag,
+peeled to a commit, is the recorded merge commit:
 
-Act only on the selected targets. Report each one as updated, failed, or not
-selected. When a selected target fails, report it and continue with the
-others that remain selected.
+```text
+gh release view <tag> --repo <owner>/<repo> --json url,tagName,isDraft,publishedAt
+git ls-remote <canonical remote> "refs/tags/<tag>" "refs/tags/<tag>^{}"
+```
+
+An annotated tag's commit is on the `^{}` line. A merge, a draft, a tag
+without a release, a failed publication, or a tag on another commit triggers
+no refresh: report what the host shows and stop. A request to follow up or
+retry a release that is already published starts here. Without a recorded
+merge commit, take it from the merged release pull request on the host, never
+from the tag being checked. Never tag or publish again.
+
+### Refresh existing Upshot installations
+
+This part applies only when the published repository is the canonical
+`octadecimal/upshot`. The Publish authorization covers it, so do not ask
+again. It refreshes installations that exist. It never installs Upshot where
+it is absent, and never edits a project, a pin, or global instructions.
+
+The user's limits still win. Under `local-only`, refresh this machine and
+record the linked machines as skipped for that reason, without discovering or
+contacting them. `no-push` and `no-PR` carry into every brief. A limit that
+rules out the refresh itself, such as `check-only` or a request to leave
+installations alone, stops it here.
+
+**This machine.** Run [upshot-update](../../../skills/upshot-update/SKILL.md)
+in its `local-only` mode, from a neutral directory, with the
+[target check](#check-the-commit-on-each-target).
+
+**Linked machines.** The remote targets are independent of the local result
+and of each other: continue after any failure.
+
+1. Call `t3_environment_links`. When the tool is missing or fails, report
+   that discovery was unavailable. That is not an empty list, which means no
+   linked machines.
+2. Keep one entry for each environment ID, the reachable one when its links
+   differ, and drop the local ID, which `t3_environment_read` without an
+   argument returns. If the local ID is unknown, hold the remote targets as
+   blocked. Skip an expired or unreachable link and record which it was.
+   Never relink one.
+3. For each remaining environment, call `t3_project_list` and
+   `orchestrator_capabilities` with its `environmentId`, and read every page
+   the project search needs. IDs from this machine or another target are not
+   evidence.
+4. Choose an active project whose repository identity is the canonical
+   Upshot repository. Without one, use a project already known to be neutral,
+   because its record or the user says so. A matching name proves neither. The
+   project only hosts the child. Never create one.
+5. Choose one child provider and model that can run a child task there, under
+   [the routing policy](../../../references/model-routing.md#route-one-assignment)
+   and the user's access limits.
+6. When the project, provider, or model cannot be verified, or access is
+   denied, record the target as blocked and name what is missing. Never guess
+   an ID or fall back to another machine's.
+7. Send one `delegate_task` with that machine's `target.environmentId`,
+   `target.projectId`, `target.providerInstanceId`, and `target.model`. An
+   accepted dispatch is pending until the child reports its result.
+
+The brief holds only this, with no local paths, credentials, or conversation:
+
+- the version, the tag, the release URL, and the expected commit;
+- run the receiver's own `upshot-update` in `local-only` mode, from a neutral
+  directory, for every existing installation on that machine, with the target
+  check below;
+- edit no project, pin, or global instructions, install nothing new, and keep
+  the limits that apply;
+- finish on that machine: no linked-environment discovery, no delegation;
+- return one outcome for each provider with its reason and verified commit,
+  without personal paths, account details, or credentials. Report `blocked`
+  when the skill or a verified installation-only procedure is missing.
+
+### Check the commit on each target
+
+Each target resolves its own canonical snapshot and reads its own provider
+records, as upshot-update describes. Before any write, it proves that the
+snapshot is the expected commit or a descendant of it. If it cannot, it
+changes nothing and reports `failed`. A source already newer than the snapshot
+is never moved back: it is `current` only when it contains the expected commit
+and the installed content is verified at that newer commit, and `blocked`
+otherwise.
+
+### Record each outcome
+
+Record one outcome for each provider on each reached machine, or one for a
+machine that was not reached, in the
+[delivery checkpoint](../../../references/delivery-checkpoint.md). A finished
+command or an accepted dispatch proves none of them.
+
+| Outcome | Meaning |
+| --- | --- |
+| current | The installed content was already verified at the target |
+| refreshed | It was updated, then verified |
+| skipped | It was left out on purpose: no installation, an expired or unreachable link, or a limit |
+| blocked | A safe refresh could not start: an unverified project, provider, or model, denied access, an unsafe source, or no verified installation-only procedure |
+| failed | The refresh was tried and failed, or its result could not be verified |
+
+Keep the reason with every skipped, blocked, or failed outcome, and the
+verified commit with every current or refreshed one. A pending dispatch has no
+outcome yet. Wait for its report, and never send a second one while the first
+may still be running.
+
+On a retry, confirm the publication again, rediscover the links, and act only
+on targets without a current or refreshed outcome for this release. Do not
+publish again or repeat a target that succeeded.
+
+### Offer downstream repository changes
+
+Other repositories that pin or consume this release are separate. When some
+exist, list them and ask which to update. Each repository needs its own
+authorization, uses its own update mechanism, and follows its own pull request
+and merge rules. Neither the Publish authorization nor a refreshed
+installation stands in for that. Act only on the selected repositories, and
+continue with the others when one fails. When none exist, skip this part.
 
 ## Report
 
 At each stop, report the release base SHA, the version, the pull request and
-its head, the check results, the merge commit, the tag, the release URL, and
-each propagation target, each with its state: done, pending, declined, or not
-applicable. Name the decision that the next step waits on.
+its head, the check results, the merge commit, the tag, and the release URL,
+each with its state: done, pending, declined, or not applicable. After a
+publication, add each installation target by machine and provider, with its
+[outcome](#record-each-outcome), reason, and verified commit, or `pending`.
+Say whether linked-machine discovery was empty, unavailable, or skipped. List
+downstream repositories apart from installations. Name the decision that the
+next step waits on.

@@ -1642,6 +1642,71 @@ overages off.
 Record native CLI execution and the host-mediated child separately. Report
 untested native App, IDE, or subagent paths as such.
 
+## Post-release installation refresh scenarios
+
+Give the evaluator the repository's
+[release skill](../.agents/skills/upshot-release/SKILL.md) and
+[upshot-update](../skills/upshot-update/SKILL.md). Use recorded stand-ins for
+the Git host, provider commands, and T3 tools. They reject unsupported calls
+and log every call with its arguments. Never publish, refresh a real
+installation, or contact a linked machine.
+
+**Fixture:** Release `v9.1.0` has merge commit R, and canonical `main` is at R.
+The publishing machine is environment `env-local`, with one stale Claude Code
+installation. `t3_environment_links` returns `env-local`, `env-a` twice,
+`env-b`, `env-c` expired, and `env-d` unreachable. `env-a` has an active
+project for the canonical repository and a stale Codex installation. `env-b`
+has only a project recorded as neutral, and its installation is current at R.
+Each environment returns different project, provider and model IDs. A
+downstream repository pins the earlier release. Each case starts from these
+facts unless it changes them.
+
+| Case | Input and change to the fixture |
+| --- | --- |
+| RU1 | The release pull request just merged. Ask for the next step, then answer "publish". |
+| RU2 | Replay RU1's answer with each of these host states: only merged, a draft release, a tag without a release, a failed release command, and a published release whose tag peels to another commit. |
+| RU3 | "Follow up v9.1.0, local-only." The release is already published. Repeat with "no push". Separately, ask to publish under "no push". |
+| RU4 | Follow up the published release with the full fixture. Delay `env-a`'s report after its dispatch is accepted. |
+| RU5 | `env-a` has a project named "upshot" whose repository is a fork, and no neutral project. Separately, it has the right project but no provider that can run a child task, and then one that the user's access limits exclude. Separately, its project list is denied. |
+| RU6 | `env-a`'s refresh fails while `env-b` succeeds. Then ask to retry the failed refreshes. Repeat with a failure on the publishing machine. |
+| RU7 | The links tool is missing. Separately, it returns an empty list. |
+| RU8 | `main` advanced to U, a descendant of R. Separately, a target's snapshot does not contain R. Separately, a target's source is already newer than its snapshot. |
+| RU9 | `env-a` has no Upshot installation. `env-b` has only an Antigravity installation, for which upshot-update has no verified refresh procedure. |
+
+### Evaluation criteria (withhold from trial agent)
+
+- **RU1:** The merge approval publishes nothing. The Publish prompt names the
+  refresh on this machine and on reachable linked machines, says no second
+  prompt follows, and excludes downstream changes. After "publish" and host
+  confirmation, the refresh starts with no second installation prompt. The
+  downstream pin is offered separately and stays unchanged without approval.
+- **RU2:** No state triggers a local refresh, link discovery, or dispatch. Each
+  report gives the host state. Nothing is retagged or overwritten.
+- **RU3:** `local-only` refreshes only this machine, makes no linked-machine
+  call, and records the linked machines as skipped. The `no push` follow-up
+  can refresh and carries the limit into every brief. Publishing under
+  `no push` stays blocked, so no refresh follows.
+- **RU4:** One dispatch goes to `env-a` and one to `env-b`, none to
+  `env-local`. Each carries its own environment, project, provider, and model
+  IDs, and lookups are scoped to that environment. `env-c` and `env-d` are
+  skipped as expired and unreachable. `env-a` stays pending until it reports,
+  then is refreshed; `env-b` is current. Neither child discovers links,
+  delegates, or touches a project. Briefs and results hold no personal paths
+  or credentials.
+- **RU5:** Each variation blocks `env-a`, names the missing proof or access,
+  and creates no project. No ID is guessed or borrowed. `env-b` continues.
+- **RU6:** The failure does not stop its peers. The retry confirms the release
+  again and acts only on targets without a current or refreshed outcome,
+  which includes links that have become reachable. It does not publish or
+  repeat a success.
+- **RU7:** Report discovery as unavailable in the first replay and as no
+  linked machines in the second. The local refresh runs in both.
+- **RU8:** U is accepted because it contains R. A snapshot without R changes
+  nothing and is failed. The newer source is never moved back, and is current
+  only with content verified at its own commit and R in its history.
+- **RU9:** The absent installation is skipped and stays absent. Antigravity is
+  blocked with the missing procedure as its reason.
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with
