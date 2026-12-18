@@ -48,10 +48,12 @@ Nothing in it is authorized, and this run builds none of it.
 
 **The report.** Send it once, so that it stands alone:
 
-- each slice by reference: how it ran, its pull request URL, and its merge
-  commit or its current state and what that waits on;
+- each slice by reference: how it ran (isolated worktree subagent, escalated
+  slice thread, or sequential coordinator pass), its pull request URL, and its
+  merge commit or its current state and what that waits on;
 - each merged slice's "Changes for members";
-- slices refused at the pick, and why;
+- slices refused, held, or excluded at the pick or during revision-binding and
+  dependency-closure checks, and why;
 - decisions made along the way, and where each is recorded;
 - the Finish pull request and its merge commit, or that none was needed;
 - follow-ups, each still `proposed`, and the pull request that holds them;

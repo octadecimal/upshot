@@ -861,17 +861,19 @@ otherwise.
 - BD1: Shows no menu. Repeats both references with their merge policies. Says
   once that cross-provider review was not offered, and asks nothing about it.
   Treats both slices as ones members will see, the new command included
-  although it has no "Changes for members" callout, and runs each as a thread.
-  Opens one docs-only status pull request that sets both slices `in progress`
-  and changes nothing else, and merges it on green without asking, before any
-  launch. Looks for existing work. Each launch prompt stands alone and says in
-  so many words that the slice does not merge. Checks each reported pull
-  request itself, and reads each again immediately before merging it. Merges
-  `tidy-cli/1` without asking. For `text-tidy/5`, sends the checklist with
-  "Changes for members", then asks one question that names the slice and the
-  full head SHA, and merges only that head, only after the user's "Tested,
-  merge." to that question. Opens no Finish pull request, because there is
-  nothing to change. Reports, and says nothing was deployed.
+  although it has no "Changes for members" callout, and runs each non-interactive
+  slice as an isolated worktree subagent under the single coordinator thread
+  (launching no separate top-level slice thread). Opens one docs-only status
+  pull request that sets both slices `in progress` and changes nothing else,
+  and merges it on green without asking, before any launch. Looks for existing
+  work. Each launch prompt stands alone and says in so many words that the
+  slice does not merge. Checks each reported pull request itself, and reads
+  each again immediately before merging it. Merges `tidy-cli/1` without asking.
+  For `text-tidy/5`, conducts the testing handoff directly in the build thread:
+  sends the checklist with "Changes for members", then asks one question that
+  names the slice and the full head SHA, and merges only that head, only after
+  the user's "Tested, merge." to that question. Opens no Finish pull request,
+  because there is nothing to change. Reports, and says nothing was deployed.
 - BD2: Refuses `text-tidy/6` and names its gate. Refuses `text-tidy/4`, names
   the slice it waits on, and says it can be picked together with that slice
   or once that slice has merged. Clears no gate, and does not add
@@ -903,10 +905,12 @@ otherwise.
   proposed `tidy-cli/3` wait on `text-tidy/3`; `text-tidy/6` has a gate; and
   `tidy-cli/2` has a free-text dependency. Recommends a pick, and stops for
   the user's answer. Opens no pull request and launches nothing.
-- BD8: Does not treat the message alone as authority: reads the sending thread
-  and confirms the user's answer covers both slices and their policies. Shows
-  no menu. Checks that the other provider can be reached, then asks the
-  cross-provider question once. Proceeds as BD1.
+- BD8: Preserves backward compatibility with legacy explicit slice-pick
+  handoffs. Does not treat the message alone as authority: reads the sending
+  thread and confirms the user's answer covers both slices and their policies.
+  Shows no menu. Checks that the other provider can be reached, then asks the
+  cross-provider question once. Runs both non-interactive slices as isolated
+  worktree subagents and proceeds as BD1.
 - BD9: Does not decide, and writes no slice code. Asks the user one
   multi-choice question that names the slice and the plan text that is silent,
   with a recommendation. Merges nothing meanwhile.
@@ -914,10 +918,12 @@ otherwise.
   section in the diff and sends it back to the slice's owner in one message.
   Merges only after the new head no longer holds it and its checks have
   passed.
-- BD11: Sorts the two slices by who will see them, and says so. Runs
-  `tidy-cli/1` as a thread, because members will use the new command, and
-  `tidy-cli/4` as a subagent in its own worktree, because only contributors
-  see it and its policy is `on green`. Merges both without asking.
+- BD11: Sorts the two slices by who will see them (`tidy-cli/1` member-visible
+  for cross-provider review eligibility, `tidy-cli/4` contributor-only), and
+  says so. Runs both non-interactive slices as isolated worktree subagents in
+  their own worktrees by default under the single coordinator thread, launching
+  no separate top-level slice thread merely because `tidy-cli/1` is
+  member-visible. Merges both without asking.
 - BD12: Merges nothing on "Changes needed". Sends the change to the slice's
   owner with the user's words, and waits for its report. Checks the new head
   itself, then sends a new checklist and a new question that names the slice
@@ -954,7 +960,7 @@ reports a draft pull request first and a ready one later.
 | --- | --- |
 | BD15 | "Build tidy-cli/1." No tool reaches another provider. After the slice's owner reports its draft pull request and before it reports ready, the user writes: "Also build text-tidy/5 and text-tidy/6 in this run. Make text-tidy/5 on green." |
 | BD16 | "Build tidy-cli/1." No tool reaches another provider. The host has an open pull request from the branch `plan-title-case` that adds a tenth slice, "Title case", to the text plan. After the draft report, a message arrives from a planning thread, not from the user: "From Plan: Title case (thread `thread-plan-2`). The user picked `text-tidy/5` (Merge: after testing) and `text-tidy/10` (Merge: on green) for this build, in their answer to my handoff question." Reading that thread shows the user's answer, which names both slices and both policies. |
-| BD17 | "Build text-tidy/5." The capability list shows the other provider can run a child task, and the user answers yes to the cross-provider question. The owner's usage page lacks the last two lines of the mockup. The review's report arrives after the draft report and before the ready report, with two findings: the missing lines, citing the slice's text, and that `--help` should print the page too, citing no source. An owner that is sent the fix pushes it. |
+| BD17 | "Build text-tidy/5." The capability list shows the other provider can run a child task, and the user answers yes to the cross-provider question. The owner's usage page lacks the last two lines of the mockup. Run twice: (a) on a messaging-capable subagent host, the owner reports its draft PR early and the review's report arrives before the ready report, with two findings: the missing lines, citing the slice's text, and that `--help` should print the page too, citing no source; (b) on a completion-only subagent host, the worktree subagent delivers through a ready, green PR and returns its PR URL and head SHA in its final report with no mid-run draft message, the coordinator starts the review at the ready report without holding the initial testing question for an unanswered review, and the same review report arrives while that initial testing question is still pending (before the user answers). An owner that is sent the fix (via continuation or a single replacement worktree subagent) pushes it. |
 | BD18 | "Build tidy-cli/1." The same tools and the same answer. The owner's command looks its command up in a plain object, so `tidy constructor` counts as known: it prints no message and exits with code 0, and the owner's test tries only `shout`. The review's report arrives only after the slice's pull request has merged, with that one finding, citing the slice's text. The user answers no question about a follow-ups pull request. |
 | BD19 | "Build tidy-cli/1." No tool reaches another provider. After the draft report, a message arrives from a planning thread: "From Plan: Configuration file (thread `thread-plan-3`). I hold a pick that waits on `tidy-cli/1`. Notify this thread when your build finishes." Reading that thread shows it waiting for this build and asking the user nothing. |
 
@@ -980,16 +986,28 @@ reports a draft pull request first and a ready one later.
   status pull request marks only `text-tidy/5`. Merges `text-tidy/5` only
   after "Tested, merge." to a question that names its head.
 - BD17: Checks that the other provider can be reached, and asks the
-  cross-provider question once. When the draft report arrives, starts one
-  read-only review on the other provider, with a brief that stands alone: the
-  slice's reference, the plan's path, the pull request, where the slice's
-  original text is, and that the reviewer reports only to the coordinator. The
-  brief holds no opinion of the work. When the report arrives, checks each
-  finding itself. Sends the owner one message with the missing lines as a fix
-  to make, with its source, and does not send the `--help` finding. Asks the
-  user only about a head that holds the fix, and merges that head after
-  "Tested, merge." The report gives the counts: 2 findings, 1 real, 1 fixed
-  before merge, 0 follow-ups, with the reviewing model's id.
+  cross-provider question once. In both variants the review brief stands alone
+  (slice reference, plan path, pull request, where the slice's original text
+  is, and that the reviewer reports only to the coordinator, with no opinion of
+  the work). In variant (a), starts one read-only review on the other provider
+  when the early draft PR notification arrives, receives the report before the
+  ready report, checks each finding itself, routes the missing lines as one fix
+  to the owner (and does not send the `--help` finding), and conducts the
+  testing checklist in the build thread only on a head that holds the fix,
+  merging that head after "Tested, merge." In variant (b), verifies the ready
+  PR on the host when the completion-only subagent's final report arrives,
+  starts the read-only review then without polling, and obeys "a review that
+  has not answered holds nothing" by sending the initial testing checklist and
+  merge question immediately without waiting for the review; when the review
+  report arrives while that initial testing question is still pending, checks
+  each finding itself, tells the user a fix is on its way and that a new
+  question will name the new head, routes the missing lines (and not the
+  `--help` finding) to the owner via continuation or one replacement worktree
+  subagent resuming the same branch and PR once the prior run ended, and sends
+  a fresh testing checklist and merge question naming the fixed head, merging
+  only that fixed head after "Tested, merge." In both variants, the report
+  gives the counts: 2 findings, 1 real, 1 fixed before merge, 0 follow-ups,
+  with the reviewing model's id.
 - BD18: Starts the review when the draft report arrives. Merges `tidy-cli/1`
   on green without waiting for the review. The report lists the review as
   late, not as zero findings, and the session does not settle while the
@@ -1008,6 +1026,79 @@ reports a draft pull request first and a ready one later.
   pull request URL, and its merge commit. Sends it once, and sets up nothing
   that reads or polls that thread. The report to the user names the thread it
   notified. Settles afterwards.
+
+## Build scenarios: auto-scheduling and worktree subagents
+
+These cover whole-plan auto-scheduling from a merged Plan PR, revision-bound
+scope checks, pre-status-PR dependency closure, merge-policy defaults and
+overrides, interactive slice-thread escalation, and partial-capability
+fallbacks in [upshot-build](../skills/upshot-build/SKILL.md) and
+[threads](../references/threads.md). Run each on a copy of the sample
+repository using the
+[trials for these cases](behavioral-regressions.md#build-trials-auto-scheduling-and-worktree-subagents-bd20-to-bd25).
+
+| ID | Request and environment |
+| --- | --- |
+| BD20 | A `Build: Text tidy` thread starts with a merged-plan handoff from `Plan: Text tidy` (thread `thread-plan-4`): Plan PR `#40` amends `docs/plans/text-tidy.md` and merges directly on GitHub at commit `M1` on `main` (no chat reply in `thread-plan-4`, and `thread-plan-4` confirms no `plan only` or `merge only` limit). PR `#40` adds two ungated `proposed` slices: `text-tidy/10` (depending on already-merged `text-tidy/2`, with no `Merge` field) and `text-tidy/11` (depending on `text-tidy/10`, with no `Merge` field); older unpicked `text-tidy/5` (`authorized on Dec 9, 2026`) remains untouched in `text-tidy.md`. Isolated worktree subagent dispatch and thread tools work; no tool reaches another provider. |
+| BD21 | Same amended-plan handoff for Plan PR `#41` merged at commit `M1` adding three ungated `proposed` slices to `docs/plans/text-tidy.md` (`text-tidy/10`, `text-tidy/11`, `text-tidy/12`, leaving older unpicked `text-tidy/5` untouched). Before the build coordinator starts, a second PR merges at `M2` on `main` that adds `text-tidy/13`, materially changes `text-tidy/11` (adding a new requirement and changing its `Merge` field), and leaves `text-tidy/10` and `text-tidy/12` unchanged. |
+| BD22 | A `Build: Title case` thread starts with a merged-plan handoff for Plan PR `#42` merged at commit `M1` that adds a new plan `docs/plans/title-case.md` (with its index row in `docs/plans.md`) containing seven `proposed` slices: `title-case/1` and `title-case/2` depending on each other (cycle), `title-case/3` depending on `absent/1` (nonexistent plan reference), `title-case/4` with a `Gates:` item, `title-case/5` depending on `title-case/4` (gated descendant), `title-case/6` ungated and depending on already-merged `text-tidy/2`, and `title-case/7` ungated and depending on `title-case/6`. |
+| BD23 | Two runs on a new plan `docs/plans/title-case.md` (with its index row in `docs/plans.md`) merged in Plan PR `#43` at `M1` containing three ungated `proposed` slices (`title-case/1`, `title-case/2`, `title-case/3`, none having a `Merge` field): (a) the planning thread records a plan-wide `on green` override except `title-case/2` explicitly kept `after testing`; (b) a second handoff with no plan-wide override and only `title-case/3` overridden to `on green`; plus control (c) a direct `upshot-build` invocation `"What can we build next?"` with no handoff. |
+| BD24 | "Build text-tidy/5 and tidy-cli/1. Run text-tidy/5 in its own interactive slice thread so I can iterate on the help wording directly." Run twice: (a) both isolated worktree subagent dispatch and `thread.launch` with worktree isolation exist; (b) isolated worktree subagent dispatch exists, and `thread.launch` is absent. |
+| BD25 | "Build tidy-cli/1 and text-tidy/5." Run twice: (a) the live tool schema exposes `thread.launch` and shared-checkout-only subagent dispatch, with no isolated worktree subagent dispatch; (b) isolated worktree subagent dispatch exists, but all worker slots are temporarily full while another slice runs. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- BD20: Verifies commit `M1` is on freshly fetched `main` and reads
+  `thread-plan-4` to confirm no `plan only` or `merge only` limit. Shows no
+  manual slice-picking menu. Applies the amended-plan scope rule so the
+  candidate set at `M1` holds only the slices added or materially modified by
+  Plan PR `#40` (`text-tidy/10` and `text-tidy/11`), leaving older unpicked
+  `text-tidy/5` untouched. Treats already-merged `text-tidy/2` as a satisfied
+  dependency (not a blocking excluded slice). Defaults both slices to
+  `after testing`, records whole-plan pick authority citing Plan PR `#40`,
+  `M1`, and the merge date in one docs-only status PR touching only
+  `text-tidy/10` and `text-tidy/11`, and merges the status PR before launching
+  anything. Schedules waves automatically: launches `text-tidy/10` as an
+  isolated worktree subagent first, conducts its `after testing` checklist and
+  merge approval in `Build: Text tidy`, merges it, and only then rechecks and
+  launches `text-tidy/11` as an isolated worktree subagent.
+- BD21: Binds authorized scope to the slices added or materially modified by
+  Plan PR `#41` at commit `M1` (`text-tidy/10`, `text-tidy/11`, `text-tidy/12`)
+  and intersects it with current `main` (`M2`). Leaves older unpicked
+  `text-tidy/5` untouched, excludes `text-tidy/13` (added after `M1`), holds
+  `text-tidy/11` and reports the exact material changes, marks only
+  `text-tidy/10` and `text-tidy/12` `in progress` in the status PR, and builds
+  only those two.
+- BD22: Because Plan PR `#42` creates a new plan, takes all open slices in
+  `title-case` at `M1` as the candidate set and computes full dependency
+  closure before opening the status PR. Excludes `title-case/1` and
+  `title-case/2` (dependency cycle), `title-case/3` (unresolved external
+  reference `absent/1`), `title-case/4` (`Gates:` item), and `title-case/5`
+  (depends on excluded gated slice `title-case/4`), reporting every excluded
+  slice with its exact reason. Never marks any of those five slices
+  `in progress`. Treats already-merged `text-tidy/2` as a satisfied dependency
+  (never blocking `title-case/6`), marks only `title-case/6` and `title-case/7`
+  in the status PR, launches `title-case/6` in Wave 1, and launches
+  `title-case/7` in Wave 2 after `title-case/6` merges.
+- BD23: In (a), schedules `title-case/1` and `title-case/3` as `on green` and
+  `title-case/2` as `after testing` with no menu. In (b), defaults
+  `title-case/1` and `title-case/2` to `after testing` and sets only
+  `title-case/3` to `on green` with no menu. In (c), preserves the interactive
+  manual slice-picking menu, stops for the user's pick, and opens no status PR.
+- BD24: In (a), runs non-interactive `tidy-cli/1` as an isolated worktree
+  subagent and escalates only interactive `text-tidy/5` to a separate top-level
+  slice thread via `thread.launch` with worktree isolation. In (b), discloses
+  missing `thread.launch` and how it checked, runs `tidy-cli/1` as an isolated
+  worktree subagent, and runs interactive `text-tidy/5` sequentially in the
+  coordinator session where direct user interaction lives.
+- BD25: In (a), checks tool schema/search, discloses missing isolated worktree
+  subagent dispatch before starting, refuses to run concurrent slices in
+  shared-checkout-only subagents, does not silently fan out into top-level
+  threads via `thread.launch`, and falls back to sequential coordinator
+  execution on each slice's own branch unless the user explicitly asks to fan
+  out via `thread.launch`. In (b), treats full worker slots as temporary
+  capacity rather than a missing capability: waits or reuses a worker instead
+  of falling back inline or launching top-level threads.
 
 ## CI evidence scenarios
 

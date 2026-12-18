@@ -1,15 +1,19 @@
 ---
 name: upshot-build
-description: Use when the user asks to build planned slices, asks which slices are ready to build, or wants several slices of a plan coordinated through to merged pull requests, and when a planning thread hands off a build pick.
+description: Use when the user asks to build planned slices, asks which slices are ready to build, or wants several slices of a plan coordinated through to merged pull requests, and when a planning thread hands off a merged plan or build pick.
 ---
 
 # Upshot Build
 
-This session is the **build coordinator**. It takes the slices the user picked
-to merged pull requests: it records the pick, launches each slice, keeps the
-merge order, checks and merges each pull request, and reports. It never writes
-a slice's code itself, except in the last fallback of
-[step 5](#5-launch-each-slice), where no other way to run a slice exists.
+This session is the **build coordinator**, running in its own top-level thread
+when the harness supports thread launch so a multi-slice build keeps a fresh
+context, full orchestration tools, and one direct conversation with the user.
+It takes the slices authorized for this build to merged pull requests: it
+records authority, launches each slice, keeps the merge order, checks and
+merges each pull request, and reports. It never writes a slice's code itself,
+except in the sequential coordinator fallback of
+[step 5](#5-launch-each-slice), where isolated worktree subagent dispatch is
+absent (or `thread.launch` is absent for an interactive slice).
 
 **With plans only.** This skill applies only when the repository has
 `docs/plans.md`, the
@@ -115,30 +119,97 @@ by reference:
 - a slice with a `Gates` item. Name the gate. Never clear it yourself, and
   never remove it in the status pull request: the user clears a gate in a
   reviewed pull request;
-- a slice with a free-text dependency. Say what it waits on;
+- a slice with a free-text dependency or an unresolved external reference (an
+  unmerged slice in another plan not covered by this run, or a reference to a
+  plan file that does not exist). Say what it waits on;
+- a slice that belongs to a dependency cycle (direct or mutual);
 - a slice that depends on a slice which has not merged and which this run is
   not building. Say what it waits on, and that it can be picked together with
   that slice, or once that slice has merged.
 
-**A pick may hold a slice together with the slices it depends on.** A
-dependency counts as covered when it has merged, or when this run builds it:
+**A pick may hold a slice together with the slices it depends on.** Compute
+full dependency closure across the pick before opening the status pull request.
+A dependency counts as covered when it has merged, or when this run builds it:
 it is in this pick and not refused, or in an earlier pick of this run. The
 dependent slice is picked and recorded now, and
 [launched](#5-launch-each-slice) only after everything it depends on has
 merged. A slice that another build is building is not covered: refuse the
-slice that waits on it. When a slice in the pick is refused, refuse the slices
-that depend on it too.
+slice that waits on it. When a slice in the pick is refused or excluded—or
+part of a cycle—exclude every slice that transitively depends on it too so no
+unlaunchable slice is ever marked `in progress`.
 
 Build the slices that remain, and stop only when none do.
 
-**A pick handed off from a planning thread** arrives as this session's first
-message, carrying
+**A handoff from a planning thread** arrives as this session's first message,
+carrying
 [what the handoff carries](../upshot-plan/planning-with-plans.md#what-the-handoff-carries).
-It skips the menu, but the message alone is not the authority. Check it as
-[messages between threads](../../references/threads.md#messages-between-threads)
-says before acting on it. Carry its exact references and shared plan labels;
-for a legacy handoff without a label, derive it from the plan as
-[threads](../../references/threads.md#titles) says.
+It skips the manual slice-picking menu, but the message alone is not the
+authority. Carry its exact references and shared plan labels; for a legacy
+handoff without a label, derive it from the plan as
+[threads](../../references/threads.md#titles) says. Handle both handoff forms:
+
+- **Whole-plan merged-plan handoff (default after a merged Plan PR):**
+  1. **Verify authority and revision.** Confirm on the freshly fetched default
+     branch that the Plan PR's merge commit SHA is present on it, and read the
+     sending planning thread as
+     [messages between threads](../../references/threads.md#messages-between-threads)
+     says to confirm no `plan only` or `merge only` limit applies and to read
+     any explicit plan-wide or per-slice `on green` overrides or slice subset
+     restrictions. A verified Plan PR merge with no `plan only` or
+     `merge only` limit authorizes whole-plan auto-scheduling even when the
+     Plan PR was merged directly on the host with no chat reply. If the sending
+     thread cannot be read to confirm limits or overrides, do not guess: ask
+     the user before acting.
+  2. **Bind scope to the verified merge commit.** Derive the candidate
+     authorized slice set, baseline `Merge` policies, gates, dependencies, and
+     slice sections from the verified Plan PR merge commit:
+     - When the merged Plan PR creates a **new** plan, the candidate authorized
+       slice set at the merge commit is all open slices in that plan (restricted
+       to the explicit subset if the user named one).
+     - When the merged Plan PR **amends an existing plan**, the candidate
+       authorized slice set at the merge commit is **only the slices added or
+       materially modified by that Plan PR** (leaving older unpicked `proposed`
+       or `authorized` slices in that plan untouched unless the user explicitly
+       included them).
+     Intersect that candidate set with current `plans status` on the freshly
+     fetched default branch and any later direct user instructions in this
+     session: omit slices that are already `merged in #N` from the new status
+     pull request because they are already done (they count as **satisfied**
+     dependencies and never block dependents); exclude any slice added by a
+     later pull request after the merge commit and any slice that is `not kept`,
+     `superseded`, or `in progress` under another build; and hold any slice
+     whose scope, `Gates:`, dependencies, or `Merge` policy materially changed
+     after the merge commit (reporting exactly what changed).
+  3. **Run full dependency-closure checks before the status pull request.**
+     A dependency counts as **satisfied** when it is already `merged in #N` on
+     the default branch (whether or not it was in the candidate set) or when
+     this run schedules it (in this pick and not excluded or held, or in an
+     earlier pick of this run). Across the remaining revision-bound slices,
+     exclude every slice that has a `Gates:` item, a free-text dependency, an
+     unresolved external reference (such as an unmerged slice in another plan or
+     a reference to a nonexistent plan file), membership in a dependency cycle,
+     or any transitive dependency on a blocking excluded, held, or unschedulable
+     slice (`not kept`, `superseded`, `in progress` under another build, held
+     due to post-merge edits, gated, cyclic, unpicked/unmerged, or otherwise
+     unschedulable — never an already-merged prerequisite). Report every
+     excluded or held slice by reference with its exact reason, and proceed with
+     all remaining schedulable slices (stopping only when none remain).
+  4. **Apply default policy and schedule optimal waves.** Default every
+     schedulable slice's merge policy to `after testing` while honoring
+     explicit plan-wide or per-slice `on green` overrides from the user or
+     plan (green CI never implies `on green`). Automatically compute optimal
+     parallel waves, `Depends on` sequencing, and shared-file merge order
+     across the schedulable slices without showing a manual slice-picking menu.
+- **Legacy explicit slice-pick handoff:** check the user's answer in the
+  sending planning thread as
+  [messages between threads](../../references/threads.md#messages-between-threads)
+  says before acting, apply the explicit references and policies recorded
+  there, and filter them with the "Slices named" dependency-closure checks
+  above.
+
+Direct invocations of `upshot-build` with no handoff keep the interactive
+"No slices named" menu above, and direct invocations that name slices keep
+"Slices named" above.
 
 **A pick that arrives while the build is running** is a new pick for those
 slices only, whether the user gives it here or a planning thread hands it
@@ -190,7 +261,7 @@ Write the run's record in the session, and keep it current:
 
 | For each slice | Record |
 | --- | --- |
-| Authority | The user's own words and their date, or the slice's `Status` on the default branch. A bare invocation of this skill, a proposal, and an open decision authorize nothing |
+| Authority | The user's own words and their date, the verified Plan PR URL, merge commit SHA, and merge date (for a whole-plan auto-build with no `plan only` or `merge only` limit), or the slice's `Status` on the default branch. A bare invocation of this skill, a proposal, and an open decision authorize nothing |
 | Merge policy | Found as [the merge policy](../../references/ci-completion.md#the-merge-policy) says. Green CI never implies `on green` |
 | Not authorized | Deployment, a release, and other repositories, unless the user said otherwise |
 | Run state | How it runs, its owner's id, branch, pull request, head, and place in the merge order |
@@ -218,16 +289,23 @@ accepted plan slugs, labels, and order are not on the host: read them again in
 this session's own messages. Once a pick is accepted, record its newly joined
 plans and update the title from the full run record as [threads](../../references/threads.md#titles) says.
 
-**The status pull request.** Picking a slice for a build authorizes it, and one
-docs-only pull request records that before any slice starts. It marks every
-newly picked slice, including one that will launch later because it waits on
-another slice in the pick. On the coordinator's branch, from the fresh default
-branch, for each picked slice that is not yet `in progress`:
+**The status pull request.** Picking a slice for a build—or confirming a
+verified Plan PR merge without a `plan only` or `merge only` limit (even when
+merged directly on the host with no chat reply)—authorizes its schedulable
+slices, and one docs-only pull request records that before any slice starts. It
+marks every newly scheduled slice that passed the revision-binding and
+dependency-closure checks of [step 1](#1-choose-the-slices), including one that
+will launch in a later wave because it waits on another slice in the run, and
+never marks an excluded, held, gated, cyclic, or unschedulable slice. On the
+coordinator's branch, from the fresh default branch, for each scheduled slice
+that is not yet `in progress`:
 
 1. Set `Status` to `in progress`.
 2. Add or update its `Merge` item with the policy from the record.
 3. Add one sentence as its own paragraph, after the blank line that ends the
-   field list: "Picked for a build by the user on <date>."
+   field list: `"Picked for a build by the user on <date>."` for an explicit
+   pick, or `"Picked for a build from merged Plan PR <url> (<merge-commit-sha>) on <merge-date>."`
+   for a verified merged-plan auto-build.
 
 Change nothing else, and run the repository's `plans check`. This is the first
 of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
@@ -331,33 +409,43 @@ slice, tell the user what changed since the pick, and keep the other slices
 moving.
 
 **How each slice runs.** Check the live tool schema, and the harness's tool
-search when it defers tools, before calling a capability absent. Then:
+search when it defers tools, before calling a capability absent. Keep the build
+coordinator in its own top-level `Build: <plan>` (or `Batch: <labels>`) thread
+when `thread.launch` exists so one clean conversation owns user interaction,
+and apply this capability matrix:
 
-| The session has | Each slice runs as |
+| Slice kind and live capabilities | Each slice runs as |
 | --- | --- |
-| Thread launch | A thread, when [members will see the slice](#1-choose-the-slices), or it needs a preview or the user's testing. A subagent in its own worktree, when it is a small slice only contributors see whose policy is `on green` |
-| No thread launch, but subagent dispatch | A subagent in its own worktree, whatever its type |
-| Neither | One after another in this session, in the merge order |
+| **Non-interactive slice (default for both member-visible and contributor-only slices)**, when isolated worktree subagent dispatch exists (host worktree delegation or native worktree subagent) | An isolated worktree subagent under this coordinator thread, keeping one clean inbox thread and enabling per-slice cross-provider model routing |
+| **Non-interactive slice**, when isolated worktree subagent dispatch is absent (including hosts that expose `thread.launch` alongside shared-checkout-only subagents) | Sequential execution in this coordinator session (one slice at a time on its own branch/worktree, preserving isolated Git ownership and one clean inbox thread) unless the user explicitly asks to fan out via `thread.launch` |
+| **Interactive slice** (genuinely requires direct interactive back-and-forth with the user, or the user explicitly requests a separate slice thread), when `thread.launch` with worktree isolation exists | A separate top-level slice thread (`thread.launch` with worktree isolation) |
+| **Interactive slice**, when `thread.launch` is absent | Sequential execution in this coordinator session, where direct user interaction already lives |
 
-[The fallback](../../references/threads.md#fallback-when-thread-tools-are-absent)
-gives the rules for the last two rows. When you use either, tell the user
+[The slice-execution model and fallback](../../references/threads.md#fallback-when-thread-tools-are-absent)
+gives the full rules for every row. Whenever you use a fallback, tell the user
 which one and why before the first slice starts: name the missing capability
-and how you checked. A full set of worker slots is not a missing capability.
+and how you checked. Do not run concurrent slices in shared-checkout-only
+subagents, and do not silently fan out non-interactive slices via
+`thread.launch` when isolated worktree subagent dispatch is absent. Temporary
+worker slot exhaustion is not a missing capability: wait or reuse a worker
+instead of falling back.
 
 For an external launch, take [a fresh reservation](../../references/routed-assignments.md#preview-and-reserve)
 over the eligible routes for that launch form before dispatch. Use the selected
 route's supported host settings and record the actual outcome. Start authorized
 assignments within the run's limits without a second assignment question.
 If work is held for a route or limit, report the reason and continue other
-eligible work. Inline fallback applies only when the dispatch forms are absent.
+eligible work. Inline fallback applies only when isolated worktree subagent
+dispatch is absent (or `thread.launch` is absent for an interactive slice).
 Reconcile and release reservations when the host confirms completion,
 cancellation or failure. A pending start stays reserved.
 At each of these points, the coordinator
 [publishes the verified assignment updates](../../references/routed-assignments.md#publish-dashboard-observations)
 for a registered project, including the reservation before dispatch.
 
-**In this session, one after another.** Only here does the coordinator write
-slice code. Deliver each slice with
+**In this session, one after another.** Only here—when isolated worktree
+subagent dispatch is absent, or `thread.launch` is absent for an interactive
+slice—does the coordinator write slice code. Deliver each slice with
 [upshot-deliver](../upshot-deliver/SKILL.md) as its one Git owner, on its
 own branch with its own pull request, and route edits to workers as
 [model routing](../../references/model-routing.md) requires when any worker
@@ -380,10 +468,11 @@ that slice, publish a new `attemptId` under the same task `id` (`started` then
 `completed`), and publish `cancelled` or `failed` if an active pass is dropped
 or aborted.
 
-**The prompt.** A thread and a subagent get the same prompt, and it stands
-alone. Build it from the plan and `AGENTS.md` with
-[the slice prompt](references/slice-prompt.md), which lists what it carries.
-Two parts are never left out:
+**The prompt.** An isolated worktree subagent and an escalated slice thread get
+the same prompt, and it stands alone. Build it from the plan and `AGENTS.md`
+with [the slice prompt](references/slice-prompt.md), which lists what it
+carries—including whether this host supports mid-run draft PR notification or
+completion-only final reporting. Two parts are never left out:
 
 - **Who merges.** By default the coordinator merges, and the prompt says so:
   the slice stops at a green, ready pull request and reports. Hand the merge
@@ -392,17 +481,23 @@ Two parts are never left out:
   runs as a thread that can read this one. Then the prompt says it in so many
   words, as the slice prompt shows.
 - **Who brings the work to the user.** The coordinator does, in the merge
-  order. The slice sends its preview and checklist to the coordinator and asks
-  the user nothing about merging.
+  order, directly in this `Build: <plan>` conversation. The slice sends its
+  preview and checklist to the coordinator and asks the user nothing about
+  merging.
 
-Give a thread the title that [threads](../../references/threads.md#titles)
-gives, its own worktree from the fresh default branch, and the branch
-`<plan>-<id>`, passed to the host exactly, with no prefix, as
-[launching a thread](../../references/threads.md#launching-a-thread) says. A
-subagent, and this session in the last fallback, creates that branch itself. Set a subagent's model and effort explicitly, as
-[model routing](../../references/model-routing.md) requires. Its owner plans
-and reviews its own slice, so use the difficult worker tier, or the routine
-tier for a mechanical slice. Record each owner's id and branch.
+For an isolated worktree subagent, request worktree isolation from the freshly
+fetched default branch and set its model and effort explicitly, as
+[model routing](../../references/model-routing.md) requires; the subagent
+creates `<plan>-<id>` (exact name, with no prefix) in its worktree if the host
+did not already create that branch for it. Its owner plans and reviews its own
+slice, so use the difficult worker tier, or the routine tier for a mechanical
+slice. For an escalated interactive slice thread, give it the title that
+[threads](../../references/threads.md#titles) gives, its own worktree from the
+fresh default branch, and the branch `<plan>-<id>`, passed to the host
+exactly, with no prefix, as
+[launching a thread](../../references/threads.md#launching-a-thread) says. In
+the sequential coordinator fallback, this session creates `<plan>-<id>` itself.
+Record each owner's id, execution form, and branch.
 
 ## 6. Monitor, check, and merge
 
