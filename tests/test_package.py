@@ -561,6 +561,43 @@ def plan_condition_problems(text: str) -> list[str]:
     return problems
 
 
+# A handoff names a skill and lets the receiver resolve it, so no shipped guidance holds a path into a
+# provider's plugin cache or a versioned copy of the plugin. Separators may be doubled, as in JSON.
+CACHE_PATH = re.compile(
+    r"plugins?[\\/]+cache[\\/]+[\w<$%{.-]"
+    r"|[\\/]upshot[\\/]+v?\d+\.\d+(?:\.\d+)?(?![\w.])",
+    re.IGNORECASE,
+)
+SKILLS_IN_A_HANDOFF = "threads.md#skills-in-a-handoff)"
+# Each page that tells an agent what a launch, message, brief, or copyable handoff carries.
+HANDOFF_PAGES = (
+    "references/cross-provider-review.md",
+    "references/delivery-checkpoint.md",
+    "references/design-checkpoint.md",
+    "references/model-routing.md",
+    "skills/upshot-build/SKILL.md",
+    "skills/upshot-build/references/slice-prompt.md",
+    "skills/upshot-plan/planning-with-plans.md",
+)
+ACTIVE_ROOT_GUIDES = {
+    "claude-code.md": ("`upshot:upshot-build`", "claude plugin list --json", "`.claude-plugin/plugin.json`"),
+    "codex.md": ("`$upshot-build`", "codex plugin list --json", "`.codex-plugin/plugin.json`"),
+    "antigravity.md": ("`/upshot-build`", "agy plugin list --json", "`.antigravity-plugin/plugin.json`"),
+}
+
+
+def cache_path_hits(text: str) -> list[str]:
+    """Each path into a plugin cache or a versioned plugin copy, for Windows and POSIX."""
+    return [match[0] for match in CACHE_PATH.finditer(text)]
+
+
+def heading_body(text: str, heading: str) -> str:
+    """The text under one exact heading line, up to the next heading of its level or above."""
+    level = len(heading) - len(heading.lstrip("#"))
+    match = re.search(rf"^{re.escape(heading)}\n(.*?)(?=^#{{1,{level}}} |\Z)", text, re.M | re.S)
+    return match[1] if match else ""
+
+
 def image_size(path: Path) -> tuple[int, int]:
     """Return (width, height) of a PNG (IHDR) or an SVG (root viewBox)."""
     if path.suffix == ".png":
@@ -1478,6 +1515,72 @@ class PackageTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("](../upshot-build/SKILL.md)", text)
+
+    def test_handoff_guidance_holds_no_plugin_cache_path(self) -> None:
+        for rel, text in shared_markdown().items():
+            with self.subTest(path=rel):
+                self.assertEqual(cache_path_hits(text), [])
+
+    def test_cache_path_check_fails_on_each_platform(self) -> None:
+        version = "3." + "2.0"
+        stale = (
+            "C:\\Users\\me\\.claude\\plugins\\cache\\upshot\\upshot\\" + version + "\\skills\\upshot-build\\SKILL.md",
+            "/home/me/.claude/plugins/cache/upshot/upshot/" + version + "/skills/upshot-build/SKILL.md",
+            "~/.codex/plugins/cache/personal/upshot/" + version + "/references/threads.md",
+            '"C:\\\\Users\\\\me\\\\.codex\\\\plugins\\\\cache\\\\personal\\\\upshot"',
+            "/opt/upshot/" + version + "/references/threads.md",
+            "D:\\tools\\upshot\\v" + version,
+        )
+        for text in stale:
+            with self.subTest(text=text):
+                self.assertTrue(cache_path_hits("Read " + text))
+        clean = (
+            "Run `upshot-build`, and read `references/threads.md#titles` from the active plugin root.",
+            "Plan `docs/plans/search.md` on branch `search-2`, merged in https://github.com/o/r/pull/8.",
+            "The pinned command is github:octadecimal/upshot#0123456789abcdef0123456789abcdef01234567.",
+            "Keep the plugin cache. A stale cache `installPath` is not the root.",
+        )
+        for text in clean:
+            with self.subTest(text=text):
+                self.assertEqual(cache_path_hits(text), [])
+
+    def test_handoffs_name_skills_for_the_receiver_to_resolve(self) -> None:
+        files = shared_markdown()
+        section = heading_body(files["references/threads.md"], "### Skills in a handoff")
+        block = re.search(r"^ *```text\n(.*?)^ *```", section, re.M | re.S)
+        self.assertIsNotNone(block)
+        carried = " ".join(block[1].split())
+        # The receiver may hold an older version, or none, so the carried text states the whole rule.
+        for said in ("by name", "your own provider", "active", "plugin root", "Ignore", "cache path", "hold only"):
+            with self.subTest(said=said):
+                self.assertIn(said, carried)
+        self.assertEqual(re.findall(r"upshot:upshot-|[$/]upshot-", carried), [])
+        self.assertIn("an earlier sender's", " ".join(section.split()))
+        privacy = (PLUGIN_ROOT / "PRIVACY.md").read_text(encoding="utf-8")
+        self.assertIn("](references/threads.md#skills-in-a-handoff)", privacy)
+        for guide in ACTIVE_ROOT_GUIDES:
+            with self.subTest(guide=guide):
+                self.assertIn(f"](providers/{guide}#find-the-active-plugin-root)", section)
+        for rel in HANDOFF_PAGES:
+            with self.subTest(path=rel):
+                self.assertIn(SKILLS_IN_A_HANDOFF, files[rel])
+        carries = heading_body(files["skills/upshot-plan/planning-with-plans.md"], "### What the handoff carries")
+        self.assertIn(SKILLS_IN_A_HANDOFF, carries)
+        self.assertIn("`upshot-build`", carries)
+
+    def test_each_provider_guide_finds_the_active_plugin_root(self) -> None:
+        for name, expected in ACTIVE_ROOT_GUIDES.items():
+            text = (PLUGIN_ROOT / "references" / "providers" / name).read_text(encoding="utf-8")
+            invocation, root = heading_body(text, "## Skill invocation"), heading_body(text, "### Find the active plugin root")
+            with self.subTest(provider=name):
+                self.assertIn(expected[0], invocation)
+                self.assertIn(expected[1], root)
+                self.assertIn(expected[2], root)
+                self.assertIn("enabled", root)
+                # A lone entry can still differ from the copy this session loaded.
+                self.assertIn("session's project directory", root)
+                self.assertIn("even when only one entry", " ".join(root.split()))
+                self.assertTrue((PLUGIN_ROOT / expected[2].strip("`")).is_file())
 
     def test_codex_manifest_points_at_the_icon(self) -> None:
         interface = self.manifest["interface"]

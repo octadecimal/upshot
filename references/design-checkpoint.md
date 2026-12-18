@@ -70,8 +70,9 @@ in its original channel and preserve the pending question verbatim.
    - **Open questions:** unresolved choices, marking tentative defaults, future
      compatibility, deferred ideas, and implementation suggestions separately
      from confirmed behavior.
-   A brief-only request ends with the brief. Always omit credentials, raw
-   brainstorming transcripts, and keyed preview links from every brief. When
+   A brief-only request ends with the brief. Name any skill it calls for as
+   [skills in a handoff](threads.md#skills-in-a-handoff) says. Always
+   omit credentials, raw brainstorming transcripts, and keyed preview links from every brief. When
    the user asks for formal planning, pass this Planner Handoff Brief to
    [Plan](../skills/upshot-plan/SKILL.md) (which hands it to a fresh-context
    frontier planner subagent) and apply whatever authority the user gave for

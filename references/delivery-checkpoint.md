@@ -88,6 +88,10 @@ record the source path and revision/dirty state; its manifest alone does not pro
 the installed plugin was loaded. If loaded-version evidence is unavailable, record
 `unknown` rather than copying the newest installed version.
 
+A recorded path says what was read then. It is not where a resumed session
+reads from: find the skill again in the active installation, as
+[skills in a handoff](threads.md#skills-in-a-handoff) says.
+
 An install result or fresh discovery request proves what is available for a new
 thread, not what an existing thread already loaded. Preserve the original entry
 across reinstalls and resume. If guidance is explicitly reread from a new version,

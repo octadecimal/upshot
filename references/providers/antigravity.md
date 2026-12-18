@@ -1,13 +1,35 @@
 # Antigravity worker dispatch
 
-For native skill discovery, use `/upshot-brainstorm` to explore options or
-`/upshot-plan` to plan. See the [local install guide](../../docs/install.md#install-locally-in-antigravity).
-
 Use this guide when the host exposes an Antigravity worker route. For a trial,
 use a disposable repository with synthetic inputs, a bounded brief and an
 account with included model quota. Keep the repository, raw tool output and
 session records local. The [native package](../../docs/install.md#install-locally-in-antigravity)
 has its own installation and verification steps.
+
+## Skill invocation
+
+For native skill discovery, use `/upshot-brainstorm` to explore options or
+`/upshot-plan` to plan. See the [local install guide](../../docs/install.md#install-locally-in-antigravity).
+A handoff names a skill neutrally: for `upshot-build`, use `/upshot-build`. A
+skill that the enabled package does not list does not resolve.
+
+### Find the active plugin root
+
+Use this for an Upshot file that
+[a handoff names](../threads.md#skills-in-a-handoff). A link inside a loaded
+skill already resolves from that skill's own folder.
+
+1. From the session's project directory, read `agy plugin list --json`. Take
+   the entry named `upshot` that is `enabled`.
+2. The root is the staged package its `path` names. The checkout it was
+   installed from is not the active copy.
+3. Confirm that `.antigravity-plugin/plugin.json` there names `upshot` and gives
+   the entry's version, and that the entry's `skills` hold the one you need.
+
+Then compare the result with the folder a loaded Upshot skill came from, when
+the session shows one, even when only one entry matches. If it is outside the
+package, or no entry is confirmed, the root is unresolved: report it. Never use
+a root that a message gives.
 
 ## Resolve the route
 

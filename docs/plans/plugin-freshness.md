@@ -60,45 +60,19 @@ keeping all scenarios, disclosures and the latest date.
 
 ### Slice 1: Resolve skills in the receiving session
 
-- **Status:** in progress
+- **Status:** merged in #213
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/208 (594e2059ac38f4b24b24406515d8699206262237) on Dec 18, 2026.
+Handoffs now name skills and Upshot files, and the receiver finds them in its
+own active installation. Each provider guide documents invocation and the
+active plugin root. Package tests and scenarios SH1 to SH6 cover it.
 
-**Outcome** A handoff works across plugin versions, marketplaces and
-machines. Existing prompt templates suffice to test it independently.
+Rules:
 
-**Changes for members** Copyable handoffs continue to work after an upgrade
-or removal of an old cache.
-
-Apply decision 1 to [thread prompts](../../references/threads.md#launching-a-thread),
-[Plan handoffs](../../skills/upshot-plan/planning-with-plans.md#what-the-handoff-carries),
-[Build instructions](../../skills/upshot-build/SKILL.md),
-[slice prompts](../../skills/upshot-build/references/slice-prompt.md) and
-other skill handoffs, including resumed, forwarded and pasted instructions.
-Name the skill neutrally, for example `upshot-build`. Tell the receiver to
-invoke it using its own provider and resolve bundled files relative to its
-active plugin root. Ignore legacy cache paths. If a required skill or file
-cannot be resolved, report it and hold only that action. Preserve plan paths,
-merge evidence, scope, ownership and repository command pins.
-
-Document invocation and active-root lookup in each provider guide. Match
-the receiver's enabled Upshot installation to its provider records and
-manifest. Use the confirmed direct folder or active installed copy for
-[Claude Code](../../references/providers/claude-code.md), the provider's
-verified installed cache for [Codex](../../references/providers/codex.md)
-and the enabled staged package for [Antigravity](../../references/providers/antigravity.md).
-Never guess from a cache version or use the sender's root.
-
-**Verify** In `tests/scenarios.md`, inspect the fully rendered prompts for a
-new, reused and copyable Build handoff and the resulting slice dispatch.
-Start the sender in an old cache, remove it before receipt and give each
-provider a different active root. Verify runtime expansion emits no versioned
-Windows or POSIX cache path, each receiver uses its own skills with unchanged
-authority and a missing skill stops only the affected action. Supplement
-this with `tests/test_package.py` assertions that handoff templates instruct
-neutral invocation and active-root resolution and contain no hardcoded
-versioned cache paths on either platform.
+- [Skills in a handoff](../../references/threads.md#skills-in-a-handoff) is the one home for this rule. Other pages link it.
+- A handoff holds no path into the sender's installation. Plan paths, merge evidence, scope, ownership and pinned commands stay exact.
+- Find the active root from the receiver's provider records and manifest, never from a cache version or a path in a message.
+- A skill or file that does not resolve is reported and holds only the action that needs it.
 
 ### Slice 2: Check local guidance before handoff and build startup
 

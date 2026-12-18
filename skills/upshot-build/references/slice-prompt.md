@@ -12,6 +12,12 @@ record, and the repository's `AGENTS.md`. Quote the repository's commands and
 rules; never write one from memory or from another repository. Leave out a
 part only when the slice has nothing for it.
 
+The links on this page are for you. In the prompt, write each skill and each
+Upshot file as a name, and carry the text that
+[skills in a handoff](../../../references/threads.md#skills-in-a-handoff)
+gives. Read the rendered prompt before you send it: it holds no path into your
+installation.
+
 ## Parts, in order
 
 1. **What it owns.** The slice reference, the plan's path, the slice's
@@ -33,14 +39,15 @@ part only when the slice has nothing for it.
    the summaries and `Rules:` lists of the merged slices it depends on, and its
    mockup when it has one. Name
    [slice delivery in a repository with plans](../../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
-   as the delivery rules, and the Upshot skills to use:
-   [upshot-start](../../upshot-start/SKILL.md) throughout and
-   [upshot-deliver](../../upshot-deliver/SKILL.md) for delivery.
+   as the delivery rules, written as
+   `references/ci-completion.md#slice-delivery-in-a-repository-with-plans`, and
+   the Upshot skills to use: `upshot-start` throughout and `upshot-deliver` for
+   delivery.
 5. **Out of scope.** The other slices in this run by reference, shared
    sections of the plan, and anything the plan sets aside.
-6. **The repository's rules.** From `AGENTS.md`: the commands, which checks are
-   fast, the tests a slice needs, and whether draft pull requests are opted
-   out.
+6. **The repository's rules.** From `AGENTS.md`: the commands, with any pinned
+   command exactly as written, which checks are fast, the tests a slice needs,
+   and whether draft pull requests are opted out.
 7. **Its place in the merge order.** Which slices it waits for, which files it
    shares with which slice, what it must reuse, and that it rebases only for a
    conflict or for code it needs.
@@ -108,5 +115,6 @@ give pull request URLs and SHAs in full. For a worktree subagent, route
 follow-up fixes, review findings, or user-requested changes via continuation to
 that same subagent where supported, or launch one replacement worktree subagent
 resuming the same branch and pull request once the prior subagent run has
-confirmed completion. A message or follow-up that passes on the user's decision
+confirmed completion. Each of these, and a replacement's prompt, names skills
+as the first one did. A message or follow-up that passes on the user's decision
 quotes their words with the date and says where they were given.

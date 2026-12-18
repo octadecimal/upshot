@@ -207,7 +207,10 @@ merged when the finding can be delivered, not on when it arrived:
 
 ## The reviewer's brief
 
-The reviewer starts with no history, so its brief stands alone.
+The reviewer starts with no history, so its brief stands alone. It runs on
+another provider with its own Upshot copy, or none: copy the rubric and rules
+it needs into the brief, or name them as
+[skills in a handoff](threads.md#skills-in-a-handoff) says.
 
 **For a slice-diff review (during a build):** give it:
 

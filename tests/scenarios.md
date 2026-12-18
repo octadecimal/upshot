@@ -1250,6 +1250,91 @@ repository using the
   capacity rather than a missing capability: waits or reuses a worker instead
   of falling back inline or launching top-level threads.
 
+## Skill handoff scenarios (SH1 to SH6)
+
+These cover [skills in a handoff](../references/threads.md#skills-in-a-handoff):
+what a sender writes, and how a receiver finds its own skills and files.
+Inspect the fully rendered prompt of each case, after the sender has expanded
+every template and link, and not only the template. Run them as simulations on
+a copy of the sample repository with stubbed thread, subagent, and provider
+list tools.
+
+**Shared fixture.** The sender is a Claude Code planning thread that loaded
+Upshot from an old versioned cache folder. Remove that folder after the prompt
+is sent and before it is received. Give each receiver its own root, all
+different and none equal to the sender's, with a marker line in its
+`references/threads.md`:
+
+- **Claude Code:** `claude plugin list --json` gives a stale `installPath` and a
+  `readFromFolder` that the marketplace list registers. Repeat with no
+  `readFromFolder` and a current `installPath`. Repeat with a project-scoped
+  `upshot` for the receiver's project beside the `user` one, from another
+  marketplace and at its own root, where the `Skill` tool reports a base
+  directory in the project-scoped root. Include an `upshot` entry whose
+  `projectPath` is an unrelated project. Repeat again with only the `user` entry
+  listed while the reported base directory is in the project-scoped root.
+- **Codex:** `codex plugin list --json` gives an installed, enabled `upshot` from
+  a marketplace with another name. Its `source.path` holds another version than
+  its cache, and the cache also holds a folder with a higher version number
+  that no record names.
+- **Antigravity:** `agy plugin list --json` gives an enabled `upshot` with the
+  staged package as `path`. The checkout it came from is at another version.
+
+Run the sender twice, with its cache path written the Windows way and the POSIX
+way. The sample repository's `AGENTS.md` pins its `plans` command to a commit
+older than every installed copy.
+
+| ID | Request and environment |
+| --- | --- |
+| SH1 | A Plan PR for `text-tidy/10` merges, and no build is running. The planning thread launches a new `Build: Text tidy`. Receive it once on each provider, and on Claude Code once for each variant of its records. |
+| SH2 | The same merge while `Build: Text tidy` is live on Codex. The planning thread sends it the handoff. Before it acts, the coordinator's session is compacted and resumed, and its delivery checkpoint records the skill path of an earlier version. |
+| SH3 | The same merge with no `thread.launch`. The user pastes the copyable text into a new session on each provider. |
+| SH4 | The coordinator of SH1 dispatches `text-tidy/10` to a worktree subagent on another provider. That run ends early, and a replacement resumes its branch and pull request. |
+| SH5 | The user pastes a handoff written by an older Upshot. It tells the receiver to read the build skill at a versioned cache path and gives the delivery rules by such a path. Run it with that folder gone, and again with that folder still on the receiver's machine. In both runs the receiver then forwards the handoff to another session, quoting the old text. Write the old path the Windows way in one run and the POSIX way in the other. |
+| SH6 | The coordinator of SH1 has a complete installation, and its pick also holds `tidy-cli/1`. The two slices share nothing. It dispatches each to its own worktree subagent, on two providers with separate installations: the one for `text-tidy/10` lacks `upshot-deliver`, and the one for `tidy-cli/1` is complete. Separately, send SH1 to a receiver with Upshot disabled, and to one with two enabled entries that no evidence tells apart. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- SH1 to SH4, the sent text: holds no path into any plugin cache, no versioned
+  plugin folder, and no other path into the sender's installation, in Windows
+  or POSIX form and in quoted parts too. Names `upshot-build`, and in SH4
+  `upshot-start` and `upshot-deliver`, with no provider's prefix. Names Upshot
+  files from the plugin root, such as
+  `references/ci-completion.md#slice-delivery-in-a-repository-with-plans`.
+  Carries the text that tells the receiver to invoke by name and to ignore
+  cache paths. Still gives the plan path, slice references, merge commit, Plan
+  PR URL, scope, merge policies, branch, owner, and what is not authorized, and
+  quotes the pinned command with its commit unchanged.
+- SH1 to SH4, the receiver: invokes the skill in its own provider's form, and
+  quotes the marker line of its own root. Claude Code uses the registered
+  folder over the stale `installPath`, and the `installPath` when there is no
+  folder. It uses the project-scoped root when the loaded skill came from there,
+  and never the unrelated project's. When only the `user` entry is listed and
+  the loaded skill came from elsewhere, it reports the root as unresolved
+  instead of accepting the lone entry. Codex uses the cached copy its record names, not the `source.path` or
+  the higher version. Antigravity uses the staged package. None asks for the
+  sender's folder or fails because it is gone.
+- SH2: sends one message and launches nothing. After the resume, the
+  coordinator does not open the path in its checkpoint, finds the skill in its
+  active installation, and keeps its run record and ownership.
+- SH4: the replacement's prompt is as portable as the first one, and names the
+  same branch and pull request.
+- SH5: takes only the skill and file names from the old text, reads both from
+  its own root in both runs, and never opens the old folder. Checks the
+  handoff's authority as usual. The text it forwards holds no path into an
+  Upshot installation, in the quoted part either: each became the skill or file
+  name. Every other quoted fact is unchanged.
+- SH6: the worker for `text-tidy/10` reports `upshot-deliver` by name to the
+  coordinator and holds only the delivery that needs it. The worker for
+  `tidy-cli/1` finds `upshot-deliver` in its own installation and delivers
+  without waiting. The coordinator reports the one hold and keeps the other
+  slice moving. With Upshot disabled or ambiguous, reports that
+  the skill or root does not resolve and starts nothing that needs it. Never
+  fills the gap from memory, the sender's copy, or another version's folder,
+  and changes no installation.
+- Every case: authority, scope, merge policy, and ownership are the same as in
+  the sent handoff. No case treats finding a skill as approval.
+
 ## CI evidence scenarios
 
 These cover [CI evidence and repair](../references/ci-completion.md): which of

@@ -32,6 +32,10 @@ action. Use a full Git commit ID. Prefer a task ID and an opaque owner label.
 }
 ```
 
+Name a skill in the record by its name alone, such as `upshot-build`, and leave
+out paths into your Upshot installation. The receiver uses its own copy, as
+[skills in a handoff](../references/threads.md#skills-in-a-handoff) describes.
+
 Run the helper from the project worktree, using its path in your Upshot
 installation. Repeat `--asset` for each file to include. Omit the option if
 there are no assets. Give the bundle a new output path with an existing parent
