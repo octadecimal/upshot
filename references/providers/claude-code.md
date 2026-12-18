@@ -16,10 +16,12 @@ nor failure for a direct-folder install. For a verified existing user install,
 use `claude plugin update upshot@<registered-marketplace> --scope user` and
 verify the effective artifact as the calling skill requires.
 
-Use the two lists to corroborate each other: the plugin's `readFromFolder` and
-the marketplace's `path` must name the same folder. A confirmed
-`readFromFolder` takes precedence over an old `installPath`. A marketplace
-whose `source` is `github` is remote only. When a list is missing, partial or
+Use the two lists to corroborate each other. When the plugin record has a
+`readFromFolder`, it must name the same folder as the marketplace's `path`, and
+then it takes precedence over an old `installPath`. A record without one can
+still be complete: the copy at `installPath` is then the artifact, and the
+marketplace's `path` is its source. A marketplace whose `source` is `github` is
+remote only. When a list is missing, partial or
 malformed, or the two disagree, the installation is unproven, and the
 [guidance preflight](../guidance-preflight.md#when-proof-or-refresh-is-unavailable)
 warns and goes on.

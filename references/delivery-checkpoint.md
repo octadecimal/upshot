@@ -101,8 +101,8 @@ across reinstalls and resume. If guidance is explicitly reread from a new versio
 record that source and which guidance changed without claiming the whole thread
 reloaded. The [guidance preflight](guidance-preflight.md) rereads the relevant
 skills and references together, and fills the `Guidance check` line. Resumes
-reuse the release recorded there. Note mismatches when investigating a regression; use a new thread to
-validate a new installation. Missing provenance alone does not block authorized
+reuse the release recorded there. Note mismatches when investigating a
+regression; use a new thread to validate a new installation. Missing provenance alone does not block authorized
 work or require a new approval.
 
 ## Resume from evidence

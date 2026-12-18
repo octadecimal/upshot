@@ -305,8 +305,9 @@ remembered state. Run the
 [guidance preflight](../../references/guidance-preflight.md) again before the
 next launch, with the release this run already recorded. The cross-provider
 answer, findings, threads to notify, and accepted plan slugs, labels, and order
-are not on the host: read them again in this session's own messages. Once a pick is accepted, record its newly joined
-plans and update the title from the full run record as [threads](../../references/threads.md#titles) says.
+are not on the host: read them again in this session's own messages. Once a
+pick is accepted, record its newly joined plans and update the title from the
+full run record as [threads](../../references/threads.md#titles) says.
 
 **The status pull request.** Picking a slice for a build—or confirming a
 verified Plan PR merge without a `plan only` or `merge only` limit (even when
