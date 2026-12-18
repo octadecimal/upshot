@@ -14,12 +14,17 @@ name is ambiguous, use its registered ID or path to select it.
 ```text
 node <plugin-root>/tools/upshot.mjs dashboard register <repository-root> --name <label>
 node <plugin-root>/tools/upshot.mjs dashboard list
+node <plugin-root>/tools/upshot.mjs dashboard resolve [PATH]
 node <plugin-root>/tools/upshot.mjs dashboard remove <id-or-registered-path>
 ```
 
-Only registered roots are read. Registration information lives under
-`~/.upshot-dashboard/projects/`. Removing an entry leaves the repository
-intact. Refresh the dashboard to see the updated list.
+Only registered roots are read. `dashboard resolve [PATH]` maps a local
+repository root, subdirectory, or linked Git worktree to its registered
+project without mutating registrations (reporting `ambiguous: true` when
+multiple registrations share the same Git common directory). Registration
+information lives under `~/.upshot-dashboard/projects/`. Removing an entry
+leaves the repository intact and refuses linked worktree paths that are not
+themselves registered. Refresh the dashboard to see the updated list.
 
 ## Read or refresh
 
@@ -295,7 +300,10 @@ when a pool's balance is unknown.
 ## Publish assignment observations
 
 Build and Review coordinators publish verified updates from the
-[assignment lifecycle](../references/routed-assignments.md#publish-dashboard-observations).
+[assignment lifecycle](../references/routed-assignments.md#publish-dashboard-observations)
+across external routed launches, inline coordinator slice passes, and
+build-scoped cross-provider reviews under the coordinator's single `runId`,
+keeping PR and CI status separate from live assignment verification.
 Use a temporary private JSON file and remove it after publication.
 
 ```text

@@ -8,9 +8,16 @@ checks. A subagent receives no pull request events, so its pull request is
 always watched here. Never poll: no sleep loops, no repeated short waits, and
 no scheduled job that reads a thread.
 
-Apply host events to [the assignment attempt](../../../references/routed-assignments.md#track-the-attempt).
-A terminal child outcome releases its reservation. A draft or PR status by
-itself cannot establish that the child has stopped. Use the released slots
+Apply host events to [the assignment attempt](../../../references/routed-assignments.md#track-the-attempt)
+and [publish verified updates](../../../references/routed-assignments.md#publish-dashboard-observations)
+for registered projects. A terminal child outcome releases its reservation.
+Publish heartbeats only on verified host or thread run checks (never from CI or
+pull request status alone), and publish terminal states (`completed`,
+`cancelled`, `failed`) as soon as the host confirms a child run has ended (for
+example at a ready pull request waiting for testing, or on stop or failure), not
+delayed until merge. When follow-up fixes resume or relaunch a child for that
+slice, publish a new `attemptId` under the same task `id`. A draft or PR status
+by itself cannot establish that the child has stopped. Use the released slots
 with fresh capacity evidence when selecting the next authorized wave.
 
 **When a slice's draft pull request opens** and the run's cross-provider

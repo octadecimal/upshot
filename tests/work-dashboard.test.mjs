@@ -25,6 +25,8 @@ import {
 } from '../assets/work-dashboard/work-model.js';
 import { createProviderIcon, createUpshotLogo } from '../assets/work-dashboard/work-icons.js';
 import { mountWorkView } from '../assets/work-dashboard/work-view.js';
+import { canonicalPath, openRegistry } from '../tools/dashboard/registry.mjs';
+import { runDashboard } from '../tools/dashboard/cli.mjs';
 
 const dashboardAssetsDir = fileURLToPath(new URL('../assets/work-dashboard/', import.meta.url));
 
@@ -1684,5 +1686,126 @@ test('docs/work-dashboard.md and PRIVACY.md except local read-only Git instead o
     assert.doesNotMatch(content, /\bno external CLIs?\b/i, `${rel} must not claim no external CLI unconditionally`);
     assert.match(content, /local read-only Git/i, `${rel} must document local read-only Git`);
     assert.match(content, /no other external CLI/i, `${rel} must state no other external CLI`);
+  }
+});
+
+test('dashboard resolve maps roots, subdirectories, and linked worktrees without mutating registrations, and remove refuses worktree paths', async () => {
+  const scratch = canonicalPath(mkdtempSync(join(tempRoot(), 'upshot-resolve-')));
+  const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
+  try {
+    const home = join(scratch, 'home');
+    const mainRepo = join(scratch, 'repo-main');
+    const mainSubdir = join(mainRepo, 'src', 'nested');
+    const wtOne = join(scratch, 'wt-one');
+    const wtOneSubdir = join(wtOne, 'src', 'nested');
+    const wtTwo = join(scratch, 'wt-two');
+    const otherRepo = join(scratch, 'repo-other');
+    const nonGit = join(scratch, 'plain-dir');
+    mkdirSync(home, { recursive: true });
+    mkdirSync(mainRepo, { recursive: true });
+    mkdirSync(otherRepo, { recursive: true });
+    mkdirSync(nonGit, { recursive: true });
+
+    const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+    const initRepo = (dir) => {
+      runGit(dir, ['init', '-b', 'main']);
+      runGit(dir, ['config', 'user.email', 'test@example.com']);
+      runGit(dir, ['config', 'user.name', 'Test User']);
+      mkdirSync(join(dir, 'src', 'nested'), { recursive: true });
+      writeFileSync(join(dir, 'src', 'nested', 'file.txt'), 'hello\n');
+      runGit(dir, ['add', '.']);
+      runGit(dir, ['commit', '-m', 'init']);
+    };
+
+    initRepo(mainRepo);
+    initRepo(otherRepo);
+    runGit(mainRepo, ['worktree', 'add', '-b', 'wt-1', wtOne]);
+    runGit(mainRepo, ['worktree', 'add', '-b', 'wt-2', wtTwo]);
+
+    const registry = openRegistry(home);
+    const mainEntry = registry.register(mainRepo, 'Main Repo');
+
+    // Registered repo root and subdirectory.
+    assert.deepEqual(registry.resolve(mainRepo), {
+      registered: true,
+      ambiguous: false,
+      project: mainEntry,
+    });
+    assert.deepEqual(registry.resolve(mainSubdir), {
+      registered: true,
+      ambiguous: false,
+      project: mainEntry,
+    });
+
+    // Linked worktree root and subdirectory.
+    assert.deepEqual(registry.resolve(wtOne), {
+      registered: true,
+      ambiguous: false,
+      project: mainEntry,
+    });
+    assert.deepEqual(registry.resolve(wtOneSubdir), {
+      registered: true,
+      ambiguous: false,
+      project: mainEntry,
+    });
+
+    // Unregistered repo and non-Git directory.
+    assert.deepEqual(registry.resolve(otherRepo), {
+      registered: false,
+      ambiguous: false,
+      project: null,
+    });
+    assert.deepEqual(registry.resolve(nonGit), {
+      registered: false,
+      ambiguous: false,
+      project: null,
+    });
+
+    // dashboard remove refuses a linked worktree path.
+    assert.throws(() => registry.remove(wtOne), /Project is not registered/);
+    assert.deepEqual(registry.list(), [mainEntry]);
+
+    // When both main root and one linked worktree are registered, exact root wins for each
+    // and a third linked worktree reports ambiguous: true with matches.
+    const wtEntry = registry.register(wtOne, 'WT One');
+    assert.deepEqual(registry.resolve(mainSubdir), {
+      registered: true,
+      ambiguous: false,
+      project: mainEntry,
+    });
+    assert.deepEqual(registry.resolve(wtOneSubdir), {
+      registered: true,
+      ambiguous: false,
+      project: wtEntry,
+    });
+    const ambiguous = registry.resolve(wtTwo);
+    assert.equal(ambiguous.registered, false);
+    assert.equal(ambiguous.ambiguous, true);
+    assert.equal(ambiguous.project, null);
+    assert.deepEqual(
+      ambiguous.matches.map(m => m.id).sort(),
+      [mainEntry.id, wtEntry.id].sort(),
+    );
+
+    // CLI subcommand `upshot dashboard resolve [PATH]` returns exit code 0 JSON without mutating registrations.
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    const res = await runDashboard(['resolve', wtTwo]);
+    assert.equal(res.code, 0);
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(parsed.registered, false);
+    assert.equal(parsed.ambiguous, true);
+    assert.equal(registry.list().length, 2);
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = prevUserProfile;
+    rmSync(scratch, { recursive: true, force: true });
   }
 });

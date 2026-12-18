@@ -166,23 +166,27 @@ procedure before replacing its owner or editing.
 
 ## Publish dashboard observations
 
-The Build or Review coordinator is the sole writer for its run. Find the
-existing registration for the source repository with `dashboard list`. From a
-linked worktree, resolve the registered source root rather than registering
-the worktree. Skip publication when the project is unregistered. Generate a
-random UUID once per coordinator run and keep it in the private checkpoint
-so that a resumed owner reuses it. Workers and reviewers never publish.
+The Build or Review coordinator is the sole writer for its run. Resolve the
+registered source project with `upshot dashboard resolve` at build start, which
+maps a repository root or linked worktree without mutating registrations. Skip
+publication quietly when unregistered, or note the ambiguity and skip when
+`ambiguous` is `true`. Generate a random UUID once per coordinator run and keep
+it in the private checkpoint so that a resumed owner reuses it. External routed
+launches, inline coordinator slice passes, and build-scoped cross-provider
+reviews all publish under the coordinator's single `runId`. Workers and
+reviewers never publish.
 
 Publish after storing reservations, after each reconciled dispatch result
 (including pending startup), and after each confirmed completion, cancellation
-or failure. On every host progress or wait check, publish the attempts the
-check verified, even when their states did not change. Use the verification
-time from that check. A wait timeout, cached ledger or CI observation alone
-does not verify an assignment. Reconcile resumed attempts through their
+or failure (including inline passes and cross-provider reviews). On every host
+progress or wait check, publish the attempts the check verified, even when their
+states did not change. Use the verification time from that check. A wait
+timeout, cached ledger, or CI or PR status observation alone does not verify an
+assignment or establish a heartbeat. Reconcile resumed attempts through their
 original host before refreshing their timestamps. Publish only the rows
 verified together at that time, and keep attempt IDs stable on every retry of
-the publication. A replacement assignment gets a new attempt ID under the
-same task ID.
+the publication. A replacement assignment, follow-up slice pass, or resumed
+child gets a new attempt ID under the same task ID.
 
 Use the [publication format](../docs/work-dashboard.md#publish-assignment-observations)
 to project the ledger into a private input file. Select display-safe fields

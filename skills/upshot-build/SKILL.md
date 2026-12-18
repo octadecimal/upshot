@@ -199,7 +199,11 @@ Write the run's record in the session, and keep it current:
 
 Record three things for the run as a whole: the cross-provider answer, each
 thread to notify, and accepted plan slugs and labels in first-accepted order,
-as [titles](../../references/threads.md#titles) specifies.
+as [titles](../../references/threads.md#titles) specifies. Also run
+`upshot dashboard resolve` once at build start: record `projectId` and generate
+one `runId` UUID in the run's record when `registered` is `true`, skip
+quietly when `registered` is `false` and `ambiguous` is `false`, and note the
+ambiguity and skip publication when `ambiguous` is `true`.
 
 **A thread to notify.** A thread that waits on this run can ask to hear when
 it finishes: in the handoff, in a later message, or through the user. Record
@@ -360,6 +364,21 @@ own branch with its own pull request, and route edits to workers as
 exists. Finish a slice, or park it at a green, ready pull request that waits
 for the user, before starting the next.
 
+When publishing for a registered project under
+[dashboard observations](../../references/routed-assignments.md#publish-dashboard-observations),
+give the slice one stable opaque task `id` (for example `<plan>-<slice-id>`)
+and a distinct `attemptId` per active coding pass (for example
+`<task-id>-inline-1`, incrementing on follow-up edits). Publish `started` (with
+`sliceRef`, display title, and the coordinator's confirmed harness and model)
+when starting the pass, and verified heartbeats only during active coordinator
+work on that pass. Publish `completed` for that `attemptId` when the slice
+finishes or when it is parked at a green, ready pull request waiting for user
+testing, before moving on to another slice or ending the turn. If user
+feedback ("changes needed") or review findings trigger another coding pass on
+that slice, publish a new `attemptId` under the same task `id` (`started` then
+`completed`), and publish `cancelled` or `failed` if an active pass is dropped
+or aborted.
+
 **The prompt.** A thread and a subagent get the same prompt, and it stands
 alone. Build it from the plan and `AGENTS.md` with
 [the slice prompt](references/slice-prompt.md), which lists what it carries.
@@ -389,8 +408,13 @@ tier for a mechanical slice. Record each owner's id and branch.
 Follow [Monitor, check, and merge slices](references/monitor-slices.md)
 for PR events, checks and review findings, merge policy and order, user
 testing, and ownership changes.
-During progress and wait checks, publish a heartbeat whenever the host
-verifies an assignment, even if its state is unchanged.
+During progress and wait checks, publish a heartbeat only when a host or
+thread run check verifies the assignment, never from CI or pull request status
+alone, and publish terminal states (`completed`, `cancelled`, `failed`) when
+the host confirms a child run has ended (for example at a ready pull request
+waiting for testing, or on stop or failure) rather than waiting for merge.
+When follow-up fixes resume or relaunch a child for that slice, publish a new
+`attemptId` under the same task `id`.
 
 ### Recheck immediately before every merge
 

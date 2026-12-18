@@ -16,6 +16,7 @@ import { stageDashboard } from './stage.mjs';
 const usage = [
   'Usage: upshot dashboard register ROOT [--name NAME]',
   '       upshot dashboard list',
+  '       upshot dashboard resolve [PATH]',
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish FILE',
   '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
@@ -26,6 +27,7 @@ const usage = [
 
 const options = {
   register: { name: { type: 'string' } },
+  resolve: {},
   snapshot: {
     project: { type: 'string' },
     observations: { type: 'string' },
@@ -87,6 +89,7 @@ export async function runDashboard([command, ...args]) {
       });
       const [project] = positionals;
       if (command === 'list' && positionals.length === 0) output = registry.list();
+      else if (command === 'resolve' && positionals.length <= 1) output = registry.resolve(project);
       else if (command === 'register' && positionals.length === 1) output = registry.register(project, values.name);
       else if (command === 'remove' && positionals.length === 1) output = registry.remove(project);
       else if (command === 'publish' && positionals.length === 1) {

@@ -63,6 +63,53 @@ export function writePrivate(path, content) {
   }
 }
 
+function gitEnv() {
+  return {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name))),
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_NO_LAZY_FETCH: '1',
+    GIT_TERMINAL_PROMPT: '0',
+  };
+}
+
+function isUncPath(path) {
+  return path.startsWith('\\\\') || /^[\\/]{2}/.test(path);
+}
+
+function gitPaths(input) {
+  if (typeof input !== 'string' || !input.trim()) return null;
+  const requested = resolve(input);
+  if (isUncPath(requested)) throw new Error('Expected a local path.');
+  let path;
+  try {
+    path = canonicalPath(requested);
+  } catch {
+    return null;
+  }
+  if (isUncPath(path)) throw new Error('Expected a local path.');
+  const status = statIfPresent(path);
+  if (!status || !status.isDirectory()) return null;
+  let output;
+  try {
+    output = execFileSync('git', [
+      '--no-optional-locks', '-C', path,
+      'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir',
+    ], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  } catch {
+    return null;
+  }
+  const [rawTop, rawCommon] = output.trimEnd().split(/\r?\n/);
+  if (!rawTop || !rawCommon) return null;
+  try {
+    const top = canonicalPath(rawTop);
+    const common = canonicalPath(rawCommon);
+    if (isUncPath(top) || isUncPath(common)) return null;
+    return { top, common };
+  } catch {
+    return null;
+  }
+}
+
 function repositoryRoot(input) {
   const requested = resolve(input);
   if (requested.startsWith('\\\\')) throw new Error('Expected a local Git repository root.');
@@ -129,11 +176,35 @@ export function openRegistry(home = homedir()) {
     return entry;
   }
 
+  function resolveProject(input = process.cwd()) {
+    const target = gitPaths(input);
+    if (!target) return { registered: false, ambiguous: false, project: null };
+    const entries = list();
+    const exact = entries.find(entry => {
+      try {
+        return canonicalPath(entry.path) === target.top;
+      } catch {
+        return entry.path === target.top;
+      }
+    });
+    if (exact) return { registered: true, ambiguous: false, project: exact };
+    const matches = entries.filter(entry => {
+      try {
+        return gitPaths(entry.path)?.common === target.common;
+      } catch {
+        return false;
+      }
+    });
+    if (matches.length === 1) return { registered: true, ambiguous: false, project: matches[0] };
+    if (matches.length > 1) return { registered: false, ambiguous: true, project: null, matches };
+    return { registered: false, ambiguous: false, project: null };
+  }
+
   function remove(input) {
     const entry = find(input);
     unlinkSync(join(directory, entry.id + '.json'));
     return entry;
   }
 
-  return { store, list, find, register, remove };
+  return { store, list, find, resolve: resolveProject, register, remove };
 }

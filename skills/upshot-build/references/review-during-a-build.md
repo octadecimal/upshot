@@ -43,8 +43,13 @@ lists, with these filled in:
 - that the task is read-only and reports only to this session.
 
 Send no opinion of the work, and nothing the slice told you about it. Apply the [replacement procedure](../../../references/cross-provider-review.md#replacement-after-a-rejection) when a launch fails. Record
-the task's id, the model id that ran, and the head it was given. Then go on
-with the build. Do not poll the task: its report arrives when it ends.
+the task's id, the model id that ran, and the head it was given. When
+publishing for a registered project under
+[dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations),
+publish `kind: "review"` when reserving and starting the review, and publish a
+new `attemptId` under the same review task `id` on a qualifying replacement
+attempt. Then go on with the build. Do not poll the task: its report arrives
+when it ends.
 
 **One review per slice.** A permitted replacement is another attempt at the
 same review, not a second review. Start a second review only when the first answered that
@@ -57,6 +62,11 @@ with the reason, as
 says, and go on.
 
 ## When a report arrives
+
+Publish `completed`, `failed`, or `cancelled` under
+[dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations)
+for the review's current `attemptId` when its report arrives or its task
+terminates.
 
 1. **Classify the arrival first.** A terminal first-turn, model-specific
    availability or quota rejection without substantive output follows the
