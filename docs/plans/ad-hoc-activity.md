@@ -46,7 +46,10 @@ Shipped files (`skills/`, `references/`, `scripts/`, `tools/`, `tests/`) must ne
 
 ### Slice 1: Ad-hoc session observation schema, multi-turn ordering, and snapshot deduplication
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/198 (8bac0a93fbce067dc1efa6d2b335bef0566b24b8) on Dec 17, 2026.
 
 **Outcome** The observation store, staging overlay, loopback API merge, and snapshot builder support `kind: "session"` records with allowlisted source tokens, per-record timestamps and monotonic sequence ordering, serialized per-run writes, bounded session retention, opaque projected session IDs, deduplication precedence, and strict incomplete-coverage preservation while keeping existing planned slice and review behavior unchanged.
 
@@ -85,8 +88,11 @@ The slice covers:
 
 ### Slice 2: Unbound T3 thread discovery and publication
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/198 (8bac0a93fbce067dc1efa6d2b335bef0566b24b8) on Dec 17, 2026.
 
 **Outcome** Explicit T3 chat refreshes surface active and recent unbound ad-hoc T3 threads as transient overlay evidence (writing zero observation files by default), and explicit user-requested or user-approved `upshot dashboard t3-publish FILE` persists sanitized unbound T3 sessions safely without leaking raw thread titles, paths, prompts, messages, handles, or credentials.
 
@@ -118,8 +124,11 @@ The slice covers:
 
 ### Slice 3: Opt-in Claude Code lifecycle hook and toggle CLI
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/198 (8bac0a93fbce067dc1efa6d2b335bef0566b24b8) on Dec 17, 2026.
 
 **Outcome** Claude Code users can opt in to live ad-hoc session visibility via a local CLI toggle backed by a bounded-timeout, fast-exit lifecycle hook under `scripts/` that publishes sanitized session activity for registered repositories while preserving OpenAI Codex ZIP exclusions, zero-network guarantees, and provider-neutral shared skills.
 
@@ -155,7 +164,10 @@ The slice covers:
 
 ### Slice 4: Passive read-only Git worktree inventory
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/198 (8bac0a93fbce067dc1efa6d2b335bef0566b24b8) on Dec 17, 2026.
 
 **Outcome** Dashboard snapshots include an offline, read-only, fail-closed, display-safe inventory of linked Git worktrees for each registered repository (`project.worktrees` and `project.sources.worktrees`) without leaking local paths, touching network paths, running external filters, inspecting unrelated repositories, or altering verified active assignment counts.
 
@@ -188,8 +200,11 @@ The slice covers:
 
 ### Slice 5: Command Center UI for ad-hoc sessions and passive worktrees
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 1 and Slice 4
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/198 (8bac0a93fbce067dc1efa6d2b335bef0566b24b8) on Dec 17, 2026.
 
 **Outcome** The Command Center clearly distinguishes ad-hoc `Session` tasks (with `T3` / `Claude Code` source badges, formatted harness names, stable multi-turn Inspector selection via opaque `task.id`, and no broken slice jump buttons) across Timeline, Telemetry, and Inspector, and surfaces passive linked Git worktrees in Overview rows and a collapsible Project-view section visually separated from verified active counts.
 
