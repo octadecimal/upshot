@@ -40,8 +40,9 @@ When a registered Git checkout is cleanly behind its local remote-tracking
 default branch (for example `origin/main`), the snapshot reads `docs/plans.md`
 and top-level `docs/plans/*.md` blobs directly from that local Git ref using
 read-only Git plumbing with `GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`,
-`GIT_TERMINAL_PROMPT=0`, and `--no-optional-locks` (zero network requests and
-zero repository writes), setting `sources.plansRef` and
+`GIT_TERMINAL_PROMPT=0`, `--no-optional-locks`, `-c core.fsmonitor=false`,
+`-c protocol.allow=never`, and clean/process filters disabled (zero network
+requests and zero repository writes), setting `sources.plansRef` and
 `sources.plansCheckoutBehind`. Dirty `docs/plans*`, local commits ahead,
 detached `HEAD`, non-default branches, or missing partial-clone blobs keep the
 working tree and report `sources.plansCheckoutBehind` with

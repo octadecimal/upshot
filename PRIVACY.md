@@ -60,9 +60,10 @@ selected provider. See
   Git checkout is cleanly behind its local remote-tracking default branch, the
   plan reader inspects `docs/plans.md` and `docs/plans/*.md` from that local
   Git ref and object store via local read-only Git commands
-  (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, and
-  `--no-optional-locks`), making no network request and writing nothing to the
-  repository. An explicitly
+  (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+  `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
+  and clean/process filters disabled), making no network request and writing
+  nothing to the repository. An explicitly
   supplied local file can replace those publications and supply routing,
   capacity and decisions. Pass `--synthetic` for demo snapshots to isolate
   them from persisted local capacity. Ordinary CLI snapshots and staged HTML

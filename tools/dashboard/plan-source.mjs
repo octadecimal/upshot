@@ -9,6 +9,12 @@ const MAX_GIT_BUFFER = 32 * 1024 * 1024;
 const COMMIT_OID = /^[0-9a-f]{40,64}$/;
 const REGULAR_BLOB_MODES = new Set(['100644', '100755']);
 const DISALLOWED_MODES = new Set(['120000', '160000']);
+const BASE_GIT_ARGS = [
+  '--no-optional-locks',
+  '-c', 'core.fsmonitor=false',
+  '-c', 'protocol.allow=never',
+  '-c', 'core.pager=cat',
+];
 
 const isLocalPath = value => typeof value === 'string' && value.length > 0
   && isAbsolute(value) && !/^[\\/]{2}/.test(value);
@@ -21,8 +27,8 @@ function sanitizedGitEnv() {
   return env;
 }
 
-function runGitText(root, args) {
-  return execFileSync('git', ['--no-optional-locks', '-C', root, ...args], {
+function runGitText(root, args, extraConfigArgs = []) {
+  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], {
     env: sanitizedGitEnv(),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -31,8 +37,8 @@ function runGitText(root, args) {
   });
 }
 
-function runGitBuffer(root, args, input) {
-  return execFileSync('git', ['--no-optional-locks', '-C', root, ...args], {
+function runGitBuffer(root, args, input, extraConfigArgs = []) {
+  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], {
     env: sanitizedGitEnv(),
     input,
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'],
@@ -89,14 +95,20 @@ function revListCounts(root, left, right) {
   }
 }
 
-function verifiedGitRoot(root) {
-  if (!isLocalPath(root)) return false;
+function verifyRootAndHead(root) {
+  if (!isLocalPath(root)) return null;
   try {
-    if (canonicalPath(root) !== root) return false;
-    const top = runGitText(root, ['rev-parse', '--path-format=absolute', '--show-toplevel']).replace(/\r?\n$/, '');
-    return isLocalPath(top) && canonicalPath(top) === root;
+    if (canonicalPath(root) !== root) return null;
+    if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) return null;
+    const lines = runGitText(root, [
+      'rev-parse', '--path-format=absolute', '--show-toplevel', '--verify', '--quiet', 'HEAD^{commit}',
+    ]).trimEnd().split(/\r?\n/);
+    if (lines.length !== 2) return null;
+    const [top, headOid] = lines;
+    if (!isLocalPath(top) || canonicalPath(top) !== root || !COMMIT_OID.test(headOid)) return null;
+    return headOid;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -108,15 +120,13 @@ function readOptionalGitLine(root, args) {
   }
 }
 
-function resolveDefaultRef(root) {
-  const headOid = resolveCommit(root, 'HEAD');
-  if (!headOid) return null;
-
+function resolveDefaultRef(root, headOid) {
   const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
   const originHeadOid = resolveRemoteCommit(root, originHeadRaw);
   const validOriginHead = originHeadOid ? originHeadRaw : null;
 
   const currentBranch = readOptionalGitLine(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  if (!validOriginHead && !DEFAULT_BRANCH_NAMES.has(currentBranch)) return null;
   const upstreamRaw = currentBranch ? readOptionalGitLine(root, ['rev-parse', '--symbolic-full-name', '@{u}']) : '';
   const upstreamOid = resolveRemoteCommit(root, upstreamRaw);
   const validUpstream = upstreamOid ? upstreamRaw : null;
@@ -137,8 +147,10 @@ function resolveDefaultRef(root) {
         : null;
       const headCleanlyOnUpstream = vsUpstream !== null && vsUpstream.left === 0
         && vsOriginHead !== null && vsOriginHead.right === 0;
-      const originHeadIsOlderRenamed = originVsUpstream !== null
-        && originVsUpstream.left === 0 && originVsUpstream.right > 0;
+      const originHeadIsOlderRenamed = originHeadBranch !== currentBranch
+        && originVsUpstream !== null
+        && originVsUpstream.left === 0
+        && originVsUpstream.right >= 0;
       if (headCleanlyOnUpstream || originHeadIsOlderRenamed) {
         defaultRef = validUpstream;
         defaultOid = upstreamOid;
@@ -149,7 +161,7 @@ function resolveDefaultRef(root) {
     if (validUpstream === expectedOriginRef) {
       defaultRef = validUpstream;
       defaultOid = upstreamOid;
-    } else if (!upstreamRaw) {
+    } else {
       const fallbackOid = resolveRemoteCommit(root, expectedOriginRef);
       if (fallbackOid) {
         defaultRef = expectedOriginRef;
@@ -161,9 +173,7 @@ function resolveDefaultRef(root) {
   if (!defaultRef || !defaultOid) return null;
 
   const defaultBranchName = remoteBranchName(defaultRef);
-  const onDefaultBranch = currentBranch !== ''
-    && currentBranch === defaultBranchName
-    && (!upstreamRaw || validUpstream === defaultRef);
+  const onDefaultBranch = currentBranch !== '' && currentBranch === defaultBranchName;
 
   return {
     headOid,
@@ -174,12 +184,36 @@ function resolveDefaultRef(root) {
   };
 }
 
+function disabledFilterConfigArgs(root) {
+  let raw;
+  try {
+    raw = runGitText(root, [
+      'config', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process|smudge|required)$',
+    ]);
+  } catch {
+    return [];
+  }
+  const keys = [...new Set(
+    raw.split(/\r?\n/).map(line => line.trim())
+      .filter(line => /^filter\..+\.(?:clean|process|smudge|required)$/i.test(line)),
+  )];
+  const args = [];
+  for (const key of keys) {
+    args.push('-c', key.toLowerCase().endsWith('.required') ? `${key}=false` : `${key}=`);
+  }
+  return args;
+}
+
 function isPlansTreeClean(root) {
   try {
+    const statusConfig = ['-c', 'diff.external=', ...disabledFilterConfigArgs(root)];
     const status = runGitText(root, [
-      'status', '--porcelain', '--untracked-files=all', '--', 'docs/plans.md', 'docs/plans',
-    ]);
-    return status.length === 0;
+      'status', '--porcelain', '--untracked-files=all', '--ignored=matching', '--', 'docs/plans.md', 'docs/plans',
+    ], statusConfig);
+    if (status.length > 0) return false;
+    const trackedFlags = runGitText(root, ['ls-files', '-v', '--', 'docs/plans.md', 'docs/plans']);
+    if (trackedFlags.split(/\r?\n/).some(line => /^[Ssh]\s/.test(line))) return false;
+    return true;
   } catch {
     return false;
   }
@@ -205,7 +239,7 @@ function parseLsTree(buffer) {
 }
 
 function inspectPathEntry(root, commitOid, targetPath) {
-  const entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', '-d', commitOid, '--', targetPath]));
+  const entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', targetPath]));
   if (entries === null) return { error: true };
   const exact = entries.find(entry => entry.path === targetPath);
   return { error: false, entry: exact ?? null };
@@ -248,22 +282,22 @@ function readRemoteRefPlans(root, commitOid) {
   let hasPlansDir = false;
   const planEntries = [];
 
-  for (const entry of entries) {
-    if (entry.path === 'docs/plans.md') {
-      if (DISALLOWED_MODES.has(entry.mode) || entry.type !== 'blob' || !REGULAR_BLOB_MODES.has(entry.mode)) {
+  for (const item of entries) {
+    if (item.path === 'docs/plans.md') {
+      if (DISALLOWED_MODES.has(item.mode) || item.type !== 'blob' || !REGULAR_BLOB_MODES.has(item.mode)) {
         return { status: 'refused' };
       }
-      indexEntry = entry;
+      indexEntry = item;
       continue;
     }
-    if (entry.path.startsWith('docs/plans/')) {
+    if (item.path.startsWith('docs/plans/')) {
       hasPlansDir = true;
-      const relName = entry.path.slice('docs/plans/'.length);
+      const relName = item.path.slice('docs/plans/'.length);
       if (relName.includes('/') || !relName.endsWith('.md')) continue;
-      if (DISALLOWED_MODES.has(entry.mode) || entry.type !== 'blob' || !REGULAR_BLOB_MODES.has(entry.mode)) {
+      if (DISALLOWED_MODES.has(item.mode) || item.type !== 'blob' || !REGULAR_BLOB_MODES.has(item.mode)) {
         return { status: 'refused' };
       }
-      planEntries.push({ name: relName, oid: entry.oid });
+      planEntries.push({ name: relName, oid: item.oid });
     }
   }
 
@@ -348,11 +382,12 @@ export function loadProjectPlans(root) {
     return { loaded: null, sources: {} };
   }
 
-  if (!verifiedGitRoot(root)) {
+  const headOid = verifyRootAndHead(root);
+  if (!headOid) {
     return { loaded: loadWorkingTreePlans(root), sources: {} };
   }
 
-  const resolved = resolveDefaultRef(root);
+  const resolved = resolveDefaultRef(root, headOid);
   if (!resolved) {
     return { loaded: loadWorkingTreePlans(root), sources: {} };
   }
