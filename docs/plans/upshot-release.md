@@ -20,6 +20,8 @@ Releases currently rely on ad-hoc instructions across `AGENTS.md`, `docs/contrib
 1. **Portable shipped skill (Dec 17, 2026):** `skills/upshot-release/SKILL.md` is provider-neutral and project-agnostic (per `AGENTS.md` and `skills/upshot-author-skills/SKILL.md`). It discovers repo-specific versioned files, release asset commands, and validation suites by reading `AGENTS.md`, `CONTRIBUTING.md`, `docs/contributing.md`, and searching for the current version string.
 2. **Website updates in the release PR (Dec 17, 2026):** When the website audit finds stale version badges, skill lists, install snippets, or feature/screenshot drift, `upshot-release` includes those updates directly in the release PR rather than deferring to a separate PR. Note that merging `site/**` changes to `main` triggers Pages deployment independently of GitHub Release publication.
 3. **Post-release propagation offer (Dec 17, 2026):** After a release is published, `upshot-release` offers opt-in post-release propagation when applicable to the repository (e.g., refreshing local/linked-machine installs and updating downstream projects), requiring explicit target selection and separate authorization for each scope.
+   **Superseded for installation refresh by [Plugin freshness decision 3](plugin-freshness.md#decisions) (Dec 18, 2026).**
+   Downstream repository changes still require separate authorization.
 
 ## Slices
 
@@ -43,6 +45,6 @@ Rules:
   Tagging and publishing need a second authorization after the merge.
 - An existing tag or partial release is reported, never overwritten.
 - Propagation acts only on the targets the user selects, each authorized
-  separately.
+  separately. **Superseded for installation refresh by [Plugin freshness decision 3](plugin-freshness.md#decisions).**
 - A new skill updates the counts in `README.md`, `docs/install.md`,
   `site/index.html`, and `EXPECTED_SKILLS` in `tests/test_package.py`.
