@@ -50,8 +50,10 @@ release. Update's own target for an ordinary request stays as it is.
 Find the installation through the provider's own records, as its guide says:
 [claude-code.md](providers/claude-code.md#refresh-an-installed-plugin),
 [codex.md](providers/codex.md#refresh-an-installed-plugin) or
-[antigravity.md](providers/antigravity.md#refresh-an-installed-plugin). Apply
-Update's checks of identity, user scope, cleanliness, ancestry and the complete
+[antigravity.md](providers/antigravity.md#refresh-an-installed-plugin). It must
+be the session's active plugin root, which the same guide says how to find. A
+different or unresolved root, such as a project's own installation, leaves this
+one unproven. Apply Update's checks of identity, user scope, cleanliness, ancestry and the complete
 artifact. Compare file contents as the source's checkout would store them, so
 that a line-ending conversion is not a mismatch.
 
