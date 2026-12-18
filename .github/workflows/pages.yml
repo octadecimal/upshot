@@ -6,6 +6,7 @@ on:
     paths:
       - "site/**"
       - "assets/icon.svg"
+      - "assets/badges/*.svg"
       - "assets/readme/atlas-*.png"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -29,9 +30,10 @@ jobs:
         shell: bash
         run: |
           rm -rf _site
-          mkdir -p _site/assets/readme
+          mkdir -p _site/assets/readme _site/assets/badges
           cp -R site/. _site/
           cp assets/icon.svg _site/assets/icon.svg
+          cp assets/badges/*.svg _site/assets/badges/
           cp assets/readme/atlas-*.png _site/assets/readme/
       - uses: actions/upload-pages-artifact@v3
         with:
