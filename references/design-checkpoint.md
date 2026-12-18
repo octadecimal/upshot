@@ -70,20 +70,29 @@ in its original channel and preserve the pending question verbatim.
    - **Open questions:** unresolved choices, marking tentative defaults, future
      compatibility, deferred ideas, and implementation suggestions separately
      from confirmed behavior.
-   A brief-only request ends with the brief. When the user asks for formal
-   planning, pass this internal Planner Handoff Brief to
+   A brief-only request ends with the brief. Always omit credentials, raw
+   brainstorming transcripts, and keyed preview links from every brief. When
+   the user asks for formal planning, pass this Planner Handoff Brief to
    [Plan](../skills/upshot-plan/SKILL.md) (which hands it to a fresh-context
    frontier planner subagent) and apply whatever authority the user gave for
-   that step.
+   that step. Whenever the selected frontier planner runs on a different
+   provider than the brainstorming session, also withhold private notes and
+   provider-restricted brainstorming material outside the user's cross-provider
+   consent from the Planner Handoff Brief (or keep the planner on a provider
+   covered by that consent), and instruct the planner never to copy
+   credentials, private notes, or provider-restricted material outside consent
+   into the draft plan or index edit.
 5. Keep the internal **Planner Handoff Brief** strictly distinct from the
    sanitized, consent-scoped **Adversary Review Brief** sent to an independent
    provider when the user opts into
    [cross-provider plan review](cross-provider-review.md). The Adversary Review
    Brief carries only the consented goal, relevant constraints, confirmed
-   decisions, and the local draft plan snapshot and index edit. Exclude private
-   notes, credentials, raw brainstorming transcripts, and any
-   provider-restricted brainstorming material outside the user's cross-provider
-   consent so nothing leaks across providers.
+   decisions, and the local draft plan snapshot and index edit. Credentials are
+   excluded from every brief, and private notes, raw brainstorming transcripts,
+   and any provider-restricted brainstorming material outside the user's
+   cross-provider consent are excluded from the Adversary Review Brief, from
+   any cross-provider Planner Handoff Brief, and from the reviewed local draft
+   snapshot itself so nothing leaks across providers.
 
 ## Worked example
 

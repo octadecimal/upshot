@@ -41,6 +41,7 @@ dispatch:
     | Completeness | TODO markers, placeholders, "TBD", sections left unfinished |
     | Consistency | Statements that contradict each other, requirements that conflict |
     | Clarity | A requirement vague enough that someone could build the wrong thing |
+    | Boundary breaches | Consent, authorization, privacy, data-isolation, or ownership boundaries violated or left unguarded |
     | Scope | Whether one plan can cover it, or it spans several independent subsystems |
     | YAGNI | Features nobody requested, over-engineering |
     | Missing failure modes | Unhandled error paths, capability gaps, retry/partial-state/rollback holes, or missing fallbacks |
@@ -49,9 +50,10 @@ dispatch:
     | Slice boundaries | Unnecessary start prerequisites that serialize independent work, missing real prerequisites, slices that cannot be verified independently, or overlapping slice ownership; preserve gates and work in flight |
 
     Calibration: raise only problems that would do real harm when an
-    implementation plan or slice build runs from this document. Missing failure
-    modes, hidden coupling, risky assumptions, slice-boundary mistakes,
-    contradictions, and requirements open to two readings count as issues.
+    implementation plan or slice build runs from this document. Ambiguity
+    (requirements open to two readings), boundary breaches, missing failure
+    modes, hidden coupling, risky assumptions, slice-boundary mistakes, and
+    contradictions count as issues.
     Style nitpicks (wording tweaks, formatting preferences), feature creep
     (unrequested extras, speculative hooks), and sections that are simply
     thinner than their neighbors are out of bounds. Approve the document unless

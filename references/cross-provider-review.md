@@ -47,10 +47,11 @@ depends on what was waiting for it:
 
 - **In a build,** record the remaining reviews as "not run" with the reason.
   Nothing waits for it to return.
-- **In planning,** the handoff waits for the review the user chose, so do not
-  drop it silently. Tell the user the review cannot run, show what you
-  checked, and ask whether to go on without it. If they say yes, record it as
-  "not run" with the reason.
+- **In planning,** pushing and opening the Plan PR wait for the local-first
+  review the user chose, so do not push, open the pull request, or drop the
+  review silently. Tell the user the review cannot run, show what you checked,
+  and ask whether to go on without it before pushing or opening the pull
+  request. If they say yes, record it as "not run" with the reason and proceed.
 
 ## Replacement after a rejection
 
@@ -59,7 +60,12 @@ Apply the original model and provider restrictions, limits, and any
 provider-specific replacement rule. An approval scoped to a provider stays
 with that provider. A pinned model stays binding. A run whose approval
 explicitly covers more than one independent provider can use those routes
-when they meet the original constraints. An approved review counts once.
+when they meet the original constraints. If a planner fallback during planning
+settles on a plan author from the only consented reviewer provider, switch to
+another already-consented independent provider named in the earlier prompt;
+if none was covered by consent, pause and ask the user before sending the plan
+to an unnamed provider, and never run a same-provider review in place of
+cross-provider review. An approved review counts once.
 
 If the preferred model is confirmed absent or listed but ineligible under
 the applicable constraints, select the eligible replacement directly. After
@@ -106,10 +112,15 @@ applies when the preferred failure does not qualify for replacement.
 Ask once by default at the brainstorm-to-plan transition, as soon as the
 subject is clear, as one multi-choice question. Skip the prompt if the user has
 already specified whether to run cross-provider review (or opted out) or if no
-independent frontier provider is reachable. Identify the reachable independent
+independent frontier provider is reachable. When the user already requested
+cross-provider review up front, skip the multi-choice prompt, but still state
+in one line the selected independent provider and material scope before
+dispatching the reviewer. Identify the reachable candidate independent
 provider(s) and the exact material scope (local draft plan, planning index
 edit, and sanitized consent-scoped review brief) in the prompt so opting in
-grants clear consent. It is not asked again at the handoff. The choices are:
+grants clear consent. That three-choice question is not asked again at the
+handoff (which does not waive asking consent if a later planner fallback leaves
+no consented independent provider). The choices are:
 
 | Choice | Use for | What happens |
 | --- | --- | --- |
@@ -131,19 +142,27 @@ and record the answers as decisions in the plan.
 
 **The draft review (local-first).** The draft review runs locally before any
 push or Plan PR creation: after the fresh-context frontier planner drafts the
-plan locally and local `plans check` passes, the coordinator captures an
-immutable local review snapshot (preferring a local commit on the planning
-branch with zero push and no PR opened yet, or a verified immutable snapshot
-artifact / inline excerpt with verified checkout visibility when local commits
-are deferred) and dispatches one read-only cross-provider adversary delegate
-against that immutable snapshot and the sanitized consent-scoped brief. The
-review is capped at **1 review round by default** (a qualifying first-turn
-rejection may attempt one eligible replacement bound to the exact same
-immutable snapshot under [replacement after a rejection](#replacement-after-a-rejection)).
-The reviewer reports findings under the
-[Plan-review rubric](#plan-review-rubric), and findings return to the same
-planner subagent for [planner-owned triage](#planner-owned-triage) before the
-coordinator re-runs local `plans check`, pushes once, and opens the Plan PR.
+plan locally and local `plans check` passes, the coordinator verifies that the
+draft plan and index edit contain no credentials, private notes, or
+provider-restricted material outside consent, captures an immutable local
+review snapshot (preferring a local commit on the planning branch with zero
+push and no PR opened yet, or a verified immutable snapshot artifact / inline
+excerpt with verified checkout visibility when local commits are deferred),
+verifies independence against the settled plan author's provider (switching
+only to another already-consented independent provider or pausing to ask
+before contacting an unnamed provider, and never running a same-provider
+review in its place), and dispatches one read-only cross-provider adversary
+delegate against that immutable snapshot and the sanitized consent-scoped
+brief. The review is capped at **1 review round by default** (a qualifying
+first-turn rejection may attempt one eligible replacement bound to the exact
+same immutable snapshot under
+[replacement after a rejection](#replacement-after-a-rejection)). The reviewer
+reports findings under the [Plan-review rubric](#plan-review-rubric), and
+findings return to the same planner subagent for
+[planner-owned triage](#planner-owned-triage) before the coordinator re-runs
+local `plans check`, and then pushes once and opens the Plan PR — or stops
+locally with the compact Adversary Review Triage summary in chat when an
+active no-commit, local-only, no-push, or no-PR limit applies.
 
 ## During a build
 
@@ -216,6 +235,10 @@ The reviewer starts with no history, so its brief stands alone.
    inspects that exact draft revision rather than a stale `HEAD` or changing
    working tree. When local commits are deferred, supply a verified immutable
    snapshot artifact or inline excerpt with verified checkout visibility.
+   Before dispatching the reviewer, verify that the immutable local draft
+   snapshot itself (the draft plan and index edit) contains no credentials,
+   private notes, or provider-restricted brainstorming material outside the
+   user's consent.
 2. **The sanitized, consent-scoped Adversary Review Brief:** assembled as
    [design checkpoint](design-checkpoint.md#resume-and-hand-off) defines,
    containing only the consented goal, relevant constraints, and confirmed
@@ -266,11 +289,13 @@ Check: <the test or observation that would show it>
 A plan draft is still defining contracts, slice boundaries, and failure
 handling rather than implementing a settled slice. Local-first plan adversary
 review therefore uses this expanded rubric (distinct from the strict 3-kind
-slice-diff rubric above, which remains unchanged for builds) to hunt for four
+slice-diff rubric above, which remains unchanged for builds) to hunt for six
 concrete classes of plan defect:
 
 | Kind | What to flag |
 | --- | --- |
+| Ambiguity | A requirement, contract, or slice boundary open to two readings so an implementer could build or test the wrong behavior |
+| Boundary breach | A consent, authorization, privacy, data-isolation, or ownership boundary violated or left unguarded by the plan |
 | Missing failure mode | An unhandled error path, capability gap, partial-state or retry/rollback hole, or missing fallback when a tool, host, or dependency fails |
 | Hidden coupling | An unstated shared file, implicit ordering assumption, cross-slice state mutation, or omitted dependency or shared-surface owner |
 | Risky assumption | An unverified assumption about repository invariants, host schemas, external tools, consent boundaries, or backward compatibility that could break during implementation |
@@ -283,7 +308,7 @@ also" extras) remain strictly out of bounds.
 Each plan-review finding has this form:
 
 ```text
-Kind: missing failure mode | hidden coupling | risky assumption | slice-boundary mistake
+Kind: ambiguity | boundary breach | missing failure mode | hidden coupling | risky assumption | slice-boundary mistake
 Where: <plan section, slice reference, or target file>
 Basis: <repository file, decision number, invariant, or concrete scenario>
 Problem: <what breaks or couples wrongly, in one or two sentences>
@@ -324,7 +349,9 @@ and confirmed user decisions and assigns it one of three outcomes:
 1. **Accepted and revised locally:** a genuine plan defect within confirmed
    decisions and authorized scope. The planner revises the local draft plan
    (and index row if needed), and the coordinator re-runs local `plans check`
-   before pushing once and opening the Plan PR.
+   before pushing once and opening the Plan PR (or stopping locally with zero
+   commits when a no-commit limit applies, zero pushes, and zero PRs under an
+   active no-commit, local-only, no-push, or no-PR limit).
 2. **Rejected with rationale:** a false positive, already covered by the plan
    or repository invariants, unsupported claim, or out-of-bounds style nitpick
    or feature creep. Record a concise factual rationale.
@@ -333,9 +360,11 @@ and confirmed user decisions and assigns it one of three outcomes:
    absorb a scope change; record it as an unresolved escalation for the user to
    decide.
 
-**Compact Adversary Review Triage summary:** When opening the Plan PR, the
-coordinator includes a compact **Adversary Review Triage** summary in both the
-Plan PR body and chat, reporting:
+**Compact Adversary Review Triage summary:** When opening the Plan PR (or in
+chat when an active no-commit, local-only, no-push, or no-PR limit stops before
+publication), the coordinator includes a compact **Adversary Review Triage**
+summary in both the Plan PR body and chat (or chat alone when no PR opens),
+reporting:
 
 - the reviewing model (exact reported id) and reviewed local snapshot revision;
 - counts of **findings**, **accepted**, **rejected**, and **escalated** (with

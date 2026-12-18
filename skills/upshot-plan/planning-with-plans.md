@@ -85,11 +85,16 @@ Do these in order, once the subject is clear:
    a local-first review of the draft (recommended by default), no
    cross-provider help, or an independent approach and then a review
    (recommended for large or architectural plans). Identify the reachable
-   independent provider(s) and material scope (local draft plan, planning index
-   edit, and sanitized consent-scoped brief) so opt-in grants clear consent.
-   Skip the prompt if the user already stated their choice or if no independent
+   candidate independent provider(s) and material scope (local draft plan,
+   planning index edit, and sanitized consent-scoped brief) so opt-in grants
+   clear consent. When the user already requested cross-provider review up
+   front, skip the three-choice prompt, but still state in one line the
+   selected independent provider and material scope before dispatching the
+   reviewer. Skip the prompt if the user opted out or if no independent
    frontier provider is reachable (in which case say so once in one line as
-   that page says). Never ask this question again, here or at the handoff.
+   that page says). Never re-ask this three-choice review question at the
+   handoff (this does not waive asking consent if a later planner fallback
+   leaves no consented independent provider; see section 3).
 3. Record the answer in the
    [delivery checkpoint](../../references/delivery-checkpoint.md). When the
    user chose the independent approach, run it now, before you form or write
@@ -178,8 +183,14 @@ section 2, and open questions) and spawn a fresh-context frontier planner
 subagent (`planner` role, `high` effort, `history: none`) inside this thread as
 [Planning ownership](../../references/model-routing.md#planning-ownership)
 requires — even when the coordinator already runs on a frontier planner model —
-to draft the plan file and index row locally on the planning branch. The
-coordinator retains sole Git ownership (the planner never stages, commits,
+to draft the plan file and index row locally on the planning branch. Always
+omit credentials from every brief; whenever the selected frontier planner runs
+on a different provider than the brainstorming session, also withhold private
+notes and provider-restricted brainstorming material outside consent from the
+Planner Handoff Brief (or keep the planner on a provider covered by consent),
+and instruct the planner not to copy credentials, private notes, or
+provider-restricted material outside consent into the draft plan or index edit.
+The coordinator retains sole Git ownership (the planner never stages, commits,
 pushes, or opens a pull request). Degrade to inline drafting only when subagent
 dispatch is absent from the live tool schema, disclosing the missing
 capability.
@@ -231,22 +242,33 @@ pushing or opening the pull request:
    [spec review checklist](spec-document-reviewer-prompt.md) and run the
    repository's `plans check` command locally (plus its other local checks for
    a docs change).
-2. **Capture an immutable local review snapshot (zero push, no PR yet).**
-   Before dispatching an opted-in adversary reviewer, capture an immutable
-   local snapshot of the draft plan and index edit — preferring a local commit
-   on the planning branch with zero push and no pull request opened yet so an
-   isolated worktree or shared read-only reviewer inspects that exact draft
-   commit rather than a stale `HEAD`. When local commits are deferred (for
-   example under an explicit no-commit limit), capture a verified immutable
-   snapshot artifact or inline excerpt with verified checkout visibility before
-   dispatching.
-3. **Local-first adversary review (when opted in).** Build the sanitized,
-   consent-scoped
+2. **Verify scope and capture an immutable local review snapshot (zero push, no
+   PR yet).** Before dispatching an opted-in adversary reviewer, verify that
+   the local draft plan and index edit themselves contain no credentials,
+   private notes, or provider-restricted brainstorming material outside the
+   user's consent, then capture an immutable local snapshot of that draft plan
+   and index edit — preferring a local commit on the planning branch with zero
+   push and no pull request opened yet so an isolated worktree or shared
+   read-only reviewer inspects that exact draft commit rather than a stale
+   `HEAD`. When local commits are deferred (for example under an explicit
+   no-commit limit), capture a verified immutable snapshot artifact or inline
+   excerpt with verified checkout visibility before dispatching.
+3. **Local-first adversary review (when opted in).** Confirm the selected
+   reviewer remains independent of the settled plan author's provider and
+   covered by consent: if a planner fallback settled on a plan author from the
+   only consented reviewer provider, switch to another already-consented
+   independent provider named in the section 1 prompt, or pause and ask the
+   user for consent before sending the plan to an unnamed provider (never run a
+   same-provider review in place of cross-provider review). If the user asked
+   for cross-provider review up front (skipping the three-choice prompt), state
+   in one line the selected independent provider and material scope before
+   dispatch. Build the sanitized, consent-scoped
    [Adversary Review Brief](../../references/design-checkpoint.md#resume-and-hand-off)
    (excluding private notes, credentials, raw transcripts, and
-   provider-restricted brainstorming material outside consent) and dispatch one
-   read-only cross-provider adversary delegate against the immutable local
-   snapshot under the
+   provider-restricted brainstorming material outside consent), confirm the
+   immutable local snapshot itself also contains no restricted material outside
+   consent, and dispatch one read-only cross-provider adversary delegate
+   against that immutable local snapshot under the
    [Plan-review rubric](../../references/cross-provider-review.md#plan-review-rubric),
    as [the reviewer's brief](../../references/cross-provider-review.md#the-reviewers-brief)
    lists, capped at **1 review round by default**. On a qualifying first-turn
@@ -255,7 +277,7 @@ pushing or opening the pull request:
    [replacement procedure](../../references/cross-provider-review.md#replacement-after-a-rejection)
    says. If the review still cannot run, follow the planning
    [unavailable procedure](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached)
-   before asking whether to go on without it.
+   before pushing or opening any pull request.
 4. **Planner-owned triage and local recheck.** Send the adversary findings back
    to the same frontier planner subagent (via continuation where supported, or
    a fresh planner follow-up carrying the reviewed snapshot/plan and findings)
@@ -264,7 +286,15 @@ pushing or opening the pull request:
    findings with rationale, and record any unresolved product or scope
    decisions as escalations for the user. After local revisions, re-run the
    repository's `plans check` command and other local docs checks.
-5. **Push once and open the pull request.** Commit any accepted local
+5. **Honor local limits or push once and open the pull request.** Preserve any
+   active explicit no-commit, local-only, no-push, or no-PR limit, as
+   [delivery authority](../../references/ci-completion.md#delivery-authority)
+   requires: under such a limit, stop after planner triage and post-revision
+   local `plans check` with zero commits (when no-commit applies), zero pushes,
+   and zero pull requests, and report the compact
+   [Adversary Review Triage](../../references/cross-provider-review.md#planner-owned-triage)
+   summary (or the one-line "not offered / not run" note with reason) in chat
+   until the user lifts the limit. Otherwise, commit any accepted local
    revisions, push the planning branch once, and open the pull request. Its
    description says:
    - what the plan proposes, and the slices it adds, by reference;

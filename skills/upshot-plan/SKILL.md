@@ -89,7 +89,13 @@ formal drafting runs without brainstorming transcript baggage. Prefer eligible
 quality-2 frontier planner routes across reachable providers (within the user's
 preferences, pins, and limits) before falling back to any provider-scoped or
 single-provider quality-1 planner fallback, and disclose any fallback used.
-Degrade to inline plan authoring only when subagent dispatch is absent from the
+Always omit credentials from every brief; whenever the selected frontier
+planner runs on a different provider than the brainstorming session, also
+withhold private notes and provider-restricted brainstorming material outside
+consent from the Planner Handoff Brief (or keep the planner on a provider
+covered by consent), and instruct the planner not to copy restricted material
+into the draft plan. Degrade to inline plan authoring only when subagent
+dispatch is absent from the
 live tool schema, disclosing the missing capability; temporarily full slots
 require waiting or reusing an eligible slot, not inline drafting.
 

@@ -65,11 +65,17 @@ defines — carrying the goal, confirmed decisions with dates and sources,
 rejected alternatives and why, discovered files and evidence, constraints
 (including active work in flight), and open questions — so a fresh-context
 frontier planner subagent can draft the plan without brainstorming transcript
-baggage. Keep that internal Planner Handoff Brief separate from any sanitized,
-consent-scoped **Adversary Review Brief** shared with an independent provider
-during opted-in plan review, so private notes, credentials, and
-provider-restricted brainstorming material outside consent never leak across
-providers. When Plan is already active, continue there after discovery without
+baggage. Always omit credentials from every brief; whenever the selected
+frontier planner runs on a different provider than the brainstorming session,
+also withhold private notes and provider-restricted brainstorming material
+outside consent from the Planner Handoff Brief (or keep the planner on a
+provider covered by consent) and instruct the planner never to copy restricted
+material into the draft plan. Keep that internal Planner Handoff Brief separate
+from any sanitized, consent-scoped **Adversary Review Brief** shared with an
+independent provider during opted-in plan review, so private notes,
+credentials, raw transcripts, and provider-restricted brainstorming material
+outside consent never leak across providers. When Plan is already active,
+continue there after discovery without
 restarting it or replaying a design review.
 
 Exploration alone grants no authority for a plan PR, index adoption, build,

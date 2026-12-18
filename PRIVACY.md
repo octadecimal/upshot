@@ -237,9 +237,13 @@ each with your own account or your own tools:
    When work is authorized for a child, the harness sends its brief and any
    permitted context to the selected model provider, which can be another
    provider than the harness's own for ordinary implementation, repair, formal
-   plan authoring (carrying the structured internal Planner Handoff Brief
-   rather than the full brainstorming transcript), and investigation. Discovery
-   alone sends no task brief to a candidate.
+   plan authoring (carrying the structured Planner Handoff Brief rather than
+   the full brainstorming transcript, always omitting credentials, and
+   withholding private notes and provider-restricted brainstorming material
+   outside your consent whenever the selected planner runs on a different
+   provider than the brainstorming session, unless the planner stays on a
+   consented provider), and investigation. Discovery alone sends no task brief
+   to a candidate.
    In [collaborative brainstorming](references/collaborative-brainstorming.md),
    contributors receive separate briefs with the relevant material covered by
    your consent. A named follow-up can send selected excerpts through the
@@ -266,15 +270,20 @@ each with your own account or your own tools:
 3. **A cross-provider review, only if you choose it.** When your session can
    reach an eligible independent model provider, Upshot offers a
    [cross-provider review](references/cross-provider-review.md). For planning,
-   the prompt identifies the reachable independent provider(s) and material
-   scope before anything is sent. If you accept, the agent runs plan review
-   locally before any push or pull request opens, sending the selected
-   independent model an immutable local plan snapshot (a local commit on the
-   planning branch or a verified snapshot artifact) and a sanitized,
-   consent-scoped Adversary Review Brief (excluding private notes, credentials,
-   raw transcripts, and provider-restricted brainstorming material outside your
-   consent), or, during a build, a slice's plan and diff, through your
-   harness's own tools. With the independent
+   the prompt—or a one-line pre-dispatch disclosure when you requested
+   cross-provider review up front—identifies the reachable or selected
+   independent provider(s) and material scope before anything is sent. If a
+   planner fallback settles on a plan author from the only consented reviewer
+   provider, Upshot switches only to another already-consented independent
+   provider or pauses to ask before contacting an unnamed provider. If you
+   accept or request it, the agent runs plan review locally before any push or
+   pull request opens, checking that both the immutable local plan snapshot (a
+   local commit on the planning branch or a verified snapshot artifact) and the
+   sanitized, consent-scoped Adversary Review Brief exclude private notes,
+   credentials, raw transcripts, and provider-restricted brainstorming material
+   outside your consent before sending them to the selected independent model,
+   or, during a build, sends a slice's plan and diff, through your harness's
+   own tools. With the independent
    approach it sends your request, the constraints, and the documents to
    read. Planning asks once for a plan. A build asks once, when its pick
    holds a slice that members will see, and that answer covers such slices
@@ -421,9 +430,9 @@ agent makes for you are your own work, in your own repository.
   work may start a preview and open it. “Do not run it” is a different
   limit: it stops the agent from starting your own app for testing.
 - Decline the cross-provider review, or keep private notes and
-  provider-restricted brainstorming material outside the consent-scoped
-  Adversary Review Brief. Cross-provider review is opt-in each time it is
-  offered.
+  provider-restricted brainstorming material outside any cross-provider Planner
+  Handoff Brief, reviewed local plan snapshot, and consent-scoped Adversary
+  Review Brief. Cross-provider review is opt-in each time it is offered.
 - Say “keep it local”, “no push”, or “no PR”, and nothing is published to
   your Git host.
 - Ask for an Upshot refresh `local-only` to avoid project discovery, or
