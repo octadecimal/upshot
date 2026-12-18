@@ -1,10 +1,16 @@
 import {
+  formatHarnessName,
   formatModelName,
+  formatSessionSource,
   inferProvider,
+  isSessionTask,
   taskEvidence,
   taskIdentity,
+  taskToneColor,
 } from './work-model.js';
 import { createProviderIcon } from './work-icons.js';
+
+export { taskToneColor };
 
 export const ready = true;
 
@@ -120,23 +126,26 @@ export function resolveTimeZoneMode(uiPrefs, manualOverride = null) {
   return uiPrefs?.timeZoneMode === 'utc' ? 'utc' : 'local';
 }
 
-/** Filter tasks by plan prefix of task.sliceRef, counting hidden unlinked tasks. */
+/** Filter tasks by plan prefix of task.sliceRef, counting hidden unlinked tasks and ad-hoc sessions. */
 export function filterTasksByPlan(tasks, planFilter) {
   const list = Array.isArray(tasks) ? tasks : [];
   if (!planFilter || planFilter === 'all') {
-    return { visible: [...list], hiddenUnlinked: 0 };
+    return { visible: [...list], hiddenUnlinked: 0, hiddenSessions: 0 };
   }
   const visible = [];
   let hiddenUnlinked = 0;
+  let hiddenSessions = 0;
   for (const task of list) {
-    if (!task?.sliceRef) {
+    const session = isSessionTask(task);
+    if (session || !task?.sliceRef) {
       hiddenUnlinked += 1;
+      if (session) hiddenSessions += 1;
       continue;
     }
     const planName = String(task.sliceRef).split('/')[0];
     if (planName === planFilter) visible.push(task);
   }
-  return { visible, hiddenUnlinked };
+  return { visible, hiddenUnlinked, hiddenSessions };
 }
 
 /** Determine whether a task is active and verified current (pinned at top). */
@@ -386,15 +395,6 @@ export function formatAxisTicks(rangeInfo, timeZoneMode = 'local', { localTimeZo
   return ticks;
 }
 
-function taskToneColor(task, evidence) {
-  if (evidence === 'stale' || evidence === 'unverified') return 'var(--amber)';
-  const status = String(task?.status || '').trim().toLowerCase();
-  if (status === 'failed' || status === 'cancelled') return 'var(--rose)';
-  if (task?.active === false || status === 'completed' || status === 'done') return 'var(--dim)';
-  if (String(task?.role || '').toLowerCase().includes('review')) return 'var(--sky)';
-  return 'var(--mint)';
-}
-
 function formatStatusLabel(status) {
   if (typeof status !== 'string' || !status.trim()) return 'Unknown';
   const trimmed = status.trim();
@@ -403,7 +403,12 @@ function formatStatusLabel(status) {
 
 /** Build a hover tooltip string with formatted Local/UTC timestamps. */
 export function formatTaskTooltip(task, evidence, taskObservedAt, timeZoneMode = 'local', { localTimeZone } = {}) {
+  const isSession = isSessionTask(task);
   const parts = [task?.title || 'Assignment'];
+  if (isSession) {
+    const sourceLabel = formatSessionSource(task?.source);
+    parts.push(sourceLabel ? `Session (${sourceLabel})` : 'Session');
+  }
   const startStr = formatTimestamp(task?.startedAt, timeZoneMode, { includeDate: true, localTimeZone });
   const endStr = formatTimestamp(task?.endedAt, timeZoneMode, { includeDate: true, localTimeZone });
   const obsStr = formatTimestamp(taskObservedAt, timeZoneMode, { includeDate: true, localTimeZone });
@@ -412,7 +417,7 @@ export function formatTaskTooltip(task, evidence, taskObservedAt, timeZoneMode =
   else if (evidence === 'stale' && obsStr) parts.push(`Last observed ${obsStr}`);
   else if (evidence === 'unverified') parts.push('Unverified activity');
   else if (task?.active !== false && startStr) parts.push('Active');
-  if (task?.sliceRef) parts.push(`Slice ${task.sliceRef}`);
+  if (task?.sliceRef && !isSession) parts.push(`Slice ${task.sliceRef}`);
   return parts.join(' · ');
 }
 
@@ -428,6 +433,8 @@ function buildAxis(doc, rangeInfo, timeZoneMode) {
 
 function buildTaskItem(doc, entry, rangeInfo, { observedAt, selectedTaskId, timeZoneMode, host }) {
   const { task, id, evidence, taskObservedAt } = entry;
+  const isSession = isSessionTask(task);
+  const sessionSource = isSession ? formatSessionSource(task?.source) : null;
   const color = taskToneColor(task, evidence);
   const modelInfo = formatModelName(task?.model);
   const provider = inferProvider(task);
@@ -442,13 +449,25 @@ function buildTaskItem(doc, entry, rangeInfo, { observedAt, selectedTaskId, time
     host?.shell?.selectTask?.(task);
   });
   row.setAttribute('data-task-id', id);
+  if (isSession) row.setAttribute('data-kind', 'session');
   row.setAttribute('aria-pressed', String(selectedTaskId === id));
   row.title = formatTaskTooltip(task, evidence, taskObservedAt, timeZoneMode);
 
   const titleWrap = make(doc, 'span', 'tl-meta');
   const titleNode = make(doc, 'span', 'stitle', task?.title || 'Assignment');
   const subNode = make(doc, 'span', 'tl-model');
-  subNode.append(createProviderIcon(provider, doc), `${modelInfo.label}${task?.role ? ` · ${task.role}` : ''}`);
+  if (isSession) {
+    subNode.append(make(doc, 'span', 'tl-session-badge', 'Session'));
+    if (sessionSource) {
+      subNode.append(make(doc, 'span', 'tl-source-badge', sessionSource));
+    }
+    const modelOrHarness = task?.model
+      ? modelInfo.label
+      : (formatHarnessName(task?.harness) || modelInfo.label);
+    subNode.append(createProviderIcon(provider, doc), modelOrHarness);
+  } else {
+    subNode.append(createProviderIcon(provider, doc), `${modelInfo.label}${task?.role ? ` · ${task.role}` : ''}`);
+  }
   if (modelInfo.raw && modelInfo.raw !== modelInfo.label) {
     subNode.title = modelInfo.raw;
   }
@@ -486,7 +505,7 @@ function buildTaskItem(doc, entry, rangeInfo, { observedAt, selectedTaskId, time
   row.append(titleWrap, track, statusWrap);
   item.append(row);
 
-  if (task?.sliceRef) {
+  if (task?.sliceRef && !isSession) {
     const sliceBtn = makeButton(
       doc,
       'tl-slice-jump',
@@ -546,7 +565,7 @@ export function mountPanel(container, initialState, host) {
     const project = currentState?.project;
     const snapshot = currentState?.snapshot;
     const tasks = Array.isArray(project?.tasks) ? project.tasks : [];
-    const { visible, hiddenUnlinked } = filterTasksByPlan(tasks, currentState?.planFilter);
+    const { visible, hiddenUnlinked, hiddenSessions } = filterTasksByPlan(tasks, currentState?.planFilter);
     const rangeInfo = computeTimelineRange(visible, snapshot?.observedAt, selectedRange);
     const { active, history } = partitionTimelineTasks(visible, project, tasks);
 
@@ -555,7 +574,13 @@ export function mountPanel(container, initialState, host) {
     const tzCaption = timeZoneMode === 'utc' ? 'UTC' : 'Local time';
     const metaParts = [`Active work pinned first · ${tzCaption}`];
     if (hiddenUnlinked > 0) {
-      metaParts.push(`${hiddenUnlinked} unlinked ${hiddenUnlinked === 1 ? 'task' : 'tasks'} hidden`);
+      if (hiddenSessions === hiddenUnlinked) {
+        metaParts.push(`${hiddenSessions} ad-hoc ${hiddenSessions === 1 ? 'session' : 'sessions'} hidden`);
+      } else if (hiddenSessions > 0) {
+        metaParts.push(`${hiddenUnlinked} unlinked tasks hidden (${hiddenSessions} ad-hoc ${hiddenSessions === 1 ? 'session' : 'sessions'})`);
+      } else {
+        metaParts.push(`${hiddenUnlinked} unlinked ${hiddenUnlinked === 1 ? 'task' : 'tasks'} hidden`);
+      }
     }
     const headMeta = make(doc, 'div', 'tl-head-meta', make(doc, 'span', 'tl-sub', metaParts.join(' · ')));
 
@@ -596,12 +621,15 @@ export function mountPanel(container, initialState, host) {
     root.append(head);
 
     if (hiddenUnlinked > 0) {
-      root.append(make(
-        doc,
-        'p',
-        'tl-note',
-        `${hiddenUnlinked} unlinked ${hiddenUnlinked === 1 ? 'task' : 'tasks'} hidden while filtering by plan.`,
-      ));
+      let noteText;
+      if (hiddenSessions === hiddenUnlinked) {
+        noteText = `${hiddenSessions} ad-hoc ${hiddenSessions === 1 ? 'session' : 'sessions'} hidden while filtering by plan — switch to All plans to view.`;
+      } else if (hiddenSessions > 0) {
+        noteText = `${hiddenUnlinked} unlinked tasks hidden while filtering by plan (including ${hiddenSessions} ad-hoc ${hiddenSessions === 1 ? 'session' : 'sessions'}) — switch to All plans to view.`;
+      } else {
+        noteText = `${hiddenUnlinked} unlinked ${hiddenUnlinked === 1 ? 'task' : 'tasks'} hidden while filtering by plan.`;
+      }
+      root.append(make(doc, 'p', 'tl-note', noteText));
     }
 
     if (rangeInfo.notice && visible.length > 0) {

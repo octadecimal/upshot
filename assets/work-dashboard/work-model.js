@@ -8,6 +8,54 @@ export const DEFAULT_UI_PREFS = Object.freeze({
   defaultView: 'list',
 });
 
+/** Return true when a projected task represents an ad-hoc session. */
+export function isSessionTask(task) {
+  return Boolean(task && typeof task === 'object' && task.kind === 'session');
+}
+
+/** Format an allowlisted ad-hoc session source token for display. */
+export function formatSessionSource(source) {
+  if (typeof source !== 'string') return null;
+  const normalized = source.trim().toLowerCase();
+  if (normalized === 't3') return 'T3';
+  if (normalized === 'claude-hook') return 'Claude Code';
+  return null;
+}
+
+/** Format a harness token for display, preserving other display-safe harness strings. */
+export function formatHarnessName(harness) {
+  if (typeof harness !== 'string') return null;
+  const cleaned = harness.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  if (!cleaned) return null;
+  if (cleaned.toLowerCase() === 'claude-code') return 'Claude Code';
+  return cleaned;
+}
+
+/** Resolve CSS color variable for a task row, timeline bar, or status badge. */
+export function taskToneColor(task, evidence) {
+  if (evidence === 'stale' || evidence === 'unverified') return 'var(--amber)';
+  const status = String(task?.status || '').trim().toLowerCase();
+  if (status === 'failed' || status === 'cancelled') return 'var(--rose)';
+  if (task?.active === false || status === 'completed' || status === 'done') return 'var(--dim)';
+  if (isSessionTask(task)) return 'var(--violet)';
+  if (String(task?.role || '').toLowerCase().includes('review')) return 'var(--sky)';
+  return 'var(--mint)';
+}
+
+/** Summarize passive linked Git worktrees for overview, coverage, and drawer headers. */
+export function summarizeWorktrees(project) {
+  const list = Array.isArray(project?.worktrees) ? project.worktrees : [];
+  const count = list.length;
+  const dirtyCount = list.filter(wt => wt?.dirty === true).length;
+  const truncated = Boolean(project?.sources?.worktreesTruncated);
+  const rawTotal = project?.sources?.worktreesTotal;
+  const total = Number.isInteger(rawTotal) && rawTotal > count ? rawTotal : null;
+  const source = typeof project?.sources?.worktrees === 'string' && project.sources.worktrees.trim()
+    ? project.sources.worktrees.trim()
+    : null;
+  return { count, dirtyCount, truncated, total, source };
+}
+
 export function taskEvidence(task, project) {
   if (task.activityEvidence) return task.activityEvidence;
   const source = project.sources?.assignments;
@@ -35,7 +83,9 @@ export function describeWork(snapshot) {
     const tasks = project.tasks ?? [];
     const activeTasks = tasks.filter(task => task.active !== false && taskEvidence(task, project) === 'current');
     const age = Date.parse(snapshot.observedAt) - Date.parse(project.sources?.assignmentsObservedAt);
-    const complete = project.sources?.assignments === 'available' && age >= 0 && age < 60 * 60_000;
+    const complete = project.sources?.assignments === 'available'
+      && age >= 0 && age < 60 * 60_000
+      && !tasks.some(isSessionTask);
     const count = project.activeCount ?? { coverage: complete ? 'complete' : 'incomplete', verified: activeTasks.length };
     activity.set(project, { activeTasks, count });
     if (activeTasks.length) active.push(project);
@@ -489,6 +539,24 @@ export function summarizeCoverage(snapshot, project = null) {
     if (sources.assignmentsObservedAt) {
       details.push({ label: 'Assignments observed', value: sources.assignmentsObservedAt, tone: 'sub' });
     }
+    if (sources.worktrees) {
+      const wt = summarizeWorktrees(project);
+      let wtValue = sources.worktrees;
+      if (sources.worktrees === 'available') {
+        if (wt.count === 0) {
+          wtValue = 'None';
+        } else if (wt.truncated) {
+          wtValue = wt.total ? `${wt.count} of ${wt.total} linked` : `${wt.count}+ linked`;
+        } else {
+          wtValue = `${wt.count} linked`;
+        }
+      }
+      details.push({
+        label: 'Worktrees',
+        value: wtValue,
+        tone: sources.worktrees === 'available' ? 'sub' : 'dim',
+      });
+    }
   } else {
     const projectList = snapshot?.projects ?? [];
     const staleCount = projectList.filter(p => p.sources?.assignments === 'stale').length;
@@ -531,7 +599,8 @@ export function summarizeCoverage(snapshot, project = null) {
 /** Stable identifier for a task across snapshot refreshes. */
 export function taskIdentity(task, index = 0) {
   if (!task || typeof task !== 'object') return `task-${index}`;
-  return task.id || [task.sliceRef || '', task.title || 'task', task.startedAt || String(index)].join('::');
+  if (typeof task.id === 'string' && task.id.trim()) return task.id;
+  return [task.sliceRef || '', task.title || 'task', task.startedAt || String(index)].join('::');
 }
 
 /** Filter a slices snapshot for legacy slice-view.js (pre-Slice 4) honoring planFilter and openOnly. */

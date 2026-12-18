@@ -18,12 +18,17 @@ import {
   describeCapacityGauge,
   describeWork,
   filterSlicesSnapshot,
+  formatHarnessName,
   formatModelName,
   formatResetCountdown,
+  formatSessionSource,
   inferProvider,
+  isSessionTask,
   patchDashboardState,
   selectTelemetryGauges,
   summarizeCoverage,
+  summarizeWorktrees,
+  taskIdentity,
   timelineSpan,
 } from '../assets/work-dashboard/work-model.js';
 import { createProviderIcon, createUpshotLogo } from '../assets/work-dashboard/work-icons.js';
@@ -53,6 +58,7 @@ function createMockDom() {
       hidden: false,
       disabled: false,
       selected: false,
+      open: false,
       tabIndex: 0,
       scrollTop: 0,
       textContent: '',
@@ -2403,4 +2409,445 @@ test('passive worktree inventory security: rejects unrelated repo replacement, U
   assert.equal(hardenedByLabel.get('wt-unc-posix').behind, null);
   assert.equal(hardenedByLabel.get('wt-filtered').dirty, null);
   assert.doesNotMatch(JSON.stringify(hardened), /evil-host/);
+});
+
+test('work-model session helpers, worktree exclusion from activeCount, and coverage Worktrees row', () => {
+  assert.equal(isSessionTask({ kind: 'session' }), true);
+  assert.equal(isSessionTask({ kind: 'review' }), false);
+  assert.equal(isSessionTask(null), false);
+
+  assert.equal(formatSessionSource('t3'), 'T3');
+  assert.equal(formatSessionSource('claude-hook'), 'Claude Code');
+  assert.equal(formatSessionSource('other'), null);
+  assert.equal(formatSessionSource(''), null);
+  assert.equal(formatSessionSource(null), null);
+
+  assert.equal(formatHarnessName('claude-code'), 'Claude Code');
+  assert.equal(formatHarnessName('T3'), 'T3');
+  assert.equal(formatHarnessName('Codex'), 'Codex');
+  assert.equal(formatHarnessName('Claude\u0007Code'), 'Claude Code');
+  assert.equal(formatHarnessName('   '), null);
+  assert.equal(formatHarnessName(null), null);
+
+  // Passive worktrees are strictly excluded from activeTasks, active, byModel, and activeCount.
+  const work = describeWork({
+    observedAt: '2026-12-18T12:00:00Z',
+    projects: [
+      {
+        id: 'wt-only',
+        name: 'WT Only',
+        tasks: [],
+        worktrees: [
+          { id: 'a'.repeat(64), label: 'wt-dirty', branch: 'feat/wip', head: '12345678', detached: false, locked: false, prunable: false, dirty: true, ahead: 2, behind: 0 },
+        ],
+        sources: { plans: 'available', assignments: 'available', assignmentsObservedAt: '2026-12-18T11:59:00Z', worktrees: 'available' },
+      },
+      {
+        id: 'sess-proj',
+        name: 'Sess Proj',
+        tasks: [
+          { id: 't3-abc', kind: 'session', source: 't3', role: 'Session', title: 'T3 · main', status: 'started', active: true, model: 'gpt-5.4' },
+        ],
+        sources: { plans: 'available', assignments: 'available', assignmentsObservedAt: '2026-12-18T11:59:00Z' },
+      },
+    ],
+    pools: [],
+  });
+  assert.deepEqual(work.active.map(p => p.id), ['sess-proj']);
+  assert.deepEqual(work.byModel, [['gpt-5.4', 1]]);
+  assert.deepEqual(work.activity.get(work.projects[0]).count, { coverage: 'complete', verified: 0 });
+  assert.deepEqual(work.activity.get(work.projects[1]).count, { coverage: 'incomplete', verified: 1 });
+  assert.deepEqual(work.activeCount, { coverage: 'incomplete', verified: 1 });
+
+  // taskIdentity prefers opaque task.id over identical title/startedAt.
+  const s1 = { id: 'claude-111', kind: 'session', title: 'Claude Code · main', startedAt: '2026-12-18T11:50:00Z' };
+  const s2 = { id: 'claude-222', kind: 'session', title: 'Claude Code · main', startedAt: '2026-12-18T11:50:00Z' };
+  assert.notEqual(taskIdentity(s1, 0), taskIdentity(s2, 1));
+  assert.equal(taskIdentity({ ...s2, startedAt: '2026-12-18T11:55:00Z' }, 0), 'claude-222');
+
+  // summarizeCoverage adds informational Worktrees row without downgrading pill health.
+  const covLinked = summarizeCoverage(
+    { observedAt: '2026-12-18T12:00:00Z', capacitySource: 'available', projects: [] },
+    {
+      activeCount: { coverage: 'complete', verified: 1 },
+      worktrees: [{ id: 'a' }, { id: 'b' }],
+      sources: { plans: 'available', assignments: 'available', worktrees: 'available' },
+    },
+  );
+  assert.equal(covLinked.tone, 'mint');
+  assert.equal(covLinked.pillLabel, 'Coverage complete');
+  assert.ok(covLinked.details.some(d => d.label === 'Worktrees' && d.value === '2 linked'));
+
+  const covNone = summarizeCoverage(
+    { observedAt: '2026-12-18T12:00:00Z', capacitySource: 'available', projects: [] },
+    {
+      activeCount: { coverage: 'complete', verified: 0 },
+      worktrees: [],
+      sources: { plans: 'available', assignments: 'available', worktrees: 'available' },
+    },
+  );
+  assert.ok(covNone.details.some(d => d.label === 'Worktrees' && d.value === 'None'));
+
+  const covUnavailable = summarizeCoverage(
+    { observedAt: '2026-12-18T12:00:00Z', capacitySource: 'available', projects: [] },
+    {
+      activeCount: { coverage: 'complete', verified: 0 },
+      worktrees: [],
+      sources: { plans: 'available', assignments: 'available', worktrees: 'unavailable' },
+    },
+  );
+  assert.equal(covUnavailable.tone, 'mint', 'unavailable worktrees must not downgrade coverage pill health');
+  assert.equal(covUnavailable.pillLabel, 'Coverage complete');
+  assert.ok(covUnavailable.details.some(d => d.label === 'Worktrees' && d.value === 'unavailable'));
+
+  const truncated = summarizeWorktrees({
+    worktrees: Array.from({ length: 32 }, (_, i) => ({ id: `w${i}`, dirty: i < 2 })),
+    sources: { worktrees: 'available', worktreesTruncated: true, worktreesTotal: 35 },
+  });
+  assert.deepEqual(truncated, { count: 32, dirtyCount: 2, truncated: true, total: 35, source: 'available' });
+});
+
+test('Telemetry session pills, Task Inspector session/harness formatting, and multi-turn selection stay anchored by task.id', () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const collectText = node => [node.textContent, ...node.children.map(collectText)].join(' ');
+
+  const makeSnapshot = (secondStart) => ({
+    observedAt: '2026-12-18T12:00:00Z',
+    projects: [{
+      id: 'atlas',
+      name: 'Atlas',
+      slices: {
+        plans: [{ name: 'release-24', title: 'Release 2.4' }],
+        slices: [{ ref: 'release-24/1', plan: 'release-24', title: 'Planned work', state: 'in progress', ready: true, dependsOn: [], prs: [], path: 'p', anchor: 'a' }],
+      },
+      tasks: [
+        {
+          id: 'claude-aaa111',
+          kind: 'session',
+          source: 'claude-hook',
+          role: 'Session',
+          harness: 'claude-code',
+          model: 'claude-sonnet-4-6',
+          title: 'Claude Code · main',
+          sliceRef: 'release-24/1',
+          status: 'started',
+          active: true,
+          activityEvidence: 'current',
+          startedAt: '2026-12-18T11:45:00Z',
+        },
+        {
+          id: 'claude-bbb222',
+          kind: 'session',
+          source: 'claude-hook',
+          role: 'Session',
+          harness: 'claude-code',
+          model: 'claude-opus-4-6',
+          title: 'Claude Code · main',
+          status: 'started',
+          active: true,
+          activityEvidence: 'current',
+          startedAt: secondStart,
+        },
+        {
+          id: 't3-ccc333',
+          kind: 'session',
+          source: 't3',
+          role: 'Session',
+          harness: 'T3',
+          model: 'openai:gpt-5.4',
+          title: 'T3 · feat/ui',
+          status: 'started',
+          active: true,
+          activityEvidence: 'current',
+          startedAt: '2026-12-18T11:40:00Z',
+        },
+        {
+          id: 'plain-sess-444',
+          kind: 'session',
+          role: 'Session',
+          harness: 'claude-code',
+          title: 'Unattributed session',
+          status: 'started',
+          active: true,
+          activityEvidence: 'current',
+          startedAt: '2026-12-18T11:35:00Z',
+        },
+        {
+          id: 'upshot-1',
+          role: 'Implementation',
+          harness: 'claude-code',
+          model: 'claude-sonnet-4-6',
+          sliceRef: 'release-24/1',
+          title: 'Planned work',
+          status: 'started',
+          active: true,
+          activityEvidence: 'current',
+          startedAt: '2026-12-18T11:30:00Z',
+        },
+      ],
+      sources: { plans: 'available', assignments: 'partial', assignmentsObservedAt: '2026-12-18T12:00:00Z' },
+    }],
+    pools: [],
+  });
+
+  const controller = mountWorkView(root, makeSnapshot('2026-12-18T11:45:00Z'), {
+    projectId: 'atlas',
+    document: doc,
+    mountSlice: () => ({ update() {}, select() {}, setView() {}, renderInspector() {} }),
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  // Telemetry pills: session pills use violet tone and Session · <source> tags.
+  const pills = findAll(root, '.t-pill');
+  assert.equal(pills.length, 5);
+  assert.equal(pills[0].classList.contains('t-pill-session'), true);
+  assert.equal(pills[0].style.getPropertyValue('--c'), 'var(--violet)');
+  assert.equal(findAll(pills[0], '.t-pill-kind')[0].textContent, 'Session · Claude Code');
+  assert.equal(findAll(pills[2], '.t-pill-kind')[0].textContent, 'Session · T3');
+  assert.equal(findAll(pills[3], '.t-pill-kind')[0].textContent, 'Session');
+  assert.equal(pills[4].classList.contains('t-pill-session'), false);
+
+  // Select the SECOND identical-title/identical-start Claude session pill (claude-bbb222).
+  pills[1].click();
+  assert.equal(controller.getState().selectedTaskId, 'claude-bbb222');
+  const inspector = findAll(root, '.inspector')[0];
+  let inspText = collectText(inspector);
+  assert.match(inspText, /Session · Claude Code/);
+  assert.match(inspText, /Harness\s+Claude Code/);
+  assert.match(inspText, /Claude Opus 4\.6/);
+  assert.match(inspText, /Source\s+Claude Code/);
+  assert.match(inspText, /Ad-hoc session outside a planned slice\./);
+  assert.doesNotMatch(inspText, /Inspect linked slice/);
+
+  // Multi-turn refresh advances startedAt on claude-bbb222 -> selection stays anchored to claude-bbb222!
+  controller.update(makeSnapshot('2026-12-18T11:55:00Z'));
+  assert.equal(controller.getState().selectedTaskId, 'claude-bbb222');
+  inspText = collectText(inspector);
+  assert.match(inspText, /Claude Opus 4\.6/);
+  assert.doesNotMatch(inspText, /Claude Sonnet 4\.6/);
+
+  // First session (with injected sliceRef) STILL must never render Inspect linked slice button or Slice kv row.
+  findAll(root, '.t-pill')[0].click();
+  inspText = collectText(inspector);
+  assert.match(inspText, /Claude Sonnet 4\.6/);
+  assert.doesNotMatch(inspText, /Inspect linked slice/);
+  assert.doesNotMatch(inspText, /Slice\s+release-24\/1/);
+
+  // T3 session shows Session · T3 and Source T3.
+  findAll(root, '.t-pill')[2].click();
+  inspText = collectText(inspector);
+  assert.match(inspText, /Session · T3/);
+  assert.match(inspText, /Source\s+T3/);
+
+  // Unattributed session shows Session header without Source kv row.
+  findAll(root, '.t-pill')[3].click();
+  inspText = collectText(inspector);
+  assert.match(inspText, /Session/);
+  assert.doesNotMatch(inspText, /Source\s+(T3|Claude Code)/);
+
+  // Non-session Implementation task still formats claude-code -> Claude Code and renders Inspect linked slice CTA.
+  findAll(root, '.t-pill')[4].click();
+  inspText = collectText(inspector);
+  assert.match(inspText, /Routing · Implementation/);
+  assert.match(inspText, /Harness\s+Claude Code/);
+  assert.match(inspText, /Inspect linked slice/);
+
+  controller.destroy();
+});
+
+test('Overview worktree chips and Project-view collapsible Linked Worktrees drawer stay separate from activeCount, persist open state, and leak no raw paths', () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const collectText = node => [node.textContent, ...node.children.map(collectText)].join(' ');
+
+  const truncatedWorktrees = Array.from({ length: 32 }, (_, i) => ({
+    id: String(i).padStart(64, '0'),
+    label: `wt-${String(i + 1).padStart(2, '0')}`,
+    branch: `feat/b-${i + 1}`,
+    head: '12345678',
+    detached: false,
+    locked: false,
+    prunable: false,
+    dirty: i < 3,
+    ahead: i === 0 ? 1 : 0,
+    behind: 0,
+  }));
+
+  const makeSnapshot = (observedAt) => ({
+    observedAt,
+    activeCount: { coverage: 'complete', verified: 0 },
+    projects: [
+      {
+        id: 'alpha',
+        name: 'Alpha',
+        tasks: [],
+        activeCount: { coverage: 'complete', verified: 0 },
+        sources: { plans: 'available', assignments: 'available', assignmentsObservedAt: observedAt, worktrees: 'available' },
+        worktrees: [
+          {
+            id: 'a'.repeat(64),
+            label: 'wt-dirty',
+            branch: 'feat/dirty',
+            head: 'abc12345',
+            detached: false,
+            locked: false,
+            prunable: false,
+            dirty: true,
+            ahead: 2,
+            behind: 1,
+            path: '/secret/private/alpha-wt-dirty',
+          },
+          {
+            id: 'b'.repeat(64),
+            label: 'wt-detached',
+            branch: null,
+            head: 'def67890',
+            detached: true,
+            locked: true,
+            prunable: false,
+            dirty: false,
+            ahead: 0,
+            behind: 0,
+            reason: 'secret-lock-note',
+          },
+          {
+            id: 'c'.repeat(64),
+            label: 'wt-prunable',
+            branch: 'feat/gone',
+            head: '11223344',
+            detached: false,
+            locked: false,
+            prunable: true,
+            dirty: null,
+            ahead: null,
+            behind: null,
+          },
+        ],
+      },
+      {
+        id: 'beta',
+        name: 'Beta',
+        tasks: [],
+        activeCount: { coverage: 'complete', verified: 0 },
+        sources: {
+          plans: 'available',
+          assignments: 'available',
+          assignmentsObservedAt: observedAt,
+          worktrees: 'available',
+          worktreesTruncated: true,
+          worktreesTotal: 35,
+        },
+        worktrees: truncatedWorktrees,
+      },
+      {
+        id: 'gamma',
+        name: 'Gamma',
+        tasks: [],
+        activeCount: { coverage: 'complete', verified: 0 },
+        sources: { plans: 'available', assignments: 'available', assignmentsObservedAt: observedAt, worktrees: 'available' },
+        worktrees: [],
+      },
+    ],
+    pools: [],
+  });
+
+  const controller = mountWorkView(root, makeSnapshot('2026-12-18T12:00:00Z'), {
+    defaultFilter: 'projects',
+    document: doc,
+    mountSlice: () => ({ update() {}, select() {}, setView() {}, renderInspector() {} }),
+    panels: {
+      timeline: { ready: true, mountPanel: () => ({ update() {}, destroy() {} }) },
+      insights: { ready: false, mountPanel: () => ({ update() {}, destroy() {} }) },
+      settings: { ready: false, mountPanel: () => ({ update() {}, destroy() {} }) },
+    },
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  // Overview active count remains 0 despite linked/dirty worktrees.
+  assert.match(collectText(findAll(root, '.ov-counts')[0]), /0 active tasks/);
+
+  const projectRows = findAll(root, '.ov-project');
+  assert.equal(projectRows.length, 3);
+
+  const alphaChip = findAll(projectRows[0], '.ov-wt-chip')[0];
+  assert.ok(alphaChip);
+  assert.equal(alphaChip.textContent, '3 linked worktrees · 1 dirty');
+  assert.equal(alphaChip.title, 'Local Git worktrees (not counted as active agents)');
+  // Visually separated from activeLabel column (lives in nameCol, not actCol).
+  assert.equal(findAll(projectRows[0].children[2], '.ov-wt-chip').length, 0);
+  assert.match(collectText(projectRows[0].children[2]), /0 active tasks/);
+
+  const betaChip = findAll(projectRows[1], '.ov-wt-chip')[0];
+  assert.ok(betaChip);
+  assert.equal(betaChip.textContent, '32+ linked worktrees · 3 dirty');
+  assert.equal(betaChip.title, 'Local Git worktrees (not counted as active agents)');
+
+  assert.equal(findAll(projectRows[2], '.ov-wt-chip').length, 0, 'empty worktrees must omit overview chip');
+
+  // Open Alpha project view -> collapsible <details class="wt-section"> starts collapsed with all display-safe states.
+  projectRows[0].click();
+  let drawer = findAll(root, '.wt-section')[0];
+  assert.ok(drawer);
+  assert.equal(drawer.tagName, 'DETAILS');
+  assert.equal(drawer.open, false);
+
+  const drawerText = collectText(drawer);
+  assert.match(drawerText, /Linked worktrees \(3\)/);
+  assert.match(drawerText, /1 dirty/);
+  assert.match(drawerText, /Local Git checkouts · passive inventory, not counted as active agents/);
+  assert.match(drawerText, /wt-dirty/);
+  assert.match(drawerText, /feat\/dirty/);
+  assert.match(drawerText, /abc12345/);
+  assert.match(drawerText, /\+2 \/ -1/);
+  assert.match(drawerText, /Dirty/);
+  assert.match(drawerText, /wt-detached/);
+  assert.match(drawerText, /Detached/);
+  assert.match(drawerText, /def67890/);
+  assert.match(drawerText, /Clean/);
+  assert.match(drawerText, /Locked/);
+  assert.match(drawerText, /wt-prunable/);
+  assert.match(drawerText, /Status unavailable/);
+  assert.match(drawerText, /Prunable/);
+  assert.doesNotMatch(drawerText, /\/secret\/private/);
+  assert.doesNotMatch(drawerText, /secret-lock-note/);
+
+  // Expand drawer and run live controller.update() -> open state persists!
+  drawer.open = true;
+  drawer.dispatch('toggle');
+  controller.update(makeSnapshot('2026-12-18T12:01:00Z'));
+  drawer = findAll(root, '.wt-section')[0];
+  assert.equal(drawer.open, true, 'expanded worktrees drawer must persist across live update()');
+
+  // Switch to Timeline mode -> drawer stays open below Timeline and panel-host is never duplicated on update().
+  findAll(root, '.seg')[0].children.find(b => b.textContent === 'Timeline').click();
+  assert.equal(findAll(root, '.wt-section')[0].open, true);
+  controller.update(makeSnapshot('2026-12-18T12:02:00Z'));
+  assert.equal(findAll(root, '.panel-host').length, 1);
+  assert.equal(findAll(root, '.wt-section').length, 1);
+  assert.equal(findAll(root, '.wt-section')[0].open, true);
+
+  // Switch to Beta -> shows truncated "32 of 35", starts collapsed independently of Alpha.
+  const projSel = findAll(root, '#work-proj-sel')[0];
+  projSel.value = 'beta';
+  projSel.dispatch('change');
+  drawer = findAll(root, '.wt-section')[0];
+  assert.ok(drawer);
+  assert.equal(drawer.open, false);
+  assert.match(collectText(drawer), /Linked worktrees \(32 of 35\)/);
+  assert.match(collectText(drawer), /3 dirty/);
+
+  // Switch to Gamma (empty worktrees) -> omits .wt-section completely.
+  const projSel2 = findAll(root, '#work-proj-sel')[0];
+  projSel2.value = 'gamma';
+  projSel2.dispatch('change');
+  assert.equal(findAll(root, '.wt-section').length, 0);
+
+  // Switch back to Alpha -> persisted open state restores!
+  const projSel3 = findAll(root, '#work-proj-sel')[0];
+  projSel3.value = 'alpha';
+  projSel3.dispatch('change');
+  assert.equal(findAll(root, '.wt-section')[0].open, true);
+
+  controller.destroy();
 });

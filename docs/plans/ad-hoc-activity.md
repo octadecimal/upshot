@@ -129,40 +129,17 @@ Rules:
 
 ### Slice 5: Command Center UI for ad-hoc sessions and passive worktrees
 
-- **Status:** in progress
-- **Merge:** after testing
+- **Status:** merged in #204
+- **Merge:** on green
 - **Depends on:** Slice 1 and Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/198 (8bac0a93fbce067dc1efa6d2b335bef0566b24b8) on Dec 17, 2026.
+Updated the Command Center model, timeline, telemetry bar, task inspector, overview, and project workspace (`assets/work-dashboard/work-model.js`, `work-view.js`, `work-view.css`, `timeline-view.js`, `timeline-view.css`) to distinguish ad-hoc `Session` tasks with violet tone, `T3`/`Claude Code` source badges, formatted harness names, hidden-session plan-filter notices, and `task.id`-anchored multi-turn selection while suppressing slice jump links. Added muted Overview worktree chips, an informational `Worktrees` coverage row, and a collapsible per-project Linked Worktrees drawer persisting open state in a bounded map, with unit tests in `tests/work-dashboard.test.mjs` and `tests/timeline-view.test.mjs`.
 
-**Outcome** The Command Center clearly distinguishes ad-hoc `Session` tasks (with `T3` / `Claude Code` source badges, formatted harness names, stable multi-turn Inspector selection via opaque `task.id`, and no broken slice jump buttons) across Timeline, Telemetry, and Inspector, and surfaces passive linked Git worktrees in Overview rows and a collapsible Project-view section visually separated from verified active counts.
+Rules:
 
-**Changes for members** Ad-hoc sessions appear with a distinct violet `Session` tone and source badge (`T3` or `Claude Code`) in the telemetry bar, timeline, and task inspector; selecting a session stays anchored across live multi-turn refreshes; filtering by a plan explains when ad-hoc sessions are hidden; Overview rows show a subtle linked-worktree indicator; and Project view offers a collapsible Linked Worktrees drawer explicitly labeled as passive local checkouts not counted as active agents.
-
-The slice covers:
-
-- Updating `assets/work-dashboard/work-model.js` (Decision 1):
-  - Add pure helpers `isSessionTask(task)`, `formatSessionSource(source)` (`"t3"` → `"T3"`, `"claude-hook"` → `"Claude Code"`, otherwise `null`), and `formatHarnessName(harness)` (`"claude-code"` → `"Claude Code"`, preserving other display-safe harness strings).
-  - Keep `describeWork()` counting active current `Session` tasks in `activeTasks` / `activeCount` while keeping `project.worktrees` strictly excluded from `activeTasks`, `active`, `byModel`, and `activeCount`.
-  - Keep `taskIdentity(task, index)` using projected opaque `task.id` first so multi-turn `Session` tasks with identical synthesized labels (`"Claude Code · main"`) or advancing `startedAt` never collide or drop Inspector selection on refresh.
-  - Update `summarizeCoverage()` to include an informational `Worktrees` row when `sources.worktrees` is present (`N linked`, `None`, or `unavailable`) without downgrading coverage pill health.
-- Updating `assets/work-dashboard/timeline-view.js` and `assets/work-dashboard/timeline-view.css`:
-  - Give active `Session` tasks a distinct `var(--violet)` tone in `taskToneColor()` (preserving `var(--mint)` for Implementation, `var(--sky)` for Review, `var(--amber)` for stale/unverified, `var(--rose)` for failed/cancelled, and `var(--dim)` for completed).
-  - Render a `Session` badge and sanitized source label (`T3` / `Claude Code`) in the timeline row metadata and tooltip.
-  - Never render a slice jump button (`tl-slice-jump`) on `kind === "session"` tasks.
-  - When `planFilter !== "all"` hides unlinked tasks that include ad-hoc sessions, update the `tl-note` banner to call out the hidden ad-hoc session count and how to view them (`All plans`).
-- Updating `assets/work-dashboard/work-view.js` and `assets/work-dashboard/work-view.css`:
-  - **Telemetry active pills (`renderTelemetry()`):** style active `Session` pills with `var(--violet)` and a compact source/kind tag (`Session · T3` / `Session · Claude Code`).
-  - **Task Inspector (`renderInspector()`):** format `task.harness` with `formatHarnessName()` (rendering `"claude-code"` as `"Claude Code"`), and when inspecting a `Session` task, show header `Session · <source>` (or `Session`), add a `Source` key-value row when `task.source` is present, show `"Ad-hoc session outside a planned slice."` when `task.rationale` is absent, and never render an `"Inspect linked slice →"` button.
-  - **All-projects Overview (`renderOverview()`):** when `project.worktrees?.length > 0`, show a subtle muted worktree indicator chip (e.g., `2 linked worktrees · 1 dirty`, or `32+ linked worktrees` when `sources.worktreesTruncated`) with tooltip `"Local Git worktrees (not counted as active agents)"`, visually separated from `activeLabel(info.count)`.
-  - **Project view (`renderWorkspace()`):** when `project.worktrees?.length > 0`, render a collapsible `<details class="wt-section">` section below the workspace view showing `Linked worktrees (N)` (or `32 of M` when truncated), dirty count pill, explicit passive caption (`"Local Git checkouts · passive inventory, not counted as active agents"`), and rows displaying only display-safe fields (`label`, `branch` / `Detached`, short `head`, `Dirty` / `Clean` / `Status unavailable`, `+ahead / -behind`, `Locked`, `Prunable`). Persist each project's expanded/collapsed drawer state across live `/api/snapshot` refreshes in a bounded in-memory map.
-- Maintaining strict zero DOM HTML sinks (`innerHTML`, `outerHTML`, `insertAdjacentHTML`) and zero inline `style="..."` attributes across all `assets/work-dashboard/*.js` edits (using CSS classes and `style.setProperty('--...', ...)` only).
-
-**Verify** Unit tests in `tests/work-dashboard.test.mjs` and `tests/timeline-view.test.mjs` verify:
-
-- `Session` badges, `var(--violet)` tone, `T3` / `Claude Code` source labels, and `"claude-code"` → `"Claude Code"` harness formatting in Telemetry pills, Timeline rows, and Task Inspector; no slice jump button on session tasks; explicit hidden-sessions banner under a plan filter; and two sessions with identical titles/start times plus a multi-turn `startedAt` update keep the exact selected session anchored in the Inspector via `task.id`.
-- Overview worktree chip (including dirty and truncated states) stays visually and numerically separate from `activeCount`, and Project-view collapsible Linked Worktrees section renders all display-safe states, preserves open state across `controller.update()`, omits when `worktrees` is empty, and never leaks raw paths.
-- Existing zero-DOM-sink static guard tests and all checks in `docs/contributing.md#validate` pass.
+- Identify ad-hoc sessions via `isSessionTask(task)` (`kind === "session"`), format allowlisted sources via `formatSessionSource()` and harnesses via `formatHarnessName()`, and never render slice jump buttons or `"Inspect linked slice →"` controls for session tasks.
+- Anchor task selection through `taskIdentity(task, index)` using opaque `task.id` first so concurrent same-title sessions and multi-turn `startedAt` updates preserve exact Inspector selection across refreshes.
+- Keep passive `project.worktrees` strictly excluded from `activeTasks`, `active`, `byModel`, `activeCount`, and coverage pill health, render only display-safe fields (never raw paths or lock/prune reason text), and keep all dashboard JS free of DOM HTML sinks and inline `style="..."` attributes.
 
 ## Considered and set aside
 
