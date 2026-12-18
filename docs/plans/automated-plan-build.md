@@ -57,28 +57,15 @@ Running multi-slice features through Upshot today exposes recurring friction, wa
 
 ### Slice 1: Promote Gemini 4 Neon to `planner` for 3-way frontier routing
 
-- **Status:** in progress
+- **Status:** merged in #182
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 17, 2026.
+Profiled Gemini 4 Neon on `antigravity` for the `planner` role at `quality: 2, default: true`, updated provider, profile, workflow, and privacy documentation for 3-way frontier planning and independent cross-provider plan review, and verified routing selection and precedence with deterministic tests.
 
-**Outcome** `tools/routing/profiles.mjs` profiles Gemini 4 Neon on `antigravity` for the `planner` role at `quality: 2, default: true` (equal to Claude Fable and Codex Astra), provider and workflow documentation reflect 3-way frontier planning and cross-provider review (including quality-2 frontier precedence over quality-1 fallback), and deterministic routing tests prove Neon is selected for unbounded planning and independent plan reviews when eligible.
-
-**Changes for members** Antigravity's Gemini 4 Neon (`high` thought level) can now serve as a frontier planner and independent cross-provider plan reviewer alongside Claude and Codex in 3-way routed workflows.
-
-The slice covers:
-
-- Adding `row('antigravity', 'google', 'neon', 'planner', 2, true)` to `PROFILES` in `tools/routing/profiles.mjs` (Decision 8).
-- Updating `## Role mapping` in `references/providers/antigravity.md` so the `planner` row lists only `` `Neon` `` (preserving the backtick-parsing invariant in `tests/routing-profiles.test.mjs`, which extracts every backticked token in column 2 as a model family), documenting `thought_level` `high` as the planning default (more effort when warranted) in the prose below the table, and noting Neon's participation in 3-way frontier planning and independent cross-provider review while keeping `Hydrogen` and non-Gemini models on `antigravity` unprofiled for `planner`.
-- Updating `references/routing-profiles.md` to document Gemini 4 Neon's `planner` profile (`quality: 2, default: true`, equal to Fable and Astra across providers, ranking all three quality-2 frontier planners ahead of quality-1 planner fallback `opus` whenever another quality-2 route is eligible within scope) alongside its `worker.routine` and `worker.difficult` entries.
-- Updating the Model routing table in `docs/workflow.md` to add an `Antigravity` column (`Neon` for Planner/designer, `Hydrogen` for Narrow worker, `Hydrogen or Neon` for Routine worker, `Neon` for Difficult worker) and linking `references/providers/antigravity.md`.
-- Updating `PRIVACY.md` (and its "Last changed" date) to reflect that `tools/routing/profiles.mjs` profiles Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity.
-- Expanding `tests/routing-profiles.test.mjs` and `tests/routing-delegation.test.mjs` (and verifying `tests/insights-settings.test.mjs` if affected) to assert:
-  - `profileFor('gemini-4-neon', 'planner', 'antigravity')` returns `{ quality: 2, default: true }` and equals Fable and Astra's `planner` quality;
-  - `profileFor('gemini-4-hydrogen', 'planner', 'antigravity')` and `profileFor('claude-opus-5-5', 'planner', 'antigravity')` remain `null`;
-  - `selectAssignment` and `routeAssignments` admit `gemini-4-neon` on `antigravity` for an unbounded `planner` assignment and for a 3-way independent cross-provider plan review (for example with `independentOf: ['anthropic', 'openai']`, or when Fable is unavailable/exhausted and Neon or Astra outranks quality-1 Opus), while holding unprofiled `gemini-4-neon` without `attachProfile` or on another host.
-
-**Verify** `node --test tests/routing-profiles.test.mjs tests/routing-delegation.test.mjs tests/routing-assignments.test.mjs tests/routing-selector.test.mjs tests/insights-settings.test.mjs` passes, and all checks in `docs/contributing.md#validate` pass (including `python tests/out_of_box.py`, `python -m unittest discover -s tests -v`, `python tests/baseline_lines.py check`, and `node tools/upshot.mjs plans check`).
+Rules:
+- `tools/routing/profiles.mjs` profiles `gemini-4-neon` on `antigravity` for `planner` at `quality: 2, default: true`, leaving `Hydrogen` and non-Gemini models on `antigravity` unprofiled for `planner`.
+- `references/providers/antigravity.md` lists only `` `Neon` `` in the `planner` row of `## Role mapping` so the `tests/routing-profiles.test.mjs` table parser maps every backticked token in column 2 to `PROFILES`, and documents `thought_level` `high` in prose below the table.
+- Shared `references/routing-profiles.md` stays provider-neutral (`test_shared_text_is_provider_neutral`), while `docs/workflow.md` adds the `Antigravity` column to its Model routing table and `PRIVACY.md` records the `planner` and cross-provider plan review profiling.
 
 ### Slice 2: Fresh-context frontier plan authoring, local-first adversary review, and planner triage
 
