@@ -28,7 +28,8 @@ that other projects install.
 - Releases go through a release pull request (on branch `release-<version>`)
   that bumps the version across the plugin manifests, `package.json`,
   `docs/install.md`, `site/index.html`, and `tests/test_package.py` and
-  updates [CHANGELOG.md](CHANGELOG.md).
+  updates [CHANGELOG.md](CHANGELOG.md). A release pull request never merges on
+  green or under a merge exception.
 - Publishing a release and changing another repository need separate
   authorization. Never infer either from green CI.
 - The repository is `octadecimal/upshot`. Never create a repository under the
@@ -58,7 +59,9 @@ that other projects install.
 - Upshot's shipped files (`skills/`, `references/`, `scripts/`, `tools/`,
   `tests/`) never name a project that uses Upshot. Plans under `docs/plans/`
   may.
-- Use the `upshot-` prefix for skill names.
+- Use the `upshot-` prefix for skill names. Adding a skill updates the counts
+  in `README.md`, `docs/install.md`, `site/index.html`, and `EXPECTED_SKILLS`
+  in `tests/test_package.py`.
 - No tracked file holds the plugin's earlier name, in its text or its path. A
   package test fails it, with four exemptions: `docs/plans/`, this plan's row
   in `docs/plans.md`, the plan's own name in a link or a slice reference, and
