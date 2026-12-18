@@ -1838,3 +1838,8 @@ test('dashboard resolve maps roots, subdirectories, and linked worktrees without
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test('work-view.css hides standalone slice header when upshot-slices is on .shell-slice-host', () => {
+  const css = readFileSync(join(dashboardAssetsDir, 'work-view.css'), 'utf8');
+  assert.match(css, /\.shell-slice-host\.upshot-slices\s*>\s*\.header\b[\s\S]*?display:\s*none;/);
+});
