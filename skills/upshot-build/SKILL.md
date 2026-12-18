@@ -367,8 +367,9 @@ for the user, before starting the next.
 When publishing for a registered project under
 [dashboard observations](../../references/routed-assignments.md#publish-dashboard-observations),
 give the slice one stable opaque task `id` (for example `<plan>-<slice-id>`)
-and a distinct `attemptId` per active coding pass (for example
-`<task-id>-inline-1`, incrementing on follow-up edits). Publish `started` (with
+and a run-scoped, distinct `attemptId` per active coding pass (for example
+`<task-id>-<run-id-prefix>-inline-1`, incrementing per pass within that run so
+later coordinator runs never collide with earlier terminal records). Publish `started` (with
 `sliceRef`, display title, and the coordinator's confirmed harness and model)
 when starting the pass, and verified heartbeats only during active coordinator
 work on that pass. Publish `completed` for that `attemptId` when the slice

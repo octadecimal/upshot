@@ -190,7 +190,9 @@ export function openRegistry(home = homedir()) {
     if (exact) return { registered: true, ambiguous: false, project: exact };
     const matches = entries.filter(entry => {
       try {
-        return gitPaths(entry.path)?.common === target.common;
+        const entryCanonical = canonicalPath(entry.path);
+        const info = gitPaths(entryCanonical);
+        return Boolean(info && info.top === entryCanonical && info.common === target.common);
       } catch {
         return false;
       }

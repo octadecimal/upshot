@@ -82,7 +82,7 @@ Rules:
 
 - `dashboard resolve [PATH]` uses local read-only Git plumbing (`--no-optional-locks`, `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`, `GIT_TERMINAL_PROMPT=0`) and matches in strict order: exact registered root, unique Git common-dir, `ambiguous: true` on multiple common-dir matches, or `registered: false`.
 - `dashboard remove` matches only registered ID or registered root path and refuses linked worktree paths.
-- Build coordinators resolve `projectId` once at build start, publish external launches, inline slice passes (with a stable task `id` and per-pass `attemptId`, completing on park at a ready PR), and `kind: "review"` attempts under one `runId`, and never publish heartbeats or completions from PR/CI status alone.
+- Build coordinators resolve `projectId` once at build start, publish external launches, inline slice passes (with a stable task `id` and run-scoped per-pass `attemptId`, completing on park at a ready PR), and `kind: "review"` attempts under one `runId`, and never publish heartbeats or completions from PR/CI status alone.
 
 ## Considered and set aside
 

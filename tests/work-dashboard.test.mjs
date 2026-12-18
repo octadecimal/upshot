@@ -1801,6 +1801,35 @@ test('dashboard resolve maps roots, subdirectories, and linked worktrees without
     assert.equal(parsed.registered, false);
     assert.equal(parsed.ambiguous, true);
     assert.equal(registry.list().length, 2);
+
+    // Case 1: Stale inner registration inside an enclosing repo must not match outer repo.
+    const outerRepo = join(scratch, 'outer-repo');
+    const innerRepo = join(outerRepo, 'inner');
+    mkdirSync(outerRepo, { recursive: true });
+    initRepo(outerRepo);
+    mkdirSync(innerRepo, { recursive: true });
+    initRepo(innerRepo);
+    const innerEntry = registry.register(innerRepo, 'Inner');
+    rmSync(join(innerRepo, '.git'), { recursive: true, force: true });
+    assert.deepEqual(registry.resolve(outerRepo), {
+      registered: false,
+      ambiguous: false,
+      project: null,
+    });
+    registry.remove(innerEntry.id);
+
+    // Case 2: Removed nested linked worktree leaving an empty dir must not cause ambiguity.
+    registry.remove(wtEntry.id);
+    const nestedWt = join(mainRepo, '.worktrees', 'x');
+    runGit(mainRepo, ['worktree', 'add', '-b', 'wt-nested', nestedWt]);
+    registry.register(nestedWt, 'Nested WT');
+    runGit(mainRepo, ['worktree', 'remove', '--force', nestedWt]);
+    mkdirSync(nestedWt, { recursive: true });
+    assert.deepEqual(registry.resolve(wtTwo), {
+      registered: true,
+      ambiguous: false,
+      project: mainEntry,
+    });
   } finally {
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;
