@@ -103,21 +103,34 @@ export function revListCounts(root, left, right, options = {}) {
   }
 }
 
-function verifyRootAndHead(root) {
+export function inspectLocalGitRoot(root, options = {}) {
   if (!isLocalPath(root)) return null;
   try {
     if (canonicalPath(root) !== root) return null;
+    const rootStat = lstatSync(root, { throwIfNoEntry: false });
+    if (!rootStat || !rootStat.isDirectory()) return null;
     if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) return null;
-    const lines = runGitText(root, [
-      'rev-parse', '--path-format=absolute', '--show-toplevel', '--verify', '--quiet', 'HEAD^{commit}',
-    ]).trimEnd().split(/\r?\n/);
-    if (lines.length !== 2) return null;
-    const [top, headOid] = lines;
-    if (!isLocalPath(top) || canonicalPath(top) !== root || !COMMIT_OID.test(headOid)) return null;
-    return headOid;
+    const raw = runGitText(root, [
+      'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir',
+      '--revs-only', 'HEAD^{commit}',
+    ], [], options);
+    const lines = raw.trimEnd().split(/\r?\n/);
+    if (lines.length !== 3 && lines.length !== 4) return null;
+    const [rawTop, rawGitDir, rawCommonDir, rawHead] = lines;
+    if (!isLocalPath(rawTop) || !isLocalPath(rawGitDir) || !isLocalPath(rawCommonDir)) return null;
+    const top = canonicalPath(rawTop);
+    const gitDir = canonicalPath(rawGitDir);
+    const commonDir = canonicalPath(rawCommonDir);
+    if (!isLocalPath(top) || !isLocalPath(gitDir) || !isLocalPath(commonDir) || top !== root) return null;
+    const headOid = rawHead && COMMIT_OID.test(rawHead) ? rawHead : null;
+    return { top, gitDir, commonDir, headOid };
   } catch {
     return null;
   }
+}
+
+function verifyRootAndHead(root) {
+  return inspectLocalGitRoot(root)?.headOid ?? null;
 }
 
 function readOptionalGitLine(root, args, options = {}) {
@@ -396,7 +409,7 @@ function loadWorkingTreePlans(root) {
  * behind its local remote-tracking default branch, read plans from that local Git ref without
  * network access or repository writes.
  */
-export function loadProjectPlans(root) {
+export function loadProjectPlans(root, { gitRoot } = {}) {
   if (!isLocalPath(root)) return { loaded: null, sources: {} };
   try {
     if (canonicalPath(root) !== root) return { loaded: null, sources: {} };
@@ -404,7 +417,9 @@ export function loadProjectPlans(root) {
     return { loaded: null, sources: {} };
   }
 
-  const headOid = verifyRootAndHead(root);
+  const headOid = gitRoot !== undefined
+    ? (gitRoot && gitRoot.top === root ? gitRoot.headOid : null)
+    : verifyRootAndHead(root);
   if (!headOid) {
     return { loaded: loadWorkingTreePlans(root), sources: {} };
   }

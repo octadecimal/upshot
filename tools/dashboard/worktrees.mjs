@@ -132,8 +132,10 @@ function inspectGitCheckout(dir, deps, gitOptions) {
   }
 }
 
-function resolveProjectDefaultOid(root, deps, gitOptions) {
-  const rootHeadOid = deps.resolveCommit(root, 'HEAD', gitOptions);
+function resolveProjectDefaultOid(root, deps, gitOptions, knownHeadOid) {
+  const rootHeadOid = knownHeadOid !== undefined
+    ? knownHeadOid
+    : deps.resolveCommit(root, 'HEAD', gitOptions);
   if (rootHeadOid) {
     const resolved = deps.resolveDefaultRef(root, rootHeadOid, gitOptions);
     if (resolved?.defaultOid) return resolved.defaultOid;
@@ -190,18 +192,26 @@ export function inspectProjectWorktrees(root, options = {}) {
   if (!isLocalPath(root)) return unavailable();
 
   let canonicalRoot;
-  try {
-    canonicalRoot = deps.canonicalPath(root);
-  } catch {
-    return unavailable();
-  }
-  if (!isLocalPath(canonicalRoot) || canonicalRoot !== root) return unavailable();
-  const rootStat = deps.lstatSync(canonicalRoot, { throwIfNoEntry: false });
-  if (!rootStat || !rootStat.isDirectory()) return unavailable();
-  if (!deps.lstatSync(join(canonicalRoot, '.git'), { throwIfNoEntry: false })) return unavailable();
+  let rootCheck;
+  const hasCustomDeps = Boolean(options.canonicalPath || options.lstatSync || options.runGitText);
+  if (options.gitRoot !== undefined && !hasCustomDeps) {
+    if (!options.gitRoot || options.gitRoot.top !== root) return unavailable();
+    canonicalRoot = root;
+    rootCheck = { ok: true, timedOut: false, info: options.gitRoot };
+  } else {
+    try {
+      canonicalRoot = deps.canonicalPath(root);
+    } catch {
+      return unavailable();
+    }
+    if (!isLocalPath(canonicalRoot) || canonicalRoot !== root) return unavailable();
+    const rootStat = deps.lstatSync(canonicalRoot, { throwIfNoEntry: false });
+    if (!rootStat || !rootStat.isDirectory()) return unavailable();
+    if (!deps.lstatSync(join(canonicalRoot, '.git'), { throwIfNoEntry: false })) return unavailable();
 
-  const rootCheck = inspectGitCheckout(canonicalRoot, deps, gitOptions);
-  if (!rootCheck.ok || rootCheck.info.top !== canonicalRoot) return unavailable();
+    rootCheck = inspectGitCheckout(canonicalRoot, deps, gitOptions);
+    if (!rootCheck.ok || rootCheck.info.top !== canonicalRoot) return unavailable();
+  }
   const rootCommonDir = rootCheck.info.commonDir;
 
   // Fast path: a primary checkout with no <git-common-dir>/worktrees directory has no linked worktrees.
@@ -289,7 +299,9 @@ export function inspectProjectWorktrees(root, options = {}) {
   const totalCount = candidates.length;
   const truncated = totalCount > maxWorktrees;
   const selected = truncated ? candidates.slice(0, maxWorktrees) : candidates;
-  const defaultOid = selected.length > 0 ? resolveProjectDefaultOid(canonicalRoot, deps, gitOptions) : null;
+  const defaultOid = selected.length > 0
+    ? resolveProjectDefaultOid(canonicalRoot, deps, gitOptions, rootCheck.info.headOid)
+    : null;
 
   const worktrees = selected.map(candidate => {
     const { stanza, local, canonicalWorktreePath, id, label } = candidate;

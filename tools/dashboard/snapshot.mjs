@@ -16,7 +16,7 @@ import {
   normalizePoolId,
 } from './capacity-store.mjs';
 import { sliceRefPattern } from './observations.mjs';
-import { loadProjectPlans } from './plan-source.mjs';
+import { inspectLocalGitRoot, loadProjectPlans } from './plan-source.mjs';
 import { canonicalPath } from './registry.mjs';
 import { buildSliceSnapshot } from './slice-browser.mjs';
 import { inspectProjectWorktrees } from './worktrees.mjs';
@@ -38,9 +38,9 @@ function keyed(records, key) {
   return new Map(list(records).filter(record => text(record?.[key])).map(record => [record[key], record]));
 }
 
-function projectPlans(entry, githubRepo) {
+function projectPlans(entry, githubRepo, gitRoot) {
   try {
-    const { loaded, sources } = loadProjectPlans(entry.path);
+    const { loaded, sources } = loadProjectPlans(entry.path, { gitRoot });
     if (!loaded) return { slices: null, sources };
     const slices = buildSliceSnapshot(loaded, {
       project: entry.name,
@@ -52,9 +52,9 @@ function projectPlans(entry, githubRepo) {
   }
 }
 
-function projectWorktrees(entry) {
+function projectWorktrees(entry, gitRoot) {
   try {
-    return inspectProjectWorktrees(entry?.path);
+    return inspectProjectWorktrees(entry?.path, { gitRoot });
   } catch {
     return { worktrees: [], sources: { worktrees: 'unavailable' } };
   }
@@ -149,8 +149,9 @@ function deduplicateRecords(latest, details, projectObservedAt, now) {
 }
 
 function describeProject(entry, source, now) {
-  const { slices, sources: planSources } = projectPlans(entry, source?.githubRepo);
-  const { worktrees, sources: worktreeSources } = projectWorktrees(entry);
+  const gitRoot = inspectLocalGitRoot(entry?.path);
+  const { slices, sources: planSources } = projectPlans(entry, source?.githubRepo, gitRoot);
+  const { worktrees, sources: worktreeSources } = projectWorktrees(entry, gitRoot);
   const byRef = keyed(slices?.slices, 'ref');
   const details = keyed(source?.tasks, 'id');
   const candidates = keyed(source?.candidates, 'routeId');
