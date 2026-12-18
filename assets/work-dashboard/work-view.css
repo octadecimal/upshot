@@ -1070,6 +1070,7 @@ body {
   min-width: 0;
 }
 
+.shell-slice-host.upshot-slices > .header,
 .shell-slice-host .upshot-slices > .header {
   display: none;
 }
