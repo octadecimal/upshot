@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upshot — Plan, build, and review software with coding agents</title>
+  <meta name="description" content="A local plugin for Claude Code, Codex, and Antigravity. Compare designs, split features into parallel pull requests, enforce TDD and cross-provider review, and track slices in a local Command Center.">
+  <link rel="canonical" href="https://upshot-plugin.com/">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://upshot-plugin.com/">
+  <meta property="og:title" content="Upshot — Plan, build, and review software with coding agents">
+  <meta property="og:description" content="Compare designs, build slices in parallel Git worktrees, enforce red-green TDD and independent cross-provider review, and inspect everything in a local Command Center.">
+  <meta property="og:image" content="https://upshot-plugin.com/assets/readme/atlas-project.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0b0f14">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Upshot home">
+        <svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true">
+          <rect width="512" height="512" rx="112" fill="#16233B"/>
+          <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#34476C" stroke-width="12"/>
+          <path d="M168 214V298a88 88 0 0 0 176 0V172" fill="none" stroke="#F4F1EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="344" cy="158" r="56" fill="#16233B"/>
+          <circle cx="344" cy="158" r="40" fill="#F6A623"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand-name">Upshot</span>
+          <span class="brand-ver">3.2</span>
+        </span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation">
+        <span></span><span></span>
+      </button>
+
+      <nav class="site-nav" id="primary-nav" aria-label="Primary">
+        <a href="#workflow">Workflow</a>
+        <a href="#dashboard">Dashboard</a>
+        <a href="#skills">Skills</a>
+        <a href="#install">Install</a>
+        <a class="nav-gh" href="https://github.com/octadecimal/upshot" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            Plugin for Claude Code, Codex &amp; Antigravity
+          </div>
+          <h1>Plan, build, and review software with coding agents.</h1>
+          <p class="hero-lead">
+            Upshot is a structured workflow plugin and local Command Center. Compare designs before writing code, split features into parallel worktree pull requests, enforce red-green TDD and independent cross-provider review, and start with a single bug without adopting the full planning workflow.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">Get started</a>
+            <a class="btn btn-ghost" href="https://github.com/octadecimal/upshot" target="_blank" rel="noopener noreferrer">View on GitHub <span aria-hidden="true">↗</span></a>
+          </div>
+          <ul class="host-list" aria-label="Supported environments">
+            <li>Claude Code</li>
+            <li>Codex</li>
+            <li>Antigravity CLI</li>
+            <li>Optional T3 Code</li>
+          </ul>
+        </div>
+
+        <div class="hero-stage">
+          <figure class="shot-frame hero-shot">
+            <div class="shot-chrome" aria-hidden="true">
+              <span class="chrome-dots"><i></i><i></i><i></i></span>
+              <span class="chrome-label">Command Center · All projects</span>
+              <span class="chrome-pill">Local loopback</span>
+            </div>
+            <button class="shot-zoom-trigger" type="button" data-zoom-src="assets/readme/atlas-overview.png" data-zoom-caption="All-projects Overview — registered repositories, active tasks, and which project needs human review." aria-label="Expand All-projects Overview screenshot">
+              <img src="assets/readme/atlas-overview.png" alt="Upshot Command Center All-projects Overview showing four registered projects, six active tasks across Gemini, Astra, and Claude Sonnet, and one project waiting for hands-on testing." width="1440" height="840">
+            </button>
+            <figcaption class="shot-bar">
+              <span><strong>Command Center included</strong> — live local timeline, board, DAG &amp; routing evidence.</span>
+              <a class="jump-link" href="#dashboard">Explore all 5 views ↓</a>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACT 1: WORKFLOW ================= -->
+    <section class="section" id="workflow">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">01 · The Workflow</div>
+          <h2>From first question to merged pull request</h2>
+          <p>
+            Follow one feature — adding CSV export to a paginated table — to see how Upshot structures design decisions, parallel execution, verification, and multi-provider routing.
+          </p>
+        </div>
+
+        <div class="workflow-list">
+          <!-- Step 1 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">01 · Brainstorm</div>
+              <h3>Get independent takes before models compare</h3>
+              <p>
+                Ask for separate approaches before contributors see each other’s answer. Upshot surfaces the real disagreements back to you, and you can invite one contributor to defend a tradeoff.
+              </p>
+              <blockquote class="prompt-quote">
+                “Should CSV export include every matching row or just the current page? Get a second opinion before we plan it.”
+              </blockquote>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Independent briefs · Roundtable synthesis</div>
+              <div class="opinions-grid">
+                <div class="mini-card">
+                  <div class="mini-tag sky">✦ Gemini</div>
+                  <p>Export every match. Page size is a display preference, and changing it shouldn’t change the downloaded file.</p>
+                </div>
+                <div class="mini-card">
+                  <div class="mini-tag amber">✳ Claude</div>
+                  <p>Large exports can take minutes. Show the row count up front and let people choose what they need.</p>
+                </div>
+              </div>
+              <div class="decision-bar">
+                <span class="pill-mint">Decision</span>
+                <span>Default to all matches and offer the current page as a second option.</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 2 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">02 · Interactive Mockups</div>
+              <h3>Compare live layouts and keep the rationale</h3>
+              <p>
+                Try the same data in competing layouts in a local preview, then record the approved revision and why it won. The checkpoint survives fresh sessions and feeds straight into planning.
+              </p>
+              <blockquote class="prompt-quote">
+                “Keep the button from A. When I click it, open B with the row count visible.”
+              </blockquote>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Approved study · Try the live dialog below</div>
+              <div class="mockup-split">
+                <div class="mini-card">
+                  <div class="mini-tag dim">A · Toolbar entry</div>
+                  <div class="mock-toolbar">
+                    <span>24 matches</span>
+                    <span class="mock-btn">Export ▾</span>
+                  </div>
+                  <div class="mock-rows">
+                    <div><span>Cedar</span><span>Active</span></div>
+                    <div><span>Elm</span><span>Active</span></div>
+                    <div><span>Maple</span><span>Active</span></div>
+                  </div>
+                </div>
+                <div class="mini-card mock-dialog">
+                  <div class="mini-tag mint">B · Export dialog (interactive)</div>
+                  <div class="mock-q">Which rows?</div>
+                  <div class="export-toggle" role="group" aria-label="CSV export row scope">
+                    <button class="export-opt is-active" type="button" data-export-count="24" aria-pressed="true">All matches (24)</button>
+                    <button class="export-opt" type="button" data-export-count="10" aria-pressed="false">This page (10)</button>
+                  </div>
+                  <div class="mock-export-cta" id="export-cta">Export 24 rows ↓</div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 3 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">03 · Plans &amp; Parallel Builds</div>
+              <h3>Plans in Markdown, workers in isolated worktrees</h3>
+              <p>
+                Plans live right in your repository under <code>docs/plans/</code>. Each authorized slice gets its own Git worktree and pull request. Independent slices run together while downstream work waits for prerequisites to merge.
+              </p>
+              <div class="inline-cmd">
+                <code>node tools/upshot.mjs plans ready --all</code>
+              </div>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Slice dependency graph · Isolated worktrees</div>
+              <div class="dag">
+                <div class="dag-col">
+                  <div class="dag-node is-parallel">
+                    <div class="dag-title">CSV writer</div>
+                    <div class="dag-meta mint">● Parallel · PR #41</div>
+                  </div>
+                  <div class="dag-node is-parallel">
+                    <div class="dag-title">Export dialog</div>
+                    <div class="dag-meta mint">● Parallel · PR #42</div>
+                  </div>
+                </div>
+                <div class="dag-arrow" aria-hidden="true">→</div>
+                <div class="dag-col">
+                  <div class="dag-node">
+                    <div class="dag-title">Connect export</div>
+                    <div class="dag-meta amber">◷ Waits on both</div>
+                  </div>
+                </div>
+                <div class="dag-arrow" aria-hidden="true">→</div>
+                <div class="dag-col">
+                  <div class="dag-node">
+                    <div class="dag-title">Browser test</div>
+                    <div class="dag-meta sky">◷ End-to-end</div>
+                  </div>
+                </div>
+              </div>
+              <div class="decision-bar">
+                <span class="pill-dim">CI check</span>
+                <span><code>npm run upshot -- plans check</code> validates slice status and dependencies.</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 4 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">04 · Test-Driven Development</div>
+              <h3>Reproduce the failure before writing the fix</h3>
+              <p>
+                When the export dialog promises 24 rows but downloads 10, the same worker writes a failing test that hits the real bug, makes the smallest fix, and refactors while keeping both cases green.
+              </p>
+              <p class="wf-note">
+                Works standalone for a single bug — no plan required.
+              </p>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Red → Green → Refactor</div>
+              <div class="tdd-grid">
+                <div class="tdd-card">
+                  <div class="tdd-label rose">01 · Red</div>
+                  <code>exportRows(res).length</code>
+                  <div class="tdd-out rose">× Expected 24, received 10</div>
+                  <p>Only the paginated slice was read.</p>
+                </div>
+                <div class="tdd-card">
+                  <div class="tdd-label amber">02 · Green</div>
+                  <code>scope === "page"<br>? res.page<br>: res.matches</code>
+                  <p>Smallest change that satisfies both scopes.</p>
+                </div>
+                <div class="tdd-card">
+                  <div class="tdd-label mint">03 · Refactor</div>
+                  <div class="tdd-out mint">✓ All matches · 24 rows</div>
+                  <div class="tdd-out mint">✓ This page · 10 rows</div>
+                  <p>Selection extracted; both cases rerun.</p>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 5 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">05 · Independent Review</div>
+              <h3>Second-provider review that verifies its findings</h3>
+              <p>
+                Ask a model from another provider to review the plan or pull request. Upshot checks each finding against agreed behavior and the actual code before reporting back — catching edge cases a first-page test misses.
+              </p>
+              <blockquote class="prompt-quote">
+                “What happens if I export from the last page?”
+              </blockquote>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Cross-provider review · Edge case caught</div>
+              <div class="pages-row">
+                <div class="page-box">
+                  <div class="page-num">Page 1</div>
+                  <div class="page-ids">IDs 1–10</div>
+                  <div class="page-cnt">10 rows</div>
+                </div>
+                <div class="page-box">
+                  <div class="page-num">Page 2</div>
+                  <div class="page-ids">IDs 11–20</div>
+                  <div class="page-cnt">10 rows</div>
+                </div>
+                <div class="page-box is-focus">
+                  <div class="page-num">Page 3 · Last</div>
+                  <div class="page-ids">IDs 21–24</div>
+                  <div class="page-cnt mint">4 rows verified</div>
+                </div>
+              </div>
+              <div class="decision-bar">
+                <span class="pill-sky">Finding</span>
+                <span>A first-page test passes even if an exporter always slices indices 0–9. Page 3 proves offset math works.</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 6 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">06 · Browser Check &amp; Preview</div>
+              <h3>Test the full flow and stay in control of merges</h3>
+              <p>
+                A browser test catches missing wiring when the UI says <em>This page</em> but downloads all 24 rows. Upshot repairs ordinary CI failures, starts a local preview with a short checklist, and merges only on your explicit approval.
+              </p>
+              <p class="wf-note">
+                “Plan only”, “keep it local”, and per-slice merge policies stay enforced end to end.
+              </p>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Hands-on preview checklist · Click to verify</div>
+              <ul class="checklist" id="preview-checklist">
+                <li>
+                  <label>
+                    <input type="checkbox" checked>
+                    <span>Open Export — confirm row count is clear before downloading.</span>
+                  </label>
+                </li>
+                <li>
+                  <label>
+                    <input type="checkbox" checked>
+                    <span>Switch to <strong>This page</strong> on page 3 — verify downloaded IDs match 21–24.</span>
+                  </label>
+                </li>
+                <li>
+                  <label>
+                    <input type="checkbox">
+                    <span>Cancel and reopen Export — confirm default resets to all 24 matches.</span>
+                  </label>
+                </li>
+              </ul>
+              <div class="decision-bar">
+                <span class="pill-mint" id="checklist-status">2 / 3 checked</span>
+                <span>PR waits for your approval unless a slice was explicitly authorized <code>on green</code>.</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 7 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">07 · Routing, Usage &amp; Resume</div>
+              <h3>Respect subscription limits and switch providers cleanly</h3>
+              <p>
+                Use Upshot with one agent, or route across providers using host tools, preferences, capacity readings, and opt-in local outcomes. Save a local checkpoint to resume on another provider or machine without duplicating work.
+              </p>
+              <blockquote class="prompt-quote">
+                “Reserve 20% of Codex for me this week. Keep Claude available for reviews.”
+              </blockquote>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Shared capacity · Automatic fallback · Checkpoint handoff</div>
+              <div class="cap-list">
+                <div class="cap-item">
+                  <div class="cap-top">
+                    <span>Codex · 7d pool</span>
+                    <span class="mono mint">31% left <small>(20% reserved · 11% usable)</small></span>
+                  </div>
+                  <div class="cap-track" aria-hidden="true">
+                    <div class="cap-fill mint" style="width: 31%"></div>
+                    <div class="cap-reserve" style="width: 20%"></div>
+                  </div>
+                </div>
+                <div class="cap-item">
+                  <div class="cap-top">
+                    <span>Claude · Fable review pool</span>
+                    <span class="mono rose">0% left</span>
+                  </div>
+                  <div class="cap-track" aria-hidden="true">
+                    <div class="cap-fill rose" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="cap-item">
+                  <div class="cap-top">
+                    <span>Google AI · 7d</span>
+                    <span class="mono dim">No reading</span>
+                  </div>
+                  <div class="cap-track is-striped" aria-hidden="true"></div>
+                </div>
+              </div>
+              <div class="decision-bar">
+                <span class="pill-amber">Fallback</span>
+                <span>Fable hit 0% — independent review moved to Astra via Codex while Gemini kept building. Paid credits always ask first.</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACT 2: COMMAND CENTER DASHBOARD ================= -->
+    <section class="section section-alt" id="dashboard">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">02 · The Command Center</div>
+          <h2>See every slice, route, and confidence interval</h2>
+          <p>
+            A local loopback dashboard that reads your repository plans, sanitized capacity snapshots, and opt-in routing outcomes. Tracked repo files stay strictly read-only — changes happen in chat.
+          </p>
+        </div>
+
+        <div class="dash-workbench" id="dash-workbench">
+          <div class="dash-rail-wrap">
+            <div class="dash-rail-head">
+              <span class="dash-mode" id="dash-mode">Auto-cycling · 3s</span>
+              <button class="dash-resume" id="dash-resume" type="button" hidden>Resume cycle</button>
+            </div>
+            <div class="dash-rail" role="tablist" aria-label="Command Center dashboard views">
+              <button class="rail-btn is-active" type="button" role="tab" aria-selected="true" data-dash-view="timeline">
+                <span class="rail-title">Timeline</span>
+                <span class="rail-sub">Active slices, capacity strip &amp; routing inspector</span>
+                <span class="rail-progress" aria-hidden="true"></span>
+              </button>
+              <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="board">
+                <span class="rail-title">Board</span>
+                <span class="rail-sub">Slices grouped by status with docked inspector</span>
+                <span class="rail-progress" aria-hidden="true"></span>
+              </button>
+              <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="graph">
+                <span class="rail-title">Dependency Graph</span>
+                <span class="rail-sub">Merged prerequisites vs. waiting slices</span>
+                <span class="rail-progress" aria-hidden="true"></span>
+              </button>
+              <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="insights">
+                <span class="rail-title">Insights</span>
+                <span class="rail-sub">95% Wilson CI local learning &amp; routing policy</span>
+                <span class="rail-progress" aria-hidden="true"></span>
+              </button>
+              <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="overview">
+                <span class="rail-title">Overview</span>
+                <span class="rail-sub">All registered repositories in one glance</span>
+                <span class="rail-progress" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <figure class="shot-frame dash-stage">
+            <div class="shot-chrome" aria-hidden="true">
+              <span class="chrome-dots"><i></i><i></i><i></i></span>
+              <span class="chrome-label" id="dash-chrome-title">Command Center · Timeline</span>
+              <span class="chrome-pill">Click image to zoom</span>
+            </div>
+            <div class="dash-viewport" id="dash-viewport">
+              <img class="dash-img is-active" data-dash-img="timeline" src="assets/readme/atlas-project.png" alt="Command Center Timeline showing active tasks pinned first, Codex 31% and Claude Fable 0% capacity, and the routing inspector explaining why Astra took over independent review." width="1440" height="860">
+              <img class="dash-img" data-dash-img="board" src="assets/readme/atlas-board.png" alt="Command Center Board grouping slices into In progress, Authorized, Proposed, and Merged, with Share links inspected in the right panel." width="1440" height="820">
+              <img class="dash-img" data-dash-img="graph" src="assets/readme/atlas-graph.png" alt="Command Center Dependency Graph connecting merged prerequisites in mint and waiting prerequisites in dashed amber." width="1440" height="1060">
+              <img class="dash-img" data-dash-img="insights" src="assets/readme/atlas-insights.png" alt="Command Center Insights showing local learning groups with 95% Wilson confidence intervals, effective routing policy, and curated model profiles." width="1440" height="1380">
+              <img class="dash-img" data-dash-img="overview" src="assets/readme/atlas-overview.png" alt="Command Center All-projects Overview showing four registered projects, active tasks across models, and a prompt highlighting Relay waiting for sign-in testing." width="1440" height="840">
+              <button class="stage-zoom-btn" id="dash-zoom-btn" type="button" aria-label="Zoom current dashboard screenshot">Expand ⤢</button>
+            </div>
+            <figcaption class="shot-bar">
+              <span id="dash-caption"><strong>Timeline</strong> — Active slices pinned first, live shared capacity strip, and sticky routing inspector explaining why Astra took over independent review when Fable hit 0%.</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACT 3: BUILT WITH ITSELF & T3 CODE ================= -->
+    <section class="section" id="proof">
+      <div class="container proof-grid">
+        <div class="proof-card is-highlight">
+          <div class="eyebrow">Built with itself</div>
+          <h3>Upshot planned and coordinated its own 3.0 release</h3>
+          <p>
+            No pitch deck — the repository’s own history is the proof. Of the 16 slices in the 3.0 plan, nine could start independently across parallel worktrees and pull requests.
+          </p>
+          <div class="link-row">
+            <a href="https://github.com/octadecimal/upshot/blob/main/docs/plans/upshot-routing.md" target="_blank" rel="noopener noreferrer">Read the 3.0 plan ↗</a>
+            <a href="https://github.com/octadecimal/upshot/pull/106" target="_blank" rel="noopener noreferrer">Dashboard PR #106 ↗</a>
+            <a href="https://github.com/octadecimal/upshot/pulls?q=is%3Apr+is%3Amerged" target="_blank" rel="noopener noreferrer">Merged PR history ↗</a>
+          </div>
+        </div>
+
+        <div class="proof-card">
+          <div class="eyebrow">Optional companion</div>
+          <h3>Works standalone — even better with T3 Code</h3>
+          <p>
+            Upshot runs happily with a single coding agent. With optional <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>, you can also delegate across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
+          </p>
+          <div class="link-row">
+            <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">Visit t3.codes ↗</a>
+            <a href="https://github.com/octadecimal/upshot/blob/main/docs/workflow.md" target="_blank" rel="noopener noreferrer">Workflow docs ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACT 4: ALL 16 SKILLS ================= -->
+    <section class="section section-alt" id="skills">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">03 · All 16 Skills</div>
+          <h2>Use one skill or the whole pipeline</h2>
+          <p>
+            Describe what you want in natural language, or invoke any skill directly (<code>upshot:upshot-plan</code> in Claude Code, <code>$upshot-plan</code> in Codex, or <code>/upshot-start</code> in Antigravity CLI).
+          </p>
+        </div>
+
+        <div class="skills-grid">
+          <div class="skill-group">
+            <div class="skill-group-head">
+              <h3>Explore &amp; plan</h3>
+              <span class="mono dim">4</span>
+            </div>
+            <ul>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-start/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-start</code></a><span>Choose the right workflow for a request.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-brainstorm/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-brainstorm</code></a><span>Explore options and preserve design decisions.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-plan/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-plan</code></a><span>Turn agreed requirements into a reviewable plan.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-task-plan/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-task-plan</code></a><span>Break an accepted design into executable tasks.</span></li>
+            </ul>
+          </div>
+
+          <div class="skill-group">
+            <div class="skill-group-head">
+              <h3>Build &amp; coordinate</h3>
+              <span class="mono dim">4</span>
+            </div>
+            <ul>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-build/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-build</code></a><span>Coordinate selected slices through their PRs.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-tasks/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-tasks</code></a><span>Execute an ordered task plan step by step.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-parallel/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-parallel</code></a><span>Run independent tasks concurrently.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-worktrees/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-worktrees</code></a><span>Isolate changes in dedicated Git worktrees.</span></li>
+            </ul>
+          </div>
+
+          <div class="skill-group">
+            <div class="skill-group-head">
+              <h3>Test &amp; deliver</h3>
+              <span class="mono dim">5</span>
+            </div>
+            <ul>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-tdd/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-tdd</code></a><span>Write a failing test before changing behavior.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-debug/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-debug</code></a><span>Reproduce a failure and trace its root cause.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-review/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-review</code></a><span>Request independent review and verify findings.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-verify/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-verify</code></a><span>Check claims against current evidence.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-deliver/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-deliver</code></a><span>Follow a change through CI, testing, and merge.</span></li>
+            </ul>
+          </div>
+
+          <div class="skill-group">
+            <div class="skill-group-head">
+              <h3>Set up &amp; extend</h3>
+              <span class="mono dim">3</span>
+            </div>
+            <ul>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-init/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-init</code></a><span>Set up indexed plans or repair integration.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-update/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-update</code></a><span>Refresh an installation and repo pin.</span></li>
+              <li><a href="https://github.com/octadecimal/upshot/blob/main/skills/upshot-author-skills/SKILL.md" target="_blank" rel="noopener noreferrer"><code>upshot-author-skills</code></a><span>Write and test additional skills.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACT 5: GET STARTED / INSTALL ================= -->
+    <section class="section" id="install">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">04 · Get Started</div>
+          <h2>Install in your coding agent</h2>
+          <p>
+            Choose one host to begin. Review the <a href="https://github.com/octadecimal/upshot#requirements" target="_blank" rel="noopener noreferrer">requirements</a> and <a href="https://github.com/octadecimal/upshot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial License</a> before installing.
+          </p>
+        </div>
+
+        <div class="install-box">
+          <div class="install-tabs" role="tablist" aria-label="Installation host">
+            <button class="install-tab is-active" type="button" role="tab" aria-selected="true" data-install-host="claude">Claude Code</button>
+            <button class="install-tab" type="button" role="tab" aria-selected="false" data-install-host="codex">Codex</button>
+            <button class="install-tab" type="button" role="tab" aria-selected="false" data-install-host="antigravity">Antigravity CLI</button>
+          </div>
+
+          <!-- Claude Code -->
+          <div class="install-panel is-active" data-install-panel="claude">
+            <div class="code-wrap">
+              <button class="copy-btn" type="button" data-copy-target="cmd-claude">Copy</button>
+              <pre id="cmd-claude"><code>claude plugin marketplace add octadecimal/upshot
+claude plugin install upshot@upshot</code></pre>
+            </div>
+          </div>
+
+          <!-- Codex -->
+          <div class="install-panel" data-install-panel="codex" hidden>
+            <p class="install-note">Clone the repository, add the entry below to <code>~/.agents/plugins/marketplace.json</code> (preserving existing entries), then install:</p>
+            <div class="code-wrap">
+              <button class="copy-btn" type="button" data-copy-target="cmd-codex">Copy</button>
+              <pre id="cmd-codex"><code>git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
+codex plugin add upshot@personal</code></pre>
+            </div>
+            <div class="code-wrap">
+              <button class="copy-btn" type="button" data-copy-target="cmd-codex-json">Copy JSON</button>
+              <pre id="cmd-codex-json"><code>{
+  "name": "upshot",
+  "source": { "source": "local", "path": "./plugins/upshot" },
+  "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+  "category": "Productivity"
+}</code></pre>
+            </div>
+            <p class="install-note">See the full <a href="https://github.com/octadecimal/upshot/blob/main/docs/install.md#install-locally-in-codex" target="_blank" rel="noopener noreferrer">local Codex setup guide ↗</a>.</p>
+          </div>
+
+          <!-- Antigravity -->
+          <div class="install-panel" data-install-panel="antigravity" hidden>
+            <div class="code-wrap">
+              <button class="copy-btn" type="button" data-copy-target="cmd-agy">Copy</button>
+              <pre id="cmd-agy"><code>git clone https://github.com/octadecimal/upshot.git ~/plugins/upshot
+cd ~/plugins/upshot
+agy plugin validate .
+agy plugin install .
+agy plugin list --json</code></pre>
+            </div>
+            <p class="install-note">See <a href="https://github.com/octadecimal/upshot/blob/main/docs/install.md#install-locally-in-antigravity" target="_blank" rel="noopener noreferrer">how to verify an Antigravity installation ↗</a>.</p>
+          </div>
+
+          <div class="install-extras">
+            <details class="extra-details">
+              <summary>Optional: make Upshot your default in Claude Code or Codex</summary>
+              <p class="install-note">Append this to <code>~/.claude/CLAUDE.md</code> or <code>~/.codex/AGENTS.md</code>, keeping your existing instructions:</p>
+              <div class="code-wrap">
+                <button class="copy-btn" type="button" data-copy-target="cmd-default">Copy</button>
+                <pre id="cmd-default"><code>For development work, use upshot:upshot-start to select relevant
+skills. Preserve prior decisions and plan-only, local-only, and auto
+execution boundaries.
+I request the subagent delegation and model selection that Upshot's routing calls for.</code></pre>
+              </div>
+            </details>
+
+            <div class="try-box">
+              <div class="try-label">Try it in a fresh session</div>
+              <p>“Read this repository and help me brainstorm a small improvement. Show me two options. Don’t change any files.”</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-maker">
+          <div class="brand">
+            <svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true">
+              <rect width="512" height="512" rx="112" fill="#16233B"/>
+              <path d="M168 214V298a88 88 0 0 0 176 0V172" fill="none" stroke="#F4F1EA" stroke-width="40" stroke-linecap="round"/>
+              <circle cx="344" cy="158" r="42" fill="#F6A623"/>
+            </svg>
+            <span class="brand-name">Upshot</span>
+          </div>
+          <p class="maker-line">
+            Built and maintained by <strong>Dylan Heyes</strong> · <a href="https://www.octadecimal.com" target="_blank" rel="noopener noreferrer">www.octadecimal.com</a>
+          </p>
+        </div>
+
+        <nav class="footer-links" aria-label="Footer links">
+          <a href="https://github.com/octadecimal/upshot" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/octadecimal/upshot/blob/main/docs/install.md" target="_blank" rel="noopener noreferrer">Install docs</a>
+          <a href="https://github.com/octadecimal/upshot/blob/main/docs/work-dashboard.md" target="_blank" rel="noopener noreferrer">Dashboard docs</a>
+          <a href="https://github.com/octadecimal/upshot/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
+          <a href="https://github.com/octadecimal/upshot/blob/main/TERMS.md" target="_blank" rel="noopener noreferrer">Terms</a>
+          <a href="https://github.com/octadecimal/upshot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+          <a href="https://github.com/octadecimal/upshot/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        </nav>
+      </div>
+
+      <div class="footer-disclaimer">
+        <p>
+          <strong>Disclaimer:</strong> Upshot is an independent project by Dylan Heyes (<a href="https://www.octadecimal.com" target="_blank" rel="noopener noreferrer">octadecimal.com</a>) and is not affiliated with, sponsored by, or endorsed by Anthropic, OpenAI, Google, or T3 Code. Upshot is local files that you install — no Upshot server, no account, no telemetry, and no analytics. Each coding agent runs under its provider’s own terms and privacy policy, and agents act with your credentials in your repositories; always review proposed changes before approving a merge. This static website uses zero cookies, third-party scripts, or tracking.
+        </p>
+        <p>
+          Licensed under the <a href="https://github.com/octadecimal/upshot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial License 1.0.0</a>. Copies received under MIT (including tagged release v2.0.0) retain their rights; see <a href="https://github.com/octadecimal/upshot/blob/main/NOTICE" target="_blank" rel="noopener noreferrer">NOTICE</a> and <a href="https://github.com/octadecimal/upshot/blob/main/LICENSE-MIT" target="_blank" rel="noopener noreferrer">LICENSE-MIT</a>. Commercial licensing inquiries can go to the <a href="https://github.com/octadecimal/upshot/issues" target="_blank" rel="noopener noreferrer">public issue tracker</a>.
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal for full-size screenshot inspection -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-caption" hidden>
+    <div class="lightbox-backdrop" data-lightbox-close></div>
+    <div class="lightbox-inner">
+      <button class="lightbox-close" type="button" data-lightbox-close aria-label="Close expanded screenshot">Close ✕</button>
+      <img id="lightbox-img" src="" alt="">
+      <p id="lightbox-caption"></p>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
