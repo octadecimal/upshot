@@ -60,8 +60,10 @@ keeping all scenarios, disclosures and the latest date.
 
 ### Slice 1: Resolve skills in the receiving session
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/208 (594e2059ac38f4b24b24406515d8699206262237) on Dec 18, 2026.
 
 **Outcome** A handoff works across plugin versions, marketplaces and
 machines. Existing prompt templates suffice to test it independently.
@@ -100,8 +102,10 @@ versioned cache paths on either platform.
 
 ### Slice 2: Check local guidance before handoff and build startup
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/208 (594e2059ac38f4b24b24406515d8699206262237) on Dec 18, 2026.
 
 **Outcome** Plan and Build each detect stale files and stale session
 instructions independently of the sender's prompt format.
@@ -185,8 +189,10 @@ Run `tests/test_package.py` against both entry points and their shared reference
 
 ### Slice 3: Refresh installations after confirmed publication
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/208 (594e2059ac38f4b24b24406515d8699206262237) on Dec 18, 2026.
 
 **Outcome** The repository-local [Release skill](../../.agents/skills/upshot-release/SKILL.md)
 refreshes installations and reports each result. It can run against the
