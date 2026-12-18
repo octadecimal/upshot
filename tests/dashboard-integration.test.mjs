@@ -793,3 +793,50 @@ test('dashboard publish --worktree attaches linked-worktree worktreeKey only for
   assert.equal(byId.get('t4').worktreeKey, undefined);
   assert.equal(byId.get('t5').worktreeKey, undefined);
 });
+
+test('staged dashboard snapshot includes passive linked worktrees without leaking paths or inflating activeCount', (t) => {
+  const { json, project, scratch } = setup(t);
+  const root = project('atlas');
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test User',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test User',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    },
+    stdio: 'ignore',
+  });
+  git(root, 'checkout', '-B', 'main');
+  git(root, 'add', '.');
+  git(root, 'commit', '-m', 'chore: initial');
+  const linked = join(scratch, 'atlas-wt-feature');
+  git(root, 'worktree', 'add', '-b', 'feat/worktree-check', linked);
+  writeFileSync(join(linked, 'scratch-edit.txt'), 'dirty\n', 'utf8');
+
+  const entry = json('register', root, '--name', 'Atlas');
+  const now = Date.now();
+  const evidence = join(scratch, 'empty-evidence.json');
+  writeFileSync(evidence, JSON.stringify({
+    version: 1,
+    projects: [{ id: entry.id, observedAt: now, assignments: [] }],
+  }));
+
+  const result = json('snapshot', '--observations', evidence, '--stage');
+  const [proj] = result.snapshot.projects;
+  assert.equal(proj.sources.worktrees, 'available');
+  assert.equal(proj.worktrees.length, 1);
+  assert.equal(proj.worktrees[0].label, 'atlas-wt-feature');
+  assert.equal(proj.worktrees[0].branch, 'feat/worktree-check');
+  assert.equal(proj.worktrees[0].dirty, true);
+  assert.equal(proj.worktrees[0].ahead, 0);
+  assert.equal(proj.worktrees[0].behind, 0);
+  assert.deepEqual(proj.activeCount, { coverage: 'complete', verified: 0 });
+  assert.deepEqual(result.snapshot.activeCount, { coverage: 'complete', verified: 0 });
+  assert.deepEqual(result.snapshot.pools, []);
+
+  const html = readFileSync(join(result.sessionDir, 'content', 'dashboard.html'), 'utf8');
+  assert.equal(html.includes(linked), false, 'staged HTML must not leak raw linked worktree path');
+  assert.equal(html.includes(root), false, 'staged HTML must not leak raw repository path');
+  assert.equal(JSON.stringify(result.snapshot).includes(linked), false, 'snapshot JSON must not leak raw worktree path');
+});

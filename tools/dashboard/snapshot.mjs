@@ -19,6 +19,7 @@ import { sliceRefPattern } from './observations.mjs';
 import { loadProjectPlans } from './plan-source.mjs';
 import { canonicalPath } from './registry.mjs';
 import { buildSliceSnapshot } from './slice-browser.mjs';
+import { inspectProjectWorktrees } from './worktrees.mjs';
 
 const activeStates = new Set(['reserved', 'pending', 'started']);
 const terminalStates = new Set(['completed', 'cancelled', 'failed']);
@@ -48,6 +49,14 @@ function projectPlans(entry, githubRepo) {
     return { slices, sources };
   } catch {
     return { slices: null, sources: {} };
+  }
+}
+
+function projectWorktrees(entry) {
+  try {
+    return inspectProjectWorktrees(entry?.path);
+  } catch {
+    return { worktrees: [], sources: { worktrees: 'unavailable' } };
   }
 }
 
@@ -141,6 +150,7 @@ function deduplicateRecords(latest, details, projectObservedAt, now) {
 
 function describeProject(entry, source, now) {
   const { slices, sources: planSources } = projectPlans(entry, source?.githubRepo);
+  const { worktrees, sources: worktreeSources } = projectWorktrees(entry);
   const byRef = keyed(slices?.slices, 'ref');
   const details = keyed(source?.tasks, 'id');
   const candidates = keyed(source?.candidates, 'routeId');
@@ -205,9 +215,11 @@ function describeProject(entry, source, now) {
       sources: {
         plans: !slices ? 'unavailable' : slices.problems.length ? 'partial' : 'available',
         ...planSources,
+        ...worktreeSources,
         assignments: assignmentSource,
         assignmentsObservedAt: observedAt,
       },
+      worktrees,
       slices,
     },
     reservations: current.filter(record => activeStates.has(record.state)

@@ -146,7 +146,7 @@ sanitized `application/json` (`400`, `403`, `404`, `405`, `409`, `413`, `415`,
 or `503`) without stack traces or local filesystem paths. Tracked repository
 files remain strictly read-only: the server runs only local read-only Git
 commands (with lazy fetch and optional index locks disabled) to inspect local
-plan refs, starts no other external CLI, writes nothing to tracked
+plan refs and linked Git worktrees, starts no other external CLI, writes nothing to tracked
 repositories, and makes no outbound network requests.
 
 ## Insights and Settings panels
@@ -528,3 +528,39 @@ complete. Only complete coverage gives an exact active count. Each task's
 `active` reflects its recorded state, and `activityEvidence` is `current`,
 `stale`, or `unverified`. Use both fields when counting active tasks. Use
 `sources.assignmentsObservedAt` to date historical assignment evidence.
+
+## Passive Git worktree inventory
+
+Each registered project in a version 1 snapshot includes `worktrees` (an array
+of linked Git worktree records) and `sources.worktrees` (`"available"` or
+`"unavailable"`), plus `sources.worktreesTruncated: true` and
+`sources.worktreesTotal` when a repository has more than 32 linked worktrees.
+The inventory uses local read-only Git plumbing (`git worktree list --porcelain -z`,
+`git rev-parse`, `git config`, `git status`, and `git rev-list`) with
+`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+`--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
+`-c core.pager=cat`, `-c diff.external=`, stripped inherited `GIT_*` variables,
+and bounded per-command timeouts.
+
+Bare entries and Git's primary working tree (verified via
+`gitDir === gitCommonDir`, even when a linked worktree root itself is
+registered) are excluded. Non-local and UNC paths are rejected before any
+filesystem canonicalization or `lstat` call (`dirty`, `ahead`, and `behind`
+stay `null`). Before running `git status`, each linked worktree is verified to
+still belong to the registered repository's Git common directory as a linked
+worktree (preventing inspection of unrelated repositories at stale paths), and
+clean/smudge/process/required filters are enumerated fail-closed (`git status`
+is skipped with `dirty: null` if filter enumeration errors with exit code other
+than `0` or `1`).
+
+Each worktree entry emits strictly display-safe fields: `id` (64-character
+lowercase SHA-256 hex digest), `label` (sanitized basename, max 80 characters,
+fallback `"worktree"`), `branch` (sanitized short branch name without
+`refs/heads/`, max 120 characters, or `null` when detached), `head` (abbreviated
+8-character hex OID or `null`), `detached`, `locked`, `prunable` (booleans,
+never raw lock or prune reason text), `dirty` (`boolean | null`), and `ahead` /
+`behind` (non-negative integers or `null` relative to the local default ref).
+Raw absolute paths, worktree paths, and `.git` paths are never emitted. Passive
+worktrees represent local checkouts only and never increment
+`project.activeCount.verified`, `snapshot.activeCount.verified`, reservations,
+or pool aggregation.
