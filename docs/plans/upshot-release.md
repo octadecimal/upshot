@@ -25,9 +25,11 @@ Releases currently rely on ad-hoc instructions across `AGENTS.md`, `docs/contrib
 
 ### 1. Add upshot-release skill and catalog integration
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** none
-- **Merge:** after testing
+- **Merge:** on green
+
+Picked for a build by the user on Dec 17, 2026.
 
 **Scope:** Author `skills/upshot-release/SKILL.md`, register the 17th skill across `README.md`, `docs/install.md`, `site/index.html`, `skills/upshot-start/` (if cataloged there), and `tests/test_package.py` (`EXPECTED_SKILLS` only; `EXPECTED_VERSION` stays unchanged), add `site/index.html` to the release checklist in `AGENTS.md`, update `PRIVACY.md` and its "Last changed" date, and add behavior scenarios and evaluation coverage in `tests/scenarios.md`.
 
