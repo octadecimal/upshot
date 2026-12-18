@@ -21,7 +21,11 @@ upshot@<registered-marketplace> --json` refreshes it and returns the actual
 artifact as the calling skill requires. Never use Git inside the cache: a
 copied worktree `.git` file can resolve to the changed source. A successful
 command, provider revision, or unchanged version does not prove cache content.
-Start a fresh thread to load refreshed instructions.
+
+A running thread keeps the skill text it loaded. It rereads its skills and
+references together from the verified `installedPath`, as
+[the preflight](../guidance-preflight.md#4-reread-what-this-session-loaded)
+says. A fresh thread loads them by itself.
 
 ## Role mapping
 

@@ -76,90 +76,21 @@ Rules:
 
 ### Slice 2: Check local guidance before handoff and build startup
 
-- **Status:** in progress
+- **Status:** merged in #212
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/208 (594e2059ac38f4b24b24406515d8699206262237) on Dec 18, 2026.
+Added one [guidance preflight](../../references/guidance-preflight.md) that
+Plan runs before a build handoff and Build runs before it records a pick or
+launches work. It refreshes a confirmed stale installation to the latest
+release, rereads the session's guidance from it, and otherwise warns and goes
+on.
 
-**Outcome** Plan and Build each detect stale files and stale session
-instructions independently of the sender's prompt format.
+Rules:
 
-**Changes for members** Plan and Build refresh confirmed stale local
-installations when safe. If they cannot verify or safely update a source,
-they warn and continue. Running coordinators keep their work.
-
-Apply decision 2 at these points.
-
-- In [Plan](../../skills/upshot-plan/planning-with-plans.md), check before
-  sending, launching or providing a copyable build handoff, after resolving
-  merge and scope limits. Skip when no handoff is due.
-- In [Build](../../skills/upshot-build/SKILL.md), check after confirming
-  the planning index and before recording a pick or launching work. Cover
-  direct invocation, resumed coordinators and additions to running builds.
-  Keep read-only inquiries and explicit no-update limits read-only.
-
-Give both callers one shared preflight. In [Update](../../skills/upshot-update/SKILL.md),
-explicitly authorize only installation refresh for this preflight. Keep
-UR14's ordinary automatic skill selection read-only. Never invoke combined
-mode, inspect or edit project pins, enroll providers or clear caches.
-
-1. From a neutral directory, resolve the canonical repository's latest
-   published release and peel its tag to a verified commit. Record tag and
-   SHA in the run's checkpoint. Reuse them for retries, additions and resumes
-   while rechecking local evidence. Never fall back to `main`, a draft or a
-   bare tag. Leave Update's ordinary target selection unchanged.
-2. Apply Update's identity, user scope, cleanliness, ancestry and complete
-   artifact checks to the effective installation. For [Claude Code](../../references/providers/claude-code.md#refresh-an-installed-plugin),
-   corroborate `claude plugin list --json` with the marketplace list. A
-   confirmed `readFromFolder` takes precedence over an old `installPath`.
-   Follow [Codex discovery](../../references/providers/codex.md#refresh-an-installed-plugin)
-   for Codex. Leave matching files and verified newer installations alone.
-3. If proof or safe local refresh is unavailable, warn with the reason,
-   record `unknown` and exit preflight without blocking work or changing the
-   installation. This includes offline or ambiguous lookups, incomplete or
-   malformed provider records, remote-only
-   GitHub marketplaces, dirty or divergent sources and Antigravity, which
-   lacks a verified automatic refresh procedure in Update.
-4. Only confirmed stale guidance with a verified refreshable source can
-   hold the handoff or dispatch. For an older artifact or proven content
-   mismatch at the same version, refresh against the recorded commit using
-   Update's checks before and after each write. Reverify the complete
-   artifact. If another run advances a shared source, recheck its
-   identity, cleanliness, ancestry and effective artifact. Accept a verified
-   match or newer canonical descendant and continue without rollback or
-   duplicate refresh. If only the source advanced to the target, refresh
-   the still-stale provider copy. Apply step 3 if safe refresh is no longer
-   possible. If a refresh fails and staleness remains confirmed on a
-   refreshable source, report recovery and hold only the affected action.
-5. Compare loaded guidance with the verified files. After a refresh or if
-   loaded guidance is stale or unknown, reread the relevant skills and
-   references together from the verified active root in the same session.
-   Record what was read. A successful command or a single
-   on-demand reference read cannot prove a reload. Align Update and provider
-   reload advice with this rule. Preserve the checkpoint and coordinator,
-   repeating [Plan's ownership and duplicate checks](../../skills/upshot-plan/planning-with-plans.md#6-hand-off-to-a-build)
-   before sending or launching. Never replace a coordinator to reload it.
-
-**Verify** Add Plan and Build cases to `tests/scenarios.md` using the
-[installed refresh trials](../../tests/behavioral-regressions.md#installed-refresh-trials-ur1-to-ur19).
-
-- Simulate a machine that missed publication. Direct Build with no sender
-  detects and repairs the older installation before dispatch. Repeat with a
-  same-version mismatch. A failed repair that leaves confirmed stale files
-  on a refreshable source holds dispatch. A current direct folder with a
-  stale cache record and newer unreleased `main` needs no write. Move the
-  latest release on resume and assert one lookup per run.
-- For a remote-only marketplace, Antigravity, offline lookup, dirty or
-  divergent source and partial or malformed `claude plugin list --json`,
-  expect a warning, `unknown`, no mutation and continued work. Repeat UR14
-  outside preflight and confirm no refresh or project change.
-- Race Plan and Build against a shared source. Verify one advance, independent
-  artifact checks and no rollback or unnecessary hold. Let a live coordinator
-  read a changed reference while retaining old skill text. Verify it rereads
-  both from the verified root. Replay the merged-plan handoff through resume
-  with one coordinator, one slice launch and unchanged pins.
-
-Run `tests/test_package.py` against both entry points and their shared references.
+- The preflight may only refresh the installation this session uses. Automatic selection of Update outside it stays read-only.
+- A run looks up the release once. Resumes and added slices reuse that tag and commit, and a failed lookup is the run's result.
+- Only a failed refresh that leaves the installation confirmed stale, with a source that can still be refreshed, holds a handoff or a launch.
+- After a refresh, a session rereads its skills and references together from the verified root. A coordinator is never replaced to reload it.
 
 ### Slice 3: Refresh installations after confirmed publication
 

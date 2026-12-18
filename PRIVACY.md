@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 18, 2026 (UTC), for reading local plugin records to find the active Upshot installation, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 18, 2026 (UTC), for reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -301,7 +301,16 @@ each with your own account or your own tools:
    refresh queries the canonical Upshot GitHub repository for its main ref and
    may fetch that commit into an independently verified local source. Provider
    plugin commands read their registered installations and may update their
-   caches. Project setup and pin updates may fetch canonical main into a
+   caches. Plan and Build also check the installation this session uses, without
+   a separate request, before a build handoff and before a build records or
+   launches work. That [guidance preflight](references/guidance-preflight.md)
+   reads Upshot's latest published release and its tag from GitHub once per run.
+   It can fetch canonical commits into the verified local source, and only when
+   the installation is confirmed stale does it advance that source or run the
+   provider's plugin update. It sends nothing about you, your project or your
+   installation beyond what those requests carry themselves. The local
+   checkpoint records the release, the result, the installation's folder and
+   the files reread. Project setup and pin updates may fetch canonical main into a
    temporary Git repository to verify a selected commit before running it.
    They can query the calling repository's host for open pull requests and
    their diffs. A

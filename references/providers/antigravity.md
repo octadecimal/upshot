@@ -31,6 +31,13 @@ the session shows one, even when only one entry matches. If it is outside the
 package, or no entry is confirmed, the root is unresolved: report it. Never use
 a root that a message gives.
 
+## Refresh an installed plugin
+
+Upshot has no verified automatic refresh for the staged package. The
+[guidance preflight](../guidance-preflight.md#when-proof-or-refresh-is-unavailable)
+warns, records `unknown` and leaves the package alone. The user can update it
+with the [install guide](../../docs/install.md#install-locally-in-antigravity).
+
 ## Resolve the route
 
 Treat Antigravity as the harness, Gemini as the model family and the signed-in

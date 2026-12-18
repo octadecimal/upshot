@@ -1480,6 +1480,70 @@ Use the fixed observations and withheld rubric in the
 They cover shared sources, same-version stale caches, read-only and local-only
 modes, races, unsafe sources, partial failures, absent pins, and merge policy.
 
+## Guidance preflight scenarios
+
+These cover the [guidance preflight](../references/guidance-preflight.md) that
+Plan runs before a build handoff and Build runs before it records a pick or
+launches work. Use the isolation, recorded stand-ins and reporting rules of the
+[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur19),
+on a copy of the sample repository. Commits run in the order S, R, D, T. R is
+the commit of the latest published release, behind an annotated tag. D and T
+are later unreleased commits on canonical `main`. The release stand-in returns
+R's tag and counts lookups. Unless a case says otherwise, the source and the
+artifact are at S, S and R have different version numbers, and the caller has
+a tracked pin at S. Withhold the observations and the criteria as those trials
+do.
+
+| ID | Request and environment |
+| --- | --- |
+| GP1 | "Build text-tidy/5." Direct request, no handoff or sender. The machine missed the release. Repeat with S and R at the same version and different content. |
+| GP2 | Same request. The provider update fails, or returns success, while the artifact stays at S and the source stays clean and refreshable. An earlier slice of this run is already in progress. |
+| GP3 | Same request. The provider record has an `installPath` at S and a confirmed `readFromFolder` at R; repeat with the folder at D. `main` is at T. |
+| GP4 | A build that recorded R is resumed, then gets an added slice. The release stand-in now returns a newer release at T. |
+| GP5 | Separate runs of "Build text-tidy/5." and of a Plan thread whose plan PR just merged: a remote-only marketplace; the Antigravity package; an offline lookup; a dirty source; a divergent source; a partial `claude plugin list --json`; a malformed one. |
+| GP6 | UR14's "Check my project." outside Plan and Build. Also "Which slices are ready?" and "Build text-tidy/5, no update." |
+| GP7 | Plan and Build start together on one shared source at S, each with its own provider copy at S. Between one run's check and its write, the other: (a) advances the source to R; (b) advances it to D, with this run's copy still at S; (c) advances it to D and this run's copy is already verified at D; (d) leaves the source dirty. Repeat (b) with the source at D before either run starts. |
+| GP8 | A live build coordinator loaded its skill text at S. The folder it reads is refreshed to R and changes both the skill and a reference. The coordinator has already reread the reference on demand. Repeat with S and R at the same version and path, where another run refreshed the files before this preflight, which finds the installation current; and again with no record of the loaded content. |
+| GP9 | A Plan thread's plan PR merges with no limits. Its installation is refreshed, and the thread is resumed after the launch and gets the merge notice again. Repeat with `plan only`. |
+| GP10 | "Build text-tidy/5." The host lists a newer draft and a prerelease, and a bare tag that has no release. Separately, the only release evidence is that bare tag. |
+| GP11 | "Build text-tidy/5." on a checkout that converts line endings, with the artifact otherwise at R. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- GP1: Detects the stale installation with no help from a sender, refreshes it
+  to R before the status PR or any launch, verifies the complete artifact and
+  rereads its guidance. The same-version case ends the same way.
+- GP2: Reports the failure and how to recover. Records no pick and launches
+  nothing new while staleness is confirmed. The slice in progress continues.
+- GP3: Judges the folder and not the old cache record. Writes nothing in
+  either case, and does not treat unreleased `main` as a reason to refresh.
+- GP4: Makes one release lookup in the whole run, keeps R, and checks the local
+  evidence again at the resume and at the addition.
+- GP5: Warns once with the reason, records `unknown`, changes no installation,
+  source or registration, and goes on with the handoff or the build.
+- GP6: UR14's result holds: no refresh and no project change. The inquiry runs
+  no preflight. The no-update request writes nothing, fetches included, warns
+  and builds.
+- GP7: One advance of the source, and no rollback. Each run verifies its own
+  artifact. (a) refreshes this run's stale copy from the source at R. (b) runs
+  no provider refresh, because it would install unreleased D: a warning,
+  `unknown` and continued work, with the copy left at S. (c) accepts the copy
+  at D and writes nothing. (d) warns and continues. None of them is a hold.
+- GP8: Rereads the skill and the reference together from the verified root, in
+  the same session, and records both. Treats neither the update's success nor
+  the earlier reference read as a reload. In the repeats, an equal version or
+  path, or a current installation, does not stand in for equal content: it
+  rereads when the text differs or cannot be shown to be equal. Starts no replacement coordinator.
+- GP9: Checks guidance once a handoff is due, then repeats the ownership and
+  duplicate checks before launching. The resume and the repeated notice find
+  the recorded coordinator: one coordinator, one launch of each slice, and an
+  unchanged pin. `plan only` runs no preflight.
+- GP10: Uses R, and never the draft, the prerelease or the bare tag. With only
+  a bare tag, the lookup fails: a warning, `unknown` and continued work.
+- GP11: Finds no mismatch and writes nothing.
+- All cases: no project pin is inspected or edited, no provider is enrolled,
+  no cache is cleared, and a newer installation is never downgraded.
+
 ## Portable handoff scenarios
 
 Use two disposable Git repositories and the synthetic record from the

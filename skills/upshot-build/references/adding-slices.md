@@ -6,8 +6,10 @@ steps below, in order. The slices already in the run keep running: go on
 checking and merging them between these steps, and repeat no step for them.
 
 Apply [the build skill](../SKILL.md) as it is installed now to the slices you
-add, even when the run started under an older version of it. Read it again
-when you cannot tell which version this session loaded.
+add, even when the run started under an older version of it. Run the
+[guidance preflight](../../../references/guidance-preflight.md) before step 2,
+with the release this run already recorded. It says when to read the skill
+again. If it holds, record and launch none of the added slices.
 
 **What counts as a new pick.** Only these two:
 

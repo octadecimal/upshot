@@ -18,6 +18,14 @@ Automatic selection, project instructions, and relayed skill selection do not
 grant combined authority. When intent is unclear, do only the narrower action
 the user's request authorizes; do not infer both halves.
 
+The [guidance preflight](../../references/guidance-preflight.md) that Plan and
+Build run is the one case that needs no request of its own. It may refresh
+this session's confirmed stale installation, against the release it recorded,
+under the checks in
+[Refresh existing installations](#refresh-existing-installations). It grants
+nothing else here: no combined mode, project discovery, pin change or
+publication. Outside it, automatic selection of this skill stays read-only.
+
 Choose the mode before inspecting a project. A pin-only request, including a
 direct request to update the repository pin, skips provider discovery and
 refresh and retains its own publication and merge limits. The named skill
@@ -120,8 +128,11 @@ updated, failed, and unverifiable outcomes. A failed or unverifiable refresh
 stops before project edits; keep any successfully refreshed provider as is.
 Do not terminate active sessions or remove caches. Explain that already-loaded
 skill text may remain old while references read on demand reflect refreshed
-files. Use a fresh session or the provider's supported reload option for a
-consistent context.
+files. A successful command does not prove a reload. A session that goes on
+with Upshot work rereads its skills and references together from the verified
+root, as [the preflight](../../references/guidance-preflight.md#4-reread-what-this-session-loaded)
+describes. Other sessions can do the same, use the provider's supported reload
+option, or start fresh.
 
 ## Identify the pin
 

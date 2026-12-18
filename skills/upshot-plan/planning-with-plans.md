@@ -435,6 +435,15 @@ this merge or a distinct live build, and do **not** discard a settled
 coordinator that was already launched for *this exact* Plan PR URL and verified
 merge commit SHA (case 1 below handles it).
 
+**Check the installed guidance when a handoff is due.** When case 3 or 4
+below, or the copyable fallback, calls for sending, launching or showing the
+handoff, first run the
+[guidance preflight](../../references/guidance-preflight.md). Then repeat the
+reconciliation above, because time has passed, and act on its result. Skip the
+preflight when no handoff is due: under `plan only` or `merge only`, in case 1
+or 2, or while waiting for another build. A refresh that fails with the
+installation still stale holds the handoff, and this thread does not settle.
+
 Then act on the first case that applies:
 
 1. **A coordinator was already launched for this exact Plan PR URL and
@@ -557,6 +566,7 @@ describes, as its last action. Do not settle while the plan pull request is
 still open (including while watching it for merge, waiting for the user's
 review or approval, or paused on an unresolved safety-valve escalation), while
 waiting for another build's completion message, while ownership is unresolved,
-or while a handoff message is held under
+while the [guidance preflight](../../references/guidance-preflight.md) holds
+the handoff, or while a handoff message is held under
 [one voice](../../references/threads.md#one-voice). Without `thread.settle`,
 say in the report that the thread is finished.
