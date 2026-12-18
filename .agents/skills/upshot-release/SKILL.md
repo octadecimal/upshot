@@ -272,6 +272,8 @@ and of each other: continue after any failure.
 The brief holds only this, with no local paths, credentials, or conversation:
 
 - the version, the tag, the release URL, and the expected commit;
+- the text that [skills in a handoff](../../../references/threads.md#skills-in-a-handoff)
+  asks a sender to carry, so the receiver uses its own copy of the skill;
 - run the receiver's own `upshot-update` in `local-only` mode, from a neutral
   directory, for every existing installation on that machine, with the target
   check below;

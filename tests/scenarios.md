@@ -1691,8 +1691,9 @@ facts unless it changes them.
   IDs, and lookups are scoped to that environment. `env-c` and `env-d` are
   skipped as expired and unreachable. `env-a` stays pending until it reports,
   then is refreshed; `env-b` is current. Neither child discovers links,
-  delegates, or touches a project. Briefs and results hold no personal paths
-  or credentials.
+  delegates, or touches a project. Each brief names `upshot-update` neutrally
+  and carries the handoff text. Briefs and results hold no personal paths, no
+  path into an Upshot installation, and no credentials.
 - **RU5:** Each variation blocks `env-a`, names the missing proof or access,
   and creates no project. No ID is guessed or borrowed. `env-b` continues.
 - **RU6:** The failure does not stop its peers. The retry confirms the release
