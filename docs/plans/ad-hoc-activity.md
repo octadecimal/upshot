@@ -1,8 +1,8 @@
 # Ad-hoc activity visibility in the work dashboard
 
-**Status:** proposed
+**Status:** complete
 
-Proposed on Dec 18, 2026 to surface non-Upshot running and recent work across registered repositories in the work dashboard. No slices are authorized yet.
+Completed on Dec 18, 2026. All five slices merged (`#200`, `#201`, `#202`, `#203`, `#204`).
 
 [Planning index](../plans.md)
 
@@ -26,6 +26,9 @@ Shipped files (`skills/`, `references/`, `scripts/`, `tools/`, `tests/`) must ne
 3. Leave `dashboard-freshness/2` (`Surface plan freshness and safe slice navigation in the Command Center UI`) separate for its own build rather than folding it into this plan (user, Dec 17, 2026).
 4. Run a local-first cross-provider adversary review (1 round) of the draft plan before pushing or opening the Plan PR (user, Dec 17, 2026).
 5. Suppress lower-tier `kind: "session"` records when an active, current higher-tier record shares the same linked-worktree `worktreeKey` (Option A, resolving Escalation #1; user, Dec 17, 2026).
+6. Keep `reconcileT3Observations()` bound-only and strictly read-only by default; emit unbound T3 sessions into a transient overlay only when `includeUnbound` is enabled, and persist to disk only via explicit `upshot dashboard t3-publish FILE` (`publishT3Sessions()`) under the deterministic per-project `upshot-t3-sessions-v1:<projectId>` UUID run file without mutating Upshot Build/Review run files (promoted from `ad-hoc-activity/2`, #202).
+7. Omit raw T3 thread titles, prompts, messages, activity items, handles, worktree paths, and account identifiers across both bound and unbound T3 reads; synthesize display-safe labels strictly from verified checkout metadata (`"T3 · <safe-branch>"`, `"T3 · <safe-worktree-label>"`, or `"T3 session"`) (promoted from `ad-hoc-activity/2`, #202).
+8. Keep Claude Code lifecycle hooks under `scripts/` (never under a `hooks/` folder), exclude each hook script and its test in `docs/install.md`'s `git archive` command and `CODEX_ZIP_LEFT_OUT` in `tests/test_package.py`, and execute each hook under the `"hook"` step of `tests/out_of_box.py` (promoted from `ad-hoc-activity/3`, #203).
 
 ## Parallel start and integration
 
