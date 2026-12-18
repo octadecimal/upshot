@@ -1582,6 +1582,56 @@ class PackageTests(unittest.TestCase):
                 self.assertIn("even when only one entry", " ".join(root.split()))
                 self.assertTrue((PLUGIN_ROOT / expected[2].strip("`")).is_file())
 
+    def test_plan_and_build_share_one_guidance_preflight(self) -> None:
+        preflight = PLUGIN_ROOT / "references" / "guidance-preflight.md"
+        self.assertTrue(preflight.is_file())
+        skills = PLUGIN_ROOT / "skills"
+        link = "](../../references/guidance-preflight.md"
+        plan = (skills / "upshot-plan/planning-with-plans.md").read_text(encoding="utf-8")
+        handoff = plan.split("\n## 6. Hand off to a build\n", 1)[1].split("\n## 7. Settle\n", 1)[0]
+        build = (skills / "upshot-build/SKILL.md").read_text(encoding="utf-8")
+        before_pick = build.split("\n## 1. Choose the slices\n", 1)[0]
+        resume = build.split("\n## 2. Record authority and merge the status pull request\n", 1)[1].split("\n## 3. ", 1)[0]
+        update = (skills / "upshot-update/SKILL.md").read_text(encoding="utf-8")
+        for name, text in (("plan", handoff), ("build start", before_pick), ("build resume", resume), ("update", update)):
+            with self.subTest(caller=name):
+                self.assertIn(link, text)
+        adding = (skills / "upshot-build/references/adding-slices.md").read_text(encoding="utf-8")
+        self.assertIn("](../../../references/guidance-preflight.md", adding)
+
+    def test_guidance_preflight_keeps_its_limits(self) -> None:
+        text = " ".join((PLUGIN_ROOT / "references/guidance-preflight.md").read_text(encoding="utf-8").split())
+        for rule in (
+            "latest published release",
+            "Never fall back to `main`",
+            "record `unknown`",
+            "hold only the affected action",
+            "from the verified active root",
+            "Never run the combined mode",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+        for target in (
+            "](../skills/upshot-update/SKILL.md#refresh-existing-installations)",
+            "](../skills/upshot-plan/planning-with-plans.md#6-hand-off-to-a-build)",
+        ):
+            with self.subTest(target=target):
+                self.assertIn(target, text)
+
+    def test_each_provider_guide_covers_refresh_and_reload(self) -> None:
+        for name in ("claude-code", "codex", "antigravity"):
+            with self.subTest(provider=name):
+                text = (PLUGIN_ROOT / f"references/providers/{name}.md").read_text(encoding="utf-8")
+                section = text.split("\n## Refresh an installed plugin\n", 1)
+                self.assertEqual(len(section), 2)
+                self.assertIn("](../guidance-preflight.md", section[1].split("\n## ", 1)[0])
+
+    def test_checkpoint_records_the_guidance_check(self) -> None:
+        text = (PLUGIN_ROOT / "references" / "delivery-checkpoint.md").read_text(encoding="utf-8")
+        template = re.search(r"```markdown\n(.*?)```", text, re.S)
+        self.assertIsNotNone(template)
+        self.assertIn("Guidance check:", template.group(1))
+
     def test_codex_manifest_points_at_the_icon(self) -> None:
         interface = self.manifest["interface"]
         self.assertEqual(interface["logo"], "./assets/icon.png")

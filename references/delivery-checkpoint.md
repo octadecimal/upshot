@@ -20,6 +20,9 @@ or explicit no-run work rather than inventing a stack.
 # <task>
 Workflow provenance: <guidance version, skill path/source, evidence captured when read;
                       loaded version unknown if unavailable; installed version separately>
+Guidance check: <not applicable; else the run's release tag and commit, result
+                 (current, newer, refreshed, held, or unknown with its reason),
+                 verified root, and files reread>
 Provider / coordinator model: <provider, coordinator model, planner model that ran>
 Scope / acceptance: <outcome and remaining conditions>
 Request coverage: <original requested outcomes, later explicit exclusions,
@@ -96,7 +99,9 @@ An install result or fresh discovery request proves what is available for a new
 thread, not what an existing thread already loaded. Preserve the original entry
 across reinstalls and resume. If guidance is explicitly reread from a new version,
 record that source and which guidance changed without claiming the whole thread
-reloaded. Note mismatches when investigating a regression; use a new thread to
+reloaded. The [guidance preflight](guidance-preflight.md) rereads the relevant
+skills and references together, and fills the `Guidance check` line. Resumes
+reuse the release recorded there. Note mismatches when investigating a regression; use a new thread to
 validate a new installation. Missing provenance alone does not block authorized
 work or require a new approval.
 

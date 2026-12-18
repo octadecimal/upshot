@@ -16,9 +16,20 @@ nor failure for a direct-folder install. For a verified existing user install,
 use `claude plugin update upshot@<registered-marketplace> --scope user` and
 verify the effective artifact as the calling skill requires.
 
+Use the two lists to corroborate each other: the plugin's `readFromFolder` and
+the marketplace's `path` must name the same folder. A confirmed
+`readFromFolder` takes precedence over an old `installPath`. A marketplace
+whose `source` is `github` is remote only. When a list is missing, partial or
+malformed, or the two disagree, the installation is unproven, and the
+[guidance preflight](../guidance-preflight.md#when-proof-or-refresh-is-unavailable)
+warns and goes on.
+
 Already-loaded skill text may be old while references read on demand reflect
-the changed folder. A fresh session or `/reload-plugins` loads a consistent
-refreshed context; preserve running sessions.
+the changed folder. A running session rereads both together from the verified
+root, as [the preflight](../guidance-preflight.md#4-reread-what-this-session-loaded)
+says. Read the files directly, because the `Skill` tool can return the text it
+loaded earlier. The user can also run `/reload-plugins` or start a fresh
+session. Preserve running sessions.
 
 The `Agent` tool spawns only when the user asks for a subagent, and overrides
 `model` or `effort` only when the user or instructions such as CLAUDE.md or a skill

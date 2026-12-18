@@ -33,6 +33,16 @@ as [the plan format](../../references/plan-format.md#when-the-plan-workflow-appl
 describes, and stop. Build nothing from a file the tools do not read as a
 plan.
 
+**Check the installed guidance.** Once the index is confirmed, run the
+[guidance preflight](../../references/guidance-preflight.md) before this
+session records a pick or launches work. Run it for slices the user names, a
+pick from the menu, a handoff, slices added to a running build, and a resumed
+coordinator. It does not depend on a sender or on what a handoff says about
+versions. Skip it while the request is only an inquiry, such as which slices
+are ready, and run it when a pick follows. Most results let the build go on.
+Only a failed refresh that leaves the installation confirmed stale holds the
+new recording and launches. Slices already running continue.
+
 These references hold the rules. Read each where a step names it. In prompts
 and messages, name them as
 [skills in a handoff](../../references/threads.md#skills-in-a-handoff) says, so
@@ -274,9 +284,10 @@ Write the run's record in the session, and keep it current:
 | Assignment | Selected route and reasons, reservation, and actual host attempt, as [the attempt contract](../../references/routed-assignments.md#track-the-attempt) describes |
 | Review | When the cross-provider answer is yes: its review's task, state, and findings, as [reviews during a build](references/review-during-a-build.md#the-record-and-the-counts) lists |
 
-Record three things for the run as a whole: the cross-provider answer, each
-thread to notify, and accepted plan slugs and labels in first-accepted order,
-as [titles](../../references/threads.md#titles) specifies. Also run
+Record four things for the run as a whole: the cross-provider answer, each
+thread to notify, the guidance preflight's release and result, and accepted
+plan slugs and labels in first-accepted order, as
+[titles](../../references/threads.md#titles) specifies. Also run
 `upshot dashboard resolve` once at build start: record `projectId` and generate
 one `runId` UUID in the run's record when `registered` is `true`, skip
 quietly when `registered` is `false` and `ambiguous` is `false`, and note the
@@ -290,9 +301,11 @@ authorizes nothing, and nothing is launched, reordered, or hurried for it.
 
 After a compaction or a resume, rebuild the run state from live evidence:
 `plans status`, the host's pull requests, and the thread list. Never trust a
-remembered state. The cross-provider answer, findings, threads to notify, and
-accepted plan slugs, labels, and order are not on the host: read them again in
-this session's own messages. Once a pick is accepted, record its newly joined
+remembered state. Run the
+[guidance preflight](../../references/guidance-preflight.md) again before the
+next launch, with the release this run already recorded. The cross-provider
+answer, findings, threads to notify, and accepted plan slugs, labels, and order
+are not on the host: read them again in this session's own messages. Once a pick is accepted, record its newly joined
 plans and update the title from the full run record as [threads](../../references/threads.md#titles) says.
 
 **The status pull request.** Picking a slice for a build—or confirming a
