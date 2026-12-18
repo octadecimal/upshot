@@ -4,13 +4,18 @@ import {
   DEFAULT_UI_PREFS,
   describeWork,
   filterSlicesSnapshot,
+  formatHarnessName,
   formatModelName,
+  formatSessionSource,
   inferProvider,
+  isSessionTask,
   patchDashboardState,
   selectTelemetryGauges,
   summarizeCoverage,
+  summarizeWorktrees,
   taskEvidence,
   taskIdentity,
+  taskToneColor,
 } from './work-model.js';
 import { createProviderIcon, createUpshotLogo } from './work-icons.js';
 import { mountSliceView } from './slice-view.js';
@@ -41,6 +46,12 @@ const REFRESH_CHOICES = Object.freeze([
   [300, '5m'],
 ]);
 const MODEL_COLORS = ['var(--mint)', 'var(--sky)', 'var(--violet)', 'var(--amber)'];
+const MAX_WORKTREE_DRAWER_CACHE = 64;
+
+function cleanDisplayText(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+}
 
 function el(doc, tag, className, ...children) {
   const node = doc.createElement(tag);
@@ -64,14 +75,6 @@ function activeLabel({ verified, coverage }) {
   if (coverage === 'complete') return plural(verified, 'active task');
   if (!verified) return 'Active count unknown';
   return `${plural(verified, 'verified active task')} · Incomplete coverage`;
-}
-
-function taskToneColor(task, evidence) {
-  if (evidence === 'stale' || evidence === 'unverified') return 'var(--amber)';
-  if (task.active === false || task.status === 'completed') return 'var(--dim)';
-  if (task.status === 'failed' || task.status === 'cancelled') return 'var(--rose)';
-  if (String(task.role || '').toLowerCase().includes('review')) return 'var(--sky)';
-  return 'var(--mint)';
 }
 
 function toneVar(tone) {
@@ -183,7 +186,30 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   let refreshGeneration = 0;
   let queuedExplicitRefresh = null;
   let stickyObserver = null;
+  let activeWorktreesEl = null;
+  const worktreeDrawerOpen = new Map();
   let destroyed = false;
+
+  function readWorktreeDrawerOpen(projectId) {
+    if (!projectId) return false;
+    return Boolean(worktreeDrawerOpen.get(projectId));
+  }
+
+  function writeWorktreeDrawerOpen(projectId, isOpen) {
+    if (!projectId) return;
+    worktreeDrawerOpen.delete(projectId);
+    worktreeDrawerOpen.set(projectId, Boolean(isOpen));
+    while (worktreeDrawerOpen.size > MAX_WORKTREE_DRAWER_CACHE) {
+      const oldest = worktreeDrawerOpen.keys().next().value;
+      worktreeDrawerOpen.delete(oldest);
+    }
+  }
+
+  function captureWorktreeDrawerState() {
+    if (!activeWorktreesEl) return;
+    const pid = activeWorktreesEl.getAttribute?.('data-project-id');
+    if (pid) writeWorktreeDrawerOpen(pid, Boolean(activeWorktreesEl.open));
+  }
 
   // Persistent top-level shell structure so in-place refreshes preserve scroll & mounted panels.
   const app = el(doc, 'section', 'upshot-work app');
@@ -231,7 +257,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     inspectorSheetTitleEl.textContent = customInspectorNode
       ? 'Details'
       : state.inspectKind === 'task'
-        ? 'Task routing'
+        ? (isSessionTask(findSelectedTask()) ? 'Session details' : 'Task routing')
         : 'Slice details';
   }
 
@@ -913,13 +939,25 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     if (activeEntries.length) {
       for (const entry of activeEntries) {
         const provider = inferProvider(entry.task);
+        const isSession = isSessionTask(entry.task);
+        const sessionSource = isSession ? formatSessionSource(entry.task.source) : null;
         const color = taskToneColor(entry.task, 'current');
         const label = !state.project && work.projects.length > 1
           ? `${entry.project.name}: ${entry.task.title || 'Assignment'}`
           : (entry.task.title || 'Assignment');
         const stateText = el(doc, 'span', 't-pill-state', `· ${entry.task.status || 'Active'}`);
         stateText.style.setProperty('--c', color);
-        const pill = btn(doc, 't-pill', () => {
+        const pillChildren = [createProviderIcon(provider, doc)];
+        if (isSession) {
+          const kindTag = el(doc, 'span', 't-pill-kind', sessionSource ? `Session · ${sessionSource}` : 'Session');
+          kindTag.style.setProperty('--c', color);
+          pillChildren.push(kindTag);
+        }
+        pillChildren.push(el(doc, 'span', 't-pill-title', label), stateText);
+        const pill = btn(doc, isSession ? 't-pill t-pill-session' : 't-pill', () => {
+          if (entry.project.id !== state.projectId) {
+            state.planFilter = 'all';
+          }
           state.project = entry.project;
           state.projectId = entry.project.id;
           state.surface = 'work';
@@ -929,10 +967,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
           customInspectorNode = null;
           renderAll();
           inspectorEl.scrollTop = 0;
-        },
-        createProviderIcon(provider, doc),
-        el(doc, 'span', 't-pill-title', label),
-        stateText);
+        }, ...pillChildren);
+        if (isSession) {
+          pill.style.setProperty('--c', color);
+        }
         const pressed = state.surface === 'work'
           && state.inspectKind === 'task'
           && state.projectId === entry.project.id
@@ -1116,6 +1154,16 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         const nameCol = el(doc, 'span', 'ov-col',
           el(doc, 'strong', '', proj.name || proj.id),
           proj.title ? el(doc, 'span', 'ov-sub', proj.title) : '');
+        const wtSummary = summarizeWorktrees(proj);
+        if (wtSummary.count > 0) {
+          const baseWt = wtSummary.truncated
+            ? `${wtSummary.count}+ linked worktrees`
+            : plural(wtSummary.count, 'linked worktree');
+          const wtLabel = wtSummary.dirtyCount > 0 ? `${baseWt} · ${wtSummary.dirtyCount} dirty` : baseWt;
+          const wtChip = el(doc, 'span', 'ov-wt-chip', wtLabel);
+          wtChip.title = 'Local Git worktrees (not counted as active agents)';
+          nameCol.append(wtChip);
+        }
 
         const progCol = el(doc, 'span', 'ov-col');
         if (progress) {
@@ -1205,10 +1253,89 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     return card;
   }
 
+  function renderWorktreesSection(project) {
+    const worktrees = Array.isArray(project?.worktrees) ? project.worktrees : [];
+    if (!worktrees.length) return null;
+    const wtSummary = summarizeWorktrees(project);
+    const isOpen = readWorktreeDrawerOpen(project.id);
+
+    const details = el(doc, 'details', 'wt-section');
+    details.setAttribute('data-project-id', project.id);
+    details.open = isOpen;
+    if (isOpen) details.setAttribute('open', '');
+    details.addEventListener('toggle', () => {
+      writeWorktreeDrawerOpen(project.id, Boolean(details.open));
+    });
+
+    const countLabel = wtSummary.truncated
+      ? (wtSummary.total ? `${wtSummary.count} of ${wtSummary.total}` : `${wtSummary.count}+`)
+      : String(wtSummary.count);
+    const summaryLeft = el(doc, 'span', 'wt-summary-left',
+      el(doc, 'span', 'wt-summary-title', `Linked worktrees (${countLabel})`));
+    if (wtSummary.dirtyCount > 0) {
+      summaryLeft.append(el(doc, 'span', 'wt-pill wt-pill-dirty', `${wtSummary.dirtyCount} dirty`));
+    }
+    const summaryRight = el(doc, 'span', 'wt-pill wt-pill-passive', 'Passive');
+    details.append(el(doc, 'summary', 'wt-summary', summaryLeft, summaryRight));
+
+    const body = el(doc, 'div', 'wt-body');
+    body.append(el(doc, 'p', 'wt-caption', 'Local Git checkouts · passive inventory, not counted as active agents'));
+
+    const list = el(doc, 'div', 'wt-list');
+    for (const wt of worktrees) {
+      const labelText = cleanDisplayText(wt?.label) || 'Worktree';
+      const branchText = wt?.detached === true ? '' : cleanDisplayText(wt?.branch);
+      const headText = cleanDisplayText(wt?.head).slice(0, 8);
+
+      const meta = el(doc, 'span', 'wt-meta');
+      if (branchText) {
+        meta.append(el(doc, 'span', 'wt-branch', branchText));
+      } else {
+        meta.append(el(doc, 'span', 'wt-branch wt-detached', 'Detached'));
+      }
+      if (headText) {
+        meta.append(el(doc, 'span', 'wt-head', headText));
+      }
+      const hasAhead = Number.isInteger(wt?.ahead);
+      const hasBehind = Number.isInteger(wt?.behind);
+      if ((hasAhead && wt.ahead > 0) || (hasBehind && wt.behind > 0)) {
+        const divergence = hasAhead && hasBehind
+          ? `+${wt.ahead} / -${wt.behind}`
+          : hasAhead
+            ? `+${wt.ahead}`
+            : `-${wt.behind}`;
+        meta.append(el(doc, 'span', 'wt-divergence', divergence));
+      }
+
+      const badges = el(doc, 'span', 'wt-badges');
+      if (wt?.dirty === true) {
+        badges.append(el(doc, 'span', 'wt-badge wt-badge-dirty', 'Dirty'));
+      } else if (wt?.dirty === false) {
+        badges.append(el(doc, 'span', 'wt-badge wt-badge-clean', 'Clean'));
+      } else {
+        badges.append(el(doc, 'span', 'wt-badge wt-badge-unknown', 'Status unavailable'));
+      }
+      if (wt?.locked === true) {
+        badges.append(el(doc, 'span', 'wt-badge wt-badge-locked', 'Locked'));
+      }
+      if (wt?.prunable === true) {
+        badges.append(el(doc, 'span', 'wt-badge wt-badge-prunable', 'Prunable'));
+      }
+
+      const mainCol = el(doc, 'span', 'wt-main',
+        el(doc, 'span', 'wt-label', labelText),
+        meta);
+      list.append(el(doc, 'div', 'wt-row', mainCol, badges));
+    }
+    body.append(list);
+    details.append(body);
+    return details;
+  }
+
   function mountOrUpdatePanel(key, panelModule) {
     const nextPanelState = buildPanelState();
     if (activePanelKey === key && activePanelHandle && activePanelContainer) {
-      if (mainPaneEl.lastElementChild !== activePanelContainer) {
+      if (![...(mainPaneEl.children ?? [])].includes(activePanelContainer)) {
         mainPaneEl.append(activePanelContainer);
       }
       activePanelHandle.update?.(nextPanelState);
@@ -1322,10 +1449,16 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       const color = taskToneColor(task, evidence);
       const modelFmt = formatModelName(task.model);
       const provider = inferProvider(task);
+      const isSession = isSessionTask(task);
+      const sessionSource = isSession ? formatSessionSource(task.source) : null;
+      const harnessLabel = formatHarnessName(task.harness) || 'Unknown';
 
       const routeBox = el(doc, 'div', 'route-box');
-      const harnessVal = el(doc, 'b', 'route-val', task.harness || 'Unknown');
-      harnessVal.style.setProperty('--c', 'var(--sky)');
+      const harnessVal = el(doc, 'b', 'route-val', harnessLabel);
+      harnessVal.style.setProperty('--c', isSession ? 'var(--violet)' : 'var(--sky)');
+      if (typeof task.harness === 'string' && task.harness.trim() && task.harness.trim() !== harnessLabel) {
+        harnessVal.title = cleanDisplayText(task.harness);
+      }
       const modelVal = el(doc, 'b', 'route-val', createProviderIcon(provider, doc), modelFmt.label);
       modelVal.style.setProperty('--c', 'var(--mint)');
       if (modelFmt.raw && modelFmt.raw !== modelFmt.label) modelVal.title = modelFmt.raw;
@@ -1338,7 +1471,12 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       );
 
       const kv = el(doc, 'div', 'kv-box');
-      if (task.sliceRef) {
+      if (isSession && sessionSource) {
+        const srcVal = el(doc, 'span', 'kv-val', sessionSource);
+        srcVal.style.setProperty('--c', 'var(--violet)');
+        kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Source'), srcVal));
+      }
+      if (!isSession && task.sliceRef) {
         kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Slice'), el(doc, 'span', 'kv-val', task.sliceRef)));
       }
       const stVal = el(doc, 'span', 'kv-val', task.status || 'Unknown');
@@ -1350,13 +1488,22 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         kv.append(el(doc, 'div', 'kv', el(doc, 'span', 'kv-label', 'Evidence'), evVal));
       }
 
+      const headTitle = isSession
+        ? (sessionSource ? `Session · ${sessionSource}` : 'Session')
+        : `Routing · ${task.role || 'Task'}`;
+      const inspHead = el(doc, 'div', isSession ? 'insp-head insp-head-session' : 'insp-head',
+        el(doc, 'span', '', headTitle),
+        el(doc, 'span', 'sticky-tag', 'Sticky'));
+      if (isSession) {
+        inspHead.style.setProperty('--c', 'var(--violet)');
+      }
+
       const nodes = [
-        el(doc, 'div', 'insp-head',
-          el(doc, 'span', '', `Routing · ${task.role || 'Task'}`),
-          el(doc, 'span', 'sticky-tag', 'Sticky')),
+        inspHead,
         el(doc, 'h4', 'insp-title', task.title || 'Assignment'),
         routeBox,
-        el(doc, 'p', 'insp-desc', task.rationale || 'Routing rationale unavailable.'),
+        el(doc, 'p', 'insp-desc', task.rationale
+          || (isSession ? 'Ad-hoc session outside a planned slice.' : 'Routing rationale unavailable.')),
       ];
       if (task.learning) {
         const det = el(doc, 'details', 'insp-details',
@@ -1366,7 +1513,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       }
       nodes.push(kv);
 
-      const hasLinkedSlice = Boolean(task.sliceRef
+      const hasLinkedSlice = Boolean(!isSession && task.sliceRef
         && (state.project.slices?.slices ?? []).some(s => s.ref === task.sliceRef));
       if (hasLinkedSlice) {
         nodes.push(btn(doc, 'cta', () => selectSlice(task.sliceRef), 'Inspect linked slice →'));
@@ -1406,11 +1553,13 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   }
 
   function renderWorkspace() {
+    captureWorktreeDrawerState();
     const scrollTop = mainPaneEl.scrollTop;
     const fullWidth = state.surface !== 'work' || !state.project;
     splitEl.classList.toggle('full', fullWidth);
 
     if (state.surface === 'insights' && panels.insights?.ready === true) {
+      activeWorktreesEl = null;
       if (activePanelKey !== 'insights') mainPaneEl.replaceChildren();
       mountOrUpdatePanel('insights', panels.insights);
       renderInspector();
@@ -1418,6 +1567,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       return;
     }
     if (state.surface === 'settings' && panels.settings?.ready === true) {
+      activeWorktreesEl = null;
       if (activePanelKey !== 'settings') mainPaneEl.replaceChildren();
       mountOrUpdatePanel('settings', panels.settings);
       renderInspector();
@@ -1427,6 +1577,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
 
     state.surface = 'work';
     if (!state.project) {
+      activeWorktreesEl = null;
       destroyActivePanel();
       mainPaneEl.replaceChildren();
       renderOverview();
@@ -1452,6 +1603,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
         }
       }
       mountOrUpdatePanel('timeline', panels.timeline);
+      const existingWt = mainPaneEl.querySelector?.('.wt-section');
+      if (existingWt) existingWt.remove();
+      activeWorktreesEl = renderWorktreesSection(state.project);
+      if (activeWorktreesEl) mainPaneEl.append(activeWorktreesEl);
       renderInspector();
       mainPaneEl.scrollTop = scrollTop;
       return;
@@ -1467,6 +1622,8 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     } else {
       children.push(el(doc, 'section', 'box', el(doc, 'p', 'insp-desc', 'No slice plan data available for this project.')));
     }
+    activeWorktreesEl = renderWorktreesSection(state.project);
+    if (activeWorktreesEl) children.push(activeWorktreesEl);
     mainPaneEl.replaceChildren(...children);
     renderInspector();
     mainPaneEl.scrollTop = scrollTop;

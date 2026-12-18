@@ -94,6 +94,11 @@
   border-color: rgba(92, 225, 176, 0.34);
 }
 
+.upshot-work .t-row[data-kind="session"][aria-pressed="true"] {
+  background: rgba(185, 156, 255, 0.12);
+  border-color: rgba(185, 156, 255, 0.38);
+}
+
 .tl-meta {
   min-width: 0;
   display: flex;
@@ -117,6 +122,26 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tl-session-badge {
+  font: 600 9.5px/1.2 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  color: var(--violet, #b99cff);
+  background: var(--violet-bg, rgba(185, 156, 255, 0.14));
+  border: 1px solid rgba(185, 156, 255, 0.30);
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.tl-source-badge {
+  font: 500 9.5px/1.2 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  color: var(--sub, #9aa9ba);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--edge, rgba(210, 226, 245, 0.10));
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .tl-row-actions {

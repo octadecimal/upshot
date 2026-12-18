@@ -569,3 +569,155 @@ test('unmount and remount for the same project preserves range, manual timezone 
   assert.equal(findAll(root3, n => n.tagName === 'DETAILS')[0].open, false);
   handle3.destroy();
 });
+
+test('ad-hoc Session tasks render violet tone, Session/source badges, tooltips, no slice jump, and hidden-sessions plan-filter banner', () => {
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const container = doc.createElement('div');
+  const host = makeHost();
+
+  // Direct tone color verification across all task kinds/states.
+  assert.equal(timelinePanel.taskToneColor({ kind: 'session', status: 'started', active: true }, 'current'), 'var(--violet)');
+  assert.equal(timelinePanel.taskToneColor({ role: 'Implementation', status: 'started', active: true }, 'current'), 'var(--mint)');
+  assert.equal(timelinePanel.taskToneColor({ role: 'Review', status: 'started', active: true }, 'current'), 'var(--sky)');
+  assert.equal(timelinePanel.taskToneColor({ kind: 'session', status: 'started', active: true }, 'stale'), 'var(--amber)');
+  assert.equal(timelinePanel.taskToneColor({ kind: 'session', status: 'started', active: true }, 'unverified'), 'var(--amber)');
+  assert.equal(timelinePanel.taskToneColor({ kind: 'session', status: 'failed', active: false }, 'current'), 'var(--rose)');
+  assert.equal(timelinePanel.taskToneColor({ kind: 'session', status: 'cancelled', active: false }, 'current'), 'var(--rose)');
+  assert.equal(timelinePanel.taskToneColor({ kind: 'session', status: 'completed', active: false }, 'current'), 'var(--dim)');
+
+  const t3Session = {
+    id: 't3-sess-1',
+    kind: 'session',
+    source: 't3',
+    role: 'Session',
+    harness: 'T3',
+    model: 'claude-sonnet-4-6',
+    title: 'T3 · feat/search',
+    sliceRef: 'release-24/1',
+    status: 'started',
+    active: true,
+    activityEvidence: 'current',
+    startedAt: '2026-12-18T11:50:00Z',
+  };
+  const claudeSession = {
+    id: 'claude-sess-1',
+    kind: 'session',
+    source: 'claude-hook',
+    role: 'Session',
+    harness: 'claude-code',
+    title: 'Claude Code · main',
+    status: 'started',
+    active: true,
+    activityEvidence: 'current',
+    startedAt: '2026-12-18T11:45:00Z',
+  };
+  const plannedTask = {
+    id: 'u1',
+    role: 'Implementation',
+    model: 'gemini-4-neon',
+    title: 'Search filters',
+    sliceRef: 'release-24/1',
+    status: 'started',
+    active: true,
+    activityEvidence: 'current',
+    startedAt: '2026-12-18T11:40:00Z',
+  };
+  const unlinkedReview = {
+    id: 'u2',
+    role: 'Review',
+    model: 'openai:gpt-5.4',
+    title: 'Adversary review',
+    status: 'started',
+    active: true,
+    activityEvidence: 'current',
+    startedAt: '2026-12-18T11:35:00Z',
+  };
+  const doneSession = {
+    id: 't3-sess-done',
+    kind: 'session',
+    source: 't3',
+    role: 'Session',
+    harness: 'T3',
+    model: 'openai:gpt-5.4',
+    title: 'T3 · done-branch',
+    status: 'completed',
+    active: false,
+    activityEvidence: 'current',
+    startedAt: '2026-12-18T11:00:00Z',
+    endedAt: '2026-12-18T11:20:00Z',
+  };
+
+  const baseState = {
+    snapshot: { observedAt: '2026-12-18T12:00:00Z', projects: [], pools: [] },
+    projectId: 'atlas',
+    project: {
+      id: 'atlas',
+      name: 'Atlas',
+      tasks: [t3Session, claudeSession, plannedTask, unlinkedReview, doneSession],
+      sources: { assignments: 'partial', assignmentsObservedAt: '2026-12-18T12:00:00Z' },
+    },
+    planFilter: 'all',
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'utc', defaultOpenOnly: true, defaultView: 'timeline' },
+    selectedSliceRef: null,
+    selectedTaskId: 't3-sess-1',
+    apiAvailable: false,
+  };
+
+  const handle = timelinePanel.mountPanel(container, baseState, host);
+  const root = container.children[0];
+  const activeList = findAll(root, n => n.className === 'tl-active-list')[0];
+  const activeItems = findAll(activeList, n => n.className === 'tl-item');
+  assert.equal(activeItems.length, 4);
+
+  const t3Item = activeItems[0];
+  const t3Row = findAll(t3Item, n => n.className === 't-row')[0];
+  assert.equal(t3Row.getAttribute('data-task-id'), 't3-sess-1');
+  assert.equal(t3Row.getAttribute('data-kind'), 'session');
+  assert.equal(findAll(t3Row, n => n.className === 'gbar')[0].style.getPropertyValue('--c'), 'var(--violet)');
+  assert.equal(findAll(t3Row, n => n.className === 'tl-status-text')[0].style.getPropertyValue('--c'), 'var(--violet)');
+  assert.equal(findAll(t3Row, n => n.className === 'tl-session-badge')[0].textContent, 'Session');
+  assert.equal(findAll(t3Row, n => n.className === 'tl-source-badge')[0].textContent, 'T3');
+  assert.match(t3Row.title, /Session \(T3\)/);
+  assert.doesNotMatch(t3Row.title, /Slice release-24\/1/);
+  // Session tasks must NEVER render a slice jump button even if sliceRef is present.
+  assert.equal(findAll(t3Item, n => n.className === 'tl-slice-jump').length, 0);
+
+  const claudeItem = activeItems[1];
+  const claudeRow = findAll(claudeItem, n => n.className === 't-row')[0];
+  assert.equal(claudeRow.getAttribute('data-kind'), 'session');
+  assert.equal(findAll(claudeRow, n => n.className === 'tl-session-badge')[0].textContent, 'Session');
+  assert.equal(findAll(claudeRow, n => n.className === 'tl-source-badge')[0].textContent, 'Claude Code');
+  assert.match(findAll(claudeRow, n => n.className === 'tl-model')[0].textContent, /Claude Code/);
+  assert.match(claudeRow.title, /Session \(Claude Code\)/);
+
+  // Non-session planned task keeps mint tone and its slice jump button.
+  const plannedItem = activeItems[2];
+  assert.equal(findAll(plannedItem, n => n.className === 'gbar')[0].style.getPropertyValue('--c'), 'var(--mint)');
+  assert.equal(findAll(plannedItem, n => n.className === 'tl-slice-jump').length, 1);
+
+  // Completed session in history keeps dim tone.
+  const historyList = findAll(root, n => n.className === 'tl-history-list')[0];
+  assert.equal(findAll(historyList, n => n.className === 'tl-status-text')[0].style.getPropertyValue('--c'), 'var(--dim)');
+
+  // Filtering by plan hides sessions (even t3Session with sliceRef) + unlinked review and explains how to view them.
+  const filteredMixed = timelinePanel.filterTasksByPlan(baseState.project.tasks, 'release-24');
+  assert.equal(filteredMixed.visible.length, 1);
+  assert.equal(filteredMixed.hiddenUnlinked, 4);
+  assert.equal(filteredMixed.hiddenSessions, 3);
+
+  handle.update({ ...baseState, planFilter: 'release-24' });
+  const mixedNotes = findAll(root, n => n.className === 'tl-note');
+  assert.ok(mixedNotes.some(n => /4 unlinked tasks hidden.*3 ad-hoc sessions.*All plans/i.test(n.textContent)));
+
+  // When only ad-hoc sessions are hidden by planFilter, the banner directly names the hidden ad-hoc sessions.
+  handle.update({
+    ...baseState,
+    project: { ...baseState.project, tasks: [t3Session, claudeSession, plannedTask] },
+    planFilter: 'release-24',
+  });
+  const sessionOnlyNotes = findAll(root, n => n.className === 'tl-note');
+  assert.ok(sessionOnlyNotes.some(n => /2 ad-hoc sessions hidden while filtering by plan.*All plans/i.test(n.textContent)));
+
+  handle.destroy();
+});

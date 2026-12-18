@@ -419,6 +419,31 @@ body {
   background: rgba(92, 225, 176, 0.12);
 }
 
+.upshot-work .t-pill-session {
+  border-color: rgba(185, 156, 255, 0.34);
+  background: rgba(185, 156, 255, 0.08);
+  max-width: 300px;
+}
+
+.upshot-work .t-pill-session:hover {
+  border-color: rgba(185, 156, 255, 0.56);
+}
+
+.upshot-work .t-pill-session[aria-pressed="true"] {
+  border-color: rgba(185, 156, 255, 0.62);
+  background: var(--violet-bg);
+}
+
+.t-pill-kind {
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.02em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: var(--c, var(--violet));
+  background: var(--violet-bg);
+  flex-shrink: 0;
+}
+
 .telemetry-empty {
   font-size: 11px;
   color: var(--dim);
@@ -642,6 +667,10 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--mint);
+}
+
+.insp-head-session {
+  color: var(--c, var(--violet));
 }
 
 .sticky-tag {
@@ -1024,6 +1053,203 @@ body {
   gap: 3px;
 }
 
+.ov-wt-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: var(--dim);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--edge);
+}
+
+/* Passive Linked Worktrees Drawer */
+.wt-section {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+
+.wt-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+  list-style: none;
+}
+
+.wt-summary::-webkit-details-marker {
+  display: none;
+}
+
+.wt-summary::before {
+  content: '▸';
+  margin-right: 6px;
+  color: var(--dim);
+  display: inline-block;
+  transition: transform 0.14s ease;
+}
+
+.wt-section[open] > .wt-summary::before {
+  transform: rotate(90deg);
+}
+
+.wt-summary:hover {
+  color: var(--ink);
+}
+
+.wt-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+
+.wt-summary-title {
+  color: var(--ink);
+}
+
+.wt-pill {
+  font: 600 9.5px/1.1 var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.wt-pill-dirty {
+  color: var(--amber);
+  background: var(--amber-bg);
+  border: 1px solid rgba(247, 185, 107, 0.30);
+}
+
+.wt-pill-passive {
+  color: var(--dim);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--edge);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.wt-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wt-caption {
+  margin: 0;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.wt-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.wt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 2px;
+  border-top: 1px solid var(--edge);
+  flex-wrap: wrap;
+}
+
+.wt-row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.wt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wt-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wt-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font: 10.5px/1.2 var(--font-mono);
+  color: var(--sub);
+}
+
+.wt-detached {
+  color: var(--amber);
+}
+
+.wt-head {
+  color: var(--dim);
+}
+
+.wt-divergence {
+  color: var(--sky);
+}
+
+.wt-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.wt-badge {
+  font: 600 9.5px/1.1 var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.wt-badge-dirty {
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+
+.wt-badge-clean {
+  color: var(--sub);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.wt-badge-unknown {
+  color: var(--dim);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wt-badge-locked {
+  color: var(--sky);
+  background: var(--sky-bg);
+}
+
+.wt-badge-prunable {
+  color: var(--rose);
+  background: var(--rose-bg);
+}
+
 /* Model Allocation Bar */
 .alloc-bar {
   display: flex;
@@ -1328,6 +1554,10 @@ body {
     min-height: 36px;
     padding: 6px 10px;
     font-size: 12px;
+  }
+
+  .upshot-work .t-pill-session {
+    max-width: min(320px, 88vw);
   }
 
   .cap-strip {
