@@ -31,51 +31,16 @@ During four concurrent worktree builds in a registered repository (Emotiona), th
 
 ### Slice 1: Read fresh default-branch plans from local Git refs
 
-- **Status:** in progress
+- **Status:** merged in #174
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 17, 2026.
+Added `tools/dashboard/plan-source.mjs` and wired it into `tools/dashboard/snapshot.mjs` so `buildDashboardSnapshot()` reads `docs/plans.md` and top-level `docs/plans/*.md` from the local remote-tracking default ref when a verified Git checkout is cleanly behind it, reports `plansRef`, `plansCheckoutBehind`, and `plansBehindRef` on `project.sources`, and retains strictly validated canonical `task.sliceRef` values when the named slice is not loaded. Updated `docs/work-dashboard.md` and `PRIVACY.md` to document local read-only Git plan inspection and registered `plan-source.mjs` in `tests/out_of_box.py` with temporary-repo unit tests in `tests/work-dashboard.test.mjs`.
 
-**Outcome** When a registered Git checkout is cleanly behind its local remote-tracking default branch, `buildDashboardSnapshot()` reads `docs/plans.md` and `docs/plans/*.md` from that local Git ref with zero network calls and zero repository writes, preserves strictly validated `sliceRef` values on tasks, and reports plan-source freshness metadata on `project.sources`.
+Rules:
 
-**Changes for members** The work dashboard immediately reflects plans and slice status merged onto `origin/main` (or the repository's local remote-tracking default branch) by worktree builds even when the registered local checkout has not been pulled yet.
-
-The slice covers:
-
-- Adding `tools/dashboard/plan-source.mjs` (registered in `HELPERS` in `tests/out_of_box.py` under `"plan tools"`) to load plans for a registered project root using strictly local, read-only Git plumbing:
-  - Every `execFileSync('git', ...)` invocation strips inherited `GIT_*` environment variables and explicitly sets `GIT_NO_LAZY_FETCH: '1'` (preventing partial clones such as `--filter=blob:none` from fetching missing blobs over the network or writing to `.git/objects`), `GIT_OPTIONAL_LOCKS: '0'`, and `GIT_TERMINAL_PROMPT: '0'`, passes `--no-optional-locks` to `git` (so `git status` never refreshes `.git/index` or contends on `index.lock`), and sets `windowsHide: true`.
-  - Verify `entry.path` is canonical, non-UNC, and a verified Git repository root (`rev-parse --path-format=absolute --show-toplevel` equals `entry.path`). Non-Git directories fall back unchanged to `safePlanSource(entry.path)` + `loadPlans(entry.path)` with no extra `sources` fields.
-- Default-branch and eligibility rules for reading a local remote-tracking ref instead of the working tree:
-  - Resolve the local remote-tracking default ref without contacting any remote, accepting only validated `refs/remotes/...` names without `..`, whitespace, or control characters and verifying the ref points to a commit (`rev-parse --verify --quiet <ref>^{commit}`):
-    - Read `refs/remotes/origin/HEAD` via `symbolic-ref --quiet` and verify its target commit exists (ignoring a dangling `origin/HEAD`).
-    - Read the current branch (`symbolic-ref --quiet --short HEAD`, empty if detached) and its upstream (`rev-parse --symbolic-full-name @{u}`).
-    - When `origin/HEAD` is valid, use it as the default ref — except when the current branch is `main` or `master`, tracks a valid `refs/remotes/origin/<currentBranch>` different from `origin/HEAD` (for example a stale `origin/HEAD -> origin/master` after a rename to `main`), and `HEAD` is an ancestor of `@{u}` while not behind `origin/HEAD` (or `origin/HEAD` is an older renamed branch), in which case prefer `@{u}`.
-    - When `origin/HEAD` is unset or dangling, treat the current branch as the default branch **only** when the current branch is `main` or `master` and its `@{u}` resolves to a valid `refs/remotes/origin/<currentBranch>` (or `refs/remotes/origin/<currentBranch>` exists), so a clean feature branch behind `origin/feature` is never mistaken for the default branch.
-  - Auto-read the remote-tracking default ref **only** when all four hold: `HEAD` is on that resolved default branch, `rev-list --left-right --count HEAD...<ref>` reports `ahead === 0` and `behind > 0`, and `git --no-optional-locks -C <path> status --porcelain --untracked-files=all -- docs/plans.md docs/plans` is empty (the explicit `--untracked-files=all` overrides `status.showUntrackedFiles=no` so untracked draft plans are never hidden).
-  - Read `docs/plans.md` and top-level `docs/plans/*.md` entries from `<ref>` via `git --no-optional-locks ls-tree -z <ref> -- docs/plans.md docs/plans/` and a single `git --no-optional-locks cat-file --batch` call keyed by blob OID with an explicit `maxBuffer` of 32 MiB (avoiding Node's 1 MiB default `ENOBUFS` on large repositories), parsing each blob's byte length from the header so multi-byte UTF-8 and CRLF stay exact.
-- Explicit failure and refusal semantics for remote-ref reads:
-  - **Disallowed tree entry (`120000` symlink or `160000` gitlink in `docs/plans.md` or top-level `docs/plans/*.md` on `<ref>`):** refuse the remote plan tree and return `slices: null` (`sources.plans: 'unavailable'`, omitting `plansRef`, matching `safePlanSource`'s refusal posture).
-  - **Missing `docs/plans.md` or `docs/plans/` on `<ref>` (valid tree with no plans):** return `slices: null` (`sources.plans: 'unavailable'`, with `plansRef: shortRef` and `plansCheckoutBehind: behind`).
-  - **Incomplete local object store or Git read error (such as a missing blob in a partial clone under `GIT_NO_LAZY_FETCH=1`, or buffer/plumbing failure):** fall back to reading the local working tree via `safePlanSource(entry.path)` + `loadPlans(entry.path)`, omit `plansRef`, and set `plansCheckoutBehind: behind` and `plansBehindRef: shortRef`.
-  - **Dirty `docs/plans*`, `ahead > 0`, detached `HEAD`, or non-default branch:** keep reading the local working tree via `safePlanSource` + `loadPlans` so local work is never hidden; if the resolved remote default ref has `behind > 0` commits not in `HEAD`, set `plansCheckoutBehind: behind` and `plansBehindRef: shortRef`.
-- Adding optional backward-compatible fields to `project.sources` in `tools/dashboard/snapshot.mjs`:
-  - Remote-ref read: `plansRef` (short ref such as `'origin/main'`) and `plansCheckoutBehind` (positive integer).
-  - Working-tree read while behind remote default: `plansCheckoutBehind` (positive integer) and `plansBehindRef` (short ref such as `'origin/main'`), with `plansRef` omitted.
-  - Up-to-date checkout, no remote default ref, or non-Git directory: omit `plansRef`, `plansCheckoutBehind`, and `plansBehindRef`.
-- Preserving strictly validated `task.sliceRef` in `tools/dashboard/snapshot.mjs`: when `byRef.get(task?.sliceRef)` is absent, retain `task.sliceRef` **only** when it matches the same canonical `sliceRefPattern` (`/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/`) enforced by `tools/dashboard/observations.mjs`, omitting malformed or control-character strings even when supplied via `--observations FILE`.
-- Updating `docs/work-dashboard.md` and `PRIVACY.md` (including its "Last changed" date) to document local read-only Git ref/object plan inspection and correct existing statements that say the loopback server starts "no external CLI" so both files accurately state that the server runs only local read-only Git commands (with lazy fetch and optional index locks disabled), starts no other external CLI, writes nothing to tracked repositories, and makes no outbound network request.
-
-**Verify** Unit tests using temporary bare-remote, local-clone, partial-clone, and linked-worktree Git repositories cover:
-
-- Clean default checkout behind `origin/main` reads fresh plans from `origin/main` and sets `plansRef` + `plansCheckoutBehind`.
-- Touching an unchanged tracked plan file and taking a snapshot leaves `.git/index` byte-identical (`--no-optional-locks` + `GIT_OPTIONAL_LOCKS=0`).
-- Partial clone (`--filter=blob:none`) with a missing remote plan blob spawns no network fetch (`GIT_NO_LAZY_FETCH=1`), leaves the blob missing, and falls back to the working tree with `plansCheckoutBehind` + `plansBehindRef`.
-- Dirty `docs/plans.md` or untracked `docs/plans/draft.md` even with `status.showUntrackedFiles=no` keeps the working tree and sets `plansCheckoutBehind` + `plansBehindRef`.
-- `origin/HEAD` unset on `feature` behind `origin/feature` keeps the working tree; stale `origin/HEAD -> origin/master` while on `main` behind `origin/main` resolves `origin/main`.
-- Remote plans totalling over 1 MiB load completely without `ENOBUFS`.
-- Symlink (`120000`) in `docs/plans/` on the remote ref yields `slices: null` and `sources.plans: 'unavailable'`; missing `docs/plans.md` on the remote ref yields `slices: null` with `plansRef` + `plansCheckoutBehind`.
-- Up-to-date, remote-less, and non-Git directories keep unchanged output; `GIT_*` env vars are isolated; malformed `sliceRef` values passed via `--observations` (e.g. `"not a ref\u0007"`) are omitted while valid unloaded `sliceRef` values are preserved.
-- All checks in `docs/contributing.md#validate` pass, including `python tests/out_of_box.py`, and neither `docs/work-dashboard.md` nor `PRIVACY.md` claims "no external CLI" without excepting local read-only Git.
+- Every Git invocation in `tools/dashboard/plan-source.mjs` strips inherited `GIT_*` variables, sets `GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, and `GIT_TERMINAL_PROMPT=0`, passes `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`, and `-c core.pager=cat`, disables configured clean/process/smudge/required filters on `git status`, and uses `windowsHide: true` with a 32 MiB `maxBuffer` on batched `cat-file --batch` reads.
+- Auto-read a local remote-tracking default ref only when `HEAD` is on that resolved default branch, `ahead === 0`, `behind > 0`, `status --porcelain --untracked-files=all --ignored=matching -- docs/plans.md docs/plans` is empty, and `ls-files -v -- docs/plans.md docs/plans` has no `skip-worktree` or `assume-unchanged` flags; refuse `120000` symlinks (including `docs` or `docs/plans`) and `160000` gitlinks as `sources.plans: 'unavailable'` without `plansRef`, and fall back to the working tree with `plansCheckoutBehind` + `plansBehindRef` on local edits, divergence, or missing partial-clone blobs.
+- Unloaded `task.sliceRef` values in `tools/dashboard/snapshot.mjs` are preserved only when they match `sliceRefPattern` exported by `tools/dashboard/observations.mjs`.
 
 ### Slice 2: Surface plan freshness and safe slice navigation in the Command Center UI
 

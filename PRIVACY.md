@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 17, 2026 (UTC), for local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -56,7 +56,14 @@ selected provider. See
   directory. These copies need no preview key or running server. Stopping the
   preview leaves them in place, and they remain until you delete them.
 - **The work dashboard** reads plans, persisted sanitized provider capacity,
-  and local assignment publications for registered projects. An explicitly
+  and local assignment publications for registered projects. When a registered
+  Git checkout is cleanly behind its local remote-tracking default branch, the
+  plan reader inspects `docs/plans.md` and `docs/plans/*.md` from that local
+  Git ref and object store via local read-only Git commands
+  (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+  `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
+  and clean/process filters disabled), making no network request and writing
+  nothing to the repository. An explicitly
   supplied local file can replace those publications and supply routing,
   capacity and decisions. Pass `--synthetic` for demo snapshots to isolate
   them from persisted local capacity. Ordinary CLI snapshots and staged HTML
@@ -88,8 +95,10 @@ selected provider. See
   (`~/.upshot-routing/preferences.json`, `~/.upshot-learning/outcomes.sqlite`,
   `~/.upshot-dashboard/capacity/`, and `~/.upshot-dashboard/ui-prefs.json`)
   with symlink/hardlink rejection and optimistic revision checks; tracked
-  repository files stay strictly read-only, no external CLI is started, and no
-  outbound network request is made. Re-staging with `--synthetic` removes
+  repository files stay strictly read-only, the server runs only local
+  read-only Git commands (with lazy fetch and optional index locks disabled) to
+  inspect local plan refs, starts no other external CLI, writes nothing to
+  tracked repositories, and makes no outbound network request. Re-staging with `--synthetic` removes
   `state/dashboard-api` and `state/overlay-evidence.json`, immediately
   disabling `/api/*` and CSRF meta injection on a running server. Use only
   synthetic snapshots in shared demo previews.

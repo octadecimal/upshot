@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { capacityEvidence } from '../routing/capacity.mjs';
@@ -9,13 +9,14 @@ import {
   PROJECT_PREFERENCES_FILE,
 } from '../routing/preferences.mjs';
 import { PROFILES } from '../routing/profiles.mjs';
-import { loadPlans } from '../plans/cli.mjs';
 import {
   describePoolIdentity,
   displayPoolName,
   mergeCapacityEvidence,
   normalizePoolId,
 } from './capacity-store.mjs';
+import { sliceRefPattern } from './observations.mjs';
+import { loadProjectPlans } from './plan-source.mjs';
 import { canonicalPath } from './registry.mjs';
 import { buildSliceSnapshot } from './slice-browser.mjs';
 
@@ -33,30 +34,17 @@ function keyed(records, key) {
   return new Map(list(records).filter(record => text(record?.[key])).map(record => [record[key], record]));
 }
 
-function safePlanSource(path) {
-  if (canonicalPath(path) !== path) return false;
-  for (const components of [['docs'], ['docs', 'plans']]) {
-    if (!lstatSync(join(path, ...components)).isDirectory()) return false;
-  }
-  const files = [join(path, 'docs', 'plans.md'), ...readdirSync(join(path, 'docs', 'plans'))
-    .filter(name => name.endsWith('.md')).map(name => join(path, 'docs', 'plans', name))];
-  return files.every(file => {
-    const stat = lstatSync(file);
-    return stat.isFile() && stat.nlink === 1;
-  });
-}
-
 function projectPlans(entry, githubRepo) {
   try {
-    if (!safePlanSource(entry.path)) return null;
-    const loaded = loadPlans(entry.path);
-    if (loaded.error) return null;
-    return buildSliceSnapshot(loaded, {
+    const { loaded, sources } = loadProjectPlans(entry.path);
+    if (!loaded) return { slices: null, sources };
+    const slices = buildSliceSnapshot(loaded, {
       project: entry.name,
       githubRepo: /^[\w-]+\/[\w.-]+$/.test(text(githubRepo) ?? '') ? githubRepo : undefined,
     });
+    return { slices, sources };
   } catch {
-    return null;
+    return { slices: null, sources: {} };
   }
 }
 
@@ -79,7 +67,7 @@ function extractLearning(source) {
 }
 
 function describeProject(entry, source, now) {
-  const slices = projectPlans(entry, source?.githubRepo);
+  const { slices, sources: planSources } = projectPlans(entry, source?.githubRepo);
   const byRef = keyed(slices?.slices, 'ref');
   const details = keyed(source?.tasks, 'id');
   const candidates = keyed(source?.candidates, 'routeId');
@@ -98,11 +86,14 @@ function describeProject(entry, source, now) {
     const task = details.get(record.id) ?? record;
     const candidate = candidates.get(record.routeId);
     const reason = reasons.get(record.id);
-    const slice = byRef.get(task?.sliceRef);
+    const rawSliceRef = task?.sliceRef !== undefined ? task.sliceRef : record.sliceRef;
+    const slice = byRef.get(rawSliceRef);
+    const sliceRef = slice?.ref
+      ?? (typeof rawSliceRef === 'string' && sliceRefPattern.test(rawSliceRef) ? rawSliceRef : undefined);
     const learning = extractLearning(task?.learning) ?? extractLearning(record.learning);
     return {
       title: slice?.title ?? text(task?.title) ?? 'Assignment',
-      sliceRef: slice?.ref,
+      sliceRef,
       status: record.state,
       active: activeStates.has(record.state),
       activityEvidence: evidenceAt(record.observedAt ?? source.observedAt, now),
@@ -131,8 +122,12 @@ function describeProject(entry, source, now) {
         verified: tasks.filter(task => task.active && task.activityEvidence === 'current').length,
       },
       decision: pendingDecision(source?.decision),
-      sources: { plans: !slices ? 'unavailable' : slices.problems.length ? 'partial' : 'available',
-        assignments: assignmentSource, assignmentsObservedAt: observedAt },
+      sources: {
+        plans: !slices ? 'unavailable' : slices.problems.length ? 'partial' : 'available',
+        ...planSources,
+        assignments: assignmentSource,
+        assignmentsObservedAt: observedAt,
+      },
       slices,
     },
     reservations: current.filter(record => activeStates.has(record.state)
