@@ -1,7 +1,8 @@
 # The slice prompt
 
-What a build coordinator sends to start one slice, as a thread or as a
-subagent. The receiver has read nothing else, so the prompt stands alone.
+What a build coordinator sends to start one slice, as an isolated worktree
+subagent (the default) or as an escalated slice thread. The receiver has read
+nothing else, so the prompt stands alone.
 [Threads](../../../references/threads.md#launching-a-thread) lists the six
 things every launch prompt carries. This page says where the coordinator gets
 each one and what a slice prompt adds.
@@ -15,13 +16,17 @@ part only when the slice has nothing for it.
 
 1. **What it owns.** The slice reference, the plan's path, the slice's
    heading, shared plan label, and its branch, exactly `<plan>-<id>` with no
-   prefix. For a slice thread, include its exact expected title from
+   prefix. For an isolated worktree subagent, note that it works in its
+   isolated worktree and creates `<plan>-<id>` from the freshly fetched default
+   branch if the host did not already check out that branch. For an escalated
+   slice thread, include its exact expected title from
    [titles](../../../references/threads.md#titles). The receiver is the
    branch's only Git owner. For existing work, name the branch and the pull
    request to continue.
-2. **Authority.** Who picked the slice and when, its merge policy, and what is
-   not authorized: deployment, a release, other repositories, and other
-   slices.
+2. **Authority.** Who picked the slice and when—or, for a whole-plan auto-build
+   from a merged Plan PR, the verified Plan PR URL, merge commit SHA, and merge
+   date—its merge policy, and what is not authorized: deployment, a release,
+   other repositories, and other slices.
 3. **Who merges.** One of the two sentences below, in so many words.
 4. **What to read.** The repository's `AGENTS.md`, the plan and the slice's
    section in it, the decisions the slice cites, quoted or named by number,
@@ -45,16 +50,25 @@ part only when the slice has nothing for it.
    head SHA, the check state, the "Promote" list, any "Changes for members",
    and a checklist for the user's testing: the preview when one applies, and
    two to four actions with the result to expect.
-9. **The coordinator.** Its title and id, and when to message it: the draft
-   pull request opened, a blocker or a decision only the user can make, the
-   ready and green handoff, and after a merge it made itself. A subagent
-   gives these in its final report. When the run's cross-provider answer is
-   yes, say that a read-only review starts when the draft pull request opens,
-   and that its findings reach the slice only from the coordinator, as fixes
-   to make.
-10. **Who talks to the user.** The coordinator brings the work to the user.
-    The slice answers the user when they write to it, and asks them nothing
-    about merging.
+9. **The coordinator.** Its title and id, and the host's notification path:
+   - *Messaging-capable subagent host or escalated slice thread:* message the
+     coordinator as soon as the draft pull request opens (giving the draft PR
+     URL and full head SHA so the coordinator can watch the PR and start any
+     opted-in review in parallel), on a blocker or a decision only the user can
+     make, at the ready and green handoff, and after a merge it made itself.
+   - *Completion-only subagent host:* deliver through a ready, green pull
+     request (retaining one Git owner and repairing draft CI failures itself)
+     and include the pull request URL, full head SHA, check state, "Promote"
+     list, any "Changes for members", and testing checklist in the final
+     report; return early only if blocked on a decision only the user can make.
+   When the run's cross-provider answer is yes, say that a read-only review
+   starts when the draft pull request opens (or when the ready pull request is
+   reported on a completion-only host), and that its findings reach the slice
+   only from the coordinator, as fixes to make.
+10. **Who talks to the user.** The coordinator brings the work to the user in
+    `Build: <plan>`. A worktree subagent never asks the user directly; an
+    escalated slice thread answers the user when they write to it, and asks
+    them nothing about merging.
 
 ## Who merges
 
@@ -87,8 +101,12 @@ passing required checks on the current head. Fill in what the policy adds:
 
 ## After the launch
 
-Later messages to the slice follow
+Later messages to an escalated slice thread follow
 [messages between threads](../../../references/threads.md#messages-between-threads):
 they open with the coordinator's title and id, name slices by reference, and
-give pull request URLs and SHAs in full. A message that passes on the user's
-decision quotes their words with the date and says where they were given.
+give pull request URLs and SHAs in full. For a worktree subagent, route
+follow-up fixes, review findings, or user-requested changes via continuation to
+that same subagent where supported, or launch one replacement worktree subagent
+resuming the same branch and pull request once the prior subagent run has
+confirmed completion. A message or follow-up that passes on the user's decision
+quotes their words with the date and says where they were given.

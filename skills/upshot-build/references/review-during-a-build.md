@@ -24,10 +24,17 @@ for one by reference.
 
 Start one review for each of those slices, at the first of these:
 
-- the slice says that its draft pull request opened;
-- you see its pull request on the host;
-- its pull request is marked ready, when draft pull requests are opted out or
-  nothing was seen before.
+- **Messaging-capable subagent host or escalated slice thread:** the slice
+  notifies the coordinator that its draft pull request opened (giving the draft
+  PR URL and head SHA);
+- you observe its pull request on the host;
+- **Completion-only subagent host** (or when draft pull requests are opted out,
+  or nothing was observed earlier): the subagent's final report provides the
+  ready pull request URL and head SHA and you verify the PR on the host.
+
+In every case—including a review started at the ready report on a
+completion-only host—a review that has not answered holds nothing and never
+triggers polling.
 
 Reserve it through [Build and review assignments](../../../references/routed-assignments.md#review-scope)
 using the run's review approval. Check independence against the verified
@@ -89,11 +96,16 @@ terminates.
 
 ### The slice has not merged
 
-Send the real findings to the slice in one message, each as a fix to make:
-its source, where it is, what goes wrong, and the check that shows it. Follow
-[one voice](../../../references/threads.md#one-voice): while the slice is
-asking the user something, hold the message, and read the merge state again
-before you deliver it.
+Send the real findings to the slice owner in one message (via subagent
+continuation/follow-up where supported, a single replacement worktree subagent
+resuming the same branch and pull request once the prior subagent run has
+confirmed completion, or `thread.send` for an escalated slice thread), each as
+a fix to make: its source, where it is, what goes wrong, and the check that
+shows it. Follow [one voice](../../../references/threads.md#one-voice): while
+an escalated slice thread is asking the user something, hold the message, and
+read the merge state again before you deliver it. When resuming or relaunching
+a child for that slice in a registered dashboard project, publish a new
+`attemptId` under the same task `id`.
 
 Then the slice owes a fix:
 

@@ -45,7 +45,11 @@ each slice the pick names.
   says. Add the slice after it has merged and the user or the planning thread
   names it again.
 - **Refuse what a first pick would refuse**, with the same reasons: see
-  "Slices named" in [step 1](../SKILL.md#1-choose-the-slices). A dependency is
+  "Slices named" and the whole-plan revision-binding and dependency-closure
+  checks in [step 1](../SKILL.md#1-choose-the-slices) (including `Gates:`,
+  free-text dependencies, unresolved external references, dependency cycles,
+  slices added or materially changed after a merged-plan handoff's verified
+  merge commit, and transitive dependents of excluded slices). A dependency is
   covered when it has merged or this run builds it, and an earlier pick of
   this run counts.
 - **A slice already in this run is not added twice.** When the pick gives it
@@ -62,8 +66,9 @@ slices that remain.
 
 Add each slice to the run's record, as
 [step 2](../SKILL.md#2-record-authority-and-merge-the-status-pull-request)
-lists: the user's words with their date and where they were given, the merge
-policy, and what is not authorized. Sort each added slice by
+lists: the user's words with their date and where they were given (or the
+verified Plan PR URL, merge commit SHA, and merge date for a merged-plan
+handoff), the merge policy, and what is not authorized. Sort each added slice by
 [who will see it](../SKILL.md#1-choose-the-slices).
 
 Record each newly accepted plan slug and label in first-accepted order, then
@@ -147,9 +152,11 @@ changes because of the addition:
 
 Write it as
 [messages between threads](../../../references/threads.md#messages-between-threads)
-says, and hold it while that slice is asking the user something. A subagent
-gets it as a follow-up to that same subagent. A slice the addition does not
-touch gets no message.
+says, and hold it while an escalated slice thread is asking the user something.
+A running worktree subagent gets it as a follow-up/continuation where mid-run
+messaging is supported; on a completion-only host, deliver any resulting order
+or rebase note only if a follow-up pass is needed after the subagent finishes.
+A slice the addition does not touch gets no message.
 
 ## 6. Launch them
 
