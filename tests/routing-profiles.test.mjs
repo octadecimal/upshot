@@ -98,6 +98,15 @@ test('profileFor and attachProfile', () => {
   assert.deepEqual(profileFor('gemini-4-hydrogen', 'worker.routine', 'antigravity'), { quality: 2, default: true });
   assert.deepEqual(profileFor('gemini-4-neon', 'worker.routine', 'antigravity'), { quality: 2, default: false });
   assert.deepEqual(profileFor('gemini-4-neon', 'worker.difficult', 'antigravity'), { quality: 2, default: true });
+  assert.deepEqual(profileFor('gemini-4-neon', 'planner', 'antigravity'), { quality: 2, default: true });
+  assert.equal(profileFor('gemini-4-neon', 'planner', 'antigravity').quality,
+    profileFor('fable', 'planner', 'claude-code').quality);
+  assert.equal(profileFor('gemini-4-neon', 'planner', 'antigravity').quality,
+    profileFor('gpt-6-astra', 'planner', 'codex').quality);
+  assert.equal(profileFor('gemini-4-hydrogen', 'planner', 'antigravity'), null);
+  assert.equal(profileFor('claude-opus-5-5', 'planner', 'antigravity'), null);
+  assert.equal(profileFor('gemini-4-neon', 'planner', 'codex'), null);
+  assert.equal(profileFor('gemini-4-neon', 'planner'), null);
   assert.equal(profileFor('gemini-4-hydrogen', 'worker.routine', 'claude-code'), null);
   assert.equal(profileFor('gemini-4-neon', 'worker.difficult'), null);
   assert.notEqual(
@@ -188,4 +197,35 @@ test('a difficult unbounded task goes to Neon, and is held without a profile', t
   const heldOpus = selectAssignment({ task: difficult, learningHome, capacity, candidates: [antigravityOpus] });
   assert.equal(heldOpus.status, 'held');
   assert.equal(heldOpus.decisive.code, 'unprofiled-unbounded-work');
+});
+
+test('an unbounded planner task goes to Neon on antigravity, and is held without a profile or on another host', t => {
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-neon-planner-'));
+  t.after(() => rmSync(learningHome, { recursive: true, force: true }));
+  const plannerTask = {
+    authorized: true, role: 'planner', taskClass: 'planning', requiredCapabilities: ['readOnly'],
+  };
+  const capacity = { now, maxAgeMs: hour, pools: [], observations: [] };
+  const neon = base('a-antigravity', 'gemini-4-neon', {
+    host: 'antigravity', capabilities: { readOnly: true },
+  });
+  const heldUnprofiled = selectAssignment({
+    task: plannerTask, learningHome, capacity, candidates: [neon],
+  });
+  assert.equal(heldUnprofiled.status, 'held');
+  assert.equal(heldUnprofiled.decisive.code, 'unprofiled-unbounded-work');
+
+  const wrongHost = attachProfile({ ...neon, routeId: 'codex-neon', host: 'codex' }, 'planner');
+  assert.ok(!('profile' in wrongHost));
+  const heldWrongHost = selectAssignment({
+    task: plannerTask, learningHome, capacity, candidates: [wrongHost],
+  });
+  assert.equal(heldWrongHost.status, 'held');
+  assert.equal(heldWrongHost.decisive.code, 'unprofiled-unbounded-work');
+
+  const assigned = selectAssignment({
+    task: plannerTask, learningHome, capacity, candidates: [attachProfile(neon, 'planner')],
+  });
+  assert.equal(assigned.status, 'assigned');
+  assert.equal(assigned.routeId, 'a-antigravity');
 });

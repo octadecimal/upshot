@@ -38,12 +38,20 @@ One scale applies across providers:
   unless evidence ranks them. No such evidence exists today, so the values
   are equal.
 
-Gemini 4 Neon is profiled for `worker.routine` and `worker.difficult` on one
-bounded regression-and-fix trial, run at the `low` thought level and recorded
-in the [Antigravity guide](providers/antigravity.md#follow-up-cancellation-and-neon-trials).
-That trial verified Neon as a worker, so it takes unbounded routine and
-difficult work. It does not rank Neon above Hydrogen, so the two have equal
-values for `worker.routine`, and Hydrogen stays the default.
+Gemini 4 Neon is profiled for `planner` (`quality: 2, default: true`, equal to
+the other providers' default `planner` families across providers, ranking all
+three quality-2 frontier planners ahead of a quality-1 planner fallback under
+the default `balanced` (or `quality`) strategy when no stored preference or
+comparable history overrides it) alongside `worker.routine`
+and `worker.difficult`. Its worker entries rest on one bounded
+regression-and-fix trial run at the `low` thought level and recorded in the
+[Antigravity guide](providers/antigravity.md#follow-up-cancellation-and-neon-trials);
+that trial verified Neon as a worker without ranking it above Hydrogen, so the
+two have equal values for `worker.routine` and Hydrogen stays the default. For
+`planner`, Neon uses `thought_level` `high` by default (more effort when
+warranted) for 3-way frontier planning and independent cross-provider plan
+review, while Hydrogen and non-Gemini models on Antigravity remain unprofiled
+for `planner`.
 
 Equal profiles leave the choice to the selector's later reasons: capacity
 pressure, included allowance, stored preferences and, once enough outcomes
