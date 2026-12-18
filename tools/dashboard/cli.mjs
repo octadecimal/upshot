@@ -12,6 +12,7 @@ import { publishObservation, readObservations } from './observations.mjs';
 import { openRegistry, readLocalJson } from './registry.mjs';
 import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
 import { stageDashboard } from './stage.mjs';
+import { publishT3Sessions } from './t3-reconciliation.mjs';
 
 const usage = [
   'Usage: upshot dashboard register ROOT [--name NAME]',
@@ -19,6 +20,7 @@ const usage = [
   '       upshot dashboard resolve [PATH]',
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish FILE [--worktree PATH]',
+  '       upshot dashboard t3-publish FILE',
   '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
   '       upshot dashboard capacity list',
   '       upshot dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]',
@@ -29,6 +31,7 @@ const options = {
   register: { name: { type: 'string' } },
   resolve: {},
   publish: { worktree: { type: 'string' } },
+  't3-publish': {},
   snapshot: {
     project: { type: 'string' },
     observations: { type: 'string' },
@@ -106,6 +109,8 @@ export async function runDashboard([command, ...args]) {
           }
         }
         output = publishObservation(registry, payload, now);
+      } else if (command === 't3-publish' && positionals.length === 1) {
+        output = publishT3Sessions(registry, readLocalJson(project), now);
       } else if (command === 'snapshot' && positionals.length === 0) {
         const isSynthetic = values.synthetic === true;
         const includeInsights = values.insights === true;

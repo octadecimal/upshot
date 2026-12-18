@@ -457,14 +457,32 @@ command. Use absolute filenames in your private scratch directory.
 node --input-type=module -e "
 import { openRegistry, readLocalJson, writePrivate } from './tools/dashboard/registry.mjs'
 import { reconcileT3Observations } from './tools/dashboard/t3-reconciliation.mjs'
-const result = reconcileT3Observations(openRegistry(), readLocalJson(process.argv[1]))
+const result = reconcileT3Observations(openRegistry(), readLocalJson(process.argv[1]), Date.now(), { includeUnbound: true })
 writePrivate(process.argv[2], JSON.stringify(result))
 " T3-EVIDENCE OBSERVATIONS
 node tools/upshot.mjs dashboard snapshot --observations OBSERVATIONS
 ```
 
-The adapter starts with the registered project's local publications. It
-updates the same attempt by stable ID, retains terminal states and leaves
+The adapter starts with the registered project's local publications. By default
+`reconcileT3Observations(registry, input, now)` stays bound-only and strictly
+read-only (writing zero observation files), attaching opaque `sessionKey` and
+linked-worktree `worktreeKey` digests onto bound Tier 1 records. During an
+ordinary explicit T3 chat refresh, pass `{ includeUnbound: true }` (or set
+`input.includeUnbound = true`) to discover active and recent unbound ad-hoc T3
+threads across registered repositories into a transient private
+`--observations FILE` overlay with zero persistent observation writes. Unbound
+discovery maps each fresh same-environment read to its unique registered
+project via hardened local read-only Git metadata (`--no-optional-locks`,
+`-c core.fsmonitor=false`, `-c protocol.allow=never`, `-c core.pager=cat`,
+`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+rejecting UNC paths before canonicalization and classifying linked worktrees by
+`gitDir !== gitCommonDir`), excludes active bound child runs, waiting bound
+coordinators, and waiting parents whose `pendingBackgroundTasks` subagent is
+already represented in the same project, omits raw T3 thread titles completely,
+and synthesizes strictly safe checkout labels (`"T3 · <safe-branch>"`,
+`"T3 · <safe-worktree-label>"`, or `"T3 session"`).
+
+It updates the same attempt by stable ID, retains terminal states and leaves
 unchecked assignment times alone. It writes no coordinator ledger. To include
 [Codex subscription capacity](#collect-codex-subscription-capacity) in the same
 refresh, attach `result.capacity = codexCapacity(readLocalJson(capacityFile), Date.now())`
@@ -472,6 +490,30 @@ and `result.workspacePoolIds = result.capacity.pools.map(pool => pool.id)` befor
 writing `OBSERVATIONS` and running `dashboard snapshot --observations OBSERVATIONS`.
 Remove all private scratch files when finished. Report the verified subset using
 the snapshot's incomplete-coverage wording.
+
+### Persist unbound T3 sessions (explicit request only)
+
+Persistent syncing of unbound T3 sessions and any optional periodic
+`schedule_task` refresh cadence run **only** when the member explicitly
+requests persistent ad-hoc T3 syncing or explicitly approves the schedule—never
+silently during an ordinary chat refresh.
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard t3-publish FILE
+```
+
+`dashboard t3-publish FILE` invokes `publishT3Sessions(registry, input, now)`,
+persisting each affected project's sanitized unbound T3 sessions through locked
+`publishObservation()` under a deterministic per-project UUID `runId` derived
+from `sha256('upshot-t3-sessions-v1:' + project.id)` without mutating Upshot
+Build or Review run files. When a previously recorded unbound thread's
+`latestRunId` later matches a current binding in `input.bindings`,
+`t3-publish` removes that bound run from the T3 sessions run file so ordinary
+snapshots and live `/api/snapshot` polls never keep a ghost unbound duplicate.
+Subsequent refreshes settle finished runs to their terminal state; threads
+deleted or omitted from later reads retain their prior `observedAt` and age out
+to `activityEvidence: "stale"` after one hour. The command returns sanitized
+project and session counts only.
 
 ## Supply current observations
 
