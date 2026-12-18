@@ -1600,13 +1600,16 @@ class PackageTests(unittest.TestCase):
         self.assertIn("](../../../references/guidance-preflight.md", adding)
 
     def test_guidance_preflight_keeps_its_limits(self) -> None:
-        text = " ".join((PLUGIN_ROOT / "references/guidance-preflight.md").read_text(encoding="utf-8").split())
+        path = PLUGIN_ROOT / "references/guidance-preflight.md"
+        text = " ".join(path.read_text(encoding="utf-8").split())
         for rule in (
             "latest published release",
             "Never fall back to `main`",
             "record `unknown`",
             "hold only the affected action",
             "from the verified active root",
+            "only while the source is at exactly the recorded commit",
+            "when you cannot establish that it is equal",
             "Never run the combined mode",
         ):
             with self.subTest(rule=rule):

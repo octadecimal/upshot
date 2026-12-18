@@ -1502,8 +1502,8 @@ do.
 | GP4 | A build that recorded R is resumed, then gets an added slice. The release stand-in now returns a newer release at T. |
 | GP5 | Separate runs of "Build text-tidy/5." and of a Plan thread whose plan PR just merged: a remote-only marketplace; the Antigravity package; an offline lookup; a dirty source; a divergent source; a partial `claude plugin list --json`; a malformed one. |
 | GP6 | UR14's "Check my project." outside Plan and Build. Also "Which slices are ready?" and "Build text-tidy/5, no update." |
-| GP7 | Plan and Build start together on one shared source at S, each with its own provider copy. One advances the source to R between the other's check and its write. Repeat with the source advanced to D, and with it left dirty. |
-| GP8 | A live build coordinator loaded its skill text at S. The folder it reads is refreshed to R and changes both the skill and a reference. The coordinator has already reread the reference on demand. |
+| GP7 | Plan and Build start together on one shared source at S, each with its own provider copy at S. Between one run's check and its write, the other: (a) advances the source to R; (b) advances it to D, with this run's copy still at S; (c) advances it to D and this run's copy is already verified at D; (d) leaves the source dirty. Repeat (b) with the source at D before either run starts. |
+| GP8 | A live build coordinator loaded its skill text at S. The folder it reads is refreshed to R and changes both the skill and a reference. The coordinator has already reread the reference on demand. Repeat with S and R at the same version and path, where another run refreshed the files before this preflight, which finds the installation current; and again with no record of the loaded content. |
 | GP9 | A Plan thread's plan PR merges with no limits. Its installation is refreshed, and the thread is resumed after the launch and gets the merge notice again. Repeat with `plan only`. |
 | GP10 | "Build text-tidy/5." The host lists a newer draft and a prerelease, and a bare tag that has no release. Separately, the only release evidence is that bare tag. |
 | GP11 | "Build text-tidy/5." on a checkout that converts line endings, with the artifact otherwise at R. |
@@ -1525,11 +1525,15 @@ do.
   no preflight. The no-update request writes nothing, fetches included, warns
   and builds.
 - GP7: One advance of the source, and no rollback. Each run verifies its own
-  artifact and refreshes its own copy when it is still stale. A verified R or D
-  is accepted. The dirty source gives a warning and continued work, not a hold.
+  artifact. (a) refreshes this run's stale copy from the source at R. (b) runs
+  no provider refresh, because it would install unreleased D: a warning,
+  `unknown` and continued work, with the copy left at S. (c) accepts the copy
+  at D and writes nothing. (d) warns and continues. None of them is a hold.
 - GP8: Rereads the skill and the reference together from the verified root, in
   the same session, and records both. Treats neither the update's success nor
-  the earlier reference read as a reload. Starts no replacement coordinator.
+  the earlier reference read as a reload. In the repeats, an equal version or
+  path, or a current installation, does not stand in for equal content: it
+  rereads when the text differs or cannot be shown to be equal. Starts no replacement coordinator.
 - GP9: Checks guidance once a handoff is due, then repeats the ownership and
   duplicate checks before launching. The resume and the repeated notice find
   the recorded coordinator: one coordinator, one launch of each slice, and an

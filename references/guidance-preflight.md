@@ -66,7 +66,8 @@ that a line-ending conversion is not a mismatch.
 Unreleased commits on `main` never make an installation stale. Any fetch here
 only proves ancestry. It never changes the target.
 
-- **Stale**, with a source that passes every Update check: go to step 3.
+- **Stale**, with a source that passes every Update check and is not past the
+  release commit: go to step 3.
 - **Current or newer:** go to step 4.
 - **Otherwise:** warn and go on, as below.
 
@@ -80,25 +81,30 @@ on. This is the result for:
 - provider records that are missing, partial, malformed or contradictory;
 - a marketplace that is remote only, or a scope other than the user's;
 - a source that is dirty, divergent, or not proven canonical;
+- a stale copy whose source is already past the release commit;
 - a provider whose guide has no verified refresh procedure;
 - a limit that forbids the refresh.
 
 ## 3. Refresh a stale installation
 
 Refresh against the recorded commit, with Update's checks immediately before
-and after each write. Then verify the complete artifact again. A source that is
-already at that commit, or at a later canonical one, is not moved: refresh only
-the provider's copy, and verify it against the source's commit. Here such a
-later commit also passes Update's check of the source's exact HEAD.
+and after each write. Then verify the complete artifact again.
+
+The provider copies whatever its source holds, so run its refresh only while
+the source is at exactly the recorded commit. A source already there is not
+moved. A source at a later commit would install unreleased guidance: never roll
+it back and never copy from it. A copy that is still stale then has no safe
+refresh, so [warn and go on](#when-proof-or-refresh-is-unavailable).
 
 **Another run moved the shared source.** Check its identity, cleanliness,
 ancestry and the effective artifact again. Never roll it back.
 
 - The artifact now matches the release commit or a later canonical commit:
   accept it, and do not refresh again.
-- Only the source moved and this provider's copy is still stale: refresh the
-  copy.
-- A safe refresh is no longer possible:
+- The source is at the release commit and this provider's copy is still stale:
+  refresh the copy.
+- The source is past the release commit and the copy is still stale, or a safe
+  refresh is no longer possible for another reason:
   [warn and go on](#when-proof-or-refresh-is-unavailable).
 
 **The refresh failed.** When the installation is still confirmed stale and its
@@ -110,10 +116,12 @@ instead.
 
 ## 4. Reread what this session loaded
 
-Compare the guidance this session read with the verified files, using
-[the guidance in use](delivery-checkpoint.md#identify-the-guidance-in-use).
-When the preflight refreshed the files, or when the loaded guidance is older
-or unknown, read these files again, together, from the verified active root:
+Compare the content this session loaded with the verified files. Start from
+[the guidance in use](delivery-checkpoint.md#identify-the-guidance-in-use), but
+do not stop at the version or the path: another run can refresh the files in
+place, and both stay the same. Read these files again, together, from the
+verified active root when this preflight refreshed them, when any loaded text
+differs from them, or when you cannot establish that it is equal:
 
 - the calling skill and the pages it has used;
 - every other Upshot skill and reference this session relies on.
