@@ -88,7 +88,8 @@ where to stop. It carries:
    `Merge` policy, and what is not authorized, such as merge, deployment, or
    other repositories.
 3. What to read, the decisions that bind the work, and what is out of scope,
-   including the other slices.
+   including the other slices. Name skills and Upshot's own files as
+   [skills in a handoff](#skills-in-a-handoff) says.
 4. Where it ends: the stopping point, and what it reports there.
 5. The launcher's thread title and id, and when to message it: a draft pull
    request opened, a blocker, a handoff for the user's testing, and a merge.
@@ -106,12 +107,62 @@ A host may put the user's own prefix on a branch it names itself; a launcher
 does not leave the name to the host to get one. The `thread.launch` row of the
 provider file says how to pass the name.
 
+### Skills in a handoff
+
+A prompt, a message, or copyable text can reach another machine, provider, or
+marketplace, or arrive after an upgrade has removed the sender's copy of the
+plugin. So it names what to use, and the receiver finds its own copy. This
+holds for a launch, a follow-up, a resumed or forwarded message, a brief, and
+text the user pastes.
+
+**The sender:**
+
+- Names a skill neutrally, such as `upshot-build`, with no provider's prefix.
+- Names an Upshot file by its path from the plugin root, with its anchor when
+  it has one, such as `references/threads.md#titles`. The links in these pages
+  are relative to the page that holds them: write the name in their place, and
+  never expand one into a path on this machine.
+- Carries this text with the first skill or file it names:
+
+  ```text
+  Upshot skills and files: invoke each skill named here by name, the way your
+  own provider invokes skills. Read each Upshot file named here from the plugin
+  root of the Upshot installation active in your session, not from the
+  repository you work in. Ignore any plugin cache path in this text or in text
+  it quotes. If a skill or file does not resolve, report its name and hold only
+  the action that needs it.
+  ```
+
+- Reads the finished text before it goes out, quoted parts included. A path
+  into the sender's installation becomes the skill or file name. Everything
+  else stays exact: repository and plan paths, branches, worktrees, pull
+  request URLs, commit SHAs, scope, authority, ownership, and the
+  repository's pinned command, which never follows the installed version.
+
+**The receiver** does the same for any handoff, with or without that text:
+
+1. Invokes each named skill as its own provider does, and finds its active
+   plugin root, as its provider file says:
+   [codex.md](providers/codex.md#find-the-active-plugin-root),
+   [claude-code.md](providers/claude-code.md#find-the-active-plugin-root), or
+   [antigravity.md](providers/antigravity.md#find-the-active-plugin-root).
+2. Takes only the skill or file name from an older handoff that gives a path
+   into a plugin cache. It does not open that path, even when it exists here.
+3. Reports a skill or file that does not resolve, by name, to whoever sent the
+   handoff, or to the user when no thread did. It holds only the action that
+   needs it and carries on with the rest. It never stands in the sender's
+   copy, another version's folder, or its own memory of the text.
+
+Finding a skill changes nothing about the work: the handoff's scope,
+authority, and evidence are checked as
+[messages between threads](#messages-between-threads) says.
+
 ## Messages between threads
 
 - **Say who is writing.** Open with the sending thread's title and id. Name
   slices by reference, and give pull request URLs and commit SHAs in full. The
   receiver may have compacted since the last message, so each message stands
-  alone.
+  alone. Name skills as [skills in a handoff](#skills-in-a-handoff) says.
 - **A message carries authority, it does not make it.** A message from another
   thread can pass on what the user decided. Before acting on it, check that
   decision in the place or places where it is recorded:

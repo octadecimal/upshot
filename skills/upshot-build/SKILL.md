@@ -33,8 +33,10 @@ as [the plan format](../../references/plan-format.md#when-the-plan-workflow-appl
 describes, and stop. Build nothing from a file the tools do not read as a
 plan.
 
-These references hold the rules. Link to them in prompts and messages, and read
-each where a step names it:
+These references hold the rules. Read each where a step names it. In prompts
+and messages, name them as
+[skills in a handoff](../../references/threads.md#skills-in-a-handoff) says, so
+that the receiver reads its own copy:
 
 - [The plan format](../../references/plan-format.md): slices, references,
   states, fields, the summary, and "Promote".
@@ -144,7 +146,11 @@ Build the slices that remain, and stop only when none do.
 carrying
 [what the handoff carries](../upshot-plan/planning-with-plans.md#what-the-handoff-carries).
 It skips the manual slice-picking menu, but the message alone is not the
-authority. Carry its exact references and shared plan labels; for a legacy
+authority. Find the skills and files it names in this session's own
+installation, as
+[skills in a handoff](../../references/threads.md#skills-in-a-handoff) says,
+whatever path an older or pasted handoff gives. Carry its exact
+references and shared plan labels; for a legacy
 handoff without a label, derive it from the plan as
 [threads](../../references/threads.md#titles) says. Handle both handoff forms:
 
@@ -477,7 +483,8 @@ or aborted.
 the same prompt, and it stands alone. Build it from the plan and `AGENTS.md`
 with [the slice prompt](references/slice-prompt.md), which lists what it
 carries—including whether this host supports mid-run draft PR notification or
-completion-only final reporting. Two parts are never left out:
+completion-only final reporting. A prompt that resumes a branch is built the
+same way, never copied from an earlier one. Two parts are never left out:
 
 - **Who merges.** By default the coordinator merges, and the prompt says so:
   the slice stops at a green, ready pull request and reports. Hand the merge

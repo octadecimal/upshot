@@ -329,7 +329,9 @@ use the same route's supported follow-up mechanism when continuing the
 assignment.
 
 Keep workers' context limited to their task, shared contracts, relevant paths and
-evidence, acceptance checks, and constraints. Reuse an existing worker for fixes
+evidence, acceptance checks, and constraints. A brief that names a skill or an
+Upshot file follows [skills in a handoff](threads.md#skills-in-a-handoff), for a
+worker on any provider. Reuse an existing worker for fixes
 using the session's supported follow-up tool. Respect the session's slot limit;
 avoid nested fan-out and idle duplicate agents. An edit-only worker performs its
 assignment itself and never recursively delegates.

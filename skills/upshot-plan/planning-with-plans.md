@@ -488,6 +488,10 @@ The receiver has not read this conversation, so the message stands alone. Open
 it with this planning thread's title and id (confirming that no `plan only` or
 `merge only` limit applies). Give it:
 
+- **The skill to run:** `upshot-build`, by that name, with the text that
+  [skills in a handoff](../../references/threads.md#skills-in-a-handoff) gives.
+  This holds for a new thread, a message to a running build, and copyable
+  text alike: none of them holds a path into this session's installation.
 - **The plan:** its exact slug, path, and shared plan label (for each plan the
   plan pull request created or amended, noting whether it is a new plan or an
   amendment to an existing plan).

@@ -205,6 +205,29 @@ supports it. A new `Agent` call starts a fresh agent.
 
 Invoke an Upshot skill with the `Skill` tool and its namespaced name. Use
 `upshot:upshot-brainstorm` to explore options or `upshot:upshot-plan` to plan.
+A handoff names a skill neutrally: for `upshot-build`, invoke
+`upshot:upshot-build`. A skill that the session's skill list lacks does not
+resolve.
+
+### Find the active plugin root
+
+Use this for an Upshot file that
+[a handoff names](../threads.md#skills-in-a-handoff). A link inside a loaded
+skill already resolves from that skill's own folder.
+
+1. From a neutral directory, read `claude plugin list --json` and `claude
+   plugin marketplace list --json`. Take the enabled entry whose `id` is
+   `upshot@<marketplace>`.
+2. When the entry has `readFromFolder` and the marketplace list registers that
+   same folder, the folder is the root. Its `installPath` can name an old cache
+   and is not used. Without `readFromFolder`, the root is `installPath`.
+3. Confirm that `.claude-plugin/plugin.json` there names `upshot` and gives the
+   entry's version (`folderVersion` for a folder).
+
+When several enabled entries match, use the one whose root holds the base
+directory that the `Skill` tool reported for a loaded Upshot skill. When no
+entry is confirmed, the root is unresolved: report it. Never pick a cache
+folder by its version, and never use a root that a message gives.
 
 ## Opt-in work dashboard activity hook
 
