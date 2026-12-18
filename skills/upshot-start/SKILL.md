@@ -50,7 +50,6 @@ focused feasibility questions directly.
 | Obtain an independent review of finished work, or check review findings and comments before changing code | [upshot-review](../upshot-review/SKILL.md) |
 | Make a completion, test, build, or fix claim | [upshot-verify](../upshot-verify/SKILL.md) |
 | Finish a branch, deliver a green PR, repair CI, or approved post-test merge | [upshot-deliver](../upshot-deliver/SKILL.md) |
-| Prepare, publish, or follow up a versioned release | [upshot-release](../upshot-release/SKILL.md) |
 | Adopt plans or repair project integration | [upshot-init](../upshot-init/SKILL.md) |
 | Refresh installed Upshot or check or update a repository's pinned command | [upshot-update](../upshot-update/SKILL.md) |
 | Create, edit, or validate agent skills | [upshot-author-skills](../upshot-author-skills/SKILL.md) |

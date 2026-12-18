@@ -11,7 +11,7 @@ plugin is packaged for a plugin directory.
 | Antigravity CLI | [Install locally in Antigravity](#install-locally-in-antigravity) |
 
 First check the [requirements](../README.md#requirements). All three harnesses
-share 17 skills, with the model mapping in
+share 16 skills, with the model mapping in
 [Model routing](workflow.md#model-routing). Claude Code and Codex setup includes
 [personal instructions](#personal-instructions).
 
@@ -26,7 +26,7 @@ claude plugin marketplace add <path-or-octadecimal/upshot>
 claude plugin install upshot@upshot
 ```
 
-Start a fresh session and verify all 17 `upshot:` skills appear, including
+Start a fresh session and verify all 16 `upshot:` skills appear, including
 `upshot:upshot-brainstorm`. Then add the
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
@@ -126,7 +126,7 @@ to your personal instructions, `~/.codex/AGENTS.md` for Codex and
 `~/.claude/CLAUDE.md` for Claude Code, preserving any existing content. The
 text is the same in both.
 
-Start a new thread and verify all 17 Upshot skills are available. Use
+Start a new thread and verify all 16 Upshot skills are available. Use
 `$upshot-brainstorm` for direct invocation in Codex. Existing
 threads retain already-loaded instructions. If another workflow plugin with
 overlapping skills is installed, remove it through its harness's own plugin
@@ -142,7 +142,7 @@ to report availability without writes. A pin-only request skips refresh.
 Remote-only installations are unsupported by this refresh; the skill reports
 them and leaves them unchanged.
 
-After updating or reinstalling the plugin, verify all 17 skills through fresh
+After updating or reinstalling the plugin, verify all 16 skills through fresh
 skill discovery, then start a new thread; existing threads retain their loaded
 instructions. An install from before 2.0.0 is not updated: it is replaced, as
 [Renamed in 2.0](renamed-in-2.0.md) describes.

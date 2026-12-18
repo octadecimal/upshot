@@ -6,7 +6,7 @@
 
 Upshot is a plugin for coding agents. Compare designs, split a feature into pull requests, and run independent work in parallel. For behavior changes, the same worker writes the failing test and implements the fix. You can start with a single bug without adopting the full planning workflow.
 
-<p align="center"><a href="#get-started">Get started</a> · <a href="#build-in-parallel">Parallel builds</a> · <a href="#test-driven-development">TDD</a> · <a href="#choose-models-automatically">Model selection</a> · <a href="#all-17-skills">Skills</a> · <a href="#documentation">Documentation</a></p>
+<p align="center"><a href="#get-started">Get started</a> · <a href="#build-in-parallel">Parallel builds</a> · <a href="#test-driven-development">TDD</a> · <a href="#choose-models-automatically">Model selection</a> · <a href="#all-16-skills">Skills</a> · <a href="#documentation">Documentation</a></p>
 
 [![Atlas Command Center dashboard showing active tasks in the telemetry strip, segmented Codex, Claude, and Google AI capacity gauges, an interactive Timeline, and the sticky Routing inspector where Astra took over empty-state review from Fable](assets/readme/atlas-project.png)](assets/readme/atlas-project.png)
 
@@ -238,13 +238,13 @@ I request the subagent delegation and model selection that Upshot's routing call
 
 ### Try it in a new session
 
-Start a fresh session and check for the [17 Upshot skills](#all-17-skills), including `upshot-start` and `upshot-brainstorm`. In Antigravity CLI, use `/upshot-start` to choose a workflow or `/upshot-brainstorm` to explore a design.
+Start a fresh session and check for the [16 Upshot skills](#all-16-skills), including `upshot-start` and `upshot-brainstorm`. In Antigravity CLI, use `/upshot-start` to choose a workflow or `/upshot-brainstorm` to explore a design.
 
 > Read this repository and help me brainstorm a small improvement. Show me two options. Don’t change any files.
 
 <a name="the-skills"></a>
 
-## <img src="assets/readme/icons/skills.svg" width="32" alt="">All 17 skills
+## <img src="assets/readme/icons/skills.svg" width="32" alt="">All 16 skills
 
 <a href="assets/readme/skills.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/skills-phone.png"><img src="assets/readme/skills.png" width="850" alt="Use upshot-brainstorm to choose rows, upshot-tdd to reproduce missing rows and upshot-review to check the last page."></picture></a>
 
@@ -263,14 +263,13 @@ Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Cl
 - [`upshot-parallel`](skills/upshot-parallel/SKILL.md) — Run independent tasks concurrently.
 - [`upshot-worktrees`](skills/upshot-worktrees/SKILL.md) — Isolate changes in Git worktrees.
 </details>
-<details><summary>Test and deliver · 6</summary>
+<details><summary>Test and deliver · 5</summary>
 
 - [`upshot-tdd`](skills/upshot-tdd/SKILL.md) — Write a failing test before changing behavior.
 - [`upshot-debug`](skills/upshot-debug/SKILL.md) — Reproduce a failure and trace its cause.
 - [`upshot-review`](skills/upshot-review/SKILL.md) — Request independent review and verify findings.
 - [`upshot-verify`](skills/upshot-verify/SKILL.md) — Check claims against current evidence.
 - [`upshot-deliver`](skills/upshot-deliver/SKILL.md) — Follow a change through CI, testing, and merge approval.
-- [`upshot-release`](skills/upshot-release/SKILL.md) — Classify, prepare, and publish a versioned release.
 </details>
 <details><summary>Set up and extend · 3</summary>
 
