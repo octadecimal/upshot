@@ -929,3 +929,69 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
   assert.equal(command('t3-publish').code, 2);
   assert.equal(command('t3-publish', join(scratch, 'missing.json')).code, 2);
 });
+
+test('dashboard hooks status, enable, and disable manage hooks.json with env precedence and unsafe-file protection', (t) => {
+  const { home, scratch } = setup(t);
+  const runHooks = (args, extraEnv = {}) => {
+    const env = { ...process.env, HOME: home, USERPROFILE: home, ...extraEnv };
+    if (!Object.hasOwn(extraEnv, 'UPSHOT_CLAUDE_ACTIVITY_HOOK')) delete env.UPSHOT_CLAUDE_ACTIVITY_HOOK;
+    const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', 'hooks', ...args], {
+      cwd: scratch, env, encoding: 'utf8', windowsHide: true,
+    });
+    return { code: status, stdout, stderr };
+  };
+  const jsonHooks = (args, extraEnv = {}) => {
+    const result = runHooks(args, extraEnv);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+
+  // Default state is disabled with no environment override.
+  assert.deepEqual(jsonHooks(['status']), { configured: false, envOverride: null, effective: false });
+
+  // Enable persists ~/.upshot-dashboard/hooks.json.
+  assert.deepEqual(jsonHooks(['enable']), {
+    configured: true, envOverride: null, effective: true, envOverrideActive: false,
+  });
+  const hooksFile = join(home, '.upshot-dashboard', 'hooks.json');
+  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), { version: 1, claudeActivity: true });
+  assert.deepEqual(jsonHooks(['status']), { configured: true, envOverride: null, effective: true });
+
+  // UPSHOT_CLAUDE_ACTIVITY_HOOK="0" force-disables and enable reports envOverrideActive.
+  assert.deepEqual(jsonHooks(['status'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' }), {
+    configured: true, envOverride: '0', effective: false,
+  });
+  const enabledUnderZero = jsonHooks(['enable'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' });
+  assert.equal(enabledUnderZero.configured, true);
+  assert.equal(enabledUnderZero.envOverride, '0');
+  assert.equal(enabledUnderZero.effective, false);
+  assert.equal(enabledUnderZero.envOverrideActive, true);
+  assert.match(enabledUnderZero.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
+
+  // Disable under UPSHOT_CLAUDE_ACTIVITY_HOOK="1" persists false and warns explicitly via envOverrideActive + note.
+  const disabledUnderOne = jsonHooks(['disable'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '1' });
+  assert.equal(disabledUnderOne.configured, false);
+  assert.equal(disabledUnderOne.envOverride, '1');
+  assert.equal(disabledUnderOne.effective, true);
+  assert.equal(disabledUnderOne.envOverrideActive, true);
+  assert.match(disabledUnderOne.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="1"/);
+  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), { version: 1, claudeActivity: false });
+
+  // Disable cleanly without override.
+  assert.deepEqual(jsonHooks(['disable']), {
+    configured: false, envOverride: null, effective: false, envOverrideActive: false,
+  });
+
+  // Hardlinked hooks.json fails closed on status and is rejected on write.
+  rmSync(hooksFile);
+  const external = join(scratch, 'external-hooks.json');
+  writeFileSync(external, JSON.stringify({ version: 1, claudeActivity: true }));
+  linkSync(external, hooksFile);
+  assert.deepEqual(jsonHooks(['status']), { configured: false, envOverride: null, effective: false });
+  assert.equal(runHooks(['enable']).code, 2);
+  rmSync(hooksFile);
+
+  // Invalid subcommand or extra argument fails with code 2.
+  assert.equal(runHooks(['unknown']).code, 2);
+  assert.equal(runHooks(['status', 'extra']).code, 2);
+});

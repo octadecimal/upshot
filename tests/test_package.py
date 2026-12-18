@@ -598,8 +598,14 @@ def diagram_program_hits(files: dict[str, str]) -> list[str]:
     return hits
 
 
-# The command docs/install.md gives for a Codex submission ZIP leaves out three paths, and nothing else.
-CODEX_ZIP_LEFT_OUT = (".claude-plugin/", "scripts/claude-session-start.cjs", "tests/claude-session-start.test.cjs")
+# The command docs/install.md gives for a Codex submission ZIP leaves out five paths, and nothing else.
+CODEX_ZIP_LEFT_OUT = (
+    ".claude-plugin/",
+    "scripts/claude-session-start.cjs",
+    "tests/claude-session-start.test.cjs",
+    "scripts/claude-activity-hook.cjs",
+    "tests/claude-activity-hook.test.cjs",
+)
 CODEX_ZIP_REQUIRED = (*ROOT_PAGES, "LICENSE", "LICENSE-MIT", "NOTICE", "README.md")
 CODEX_ZIP_FORBIDDEN_NAMES = {"hooks.json", ".app.json", "mcp.json", ".mcp.json"}
 CODEX_MANIFEST_FORBIDDEN_KEYS = ("hooks", "apps", "mcpServers", "extensions")
@@ -750,11 +756,16 @@ class PackageTests(unittest.TestCase):
             self.assertTrue(manifest[field].strip())
         self.assertEqual(manifest["author"]["name"], "octadecimal")
         hooks = manifest["hooks"]
-        self.assertEqual(list(hooks), ["SessionStart"])
+        self.assertEqual(list(hooks), ["SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"])
         commands = [h["command"] for entry in hooks["SessionStart"] for h in entry["hooks"]]
         self.assertEqual(len(commands), 1)
         self.assertIn("scripts/claude-session-start.cjs", commands[0])
         self.assertTrue((PLUGIN_ROOT / "scripts" / "claude-session-start.cjs").is_file())
+        for event in ("UserPromptSubmit", "Stop", "SessionEnd"):
+            event_commands = [h["command"] for entry in hooks[event] for h in entry["hooks"]]
+            self.assertEqual(len(event_commands), 1, event)
+            self.assertIn("scripts/claude-activity-hook.cjs", event_commands[0], event)
+        self.assertTrue((PLUGIN_ROOT / "scripts" / "claude-activity-hook.cjs").is_file())
         self.assertNotIn("hooks", self.manifest)     # Codex declares no hooks
         self.assertFalse((PLUGIN_ROOT / "hooks").exists())
         self.assertTrue((PLUGIN_ROOT / "skills").is_dir())
@@ -1632,7 +1643,7 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(text.strip())
                 self.assertTrue(text.startswith("# "), "the page starts with a heading")
 
-    def test_the_codex_zip_holds_no_hook_and_every_tracked_file_but_three(self) -> None:
+    def test_the_codex_zip_holds_no_hook_and_every_tracked_file_but_five(self) -> None:
         files = read_codex_zip(codex_zip_command())
         self.assertGreater(len(files), 100)
         self.assertEqual(codex_zip_problems(files, tracked_files(PLUGIN_ROOT)), [])
@@ -1657,7 +1668,8 @@ class PackageTests(unittest.TestCase):
         cases: dict[str, tuple[dict[str, bytes], tuple[str, ...]]] = {}
         for name in (
             "hooks/hooks.json", "skills/x/hooks/run.sh", ".app.json", "mcp.json", ".mcp.json", "plugin.json",
-            "scripts/claude-session-start.cjs", ".claude-plugin/plugin.json", "docs/hooks.json",
+            "scripts/claude-session-start.cjs", "scripts/claude-activity-hook.cjs",
+            "tests/claude-activity-hook.test.cjs", ".claude-plugin/plugin.json", "docs/hooks.json",
         ):
             cases[f"adds {name}"] = ({**real, name: b"{}"}, (name,))
         for key in ("hooks", "apps", "mcpServers", "extensions"):
@@ -1702,6 +1714,14 @@ class PackageTests(unittest.TestCase):
             {**real, "README.md": real["README.md"] + b"\n[t](tests/claude-session-start.test.cjs)\n"},
             ("README.md", "tests/claude-session-start.test.cjs"),
         )
+        cases["link to the Claude activity hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[a](scripts/claude-activity-hook.cjs)\n"},
+            ("README.md", "scripts/claude-activity-hook.cjs"),
+        )
+        cases["link to the Claude activity hook's test"] = (
+            {**real, "README.md": real["README.md"] + b"\n[at](tests/claude-activity-hook.test.cjs)\n"},
+            ("README.md", "tests/claude-activity-hook.test.cjs"),
+        )
         # A link inside a fenced block, an address on another site, and an autolink are not local links.
         harmless = (
             b"\n```md\n[hook](scripts/claude-session-start.cjs)\n[h]: .claude-plugin/plugin.json\n```\n"
@@ -1714,6 +1734,10 @@ class PackageTests(unittest.TestCase):
 
         built = {
             "the Claude folder is not left out": ([a for a in command if a != "':!.claude-plugin'" and a != ":!.claude-plugin"], ".claude-plugin"),
+            "the Claude activity hook is not left out": (
+                [a for a in command if a != "':!scripts/claude-activity-hook.cjs'" and a != ":!scripts/claude-activity-hook.cjs"],
+                "scripts/claude-activity-hook.cjs",
+            ),
             "a folder too many is left out": ([*command, ":!docs"], "docs/"),
         }
         for label, (edited, named) in built.items():

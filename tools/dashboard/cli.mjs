@@ -8,6 +8,7 @@ import {
   saveCapacity,
 } from './capacity-store.mjs';
 import { codexCapacity } from './codex-capacity.mjs';
+import { resolveHooksStatus, setClaudeActivityHook } from './hooks-config.mjs';
 import { publishObservation, readObservations } from './observations.mjs';
 import { openRegistry, readLocalJson } from './registry.mjs';
 import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
@@ -24,6 +25,9 @@ const usage = [
   '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
   '       upshot dashboard capacity list',
   '       upshot dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]',
+  '       upshot dashboard hooks status',
+  '       upshot dashboard hooks enable',
+  '       upshot dashboard hooks disable',
   '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights] [--stage]',
 ].join('\n');
 
@@ -78,6 +82,24 @@ function runCapacity(registry, [action, ...rest], now) {
   throw new Error('Invalid dashboard capacity command.');
 }
 
+const hooksActions = new Set(['status', 'enable', 'disable']);
+
+function runHooks(registry, [action, ...rest]) {
+  if (!hooksActions.has(action)) {
+    throw new Error('Invalid dashboard hooks command.');
+  }
+  const { positionals } = parseArgs({
+    args: rest,
+    allowPositionals: false,
+    options: {},
+  });
+  if (positionals.length !== 0) {
+    throw new Error('Invalid dashboard hooks command.');
+  }
+  if (action === 'status') return resolveHooksStatus(registry.store);
+  return setClaudeActivityHook(registry.store, action === 'enable');
+}
+
 export async function runDashboard([command, ...args]) {
   try {
     const registry = openRegistry();
@@ -85,6 +107,8 @@ export async function runDashboard([command, ...args]) {
     let output;
     if (command === 'capacity') {
       output = runCapacity(registry, args, now);
+    } else if (command === 'hooks') {
+      output = runHooks(registry, args);
     } else {
       const { values, positionals } = parseArgs({
         args,
