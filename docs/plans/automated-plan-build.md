@@ -142,12 +142,12 @@ The slice covers:
 - **Status:** merged in #181
 - **Merge:** after testing
 
-Updated `upshot-build`, its reference guides, `references/threads.md`, `docs/adopting.md`, `README.md`, and Build behavior scenarios (`BD1`, `BD8`, `BD11`, `BD17`, and `BD20`–`BD25`) to support whole-plan auto-scheduling from verified merged Plan PR handoffs and isolated worktree subagent execution by default under a single `Build: <plan>` coordinator thread. Preserved legacy explicit slice-pick handoffs, manual direct slice picking, all `dashboard-freshness/3` observation-publishing rules, and strict provider neutrality across shared prose.
+Updated `upshot-build`, its reference guides, `skills/upshot-task-plan/SKILL.md`, `references/threads.md`, `docs/adopting.md`, `README.md`, and Build behavior scenarios (`BD1`, `BD8`, `BD11`, `BD17`, and `BD20`–`BD25`) to support whole-plan auto-scheduling from verified merged Plan PR handoffs and isolated worktree subagent execution by default under a single `Build: <plan>` coordinator thread. Preserved legacy explicit slice-pick handoffs, manual direct slice picking, all `dashboard-freshness/3` observation-publishing rules, and strict provider neutrality across shared prose.
 
 Rules:
 
-- Bind whole-plan auto-build scope to the verified Plan PR merge commit on the freshly fetched default branch, excluding later additions and holding slices with material post-merge edits.
-- Compute full dependency closure before opening the status pull request so gated, cyclic, unresolved-external, and transitively blocked slices are excluded with reasons and never marked `in progress`.
+- Bind whole-plan auto-build scope to the verified Plan PR merge commit on the freshly fetched default branch: schedule all open ungated slices for a new plan, or only the slices added or materially modified by that Plan PR when amending an existing plan (leaving older unpicked slices untouched unless explicitly included), excluding later additions and holding slices with material post-merge edits; direct user instructions in the build thread explicitly naming a later-added or modified slice authorize it as a new explicit pick.
+- Compute full dependency closure before opening the status pull request so gated, cyclic, unresolved-external, and transitively blocked slices are excluded with reasons and never marked `in progress`, while already-merged prerequisites count as satisfied dependencies and never block dependents.
 - Run non-interactive slices (member-visible and contributor-only) as isolated worktree subagents by default under `Build: <plan>`; escalate to `thread.launch` only for interactive slices or explicit user requests, and fall back to sequential coordinator execution when isolated worktree subagent dispatch is absent (distinct from temporary worker slot exhaustion).
 - Support both messaging-capable early draft PR notification and completion-only final-report PR verification/review startup without polling or waiting on unanswered reviews.
 

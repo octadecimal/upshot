@@ -13,7 +13,7 @@ records authority, launches each slice, keeps the merge order, checks and
 merges each pull request, and reports. It never writes a slice's code itself,
 except in the sequential coordinator fallback of
 [step 5](#5-launch-each-slice), where isolated worktree subagent dispatch is
-absent.
+absent (or `thread.launch` is absent for an interactive slice).
 
 **With plans only.** This skill applies only when the repository has
 `docs/plans.md`, the
@@ -162,22 +162,38 @@ handoff without a label, derive it from the plan as
      the user before acting.
   2. **Bind scope to the verified merge commit.** Derive the candidate
      authorized slice set, baseline `Merge` policies, gates, dependencies, and
-     slice sections from the verified Plan PR merge commit (restricted to the
-     explicit subset if the user named one). Intersect that set with current
-     `plans status` on the freshly fetched default branch and any later direct
-     user instructions in this session: exclude any slice added by a later pull
-     request after the merge commit, exclude slices already merged, `not kept`,
-     `superseded`, or `in progress` under another build, and hold any slice
+     slice sections from the verified Plan PR merge commit:
+     - When the merged Plan PR creates a **new** plan, the candidate authorized
+       slice set at the merge commit is all open slices in that plan (restricted
+       to the explicit subset if the user named one).
+     - When the merged Plan PR **amends an existing plan**, the candidate
+       authorized slice set at the merge commit is **only the slices added or
+       materially modified by that Plan PR** (leaving older unpicked `proposed`
+       or `authorized` slices in that plan untouched unless the user explicitly
+       included them).
+     Intersect that candidate set with current `plans status` on the freshly
+     fetched default branch and any later direct user instructions in this
+     session: omit slices that are already `merged in #N` from the new status
+     pull request because they are already done (they count as **satisfied**
+     dependencies and never block dependents); exclude any slice added by a
+     later pull request after the merge commit and any slice that is `not kept`,
+     `superseded`, or `in progress` under another build; and hold any slice
      whose scope, `Gates:`, dependencies, or `Merge` policy materially changed
      after the merge commit (reporting exactly what changed).
   3. **Run full dependency-closure checks before the status pull request.**
-     Across the remaining revision-bound slices, exclude every slice that has a
-     `Gates:` item, a free-text dependency, an unresolved external reference
-     (such as an unmerged slice in another plan or a reference to a nonexistent
-     plan file), membership in a dependency cycle, or any transitive dependency
-     on an excluded, held, or unschedulable slice. Report every excluded or
-     held slice by reference with its exact reason, and proceed with all
-     remaining schedulable slices (stopping only when none remain).
+     A dependency counts as **satisfied** when it is already `merged in #N` on
+     the default branch (whether or not it was in the candidate set) or when
+     this run schedules it (in this pick and not excluded or held, or in an
+     earlier pick of this run). Across the remaining revision-bound slices,
+     exclude every slice that has a `Gates:` item, a free-text dependency, an
+     unresolved external reference (such as an unmerged slice in another plan or
+     a reference to a nonexistent plan file), membership in a dependency cycle,
+     or any transitive dependency on a blocking excluded, held, or unschedulable
+     slice (`not kept`, `superseded`, `in progress` under another build, held
+     due to post-merge edits, gated, cyclic, unpicked/unmerged, or otherwise
+     unschedulable — never an already-merged prerequisite). Report every
+     excluded or held slice by reference with its exact reason, and proceed with
+     all remaining schedulable slices (stopping only when none remain).
   4. **Apply default policy and schedule optimal waves.** Default every
      schedulable slice's merge policy to `after testing` while honoring
      explicit plan-wide or per-slice `on green` overrides from the user or
