@@ -74,9 +74,10 @@ for the missing piece instead of guessing.
 
 ## 1. Classify and audit
 
-Work only from a freshly fetched default branch. Fetch it, record its SHA as
-the release base, and use that one SHA for the change range, the
-classification, and the branch. The range is `<last tag>..<release base>`,
+Work only from a freshly fetched default branch and tags (`git fetch <remote> <branch> --tags`),
+and verify existing releases on the host so tag/release lookups never rely on stale local refs.
+Record the fetched default branch SHA as the release base, and use that one SHA for the change range,
+the classification, and the branch. The range is `<last tag>..<release base>`,
 where the last tag is the newest release tag reachable from the base.
 
 - **No release tag.** This is an initial release. Propose the version the

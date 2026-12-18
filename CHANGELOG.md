@@ -12,10 +12,21 @@ All notable changes to Upshot are documented in this file.
 - **Plan-isolated List, Board, and Graph with docked inspector (`dashboard-redesign/4`, #166).** Upgraded `assets/work-dashboard/slice-view.js` and `slice-view.css` with per-plan progress bars, `Open only` defaults with `Include merged`, quick search, independently scrollable viewport-capped Board lanes with collapsible `Merged` grouping, plan-scoped Graph with transitive upstream/downstream dependency highlighting, docked sticky right-rail inspection, and preserved standalone `upshot dashboard slices` compatibility.
 - **Interactive Timeline view (`dashboard-redesign/5`, #165).** Upgraded `assets/work-dashboard/timeline-view.js` and `timeline-view.css` with `30m · 2h · 6h · 24h · All` (30-day cap and untimed fallback) range selection, `Local / UTC` formatting, active-first pinning with collapsible history, plan filtering via `task.sliceRef`, minimum visible bar clamping, focus/scroll preservation, and one-click slice jumps.
 - **Routing & Learning Insights and validated Settings editor (`dashboard-redesign/6`, #167).** Added `assets/work-dashboard/insights-view.js`, `settings-view.js`, and `panels-view.css` surfacing 95% Wilson CI learning bars, merged routing policy stack with live timed-override expiry countdowns, curated model profiles, raw-JSON personal routing edits preserving unmanaged keys, learning toggles/forget/reset controls, per-pool manual capacity readings, and UI preferences.
+- **Dashboard freshness and worktree resolution (`dashboard-freshness/1`, `dashboard-freshness/3`, #171, #172, #173, #174, #178).** Added fresh default-branch plan reading from local Git refs (`tools/dashboard/snapshot.mjs`), worktree project resolution, and complete build observation publishing.
+- **Automated plan and build workflow (`automated-plan-build/1`–`4`, #176, #179, #181, #183, #192, #193).** Added whole-plan auto-scheduling and worktree subagent defaults (`upshot-build`), fresh-context planner, local-first adversary review and triage, Plan PR watch, merge safety valve, and post-merge auto-build handoff (`upshot-plan`).
+- **Static website and Pages workflow (#175, #180, #186, #188).** Added the `site/` static website (`upshot-plugin.com`) and `.github/workflows/pages.yml` GitHub Pages deployment workflow.
+- **Repo-local `upshot-release` skill (`upshot-release/1`, #184, #185, #189, #191).** Added the four-gate release skill and placed it at `.agents/skills/upshot-release/SKILL.md` to preserve the shipped 16-skill catalog.
 
 ### Changed
 
 - **Dashboard redesign plan and docs (#160, #161, #168).** Added and completed [docs/plans/dashboard-redesign.md](docs/plans/dashboard-redesign.md), updated `PRIVACY.md`, `docs/work-dashboard.md`, `references/routed-assignments.md`, `assets/work-dashboard/README.md`, and `tests/scenarios.md` (`WD9`–`WD11`).
+- **Gemini 4 Neon planner promotion (#182).** Promoted Gemini 4 Neon to the planner role in `tools/routing/profiles.mjs`.
+- **README screenshots and website link (#187).** Updated `README.md` dashboard screenshots and added the website link.
+
+### Fixed
+
+- **Mobile dashboard responsiveness and inspector sheet (#170).** Improved mobile layout responsiveness and inspector sheet behavior in `assets/work-dashboard/`.
+- **Duplicate slice view switcher (#194).** Hid the duplicate slice view switcher in the Command Center shell.
 
 ## [3.1.1] - 2026-12-16
 
