@@ -1,0 +1,6 @@
+interface:
+  display_name: "Upshot Release"
+  short_description: "Prepare, publish, and follow up a versioned release"
+  default_prompt: "Use $upshot-release to classify the changes since the last release and prepare the release pull request."
+policy:
+  allow_implicit_invocation: true

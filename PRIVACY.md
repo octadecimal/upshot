@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 17, 2026 (UTC), for the release skill's tags, host releases, release assets, and opt-in post-release propagation, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -288,6 +288,16 @@ each with your own account or your own tools:
    relevant excerpts or choices within that scope. The planner uses the local
    assignment contract to track who answered and can retain decisions and
    source pointers in the existing design checkpoint.
+6. **A release, only as you authorize each step.** The
+   [release skill](skills/upshot-release/SKILL.md) fetches the default branch
+   and reads its tags and merged pull requests from your Git host. A release
+   pull request is pushed like any other. Only after you authorize
+   publication, Git pushes a tag and your host tool, such as `gh`, creates
+   the release and uploads its assets to your repository's host. Merging a
+   website change can start that repository's own deployment. Post-release
+   propagation reaches only the targets you select: a local or linked-machine
+   installation refreshes through its own update mechanism, and a downstream
+   repository receives a branch and pull request on its own host.
 
 ## Files on your machine
 

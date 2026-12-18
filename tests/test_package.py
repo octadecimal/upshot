@@ -29,7 +29,7 @@ EXPECTED_SKILLS = {
     "upshot-start", "upshot-brainstorm", "upshot-plan", "upshot-build", "upshot-deliver",
     "upshot-task-plan", "upshot-tasks", "upshot-parallel", "upshot-debug",
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
-    "upshot-author-skills", "upshot-update", "upshot-init",
+    "upshot-author-skills", "upshot-update", "upshot-init", "upshot-release",
 }
 EXPECTED_VERSION = "3.2.0"
 README_HEADING = (
@@ -358,7 +358,7 @@ README_SECTION_HOMES = (
     ("Branch names", "docs/adopting.md", "Branch names"),
     ("Adopt plans in a repository", "docs/adopting.md", "Adopt plans in a repository"),
     ("Use natural prompts", "docs/workflow.md", "Use natural prompts"),
-    ("The skills", "README.md", "All 16 skills"),
+    ("The skills", "README.md", "All 17 skills"),
     ("Control how far it goes", "docs/workflow.md", "Control how far it goes"),
     ("Model routing", "docs/workflow.md", "Model routing"),
     ("Preview UI designs", "docs/workflow.md", "Preview UI designs"),
@@ -490,8 +490,8 @@ def readme_catalog_problems(readme: str, version: str, installed: set[str]) -> l
     lines = section_lines(readme, f"All {len(installed)} skills")
     catalog = "\n".join(line for number, line, fenced, _ in markdown_lines(readme) if number in lines and not fenced)
     groups = re.findall(r"<details>\s*<summary>[^<]+ · (\d+)</summary>(.*?)</details>", catalog, re.S)
-    if [int(count) for count, _ in groups] != [4, 4, 5, 3]:
-        return ["Expected four skill groups with 4, 4, 5 and 3 entries"]
+    if [int(count) for count, _ in groups] != [4, 4, 6, 3]:
+        return ["Expected four skill groups with 4, 4, 6 and 3 entries"]
 
     names = []
     problems = []
@@ -1577,10 +1577,10 @@ class PackageTests(unittest.TestCase):
         groups = (
             ("Explore and plan", ("start", "brainstorm", "plan", "task-plan")),
             ("Build and coordinate", ("build", "tasks", "parallel", "worktrees")),
-            ("Test and deliver", ("tdd", "debug", "review", "verify", "deliver")),
+            ("Test and deliver", ("tdd", "debug", "review", "verify", "deliver", "release")),
             ("Set up and extend", ("init", "update", "author-skills")),
         )
-        sections = [f"{README_HEADING}\n\n## All 16 skills"]
+        sections = [f"{README_HEADING}\n\n## All 17 skills"]
         for title, names in groups:
             rows = [f"- [`upshot-{name}`](skills/upshot-{name}/SKILL.md) — Example" for name in names]
             sections.append(f"<details>\n<summary>{title} · {len(names)}</summary>\n\n" + "\n".join(rows) + "\n\n</details>")
@@ -1594,7 +1594,7 @@ class PackageTests(unittest.TestCase):
             (EXPECTED_VERSION, older, current),
             (EXPECTED_VERSION, installed | {"upshot-extra"}, current),
             (EXPECTED_VERSION, installed, current.replace(brainstorm, "`upshot-brainstorm`")),
-            (EXPECTED_VERSION, installed, current.replace("All 16 skills", "All 15 skills")),
+            (EXPECTED_VERSION, installed, current.replace("All 17 skills", "All 16 skills")),
             (EXPECTED_VERSION, installed, current.replace('alt="Upshot 3.0"', 'alt="Upshot 2.0"')),
             (EXPECTED_VERSION, installed, current.replace(README_HEADING, '<img src="assets/icon.svg">\n\n# Upshot 3.0')),
             (EXPECTED_VERSION, installed, current.replace('<h1 align="center">', '<h1>')),
