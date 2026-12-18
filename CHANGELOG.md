@@ -2,6 +2,16 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [3.3.0] - 2026-12-17
+
+### Added
+
+- **Built with Upshot badges and documentation (#196).** Added four self-contained SVG badge styles under `assets/badges/` (`built-with-upshot-pill.svg`, `built-with-upshot-split.svg`, `built-with-upshot-card.svg`, `built-with-upshot-light.svg`), documented copyable Markdown/HTML/CSS snippets in [docs/badges.md](docs/badges.md), linked Badges from `README.md` and `site/index.html`, published `assets/badges/*.svg` via `.github/workflows/pages.yml`, and added badge validation in `tests/test_package.py`.
+
+### Changed
+
+- **Release skill tag-fetch hardening (#195).** Updated `.agents/skills/upshot-release/SKILL.md` to require fetching remote tags (`git fetch <remote> <branch> --tags`) and verifying host releases before classifying a release range.
+
 ## [3.2.0] - 2026-12-17
 
 ### Added
@@ -79,7 +89,8 @@ All notable changes to Upshot are documented in this file.
 - **Zero-install plan CLI (#9, #13).** Added `tools/upshot.mjs` (`plans check|status|ready`) runnable via pinned `npx github:octadecimal/upshot#<sha>`.
 - **Out-of-the-box validation and packaging (#37, #40, #43, #54, #55).** Restricted runtime helpers to Node.js, Python, and Git standard libraries, moved diagrams to Mermaid, hardened preview launcher ownership checks, documented CI and merge-queue completion rules, added plugin directory packaging, and published `README.md`, `docs/`, `PRIVACY.md`, and `TERMS.md`.
 
-[3.2.0]: https://github.com/octadecimal/upshot/compare/v3.1.1...v3.2.0
+[3.3.0]: https://github.com/octadecimal/upshot/compare/ab8b27680facdcb1e03bffb11f8153986707a925...v3.3.0
+[3.2.0]: https://github.com/octadecimal/upshot/compare/v3.1.1...ab8b27680facdcb1e03bffb11f8153986707a925
 [3.1.1]: https://github.com/octadecimal/upshot/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/octadecimal/upshot/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/octadecimal/upshot/compare/v2.0.0...v3.0.0
