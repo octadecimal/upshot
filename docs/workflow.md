@@ -89,10 +89,17 @@ implement” keeps an explicit planning request within its planning boundary.
 test stack; “do not run it” prevents startup. Choosing a mockup alone does not
 authorize implementation. Merge and deployment remain separate decisions.
 
-In a repository with plans, asking for a plan also opens its pull request, and
-“plan only” means that nothing gets built: the handoff then offers merging the
-plan or leaving its pull request open. The other limits above still stop before
-any push.
+In a repository with plans, asking for a plan also writes it on a planning
+branch and opens its pull request. Merging a plan pull request defaults to your
+review and explicit approval (Upshot never proactively offers auto-merge on a
+plan pull request); explicit `auto-merge on green` is honored only under
+[plan pull request merge and watch](../references/ci-completion.md#plan-pull-request-merge-and-watch),
+including its safety valve on unresolved adversary triage escalations. Once the
+plan pull request's merge is verified on the default branch, Upshot
+automatically hands off to a new `Build:` coordinator thread unless “plan only”
+or “merge only” applies (which suppress any post-merge build), while closing
+the pull request without merging launches nothing. The other limits above still
+stop before any push.
 
 When a design needs your review, the agent says so explicitly. Your "ok" resolves
 that checkpoint: if implementation is already authorized, work continues in the
