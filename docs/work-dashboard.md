@@ -36,6 +36,19 @@ node <plugin-root>/tools/upshot.mjs dashboard snapshot [--project ID] [--observa
 
 Ordinary snapshots merge persisted provider capacity from
 `~/.upshot-dashboard/capacity/` with the registered projects' publications.
+When a registered Git checkout is cleanly behind its local remote-tracking
+default branch (for example `origin/main`), the snapshot reads `docs/plans.md`
+and top-level `docs/plans/*.md` blobs directly from that local Git ref using
+read-only Git plumbing with `GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`,
+`GIT_TERMINAL_PROMPT=0`, and `--no-optional-locks` (zero network requests and
+zero repository writes), setting `sources.plansRef` and
+`sources.plansCheckoutBehind`. Dirty `docs/plans*`, local commits ahead,
+detached `HEAD`, non-default branches, or missing partial-clone blobs keep the
+working tree and report `sources.plansCheckoutBehind` with
+`sources.plansBehindRef`; symlink or gitlink plan entries on the remote ref are
+refused (`sources.plans: "unavailable"`). Tasks retain strictly validated
+canonical `sliceRef` values even when the named slice is absent from the loaded
+plan tree.
 Passing `--observations FILE` overrides persisted observations (such as a live
 T3 refresh) while still merging persisted capacity and letting any capacity
 in the overlay replace persisted readings for the same `(provider, scope)`.
@@ -111,8 +124,10 @@ All `/api/*` routes require the `HttpOnly; SameSite=Strict` session cookie
 `charset=utf-8`), and a 64 KiB streaming body cap. Every failure returns
 sanitized `application/json` (`400`, `403`, `404`, `405`, `409`, `413`, `415`,
 or `503`) without stack traces or local filesystem paths. Tracked repository
-files remain strictly read-only, and the server spawns no external CLIs and
-makes no outbound network requests.
+files remain strictly read-only: the server runs only local read-only Git
+commands (with lazy fetch and optional index locks disabled) to inspect local
+plan refs, starts no other external CLI, writes nothing to tracked
+repositories, and makes no outbound network requests.
 
 ## Insights and Settings panels
 

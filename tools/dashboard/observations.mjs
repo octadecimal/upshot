@@ -5,7 +5,7 @@ import { privateDirectory, readLocalJson, writePrivate } from './registry.mjs';
 const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 const token = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
-const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+export const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
 const controlChars = /[\x00-\x1f\x7f-\x9f]/;
 const states = ['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed'];
 const terminal = state => states.indexOf(state) >= 3;
