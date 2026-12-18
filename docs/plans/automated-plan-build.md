@@ -57,7 +57,10 @@ Running multi-slice features through Upshot today exposes recurring friction, wa
 
 ### Slice 1: Promote Gemini 4 Neon to `planner` for 3-way frontier routing
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 17, 2026.
 
 **Outcome** `tools/routing/profiles.mjs` profiles Gemini 4 Neon on `antigravity` for the `planner` role at `quality: 2, default: true` (equal to Claude Fable and Codex Astra), provider and workflow documentation reflect 3-way frontier planning and cross-provider review (including quality-2 frontier precedence over quality-1 fallback), and deterministic routing tests prove Neon is selected for unbounded planning and independent plan reviews when eligible.
 
@@ -79,7 +82,10 @@ The slice covers:
 
 ### Slice 2: Fresh-context frontier plan authoring, local-first adversary review, and planner triage
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 17, 2026.
 
 **Outcome** Transitioning from brainstorming to formal planning always produces a structured Brainstorm -> Planner Handoff Brief, spawns a fresh-context frontier planner subagent inside the existing thread to draft the plan locally, captures an immutable local review snapshot, runs optional cross-provider adversary review locally on a consent-scoped brief before pushing or opening the Plan PR under an expanded plan-review rubric (capped at 1 round by default), and returns adversary findings to the same planner subagent for structured triage and a compact summary.
 
@@ -100,8 +106,11 @@ The slice covers:
 
 ### Slice 3: Plan PR watch, merge safety valve, and post-merge auto-build handoff
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 2 and Slice 4
+
+Picked for a build by the user on Dec 17, 2026.
 
 **Outcome** Plan PRs default to user review and explicit merge approval, honor explicit user `auto-merge on green` only after all applicable current-revision checks pass and adversary triage leaves zero unresolved escalations, reconcile entry/authorization guidance across `upshot-start`, `upshot-plan`, and `ci-completion`, watch the Plan PR for merge without polling, deduplicate active/existing coordinators, and automatically hand off the verified merged revision to a new top-level `Build: <plan>` coordinator thread (or fallback text) before settling the planning thread.
 
@@ -130,7 +139,10 @@ The slice covers:
 
 ### Slice 4: Whole-plan auto-scheduling and worktree subagent slice execution in `upshot-build`
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 17, 2026.
 
 **Outcome** `upshot-build` automatically schedules all schedulable ungated slices from the verified merged Plan PR revision across optimal parallel waves with `after testing` as the default slice merge policy (honoring explicit `on green` overrides, excluding cycles, unresolved external references, gates, and later plan additions before opening the status PR), runs slice implementers as isolated worktree subagents by default under the single `Build: <plan>` coordinator thread with explicit early-draft and completion-only review notification paths and a complete partial-capability fallback matrix, and preserves manual slice picking when invoked directly.
 
