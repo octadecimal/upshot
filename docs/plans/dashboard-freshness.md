@@ -31,7 +31,10 @@ During four concurrent worktree builds in a registered repository (Emotiona), th
 
 ### Slice 1: Read fresh default-branch plans from local Git refs
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 17, 2026.
 
 **Outcome** When a registered Git checkout is cleanly behind its local remote-tracking default branch, `buildDashboardSnapshot()` reads `docs/plans.md` and `docs/plans/*.md` from that local Git ref with zero network calls and zero repository writes, preserves strictly validated `sliceRef` values on tasks, and reports plan-source freshness metadata on `project.sources`.
 
@@ -105,7 +108,10 @@ The slice covers:
 
 ### Slice 3: Worktree project resolution and complete build/review observation publishing
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 17, 2026.
 
 **Outcome** Build coordinators running from a repository root or any linked Git worktree can resolve their registered dashboard project in one read-only command with unambiguous handling of duplicate worktree registrations, and `upshot-build` publishes verified observations for external launches, inline slice execution, and build-scoped cross-provider reviews without conflating PR/CI status with live assignment verification.
 
