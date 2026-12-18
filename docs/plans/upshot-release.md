@@ -25,25 +25,24 @@ Releases currently rely on ad-hoc instructions across `AGENTS.md`, `docs/contrib
 
 ### 1. Add upshot-release skill and catalog integration
 
-- **Status:** in progress
+- **Status:** merged in #189
 - **Depends on:** none
 - **Merge:** on green
 
-Picked for a build by the user on Dec 17, 2026.
+Added `skills/upshot-release/SKILL.md`, which runs a release in four gates:
+classify and audit, the release pull request, merge then publish, and opt-in
+propagation. The catalog now lists 17 skills, and `tests/scenarios.md` holds
+release scenarios RL1 to RL7.
 
-**Scope:** Author `skills/upshot-release/SKILL.md`, register the 17th skill across `README.md`, `docs/install.md`, `site/index.html`, `skills/upshot-start/` (if cataloged there), and `tests/test_package.py` (`EXPECTED_SKILLS` only; `EXPECTED_VERSION` stays unchanged), add `site/index.html` to the release checklist in `AGENTS.md`, update `PRIVACY.md` and its "Last changed" date, and add behavior scenarios and evaluation coverage in `tests/scenarios.md`.
+Rules:
 
-Create `skills/upshot-release/SKILL.md` covering four gated phases:
-
-1. **Classify & Audit (on freshly fetched default branch):** Fetch the default branch (e.g., `origin/main`) and inspect `<last-tag>..<fetched-default-branch>` plus merged PRs/plans so classification and branching use the exact same revision. Apply SemVer precedence (`major` > `minor` > `patch`), handle missing tags (initial release), prereleases, empty ranges, and ambiguous changes (confirm with the user). Audit `site/` and `docs/` for version badges, skill counts/lists, install commands, and feature/screenshot drift. Get user confirmation on the target version and website scope before editing.
-2. **Prepare Release PR:** Branch `release-<version>` from the recorded fetched default-branch SHA; bump version across discovered manifests, package files, docs, tests, and `site/` in one PR; update `CHANGELOG.md`; run the repository's validation suite; push and watch CI per [CI completion](../../references/ci-completion.md).
-3. **Merge & Publish Gates:** Never auto-merge release PRs; require explicit user review/testing approval for the verified PR head before squash-merging. Require separate explicit authorization before tagging `v<version>` on the actual merged release commit, building/attaching release assets, creating the GitHub Release, and cleaning up temporary assets. Handle existing tags or partially published releases by stopping and reporting rather than overwriting.
-4. **Post-Release Propagation (conditional, opt-in):** When applicable to the repository, offer post-release propagation only after publication, requiring explicit target selection and separate authorization for local refresh, linked-machine refresh, and downstream repository updates.
-
-**Acceptance criteria:**
-- `skills/upshot-release/SKILL.md` passes `tests/test_package.py` (frontmatter, provider neutrality, no project-specific names) and `python tests/baseline_lines.py check`.
-- Skill count and catalog entries are updated consistently (`17` skills) across `README.md` (including category counts), `docs/install.md` (both skill-count mentions), `site/index.html`, `skills/upshot-start/` (if listed), and `tests/test_package.py` (`EXPECTED_SKILLS` and fixture/negative cases, leaving `EXPECTED_VERSION` untouched).
-- `AGENTS.md` release checklist includes `site/index.html`.
-- `PRIVACY.md` and its "Last changed" date reflect any release/propagation reach added by `upshot-release`.
-- `tests/scenarios.md` includes scenarios (with behavioral evaluation run per `skills/upshot-author-skills/SKILL.md`) covering SemVer classification, stale revision handling, website drift in the release PR, denied publication, and partial propagation consent.
-- All validation commands in `docs/contributing.md#validate` pass.
+- Classify and branch from one recorded, freshly fetched default-branch SHA.
+  When it moves before branching, classify and confirm again.
+- Website and docs fixes go in the release pull request itself.
+- A release pull request never merges on green or under a merge exception.
+  Tagging and publishing need a second authorization after the merge.
+- An existing tag or partial release is reported, never overwritten.
+- Propagation acts only on the targets the user selects, each authorized
+  separately.
+- A new skill updates the counts in `README.md`, `docs/install.md`,
+  `site/index.html`, and `EXPECTED_SKILLS` in `tests/test_package.py`.
