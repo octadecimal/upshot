@@ -35,6 +35,8 @@ export function listStageableAssets(assetsDir = DEFAULT_ASSETS_DIR) {
 
 const TOKEN = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 const SLICE_REF = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+const SHA256_HEX = /^[a-f0-9]{64}$/;
+const SESSION_SOURCES = new Set(['t3', 'claude-hook']);
 const GITHUB_REPO = /^[\w-]+\/[\w.-]+$/;
 const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/;
 const STATES = new Set(['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed']);
@@ -78,7 +80,19 @@ function sanitizeOverlayAssignment(record, now) {
   if (!isObject(record) || !safeToken(record.id) || !STATES.has(record.state)) return null;
   const out = { id: record.id, state: record.state };
   if (safeToken(record.attemptId)) out.attemptId = record.attemptId;
-  if (record.kind === 'review') out.kind = 'review';
+  if (record.kind === 'review' || record.kind === 'session') out.kind = record.kind;
+  if (out.kind === 'session' && typeof record.source === 'string' && SESSION_SOURCES.has(record.source)) {
+    out.source = record.source;
+  }
+  if (typeof record.sessionKey === 'string' && SHA256_HEX.test(record.sessionKey)) {
+    out.sessionKey = record.sessionKey;
+  }
+  if (typeof record.worktreeKey === 'string' && SHA256_HEX.test(record.worktreeKey)) {
+    out.worktreeKey = record.worktreeKey;
+  }
+  if (Number.isSafeInteger(record.sequence) && record.sequence >= 0) {
+    out.sequence = record.sequence;
+  }
   for (const field of ['routeId', 'modelId', 'actualModelId', 'harness']) {
     if (safeToken(record[field])) out[field] = record[field];
   }

@@ -321,35 +321,94 @@ keeping PR and CI status separate from live assignment verification.
 Use a temporary private JSON file and remove it after publication.
 
 ```text
-node <plugin-root>/tools/upshot.mjs dashboard publish FILE
+node <plugin-root>/tools/upshot.mjs dashboard publish FILE [--worktree PATH]
 ```
 
 The version 1 input contains `version: 1`, `projectId` (the registered ID),
 `runId` (a locally generated UUID), `observedAt` (verified UTC epoch
 milliseconds), and `assignments`. Each row contains opaque `id` (task ID),
 `attemptId`, and `state` (`reserved`, `pending`, `started`, `completed`,
-`cancelled` or `failed`). Optional fields are `kind: "review"`,
-`sliceRef`, a display-safe `title`, `modelId`, `actualModelId`, `harness`,
-`subscription` (printable, control-char-free, at most 80 characters),
-`rationale` (printable, control-char-free, at most 400 characters),
-`learning` (`{ summary <= 160, detail? <= 400 }`, printable and
+`cancelled` or `failed`). Optional fields are `kind` (`"review"` or
+`"session"`, omitted for ordinary implementation slices), closed-allowlist
+`source` (`"t3"` or `"claude-hook"`, allowed only when `kind === "session"`),
+opaque 64-character lowercase SHA-256 correlation digests `sessionKey` and
+`worktreeKey` (never raw filesystem paths or raw host thread or session IDs),
+a non-negative safe integer `sequence` for deterministic ordering across
+same-millisecond multi-turn transitions, per-assignment `observedAt`
+(`0 <= record.observedAt <= input.observedAt <= now`, defaulting to the
+top-level `observedAt`) and `firstObservedAt`
+(`0 <= record.firstObservedAt <= record.observedAt`, defaulting to the
+assignment's `observedAt`), `sliceRef`, a display-safe `title`, `modelId`,
+`actualModelId`, `harness`, `subscription` (printable, control-char-free, at
+most 80 characters), `rationale` (printable, control-char-free, at most 400
+characters), `learning` (`{ summary <= 160, detail? <= 400 }`, printable and
 control-char-free), `startedAt`, `endedAt`, and exact canonical opaque
-`poolIds` from the provider evidence helper. IDs, model and harness fields
-use letters, digits, periods, underscores, colons, and hyphens. Prompts,
-handles, credentials, and unknown fields are stripped. A publication
-updates just the supplied attempts. An empty array adds no assignment
-evidence. A verified heartbeat advances only the supplied attempts' times.
+`poolIds` from the provider evidence helper. Passing `--worktree PATH` inspects
+local read-only Git metadata (`--show-toplevel --git-dir --git-common-dir` with
+optional index locks and lazy fetch disabled) and attaches `worktreeKey` (the
+SHA-256 digest of the canonical worktree root) onto assignments that do not
+already supply one, strictly when `PATH` is a local (non-UNC) linked Git
+worktree (`canonicalPath(gitDir) !== canonicalPath(gitCommonDir)`) belonging to
+`projectId`—never for Git's primary checkout, even when a linked worktree root
+itself is registered. IDs, model and harness fields use letters, digits,
+periods, underscores, colons, and hyphens. Prompts, handles, credentials, and
+unknown fields are stripped. A publication updates just the supplied attempts.
+An empty array adds no assignment evidence. A verified heartbeat advances only
+the supplied attempts' times.
 
-Each coordinator atomically replaces its own file in
-`~/.upshot-dashboard/observations/<project-id>/<run-id>.json`. The refresh
-deduplicates stable attempt IDs, retains terminal states across delayed
-updates, and ages each attempt from its own verification time. These
+Each coordinator serializes read-modify-write updates to its own file in
+`~/.upshot-dashboard/observations/<project-id>/<run-id>.json` through a private
+exclusive lockfile (`<run-id>.lock`, `0o600` on POSIX, 30-second stale-lock
+recovery, and bounded backoff retry) so concurrent publishers cannot overwrite
+newer observations or revive settled attempts. For run files containing only
+`kind: "session"` attempts, `publish` bounds disk growth by keeping the latest
+live non-terminal attempt per `id` observed within 7 days and retaining at most
+the 200 most recent historical attempts (including terminal turns, superseded
+earlier turns for an `id`, and stale non-terminal turns older than 7 days);
+non-session Upshot run files are never pruned. The reader deduplicates stable
+attempt IDs, retains terminal states across delayed updates, orders attempts
+deterministically by `firstObservedAt`, `sequence` (default `0`), `observedAt`,
+and `attemptId`, and ages each attempt from its own verification time. These
 multi-run ledgers always have incomplete project coverage. Records at least
 one hour old remain visible as history and contribute no current activity.
 Files remain until deleted. To forget a run, delete its file once its owner
 has stopped publishing and overlapping publishers have settled. Removing a
 project hides its records. Delete its observation directory locally to erase
 them, including before registering the same root again if desired.
+
+### Ad-hoc session deduplication and coverage boundaries
+
+When building a snapshot, the dashboard selects the latest attempt per task
+`id` and applies deterministic tier precedence across surviving records:
+Tier 1 Upshot assignments (`kind !== "session"`) outrank Tier 2 T3 ad-hoc
+sessions (`kind: "session"`, `source: "t3"`), which outrank Tier 3 Claude Code
+hook sessions (`kind: "session"`, `source: "claude-hook"`), which outrank any
+other `kind: "session"` record.
+
+- **Exact `sessionKey` suppression:** A lower-tier `kind: "session"` record
+  sharing a non-empty SHA-256 `sessionKey` with a surviving higher-tier record
+  is suppressed only when the higher-tier record is active with
+  `activityEvidence === "current"`, or terminal with
+  `(endedAt ?? observedAt) >= (lower.startedAt ?? lower.observedAt)`. A new
+  ad-hoc run starting after a bound Upshot run ended in the same thread is
+  never suppressed.
+- **Linked-worktree `worktreeKey` suppression:** A lower-tier `kind: "session"`
+  record sharing a non-empty SHA-256 linked-worktree `worktreeKey` with a
+  surviving higher-tier active record whose `activityEvidence === "current"` is
+  suppressed. Tier 1 Upshot records and same-tier sessions are never suppressed
+  by `worktreeKey`. Because `worktreeKey` is emitted strictly for linked
+  worktrees (`gitDir !== gitCommonDir`) and T3 thread IDs and Claude Code hook
+  session IDs live in separate namespaces, a T3-hosted Claude Code session
+  running in Git's primary checkout cannot be cross-correlated across both
+  layers and may appear under both sources if both are enabled.
+- **Projection and incomplete-coverage invariant:** Surviving `kind: "session"`
+  tasks project opaque `id`, `kind: "session"`, `role: "Session"`, and
+  allowlisted `source` (when present) while omitting internal `sessionKey`,
+  `worktreeKey`, and `sequence` fields from serialized snapshots. Whenever a
+  project's assignment records include any `kind: "session"` entry,
+  `sources.assignments` cannot upgrade to `"available"` (current evidence stays
+  `"partial"`, while `"stale"` and `"unavailable"` remain unchanged) and
+  `project.activeCount.coverage` stays `"incomplete"`.
 
 ## Reconcile T3 assignments
 

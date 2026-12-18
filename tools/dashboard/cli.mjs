@@ -18,7 +18,7 @@ const usage = [
   '       upshot dashboard list',
   '       upshot dashboard resolve [PATH]',
   '       upshot dashboard remove ID_OR_ROOT',
-  '       upshot dashboard publish FILE',
+  '       upshot dashboard publish FILE [--worktree PATH]',
   '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
   '       upshot dashboard capacity list',
   '       upshot dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]',
@@ -28,6 +28,7 @@ const usage = [
 const options = {
   register: { name: { type: 'string' } },
   resolve: {},
+  publish: { worktree: { type: 'string' } },
   snapshot: {
     project: { type: 'string' },
     observations: { type: 'string' },
@@ -93,7 +94,18 @@ export async function runDashboard([command, ...args]) {
       else if (command === 'register' && positionals.length === 1) output = registry.register(project, values.name);
       else if (command === 'remove' && positionals.length === 1) output = registry.remove(project);
       else if (command === 'publish' && positionals.length === 1) {
-        output = publishObservation(registry, readLocalJson(project), now);
+        const payload = readLocalJson(project);
+        if (values.worktree !== undefined && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+          const derivedKey = registry.linkedWorktreeKey(values.worktree, payload.projectId);
+          if (derivedKey && Array.isArray(payload.assignments)) {
+            payload.assignments = payload.assignments.map(record => (
+              record && typeof record === 'object' && !Array.isArray(record) && record.worktreeKey === undefined
+                ? { ...record, worktreeKey: derivedKey }
+                : record
+            ));
+          }
+        }
+        output = publishObservation(registry, payload, now);
       } else if (command === 'snapshot' && positionals.length === 0) {
         const isSynthetic = values.synthetic === true;
         const includeInsights = values.insights === true;

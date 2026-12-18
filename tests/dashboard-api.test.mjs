@@ -1182,3 +1182,139 @@ test('POSIX save tightens an existing 0o755 ~/.upshot-routing directory to 0o700
   assert.equal(lstatSync(routingDir).mode & 0o777, 0o700);
   assert.equal(lstatSync(join(routingDir, 'preferences.json')).mode & 0o777, 0o600);
 });
+
+test('staging overlay-evidence.json and /api/snapshot preserve session metadata, sequence ordering, deduplication, and incomplete coverage', async (t) => {
+  const { home, cliJson, createProject, registry, scratch } = setupEnv(t);
+  const atlasRoot = createProject('atlas');
+  const atlas = cliJson('register', atlasRoot, '--name', 'Atlas');
+  const now = Date.now();
+  const sha = text => createHash('sha256').update(text).digest('hex');
+  const wtKey = sha('linked-wt-1');
+  const sessKey = sha('t3:thread-1');
+
+  const obsFile = join(scratch, 'session-overlay.json');
+  writeFileSync(obsFile, JSON.stringify({
+    version: 1,
+    projects: [{
+      id: atlas.id,
+      observedAt: now - 1000,
+      assignmentsComplete: true,
+      assignments: [
+        {
+          id: 't3-multi',
+          attemptId: 'zzz-turn-1',
+          state: 'completed',
+          kind: 'session',
+          source: 't3',
+          sessionKey: sessKey,
+          worktreeKey: wtKey,
+          sequence: 1,
+          observedAt: now - 2000,
+          firstObservedAt: now - 2000,
+          title: 'T3 · turn 1',
+        },
+        {
+          id: 't3-multi',
+          attemptId: 'aaa-turn-2',
+          state: 'started',
+          kind: 'session',
+          source: 't3',
+          sessionKey: sessKey,
+          worktreeKey: wtKey,
+          sequence: 2,
+          observedAt: now - 2000,
+          firstObservedAt: now - 2000,
+          title: 'T3 · turn 2',
+        },
+        {
+          id: 'bad-session',
+          attemptId: 'bad-att',
+          state: 'started',
+          kind: 'session',
+          source: 'unknown-source',
+          sessionKey: 'not-a-sha',
+          worktreeKey: '/raw/path/leak',
+          sequence: -5,
+          observedAt: now - 1000,
+          firstObservedAt: now - 1000,
+          title: 'Unknown source session',
+        },
+      ],
+    }],
+  }));
+
+  const { sessionDir } = cliJson('snapshot', '--observations', obsFile, '--stage');
+  const overlay = JSON.parse(readFileSync(join(sessionDir, 'state', 'overlay-evidence.json'), 'utf8'));
+  const overlayAssignments = overlay.projects[0].assignments;
+  const turn2Overlay = overlayAssignments.find(a => a.attemptId === 'aaa-turn-2');
+  assert.equal(turn2Overlay.kind, 'session');
+  assert.equal(turn2Overlay.source, 't3');
+  assert.equal(turn2Overlay.sessionKey, sessKey);
+  assert.equal(turn2Overlay.worktreeKey, wtKey);
+  assert.equal(turn2Overlay.sequence, 2);
+
+  const badOverlay = overlayAssignments.find(a => a.attemptId === 'bad-att');
+  assert.equal(badOverlay.kind, 'session');
+  assert.equal(badOverlay.source, undefined);
+  assert.equal(badOverlay.sessionKey, undefined);
+  assert.equal(badOverlay.worktreeKey, undefined);
+  assert.equal(badOverlay.sequence, undefined);
+
+  // Publish a Tier 3 Claude hook session sharing wtKey (must be suppressed by active-current Tier 2 T3 session),
+  // plus a distinct Tier 3 Claude hook session on the primary checkout (no worktreeKey -> must survive).
+  const apiNow = Date.now();
+  publishObservation(registry, {
+    version: 1,
+    projectId: atlas.id,
+    runId: '66666666-6666-4666-8666-666666666666',
+    observedAt: apiNow,
+    assignments: [
+      {
+        id: 'claude-dup',
+        attemptId: 'claude-dup-1',
+        state: 'started',
+        kind: 'session',
+        source: 'claude-hook',
+        worktreeKey: wtKey,
+        sequence: 1,
+        title: 'Claude Code · dup wt',
+      },
+      {
+        id: 'claude-primary',
+        attemptId: 'claude-primary-1',
+        state: 'started',
+        kind: 'session',
+        source: 'claude-hook',
+        sequence: 1,
+        title: 'Claude Code · main',
+      },
+    ],
+  }, apiNow);
+
+  const res = await handleDashboardApiRequest({
+    method: 'GET',
+    pathname: '/api/snapshot',
+    searchParams: new URLSearchParams(),
+    sessionDir,
+    home,
+    now: apiNow,
+  });
+  assert.equal(res.status, 200);
+  const project = res.body.projects[0];
+  assert.equal(project.sources.assignments, 'partial');
+  assert.equal(project.activeCount.coverage, 'incomplete');
+
+  const t3Task = project.tasks.find(task => task.id === 't3-multi');
+  assert.ok(t3Task, 'expected T3 multi-turn session to survive');
+  assert.equal(t3Task.title, 'T3 · turn 2', 'sequence 2 must win over same-millisecond sequence 1');
+  assert.equal(t3Task.status, 'started');
+  assert.equal(t3Task.kind, 'session');
+  assert.equal(t3Task.role, 'Session');
+  assert.equal(t3Task.source, 't3');
+  assert.equal(Object.hasOwn(t3Task, 'sessionKey'), false);
+  assert.equal(Object.hasOwn(t3Task, 'worktreeKey'), false);
+  assert.equal(Object.hasOwn(t3Task, 'sequence'), false);
+
+  assert.equal(project.tasks.some(task => task.id === 'claude-dup'), false, 'Tier 3 dup on shared worktreeKey must be suppressed');
+  assert.equal(project.tasks.some(task => task.id === 'claude-primary'), true, 'Tier 3 primary checkout session must survive');
+});

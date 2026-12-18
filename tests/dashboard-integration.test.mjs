@@ -1,12 +1,15 @@
 import { strict as assert } from 'node:assert';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
+import { publishObservation, readObservations, sanitizeAttempt } from '../tools/dashboard/observations.mjs';
+import { openRegistry } from '../tools/dashboard/registry.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
 import { stageDashboard } from '../tools/dashboard/stage.mjs';
 import { describeWork } from '../assets/work-dashboard/work-model.js';
@@ -397,4 +400,396 @@ test('dynamic dashboard staging copies regular single-link JS/CSS assets and ski
     /Missing or unsafe required dashboard asset: work-boot\.js/,
   );
   assert.equal(existsSync(join(brokenStore, 'preview', 'content', 'dashboard.html')), false);
+});
+
+test('ad-hoc session schema validation, per-record timestamps, sequence ordering, and sticky terminal attempts', (t) => {
+  const { home, json, project } = setup(t);
+  const { id: projectId } = json('register', project('alpha'));
+  const registry = openRegistry(home);
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const sha = text => createHash('sha256').update(text).digest('hex');
+  const validSessionKey = sha('t3:thread-1');
+  const validWorktreeKey = sha('/tmp/wt-1');
+
+  // sanitizeAttempt keeps valid session fields and rejects/omits invalid ones.
+  const valid = sanitizeAttempt({
+    id: 't3-abc',
+    attemptId: 'att-1',
+    state: 'started',
+    kind: 'session',
+    source: 't3',
+    sessionKey: validSessionKey,
+    worktreeKey: validWorktreeKey,
+    sequence: 3,
+    title: 'T3 · main',
+    harness: 'T3',
+  }, now - 1000, now);
+  assert.equal(valid.kind, 'session');
+  assert.equal(valid.source, 't3');
+  assert.equal(valid.sessionKey, validSessionKey);
+  assert.equal(valid.worktreeKey, validWorktreeKey);
+  assert.equal(valid.sequence, 3);
+
+  const claudeHook = sanitizeAttempt({
+    id: 'claude-abc',
+    attemptId: 'att-2',
+    state: 'started',
+    kind: 'session',
+    source: 'claude-hook',
+    sequence: 0,
+  }, now - 1000, now);
+  assert.equal(claudeHook.source, 'claude-hook');
+  assert.equal(claudeHook.sequence, 0);
+
+  const rejected = sanitizeAttempt({
+    id: 't3-bad',
+    attemptId: 'att-bad',
+    state: 'started',
+    kind: 'session',
+    source: 'untrusted-source',
+    sessionKey: 'raw-thread-id',
+    worktreeKey: 'C:\\Users\\demo\\wt',
+    sequence: -1,
+  }, now - 1000, now);
+  assert.equal(rejected.kind, 'session');
+  assert.equal(rejected.source, undefined);
+  assert.equal(rejected.sessionKey, undefined);
+  assert.equal(rejected.worktreeKey, undefined);
+  assert.equal(rejected.sequence, undefined);
+
+  // source is omitted on non-session records, while valid SHA-256 correlation keys are retained.
+  const bound = sanitizeAttempt({
+    id: 'slice-1',
+    attemptId: 'att-bound',
+    state: 'started',
+    kind: 'review',
+    source: 't3',
+    sessionKey: validSessionKey,
+    worktreeKey: validWorktreeKey,
+    sequence: 1.5,
+  }, now - 1000, now);
+  assert.equal(bound.kind, 'review');
+  assert.equal(bound.source, undefined);
+  assert.equal(bound.sessionKey, validSessionKey);
+  assert.equal(bound.worktreeKey, validWorktreeKey);
+  assert.equal(bound.sequence, undefined);
+
+  // Per-record observedAt / firstObservedAt validation and preservation.
+  const runId = '11111111-1111-4111-8111-111111111111';
+  assert.throws(() => publishObservation(registry, {
+    version: 1, projectId, runId, observedAt: now - 5000,
+    assignments: [{ id: 's1', attemptId: 'a1', state: 'started', kind: 'session', observedAt: now - 4000 }],
+  }, now), /Invalid dashboard assignment time/);
+  assert.throws(() => publishObservation(registry, {
+    version: 1, projectId, runId, observedAt: now - 5000,
+    assignments: [{
+      id: 's1', attemptId: 'a1', state: 'started', kind: 'session',
+      observedAt: now - 6000, firstObservedAt: now - 5500,
+    }],
+  }, now), /Invalid dashboard assignment time/);
+
+  // Same-millisecond sequence tie-breaking overrides reverse lexicographical attemptId hash order.
+  const sameTs = now - 2000;
+  publishObservation(registry, {
+    version: 1,
+    projectId,
+    runId,
+    observedAt: now,
+    assignments: [
+      {
+        id: 'multi-turn',
+        attemptId: 'zzz-turn-1',
+        state: 'completed',
+        kind: 'session',
+        source: 't3',
+        observedAt: sameTs,
+        firstObservedAt: sameTs,
+        sequence: 1,
+        title: 'Turn 1',
+      },
+      {
+        id: 'multi-turn',
+        attemptId: 'aaa-turn-2',
+        state: 'started',
+        kind: 'session',
+        source: 't3',
+        observedAt: sameTs,
+        firstObservedAt: sameTs,
+        sequence: 2,
+        title: 'Turn 2',
+      },
+      {
+        id: 'other-thread',
+        attemptId: 'other-1',
+        state: 'started',
+        kind: 'session',
+        source: 't3',
+        observedAt: now - 4000,
+        firstObservedAt: now - 9000,
+        title: 'Earlier thread',
+      },
+    ],
+  }, now);
+
+  const read = readObservations(registry.store, registry.list(), now);
+  const projectObs = read.projects[0];
+  assert.equal(projectObs.observedAt, now);
+  assert.deepEqual(
+    projectObs.assignments.map(a => [a.attemptId, a.firstObservedAt, a.observedAt, a.sequence]),
+    [
+      ['other-1', now - 9000, now - 4000, undefined],
+      ['zzz-turn-1', sameTs, sameTs, 1],
+      ['aaa-turn-2', sameTs, sameTs, 2],
+    ],
+  );
+
+  // Sticky terminal state per attemptId still holds when a delayed started update arrives.
+  publishObservation(registry, {
+    version: 1,
+    projectId,
+    runId,
+    observedAt: now,
+    assignments: [{
+      id: 'multi-turn',
+      attemptId: 'zzz-turn-1',
+      state: 'started',
+      kind: 'session',
+      source: 't3',
+      observedAt: now,
+      sequence: 1,
+    }],
+  }, now);
+  const afterSticky = readObservations(registry.store, registry.list(), now).projects[0];
+  assert.equal(afterSticky.assignments.find(a => a.attemptId === 'zzz-turn-1').state, 'completed');
+});
+
+test('concurrent same-run-file publishObservation serializes via lockfile and recovers stale locks', async (t) => {
+  const { home, json, project, run, scratch } = setup(t);
+  const { id: projectId } = json('register', project('lock-demo'));
+  const runId = '22222222-2222-4222-8222-222222222222';
+  const now = Date.now();
+
+  // Seed one terminal attempt that must never be revived under concurrent writes.
+  const seedFile = join(scratch, 'seed.json');
+  writeFileSync(seedFile, JSON.stringify({
+    version: 1, projectId, runId, observedAt: now - 1000,
+    assignments: [{ id: 'done-task', attemptId: 'done-att', state: 'completed', kind: 'session', source: 't3' }],
+  }));
+  json('publish', seedFile);
+
+  // Launch 8 concurrent publishers targeting the exact same runId file (including one stale revival attempt).
+  const files = Array.from({ length: 8 }, (_, idx) => {
+    const file = join(scratch, `concurrent-${idx}.json`);
+    const assignments = [
+      {
+        id: `session-${idx}`,
+        attemptId: `att-${idx}`,
+        state: 'started',
+        kind: 'session',
+        source: 't3',
+        sequence: idx,
+        title: `Session ${idx}`,
+      },
+      ...(idx === 3 ? [{ id: 'done-task', attemptId: 'done-att', state: 'started', kind: 'session', source: 't3' }] : []),
+    ];
+    writeFileSync(file, JSON.stringify({ version: 1, projectId, runId, observedAt: now, assignments }));
+    return file;
+  });
+
+  await Promise.all(files.map(file => run('publish', file)));
+
+  const registry = openRegistry(home);
+  const read = readObservations(registry.store, registry.list(), Date.now());
+  const byAttempt = new Map(read.projects[0].assignments.map(a => [a.attemptId, a]));
+  assert.equal(byAttempt.get('done-att')?.state, 'completed', 'terminal state must stay sticky');
+  for (let idx = 0; idx < 8; idx += 1) {
+    assert.equal(byAttempt.get(`att-${idx}`)?.state, 'started', `missing concurrent update att-${idx}`);
+  }
+  const lockPath = join(home, '.upshot-dashboard', 'observations', projectId, runId + '.lock');
+  assert.equal(existsSync(lockPath), false, 'lockfile must be cleaned up after release');
+
+  // Stale lockfile (>30s old) is recovered automatically.
+  writeFileSync(lockPath, JSON.stringify({ pid: 999999, token: 'stale-lock' }), { mode: 0o600 });
+  const staleTime = new Date(Date.now() - 35_000);
+  utimesSync(lockPath, staleTime, staleTime);
+  const afterStaleFile = join(scratch, 'after-stale.json');
+  writeFileSync(afterStaleFile, JSON.stringify({
+    version: 1, projectId, runId, observedAt: Date.now(),
+    assignments: [{ id: 'after-stale', attemptId: 'att-stale', state: 'started', kind: 'session', source: 't3' }],
+  }));
+  json('publish', afterStaleFile);
+  assert.equal(existsSync(lockPath), false);
+  const afterStaleRead = readObservations(registry.store, registry.list(), Date.now());
+  assert.ok(afterStaleRead.projects[0].assignments.some(a => a.attemptId === 'att-stale'));
+});
+
+test('session-only run files bound historical retention to 200 entries while preserving live turns and Upshot runs', (t) => {
+  const { home, json, project } = setup(t);
+  const { id: projectId } = json('register', project('retention-demo'));
+  const registry = openRegistry(home);
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const eightDaysAgo = now - 8 * 24 * 60 * 60 * 1000;
+  const sessionRunId = '33333333-3333-4333-8333-333333333333';
+
+  // 120 superseded non-terminal turns for one session + 100 >7d stale non-terminal turns + 20 completed turns
+  // + 2 live non-terminal turns observed within 7 days = 240 historical + 2 live.
+  const assignments = [];
+  for (let i = 0; i < 100; i += 1) {
+    assignments.push({
+      id: `stale-${i}`,
+      attemptId: `stale-att-${String(i).padStart(3, '0')}`,
+      state: 'started',
+      kind: 'session',
+      source: 'claude-hook',
+      observedAt: eightDaysAgo + i,
+      firstObservedAt: eightDaysAgo + i,
+    });
+  }
+  for (let i = 0; i < 120; i += 1) {
+    assignments.push({
+      id: 'superseded-session',
+      attemptId: `sup-att-${String(i).padStart(3, '0')}`,
+      state: 'started',
+      kind: 'session',
+      source: 't3',
+      observedAt: now - 500_000 + i,
+      firstObservedAt: now - 500_000 + i,
+      sequence: i,
+    });
+  }
+  // Latest live turn for superseded-session (supersedes all 120 earlier turns).
+  assignments.push({
+    id: 'superseded-session',
+    attemptId: 'sup-att-live',
+    state: 'started',
+    kind: 'session',
+    source: 't3',
+    observedAt: now - 1000,
+    firstObservedAt: now - 1000,
+    sequence: 120,
+  });
+  // A second live session within 7 days.
+  assignments.push({
+    id: 'second-live',
+    attemptId: 'second-live-att',
+    state: 'started',
+    kind: 'session',
+    source: 'claude-hook',
+    observedAt: now - 2000,
+    firstObservedAt: now - 2000,
+  });
+  for (let i = 0; i < 20; i += 1) {
+    assignments.push({
+      id: `done-${i}`,
+      attemptId: `done-att-${String(i).padStart(3, '0')}`,
+      state: 'completed',
+      kind: 'session',
+      source: 't3',
+      observedAt: now - 10_000 + i,
+      firstObservedAt: now - 10_000 + i,
+    });
+  }
+
+  publishObservation(registry, { version: 1, projectId, runId: sessionRunId, observedAt: now, assignments }, now);
+  const stored = JSON.parse(readFileSync(
+    join(home, '.upshot-dashboard', 'observations', projectId, sessionRunId + '.json'), 'utf8',
+  ));
+  assert.equal(stored.assignments.length, 202, 'expected 2 live + 200 most recent historical attempts');
+  const ids = new Set(stored.assignments.map(a => a.attemptId));
+  assert.equal(ids.has('sup-att-live'), true);
+  assert.equal(ids.has('second-live-att'), true);
+  assert.equal(ids.has('done-att-019'), true);
+  assert.equal(ids.has('stale-att-000'), false, 'oldest >7d stale non-terminal turn must be pruned');
+  assert.equal(ids.has('stale-att-039'), false, 'first 40 oldest historical attempts must be pruned');
+  assert.equal(ids.has('stale-att-040'), true, '200th most recent historical attempt must be retained');
+
+  // Non-session Upshot run files are never pruned even beyond 200 entries.
+  const upshotRunId = '44444444-4444-4444-8444-444444444444';
+  const upshotAssignments = Array.from({ length: 225 }, (_, i) => ({
+    id: `slice-${i}`,
+    attemptId: `slice-att-${i}`,
+    state: 'completed',
+    observedAt: now - 100_000 + i,
+    firstObservedAt: now - 100_000 + i,
+  }));
+  publishObservation(registry, {
+    version: 1, projectId, runId: upshotRunId, observedAt: now, assignments: upshotAssignments,
+  }, now);
+  const storedUpshot = JSON.parse(readFileSync(
+    join(home, '.upshot-dashboard', 'observations', projectId, upshotRunId + '.json'), 'utf8',
+  ));
+  assert.equal(storedUpshot.assignments.length, 225, 'Upshot non-session run files must never be pruned');
+});
+
+test('dashboard publish --worktree attaches linked-worktree worktreeKey only for true linked worktrees of projectId', (t) => {
+  const { home, json, scratch } = setup(t);
+  const mainRepo = join(scratch, 'wt-main');
+  const linkedWt = join(scratch, 'wt-linked');
+  const otherRepo = join(scratch, 'wt-other');
+  const otherWt = join(scratch, 'wt-other-linked');
+  mkdirSync(mainRepo, { recursive: true });
+  mkdirSync(otherRepo, { recursive: true });
+
+  const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+  });
+  for (const dir of [mainRepo, otherRepo]) {
+    runGit(dir, ['init', '-b', 'main']);
+    runGit(dir, ['config', 'user.email', 'test@example.com']);
+    runGit(dir, ['config', 'user.name', 'Test User']);
+    writeFileSync(join(dir, 'README.md'), '# test\n');
+    runGit(dir, ['add', '.']);
+    runGit(dir, ['commit', '-m', 'init']);
+  }
+  runGit(mainRepo, ['worktree', 'add', '-b', 'feat-1', linkedWt]);
+  runGit(otherRepo, ['worktree', 'add', '-b', 'other-1', otherWt]);
+
+  const entry = json('register', mainRepo, '--name', 'Main');
+  const expectedKey = createHash('sha256').update(realpathSync.native(linkedWt)).digest('hex');
+  const explicitKey = createHash('sha256').update('explicit-wt').digest('hex');
+  const now = Date.now();
+  const runId = '55555555-5555-4555-8555-555555555555';
+
+  // Publishing with --worktree pointing to linkedWt attaches worktreeKey while preserving explicit worktreeKey.
+  const file1 = join(scratch, 'pub-linked.json');
+  writeFileSync(file1, JSON.stringify({
+    version: 1, projectId: entry.id, runId, observedAt: now,
+    assignments: [
+      { id: 't1', attemptId: 'a1', state: 'started', title: 'Derived wt' },
+      { id: 't2', attemptId: 'a2', state: 'started', title: 'Explicit wt', worktreeKey: explicitKey },
+    ],
+  }));
+  json('publish', file1, '--worktree', linkedWt);
+
+  // Publishing with --worktree pointing to primary checkout, another repo's linked worktree, or UNC omits worktreeKey.
+  const file2 = join(scratch, 'pub-primary.json');
+  writeFileSync(file2, JSON.stringify({
+    version: 1, projectId: entry.id, runId, observedAt: now,
+    assignments: [{ id: 't3', attemptId: 'a3', state: 'started', title: 'Primary' }],
+  }));
+  json('publish', file2, '--worktree', mainRepo);
+
+  const file3 = join(scratch, 'pub-other.json');
+  writeFileSync(file3, JSON.stringify({
+    version: 1, projectId: entry.id, runId, observedAt: now,
+    assignments: [{ id: 't4', attemptId: 'a4', state: 'started', title: 'Other repo' }],
+  }));
+  json('publish', file3, '--worktree', otherWt);
+
+  const file4 = join(scratch, 'pub-unc.json');
+  writeFileSync(file4, JSON.stringify({
+    version: 1, projectId: entry.id, runId, observedAt: now,
+    assignments: [{ id: 't5', attemptId: 'a5', state: 'started', title: 'UNC' }],
+  }));
+  json('publish', file4, '--worktree', '\\\\server\\share\\wt');
+
+  const stored = JSON.parse(readFileSync(
+    join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json'), 'utf8',
+  ));
+  const byId = new Map(stored.assignments.map(a => [a.id, a]));
+  assert.equal(byId.get('t1').worktreeKey, expectedKey);
+  assert.equal(byId.get('t2').worktreeKey, explicitKey);
+  assert.equal(byId.get('t3').worktreeKey, undefined);
+  assert.equal(byId.get('t4').worktreeKey, undefined);
+  assert.equal(byId.get('t5').worktreeKey, undefined);
 });

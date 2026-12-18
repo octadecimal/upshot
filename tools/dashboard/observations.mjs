@@ -1,4 +1,5 @@
-import { lstatSync, readdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { lstatSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { privateDirectory, readLocalJson, writePrivate } from './registry.mjs';
 
@@ -6,11 +7,24 @@ const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 const token = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 export const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+const sha256Pattern = /^[a-f0-9]{64}$/;
+const sessionSources = new Set(['t3', 'claude-hook']);
 const controlChars = /[\x00-\x1f\x7f-\x9f]/;
 const states = ['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed'];
 const terminal = state => states.indexOf(state) >= 3;
 const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
 const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
+
+const STALE_LOCK_MS = 30_000;
+const LOCK_TIMEOUT_MS = 10_000;
+const SESSION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_SESSION_HISTORICAL = 200;
+
+const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+function pauseMs(ms) {
+  Atomics.wait(sleepCell, 0, 0, ms);
+}
 
 function printableField(value, maxLength) {
   if (typeof value !== 'string' || !value.trim() || value.length > maxLength || controlChars.test(value)) {
@@ -19,12 +33,31 @@ function printableField(value, maxLength) {
   return value;
 }
 
+export function compareAttempts(a, b) {
+  const firstA = a.firstObservedAt ?? a.observedAt ?? 0;
+  const firstB = b.firstObservedAt ?? b.observedAt ?? 0;
+  if (firstA !== firstB) return firstA - firstB;
+  const seqA = Number.isSafeInteger(a.sequence) ? a.sequence : 0;
+  const seqB = Number.isSafeInteger(b.sequence) ? b.sequence : 0;
+  if (seqA !== seqB) return seqA - seqB;
+  const obsA = a.observedAt ?? 0;
+  const obsB = b.observedAt ?? 0;
+  if (obsA !== obsB) return obsA - obsB;
+  return String(a.attemptId ?? '').localeCompare(String(b.attemptId ?? ''));
+}
+
 export function sanitizeAttempt(record, observedAt, now) {
   if (!matches(record?.id, token) || !matches(record.attemptId, token) || !states.includes(record.state)) {
     throw new Error('Invalid dashboard assignment identity or state.');
   }
   const attempt = { id: record.id, attemptId: record.attemptId, state: record.state, observedAt };
-  if (record.kind === 'review') attempt.kind = 'review';
+  if (record.kind === 'review' || record.kind === 'session') attempt.kind = record.kind;
+  if (attempt.kind === 'session' && typeof record.source === 'string' && sessionSources.has(record.source)) {
+    attempt.source = record.source;
+  }
+  if (matches(record.sessionKey, sha256Pattern)) attempt.sessionKey = record.sessionKey;
+  if (matches(record.worktreeKey, sha256Pattern)) attempt.worktreeKey = record.worktreeKey;
+  if (Number.isSafeInteger(record.sequence) && record.sequence >= 0) attempt.sequence = record.sequence;
   for (const field of ['modelId', 'actualModelId', 'harness']) {
     if (matches(record[field], token)) attempt[field] = record[field];
   }
@@ -84,29 +117,136 @@ export function mergeAttempt(attempts, next) {
   });
 }
 
+function withRunLock(lockPath, fn) {
+  const lockPayload = JSON.stringify({ pid: process.pid, token: randomUUID() });
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  let acquired = false;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      writeFileSync(lockPath, lockPayload, { flag: 'wx', mode: 0o600 });
+      acquired = true;
+      break;
+    } catch (error) {
+      const retryable = error?.code === 'EEXIST'
+        || (process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY'));
+      if (!retryable) throw error;
+      const stat = lstatSync(lockPath, { throwIfNoEntry: false });
+      if (stat) {
+        if (!stat.isFile() || stat.nlink !== 1
+          || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)) {
+          throw new Error('Unsafe dashboard observation lockfile.');
+        }
+        if (Date.now() - stat.mtimeMs >= STALE_LOCK_MS) {
+          const stalePath = lockPath + '.' + randomUUID() + '.stale';
+          try {
+            renameSync(lockPath, stalePath);
+          } catch {
+            // Another waiter already reclaimed or released the lock.
+          } finally {
+            rmSync(stalePath, { force: true });
+          }
+          continue;
+        }
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new Error('Timed out waiting for dashboard observation lock.');
+      }
+      const delay = Math.min(remaining, Math.min(50, 5 * (attempt + 1)) + (attempt % 7));
+      pauseMs(delay);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    if (acquired) {
+      try {
+        const current = readFileSync(lockPath, 'utf8');
+        if (current === lockPayload) {
+          for (let attempt = 0; ; attempt += 1) {
+            try {
+              unlinkSync(lockPath);
+              break;
+            } catch (error) {
+              if (error?.code === 'ENOENT') break;
+              const transient = process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY');
+              if (!transient || attempt >= 4) break;
+              pauseMs(10 * (2 ** attempt));
+            }
+          }
+        }
+      } catch {
+        // Lock was already removed or replaced after expiry.
+      }
+    }
+  }
+}
+
+function boundSessionAttempts(attemptList, now) {
+  if (attemptList.length === 0 || !attemptList.every(record => record.kind === 'session')) {
+    return attemptList;
+  }
+  const sorted = [...attemptList].sort(compareAttempts);
+  const latestById = new Map();
+  for (const record of sorted) {
+    latestById.set(record.id, record);
+  }
+  const cutoff = now - SESSION_RETENTION_MS;
+  const live = [];
+  const historical = [];
+  for (const record of sorted) {
+    const isLatestForId = latestById.get(record.id) === record;
+    const isLive = isLatestForId && !terminal(record.state) && record.observedAt >= cutoff;
+    if (isLive) live.push(record);
+    else historical.push(record);
+  }
+  const keptHistorical = historical.length > MAX_SESSION_HISTORICAL
+    ? [...historical].sort((a, b) => (a.observedAt - b.observedAt) || compareAttempts(a, b)).slice(-MAX_SESSION_HISTORICAL)
+    : historical;
+  return [...live, ...keptHistorical].sort(compareAttempts);
+}
+
 function projectDirectory(store, projectId, create = false) {
   const root = privateDirectory(store, create);
   const observations = root && privateDirectory(join(root, 'observations'), create);
   return observations && privateDirectory(join(observations, projectId), create);
 }
 
-export function publishObservation(registry, input, now) {
+export function publishObservation(registry, input, now = Date.now()) {
   if (input?.version !== 1 || !matches(input.runId, runIdPattern) || !isTime(input.observedAt, now)
     || !Array.isArray(input.assignments)) {
     throw new Error('Invalid dashboard publication.');
   }
   const project = registry.list().find(entry => entry.id === input.projectId);
   if (!project) throw new Error('Dashboard publication requires a registered project ID.');
-  const updates = input.assignments.map(record => sanitizeAttempt(record, input.observedAt, now));
-  const path = join(projectDirectory(registry.store, project.id, true), input.runId + '.json');
-  const previous = readRun(path, project.id, input.runId, now);
-  const attempts = new Map(previous?.assignments.map(record => [record.attemptId, record]));
-  for (const update of updates) mergeAttempt(attempts, { ...update, firstObservedAt: update.observedAt });
-  const observedAt = Math.max(input.observedAt, previous?.observedAt ?? 0);
-  writePrivate(path, JSON.stringify({
-    version: 1, projectId: project.id, runId: input.runId, observedAt, assignments: [...attempts.values()],
-  }));
-  return { projectId: project.id, runId: input.runId, observedAt };
+  const updates = input.assignments.map(record => {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+      throw new Error('Invalid dashboard assignment identity or state.');
+    }
+    const recordObservedAt = record.observedAt === undefined ? input.observedAt : record.observedAt;
+    if (!isTime(recordObservedAt, input.observedAt)) {
+      throw new Error('Invalid dashboard assignment time.');
+    }
+    const recordFirstObservedAt = record.firstObservedAt === undefined ? recordObservedAt : record.firstObservedAt;
+    if (!isTime(recordFirstObservedAt, recordObservedAt)) {
+      throw new Error('Invalid dashboard assignment time.');
+    }
+    return { ...sanitizeAttempt(record, recordObservedAt, now), firstObservedAt: recordFirstObservedAt };
+  });
+  const dir = projectDirectory(registry.store, project.id, true);
+  const path = join(dir, input.runId + '.json');
+  const lockPath = join(dir, input.runId + '.lock');
+  return withRunLock(lockPath, () => {
+    const previous = readRun(path, project.id, input.runId, now);
+    const attempts = new Map(previous?.assignments.map(record => [record.attemptId, record]));
+    for (const update of updates) mergeAttempt(attempts, update);
+    const observedAt = Math.max(input.observedAt, previous?.observedAt ?? 0);
+    const assignments = boundSessionAttempts([...attempts.values()], now);
+    writePrivate(path, JSON.stringify({
+      version: 1, projectId: project.id, runId: input.runId, observedAt, assignments,
+    }));
+    return { projectId: project.id, runId: input.runId, observedAt };
+  });
 }
 
 function readProject(store, projectId, now) {
@@ -127,7 +267,7 @@ function readProject(store, projectId, now) {
     }
   }
   if (observedAt === undefined) return undefined;
-  const assignments = [...attempts.values()].sort((a, b) => a.firstObservedAt - b.firstObservedAt);
+  const assignments = [...attempts.values()].sort(compareAttempts);
   return { id: projectId, observedAt, assignments, assignmentsComplete: false };
 }
 

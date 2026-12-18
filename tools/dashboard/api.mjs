@@ -10,7 +10,7 @@ import {
   readPersistedCapacity,
   saveCapacity,
 } from './capacity-store.mjs';
-import { mergeAttempt, readObservations } from './observations.mjs';
+import { compareAttempts, mergeAttempt, readObservations } from './observations.mjs';
 import { canonicalPath, openRegistry, privateDirectory } from './registry.mjs';
 import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
 import { DEFAULT_UI_PREFS, readUiPrefs, uiPrefsPath, validateUiPrefs, writeUiPrefs } from './ui-prefs.mjs';
@@ -233,9 +233,7 @@ function mergeProjectEvidence(storeProj, overlayProj) {
     }
   }
 
-  const assignments = [...attempts.values()].sort(
-    (a, b) => (a.firstObservedAt ?? a.observedAt ?? 0) - (b.firstObservedAt ?? b.observedAt ?? 0),
-  );
+  const assignments = [...attempts.values()].sort(compareAttempts);
   const observedAt = Math.max(overlayProj.observedAt ?? 0, storeProj.observedAt ?? 0);
   const assignmentsComplete = storeProj.assignmentsComplete === false || overlayProj.assignmentsComplete === false
     ? false : overlayProj.assignmentsComplete;

@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as tempRoot } from 'node:os';
@@ -25,7 +26,7 @@ import {
 } from '../assets/work-dashboard/work-model.js';
 import { createProviderIcon, createUpshotLogo } from '../assets/work-dashboard/work-icons.js';
 import { mountWorkView } from '../assets/work-dashboard/work-view.js';
-import { canonicalPath, openRegistry } from '../tools/dashboard/registry.mjs';
+import { canonicalPath, linkedWorktreeKey, openRegistry } from '../tools/dashboard/registry.mjs';
 import { runDashboard } from '../tools/dashboard/cli.mjs';
 
 const dashboardAssetsDir = fileURLToPath(new URL('../assets/work-dashboard/', import.meta.url));
@@ -1842,4 +1843,260 @@ test('dashboard resolve maps roots, subdirectories, and linked worktrees without
 test('work-view.css hides standalone slice header when upshot-slices is on .shell-slice-host', () => {
   const css = readFileSync(join(dashboardAssetsDir, 'work-view.css'), 'utf8');
   assert.match(css, /\.shell-slice-host\.upshot-slices\s*>\s*\.header\b[\s\S]*?display:\s*none;/);
+});
+
+test('linkedWorktreeKey classifies linked worktrees via gitDir !== gitCommonDir even when a linked worktree root is registered', () => {
+  const scratch = canonicalPath(mkdtempSync(join(tempRoot(), 'upshot-wt-key-')));
+  try {
+    const home = join(scratch, 'home');
+    const mainRepo = join(scratch, 'repo-main');
+    const wtOne = join(scratch, 'wt-one');
+    const wtOneSub = join(wtOne, 'sub');
+    const otherRepo = join(scratch, 'repo-other');
+    const otherWt = join(scratch, 'wt-other');
+    mkdirSync(home, { recursive: true });
+    mkdirSync(mainRepo, { recursive: true });
+    mkdirSync(otherRepo, { recursive: true });
+
+    const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+    });
+    for (const dir of [mainRepo, otherRepo]) {
+      runGit(dir, ['init', '-b', 'main']);
+      runGit(dir, ['config', 'user.email', 'test@example.com']);
+      runGit(dir, ['config', 'user.name', 'Test User']);
+      mkdirSync(join(dir, 'sub'), { recursive: true });
+      writeFileSync(join(dir, 'sub', 'file.txt'), 'ok\n');
+      runGit(dir, ['add', '.']);
+      runGit(dir, ['commit', '-m', 'init']);
+    }
+    runGit(mainRepo, ['worktree', 'add', '-b', 'wt-1', wtOne]);
+    runGit(otherRepo, ['worktree', 'add', '-b', 'other-1', otherWt]);
+
+    const registry = openRegistry(home);
+    // Register ONLY the linked worktree root itself (not the primary checkout).
+    const wtEntry = registry.register(wtOne, 'Linked Root');
+    const expectedWtKey = createHash('sha256').update(canonicalPath(wtOne)).digest('hex');
+
+    // Registered linked worktree and its subdirectory return sha256(canonicalTop).
+    assert.equal(registry.linkedWorktreeKey(wtOne, wtEntry.id), expectedWtKey);
+    assert.equal(registry.linkedWorktreeKey(wtOneSub, wtEntry.id), expectedWtKey);
+    assert.equal(linkedWorktreeKey(wtOne, wtEntry.id, home), expectedWtKey);
+
+    // Git's primary checkout returns undefined even though it is NOT the registered entry.path.
+    assert.equal(registry.linkedWorktreeKey(mainRepo, wtEntry.id), undefined);
+
+    // Different repository's linked worktree, unregistered ID, and UNC paths return undefined.
+    assert.equal(registry.linkedWorktreeKey(otherWt, wtEntry.id), undefined);
+    assert.equal(registry.linkedWorktreeKey(wtOne, 'unknown-project'), undefined);
+    assert.equal(registry.linkedWorktreeKey('\\\\server\\share\\wt', wtEntry.id), undefined);
+    assert.equal(linkedWorktreeKey('//server/share/wt', wtEntry.id, home), undefined);
+
+    // registry.resolve() return shape remains exact.
+    assert.deepEqual(Object.keys(registry.resolve(wtOne)).sort(), ['ambiguous', 'project', 'registered']);
+    assert.deepEqual(registry.resolve(wtOne), { registered: true, ambiguous: false, project: wtEntry });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('snapshot deduplication, session projection, and incomplete-coverage enforcement follow Decision 5 and tier precedence', (t) => {
+  const scratch = canonicalPath(mkdtempSync(join(tempRoot(), 'upshot-dedup-')));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const sha = text => createHash('sha256').update(text).digest('hex');
+  const sBoundActive = sha('t3:bound-active');
+  const sBoundDone = sha('t3:bound-done');
+  const sBoundStale = sha('t3:bound-stale');
+  const wtActive = sha('/wt/active');
+  const wtT3 = sha('/wt/t3-only');
+  const wtEnded = sha('/wt/ended');
+  const wtSameTier = sha('/wt/same-tier');
+
+  const entries = [
+    { id: 'p-dedup', name: 'Dedup', path: scratch },
+    { id: 'p-stale', name: 'Stale', path: scratch },
+    { id: 'p-clean', name: 'Clean', path: scratch },
+  ];
+
+  const evidence = {
+    projects: [
+      {
+        id: 'p-dedup',
+        observedAt: now,
+        assignmentsComplete: true,
+        assignments: [
+          // Tier 1 active+current with sBoundActive and wtActive: suppresses Tier 2 (sessionKey) and Tier 3 (worktreeKey).
+          {
+            id: 'upshot-1', state: 'started', observedAt: now - 1000, startedAt: now - 5000,
+            sessionKey: sBoundActive, worktreeKey: wtActive, title: 'Planned slice 1',
+          },
+          {
+            id: 't3-suppressed-active', state: 'started', kind: 'session', source: 't3',
+            observedAt: now - 1000, startedAt: now - 4000, sessionKey: sBoundActive, title: 'T3 dup active',
+          },
+          {
+            id: 'claude-suppressed-wt', state: 'started', kind: 'session', source: 'claude-hook',
+            observedAt: now - 1000, startedAt: now - 4000, worktreeKey: wtActive, title: 'Claude dup wt',
+          },
+          // Tier 1 terminal (endedAt: now - 10_000) with sBoundDone and wtEnded:
+          // suppresses overlapping Tier 2 (startedAt <= endedAt), allows newer Tier 2 (startedAt > endedAt),
+          // and does NOT suppress Tier 3 sharing wtEnded (terminal never suppresses by worktreeKey).
+          {
+            id: 'upshot-done', state: 'completed', observedAt: now - 9000, startedAt: now - 20_000, endedAt: now - 10_000,
+            sessionKey: sBoundDone, worktreeKey: wtEnded, title: 'Finished slice',
+          },
+          {
+            id: 't3-suppressed-ended', state: 'completed', kind: 'session', source: 't3',
+            observedAt: now - 10_000, startedAt: now - 15_000, endedAt: now - 10_000,
+            sessionKey: sBoundDone, title: 'T3 old run',
+          },
+          {
+            id: 't3-new-after-done', state: 'started', kind: 'session', source: 't3',
+            observedAt: now - 1000, startedAt: now - 5000,
+            sessionKey: sBoundDone, title: 'T3 new ad-hoc run',
+          },
+          {
+            id: 'claude-after-ended-wt', state: 'started', kind: 'session', source: 'claude-hook',
+            observedAt: now - 1000, startedAt: now - 5000,
+            worktreeKey: wtEnded, title: 'Claude in reused wt',
+          },
+          // Tier 1 active+stale does NOT suppress fresh Tier 2.
+          {
+            id: 'upshot-stale', state: 'started', observedAt: now - 3_600_000, startedAt: now - 4_000_000,
+            sessionKey: sBoundStale, title: 'Stale slice',
+          },
+          {
+            id: 't3-fresh-vs-stale', state: 'started', kind: 'session', source: 't3',
+            observedAt: now - 500, startedAt: now - 2000,
+            sessionKey: sBoundStale, title: 'T3 fresh vs stale',
+          },
+          // Tier 2 active+current on wtT3 suppresses Tier 3 on wtT3.
+          {
+            id: 't3-wt-owner', state: 'started', kind: 'session', source: 't3',
+            observedAt: now - 1000, worktreeKey: wtT3, title: 'T3 wt owner',
+          },
+          {
+            id: 'claude-suppressed-by-t3', state: 'started', kind: 'session', source: 'claude-hook',
+            observedAt: now - 1000, worktreeKey: wtT3, title: 'Claude dup under T3',
+          },
+          // Same-tier records sharing wtSameTier are NEVER suppressed, and primary checkout (no worktreeKey) never suppresses.
+          {
+            id: 't3-same-a', state: 'started', kind: 'session', source: 't3',
+            observedAt: now - 1000, worktreeKey: wtSameTier, title: 'T3 same A',
+          },
+          {
+            id: 't3-same-b', state: 'started', kind: 'session', source: 't3',
+            observedAt: now - 1000, worktreeKey: wtSameTier, title: 'T3 same B',
+          },
+          {
+            id: 't3-primary', state: 'started', kind: 'session', source: 't3',
+            observedAt: now - 1000, title: 'T3 primary',
+          },
+          {
+            id: 'claude-primary', state: 'started', kind: 'session', source: 'claude-hook',
+            observedAt: now - 1000, title: 'Claude primary',
+          },
+          // Second Tier 1 sharing wtActive is NEVER suppressed.
+          {
+            id: 'upshot-2', state: 'started', kind: 'review', observedAt: now - 1000,
+            worktreeKey: wtActive, title: 'Review in same wt',
+          },
+          // Tier 4 session with no allowlisted source.
+          {
+            id: 'other-sess', state: 'started', kind: 'session', source: 'disallowed',
+            observedAt: now - 1000, title: 'Other session',
+          },
+        ],
+      },
+      {
+        id: 'p-stale',
+        observedAt: now - 3_600_000,
+        assignments: [{ id: 's-stale', state: 'started', kind: 'session', source: 't3', title: 'Old session' }],
+      },
+      {
+        id: 'p-clean',
+        observedAt: now,
+        assignments: [{ id: 'u-clean', state: 'started', title: 'Clean Upshot task' }],
+      },
+    ],
+  };
+
+  const snap = buildDashboardSnapshot(entries, evidence, undefined, now);
+  const dedupProj = snap.projects.find(p => p.id === 'p-dedup');
+  const staleProj = snap.projects.find(p => p.id === 'p-stale');
+  const cleanProj = snap.projects.find(p => p.id === 'p-clean');
+
+  // Coverage enforcement: p-dedup degrades to partial/incomplete despite assignmentsComplete: true;
+  // p-stale remains stale/incomplete; p-clean without sessions stays available/complete.
+  assert.equal(dedupProj.sources.assignments, 'partial');
+  assert.equal(dedupProj.activeCount.coverage, 'incomplete');
+  assert.equal(staleProj.sources.assignments, 'stale');
+  assert.equal(staleProj.activeCount.coverage, 'incomplete');
+  assert.equal(cleanProj.sources.assignments, 'available');
+  assert.equal(cleanProj.activeCount.coverage, 'complete');
+  assert.equal(snap.activeCount.coverage, 'incomplete');
+
+  const titles = new Set(dedupProj.tasks.map(task => task.title));
+  // Suppressed records must be absent.
+  assert.equal(titles.has('T3 dup active'), false);
+  assert.equal(titles.has('Claude dup wt'), false);
+  assert.equal(titles.has('T3 old run'), false);
+  assert.equal(titles.has('Claude dup under T3'), false);
+  // Surviving records must be present.
+  for (const expected of [
+    'Planned slice 1', 'Finished slice', 'T3 new ad-hoc run', 'Claude in reused wt',
+    'Stale slice', 'T3 fresh vs stale', 'T3 wt owner', 'T3 same A', 'T3 same B',
+    'T3 primary', 'Claude primary', 'Review in same wt', 'Other session',
+  ]) {
+    assert.equal(titles.has(expected), true, `expected surviving task: ${expected}`);
+  }
+
+  // Session task projection includes opaque id, kind: 'session', role: 'Session', allowlisted source only,
+  // and omits sessionKey, worktreeKey, sequence.
+  const t3Task = dedupProj.tasks.find(task => task.title === 'T3 new ad-hoc run');
+  assert.equal(t3Task.id, 't3-new-after-done');
+  assert.equal(t3Task.kind, 'session');
+  assert.equal(t3Task.role, 'Session');
+  assert.equal(t3Task.source, 't3');
+  assert.equal(Object.hasOwn(t3Task, 'sessionKey'), false);
+  assert.equal(Object.hasOwn(t3Task, 'worktreeKey'), false);
+  assert.equal(Object.hasOwn(t3Task, 'sequence'), false);
+
+  const otherSess = dedupProj.tasks.find(task => task.title === 'Other session');
+  assert.equal(otherSess.id, 'other-sess');
+  assert.equal(otherSess.kind, 'session');
+  assert.equal(otherSess.role, 'Session');
+  assert.equal(Object.hasOwn(otherSess, 'source'), false);
+
+  // Non-session tasks stay structurally identical (no id, kind, source, sessionKey, worktreeKey, sequence).
+  const upshotTask = dedupProj.tasks.find(task => task.title === 'Planned slice 1');
+  assert.equal(upshotTask.role, 'Implementation');
+  assert.equal(Object.hasOwn(upshotTask, 'id'), false);
+  assert.equal(Object.hasOwn(upshotTask, 'kind'), false);
+  assert.equal(Object.hasOwn(upshotTask, 'source'), false);
+  assert.equal(Object.hasOwn(upshotTask, 'sessionKey'), false);
+  assert.equal(Object.hasOwn(upshotTask, 'worktreeKey'), false);
+  assert.equal(Object.hasOwn(upshotTask, 'sequence'), false);
+
+  // Even when a project's ONLY session record is suppressed by Tier 1, coverage stays incomplete.
+  const suppressedOnly = buildDashboardSnapshot(
+    [{ id: 'p-sup', name: 'SupOnly', path: scratch }],
+    {
+      projects: [{
+        id: 'p-sup',
+        observedAt: now,
+        assignmentsComplete: true,
+        assignments: [
+          { id: 'u1', state: 'started', observedAt: now, sessionKey: sBoundActive, title: 'Bound' },
+          { id: 's1', state: 'started', kind: 'session', source: 't3', observedAt: now, sessionKey: sBoundActive, title: 'Dup' },
+        ],
+      }],
+    },
+    undefined,
+    now,
+  ).projects[0];
+  assert.equal(suppressedOnly.tasks.length, 1);
+  assert.equal(suppressedOnly.sources.assignments, 'partial');
+  assert.equal(suppressedOnly.activeCount.coverage, 'incomplete');
 });

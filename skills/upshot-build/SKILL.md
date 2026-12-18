@@ -441,7 +441,11 @@ Reconcile and release reservations when the host confirms completion,
 cancellation or failure. A pending start stays reserved.
 At each of these points, the coordinator
 [publishes the verified assignment updates](../../references/routed-assignments.md#publish-dashboard-observations)
-for a registered project, including the reservation before dispatch.
+for a registered project, including the reservation before dispatch. When a
+dispatched or inline assignment runs inside a linked Git worktree, pass
+`--worktree <path>` to `dashboard publish` (or set an explicit `worktreeKey`
+digest on that assignment) so the dashboard correlates observations for that
+linked checkout without storing its path.
 
 **In this session, one after another.** Only here—when isolated worktree
 subagent dispatch is absent, or `thread.launch` is absent for an interactive
@@ -458,7 +462,8 @@ give the slice one stable opaque task `id` (for example `<plan>-<slice-id>`)
 and a run-scoped, distinct `attemptId` per active coding pass (for example
 `<task-id>-<run-id-prefix>-inline-1`, incrementing per pass within that run so
 later coordinator runs never collide with earlier terminal records). Publish `started` (with
-`sliceRef`, display title, and the coordinator's confirmed harness and model)
+`sliceRef`, display title, and the coordinator's confirmed harness and model,
+plus `--worktree <path>` when the pass runs in a linked Git worktree)
 when starting the pass, and verified heartbeats only during active coordinator
 work on that pass. Publish `completed` for that `attemptId` when the slice
 finishes or when it is parked at a green, ready pull request waiting for user
