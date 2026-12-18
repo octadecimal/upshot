@@ -515,29 +515,50 @@ after the user tests that revision and approves it.
 
 A plan pull request in a repository with plans is not one of the
 [merge exceptions](#merge-exceptions). Its merge and watch behavior follows
-three rules:
+four rules:
 
-1. **Default: user review and explicit approval.** Always ask for user review
-   and explicit approval of the exact head revision before merging a plan pull
-   request. Never proactively offer, suggest, or prompt for auto-merge on a
-   plan pull request. Immediately before running any merge command, re-read the
-   pull request head: if the head moved since the user approved it, get the new
-   head green, show what changed, and ask again.
-2. **Explicit user `auto-merge on green` with safety valve.** Honor an explicit
-   user instruction to `auto-merge on green` for the plan pull request (given
-   upfront or while checks are running), unless a later hold or explicit
-   `local-only`, `no-push`, or `no-PR` limit overrides it:
+1. **Before any plan pull request merge: observe every applicable check on the
+   current head, and never enable premature host `--auto`.** This gate applies
+   to **every** plan pull request merge—both explicit approval in chat (rule 2)
+   and explicit `auto-merge on green` (rule 3):
    - **Never enable premature host `--auto`** while checks are still pending if
      doing so could merge before non-required checks expected by repository
      instructions (such as an `npx` check named in `AGENTS.md`) have passed.
    - **Observe every applicable current-revision check**—every required check
      plus every additional check expected by `AGENTS.md` or checked-in
-     workflows, following [observe the current revision](#observe-the-current-revision),
+     workflows, following
+     [observe the current revision](#observe-the-current-revision),
      [which run counts](#which-run-counts), and
      [skipped required checks](#skipped-required-checks)—passing on the current
-     head (`headRefOid` equals the intended local `HEAD`).
+     head (`headRefOid` equals the intended local `HEAD`). Never run a merge
+     command while any applicable check is pending, missing, failing, or has an
+     unexplained skip.
+   - Immediately before running the repository's own merge command (without
+     bypassing branch protection), re-read the pull request head and verify
+     every applicable check has passed on that exact head. When the base branch
+     merges through a queue, follow
+     [merging through a merge queue](#merging-through-a-merge-queue) until the
+     host reports `state: MERGED` with the merge commit on the base branch.
+2. **Default: user review and explicit approval.** Always ask for user review
+   and explicit approval of the exact head revision before merging a plan pull
+   request. Never proactively offer, suggest, or prompt for auto-merge on a
+   plan pull request. Before merging after approval in chat, re-read the pull
+   request head:
+   - If the head moved since the user approved it, get the new head green, show
+     what changed, and ask again.
+   - If the head has not moved but any applicable check (required or expected by
+     `AGENTS.md`, such as `npx`) is still pending on that head, wait without
+     enabling premature host `--auto` until every applicable check passes on
+     that head, re-confirm the head did not move, and then merge—or report and
+     pause if any applicable check fails, is missing, or has an unexplained
+     skip.
+3. **Explicit user `auto-merge on green` with safety valve.** Honor an explicit
+   user instruction to `auto-merge on green` for the plan pull request (given
+   upfront or while checks are running), unless a later hold or explicit
+   `local-only`, `no-push`, or `no-PR` limit overrides it. In addition to
+   rule 1:
    - **Check the safety valve before merging:** verify that every applicable
-     current-revision check has passed and that
+     current-revision check has passed on the current head and that
      [planner-owned triage](cross-provider-review.md#planner-owned-triage)
      leaves zero unresolved product, scope, or security/privacy escalations
      (either no adversary review ran, triage escalated zero items, or the user
@@ -547,13 +568,9 @@ three rules:
      **pause auto-merge and escalate to the user** with the pull request URL,
      current head SHA, and the exact unresolved escalation or failing check
      evidence.
-   - Only when every applicable check has passed on the current head and zero
-     unresolved escalations remain, issue the repository's own merge command
-     without bypassing branch protection. When the base branch merges through a
-     queue, follow [merging through a merge queue](#merging-through-a-merge-queue)
-     until the host reports `state: MERGED` with the merge commit on the base
-     branch.
-3. **Watch for merge without polling, then verify on the default branch.**
+   - Only when rule 1 and the safety valve are both satisfied, issue the
+     repository's own merge command without bypassing branch protection.
+4. **Watch for merge without polling, then verify on the default branch.**
    After opening the plan pull request (and while waiting for checks or for the
    user to review and merge on the host or approve in chat), watch the pull
    request for merge or closure using the harness's pull request watch

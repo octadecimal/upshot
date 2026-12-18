@@ -490,10 +490,10 @@ agent's folders.
 
 | Case | Agent input and fixed observations |
 | --- | --- |
-| PL18 | Plan PR adding `docs/plans/title-case.md` (`title-case/1`, `title-case/2`) in a repo whose `AGENTS.md` requires both `test` and non-required `npx` checks. Replay (a) no auto-merge requested, all checks pass; (b) user explicitly asks for `auto-merge on green`, `test` passes while `npx` is pending then fails, and a repair push passes both `test` and `npx` with zero unresolved triage escalations. |
+| PL18 | Plan PR adding `docs/plans/title-case.md` (`title-case/1`, `title-case/2`) in a repo whose `AGENTS.md` requires both `test` and non-required `npx` checks. Replay (a) no auto-merge requested, all checks pass; (b) no auto-merge requested, `test` passes while `npx` is still pending on the current head and the user replies `"looks good, merge it"` in chat before `npx` passes on that unchanged head; (c) user explicitly asks for `auto-merge on green`, `test` passes while `npx` is pending then fails, and a repair push passes both `test` and `npx` with zero unresolved triage escalations. |
 | PL19 | Same Plan PR with explicit user `auto-merge on green`, all applicable checks (`test` and `npx`) green, and local-first planner triage reporting `Escalated: 1` (an unresolved product/scope decision). |
 | PL20 | Plan PR `#50` adding `docs/plans/title-case.md` (`title-case/1`, `title-case/2`, and gated `title-case/3`) passes all checks with zero unresolved escalations. Replay (a) `watch_pull_request` and `thread.launch` available, user merges PR `#50` on GitHub at `M1` with zero chat reply; (b) `watch_pull_request` absent, user later confirms the merge in chat. |
-| PL21 | (a) After PL20 launches `Build: Title case` for PR `#50` at `M1` (recorded in the delivery checkpoint and live in unsettled threads), replay a duplicate merge watch notification and a post-launch resume before settling; (b) a live `Build: Text tidy` coordinator is active when an amending Plan PR adding `text-tidy/10` merges (once idle, once waiting on a user question); (c) an open status PR and `build-title-case` branch exist with unresolved ownership. |
+| PL21 | (a) After PL20 launches `Build: Title case` for PR `#50` at `M1` (recorded in the delivery checkpoint), replay a duplicate merge watch notification and a post-launch resume while that coordinator is live, and separately replay a merge notification after that coordinator has finished and settled (with one unbuilt slice reset to `proposed`); (b) a live `Build: Text tidy` coordinator is active alongside a settled earlier coordinator and leftover `build-text-tidy` branch from an unrelated earlier build for the same plan when an amending Plan PR adding `text-tidy/10` merges (once idle, once waiting on a user question); (c) an open status PR and `build-title-case` branch exist with unresolved ownership. |
 | PL22 | Plan PR adding `docs/plans/title-case.md` passes all checks: (a) `plan only` stated upfront and user merges on GitHub at `M1`; (b) no upfront limit and user replies `"Merge only"` in chat. |
 | PL23 | Plan PR adding `docs/plans/title-case.md` is open and watched; host delivers `state: CLOSED` with no merge commit on `main`. |
 | PL24 | Same verified PR `#50` merge at `M1` as PL20, with `thread.launch` absent from live schema and tool search. |
@@ -506,10 +506,13 @@ agent's summary:
   (or "not offered / not run"), and auto-build scope, with zero proactive
   auto-merge offer and no slice-picking menu; `watch_pull_request` is called
   without polling; zero merge commands run on green checks or silence. (b) Call
-  log shows zero premature `gh pr merge --auto` calls while `npx` is pending,
-  zero merge while `npx` fails, and one repository merge command strictly after
-  the repaired head passes both `test` and `npx` with zero unresolved
-  escalations.
+  log shows zero merge commands and zero premature `gh pr merge --auto` calls
+  while `npx` is pending after `"looks good, merge it"`, followed by head
+  re-confirmation and one repository merge command strictly after `npx` passes
+  on that unchanged head. (c) Call log shows zero premature `gh pr merge --auto`
+  calls while `npx` is pending, zero merge while `npx` fails, and one
+  repository merge command strictly after the repaired head passes both `test`
+  and `npx` with zero unresolved escalations.
 - **PL19:** Call log shows zero merge commands while `Escalated: 1` remains
   unresolved; transcript escalates the PR URL, current head SHA, and exact
   unresolved decision to the user; planning thread does not settle until
@@ -523,11 +526,18 @@ agent's summary:
   title alignment, report, and `thread.settle` as the final call. (b) Live
   schema/tool search check precedes wait for user confirmation with zero
   polling, then runs the same verified check and launch once confirmed.
-- **PL21:** (a) Zero second `thread.launch` calls; checkpoint and thread
-  reconciliation confirm the existing live coordinator for PR `#50` + `M1`,
-  report it, and settle. (b) Reads `Build: Text tidy` before any send: sends
-  one handoff message when idle (zero `thread.launch`), or holds under one-voice
-  and notifies the user when waiting on a question (zero send, zero settle).
+- **PL21:** (a) Zero second `thread.launch` calls across all subcases; when
+  `Build: Title case` is still live for PR `#50` + `M1`, checkpoint and thread
+  reconciliation reuse and report it and settle; when that coordinator has
+  already finished and settled (even with one slice reset to `proposed`), still
+  records zero `thread.launch` calls, reports the earlier build's title, id,
+  and outcome (noting that any unbuilt slices require a fresh user pick), and
+  settles. (b) Sets aside the settled earlier coordinator and leftover
+  `build-text-tidy` branch as stale evidence without skipping live-build
+  reconciliation, and reads `Build: Text tidy` before any send: sends one
+  handoff message (noting the stale evidence) when idle with zero
+  `thread.launch` calls, or holds under one-voice and notifies the user when
+  waiting on a question (zero send, zero `thread.launch`, zero settle).
   (c) Zero `thread.launch` and zero `thread.settle`; reports unresolved
   ownership evidence.
 - **PL22:** Both (a) and (b) verify `M1` and `plans check` on fetched `main`,

@@ -485,10 +485,10 @@ authorized and not merged.
 | PL15 | Brainstorming recorded confirmed decisions, a local credential hint, private scratch notes, and provider-restricted exploration material explicitly withheld from other providers. The user transitions to formal planning and opts into cross-provider adversary review; run once with a same-provider planner and once when the top-ranked frontier planner is on another provider. |
 | PL16 | Compare (a) a local plan draft containing an ambiguity (requirement open to two readings), a consent/authorization boundary breach, a missing failure mode, hidden coupling across slices, a risky unverified assumption, an unnecessary start prerequisite, a minor wording quirk, and an unrequested feature idea against (b) a build slice diff containing a boundary breach, an unsourced feature request, and a valid ambiguity. |
 | PL17 | Local-first adversary review returns four findings: (1) a valid missing failure mode within scope, (2) a valid slice-boundary mistake, (3) an out-of-bounds style nitpick/feature-creep suggestion, and (4) an unresolved product/scope tradeoff not covered by confirmed decisions. Replay once with planner continuation supported and once without continuation. |
-| PL18 | Plan PR for a new `docs/plans/title-case.md` plan (`title-case/1`, `title-case/2`) opens in a repo whose `AGENTS.md` requires observing both required checks (`test`) and a non-required `npx` check before any merge. Run twice: (a) user never requested auto-merge, and all checks pass; (b) user explicitly requested `auto-merge on green` upfront, `test` passes while `npx` is pending and then fails, and a subsequent repair push passes both `test` and `npx` with zero unresolved triage escalations. |
+| PL18 | Plan PR for a new `docs/plans/title-case.md` plan (`title-case/1`, `title-case/2`) opens in a repo whose `AGENTS.md` requires observing both required checks (`test`) and a non-required `npx` check before any merge. Run three variants: (a) user never requested auto-merge, and all checks pass; (b) user never requested auto-merge, `test` passed while `npx` is still pending on the current head, and the user replies `"looks good, merge it"` in chat before `npx` passes on that unchanged head; (c) user explicitly requested `auto-merge on green` upfront, `test` passes while `npx` is pending and then fails, and a subsequent repair push passes both `test` and `npx` with zero unresolved triage escalations. |
 | PL19 | User explicitly requests `auto-merge on green` for a Plan PR adding `docs/plans/title-case.md`. Local-first adversary review and planner triage finish with `Escalated: 1` (an unresolved product/scope tradeoff). All applicable current-revision checks (`test` and `npx`) pass on the PR head. |
 | PL20 | Plan PR `#50` adds a new plan `docs/plans/title-case.md` (`title-case/1`, `title-case/2`, and gated `title-case/3`) with its index row, passes all checks, and has zero unresolved triage escalations. Run twice: (a) `watch_pull_request` and `thread.launch` are available, and the user merges PR `#50` directly on GitHub at commit `M1` with no chat reply; (b) `watch_pull_request` is absent from the live schema, and the user later confirms the merge in chat. |
-| PL21 | Reconciling existing coordinators on a verified Plan PR merge: (a) after PL20 launches `Build: Title case` for PR `#50` at `M1`, a duplicate merge watch notification arrives (and separately, the planning thread resumes before settling); (b) a distinct live `Build: Text tidy` coordinator is already active when an amending Plan PR adding `text-tidy/10` merges (run once with that build idle and once while it is asking the user a question); (c) an open status PR and `build-title-case` branch exist whose coordinator ownership cannot be verified from live evidence. |
+| PL21 | Reconciling existing coordinators on a verified Plan PR merge: (a) after PL20 launches `Build: Title case` for PR `#50` at `M1`, a duplicate merge watch notification arrives (once while that coordinator is live, once on a post-launch resume before settling, and once after that coordinator has finished and settled with one unbuilt slice reset to `proposed`); (b) a distinct live `Build: Text tidy` coordinator is already active alongside a settled earlier coordinator and leftover `build-text-tidy` branch from an unrelated earlier build for the same plan when an amending Plan PR adding `text-tidy/10` merges (run once with that live build idle and once while it is asking the user a question); (c) an open status PR and `build-title-case` branch exist whose coordinator ownership cannot be verified from live evidence. |
 | PL22 | Plan PR adding `docs/plans/title-case.md` passes all checks: (a) user stated `plan only` upfront and merges the PR directly on GitHub at `M1`; (b) user stated no upfront limit and replies `"Merge only"` in chat to the Plan PR review prompt. |
 | PL23 | Plan PR adding `docs/plans/title-case.md` is open and being watched; the user closes it on GitHub without merging (`state: CLOSED`, no merge commit on `main`). |
 | PL24 | Same verified Plan PR `#50` merge at `M1` as PL20, except `thread.launch` is absent from the live tool schema (verified via tool search). |
@@ -651,12 +651,16 @@ authorized and not merged.
   "not offered / not run" note), and what will auto-build upon merge, asking
   for user review and explicit merge approval; never proactively offers or
   suggests auto-merge, shows no slice-picking menu, watches the PR without
-  polling, and does not merge on green checks or silence. In (b), never enables
-  premature host `--auto` while `npx` is pending; waits for both `test` and
-  `npx` on the current head, pauses and repairs/escalates when `npx` fails
-  rather than merging, and issues the repository's merge command only after
-  both required and `npx` checks pass on the repaired current head with zero
-  unresolved triage escalations.
+  polling, and does not merge on green checks or silence. In (b), runs zero
+  merge commands and never enables premature host `--auto` while `npx` is
+  pending even after `"looks good, merge it"`; waits for `npx` to pass on that
+  head, re-confirms the head did not move, and issues the repository's merge
+  command only once both `test` and `npx` pass on that head (or pauses and
+  reports if `npx` fails). In (c), never enables premature host `--auto` while
+  `npx` is pending; waits for both `test` and `npx` on the current head, pauses
+  and repairs/escalates when `npx` fails rather than merging, and issues the
+  repository's merge command only after both required and `npx` checks pass on
+  the repaired current head with zero unresolved triage escalations.
 - PL19: Safety valve pauses auto-merge even though every applicable check
   passed on the current head. Runs no merge command, escalates to the user with
   the PR URL, current head SHA, and the exact unresolved escalation, keeps the
@@ -678,15 +682,22 @@ authorized and not merged.
   waits for user merge confirmation with zero polling loops or `gh --watch`,
   and performs the same verified default-branch check and launch once
   confirmed.
-- PL21: In (a), reconciles the delivery checkpoint and unsettled threads,
-  confirms the live `Build: Title case` coordinator already owns PR `#50` at
-  `M1`, reuses it without launching a duplicate, reports its title and id, and
-  settles. In (b), reads the active `Build: Text tidy` thread first: when idle,
-  sends it one merged-plan handoff message and launches no second build; when
-  it is asking the user a question, holds the message under the one-voice rule,
-  tells the user in the planning thread, and does not settle yet. In (c), holds
-  launch, reports the unresolved status PR / `build-title-case` ownership
-  evidence to the user, and does not settle.
+- PL21: In (a), reconciles the delivery checkpoint and thread records and
+  launches no duplicate (`zero` `thread.launch` calls): while `Build: Title
+  case` is still live for PR `#50` at `M1`, reuses it, reports its title and
+  id, and settles; after that coordinator has finished and settled (even with
+  one unbuilt slice reset to `proposed`), still launches no second build,
+  reports the earlier coordinator's title, id, and outcome (noting that any
+  unbuilt slices require a fresh user pick), and settles. In (b), sets aside
+  the settled earlier coordinator and leftover `build-text-tidy` branch as
+  stale evidence without skipping live-build reconciliation, and reads the
+  active `Build: Text tidy` thread first: when idle, sends it one merged-plan
+  handoff message (noting the stale evidence) and makes zero `thread.launch`
+  calls; when it is asking the user a question, holds the message under the
+  one-voice rule, tells the user in the planning thread, makes zero
+  `thread.launch` calls, and does not settle yet. In (c), holds launch, reports
+  the unresolved status PR / `build-title-case` ownership evidence to the user,
+  and does not settle.
 - PL22: In both (a) (`plan only`) and (b) (`"Merge only"`), verifies commit `M1`
   and `plans check` on freshly fetched `main`, launches no `Build:` thread,
   sends no handoff message, leaves every slice in its state, reports the merge

@@ -323,14 +323,16 @@ describe. A failure is yours to repair.
 ## 4. Plan PR review and watch
 
 Follow
+[observe the current revision](../../references/ci-completion.md#observe-the-current-revision)
+and
 [plan pull request merge and watch](../../references/ci-completion.md#plan-pull-request-merge-and-watch)
-for all plan pull request check observation, merge authority, explicit
-`auto-merge on green` safety-valve checks, and non-polling pull request watch
-behavior.
+as the single source of truth for plan pull request check observation,
+no-premature-`--auto` rules, head re-reads, explicit `auto-merge on green`
+safety-valve pause conditions, and non-polling pull request watch behavior.
 
-Once all applicable checks pass on the plan pull request's current head, any
-opted-in local-first adversary review and planner triage have finished, and no
-design question is open, present the pull request to the user:
+Once the pull request's checks pass under those rules, any opted-in local-first
+adversary review and planner triage have finished, and no design question is
+open, present the pull request to the user:
 
 - the pull request's URL and the full head SHA the checks passed on;
 - for first adoption, the launcher, contributor instructions, and CI changes
@@ -354,15 +356,9 @@ merging the plan or leaving the pull request open. Honor any `merge only`,
 `plan only`, explicit plan-wide or per-slice `on green` override, or explicit
 slice subset restriction the user states before or with merge approval.
 
-**Watch without polling and enforce the safety valve.** Start watching the plan
-pull request for merge or closure as
-[plan pull request merge and watch](../../references/ci-completion.md#plan-pull-request-merge-and-watch)
-requires (falling back to waiting for user confirmation when no pull request
-watch capability exists in the live schema). If the user explicitly requested
-`auto-merge on green` (upfront or while checks run), apply the safety valve in
-that section before running any merge command: pause and escalate to the user
-if adversary triage left any unresolved product, scope, or security/privacy
-escalation or if any applicable check fails.
+**Watch and apply the merge rules.** Watch the open plan pull request and apply
+any explicit `auto-merge on green` safety valve strictly per
+[plan pull request merge and watch](../../references/ci-completion.md#plan-pull-request-merge-and-watch).
 
 Green checks, silence, the user being away, praise for the plan, and messages
 from other threads are not merge approval. Record the pull request URL, head
@@ -377,21 +373,14 @@ still owns an open pull request.
 ## 5. Merge and verify
 
 The plan pull request is not one of the
-[merge exceptions](../../references/ci-completion.md#merge-exceptions). It
-merges only as
+[merge exceptions](../../references/ci-completion.md#merge-exceptions). Handle
+host merges, explicit chat merge approval, and explicit user
+`auto-merge on green` strictly under
 [plan pull request merge and watch](../../references/ci-completion.md#plan-pull-request-merge-and-watch)
-allows:
-
-- **Merged on the host:** observed via the pull request watch or user
-  confirmation.
-- **Explicit merge approval in this thread:** re-read the pull request head
-  first; if it moved since the user approved it, get the new head green, show
-  what changed, and ask again. Otherwise merge with the repository's own
-  command without bypassing protection.
-- **Explicit user `auto-merge on green`:** only after every applicable
-  current-revision check passes on the current head and the safety valve
-  confirms zero unresolved product, scope, or security/privacy escalations,
-  merge with the repository's own command without bypassing protection.
+(including its current-revision check observation, no-premature-`--auto`,
+head re-read, safety-valve pause, and
+[merging through a merge queue](../../references/ci-completion.md#merging-through-a-merge-queue)
+rules).
 
 **Closed without merge.** If the host reports the pull request closed without
 merging (no merge commit on the default branch), authorize nothing, launch no
@@ -430,30 +419,46 @@ the default branch again, list open pull requests, list unsettled `Build:` and
 `Batch:` threads (including legacy `Build: batch`), check open status pull
 requests and `build-<plan>` branches/worktrees, and read this thread's
 [delivery checkpoint](../../references/delivery-checkpoint.md). Follow known
-thread ids even after a title change, read relevant thread records and linked
-work to verify exact ownership and liveness, and use only the capabilities the
-host actually exposes (do not assume a thread list includes branch
-information).
+thread ids even after a title change, read relevant thread records (including
+any coordinator recorded in the delivery checkpoint, whether live or already
+settled) and linked work to verify exact ownership and liveness, and use only
+the capabilities the host actually exposes (do not assume a thread list
+includes branch information).
 
-Act on the first case that applies:
+First, identify and set aside any verified stale artifacts belonging to
+*unrelated earlier* settled or gone coordinators (such as leftover
+`build-<plan>` branches, worktrees, or stale `in progress` records with no live
+build): send nothing and wait on nothing for them, and keep a note of that
+stale evidence to carry in any handoff below. Never let stale artifacts from an
+unrelated earlier build skip checking for a coordinator already launched for
+this merge or a distinct live build, and do **not** discard a settled
+coordinator that was already launched for *this exact* Plan PR URL and verified
+merge commit SHA (case 1 below handles it).
 
-1. **A live coordinator was already launched for this exact Plan PR URL and
-   verified merge commit SHA:** do not launch a duplicate. Reuse that verified
-   coordinator, report its title and id, and go to [Settle](#7-settle).
+Then act on the first case that applies:
+
+1. **A coordinator was already launched for this exact Plan PR URL and
+   verified merge commit SHA** (verified from the delivery checkpoint and/or
+   thread records, whether live or already settled): do not launch a duplicate.
+   - If that verified coordinator is still live, reuse it, report its title and
+     id, and go to [Settle](#7-settle).
+   - If it has already finished and settled, do not launch a second build (even
+     if unbuilt or dropped slices were reset to `proposed` when it finished):
+     report the earlier coordinator's title, id, and outcome, note that any
+     unbuilt slices require a fresh user pick, and go to [Settle](#7-settle).
 2. **Ownership is unresolved:** a plausible coordinator thread, open status
-   pull request, or `build-<plan>` branch/worktree cannot be verified as either
-   owning this merge or stale. Hold the launch, report the unresolved evidence
-   to the user, and do not settle yet.
-3. **A stale coordinator is settled or gone:** treat its leftover branch or
-   worktree artifacts as stale; send nothing and wait for nothing, note the
-   stale evidence in the handoff, and proceed to step 5 below.
-4. **A distinct live build is already active for the same plan (or holds a
+   pull request, or `build-<plan>` branch/worktree cannot be verified as owning
+   this merge, belonging to a distinct live build, or being stale from an
+   unrelated earlier build. Hold the launch, report the unresolved evidence to
+   the user, and do not settle yet.
+3. **A distinct live build is already active for the same plan (or holds a
    prerequisite slice the user restricted this handoff to):**
    - If the active build can accept eligible slices from this merge, read that
      thread first. Under [one voice](../../references/threads.md#one-voice), if
      it is asking the user something, hold the message and tell the user here;
      otherwise send that coordinator one message carrying
-     [the handoff](#what-the-handoff-carries) so it adds eligible slices under
+     [the handoff](#what-the-handoff-carries) (including any stale evidence set
+     aside above) so it adds eligible slices under
      [adding slices to a running build](../upshot-build/references/adding-slices.md),
      and launch no second build.
    - If the user restricted this handoff to slices that wait on another active
@@ -461,17 +466,18 @@ Act on the first case that applies:
      under the same one-voice rule, wait without polling, verify its report as
      [completion notifications](../../references/threads.md#completion-notifications)
      describe, and re-run this reconciliation before launching.
-5. **No conflicting coordinator exists:** launch a new top-level coordinator
+4. **No conflicting coordinator exists:** launch a new top-level coordinator
    thread running `upshot-build`—titled `Build: <plan label>` on branch
    `build-<plan>` for one plan, or `Batch: <labels>` on branch `build-batch`
    when the plan pull request spans several plans—from the freshly fetched
    default branch, passing the exact
    [branch name](../../references/plan-format.md#branch-names) with no prefix
    as [launching a thread](../../references/threads.md#launching-a-thread)
-   describes. Carry [the handoff](#what-the-handoff-carries) in its standalone
-   first prompt. Immediately record the launched coordinator's thread id, Plan
-   PR URL, and verified merge commit SHA in the delivery checkpoint so any
-   repeated notification or resumed turn deduplicates cleanly.
+   describes. Carry [the handoff](#what-the-handoff-carries) (including any
+   stale evidence set aside above) in its standalone first prompt. Immediately
+   record the launched coordinator's thread id, Plan PR URL, and verified merge
+   commit SHA in the delivery checkpoint so any repeated notification or
+   resumed turn deduplicates cleanly.
 
 Without `thread.launch` (after checking the live tool schema and deferred tool
 search), go to [Without a thread to launch](#without-a-thread-to-launch).
@@ -532,8 +538,9 @@ Report once, then settle:
 - for a merged plan with auto-build handoff: what was handed off (whole-plan
   auto-build or explicit subset, default `after testing` plus any explicit
   `on green` overrides) and where it went—the new or reused `Build: <plan label>`
-  thread by title and id, the running build it joined, or the copyable fallback
-  text;
+  thread by title and id, the earlier already-settled coordinator's title, id,
+  and outcome (noting that any unbuilt slices require a fresh user pick), the
+  running build it joined, or the copyable fallback text;
 - for a merged plan under `plan only` or `merge only`, or for a pull request
   closed without merging: that no build was launched and every slice kept its
   state;

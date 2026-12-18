@@ -197,7 +197,7 @@ action, once it owes nothing more:
 
 | Thread | Settles after |
 | --- | --- |
-| Planning | The plan pull request has merged and its post-merge step is done (the `Build:` coordinator is launched or reused, eligible slices are handed to a running build, copyable fallback text is given, or `plan only` / `merge only` suppressed any build), or the pull request closed without merging |
+| Planning | The plan pull request has merged and its post-merge step is done (the `Build:` coordinator is launched or reused, an already-settled coordinator for that merge is reported, eligible slices are handed to a running build, copyable fallback text is given, or `plan only` / `merge only` suppressed any build), or the pull request closed without merging |
 | Build coordinator | The Finish pull request has merged, or was not needed, and the report is sent |
 | Slice | Its pull request has merged and it has told its coordinator |
 
