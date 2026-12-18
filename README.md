@@ -54,7 +54,7 @@ Each slice gets its own pull request and each worker gets an isolated Git worktr
 
 <a href="assets/readme/csv-parallel.svg"><picture><source media="(max-width: 680px)" srcset="assets/readme/csv-parallel-phone.svg"><img src="assets/readme/csv-parallel.svg" width="850" alt="CSV writer and Export dialog run in parallel, then both feed Connect export, followed by Browser test."></picture></a>
 
-Plans are Markdown files in your repository. Review prerequisites in Git, ask what is ready, and pick which slices to build. Upshot accepts existing 2.0 plans without migration.
+Plans are Markdown files in your repository. Merged plans auto-schedule ungated slices in waves, or you can ask what is ready and pick slices manually. Upshot accepts existing 2.0 plans without migration.
 <details><summary>How does Upshot decide what can start?</summary>
 
 An authorized slice is ready when its dependencies have merged and its gates, such as a pending design decision, are cleared. In an Upshot checkout, list ready and waiting slices.
@@ -281,7 +281,7 @@ Describe what you want, or name a skill directly. Use `upshot:upshot-plan` in Cl
 
 ## <img src="assets/readme/icons/integration.svg" width="32" alt="">T3 Code integration
 
-With optional [T3 Code](https://t3.codes), you can assign work across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
+With optional [T3 Code](https://t3.codes), you can assign work across providers, coordinate builds in a dedicated thread with isolated worktree subagents, follow PRs and CI, preview mockups inline, and request independent reviews.
 
 <a href="assets/readme/threads.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/threads-phone.png"><img src="assets/readme/threads.png" width="850" alt="Example parallel threads and checks. CSV writer PR #41 passed its tests while export dialog PR #42 is still running tests."></picture></a>
 
