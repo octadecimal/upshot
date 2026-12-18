@@ -410,6 +410,55 @@ other `kind: "session"` record.
   `"partial"`, while `"stale"` and `"unavailable"` remain unchanged) and
   `project.activeCount.coverage` stays `"incomplete"`.
 
+## Opt-in Claude Code activity hook
+
+Installing Upshot in Claude Code keeps ad-hoc session hook tracking off by
+default. When disabled, the hook exits `0` immediately after an in-process
+check with zero Git calls, zero dynamic module loads, and zero file writes.
+Manage the local preference with:
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard hooks status
+node <plugin-root>/tools/upshot.mjs dashboard hooks enable
+node <plugin-root>/tools/upshot.mjs dashboard hooks disable
+```
+
+The preference lives in private local file `~/.upshot-dashboard/hooks.json`
+(`{ "version": 1, "claudeActivity": true | false }`, mode `0o600` inside
+`0o700` on POSIX, with symlink and hardlink rejection). Missing, malformed, or
+unsafe files fail closed to disabled. Environment override precedence is:
+
+1. `UPSHOT_CLAUDE_ACTIVITY_HOOK="0"` force-disables the hook for that process.
+2. `UPSHOT_CLAUDE_ACTIVITY_HOOK="1"` enables the hook for that process.
+3. Otherwise `~/.upshot-dashboard/hooks.json` governs.
+
+`dashboard hooks status` prints `{ configured, envOverride, effective }`.
+`dashboard hooks disable` persists `claudeActivity: false` and sets
+`envOverrideActive: true` with an explicit note whenever
+`UPSHOT_CLAUDE_ACTIVITY_HOOK="1"` is currently set in the environment so the
+effective state stays clear.
+
+When enabled, the hook handles `UserPromptSubmit`, `Stop`, and `SessionEnd`
+inside registered Git repositories (exiting `0` with zero writes for non-Git,
+unregistered, ambiguous, or UNC paths, and bounding stdin at 64 KiB / 500 ms
+and every local read-only Git call at 2 seconds). Each Claude Code session
+writes to its own deterministic per-session run file under
+`~/.upshot-dashboard/observations/<project-id>/` with `kind: "session"`,
+`source: "claude-hook"`, canonical `harness: "claude-code"`, session-scoped
+`attemptId`s (`claude-<hash16>-t<nnnnnn>`), monotonic `sequence` ordinals,
+opaque SHA-256 `sessionKey` and linked-worktree `worktreeKey` digests, optional
+token-validated `modelId`, and a safe synthesized title
+(`"Claude Code · <safe-branch>"` or `"Claude Code session"`). Prompt text,
+transcript paths, tool payloads, raw session IDs, and filesystem paths are
+never read or stored. `UserPromptSubmit` settles any prior open turn in that
+session to `cancelled` before starting the next turn; `Stop` and `SessionEnd`
+settle active turns to `completed`, and `SessionEnd` prunes `claude-hook`-only
+run files older than 7 days without touching Upshot or T3 run files. A crashed
+session's last active attempt ages out to `activityEvidence: "stale"` after one
+hour. Leave this hook disabled if all your Claude Code sessions already run
+inside T3 in Git's primary checkout, because T3 thread IDs and Claude Code hook
+session IDs live in separate namespaces.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing

@@ -205,3 +205,24 @@ supports it. A new `Agent` call starts a fresh agent.
 
 Invoke an Upshot skill with the `Skill` tool and its namespaced name. Use
 `upshot:upshot-brainstorm` to explore options or `upshot:upshot-plan` to plan.
+
+## Opt-in work dashboard activity hook
+
+Upshot's Claude Code manifest registers a default-off activity hook
+(`UserPromptSubmit`, `Stop`, `SessionEnd`) alongside `SessionStart`. When left
+disabled, it exits `0` immediately with zero Git calls and zero writes.
+
+Manage it locally with:
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard hooks status
+node <plugin-root>/tools/upshot.mjs dashboard hooks enable
+node <plugin-root>/tools/upshot.mjs dashboard hooks disable
+```
+
+`UPSHOT_CLAUDE_ACTIVITY_HOOK="0"` force-disables for the process,
+`UPSHOT_CLAUDE_ACTIVITY_HOOK="1"` enables for the process, and otherwise
+`~/.upshot-dashboard/hooks.json` governs. Leave the hook disabled when all
+Claude Code sessions already run inside T3 in Git's primary checkout. See
+[the work dashboard guide](../../docs/work-dashboard.md#opt-in-claude-code-activity-hook)
+for full details.

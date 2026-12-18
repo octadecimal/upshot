@@ -31,9 +31,13 @@ Start a fresh session and verify all 16 `upshot:` skills appear, including
 [personal instruction text](#personal-instructions) to `~/.claude/CLAUDE.md`,
 preserving any existing content.
 
-The Claude plugin declares a SessionStart hook (a Node script in `scripts/`) that
-loads `upshot-start` at session start; Codex declares no hook. The hook needs
-nothing beyond the [requirements](../README.md#requirements).
+The Claude plugin declares two Node scripts in `scripts/`: an always-on
+SessionStart hook that loads `upshot-start` at session start, and an opt-in
+activity hook (`UserPromptSubmit`, `Stop`, `SessionEnd`) that stays disabled by
+default with negligible overhead and can be turned on with
+`node <plugin-root>/tools/upshot.mjs dashboard hooks enable` for live ad-hoc
+session visibility in registered repositories. Codex declares no hook. Neither
+hook needs anything beyond the [requirements](../README.md#requirements).
 
 Start a new session; existing sessions retain already-loaded instructions. Validate
 a local copy with `claude plugin validate <path>`.
@@ -192,7 +196,7 @@ OpenAI's directory takes a ZIP file, and it refuses one that holds a lifecycle
 hook. Build the ZIP from the tag, at the repository's root:
 
 ```text
-git archive --format=zip --output=upshot-codex-3.3.0.zip <tag> -- . ':!.claude-plugin' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs'
+git archive --format=zip --output=upshot-codex-3.3.0.zip <tag> -- . ':!.claude-plugin' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs' ':!scripts/claude-activity-hook.cjs' ':!tests/claude-activity-hook.test.cjs'
 ```
 
 Type it as one line in PowerShell or a POSIX shell. `cmd.exe` does not read
@@ -201,10 +205,10 @@ single quotes, so use one of those two.
 - `git archive` packs only tracked files, so the ZIP holds no cache, worktree,
   or local state. With no `--prefix`, `.codex-plugin/plugin.json` sits where
   Codex looks for it, and the ZIP has no `plugin.json` at its root.
-- The command leaves out three paths: `.claude-plugin/`, which holds the
-  manifest that declares the hook and the Claude marketplace file; the hook's
-  script; and the test of that script. The ZIP then holds no hook and nothing
-  that declares one.
+- The command leaves out five paths: `.claude-plugin/`, which holds the
+  manifest that declares the hooks and the Claude marketplace file; both hook
+  scripts; and the tests of those scripts. The ZIP then holds no hook and
+  nothing that declares one.
 - Everything else stays, because skills and references link into the rest of
   the tree.
 - The tests that stay in the ZIP are for contributors and expect the whole
@@ -213,13 +217,18 @@ single quotes, so use one of those two.
 
 No ZIP is tracked: `.gitignore` lists `*.zip`. A package test builds this ZIP
 with the command above and fails when it holds a hook, lacks a file the Codex
-manifest names, or differs from the tracked files without those three paths.
+manifest names, or differs from the tracked files without those five paths.
 
 What the plugin runs, for a directory's review:
 
-- **One hook, in Claude Code only.** At session start, a Node script reads
+- **Two hooks, in Claude Code only.** At session start, a Node script reads
   `skills/upshot-start/SKILL.md` from the plugin's own folder and prints it as
-  context. It reaches no network. The Codex manifest declares no hook, app, or
+  context. A second opt-in activity hook (`UserPromptSubmit`, `Stop`,
+  `SessionEnd`) stays off by default with a fast-exit gate; when explicitly
+  enabled through `upshot dashboard hooks enable` or
+  `UPSHOT_CLAUDE_ACTIVITY_HOOK=1`, it inspects local read-only Git metadata for
+  registered repositories and publishes sanitized local session observations.
+  Neither hook reaches a network. The Codex manifest declares no hook, app, or
   MCP server.
 - **The mockup preview**, only when a skill starts it. A Node server, on the
   loopback address by default, serves one task-owned folder and records clicks to a file

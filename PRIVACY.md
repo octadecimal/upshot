@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 18, 2026 (UTC), for unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 18, 2026 (UTC), for the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -37,9 +37,21 @@ selected provider. See
 - **Antigravity installation** uses the host's CLI to copy the local package
   into its own configuration directory. The Antigravity manifest declares no
   lifecycle hook, agent, rule, or external tool connection.
-- **One hook, in Claude Code only.** At session start, a Node.js script reads
-  the start skill from the plugin's own folder and prints it as context. It
-  opens no network connection.
+- **Two hooks, in Claude Code only.** At session start, a Node.js script reads
+  the start skill from the plugin's own folder and prints it as context. A
+  second opt-in activity hook (`UserPromptSubmit`, `Stop`, `SessionEnd`) is off
+  by default and exits immediately with zero Git calls and zero writes unless
+  enabled through `dashboard hooks enable` or `UPSHOT_CLAUDE_ACTIVITY_HOOK=1`.
+  When enabled, it bounds stdin reads (64 KiB, 500 ms) and local read-only Git
+  calls (2 s, `--no-optional-locks`, `-c core.fsmonitor=false`,
+  `-c protocol.allow=never`, `GIT_NO_LAZY_FETCH=1`), inspects only
+  `hook_event_name`, `session_id`, `cwd`, and optional token-validated `model`,
+  and writes sanitized local session observations for registered repositories
+  only (never reading or storing prompt text, transcript paths, tool payloads,
+  raw session IDs, or filesystem paths, and pruning `claude-hook`-only run
+  files older than 7 days on `SessionEnd`). Neither hook opens a network
+  connection. Leave the activity hook disabled when all your Claude Code
+  sessions already run inside T3 in Git's primary checkout.
 - **The mockup preview**, when design work calls for one. The agent starts
   it for interactive UI design without asking first, because a preview is
   reversible, and it opens the page in your browser unless you said not to.
@@ -391,6 +403,11 @@ Upshot writes these, and the developer never receives them:
 - `~/.upshot-dashboard/ui-prefs.json` holds optional local dashboard UI
   preferences (auto-refresh interval, timezone mode, default slice scope,
   and default view) validated against a closed allowlist.
+- `~/.upshot-dashboard/hooks.json` holds your local opt-in choice for the
+  Claude Code activity hook (`{ "version": 1, "claudeActivity": true | false }`,
+  written atomically as `0o600` inside `0o700` on POSIX with symlink and
+  hardlink rejection; missing, malformed, or unsafe files fail closed to
+  disabled).
 - `~/.upshot-dashboard/observations/<project-id>/` holds one versioned file
   per Build, Review, or session observation run, serialized during updates with
   a temporary private `<run-id>.lock` file (`0o600` on POSIX, removed on
@@ -456,6 +473,13 @@ agent makes for you are your own work, in your own repository.
   Use `--synthetic` on `dashboard snapshot` to isolate demo snapshots from
   persisted local capacity and disable the dashboard loopback API.
 
+- Control the opt-in Claude Code activity hook at any time with
+  `node tools/upshot.mjs dashboard hooks status`, `dashboard hooks enable`, or
+  `dashboard hooks disable`, or override it per process with
+  `UPSHOT_CLAUDE_ACTIVITY_HOOK="0"` (force-disable, highest precedence) or
+  `UPSHOT_CLAUDE_ACTIVITY_HOOK="1"`. You can also delete
+  `~/.upshot-dashboard/hooks.json` or any `claude-hook` run files under
+  `~/.upshot-dashboard/observations/` locally.
 - Delete any of the files above at any time. Stop a preview before deleting
   its session folder.
 - Tell the agent not to open a browser, or not to start a preview, before
