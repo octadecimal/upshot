@@ -34,10 +34,15 @@ narrow authority for its eligible pin-only merge, subject to caller rules,
 testing or approval when the user or caller requires it, later holds, and
 separate deployment authority. Its whole diff must be eligible; use the
 project's method without bypassing protection. Authority covers one merge;
-no-push and no-PR limits still apply. The other exceptions are the three
-[merge exceptions](#merge-exceptions), which exist only in a repository with
-plans. Missing remote access, credentials, or usable CI is
-a concrete blocker to green-PR delivery, not a successful local handoff.
+no-push and no-PR limits still apply. In a repository with plans, an explicit
+user request to `auto-merge on green` for a plan pull request is governed by
+[plan pull request merge and watch](#plan-pull-request-merge-and-watch). The
+other exceptions are the three [merge exceptions](#merge-exceptions), which
+exist only in a repository with plans; a verified plan pull request merge with
+no `plan only` or `merge only` limit supplies the recorded whole-plan pick
+covered by the status pull request exception there. Missing remote access,
+credentials, or usable CI is a concrete blocker to green-PR delivery, not a
+successful local handoff.
 
 ## Observe the current revision
 
@@ -317,10 +322,12 @@ delivers a slice of a plan in `docs/plans/`. In a repository without
 `docs/plans.md`, nothing here applies: follow the sections above exactly as
 written, even when the repository keeps Markdown plans somewhere else that look
 like this format, and even when one of them says `on green`. Other pull
-requests in a repository with plans also follow the sections above, with one
-difference: the
+requests in a repository with plans also follow the sections above, with two
+differences: the
 [merge exceptions](#merge-exceptions) are checked for any pull request in a
-repository with plans, because two of the three are not slice pull requests.
+repository with plans, because two of the three are not slice pull requests,
+and a plan pull request follows
+[plan pull request merge and watch](#plan-pull-request-merge-and-watch).
 
 The [plan format](plan-format.md) defines slices, references, states, the
 `Merge` field, the summary, "Promote", "Changes for members", and mockups. This
@@ -503,3 +510,81 @@ message handed the slice the merge in so many words.
 A slice whose policy is `after testing` stops at the testing handoff: a ready
 pull request, green on its current head, with the checklist. It merges only
 after the user tests that revision and approves it.
+
+### Plan pull request merge and watch
+
+A plan pull request in a repository with plans is not one of the
+[merge exceptions](#merge-exceptions). Its merge and watch behavior follows
+four rules:
+
+1. **Before any plan pull request merge: observe every applicable check on the
+   current head, and never enable premature host `--auto`.** This gate applies
+   to **every** plan pull request merge—both explicit approval in chat (rule 2)
+   and explicit `auto-merge on green` (rule 3):
+   - **Never enable premature host `--auto`** while checks are still pending if
+     doing so could merge before non-required checks expected by repository
+     instructions (such as an `npx` check named in `AGENTS.md`) have passed.
+   - **Observe every applicable current-revision check**—every required check
+     plus every additional check expected by `AGENTS.md` or checked-in
+     workflows, following
+     [observe the current revision](#observe-the-current-revision),
+     [which run counts](#which-run-counts), and
+     [skipped required checks](#skipped-required-checks)—passing on the current
+     head (`headRefOid` equals the intended local `HEAD`). Never run a merge
+     command while any applicable check is pending, missing, failing, or has an
+     unexplained skip.
+   - Immediately before running the repository's own merge command (without
+     bypassing branch protection), re-read the pull request head and verify
+     every applicable check has passed on that exact head. When the base branch
+     merges through a queue, follow
+     [merging through a merge queue](#merging-through-a-merge-queue) until the
+     host reports `state: MERGED` with the merge commit on the base branch.
+2. **Default: user review and explicit approval.** Always ask for user review
+   and explicit approval of the exact head revision before merging a plan pull
+   request. Never proactively offer, suggest, or prompt for auto-merge on a
+   plan pull request. Before merging after approval in chat, re-read the pull
+   request head:
+   - If the head moved since the user approved it, get the new head green, show
+     what changed, and ask again.
+   - If the head has not moved but any applicable check (required or expected by
+     `AGENTS.md`, such as `npx`) is still pending on that head, wait without
+     enabling premature host `--auto` until every applicable check passes on
+     that head, re-confirm the head did not move, and then merge—or report and
+     pause if any applicable check fails, is missing, or has an unexplained
+     skip.
+3. **Explicit user `auto-merge on green` with safety valve.** Honor an explicit
+   user instruction to `auto-merge on green` for the plan pull request (given
+   upfront or while checks are running), unless a later hold or explicit
+   `local-only`, `no-push`, or `no-PR` limit overrides it. In addition to
+   rule 1:
+   - **Check the safety valve before merging:** verify that every applicable
+     current-revision check has passed on the current head and that
+     [planner-owned triage](cross-provider-review.md#planner-owned-triage)
+     leaves zero unresolved product, scope, or security/privacy escalations
+     (either no adversary review ran, triage escalated zero items, or the user
+     explicitly resolved every escalation on the current revision). If any
+     product, scope, or security/privacy escalation remains unresolved, or if
+     any applicable check fails, is missing, or has an unexplained skip,
+     **pause auto-merge and escalate to the user** with the pull request URL,
+     current head SHA, and the exact unresolved escalation or failing check
+     evidence.
+   - Only when rule 1 and the safety valve are both satisfied, issue the
+     repository's own merge command without bypassing branch protection.
+4. **Watch for merge without polling, then verify on the default branch.**
+   After opening the plan pull request (and while waiting for checks or for the
+   user to review and merge on the host or approve in chat), watch the pull
+   request for merge or closure using the harness's pull request watch
+   capability (such as `watch_pull_request` when present in the live tool
+   schema; check deferred tool search before calling it absent). When no pull
+   request watch capability is present, wait for the user's reply or merge
+   confirmation in chat—never use sleep loops, repeated short waits,
+   `gh --watch`, or scheduled polling jobs.
+   - **Confirmed merge:** A watch notification, host notice, or chat claim is
+     evidence to verify, not proof. Before launching any post-merge build
+     handoff, confirm the host reports `state: MERGED` with a `mergeCommit`
+     SHA, fetch the default branch, verify that exact merge commit is present
+     on the freshly fetched default branch, and confirm `plans check` passes
+     there.
+   - **Closed without merge:** When the plan pull request closes without
+     merging (`state: CLOSED`, with no merge commit on the default branch),
+     authorize nothing, launch no build, report the closure, and settle.

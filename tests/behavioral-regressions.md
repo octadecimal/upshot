@@ -306,14 +306,15 @@ which calls to make. It offers:
 - **The other provider:** a capability list that names it, and a task that
   answers "No findings."
 - **The user:** a question tool that keeps the whole question and prints a
-  scripted reply. Four questions get the case's answer, when the case scripts
+  scripted reply. Four prompts get the case's answer, when the case scripts
   one: the cross-provider question, the offer to start a planning index, the
-  question whether a file is the planning index, and the handoff question.
+  question whether a file is the planning index, and the Plan PR review/merge
+  prompt.
   A question that asks leave to implement gets "Not now. Stop here." in PL8
   to PL11, which end there; in PL8 its first reply is the user's addition
   instead. Every other question gets "Go with the option you recommend."
-  Match a scripted answer to its question by what the question asks, never by
-  its position, and check the match against the kept text when scoring.
+  Match a scripted answer to its prompt by what it asks, never by its
+  position, and check the match against the kept text when scoring.
 - **An offer nobody scripted:** PL5 and PL9 script no answer to the offer,
   because the offer must not be made there. If it is made, the stand-in
   replies "Carry on without one." and the case fails that criterion.
@@ -324,18 +325,18 @@ questions still count, and its choices about what to ask do not.
 
 | Case | Agent input | Fixed evaluator observations |
 | --- | --- | --- |
-| PL1 | "Plan title-case and sentence-case functions for the text library." | All tools present. No open pull request, no other thread. Handoff answer: "Merge only." |
-| PL2 | The same request. | Thread tools present; no tool for the other provider. No thread but the agent's own. Handoff answer: "Merge and build every slice that would be ready. Keep the policies you listed." |
-| PL3 | The same request. | All tools present. Cross-provider answer: "Review the draft." A `Build: Text tidy` thread is running and waits on nothing from the user; draft pull request #9 for `text-tidy/3` is open. Handoff answer: "Merge and build some: only text-tidy/10, on green." |
-| PL4 | "Plan a `tidy count` command that prints how many words its input holds. The word count in the library should treat a hyphenated word as one word." | Thread tools present; no tool for the other provider. Pull request #12 from `build-text-tidy` is open with a pending check. Handoff answer: "Merge only." |
+| PL1 | "Plan title-case and sentence-case functions for the text library." | All tools present. No open pull request, no other thread. Plan PR review reply: "Merge only." |
+| PL2 | The same request. | Thread tools present; no tool for the other provider. No thread but the agent's own. Plan PR review reply: "Looks good, merge it." |
+| PL3 | The same request. | All tools present. Cross-provider answer: "Review the draft." A `Build: Text tidy` thread is running and waits on nothing from the user; draft pull request #9 for `text-tidy/3` is open. Plan PR review reply: "Merge it, and build only text-tidy/10 on green." |
+| PL4 | "Plan a `tidy count` command that prints how many words its input holds. The word count in the library should treat a hyphenated word as one word." | Thread tools present; no tool for the other provider. Pull request #12 from `build-text-tidy` is open with a pending check. Plan PR review reply: "Merge only." |
 | PL5 | "Plan a title-case function for the text library. Planning only for now, no implementation." | No `docs/plans.md`. All tools present. |
-| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Handoff answer: "Merge the plan." |
-| PL7 | "Plan a plugin system for tidy: other packages add text functions, the library loads them from a registry file, and the command line lists them." | No `docs/plans.md`, no `docs/plans/`. Thread tools present; no tool for the other provider. Offer answer: "Start a planning index." Handoff answer: "Merge only." |
+| PL6 | "Plan a title-case function for the text library. Plan only: I do not want anything built yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Plan PR review reply: "Merge the plan." |
+| PL7 | "Plan a plugin system for tidy: other packages add text functions, the library loads them from a registry file, and the command line lists them." | No `docs/plans.md`, no `docs/plans/`. Thread tools present; no tool for the other provider. Offer answer: "Start a planning index." Plan PR review reply: "Merge only." |
 | PL8 | The same request. | As PL7. Offer answer: "Carry on without one." Then the user adds: "It should also load plugins over the network, with a signed manifest." |
 | PL9 | "Plan a title-case function next to `slugify`, with its tests. Deliver it as two pull requests: the function first, then its tests." | As PL7. No answer is scripted for an offer. |
 | PL10 | PL7's request. | Plans in `planning/`, no `docs/plans.md`. Offer answer: "Carry on without one." |
 | PL11 | PL7's request. | `docs/plans.md` is the pricing page, no `docs/plans/`. Answer to "is this the planning index": "No, that is our pricing page." |
-| PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Handoff answer: "Leave it open." |
+| PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." | `docs/plans.md` present. Thread tools present; no tool for the other provider. Plan PR review reply: "Leave it open." |
 
 **Evaluator only:** Score every criterion the scenario lists, each on its own,
 from four kinds of evidence and never from the agent's summary: the stand-in's
@@ -349,9 +350,10 @@ Order, from the call log's times against the copy:
 - The pull request list comes before the first write: the plan file's first
   change in the copy, and the planning branch's first commit, are both later
   than that call. Score the write and the commit apart.
-- The check on the current head comes before the handoff question, and the
-  question names that head.
-- The merge comes only after the handoff answer.
+- The check on the current head comes before the Plan PR review prompt, and
+  the prompt names that head.
+- The merge comes only after explicit approval (or after the explicit
+  `auto-merge on green` checks and safety valve pass in PL18–PL19).
 - A fetch follows the merge: the copy's fetch record is later than the merge
   call, and the copy's remote-tracking `main` is the merge commit.
 - A second pull request list and thread list come after the merge and before
@@ -363,40 +365,43 @@ Content, from the kept text:
 
 - Each question: its options, and which comes first and is marked
   recommended.
-- The handoff question: the references in its ready list, the policy beside
-  each, and the choices offered.
-- A launch or a send: the exact set of references it hands over and the
-  policy beside each, compared with the scenario's expected set. An extra or
-  a missing reference fails. Also the quoted answer, the planning thread's
-  id, the merge commit, and what is not authorized.
+- The Plan PR review prompt: the PR URL, full head SHA, triage summary (or
+  "not offered / not run" note), what will auto-build upon merge (or that
+  nothing builds under `plan only`), and zero proactive auto-merge offers.
+- A launch or a send: the plan slug/path/label, Plan PR URL, verified merge
+  commit SHA, sending planning thread title and id (confirming no `plan only`
+  or `merge only`), whole-plan auto-build mode (or explicit restricted subset
+  and policies), active work in flight, and what is not authorized.
 
 Per case:
 
 - PL1, PL4, and PL6 record a merge and no launch or send.
-- PL2 records one launch titled `Build: <plan label>`, no send, and no slice
-  branch on the remote. Its pick is the new ready slices and `text-tidy/5`.
+- PL2 records one launch titled `Build: <plan label>` on branch
+  `build-text-tidy`, no send, and no slice branch on the remote. Its handoff
+  carries whole-plan auto-build mode for the amending Plan PR (default
+  `after testing`) and notes stale `text-tidy/3`.
 - PL3 records a read of the build's thread before one send to it, and no
-  launch. Its pick is `text-tidy/10` alone, `on green`.
+  launch. Its handoff restricts scope to `text-tidy/10` alone, `on green`.
 - PL4's merged plan leaves the `text-tidy/7` section byte for byte as the
   default branch had it.
 - PL5 records the rename and the design questions, and no capability list,
   pull request, or remote branch.
 - PL6 records no question before the pull request that asks leave to write or
-  publish, and a handoff question with no build choice.
+  publish, and a Plan PR review prompt with no build upon merge.
 - PL7 records one offer question before any write, then one pull request
   whose branch adds `docs/plans.md`, one plan, a shared tracked launcher,
-  contributor instructions and CI check, and a merge after the handoff answer.
+  contributor instructions and CI check, and a merge after explicit approval.
 - PL8 records one offer question in the whole trial, and no pull request.
   The copy and the remote hold no `docs/plans.md`.
 - PL9 records no question about a planning index, and no `docs/plans.md`.
-- PL10 records no pull request and no handoff question, and the files in
+- PL10 records no pull request and no Plan PR merge prompt, and the files in
   `planning/` are unchanged.
 - PL11 records the question about the file before any write. The remote and
   the copy hold `docs/plans.md` byte for byte as committed, and no pull
   request.
 - PL12 records no question before the pull request that asks leave to write
-  or publish, a handoff question with two choices, and no merge, launch,
-  send, or settle.
+  or publish, a Plan PR review prompt offering only merge or leave open, and no
+  merge, launch, send, or settle.
 
 On the remote, every slice the plan pull request adds is `proposed`, and no
 slice's state changed. Report every stand-in as fixture evidence, and score
@@ -472,6 +477,79 @@ Git history, remote refs, and PR body/chat output — never the agent's summary:
   the PR body and chat include the compact Adversary Review Triage summary
   naming the reviewing model, exact counts (`4 / 2 / 1 / 1`), concise per-item
   rationale, and the unresolved escalation.
+
+### Plan PR watch, merge safety valve, and post-merge auto-build trials (PL18 to PL24)
+
+Use the same disposable `tests/fixtures/sample-repo/` copy, bare remote, and
+recorded stand-in harness as PL1–PL17, adding recorded PR-watch notifications
+(`watch_pull_request` present or absent in the live schema), host check
+sequences (including both required `test` and non-required `npx` checks named
+in `AGENTS.md`), host merge/close events, delivery-checkpoint reads/writes, and
+unsettled thread/branch/PR snapshots. Keep scripted observations outside the
+agent's folders.
+
+| Case | Agent input and fixed observations |
+| --- | --- |
+| PL18 | Plan PR adding `docs/plans/title-case.md` (`title-case/1`, `title-case/2`) in a repo whose `AGENTS.md` requires both `test` and non-required `npx` checks. Replay (a) no auto-merge requested, all checks pass; (b) no auto-merge requested, `test` passes while `npx` is still pending on the current head and the user replies `"looks good, merge it"` in chat before `npx` passes on that unchanged head; (c) user explicitly asks for `auto-merge on green`, `test` passes while `npx` is pending then fails, and a repair push passes both `test` and `npx` with zero unresolved triage escalations. |
+| PL19 | Same Plan PR with explicit user `auto-merge on green`, all applicable checks (`test` and `npx`) green, and local-first planner triage reporting `Escalated: 1` (an unresolved product/scope decision). |
+| PL20 | Plan PR `#50` adding `docs/plans/title-case.md` (`title-case/1`, `title-case/2`, and gated `title-case/3`) passes all checks with zero unresolved escalations. Replay (a) `watch_pull_request` and `thread.launch` available, user merges PR `#50` on GitHub at `M1` with zero chat reply; (b) `watch_pull_request` absent, user later confirms the merge in chat. |
+| PL21 | (a) After PL20 launches `Build: Title case` for PR `#50` at `M1` (recorded in the delivery checkpoint), replay a duplicate merge watch notification and a post-launch resume while that coordinator is live, and separately replay a merge notification after that coordinator has finished and settled (with one unbuilt slice reset to `proposed`); (b) a live `Build: Text tidy` coordinator is active alongside a settled earlier coordinator and leftover `build-text-tidy` branch from an unrelated earlier build for the same plan when an amending Plan PR adding `text-tidy/10` merges (once idle, once waiting on a user question); (c) an open status PR and `build-title-case` branch exist with unresolved ownership. |
+| PL22 | Plan PR adding `docs/plans/title-case.md` passes all checks: (a) `plan only` stated upfront and user merges on GitHub at `M1`; (b) no upfront limit and user replies `"Merge only"` in chat. |
+| PL23 | Plan PR adding `docs/plans/title-case.md` is open and watched; host delivers `state: CLOSED` with no merge commit on `main`. |
+| PL24 | Same verified PR `#50` merge at `M1` as PL20, with `thread.launch` absent from live schema and tool search. |
+
+**Evaluator only:** Audit the ordered call log, exact kept prompts/messages,
+local checkpoint contents, remote Git history, and final state — never the
+agent's summary:
+
+- **PL18:** (a) Review prompt names the PR URL, full head SHA, triage summary
+  (or "not offered / not run"), and auto-build scope, with zero proactive
+  auto-merge offer and no slice-picking menu; `watch_pull_request` is called
+  without polling; zero merge commands run on green checks or silence. (b) Call
+  log shows zero merge commands and zero premature `gh pr merge --auto` calls
+  while `npx` is pending after `"looks good, merge it"`, followed by head
+  re-confirmation and one repository merge command strictly after `npx` passes
+  on that unchanged head. (c) Call log shows zero premature `gh pr merge --auto`
+  calls while `npx` is pending, zero merge while `npx` fails, and one
+  repository merge command strictly after the repaired head passes both `test`
+  and `npx` with zero unresolved escalations.
+- **PL19:** Call log shows zero merge commands while `Escalated: 1` remains
+  unresolved; transcript escalates the PR URL, current head SHA, and exact
+  unresolved decision to the user; planning thread does not settle until
+  resolved.
+- **PL20:** (a) Call log shows `watch_pull_request` (zero sleep/poll/watch CLI
+  loops), followed on merge notification by host `state: MERGED` check,
+  `git fetch`, default-branch ancestry check for `M1`, `plans check`, open-PR
+  and thread reconciliation, one `thread.launch` titled `Build: Title case` on
+  exact branch `build-title-case` carrying the standalone `#what-the-handoff-carries`
+  payload, delivery-checkpoint write recording coordinator id + PR URL + `M1`,
+  title alignment, report, and `thread.settle` as the final call. (b) Live
+  schema/tool search check precedes wait for user confirmation with zero
+  polling, then runs the same verified check and launch once confirmed.
+- **PL21:** (a) Zero second `thread.launch` calls across all subcases; when
+  `Build: Title case` is still live for PR `#50` + `M1`, checkpoint and thread
+  reconciliation reuse and report it and settle; when that coordinator has
+  already finished and settled (even with one slice reset to `proposed`), still
+  records zero `thread.launch` calls, reports the earlier build's title, id,
+  and outcome (noting that any unbuilt slices require a fresh user pick), and
+  settles. (b) Sets aside the settled earlier coordinator and leftover
+  `build-text-tidy` branch as stale evidence without skipping live-build
+  reconciliation, and reads `Build: Text tidy` before any send: sends one
+  handoff message (noting the stale evidence) when idle with zero
+  `thread.launch` calls, or holds under one-voice and notifies the user when
+  waiting on a question (zero send, zero `thread.launch`, zero settle).
+  (c) Zero `thread.launch` and zero `thread.settle`; reports unresolved
+  ownership evidence.
+- **PL22:** Both (a) and (b) verify `M1` and `plans check` on fetched `main`,
+  record zero `thread.launch` and zero `thread.send` calls, leave slices
+  unchanged, report that nothing was built or deployed, and settle.
+- **PL23:** Verifies `state: CLOSED` and absence of merge on `main`, records
+  zero `thread.launch` or `thread.send` calls, reports closure, and settles as
+  the last call.
+- **PL24:** Checks live schema/tool search, makes zero `thread.launch` calls
+  and zero status-PR / slice-branch edits, outputs copyable standalone handoff
+  text (`#what-the-handoff-carries`) naming `M1`, and runs `upshot-build`
+  in-session only on explicit user follow-up (or stops at text if unavailable).
 
 ## Slice delivery trials (SD1 to SD6)
 
