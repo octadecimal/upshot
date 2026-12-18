@@ -2,6 +2,20 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [3.4.0] - 2026-12-18
+
+### Added
+
+- **Ad-hoc session observation schema, write locking, and snapshot deduplication (`ad-hoc-activity/1`, #201).** Added `kind: "session"` support (`source: "t3" | "claude-hook"`), SHA-256 `sessionKey`/`worktreeKey` correlation digests, per-record timestamps, monotonic `sequence` ordering (`compareAttempts`), private exclusive `<run-id>.lock` write serialization, 200-entry bounded retention for session-only run files, `linkedWorktreeKey()` in `tools/dashboard/registry.mjs`, `--worktree PATH` on `upshot dashboard publish`, overlay/API parity, 3-tier deduplication precedence in `tools/dashboard/snapshot.mjs`, and strict incomplete-coverage preservation.
+- **Unbound T3 thread discovery and explicit `dashboard t3-publish` (`ad-hoc-activity/2`, #202).** Extended `tools/dashboard/t3-reconciliation.mjs` with `{ includeUnbound: true }` transient overlay discovery (keeping default `reconcileT3Observations()` bound-only and read-only) and explicit `upshot dashboard t3-publish FILE` (`publishT3Sessions()`) persisting sanitized sessions under a deterministic per-project run file using strictly safe synthesized branch/worktree labels (never raw thread titles, paths, or prompts).
+- **Opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI (`ad-hoc-activity/3`, #203).** Added default-off, fast-exit `scripts/claude-activity-hook.cjs` (`UserPromptSubmit`, `Stop`, `SessionEnd`), `tools/dashboard/hooks-config.mjs`, `upshot dashboard hooks status|enable|disable`, `UPSHOT_CLAUDE_ACTIVITY_HOOK` override precedence, `.claude-plugin/plugin.json` wiring, and five-path Codex ZIP exclusion updates in `docs/install.md` and `tests/test_package.py`.
+- **Passive read-only Git worktree inventory (`ad-hoc-activity/4`, #200).** Added `tools/dashboard/worktrees.mjs` (`inspectProjectWorktrees()`) and fail-closed filter enumeration (`resolveDisabledFilterConfigArgs()`) in `tools/dashboard/plan-source.mjs` to attach display-safe `project.worktrees` and `project.sources.worktrees` (capped at 32 linked worktrees, excluding primary/bare checkouts, UNC paths, and unrelated repos) without altering `activeCount.verified`.
+- **Command Center UI for ad-hoc sessions and passive worktrees (`ad-hoc-activity/5`, #204).** Rendered distinct violet `Session` pills, badges, and `T3` / `Claude Code` source labels across Telemetry, Timeline, and Task Inspector with stable opaque `task.id` selection across multi-turn refreshes, hidden-sessions notices under plan filters, muted Overview worktree chips, and a collapsible Linked Worktrees drawer in Project view under strict zero-DOM-sink guards.
+
+### Changed
+
+- **Ad-hoc activity plan and website polish (#198, #199, #205, #206).** Completed [docs/plans/ad-hoc-activity.md](docs/plans/ad-hoc-activity.md), promoted three plan rules from merged slices into Decisions, and spanned the install card across full content width on `site/index.html`.
+
 ## [3.3.0] - 2026-12-17
 
 ### Added
@@ -89,6 +103,7 @@ All notable changes to Upshot are documented in this file.
 - **Zero-install plan CLI (#9, #13).** Added `tools/upshot.mjs` (`plans check|status|ready`) runnable via pinned `npx github:octadecimal/upshot#<sha>`.
 - **Out-of-the-box validation and packaging (#37, #40, #43, #54, #55).** Restricted runtime helpers to Node.js, Python, and Git standard libraries, moved diagrams to Mermaid, hardened preview launcher ownership checks, documented CI and merge-queue completion rules, added plugin directory packaging, and published `README.md`, `docs/`, `PRIVACY.md`, and `TERMS.md`.
 
+[3.4.0]: https://github.com/octadecimal/upshot/compare/08da6a53738b82378d1e496ef9694f0af0130fa6...v3.4.0
 [3.3.0]: https://github.com/octadecimal/upshot/compare/ab8b27680facdcb1e03bffb11f8153986707a925...v3.3.0
 [3.2.0]: https://github.com/octadecimal/upshot/compare/v3.1.1...ab8b27680facdcb1e03bffb11f8153986707a925
 [3.1.1]: https://github.com/octadecimal/upshot/compare/v3.1.0...v3.1.1

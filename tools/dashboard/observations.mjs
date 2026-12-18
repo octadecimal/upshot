@@ -131,8 +131,8 @@ function withRunLock(lockPath, fn) {
         || (process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY'));
       if (!retryable) throw error;
       const stat = lstatSync(lockPath, { throwIfNoEntry: false });
-      if (stat) {
-        if (!stat.isFile() || stat.nlink !== 1
+      if (stat && stat.nlink !== 0) {
+        if (!stat.isFile() || stat.nlink > 1
           || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)) {
           throw new Error('Unsafe dashboard observation lockfile.');
         }
