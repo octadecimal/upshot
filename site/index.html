@@ -60,7 +60,7 @@
           </div>
           <h1>Plan, build, and review software with coding agents.</h1>
           <p class="hero-lead">
-            Upshot is a structured workflow plugin and local Command Center. Compare designs before writing code, split features into parallel worktree pull requests, enforce red-green TDD and independent cross-provider review, and start with a single bug without adopting the full planning workflow.
+            Upshot is a structured workflow plugin and local Command Center. Compare designs, draft plans with a fresh-context frontier planner and cross-provider adversary review, auto-launch parallel worktree builds the moment your plan PR merges, and enforce fail-first TDD and independent code review. Start with a single bug or run the full automated pipeline.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#install">Get started</a>
@@ -179,46 +179,37 @@
           <!-- Step 3 -->
           <article class="wf-row">
             <div class="wf-copy">
-              <div class="wf-step">03 · Plans &amp; Parallel Builds</div>
-              <h3>Plans in Markdown, workers in isolated worktrees</h3>
+              <div class="wf-step">03 · Frontier Plan &amp; Adversary Review</div>
+              <h3>Fresh-context planning challenged before the PR opens</h3>
               <p>
-                Plans live right in your repository under <code>docs/plans/</code>. Each authorized slice gets its own Git worktree and pull request. Independent slices run together while downstream work waits for prerequisites to merge.
+                When brainstorming wraps up, Upshot dispatches a fresh-context frontier planner subagent (routed across Claude, Codex, and Gemini) to write a Markdown plan in <code>docs/plans/</code>. Before opening the Plan PR, a cross-provider adversary model reviews the draft locally for missing failure modes, hidden coupling, and weak slice boundaries, and the planner triages every finding.
               </p>
-              <div class="inline-cmd">
-                <code>node tools/upshot.mjs plans ready --all</code>
-              </div>
+              <p class="wf-note">
+                Plan PRs wait for your review by default, or auto-merge on green when explicitly requested (pausing if an escalation needs your product call).
+              </p>
             </div>
             <div class="specimen">
-              <div class="spec-head">Slice dependency graph · Isolated worktrees</div>
-              <div class="dag">
-                <div class="dag-col">
-                  <div class="dag-node is-parallel">
-                    <div class="dag-title">CSV writer</div>
-                    <div class="dag-meta mint">● Parallel · PR #41</div>
-                  </div>
-                  <div class="dag-node is-parallel">
-                    <div class="dag-title">Export dialog</div>
-                    <div class="dag-meta mint">● Parallel · PR #42</div>
-                  </div>
+              <div class="spec-head">Local-first plan pipeline · Clean on first PR open</div>
+              <div class="tdd-grid">
+                <div class="tdd-card">
+                  <div class="tdd-label sky">01 · Frontier planner</div>
+                  <code>docs/plans/release-24.md</code>
+                  <p>Fresh context with only the agreed design brief and repo state.</p>
                 </div>
-                <div class="dag-arrow" aria-hidden="true">→</div>
-                <div class="dag-col">
-                  <div class="dag-node">
-                    <div class="dag-title">Connect export</div>
-                    <div class="dag-meta amber">◷ Waits on both</div>
-                  </div>
+                <div class="tdd-card">
+                  <div class="tdd-label amber">02 · Adversary review</div>
+                  <div class="tdd-out amber">12 concrete findings</div>
+                  <p>Second provider checks failure modes, coupling, and slice boundaries.</p>
                 </div>
-                <div class="dag-arrow" aria-hidden="true">→</div>
-                <div class="dag-col">
-                  <div class="dag-node">
-                    <div class="dag-title">Browser test</div>
-                    <div class="dag-meta sky">◷ End-to-end</div>
-                  </div>
+                <div class="tdd-card">
+                  <div class="tdd-label mint">03 · Planner triage</div>
+                  <div class="tdd-out mint">✓ Fixed locally</div>
+                  <p>Planner resolves valid findings or escalates product tradeoffs before opening the PR.</p>
                 </div>
               </div>
               <div class="decision-bar">
-                <span class="pill-dim">CI check</span>
-                <span><code>npm run upshot -- plans check</code> validates slice status and dependencies.</span>
+                <span class="pill-sky">Safety valve</span>
+                <span>Even with explicit auto-merge on green, unresolved product or scope escalations pause for your decision.</span>
               </div>
             </div>
           </article>
@@ -226,10 +217,57 @@
           <!-- Step 4 -->
           <article class="wf-row">
             <div class="wf-copy">
-              <div class="wf-step">04 · Test-Driven Development</div>
-              <h3>Reproduce the failure before writing the fix</h3>
+              <div class="wf-step">04 · Auto-Scheduled Parallel Builds</div>
+              <h3>Merge the plan PR and watch parallel waves launch</h3>
               <p>
-                When the export dialog promises 24 rows but downloads 10, the same worker writes a failing test that hits the real bug, makes the smallest fix, and refactors while keeping both cases green.
+                As soon as your Plan PR merges to the default branch, Upshot reactively launches a dedicated Build Coordinator thread. It reads the merged plan as ground truth, schedules optimal parallel waves from the dependency graph, and dispatches every ready slice into an isolated Git worktree subagent automatically.
+              </p>
+              <div class="inline-cmd">
+                <code>node tools/upshot.mjs plans ready --all</code>
+              </div>
+            </div>
+            <div class="specimen">
+              <div class="spec-head">Whole-plan wave scheduling · Isolated worktree subagents</div>
+              <div class="dag">
+                <div class="dag-col">
+                  <div class="dag-node is-parallel">
+                    <div class="dag-title">CSV writer</div>
+                    <div class="dag-meta mint">● Wave 1 · PR #41</div>
+                  </div>
+                  <div class="dag-node is-parallel">
+                    <div class="dag-title">Export dialog</div>
+                    <div class="dag-meta mint">● Wave 1 · PR #42</div>
+                  </div>
+                </div>
+                <div class="dag-arrow" aria-hidden="true">→</div>
+                <div class="dag-col">
+                  <div class="dag-node">
+                    <div class="dag-title">Connect export</div>
+                    <div class="dag-meta amber">◷ Wave 2 · waits</div>
+                  </div>
+                </div>
+                <div class="dag-arrow" aria-hidden="true">→</div>
+                <div class="dag-col">
+                  <div class="dag-node">
+                    <div class="dag-title">Browser test</div>
+                    <div class="dag-meta sky">◷ Wave 3 · E2E</div>
+                  </div>
+                </div>
+              </div>
+              <div class="decision-bar">
+                <span class="pill-mint">Auto-handoff</span>
+                <span>Merging the Plan PR kicks off the Build Coordinator automatically; <code>plans check</code> validates dependencies in CI.</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 5 -->
+          <article class="wf-row">
+            <div class="wf-copy">
+              <div class="wf-step">05 · Test-Driven Development</div>
+              <h3>Write a failing test first, then prove the fix</h3>
+              <p>
+                For behavior changes, the same worker writes a failing test before touching production code and confirms it fails for the intended reason. A test written after the fix never proves it could have caught the bug; watching it fail on the real assertion turns the test into real regression evidence, not ceremony.
               </p>
               <p class="wf-note">
                 Works standalone for a single bug, with no plan required.
@@ -239,30 +277,34 @@
               <div class="spec-head">Red → Green → Refactor</div>
               <div class="tdd-grid">
                 <div class="tdd-card">
-                  <div class="tdd-label rose">01 · Red</div>
+                  <div class="tdd-label rose">01 · Red (before fix)</div>
                   <code>exportRows(res).length</code>
                   <div class="tdd-out rose">× Expected 24, received 10</div>
-                  <p>Only the paginated slice was read.</p>
+                  <p>Proves the test catches the wrong row count, not an import or setup error.</p>
                 </div>
                 <div class="tdd-card">
                   <div class="tdd-label amber">02 · Green</div>
                   <code>scope === "page"<br>? res.page<br>: res.matches</code>
-                  <p>Smallest change that satisfies both scopes.</p>
+                  <p>Smallest production change that satisfies both scopes.</p>
                 </div>
                 <div class="tdd-card">
                   <div class="tdd-label mint">03 · Refactor</div>
                   <div class="tdd-out mint">✓ All matches · 24 rows</div>
                   <div class="tdd-out mint">✓ This page · 10 rows</div>
-                  <p>Selection extracted; both cases rerun.</p>
+                  <p>Selection extracted; both cases rerun and stay green.</p>
                 </div>
+              </div>
+              <div class="decision-bar">
+                <span class="pill-rose">Why fail first</span>
+                <span>If a test passes immediately or fails on fixture setup, it never proved the behavior is protected against future regressions.</span>
               </div>
             </div>
           </article>
 
-          <!-- Step 5 -->
+          <!-- Step 6 -->
           <article class="wf-row">
             <div class="wf-copy">
-              <div class="wf-step">05 · Independent Review</div>
+              <div class="wf-step">06 · Independent Code Review</div>
               <h3>Second-provider review that verifies its findings</h3>
               <p>
                 Ask a model from another provider to review the plan or pull request. Upshot checks each finding against agreed behavior and the actual code before reporting back, catching edge cases a first-page test misses.
@@ -297,10 +339,10 @@
             </div>
           </article>
 
-          <!-- Step 6 -->
+          <!-- Step 7 -->
           <article class="wf-row">
             <div class="wf-copy">
-              <div class="wf-step">06 · Browser Check &amp; Preview</div>
+              <div class="wf-step">07 · Browser Check &amp; Preview</div>
               <h3>Test the full flow and stay in control of merges</h3>
               <p>
                 A browser test catches missing wiring when the UI says <em>This page</em> but downloads all 24 rows. Upshot repairs ordinary CI failures, starts a local preview with a short checklist, and merges only on your explicit approval.
@@ -338,13 +380,13 @@
             </div>
           </article>
 
-          <!-- Step 7 -->
+          <!-- Step 8 -->
           <article class="wf-row">
             <div class="wf-copy">
-              <div class="wf-step">07 · Routing, Usage &amp; Resume</div>
-              <h3>Respect subscription limits and switch providers cleanly</h3>
+              <div class="wf-step">08 · Routing, Usage &amp; Resume</div>
+              <h3>3-way frontier routing, subscription limits, and clean handoffs</h3>
               <p>
-                Use Upshot with one agent, or route across providers using host tools, preferences, capacity readings, and opt-in local outcomes. Save a local checkpoint to resume on another provider or machine without duplicating work.
+                Use Upshot with one agent, or route planning, implementation, and review across Claude, Codex, and Gemini using host tools, preferences, capacity readings, and opt-in local outcomes. Save a local checkpoint to resume on another provider or machine without duplicating work.
               </p>
               <blockquote class="prompt-quote">
                 “Reserve 20% of Codex for me this week. Keep Claude available for reviews.”
@@ -478,7 +520,7 @@
           <div class="eyebrow">Optional companion</div>
           <h3>Works standalone, and even better with T3 Code</h3>
           <p>
-            Upshot runs happily with a single coding agent. With optional <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>, you can also delegate across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
+            Upshot runs happily with a single coding agent. With optional <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>, you also get 3-way cross-provider delegation, reactive Plan PR watching that auto-launches Build Coordinator threads, parallel worktree subagents, inline mockup previews, and independent adversary reviews.
           </p>
           <div class="link-row">
             <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">Visit t3.codes ↗</a>
@@ -652,12 +694,13 @@ I request the subagent delegation and model selection that Upshot's routing call
             <span class="brand-name">Upshot</span>
           </div>
           <p class="maker-line">
-            Built and maintained by <strong>Dylan Heyes</strong> · <a href="https://www.octadecimal.com" target="_blank" rel="noopener noreferrer">www.octadecimal.com</a>
+            Built and maintained by <strong>Dylan Heyes</strong> (<a href="https://www.octadecimal.com" target="_blank" rel="noopener noreferrer">www.octadecimal.com</a>)
           </p>
         </div>
 
         <nav class="footer-links" aria-label="Footer links">
           <a href="https://github.com/octadecimal/upshot" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/octadecimal/upshot/blob/main/docs/workflow.md" target="_blank" rel="noopener noreferrer">Workflow docs</a>
           <a href="https://github.com/octadecimal/upshot/blob/main/docs/install.md" target="_blank" rel="noopener noreferrer">Install docs</a>
           <a href="https://github.com/octadecimal/upshot/blob/main/docs/work-dashboard.md" target="_blank" rel="noopener noreferrer">Dashboard docs</a>
           <a href="https://github.com/octadecimal/upshot/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
