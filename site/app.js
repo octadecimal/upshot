@@ -78,23 +78,23 @@
   const DASH_META = {
     timeline: {
       title: "Command Center · Timeline",
-      caption: "<strong>Timeline</strong> — Active slices pinned first, live shared capacity strip, and sticky routing inspector explaining why Astra took over independent review when Fable hit 0%."
+      caption: "<strong>Timeline:</strong> Active slices pinned first, live shared capacity strip, and sticky routing inspector explaining why Astra took over independent review when Fable hit 0%."
     },
     board: {
       title: "Command Center · Board",
-      caption: "<strong>Board</strong> — Slices grouped into In progress, Authorized, Proposed, and Merged, with a docked inspector showing dependencies and readiness."
+      caption: "<strong>Board:</strong> Slices grouped into In progress, Authorized, Proposed, and Merged, with a docked inspector showing dependencies and readiness."
     },
     graph: {
       title: "Command Center · Dependency Graph",
-      caption: "<strong>Dependency Graph</strong> — Live slice graph showing merged prerequisites in mint and waiting prerequisites in dashed amber."
+      caption: "<strong>Dependency Graph:</strong> Live slice graph showing merged prerequisites in mint and waiting prerequisites in dashed amber."
     },
     insights: {
       title: "Command Center · Insights",
-      caption: "<strong>Insights</strong> — Opt-in local learning (non-overlapping 95% Wilson confidence intervals), merged routing policy, and curated host-by-role model profiles."
+      caption: "<strong>Insights:</strong> Opt-in local learning (non-overlapping 95% Wilson confidence intervals), merged routing policy, and curated host-by-role model profiles."
     },
     overview: {
       title: "Command Center · All-projects Overview",
-      caption: "<strong>Overview</strong> — Only repositories you explicitly register appear here, highlighting active model allocation and any project waiting for human testing."
+      caption: "<strong>Overview:</strong> Only repositories you explicitly register appear here, highlighting active model allocation and any project waiting for human testing."
     }
   };
 

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Upshot — Plan, build, and review software with coding agents</title>
+  <title>Upshot: Plan, build, and review software with coding agents</title>
   <meta name="description" content="A local plugin for Claude Code, Codex, and Antigravity. Compare designs, split features into parallel pull requests, enforce TDD and cross-provider review, and track slices in a local Command Center.">
   <link rel="canonical" href="https://upshot-plugin.com/">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://upshot-plugin.com/">
-  <meta property="og:title" content="Upshot — Plan, build, and review software with coding agents">
+  <meta property="og:title" content="Upshot: Plan, build, and review software with coding agents">
   <meta property="og:description" content="Compare designs, build slices in parallel Git worktrees, enforce red-green TDD and independent cross-provider review, and inspect everything in a local Command Center.">
   <meta property="og:image" content="https://upshot-plugin.com/assets/readme/atlas-project.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -81,11 +81,11 @@
               <span class="chrome-label">Command Center · All projects</span>
               <span class="chrome-pill">Local loopback</span>
             </div>
-            <button class="shot-zoom-trigger" type="button" data-zoom-src="assets/readme/atlas-overview.png" data-zoom-caption="All-projects Overview — registered repositories, active tasks, and which project needs human review." aria-label="Expand All-projects Overview screenshot">
+            <button class="shot-zoom-trigger" type="button" data-zoom-src="assets/readme/atlas-overview.png" data-zoom-caption="All-projects Overview: registered repositories, active tasks, and which project needs human review." aria-label="Expand All-projects Overview screenshot">
               <img src="assets/readme/atlas-overview.png" alt="Upshot Command Center All-projects Overview showing four registered projects, six active tasks across Gemini, Astra, and Claude Sonnet, and one project waiting for hands-on testing." width="1440" height="840">
             </button>
             <figcaption class="shot-bar">
-              <span><strong>Command Center included</strong> — live local timeline, board, DAG &amp; routing evidence.</span>
+              <span><strong>Command Center included:</strong> live local timeline, board, DAG &amp; routing evidence.</span>
               <a class="jump-link" href="#dashboard">Explore all 5 views ↓</a>
             </figcaption>
           </figure>
@@ -100,7 +100,7 @@
           <div class="eyebrow">01 · The Workflow</div>
           <h2>From first question to merged pull request</h2>
           <p>
-            Follow one feature — adding CSV export to a paginated table — to see how Upshot structures design decisions, parallel execution, verification, and multi-provider routing.
+            Follow one feature (adding CSV export to a paginated table) to see how Upshot structures design decisions, parallel execution, verification, and multi-provider routing.
           </p>
         </div>
 
@@ -232,7 +232,7 @@
                 When the export dialog promises 24 rows but downloads 10, the same worker writes a failing test that hits the real bug, makes the smallest fix, and refactors while keeping both cases green.
               </p>
               <p class="wf-note">
-                Works standalone for a single bug — no plan required.
+                Works standalone for a single bug, with no plan required.
               </p>
             </div>
             <div class="specimen">
@@ -265,7 +265,7 @@
               <div class="wf-step">05 · Independent Review</div>
               <h3>Second-provider review that verifies its findings</h3>
               <p>
-                Ask a model from another provider to review the plan or pull request. Upshot checks each finding against agreed behavior and the actual code before reporting back — catching edge cases a first-page test misses.
+                Ask a model from another provider to review the plan or pull request. Upshot checks each finding against agreed behavior and the actual code before reporting back, catching edge cases a first-page test misses.
               </p>
               <blockquote class="prompt-quote">
                 “What happens if I export from the last page?”
@@ -315,19 +315,19 @@
                 <li>
                   <label>
                     <input type="checkbox" checked>
-                    <span>Open Export — confirm row count is clear before downloading.</span>
+                    <span>Open Export and confirm the row count is clear before downloading.</span>
                   </label>
                 </li>
                 <li>
                   <label>
                     <input type="checkbox" checked>
-                    <span>Switch to <strong>This page</strong> on page 3 — verify downloaded IDs match 21–24.</span>
+                    <span>Switch to <strong>This page</strong> on page 3 and verify downloaded IDs match 21–24.</span>
                   </label>
                 </li>
                 <li>
                   <label>
                     <input type="checkbox">
-                    <span>Cancel and reopen Export — confirm default resets to all 24 matches.</span>
+                    <span>Cancel and reopen Export to confirm the default resets to all 24 matches.</span>
                   </label>
                 </li>
               </ul>
@@ -382,7 +382,7 @@
               </div>
               <div class="decision-bar">
                 <span class="pill-amber">Fallback</span>
-                <span>Fable hit 0% — independent review moved to Astra via Codex while Gemini kept building. Paid credits always ask first.</span>
+                <span>Fable hit 0%, so independent review moved to Astra via Codex while Gemini kept building. Paid credits always ask first.</span>
               </div>
             </div>
           </article>
@@ -397,7 +397,7 @@
           <div class="eyebrow">02 · The Command Center</div>
           <h2>See every slice, route, and confidence interval</h2>
           <p>
-            A local loopback dashboard that reads your repository plans, sanitized capacity snapshots, and opt-in routing outcomes. Tracked repo files stay strictly read-only — changes happen in chat.
+            A local loopback dashboard that reads your repository plans, sanitized capacity snapshots, and opt-in routing outcomes. Tracked repo files stay strictly read-only; changes happen in chat.
           </p>
         </div>
 
@@ -451,7 +451,7 @@
               <button class="stage-zoom-btn" id="dash-zoom-btn" type="button" aria-label="Zoom current dashboard screenshot">Expand ⤢</button>
             </div>
             <figcaption class="shot-bar">
-              <span id="dash-caption"><strong>Timeline</strong> — Active slices pinned first, live shared capacity strip, and sticky routing inspector explaining why Astra took over independent review when Fable hit 0%.</span>
+              <span id="dash-caption"><strong>Timeline:</strong> Active slices pinned first, live shared capacity strip, and sticky routing inspector explaining why Astra took over independent review when Fable hit 0%.</span>
             </figcaption>
           </figure>
         </div>
@@ -465,7 +465,7 @@
           <div class="eyebrow">Built with itself</div>
           <h3>Upshot planned and coordinated its own 3.0 release</h3>
           <p>
-            No pitch deck — the repository’s own history is the proof. Of the 16 slices in the 3.0 plan, nine could start independently across parallel worktrees and pull requests.
+            No pitch deck: the repository’s own history is the proof. Of the 16 slices in the 3.0 plan, nine could start independently across parallel worktrees and pull requests.
           </p>
           <div class="link-row">
             <a href="https://github.com/octadecimal/upshot/blob/main/docs/plans/upshot-routing.md" target="_blank" rel="noopener noreferrer">Read the 3.0 plan ↗</a>
@@ -476,7 +476,7 @@
 
         <div class="proof-card">
           <div class="eyebrow">Optional companion</div>
-          <h3>Works standalone — even better with T3 Code</h3>
+          <h3>Works standalone, and even better with T3 Code</h3>
           <p>
             Upshot runs happily with a single coding agent. With optional <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>, you can also delegate across providers, run slices in separate threads and worktrees, follow PRs and CI, preview mockups inline, and request independent reviews.
           </p>
@@ -669,7 +669,7 @@ I request the subagent delegation and model selection that Upshot's routing call
 
       <div class="footer-disclaimer">
         <p>
-          <strong>Disclaimer:</strong> Upshot is an independent project by Dylan Heyes (<a href="https://www.octadecimal.com" target="_blank" rel="noopener noreferrer">octadecimal.com</a>) and is not affiliated with, sponsored by, or endorsed by Anthropic, OpenAI, Google, or T3 Code. Upshot is local files that you install — no Upshot server, no account, no telemetry, and no analytics. Each coding agent runs under its provider’s own terms and privacy policy, and agents act with your credentials in your repositories; always review proposed changes before approving a merge. This static website uses zero cookies, third-party scripts, or tracking.
+          <strong>Disclaimer:</strong> Upshot is an independent project by Dylan Heyes (<a href="https://www.octadecimal.com" target="_blank" rel="noopener noreferrer">octadecimal.com</a>) and is not affiliated with, sponsored by, or endorsed by Anthropic, OpenAI, Google, or T3 Code. Upshot is local files that you install, with no Upshot server, no account, no telemetry, and no analytics. Each coding agent runs under its provider’s own terms and privacy policy, and agents act with your credentials in your repositories; always review proposed changes before approving a merge. This static website uses zero cookies, third-party scripts, or tracking.
         </p>
         <p>
           Licensed under the <a href="https://github.com/octadecimal/upshot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial License 1.0.0</a>. Copies received under MIT (including tagged release v2.0.0) retain their rights; see <a href="https://github.com/octadecimal/upshot/blob/main/NOTICE" target="_blank" rel="noopener noreferrer">NOTICE</a> and <a href="https://github.com/octadecimal/upshot/blob/main/LICENSE-MIT" target="_blank" rel="noopener noreferrer">LICENSE-MIT</a>. Commercial licensing inquiries can go to the <a href="https://github.com/octadecimal/upshot/issues" target="_blank" rel="noopener noreferrer">public issue tracker</a>.
