@@ -1,10 +1,8 @@
 # Plugin freshness
 
-**Status:** proposed
+**Status:** complete
 
-Proposed on Dec 18, 2026 after a build coordinator received instructions
-from an older plugin cache. The user chose a merge policy for every slice.
-No slice is authorized to start yet.
+Completed on Dec 18, 2026. All three slices merged (`#213`, `#212`, `#211`).
 
 [Planning index](../plans.md)
 
@@ -42,6 +40,9 @@ on a machine that missed the refresh.
    (user, Dec 18, 2026).
 4. Apply “merge on green for all” to every slice in this plan (user,
    Dec 18, 2026).
+5. Decision 1 covers every handoff surface through
+   [skills in a handoff](../../references/threads.md#skills-in-a-handoff).
+   Other pages link it and restate nothing (promoted from #213).
 
 ## Slices
 
