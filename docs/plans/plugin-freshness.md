@@ -29,9 +29,11 @@ on a machine that missed the refresh.
 1. Invoke skills by name or resolve the active plugin root on the receiving
    machine. Never embed versioned plugin cache paths in any skill handoff
    (user, Dec 18, 2026).
-2. Plan checks local plugin freshness before handing off to Build. Build
-   checks independently at startup. Refresh stale installations before
-   launching slices (user, Dec 18, 2026).
+2. Plan checks local guidance before handing off to Build. Build checks
+   independently at startup. Each run resolves the latest published Upshot
+   release tag once and reuses that snapshot on resume. Unreleased changes
+   on `main` do not make an installation stale. Automatically refresh only
+   confirmed stale guidance from a refreshable local source (user, Dec 18, 2026).
 3. After publishing Upshot, automatically refresh the local installation
    and every reachable linked T3 environment discovered through
    `t3_environment_links`, without another confirmation. This replaces the
@@ -43,14 +45,18 @@ on a machine that missed the refresh.
 
 ## Slices
 
-All three slices can start together. Slice 1 owns how prompts locate skills.
-Slice 2 owns the checks at Plan and Build entry points. Slice 3 owns the
-repository's release workflow. Both refresh callers can use the existing
-[installation-only procedure](../../skills/upshot-update/SKILL.md#refresh-existing-installations)
-and provider fixtures independently. Each slice owns its own scenarios and
-package assertions. Slices 2 and 3 each document their new access in
-[`PRIVACY.md`](../../PRIVACY.md) and update its “Last changed” date in the
-same PR.
+All three slices can start and be tested independently. Slices 2 and 3 can
+each use the existing [installation-only procedure](../../skills/upshot-update/SKILL.md#refresh-existing-installations)
+and provider fixtures. In `skills/upshot-plan/planning-with-plans.md` and
+`skills/upshot-build/SKILL.md`, slice 1 owns prompt wording and slice 2
+owns preflight. The same split applies to provider lookup and refresh
+guidance. Slice 3 owns the repository's release workflow.
+
+Each slice owns its cases in `tests/scenarios.md`. Slices 2 and 3 each
+document their access in [`PRIVACY.md`](../../PRIVACY.md) and update its
+“Last changed” line in the same PR. A clean integration order is 1, 2, 3.
+Build can merge in another order and reconcile shared edits on conflict,
+keeping all scenarios, disclosures and the latest date.
 
 ### Slice 1: Resolve skills in the receiving session
 
@@ -65,20 +71,32 @@ or removal of an old cache.
 
 Apply decision 1 to [thread prompts](../../references/threads.md#launching-a-thread),
 [Plan handoffs](../../skills/upshot-plan/planning-with-plans.md#what-the-handoff-carries),
+[Build instructions](../../skills/upshot-build/SKILL.md),
 [slice prompts](../../skills/upshot-build/references/slice-prompt.md) and
 other skill handoffs, including resumed, forwarded and pasted instructions.
-Use the receiver's supported invocation, such as `upshot:upshot-build`.
-When a file is needed, resolve its relative path from the receiver's active
-plugin root. Ignore legacy cache locations as instructions. If the skill
-cannot be resolved, report it and hold the affected action. Preserve plan
-paths, merge evidence, scope, ownership and repository command pins.
+Name the skill neutrally, for example `upshot-build`. Tell the receiver to
+invoke it using its own provider and resolve bundled files relative to its
+active plugin root. Ignore legacy cache paths. If a required skill or file
+cannot be resolved, report it and hold only that action. Preserve plan paths,
+merge evidence, scope, ownership and repository command pins.
 
-**Verify** Add a guard in `tests/test_package.py` for versioned Windows and
-POSIX cache paths in handoff templates. In `tests/scenarios.md`, send from
-an old cache to a different active root, then remove the old cache. Inspect
-new, reused and copyable Build prompts and the resulting slice prompt.
-Check that all use the receiver's skills, retain authority unchanged and
-stop safely when the requested skill is missing.
+Document invocation and active-root lookup in each provider guide. Match
+the receiver's enabled Upshot installation to its provider records and
+manifest. Use the confirmed direct folder or active installed copy for
+[Claude Code](../../references/providers/claude-code.md), the provider's
+verified installed cache for [Codex](../../references/providers/codex.md)
+and the enabled staged package for [Antigravity](../../references/providers/antigravity.md).
+Never guess from a cache version or use the sender's root.
+
+**Verify** In `tests/scenarios.md`, inspect the fully rendered prompts for a
+new, reused and copyable Build handoff and the resulting slice dispatch.
+Start the sender in an old cache, remove it before receipt and give each
+provider a different active root. Verify runtime expansion emits no versioned
+Windows or POSIX cache path, each receiver uses its own skills with unchanged
+authority and a missing skill stops only the affected action. Supplement
+this with `tests/test_package.py` assertions that handoff templates instruct
+neutral invocation and active-root resolution and contain no hardcoded
+versioned cache paths on either platform.
 
 ### Slice 2: Check local guidance before handoff and build startup
 
@@ -88,9 +106,9 @@ stop safely when the requested skill is missing.
 **Outcome** Plan and Build each detect stale files and stale session
 instructions independently of the sender's prompt format.
 
-**Changes for members** Stale installations refresh automatically. When
-the session needs a reload, members see what is stale and how to resume
-the same build.
+**Changes for members** Plan and Build refresh confirmed stale local
+installations when safe. If they cannot verify or safely update a source,
+they warn and continue. Running coordinators keep their work.
 
 Apply decision 2 at these points.
 
@@ -101,35 +119,69 @@ Apply decision 2 at these points.
   the planning index and before recording a pick or launching work. Cover
   direct invocation, resumed coordinators and additions to running builds.
   Keep read-only inquiries and explicit no-update limits read-only.
-- Use one shared preflight for both callers. From a neutral directory,
-  compare the effective installation with one verified canonical upstream
-  `main` snapshot per check, following Update's source, scope, ancestry, race and
-  complete artifact checks. Use [Claude Code](../../references/providers/claude-code.md#refresh-an-installed-plugin)
-  records from `claude plugin list --json` and the marketplace list. A
-  confirmed `readFromFolder` takes precedence over an old `installPath`.
-  Use [Codex discovery](../../references/providers/codex.md#refresh-an-installed-plugin)
-  for Codex. Leave verified current files alone. For stale installations,
-  run only the installation refresh against that snapshot and verify again.
-  Keep these checks separate from the calling repository's pinned command.
-  Never enroll providers, clear caches, discover project pins or invoke
-  Update's combined mode.
-- Compare guidance actually loaded with the verified files. When stale or
-  unknown, use a supported reload or fresh session and verify what it read
-  by reading the relevant skills and references from the verified root.
-  Carry the checkpoint and recheck ownership before continuing. If freshness
-  cannot be established, report the reason and recovery step, hold the
-  affected handoff or launch and preserve existing work. Never treat a
-  successful provider command as evidence that a running agent reloaded.
+
+Give both callers one shared preflight. In [Update](../../skills/upshot-update/SKILL.md),
+explicitly authorize only installation refresh for this preflight. Keep
+UR14's ordinary automatic skill selection read-only. Never invoke combined
+mode, inspect or edit project pins, enroll providers or clear caches.
+
+1. From a neutral directory, resolve the canonical repository's latest
+   published release and peel its tag to a verified commit. Record tag and
+   SHA in the run's checkpoint. Reuse them for retries, additions and resumes
+   while rechecking local evidence. Never fall back to `main`, a draft or a
+   bare tag. Leave Update's ordinary target selection unchanged.
+2. Apply Update's identity, user scope, cleanliness, ancestry and complete
+   artifact checks to the effective installation. For [Claude Code](../../references/providers/claude-code.md#refresh-an-installed-plugin),
+   corroborate `claude plugin list --json` with the marketplace list. A
+   confirmed `readFromFolder` takes precedence over an old `installPath`.
+   Follow [Codex discovery](../../references/providers/codex.md#refresh-an-installed-plugin)
+   for Codex. Leave matching files and verified newer installations alone.
+3. If proof or safe local refresh is unavailable, warn with the reason,
+   record `unknown` and exit preflight without blocking work or changing the
+   installation. This includes offline or ambiguous lookups, incomplete or
+   malformed provider records, remote-only
+   GitHub marketplaces, dirty or divergent sources and Antigravity, which
+   lacks a verified automatic refresh procedure in Update.
+4. Only confirmed stale guidance with a verified refreshable source can
+   hold the handoff or dispatch. For an older artifact or proven content
+   mismatch at the same version, refresh against the recorded commit using
+   Update's checks before and after each write. Reverify the complete
+   artifact. If another run advances a shared source, recheck its
+   identity, cleanliness, ancestry and effective artifact. Accept a verified
+   match or newer canonical descendant and continue without rollback or
+   duplicate refresh. If only the source advanced to the target, refresh
+   the still-stale provider copy. Apply step 3 if safe refresh is no longer
+   possible. If a refresh fails and staleness remains confirmed on a
+   refreshable source, report recovery and hold only the affected action.
+5. Compare loaded guidance with the verified files. After a refresh or if
+   loaded guidance is stale or unknown, reread the relevant skills and
+   references together from the verified active root in the same session.
+   Record what was read. A successful command or a single
+   on-demand reference read cannot prove a reload. Align Update and provider
+   reload advice with this rule. Preserve the checkpoint and coordinator,
+   repeating [Plan's ownership and duplicate checks](../../skills/upshot-plan/planning-with-plans.md#6-hand-off-to-a-build)
+   before sending or launching. Never replace a coordinator to reload it.
 
 **Verify** Add Plan and Build cases to `tests/scenarios.md` using the
 [installed refresh trials](../../tests/behavioral-regressions.md#installed-refresh-trials-ur1-to-ur19).
-Exercise a current direct folder with a stale cache record, an older
-installation, a same-version content mismatch, an offline lookup, a dirty
-source, a failed refresh and a stale running coordinator. Verify the order
-of checks, writes and launches, including a direct Build with no sender.
-Replay a merged-plan handoff through resume to one slice launch with no
-duplicate coordinator or pin change. Run `tests/test_package.py` against
-both entry points and their shared references.
+
+- Simulate a machine that missed publication. Direct Build with no sender
+  detects and repairs the older installation before dispatch. Repeat with a
+  same-version mismatch. A failed repair that leaves confirmed stale files
+  on a refreshable source holds dispatch. A current direct folder with a
+  stale cache record and newer unreleased `main` needs no write. Move the
+  latest release on resume and assert one lookup per run.
+- For a remote-only marketplace, Antigravity, offline lookup, dirty or
+  divergent source and partial or malformed `claude plugin list --json`,
+  expect a warning, `unknown`, no mutation and continued work. Repeat UR14
+  outside preflight and confirm no refresh or project change.
+- Race Plan and Build against a shared source. Verify one advance, independent
+  artifact checks and no rollback or unnecessary hold. Let a live coordinator
+  read a changed reference while retaining old skill text. Verify it rereads
+  both from the verified root. Replay the merged-plan handoff through resume
+  with one coordinator, one slice launch and unchanged pins.
+
+Run `tests/test_package.py` against both entry points and their shared references.
 
 ### Slice 3: Refresh installations after confirmed publication
 
@@ -140,19 +192,31 @@ both entry points and their shared references.
 refreshes installations and reports each result. It can run against the
 existing Update procedure without a Plan or Build session.
 
-Apply decision 3 to the opening gates, diagram, publication follow-up and
-report in the same PR.
+Apply decision 3 to the opening gates, diagram, Publish approval prompt,
+publication follow-up and report in `.agents/skills/upshot-release/SKILL.md`.
 
-- Keep release merge and publication approvals separate. Confirm on the
-  host that the release is published and its tag resolves to the recorded
-  merge commit before refreshing. A merge, draft, tag alone or failed
-  publication triggers no refresh. Keep downstream pin changes opt-in.
-- Run `upshot-update local-only` on the publishing machine. Discover linked environments
-  with `t3_environment_links` and deduplicate by environment ID, excluding
-  the local one. For each reachable link, use a supported T3 action scoped
-  to that environment, such as `delegate_task` with `target.environmentId`,
-  to run the same installation-only procedure there. An accepted dispatch
-  stays pending until the target returns its result.
+- Keep merge and publication approvals separate. The Publish prompt must
+  disclose that publication automatically refreshes existing installations
+  locally and on reachable linked machines without a second prompt. Honor
+  `local-only`, `no-push` and similar limits throughout. Skip remote work
+  under a local-only restriction and suppress any other prohibited action.
+  Downstream pin changes still require separate approval.
+- Confirm on the host that the release is published and its tag resolves
+  to the recorded merge commit before refreshing. A merge, draft, tag alone
+  or failed publication triggers no refresh.
+- Run `upshot-update local-only` on the publishing machine. Discover linked
+  environments with `t3_environment_links` and deduplicate by environment ID,
+  excluding the local one. Skip expired or unreachable links with a reason.
+- For each reachable environment, scope `t3_project_list` and
+  `orchestrator_capabilities` to its ID. Select an active project by canonical
+  repository identity or use a known neutral project. Select an eligible
+  child provider and model under the routing policy and access limits. If
+  either selection cannot be verified, report the target as blocked and
+  explain what is missing. Never guess or create a project.
+- Pass those environment-local IDs and model to `delegate_task` in
+  `target.environmentId`, `target.projectId`, `target.providerInstanceId`
+  and `target.model`. Run the same installation-only procedure from a
+  neutral directory. An accepted dispatch stays pending until it reports.
   Each target verifies its own provider records and canonical snapshot,
   which must contain the published commit. Never downgrade a newer source.
 - Send only the release identity, expected commit and bounded refresh
@@ -168,11 +232,12 @@ report in the same PR.
   repeating successful work.
 
 **Verify** Use stubbed publication, provider and T3 responses in
-`tests/scenarios.md`. Exercise a local-only host, duplicate links, reachable
-current and stale installs, expired and unreachable links, denied access
-and one failed update followed by a successful peer and a retry. Check
-that no installation prompt appears, no remote task fans out, and no
-project changes occur. Repeat before publication and expect no refresh.
-Run `tests/test_package.py` to confirm Release stays outside the shipped
-skill catalog. In integration, start Build on a machine that missed the
-release and verify that slice 2 catches it before dispatch.
+`tests/scenarios.md`. Check the Publish disclosure, local-only and no-push
+limits, and no refresh before confirmed publication. Exercise duplicate,
+expired and unreachable links, current and stale installs, matching and
+neutral projects, missing project or provider, denied access and one failed
+update followed by a successful peer and a retry. Verify target IDs, reasons
+for skipped and blocked targets, no second installation prompt, no remote
+fan-out and no project changes. Run `tests/test_package.py` to check that
+the shipped `skills/` catalog is unchanged. Its catalog check excludes
+`.agents/skills/upshot-release`.
