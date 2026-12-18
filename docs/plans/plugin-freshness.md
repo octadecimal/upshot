@@ -94,61 +94,24 @@ Rules:
 
 ### Slice 3: Refresh installations after confirmed publication
 
-- **Status:** in progress
+- **Status:** merged in #211
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/208 (594e2059ac38f4b24b24406515d8699206262237) on Dec 18, 2026.
+The repository-local [Release skill](../../.agents/skills/upshot-release/SKILL.md)
+now refreshes existing Upshot installations after a confirmed publication, on
+the publishing machine and on each reachable linked machine, and reports an
+outcome for each. `tests/scenarios.md` holds scenarios RU1 to RU9, and
+`PRIVACY.md` discloses the refresh.
 
-**Outcome** The repository-local [Release skill](../../.agents/skills/upshot-release/SKILL.md)
-refreshes installations and reports each result. It can run against the
-existing Update procedure without a Plan or Build session.
+Rules:
 
-Apply decision 3 to the opening gates, diagram, Publish approval prompt,
-publication follow-up and report in `.agents/skills/upshot-release/SKILL.md`.
-
-- Keep merge and publication approvals separate. The Publish prompt must
-  disclose that publication automatically refreshes existing installations
-  locally and on reachable linked machines without a second prompt. Honor
-  `local-only`, `no-push` and similar limits throughout. Skip remote work
-  under a local-only restriction and suppress any other prohibited action.
-  Downstream pin changes still require separate approval.
-- Confirm on the host that the release is published and its tag resolves
-  to the recorded merge commit before refreshing. A merge, draft, tag alone
-  or failed publication triggers no refresh.
-- Run `upshot-update local-only` on the publishing machine. Discover linked
-  environments with `t3_environment_links` and deduplicate by environment ID,
-  excluding the local one. Skip expired or unreachable links with a reason.
-- For each reachable environment, scope `t3_project_list` and
-  `orchestrator_capabilities` to its ID. Select an active project by canonical
-  repository identity or use a known neutral project. Select an eligible
-  child provider and model under the routing policy and access limits. If
-  either selection cannot be verified, report the target as blocked and
-  explain what is missing. Never guess or create a project.
-- Pass those environment-local IDs and model to `delegate_task` in
-  `target.environmentId`, `target.projectId`, `target.providerInstanceId`
-  and `target.model`. Run the same installation-only procedure from a
-  neutral directory. An accepted dispatch stays pending until it reports.
-  Each target verifies its own provider records and canonical snapshot,
-  which must contain the published commit. Never downgrade a newer source.
-- Send only the release identity, expected commit and bounded refresh
-  instructions. Return per-provider evidence without personal paths or
-  credentials. Remote work ends with the local result on that machine and
-  never redispatches. Respect access limits, leave absent installs absent
-  and never edit a downstream project or global instructions. If a target
-  lacks a verified installation-only procedure, report it as blocked.
-- Record current, refreshed, skipped, blocked or failed outcomes with
-  reasons and verified revisions where available. Distinguish unavailable
-  discovery from an empty list. Continue independent targets after a
-  failure. A retry checks outstanding targets without republishing or
-  repeating successful work.
-
-**Verify** Use stubbed publication, provider and T3 responses in
-`tests/scenarios.md`. Check the Publish disclosure, local-only and no-push
-limits, and no refresh before confirmed publication. Exercise duplicate,
-expired and unreachable links, current and stale installs, matching and
-neutral projects, missing project or provider, denied access and one failed
-update followed by a successful peer and a retry. Verify target IDs, reasons
-for skipped and blocked targets, no second installation prompt, no remote
-fan-out and no project changes. Run `tests/test_package.py` to check that
-the shipped `skills/` catalog is unchanged. Its catalog check excludes
-`.agents/skills/upshot-release`.
+- The Publish prompt discloses the refresh, so its approval covers it without
+  a second prompt. Downstream repository changes keep their own approval.
+- Refresh only after the host shows the release published and its tag on the
+  recorded merge commit.
+- `local-only` contacts no linked machine. Other limits carry into each brief.
+- Dispatch once to each environment, with a project, provider and model
+  verified on that environment. A target that cannot be verified is blocked.
+- A target refreshes only itself. It proves its canonical snapshot contains
+  the published commit and never moves a newer source back.
+- A retry acts only on outstanding targets and never publishes again.
