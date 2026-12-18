@@ -24,6 +24,7 @@ export const PROFILES = Object.freeze([
   row('codex', 'openai', 'sol', 'worker.routine', 2, false),
   row('codex', 'openai', 'sol', 'worker.difficult', 2, true),
   row('codex', 'openai', 'astra', 'worker.difficult', 2, false),
+  row('antigravity', 'google', 'neon', 'planner', 2, true),
   row('antigravity', 'google', 'hydrogen', 'worker.narrow', 2, true),
   row('antigravity', 'google', 'hydrogen', 'worker.routine', 2, true),
   row('antigravity', 'google', 'neon', 'worker.routine', 2, false),

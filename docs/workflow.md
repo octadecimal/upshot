@@ -124,16 +124,18 @@ interpretation of visual feedback. If the coordinator is not the planner, it
 delegates those tasks to an available planner/designer. If no planner is
 available, it explains and asks rather than substituting another model.
 
-| Role | Codex | Claude Code |
-| --- | --- | --- |
-| Planner/designer | Astra | Fable if available, else Opus (record which ran) |
-| Narrow worker | Luna | Haiku |
-| Routine worker | Terra or Sol | Sonnet |
-| Difficult worker | Sol or Astra | Opus |
+| Role | Codex | Claude Code | Antigravity |
+| --- | --- | --- | --- |
+| Planner/designer | Astra | Fable if available, else Opus (record which ran) | Neon |
+| Narrow worker | Luna | Haiku | Hydrogen |
+| Routine worker | Terra or Sol | Sonnet | Hydrogen or Neon |
+| Difficult worker | Sol or Astra | Opus | Neon |
 
-Fable is never a worker tier. Routing details live in the provider files:
-[Codex](../references/providers/codex.md) and
-[Claude Code](../references/providers/claude-code.md).
+Fable is never a worker tier, and Hydrogen is never a planner tier. Routing
+details live in the provider files:
+[Codex](../references/providers/codex.md),
+[Claude Code](../references/providers/claude-code.md), and
+[Antigravity](../references/providers/antigravity.md).
 
 Routine implementation, tests, and bounded investigations use an explicitly
 selected capable worker. The narrow tier is a starting candidate for narrow tasks;
