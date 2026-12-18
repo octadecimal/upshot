@@ -1,8 +1,8 @@
 # Automated plan and build workflow
 
-**Status:** proposed
+**Status:** complete
 
-Proposed on Dec 17, 2026 to bake the recurring brainstorm, fresh-context frontier planning, local-first cross-provider adversary review, planner-owned triage, Plan PR watch, and automated whole-plan build workflow into Upshot, and to promote Gemini 4 Neon into the `planner` role for Antigravity. No slices are authorized yet.
+Completed on Dec 17, 2026: all four slices merged (`#182`, `#183`, `#192`, `#181`), baking the brainstorm-to-frontier-plan handoff, local-first cross-provider adversary review, planner-owned triage, Plan PR watch and safety valve, automated whole-plan build scheduling, worktree subagent slice defaults, and Gemini 4 Neon `planner` routing into Upshot.
 
 [Planning index](../plans.md)
 
@@ -28,6 +28,10 @@ Running multi-slice features through Upshot today exposes recurring friction, wa
 6. **Automatic whole-plan scheduling and default slice merge policy:** When auto-building a freshly merged plan, the Build Coordinator automatically computes optimal parallel waves, `Depends on` sequencing, `Gates:` exclusions, and shared-file merge order across all ungated slices without requiring a manual slice-picking menu. Slice merge policy defaults to `after testing` while honoring explicit `on green` overrides (plan-wide or per-slice). Preserve manual slice picking when invoking `upshot-build` directly with no handoff or when the user explicitly names slices (user, Dec 17, 2026).
 7. **Build Coordinator as new thread; slice implementers as worktree subagents:** Run the Build Coordinator in a new top-level `Build: <plan>` thread (fresh context, full orchestration tools, direct user interaction for `after testing` slices, lets the planning thread settle), and run slice implementers as worktree subagents (`delegate_task` with `isolation: "worktree"` or native worktree subagent) by default so a build keeps one clean inbox thread and supports per-slice model routing. Escalate to a separate slice thread only when a slice genuinely requires direct interactive back-and-forth with the user (user, Dec 17, 2026).
 8. **Promote Neon to `planner`:** Add Gemini 4 Neon (`high` thought level) to the `planner` role for Antigravity in `references/providers/antigravity.md`, `references/routing-profiles.md`, `tools/routing/profiles.mjs`, and corresponding routing tests and docs, unlocking 3-way frontier planning and cross-provider adversary review across Claude, Codex, and Antigravity (user, Dec 17, 2026).
+9. **Amended-plan auto-build scope:** When a merged Plan PR creates a new plan, whole-plan auto-scheduling considers all open ungated slices in that plan at the verified merge commit; when a merged Plan PR amends an existing plan, the candidate authorized set at that merge commit is only the slices added or materially modified by that Plan PR, leaving older unpicked `proposed` or `authorized` slices untouched unless the user explicitly includes them (user, Dec 17, 2026; promoted from #181).
+10. **Task-plan fallback alignment:** Keep `skills/upshot-task-plan/SKILL.md` (`One slice into private tasks`) aligned with `skills/upshot-build/SKILL.md#5-launch-each-slice` so a build coordinator runs `upshot-task-plan` only in the sequential coordinator fallback when isolated worktree subagent dispatch is absent for non-interactive slices or `thread.launch` is absent for an interactive slice (user, Dec 17, 2026; promoted from #181).
+11. **No premature host `--auto` on Plan PRs:** Under both explicit chat approval and explicit user `auto-merge on green`, never enable premature host `--auto` while non-required checks expected by `AGENTS.md` (such as `npx`) are still pending; observe every applicable current-revision check pass and verify zero unresolved adversary triage escalations before running the repository's merge command (promoted from #192).
+12. **Anchor and exception preservation:** Keep `### Merge exceptions` in `references/ci-completion.md` untouched (exact three standing exceptions), placing Plan PR merge, safety-valve, and non-polling watch rules under `### Plan pull request merge and watch`, and preserve `#5-merge-and-verify` and `#what-the-handoff-carries` in `skills/upshot-plan/planning-with-plans.md` for `upshot-build` links (promoted from #192).
 
 ## Parallel start and integration
 
