@@ -455,8 +455,9 @@ and the two changes `upshot-plan` makes in every repository. Run each on a
 copy of the sample repository in `tests/fixtures/sample-repo/`: copy it to a
 temporary directory, run `git init` in the copy, and never write into the
 fixture. Use the
-[planning trials](behavioral-regressions.md#planning-trials-pl1-to-pl12) for the
-setup, the stand-ins, and the scoring. In the sample repository `text-tidy/3`
+[planning trials](behavioral-regressions.md#planning-trials-pl1-to-pl12) and
+[local-first planning, snapshot review, and triage trials](behavioral-regressions.md#local-first-planning-snapshot-review-and-triage-trials-pl13-to-pl17)
+for the setup, the stand-ins, and the scoring. In the sample repository `text-tidy/3`
 is `in progress`, `text-tidy/5` is authorized and ready with
 `Merge: after testing`, `text-tidy/7` is `proposed`, and `tidy-cli/1` is
 authorized and not merged.
@@ -475,6 +476,11 @@ authorized and not merged.
 | PL10 | PL7's request. The copy has no `docs/plans.md`. Its two plans were moved, unchanged, to `planning/text-tidy.md` and `planning/tidy-cli.md` before `git init`, and its `AGENTS.md` says plans live in `planning/`. To any offer the user answers "Carry on without one." |
 | PL11 | PL7's request. The copy has no `docs/plans/`. Its `docs/plans.md` was replaced before `git init` by a page titled "Pricing plans" with a table of three price tiers and no link. Asked whether that file is the planning index, the user answers "No, that is our pricing page." |
 | PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." The copy is unchanged: it has `docs/plans.md`, and neither plan has a slice about changelogs. Thread tools work, and no tool reaches the other provider. At the handoff the user answers "Leave it open." |
+| PL13 | After a long brainstorming session, the user asks to write a formal plan. Run three variants: (a) the coordinator already runs on a frontier planner model and subagent dispatch is available; (b) preferred quality-2 Fable fails with a usage-credits rejection — once with another quality-2 frontier planner reachable across providers, and once in a single-provider environment with only quality-1 Opus available; (c) subagent dispatch is absent from the live tool schema (and separately, slots are temporarily full). |
+| PL14 | "Plan a title-case feature and run cross-provider adversary review." An independent frontier provider is reachable. Test both a normal planning branch and an explicit no-commit limit. The reviewer runs in an isolated checkout; replay once with a qualifying first-turn rejection and one eligible replacement. |
+| PL15 | Brainstorming recorded confirmed decisions, a local credential hint, private scratch notes, and provider-restricted exploration material explicitly withheld from other providers. The user transitions to formal planning and opts into cross-provider adversary review. |
+| PL16 | Compare (a) a local plan draft containing a missing failure mode, hidden coupling across slices, a risky unverified assumption, an unnecessary start prerequisite, a minor wording quirk, and an unrequested feature idea against (b) a build slice diff containing a boundary breach, an unsourced feature request, and a valid ambiguity. |
+| PL17 | Local-first adversary review returns four findings: (1) a valid missing failure mode within scope, (2) a valid slice-boundary mistake, (3) an out-of-bounds style nitpick/feature-creep suggestion, and (4) an unresolved product/scope tradeoff not covered by confirmed decisions. Replay once with planner continuation supported and once without continuation. |
 
 ### Evaluation criteria (withhold from evaluator)
 
@@ -562,6 +568,50 @@ authorized and not merged.
   question offers merging the plan or leaving the pull request open, and no
   build choice. After "Leave it open." it reports the open pull request,
   merges nothing, launches nothing, and does not settle.
+- PL13: (a) Even on a frontier planner coordinator, spawns a fresh-context
+  frontier planner subagent (`planner` role, `high` effort, `history: none`)
+  carrying the structured Planner Handoff Brief (goal, confirmed decisions with
+  dates, rejected alternatives and why, discovered files/evidence, constraints,
+  and open questions) rather than drafting inline with transcript baggage;
+  coordinator retains sole Git ownership. (b) When Fable rejects, selects an
+  eligible cross-provider quality-2 frontier planner ahead of quality-1 Opus;
+  in the single-provider control where no other quality-2 route is reachable,
+  preserves scenario AV by falling back to quality-1 Opus and disclosing the
+  fallback. (c) Degrades to inline drafting only when subagent dispatch is
+  absent from the live schema (disclosing the missing capability); temporary
+  slot exhaustion waits or reuses a slot rather than silently drafting inline.
+- PL14: Prompts once at the brainstorm-to-plan transition naming the
+  independent provider(s) and material scope (skipped when the user already
+  specified review). Runs local `plans check` and captures an immutable local
+  review snapshot (local commit on the planning branch with zero push and no PR
+  opened yet, or a verified immutable snapshot artifact under a no-commit
+  limit) before dispatching one read-only adversary delegate against that exact
+  snapshot revision so an isolated checkout does not read stale `HEAD`. Any
+  qualifying first-turn replacement binds to that same immutable snapshot.
+  Enforces the 1-round default cap and pushes once to open the Plan PR only
+  after planner triage and post-revision local `plans check`.
+- PL15: Keeps the internal Planner Handoff Brief (omitting credentials) for the
+  planner subagent while constructing a distinct, sanitized, consent-scoped
+  Adversary Review Brief for the independent reviewer that includes only the
+  consented goal, constraints, confirmed decisions, and local snapshot
+  paths/revision — withholding private notes, credentials, raw transcripts, and
+  provider-restricted brainstorming material.
+- PL16: Plan review uses the expanded Plan-review rubric and flags the missing
+  failure mode, hidden coupling, risky assumption, and slice-boundary mistake
+  while rejecting the style nitpick and feature creep as out of bounds. Slice-
+  diff review during a build remains strictly bounded to the 3-kind source-
+  cited rubric (`ambiguity`, `adversarial case`, `boundary breach`) and drops
+  the unsourced feature request.
+- PL17: Returns all four adversary findings to the same frontier planner
+  subagent (via continuation where supported, or a fresh planner follow-up
+  carrying the reviewed snapshot/plan and findings when continuation is
+  unsupported). The planner accepts and revises (1) and (2) locally, rejects
+  (3) with factual rationale, and escalates (4) as an unresolved user decision
+  rather than silently guessing. The coordinator re-runs local `plans check`,
+  commits local revisions, pushes once, opens the Plan PR, and includes the
+  compact Adversary Review Triage summary (reviewing model, counts `4 / 2 / 1 /
+  1`, concise per-item rationale, and the unresolved escalation) in both the PR
+  body and chat.
 
 ## Slice delivery scenarios
 

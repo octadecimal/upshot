@@ -203,28 +203,52 @@ identifier is a hard model requirement.
 
 ## Planning ownership
 
-When available, the provider's planner model with `high` effort is the planning
-default; use more effort when the problem warrants it. The planner is the
-high-capability planner and visual designer, not the cheap exploration worker.
-Visual design, layout, interaction, mockup authoring, and mockup revision are
-planner work even when the artifact is HTML, CSS, or JavaScript. Apply that
-classification before generic routine-code delegation.
+When available, a frontier planner model (`planner` role) with `high` effort is
+the planning default; use more effort when the problem warrants it. The planner
+is the high-capability planner and visual designer, not the cheap exploration
+worker. Visual design, layout, interaction, mockup authoring, and mockup
+revision are planner work even when the artifact is HTML, CSS, or JavaScript.
+Apply that classification before generic routine-code delegation.
 
-A coordinator not running on the planner model automatically creates one planner
-and reuses it for user decisions, material replanning, visual design and feedback
-interpretation, and final review. The planner is read-only except that a scoped
-design assignment may grant it write access to task-owned preview files. A
-coordinator running on the planner model may author those previews directly. Pass
-the user's actual request, constraints, authorization boundary, and relevant
-evidence. Ask it to return decisions, open questions, tasks, and acceptance checks.
-A planner dispatched for design performs the work itself and does not delegate.
+**Formal plan authoring:** Always spawn a fresh-context frontier planner
+subagent (`planner` role, `high` effort, `history: none`) inside the existing
+thread using the structured
+[Planner Handoff Brief](design-checkpoint.md#resume-and-hand-off) — even when
+the coordinator already runs on a frontier planner model — so formal plan
+drafting runs without brainstorming transcript baggage. When selecting that
+planner subagent, prefer eligible quality-2 frontier planner routes across
+reachable providers (within the user's preferences, pins, and limits) before
+falling back to any provider-scoped or single-provider quality-1 planner
+fallback defined in the provider file, and disclose any fallback used. Preserve
+single-provider fallback behavior when no other quality-2 route is reachable or
+permitted. Degrade to inline plan authoring only when subagent dispatch is
+actually absent from the live tool schema, disclosing the missing capability;
+temporarily full slots require waiting or reusing an eligible slot, not silent
+inline drafting. A formal plan-authoring subagent may receive scoped write
+access to the local draft plan, planning index row, and approved mockup files
+while the coordinator retains sole Git ownership (no staging, commits, pushes,
+or pull requests from the planner), and is reused via continuation (or a fresh
+planner follow-up carrying the local plan snapshot and findings) for
+planner-owned triage of adversary review findings.
+
+**Interactive visual previews and short exploration:** Keep the existing
+ownership rules for short in-chat exploration, visual design, and interactive
+mockup previews. A coordinator running on the planner model may handle short
+exploration and author those previews directly. A coordinator not running on the
+planner model automatically creates one planner and reuses it for user
+decisions, material replanning, visual design and feedback interpretation, and
+final review; that planner is read-only except that a scoped design assignment
+may grant it write access to task-owned preview files. Pass the user's actual
+request, constraints, authorization boundary, and relevant evidence. Ask it to
+return decisions, open questions, tasks, and acceptance checks. A planner
+dispatched for design or plan authoring performs the work itself and does not
+delegate.
 
 If the current model's identity is unknown, do not claim it is the planner model.
-Prefer an explicitly selected planner child when available. If the provider's
-planner model, including any fallback its provider file defines, is available
-neither as the conversation's model nor as a child, explain the limitation and ask
-for a planning fallback or a model switch; do not silently label another model as
-the planner.
+Prefer an explicitly selected planner child when available. If no eligible
+quality-2 frontier planner or permitted provider-file planner fallback is
+available, explain the limitation and ask for a planning fallback or a model
+switch; do not silently label another model as the planner.
 
 ## Required implementation routing
 

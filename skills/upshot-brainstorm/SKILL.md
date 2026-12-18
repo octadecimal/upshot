@@ -58,8 +58,18 @@ tentative recommendation leaves the recorded approval and open question intact.
 Exploration can end in chat or local notes within the user's limits. A request
 for a brief ends at the brief. Start formal planning only when requested,
 including when a combined request already asks for exploration followed by a
-plan. Carry the brief forward once with its dates, sources, evidence and open
-choices. When Plan is already active, continue there after discovery without
+plan. When exploration moves into formal planning, produce a structured
+**Planner Handoff Brief** as the
+[design checkpoint](../../references/design-checkpoint.md#resume-and-hand-off)
+defines — carrying the goal, confirmed decisions with dates and sources,
+rejected alternatives and why, discovered files and evidence, constraints
+(including active work in flight), and open questions — so a fresh-context
+frontier planner subagent can draft the plan without brainstorming transcript
+baggage. Keep that internal Planner Handoff Brief separate from any sanitized,
+consent-scoped **Adversary Review Brief** shared with an independent provider
+during opted-in plan review, so private notes, credentials, and
+provider-restricted brainstorming material outside consent never leak across
+providers. When Plan is already active, continue there after discovery without
 restarting it or replaying a design review.
 
 Exploration alone grants no authority for a plan PR, index adoption, build,

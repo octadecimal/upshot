@@ -55,13 +55,35 @@ in its original channel and preserve the pending question verbatim.
    question as recorded, with the recommendation and next action. If the user
    already answered it, act on the answer once. Carry forward the recorded
    authority, including limits on writes, publication and implementation.
-4. For a handoff, give the agreed scope and exceptions, pending choices,
-   supporting evidence, first useful milestone and authority with its source.
-   Label future compatibility, deferred ideas and implementation suggestions
-   separately from accepted behavior. A brief request ends with the brief.
-   When the user asks for formal planning, pass the brief to
-   [Plan](../skills/upshot-plan/SKILL.md) and apply whatever authority the user
-   gave for that step.
+4. For a handoff into formal planning, assemble a structured **Planner Handoff
+   Brief** containing:
+   - **Goal:** the agreed outcome, release boundary, and first useful milestone.
+   - **Confirmed decisions with dates:** each accepted decision with its approval
+     source, date, rationale, exceptions, and any superseded revision.
+   - **Rejected alternatives and why:** options considered and set aside with the
+     deciding tradeoffs, so the fresh planner does not relitigate them.
+   - **Discovered files and evidence:** relevant repository paths, observed
+     behavior, checks run, and approved studies by stable ID and revision.
+   - **Constraints:** active work in flight, open pull requests, compatibility
+     boundaries, and current authority (including limits on writes, publication,
+     or implementation).
+   - **Open questions:** unresolved choices, marking tentative defaults, future
+     compatibility, deferred ideas, and implementation suggestions separately
+     from confirmed behavior.
+   A brief-only request ends with the brief. When the user asks for formal
+   planning, pass this internal Planner Handoff Brief to
+   [Plan](../skills/upshot-plan/SKILL.md) (which hands it to a fresh-context
+   frontier planner subagent) and apply whatever authority the user gave for
+   that step.
+5. Keep the internal **Planner Handoff Brief** strictly distinct from the
+   sanitized, consent-scoped **Adversary Review Brief** sent to an independent
+   provider when the user opts into
+   [cross-provider plan review](cross-provider-review.md). The Adversary Review
+   Brief carries only the consented goal, relevant constraints, confirmed
+   decisions, and the local draft plan snapshot and index edit. Exclude private
+   notes, credentials, raw brainstorming transcripts, and any
+   provider-restricted brainstorming material outside the user's cross-provider
+   consent so nothing leaks across providers.
 
 ## Worked example
 

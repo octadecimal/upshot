@@ -16,6 +16,9 @@ harness. Give the exact reviewer model and provider when known.
 Before asking either question below, preview the read-only review route under
 the current requirements and limits. Offer it when a live route confirms an
 independent model provider, required capabilities and dispatch support. For
+planning, check reachability of an independent frontier provider (`planner`
+role, independent of the plan author's provider, preferring eligible quality-2
+frontier routes before any approved provider-scoped quality-1 replacement). For
 Build, check eligible reviews for the picked member-visible slices. If only
 some can be routed, state the expected coverage. Use the
 [T3 catalog guidance](model-routing.md#t3-code-model-discovery) when it applies
@@ -100,14 +103,19 @@ applies when the preferred failure does not qualify for replacement.
 
 ## At planning start: three choices
 
-Ask once, as soon as the subject is clear, as one multi-choice question. It is
-not asked again at the handoff. The choices are:
+Ask once by default at the brainstorm-to-plan transition, as soon as the
+subject is clear, as one multi-choice question. Skip the prompt if the user has
+already specified whether to run cross-provider review (or opted out) or if no
+independent frontier provider is reachable. Identify the reachable independent
+provider(s) and the exact material scope (local draft plan, planning index
+edit, and sanitized consent-scoped review brief) in the prompt so opting in
+grants clear consent. It is not asked again at the handoff. The choices are:
 
 | Choice | Use for | What happens |
 | --- | --- | --- |
-| Review the draft | The default | An independent provider reviews the written plan before the handoff question, and the handoff waits for that review |
+| Review the draft | The default | An independent frontier provider reviews the local draft plan snapshot before any push or pull request opens, capped at 1 review round by default |
 | No cross-provider help | Small or routine plans | Nothing more |
-| An independent approach, then a review | Large or architectural plans | Before any draft exists, the selected independent provider answers the same brief by itself. Then it reviews the draft as above |
+| An independent approach, then a review | Large or architectural plans | Before any draft exists, the selected independent provider answers the same brief by itself. Then it reviews the local draft snapshot as above |
 
 Mark one choice as recommended and put it first: "Review the draft", or the
 independent approach when the plan is large or architectural. "No
@@ -121,10 +129,21 @@ Ask for its approach, the risks, and what it would build and test. Put each
 real difference between its answer and yours to the user as a framing question,
 and record the answers as decisions in the plan.
 
-**The draft review.** The reviewer reads the plan and reports findings under
-[the same limits](#what-a-reviewer-may-report). A plan review may hold the
-handoff, because nothing is being built yet. Weigh the findings, fix the real
-ones, and only then ask the handoff question.
+**The draft review (local-first).** The draft review runs locally before any
+push or Plan PR creation: after the fresh-context frontier planner drafts the
+plan locally and local `plans check` passes, the coordinator captures an
+immutable local review snapshot (preferring a local commit on the planning
+branch with zero push and no PR opened yet, or a verified immutable snapshot
+artifact / inline excerpt with verified checkout visibility when local commits
+are deferred) and dispatches one read-only cross-provider adversary delegate
+against that immutable snapshot and the sanitized consent-scoped brief. The
+review is capped at **1 review round by default** (a qualifying first-turn
+rejection may attempt one eligible replacement bound to the exact same
+immutable snapshot under [replacement after a rejection](#replacement-after-a-rejection)).
+The reviewer reports findings under the
+[Plan-review rubric](#plan-review-rubric), and findings return to the same
+planner subagent for [planner-owned triage](#planner-owned-triage) before the
+coordinator re-runs local `plans check`, pushes once, and opens the Plan PR.
 
 ## During a build
 
@@ -169,17 +188,17 @@ merged when the finding can be delivered, not on when it arrived:
 
 ## The reviewer's brief
 
-The reviewer starts with no history, so its brief stands alone. Give it:
+The reviewer starts with no history, so its brief stands alone.
 
-1. The slice reference, the plan's path, and the pull request or the diff. For
-   a plan review, the plan's path and the request it answers.
+**For a slice-diff review (during a build):** give it:
+
+1. The slice reference, the plan's path, and the pull request or the diff.
 2. Where the slice's original text is. The push that marks a pull request
    ready replaces that text with a summary, so name it exactly: the slice's
    section on the default branch, or at the commit before the summary push.
 3. That the task is read-only, and that it reports only to you.
-4. For a slice, before it reads the diff or the pull request's body: "From the
-   slice's original text alone, what would you build, and what would you
-   test?"
+4. Before it reads the diff or the pull request's body: "From the slice's
+   original text alone, what would you build, and what would you test?"
 5. To compare its reading with the implementer's stated reading, which is the
    implementation plan in the pull request's body, and then with the diff.
 6. For a draft pull request, that work not yet done is unfinished, not a
@@ -188,11 +207,33 @@ The reviewer starts with no history, so its brief stands alone. Give it:
 7. The three kinds of finding it may report and the source rule below, with
    the report form.
 
-Do not send your own opinion of the work or the answer you expect.
+**For a local-first plan review:** give it:
+
+1. **The immutable local review snapshot:** the local commit SHA on the
+   planning branch (captured after local `plans check` passes, with zero push
+   and no pull request opened yet) and the exact paths of the draft plan and
+   planning index edit, so an isolated worktree or shared read-only reviewer
+   inspects that exact draft revision rather than a stale `HEAD` or changing
+   working tree. When local commits are deferred, supply a verified immutable
+   snapshot artifact or inline excerpt with verified checkout visibility.
+2. **The sanitized, consent-scoped Adversary Review Brief:** assembled as
+   [design checkpoint](design-checkpoint.md#resume-and-hand-off) defines,
+   containing only the consented goal, relevant constraints, and confirmed
+   decisions — strictly excluding private notes, credentials, raw brainstorming
+   transcripts, and any provider-restricted brainstorming material outside
+   consent.
+3. That the task is read-only, reports only to the coordinator, is capped at 1
+   review round, and uses the [Plan-review rubric](#plan-review-rubric) and its
+   report form.
+
+Do not send your own opinion of the work or the answer you expect. Any
+qualifying replacement after a first-turn rejection binds to the exact same
+immutable snapshot and consent-scoped brief.
 
 ## What a reviewer may report
 
-Three kinds of finding, and nothing else:
+**For slice-diff reviews during a build**, three kinds of finding, and nothing
+else:
 
 | Kind | What it is |
 | --- | --- |
@@ -200,17 +241,17 @@ Three kinds of finding, and nothing else:
 | Adversarial case | An input, state, or sequence that the work handles wrongly or does not test |
 | Boundary breach | The work crosses a boundary the project sets for itself, such as data isolation, consent, or authorization |
 
-**Every finding cites its source**: the plan section, numbered decision, slice
-text, or rule in the repository's own instructions that the work fails, quoted
-with its path and heading. A reviewer cannot add a requirement. A finding with
-no source, or one whose source does not say what the finding claims, is not a
-finding: drop it, or keep it as a question when it shows the plan is silent on
-something that matters.
+**Every slice-diff finding cites its source**: the plan section, numbered
+decision, slice text, or rule in the repository's own instructions that the
+work fails, quoted with its path and heading. A reviewer cannot add a
+requirement. A finding with no source, or one whose source does not say what the
+finding claims, is not a finding: drop it, or keep it as a question when it
+shows the plan is silent on something that matters.
 
 Style preferences, refactors, extra features, and "consider also" suggestions
 are out of bounds, however reasonable they sound.
 
-Each finding has this form:
+Each slice-diff finding has this form:
 
 ```text
 Kind: ambiguity | adversarial case | boundary breach
@@ -220,9 +261,38 @@ Problem: <what goes wrong, in one or two sentences>
 Check: <the test or observation that would show it>
 ```
 
+### Plan-review rubric
+
+A plan draft is still defining contracts, slice boundaries, and failure
+handling rather than implementing a settled slice. Local-first plan adversary
+review therefore uses this expanded rubric (distinct from the strict 3-kind
+slice-diff rubric above, which remains unchanged for builds) to hunt for four
+concrete classes of plan defect:
+
+| Kind | What to flag |
+| --- | --- |
+| Missing failure mode | An unhandled error path, capability gap, partial-state or retry/rollback hole, or missing fallback when a tool, host, or dependency fails |
+| Hidden coupling | An unstated shared file, implicit ordering assumption, cross-slice state mutation, or omitted dependency or shared-surface owner |
+| Risky assumption | An unverified assumption about repository invariants, host schemas, external tools, consent boundaries, or backward compatibility that could break during implementation |
+| Slice-boundary mistake | An unnecessary start prerequisite that serializes independent work, a missing real prerequisite, a slice that cannot be verified independently, or overlapping slice ownership |
+
+Style nitpicks (wording taste, prose polish, formatting preferences) and
+feature creep (unrequested subsystems, speculative extensibility, "consider
+also" extras) remain strictly out of bounds.
+
+Each plan-review finding has this form:
+
+```text
+Kind: missing failure mode | hidden coupling | risky assumption | slice-boundary mistake
+Where: <plan section, slice reference, or target file>
+Basis: <repository file, decision number, invariant, or concrete scenario>
+Problem: <what breaks or couples wrongly, in one or two sentences>
+Impact: <the failure, conflict, or verification gap it would cause>
+```
+
 ## Weighing findings
 
-The coordinator weighs every finding as
+For slice-diff reviews during a build, the coordinator weighs every finding as
 [upshot-review](../skills/upshot-review/SKILL.md#acting-on-a-review) describes. A
 reviewer's report is evidence to check, not a verdict. A finding is **real**
 when all three hold:
@@ -230,8 +300,7 @@ when all three hold:
 1. The source exists and says what the finding claims.
 2. The problem is true of the current head: you saw it in the diff, or the
    check it names fails.
-3. Fixing it is inside the slice's scope, or inside the plan for a plan
-   review.
+3. Fixing it is inside the slice's scope.
 
 Otherwise it is **not real**, and you record why in a few words: no source,
 misread source, already handled, or out of scope. Do not agree with a finding
@@ -241,17 +310,53 @@ Some findings are not yours to settle. One that turns on a product decision or
 a security or privacy tradeoff the plan does not cover goes to the user as a
 question. It counts as real only once the user's answer makes it so.
 
+### Planner-owned triage
+
+For local-first plan reviews, the coordinator returns the adversary's findings
+to the **same frontier planner subagent** that drafted the plan — via
+continuation/follow-up where the route supports it, or via a fresh planner
+follow-up carrying the reviewed local snapshot/plan and the adversary findings
+when continuation is unsupported.
+
+The frontier planner evaluates every finding against the repository evidence
+and confirmed user decisions and assigns it one of three outcomes:
+
+1. **Accepted and revised locally:** a genuine plan defect within confirmed
+   decisions and authorized scope. The planner revises the local draft plan
+   (and index row if needed), and the coordinator re-runs local `plans check`
+   before pushing once and opening the Plan PR.
+2. **Rejected with rationale:** a false positive, already covered by the plan
+   or repository invariants, unsupported claim, or out-of-bounds style nitpick
+   or feature creep. Record a concise factual rationale.
+3. **Escalated to the user:** an unresolved product, scope, or security/privacy
+   decision that confirmed decisions do not settle. Never guess or silently
+   absorb a scope change; record it as an unresolved escalation for the user to
+   decide.
+
+**Compact Adversary Review Triage summary:** When opening the Plan PR, the
+coordinator includes a compact **Adversary Review Triage** summary in both the
+Plan PR body and chat, reporting:
+
+- the reviewing model (exact reported id) and reviewed local snapshot revision;
+- counts of **findings**, **accepted**, **rejected**, and **escalated** (with
+  zeros reported explicitly, or `"not offered"` / `"not run"` with reason);
+- concise per-item rationale for accepted and rejected findings, plus each
+  unresolved escalation requiring user input.
+
 ## Counts to report
 
 Keep the review only if it earns its place, so every run that used one reports
-its counts. A build puts them in its run report, and a planning thread puts
-them beside the handoff question and in the plan pull request's body.
+its counts. A build puts the slice-diff counts below in its run report, and a
+planning thread puts the compact
+[Adversary Review Triage](#planner-owned-triage) summary (reviewing model,
+counts of `Findings`, `Accepted`, `Rejected`, and `Escalated`, concise per-item
+rationale, and any unresolved escalations) in both the Plan PR body and chat.
 
-| Count | Meaning |
+| Count (slice-diff build review) | Meaning |
 | --- | --- |
 | Findings | Every finding the reviewer reported, before weighing |
 | Real | Findings that passed the three tests above |
-| Fixed before merge | Real findings fixed in the pull request before it merged. For a plan review, fixed before the handoff question |
+| Fixed before merge | Real findings fixed in the pull request before it merged |
 | Follow-ups | Real findings not fixed before the merge that became proposed slices, whenever they arrived |
 
 Report each number even when it is zero. Report "not run" separately from zero,
