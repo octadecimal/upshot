@@ -19,7 +19,7 @@ approval of one never carries to the next:
 
 A release pull request never merges on green. It is not a slice pull request,
 a merge policy of `on green` does not apply to it, and no
-[merge exception](../../references/ci-completion.md#merge-exceptions) covers
+[merge exception](../../../references/ci-completion.md#merge-exceptions) covers
 it. Green CI, a merged pull request, or an earlier release's approval never
 authorizes a tag, a published release, a deployment, or a change in another
 repository. Honor explicit local-only, no-push, and no-PR limits throughout.
@@ -122,7 +122,7 @@ Present one summary and ask one question:
 Ask the user to confirm or change the version and the website scope. Edit
 nothing and create no branch until they answer. Record the pending question
 and what its answer unlocks in the
-[delivery checkpoint](../../references/delivery-checkpoint.md).
+[delivery checkpoint](../../../references/delivery-checkpoint.md).
 
 ## 2. Prepare the release pull request
 
@@ -149,7 +149,7 @@ From the recorded base, on the release branch:
 Commit with the repository's conventions, push, and open the pull request.
 Its description lists the classification, the changelog entry, each website
 change, and, when merging deploys the site, that it does. Own the CI loop as
-[CI completion](../../references/ci-completion.md) describes until every
+[CI completion](../../../references/ci-completion.md) describes until every
 expected check passes on the current head.
 
 Then hand off for review: the pull request, its head SHA, the check results,
@@ -194,7 +194,7 @@ After the host reports the release published, offer the targets as a list and
 ask which to update. Each scope needs its own authorization: a local refresh,
 a refresh on each linked machine, and each downstream repository. Use each
 target's own update mechanism. For Upshot itself, that is
-[upshot-update](../upshot-update/SKILL.md). A downstream repository's change
+[upshot-update](../../../skills/upshot-update/SKILL.md). A downstream repository's change
 follows that repository's own pull request and merge rules, and release
 authority never stands in for them.
 

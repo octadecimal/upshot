@@ -1,8 +1,8 @@
 # Upshot Release Skill
 
-**Status:** proposed
+**Status:** complete
 
-Proposed on Dec 17, 2026 from the release workflow brainstorm and [Release: Upshot 3.1.1](t3-thread://v2/34b2d9f5-3197-4e91-afbb-44098aba0058/mcp:f1e2197c-9569-40af-b3fd-a231730e1733). No slice is authorized yet.
+Proposed on Dec 17, 2026 from the release workflow brainstorm and [Release: Upshot 3.1.1](t3-thread://v2/34b2d9f5-3197-4e91-afbb-44098aba0058/mcp:f1e2197c-9569-40af-b3fd-a231730e1733). Built in #189, then moved to repo-local `.agents/skills/upshot-release/SKILL.md` (restoring the shipped 16-skill catalog).
 
 [Planning index](../plans.md)
 
