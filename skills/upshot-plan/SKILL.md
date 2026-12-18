@@ -24,12 +24,13 @@ boundary without starting index adoption or formal plan review.
 
 When the request includes formal planning, continue once after the requested
 exploration, or go straight to planning from a settled spec. Reconcile an
-existing [design brief](../../references/design-checkpoint.md#resume-and-hand-off)
+existing [Planner Handoff Brief](../../references/design-checkpoint.md#resume-and-hand-off)
 once against current instructions and the user's latest words. Carry confirmed
-decisions with dates and sources, mark tentative defaults as open and distinguish
-observed behavior from synthetic fixture details. Reuse confirmed approvals at
-their recorded revision. Revisit only affected choices or unresolved gates.
-Use the same brief with or without a planning index.
+decisions with dates and sources, rejected alternatives, discovered files and
+evidence, constraints, and open questions, marking tentative defaults as open
+and distinguishing observed behavior from synthetic fixture details. Reuse
+confirmed approvals at their recorded revision. Revisit only affected choices
+or unresolved gates. Use the same brief with or without a planning index.
 
 **Name the thread.** Once the subject is clear, rename this thread
 `Plan: <subject>`, as [thread titles](../../references/threads.md#titles)
@@ -79,16 +80,38 @@ says to ask.
 ## 1. Establish mode and planning ownership
 
 Read [model routing](../../references/model-routing.md) before any edit or dispatch.
-If the coordinator runs on the provider's planner model, plan and make visual
-design decisions here. Otherwise automatically dispatch an available planner
-model as a read-only planner
-with a focused brief and reuse it as the designer when visual work is needed.
-Design assignments may grant that planner child write access only to task-owned
-preview files; the planner remains read-only elsewhere. Relay user answers and
-evidence to that same planner; use its plan for execution. Return material plan
-changes and the integrated result to the planner for review. A planner child returns
-questions to the coordinator, performs its own assigned preview work, and never
-starts a second planner.
+For **formal plan authoring**, always spawn a fresh-context frontier planner
+subagent (`planner` role, `high` effort, `history: none`) inside this thread
+using the structured
+[Planner Handoff Brief](../../references/design-checkpoint.md#resume-and-hand-off)
+— even when the coordinator already runs on a frontier planner model — so
+formal drafting runs without brainstorming transcript baggage. Prefer eligible
+quality-2 frontier planner routes across reachable providers (within the user's
+preferences, pins, and limits) before falling back to any provider-scoped or
+single-provider quality-1 planner fallback, and disclose any fallback used.
+Always omit credentials from every brief; whenever the selected frontier
+planner runs on a different provider than the brainstorming session, also
+withhold private notes and provider-restricted brainstorming material outside
+consent from the Planner Handoff Brief (or keep the planner on a provider
+covered by consent), and instruct the planner not to copy restricted material
+into the draft plan. Degrade to inline plan authoring only when subagent
+dispatch is absent from the
+live tool schema, disclosing the missing capability; temporarily full slots
+require waiting or reusing an eligible slot, not inline drafting.
+
+For **interactive visual previews and short in-chat exploration**, retain
+existing ownership: a coordinator running on the planner model may handle short
+exploration and author interactive previews directly, while a coordinator not
+running on the planner model automatically dispatches and reuses a planner
+child (read-only except scoped write access to task-owned preview files).
+
+Relay user answers, evidence, material plan changes, integrated results, and
+cross-provider adversary review findings back to that same planner subagent
+(via continuation where supported, or a fresh planner follow-up carrying the
+local plan snapshot and findings when continuation is unsupported). A planner
+child performs its own assigned planning or preview work, returns questions and
+triage decisions to the coordinator, never owns Git mutations (commits, pushes,
+or pull requests), and never starts a second planner.
 
 Use the user's latest intent:
 

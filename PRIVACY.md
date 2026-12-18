@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 17, 2026 (UTC), for the release skill's tags, host releases, release assets, and opt-in post-release propagation, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 17, 2026 (UTC), for pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, the release skill's tags, host releases, release assets, and opt-in post-release propagation, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -237,9 +237,14 @@ each with your own account or your own tools:
    uses that information in the conversation to select an eligible route.
    When work is authorized for a child, the harness sends its brief and any
    permitted context to the selected model provider, which can be another
-   provider than the harness's own for ordinary implementation, repair and
-   investigation. Discovery alone sends
-   no task brief to a candidate.
+   provider than the harness's own for ordinary implementation, repair, formal
+   plan authoring (carrying the structured Planner Handoff Brief rather than
+   the full brainstorming transcript, always omitting credentials, and
+   withholding private notes and provider-restricted brainstorming material
+   outside your consent whenever the selected planner runs on a different
+   provider than the brainstorming session, unless the planner stays on a
+   consented provider), and investigation. Discovery alone sends no task brief
+   to a candidate.
    In [collaborative brainstorming](references/collaborative-brainstorming.md),
    contributors receive separate briefs with the relevant material covered by
    your consent. A named follow-up can send selected excerpts through the
@@ -265,17 +270,29 @@ each with your own account or your own tools:
    2026.
 3. **A cross-provider review, only if you choose it.** When your session can
    reach an eligible independent model provider, Upshot offers a
-   [cross-provider review](references/cross-provider-review.md). If you
-   accept, the agent sends the selected independent model the plan, or a slice's
-   plan and diff, through your harness's own tools. With the independent
+   [cross-provider review](references/cross-provider-review.md). For planning,
+   the prompt—or a one-line pre-dispatch disclosure when you requested
+   cross-provider review up front—identifies the reachable or selected
+   independent provider(s) and material scope before anything is sent. If a
+   planner fallback settles on a plan author from the only consented reviewer
+   provider, Upshot switches only to another already-consented independent
+   provider or pauses to ask before contacting an unnamed provider. If you
+   accept or request it, the agent runs plan review locally before any push or
+   pull request opens, checking that both the immutable local plan snapshot (a
+   local commit on the planning branch or a verified snapshot artifact) and the
+   sanitized, consent-scoped Adversary Review Brief exclude private notes,
+   credentials, raw transcripts, and provider-restricted brainstorming material
+   outside your consent before sending them to the selected independent model,
+   or, during a build, sends a slice's plan and diff, through your harness's
+   own tools. With the independent
    approach it sends your request, the constraints, and the documents to
    read. Planning asks once for a plan. A build asks once, when its pick
    holds a slice that members will see, and that answer covers such slices
    for the whole build, including one added later. If an approved attempt
-   qualifies for replacement, the same approved material may be sent to an
-   eligible model within your existing review scope, model, provider, and
-   cost limits. Nothing is sent unless you say yes
-   or ask for the review by name.
+   qualifies for replacement, the same approved immutable snapshot and
+   consent-scoped material may be sent to an eligible model within your
+   existing review scope, model, provider, and cost limits. Nothing is sent
+   unless you say yes or ask for the review by name.
 4. **An explicitly requested Antigravity worker trial.** Your harness may send
    a synthetic task brief, the disposable fixture path and contents, and test
    output to Google's Antigravity service through the host's dispatch tool.
@@ -423,7 +440,10 @@ agent makes for you are your own work, in your own repository.
   open one, and to follow your instructions in general. Without one, design
   work may start a preview and open it. “Do not run it” is a different
   limit: it stops the agent from starting your own app for testing.
-- Decline the cross-provider review. It is opt-in each time it is offered.
+- Decline the cross-provider review, or keep private notes and
+  provider-restricted brainstorming material outside any cross-provider Planner
+  Handoff Brief, reviewed local plan snapshot, and consent-scoped Adversary
+  Review Brief. Cross-provider review is opt-in each time it is offered.
 - Say “keep it local”, “no push”, or “no PR”, and nothing is published to
   your Git host.
 - Ask for an Upshot refresh `local-only` to avoid project discovery, or

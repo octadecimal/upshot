@@ -13,7 +13,11 @@ implementation plan.
 Send this once a substantive design has been written to the task checkpoint
 directory. Also send it when the design lives at a repository documentation
 path because that document is an explicit deliverable. Pick the model by
-following the shared model-routing guide. The review only reads: it grants no
+following the shared model-routing guide. For opted-in cross-provider plan
+adversary review in a repository with plans, use the immutable local snapshot,
+sanitized consent-scoped brief, and
+[Plan-review rubric](../../references/cross-provider-review.md#plan-review-rubric)
+instead of this general worker checklist. The review only reads: it grants no
 approval to implement, publish, or merge.
 
 ```text
@@ -25,28 +29,35 @@ dispatch:
   history: none
   write_scope: read-only
   message: |
-    You are reviewing a design spec. You may read files but must not change
-    anything.
+    You are reviewing a design spec or draft plan. You may read files but must
+    not change anything.
 
-    Spec to review: [SPEC_FILE_PATH]
+    Spec or plan to review: [SPEC_FILE_PATH]
 
-    Examine the spec on each point below:
+    Examine the document on each point below:
 
     | Point | Look for |
     |-------|----------|
     | Completeness | TODO markers, placeholders, "TBD", sections left unfinished |
     | Consistency | Statements that contradict each other, requirements that conflict |
     | Clarity | A requirement vague enough that someone could build the wrong thing |
+    | Boundary breaches | Consent, authorization, privacy, data-isolation, or ownership boundaries violated or left unguarded |
     | Scope | Whether one plan can cover it, or it spans several independent subsystems |
     | YAGNI | Features nobody requested, over-engineering |
-    | Slice graph | Unnecessary or missing start prerequisites, unclear shared-surface ownership, and missing end-to-end integration checks; preserve gates and work in flight |
+    | Missing failure modes | Unhandled error paths, capability gaps, retry/partial-state/rollback holes, or missing fallbacks |
+    | Hidden coupling | Unstated shared files, implicit ordering assumptions, cross-slice state mutations, or missing shared-surface ownership |
+    | Risky assumptions | Unverified claims about external tools, host schemas, consent boundaries, or repository invariants |
+    | Slice boundaries | Unnecessary start prerequisites that serialize independent work, missing real prerequisites, slices that cannot be verified independently, or overlapping slice ownership; preserve gates and work in flight |
 
     Calibration: raise only problems that would do real harm when an
-    implementation plan is written from this spec. A missing section, a
-    contradiction, or a requirement open to two readings counts as an issue.
-    Wording tweaks, style preferences, and sections that are simply thinner
-    than their neighbors do not. Approve the spec unless gaps are serious
-    enough to produce a flawed plan.
+    implementation plan or slice build runs from this document. Ambiguity
+    (requirements open to two readings), boundary breaches, missing failure
+    modes, hidden coupling, risky assumptions, slice-boundary mistakes, and
+    contradictions count as issues.
+    Style nitpicks (wording tweaks, formatting preferences), feature creep
+    (unrequested extras, speculative hooks), and sections that are simply
+    thinner than their neighbors are out of bounds. Approve the document unless
+    gaps are serious enough to produce a flawed plan or build.
 
     Reply in this format:
 
