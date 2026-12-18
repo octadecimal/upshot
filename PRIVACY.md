@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 18, 2026 (UTC), for passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 18, 2026 (UTC), for unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -119,12 +119,24 @@ selected provider. See
   details, credentials and credits are excluded from the snapshot. The
   coordinator removes its input file when it is no longer needed.
 - **T3 chat refresh** can read local host thread, run and project metadata to
-  confirm an already-bound assignment. A local helper checks Git common
-  directories and merges only display assignment fields with publications.
-  The local refresh input can include opaque dispatch IDs and worktree paths.
-  Keep it private and delete it after use. That input and the rendered
-  snapshot serve different purposes. The snapshot excludes host handles,
-  worktree paths, thread titles and messages from this reconciliation.
+  confirm already-bound assignments and, when enabled on an explicit refresh
+  (`includeUnbound: true`), surface active and recent unbound ad-hoc T3 threads
+  in a transient `--observations` overlay with zero persistent file writes. A
+  local helper checks local read-only Git metadata (`--no-optional-locks`,
+  `-c core.fsmonitor=false`, `-c protocol.allow=never`, `-c core.pager=cat`,
+  `GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+  rejecting UNC paths before canonicalization) to match registered Git common
+  directories, classify linked worktrees, and synthesize display-safe labels
+  strictly from safe branch or linked worktree basenames (`"T3 · <branch>"`,
+  `"T3 · <worktree>"`, or `"T3 session"`). Only when you explicitly request
+  persistent ad-hoc T3 syncing (or approve a periodic refresh schedule) does
+  `upshot dashboard t3-publish FILE` persist sanitized unbound sessions locally
+  under a deterministic per-project T3 sessions run file. The local refresh
+  input can include opaque dispatch IDs and worktree paths; keep it private and
+  delete it after use. Both transient overlays and explicit `t3-publish`
+  exclude raw thread titles, prompts, messages, activity items, host handles,
+  worktree paths, and account identifiers, storing only synthesized checkout
+  labels and opaque hashed identifiers locally.
 - **Dashboard registration** checks an explicitly named local Git root and
   stores its canonical path and display name in the current user's dashboard
   directory. Windows path aliases resolve to the same registered root.
