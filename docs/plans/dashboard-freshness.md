@@ -1,8 +1,8 @@
 # Dashboard freshness and build observations
 
-**Status:** proposed
+**Status:** active
 
-Proposed on Dec 17, 2026 after diagnosing why the work dashboard showed only one plan and one assignment during parallel worktree builds. No slices are authorized yet.
+Proposed on Dec 17, 2026 after diagnosing why the work dashboard showed only one plan and one assignment during parallel worktree builds. Slices 1 and 3 merged on Dec 17, 2026; Slice 2 remains proposed and unblocked.
 
 [Planning index](../plans.md)
 
