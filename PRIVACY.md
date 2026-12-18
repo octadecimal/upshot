@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 18, 2026 (UTC), for ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 18, 2026 (UTC), for passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -63,7 +63,16 @@ selected provider. See
   (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
   `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
   and clean/process filters disabled), making no network request and writing
-  nothing to the repository. An explicitly
+  nothing to the repository. For each registered Git repository, the snapshot
+  also inventories up to 32 linked Git worktrees via local read-only Git
+  commands (`git worktree list --porcelain -z`, `git rev-parse`, `git config`,
+  `git status`, and `git rev-list` with the same offline flags, `-c diff.external=`,
+  fail-closed filter disabling, UNC rejection prior to canonicalization,
+  per-worktree common-directory verification, and bounded timeouts), emitting
+  only display-safe metadata (hashed ID, sanitized directory label, short
+  branch, abbreviated commit OID, boolean detached/locked/prunable flags, dirty
+  status, and ahead/behind counts) and excluding raw paths and lock or prune
+  reason text. An explicitly
   supplied local file can replace those publications and supply routing,
   capacity and decisions. Pass `--synthetic` for demo snapshots to isolate
   them from persisted local capacity. Ordinary CLI snapshots and staged HTML
@@ -97,7 +106,7 @@ selected provider. See
   with symlink/hardlink rejection and optimistic revision checks; tracked
   repository files stay strictly read-only, the server runs only local
   read-only Git commands (with lazy fetch and optional index locks disabled) to
-  inspect local plan refs, starts no other external CLI, writes nothing to
+  inspect local plan refs and linked Git worktrees, starts no other external CLI, writes nothing to
   tracked repositories, and makes no outbound network request. Re-staging with `--synthetic` removes
   `state/dashboard-api` and `state/overlay-evidence.json`, immediately
   disabling `/api/*` and CSRF meta injection on a running server. Use only

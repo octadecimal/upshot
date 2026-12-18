@@ -137,39 +137,16 @@ The slice covers:
 
 ### Slice 4: Passive read-only Git worktree inventory
 
-- **Status:** in progress
+- **Status:** merged in #200
 - **Merge:** after testing
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/198 (8bac0a93fbce067dc1efa6d2b335bef0566b24b8) on Dec 17, 2026.
+Added an offline, read-only, fail-closed Git worktree inventory (`tools/dashboard/worktrees.mjs`) backed by exported hardened Git helpers and fail-closed filter enumeration (`resolveDisabledFilterConfigArgs`) in `tools/dashboard/plan-source.mjs`, wired `project.worktrees` and `project.sources.worktrees` (with 32-worktree cap and truncation metadata) into `tools/dashboard/snapshot.mjs`, registered the helper in `tests/out_of_box.py`, documented the inventory in `docs/work-dashboard.md` and `PRIVACY.md`, and added unit, security, and staging tests in `tests/work-dashboard.test.mjs` and `tests/dashboard-integration.test.mjs`.
 
-**Outcome** Dashboard snapshots include an offline, read-only, fail-closed, display-safe inventory of linked Git worktrees for each registered repository (`project.worktrees` and `project.sources.worktrees`) without leaking local paths, touching network paths, running external filters, inspecting unrelated repositories, or altering verified active assignment counts.
+Rules:
 
-**Changes for members** Dashboard snapshots now report each registered repository's linked Git worktrees (directory label, branch or detached state, short commit hash, clean/dirty status, ahead/behind counts vs the local default ref, and locked/prunable flags) as passive local checkout context separate from verified active agents.
-
-The slice covers:
-
-- Updating and exporting hardened read-only Git helpers from `tools/dashboard/plan-source.mjs` (or a shared internal utility) so worktree inspection reuses the exact same offline safety profile (`--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`, `-c core.pager=cat`, stripped `GIT_*`, `GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `-c diff.external=`, and `windowsHide: true`):
-  - Make filter enumeration **fail-closed**: add `resolveDisabledFilterConfigArgs(root)` that distinguishes `git config --name-only --get-regexp '^filter\..*\.(clean|process|smudge|required)$'` exit code `1` (no filter keys configured → `{ ok: true, args: [] }`) from any other error (exit code `!== 0 && !== 1`, timeout, or spawn error → `{ ok: false, args: [] }`). Never invoke `git status` when filter enumeration returns `ok: false`.
-- Adding `tools/dashboard/worktrees.mjs` (registered in `HELPERS` in `tests/out_of_box.py` under step `"plan tools"`) implementing `inspectProjectWorktrees(root)` (Decision 1):
-  - Reject non-local/UNC `root` BEFORE `canonicalPath()` or `lstatSync()`; verify `root` is a canonical local Git checkout via hardened `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`, obtaining `rootCommonDir = canonicalPath(gitCommonDir)`. Return `{ worktrees: [], sources: { worktrees: 'unavailable' } }` for non-Git, missing, UNC, or unreadable roots.
-  - Run `git worktree list --porcelain -z` (with bounded timeout) and parse NUL-delimited stanzas safely (supporting spaces and special characters in paths).
-  - Identify linked worktrees accurately using Git's authoritative primary-vs-linked distinction rather than assuming `entry.path` is always Git's primary checkout: exclude `bare` entries and exclude Git's primary working tree (the first non-bare stanza, verified as `gitDir === gitCommonDir`).
-  - Sort linked worktrees deterministically by sanitized directory basename then opaque `id`, and cap inspection at 32 linked worktrees (when exceeded, set `sources.worktreesTruncated = true` and `sources.worktreesTotal = totalCount` while keeping `sources.worktrees = 'available'`).
-  - For each linked worktree (up to cap 32):
-    - Reject non-local/UNC `worktreePath` (`!isAbsolute(p) || /^[\\/]{2}/.test(p)`) **BEFORE** any `lstatSync()` or `canonicalPath()` call (marking `dirty: null`, `ahead: null`, `behind: null` without touching the network path).
-    - Before running `git status`, verify via hardened `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir` inside that worktree (bounded timeout) that: (a) `canonicalPath(top) === canonicalWorktreePath`, (b) `canonicalPath(gitCommonDir) === rootCommonDir`, and (c) `canonicalPath(gitDir) !== rootCommonDir` (confirming the directory still belongs to this repository as a linked worktree and was not replaced by an unrelated repo). If verification fails (or entry is `prunable`/missing), skip `git status` and set `dirty: null` (marking `prunable: true` when missing or replaced).
-    - Run fail-closed `resolveDisabledFilterConfigArgs(worktreePath)` (covering worktree-local config if `extensions.worktreeConfig` is enabled); if `ok: false`, skip `git status` and set `dirty: null`. Otherwise run bounded-timeout read-only `git status --porcelain --untracked-files=normal` with `-c diff.external=` and disabled filter args.
-    - Emit strictly display-safe fields only: `id` (64-char lowercase hex SHA-256 of canonical worktree path, or normalized path when prunable/missing), `label` (sanitized basename, max 80 chars, fallback `"worktree"`), `branch` (sanitized short branch name with `refs/heads/` stripped, max 120 chars, or `null` when detached), `head` (abbreviated 8-char hex OID or `null`), `detached`/`locked`/`prunable` (booleans, never emitting raw `locked` or `prunable` reason text), `dirty` (`boolean | null`), and `ahead`/`behind` (non-negative safe integers or `null` via offline `rev-list --left-right --count <defaultOid>...<worktreeHeadOid>` against the local default ref).
-  - Never emit raw absolute paths, worktree paths, or `.git` paths anywhere in the output.
-- Wiring `inspectProjectWorktrees(entry.path)` into `describeProject()` in `tools/dashboard/snapshot.mjs` to populate `project.worktrees` and `project.sources.worktrees` (`"available" | "unavailable"`, plus optional `worktreesTruncated` / `worktreesTotal` when capped). Never include passive worktrees in `project.activeCount.verified`, `snapshot.activeCount.verified`, reservations, or pool aggregation.
-- Updating `docs/work-dashboard.md` and `PRIVACY.md` (`Last changed` date + local read-only Git worktree inventory, preserving the documented `"no other external CLI"` statement verified by `tests/work-dashboard.test.mjs`).
-
-**Verify** Unit tests in `tests/work-dashboard.test.mjs` and `tests/dashboard-integration.test.mjs` verify:
-
-- Clean and dirty linked worktrees, detached `HEAD`, locked worktrees, prunable/missing worktrees, ahead/behind counts relative to the local default ref, primary checkout exclusion even when a linked worktree root itself is registered, 32-worktree cap with truncation metadata, and non-Git fallback (`sources.worktrees: "unavailable"`).
-- Security & fail-closed cases: a stale worktree path replaced by an unrelated Git repository is NOT inspected (`dirty: null`), a UNC worktree path is rejected before `lstatSync`/`canonicalPath`, and a broken/unreadable Git config causing `git config --get-regexp` to fail with exit code `>1` fails closed (`dirty: null`) without invoking configured filters or `git status`.
-- Inherited `GIT_*` isolation, zero raw filesystem path leakage anywhere in serialized snapshots or staged HTML, and zero impact on `project.activeCount.verified` and `snapshot.activeCount.verified`.
-- All checks in `docs/contributing.md#validate` pass.
+- Always reject non-local and UNC repository or worktree paths before calling `canonicalPath()` or `lstatSync()`.
+- Never invoke `git status` when `resolveDisabledFilterConfigArgs()` returns `ok: false` or before verifying a linked worktree still belongs to the registered repository's Git common directory (`top === canonicalWorktreePath`, `commonDir === rootCommonDir`, `gitDir !== rootCommonDir`).
+- Exclude `bare` stanzas and Git's primary working tree (`gitDir === gitCommonDir`), emit only display-safe worktree fields (no raw paths or `locked`/`prunable` reason text), and never count passive worktrees in `activeCount.verified`, reservations, or pool aggregation.
 
 ### Slice 5: Command Center UI for ad-hoc sessions and passive worktrees
 

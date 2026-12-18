@@ -6,20 +6,20 @@ import { canonicalPath } from './registry.mjs';
 
 const DEFAULT_BRANCH_NAMES = new Set(['main', 'master']);
 const MAX_GIT_BUFFER = 32 * 1024 * 1024;
-const COMMIT_OID = /^[0-9a-f]{40,64}$/;
+export const COMMIT_OID = /^[0-9a-f]{40,64}$/;
 const REGULAR_BLOB_MODES = new Set(['100644', '100755']);
 const DISALLOWED_MODES = new Set(['120000', '160000']);
-const BASE_GIT_ARGS = [
+export const BASE_GIT_ARGS = [
   '--no-optional-locks',
   '-c', 'core.fsmonitor=false',
   '-c', 'protocol.allow=never',
   '-c', 'core.pager=cat',
 ];
 
-const isLocalPath = value => typeof value === 'string' && value.length > 0
+export const isLocalPath = value => typeof value === 'string' && value.length > 0
   && isAbsolute(value) && !/^[\\/]{2}/.test(value);
 
-function sanitizedGitEnv() {
+export function sanitizedGitEnv() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
   env.GIT_NO_LAZY_FETCH = '1';
   env.GIT_OPTIONAL_LOCKS = '0';
@@ -27,24 +27,32 @@ function sanitizedGitEnv() {
   return env;
 }
 
-function runGitText(root, args, extraConfigArgs = []) {
-  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], {
+export function runGitText(root, args, extraConfigArgs = [], options = {}) {
+  const execOptions = {
     env: sanitizedGitEnv(),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     windowsHide: true,
-    maxBuffer: MAX_GIT_BUFFER,
-  });
+    maxBuffer: options.maxBuffer ?? MAX_GIT_BUFFER,
+  };
+  if (Number.isFinite(options.timeout) && options.timeout > 0) {
+    execOptions.timeout = options.timeout;
+  }
+  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], execOptions);
 }
 
-function runGitBuffer(root, args, input, extraConfigArgs = []) {
-  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], {
+export function runGitBuffer(root, args, input, extraConfigArgs = [], options = {}) {
+  const execOptions = {
     env: sanitizedGitEnv(),
     input,
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'],
     windowsHide: true,
-    maxBuffer: MAX_GIT_BUFFER,
-  });
+    maxBuffer: options.maxBuffer ?? MAX_GIT_BUFFER,
+  };
+  if (Number.isFinite(options.timeout) && options.timeout > 0) {
+    execOptions.timeout = options.timeout;
+  }
+  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], execOptions);
 }
 
 function isValidRemoteRef(ref) {
@@ -67,23 +75,23 @@ function remoteBranchName(ref) {
   return slash > 0 ? rest.slice(slash + 1) : '';
 }
 
-function resolveCommit(root, rev) {
+export function resolveCommit(root, rev, options = {}) {
   try {
-    const oid = runGitText(root, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]).replace(/\r?\n$/, '');
+    const oid = runGitText(root, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], [], options).replace(/\r?\n$/, '');
     return COMMIT_OID.test(oid) ? oid : null;
   } catch {
     return null;
   }
 }
 
-function resolveRemoteCommit(root, ref) {
+export function resolveRemoteCommit(root, ref, options = {}) {
   if (!isValidRemoteRef(ref)) return null;
-  return resolveCommit(root, ref);
+  return resolveCommit(root, ref, options);
 }
 
-function revListCounts(root, left, right) {
+export function revListCounts(root, left, right, options = {}) {
   try {
-    const out = runGitText(root, ['rev-list', '--left-right', '--count', `${left}...${right}`]).trim();
+    const out = runGitText(root, ['rev-list', '--left-right', '--count', `${left}...${right}`], [], options).trim();
     const match = /^(\d+)\s+(\d+)$/.exec(out);
     if (!match) return null;
     const leftCount = Number(match[1]);
@@ -95,40 +103,55 @@ function revListCounts(root, left, right) {
   }
 }
 
-function verifyRootAndHead(root) {
+export function inspectLocalGitRoot(root, options = {}) {
   if (!isLocalPath(root)) return null;
   try {
     if (canonicalPath(root) !== root) return null;
+    const rootStat = lstatSync(root, { throwIfNoEntry: false });
+    if (!rootStat || !rootStat.isDirectory()) return null;
     if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) return null;
-    const lines = runGitText(root, [
-      'rev-parse', '--path-format=absolute', '--show-toplevel', '--verify', '--quiet', 'HEAD^{commit}',
-    ]).trimEnd().split(/\r?\n/);
-    if (lines.length !== 2) return null;
-    const [top, headOid] = lines;
-    if (!isLocalPath(top) || canonicalPath(top) !== root || !COMMIT_OID.test(headOid)) return null;
-    return headOid;
+    const raw = runGitText(root, [
+      'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir',
+      '--revs-only', 'HEAD^{commit}',
+    ], [], options);
+    const lines = raw.trimEnd().split(/\r?\n/);
+    if (lines.length !== 3 && lines.length !== 4) return null;
+    const [rawTop, rawGitDir, rawCommonDir, rawHead] = lines;
+    if (!isLocalPath(rawTop) || !isLocalPath(rawGitDir) || !isLocalPath(rawCommonDir)) return null;
+    const top = canonicalPath(rawTop);
+    const gitDir = canonicalPath(rawGitDir);
+    const commonDir = canonicalPath(rawCommonDir);
+    if (!isLocalPath(top) || !isLocalPath(gitDir) || !isLocalPath(commonDir) || top !== root) return null;
+    const headOid = rawHead && COMMIT_OID.test(rawHead) ? rawHead : null;
+    return { top, gitDir, commonDir, headOid };
   } catch {
     return null;
   }
 }
 
-function readOptionalGitLine(root, args) {
+function verifyRootAndHead(root) {
+  return inspectLocalGitRoot(root)?.headOid ?? null;
+}
+
+function readOptionalGitLine(root, args, options = {}) {
   try {
-    return runGitText(root, args).replace(/\r?\n$/, '');
+    return runGitText(root, args, [], options).replace(/\r?\n$/, '');
   } catch {
     return '';
   }
 }
 
-function resolveDefaultRef(root, headOid) {
-  const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
-  const originHeadOid = resolveRemoteCommit(root, originHeadRaw);
+export function resolveDefaultRef(root, headOid, options = {}) {
+  const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], options);
+  const originHeadOid = resolveRemoteCommit(root, originHeadRaw, options);
   const validOriginHead = originHeadOid ? originHeadRaw : null;
 
-  const currentBranch = readOptionalGitLine(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  const currentBranch = readOptionalGitLine(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], options);
   if (!validOriginHead && !DEFAULT_BRANCH_NAMES.has(currentBranch)) return null;
-  const upstreamRaw = currentBranch ? readOptionalGitLine(root, ['rev-parse', '--symbolic-full-name', '@{u}']) : '';
-  const upstreamOid = resolveRemoteCommit(root, upstreamRaw);
+  const upstreamRaw = currentBranch
+    ? readOptionalGitLine(root, ['rev-parse', '--symbolic-full-name', '@{u}'], options)
+    : '';
+  const upstreamOid = resolveRemoteCommit(root, upstreamRaw, options);
   const validUpstream = upstreamOid ? upstreamRaw : null;
 
   let defaultRef = null;
@@ -139,11 +162,11 @@ function resolveDefaultRef(root, headOid) {
     defaultOid = originHeadOid;
     const expectedOriginRef = DEFAULT_BRANCH_NAMES.has(currentBranch) ? `refs/remotes/origin/${currentBranch}` : null;
     if (expectedOriginRef && validUpstream === expectedOriginRef && validUpstream !== validOriginHead) {
-      const vsUpstream = revListCounts(root, headOid, upstreamOid);
-      const vsOriginHead = revListCounts(root, headOid, originHeadOid);
+      const vsUpstream = revListCounts(root, headOid, upstreamOid, options);
+      const vsOriginHead = revListCounts(root, headOid, originHeadOid, options);
       const originHeadBranch = remoteBranchName(validOriginHead);
       const originVsUpstream = DEFAULT_BRANCH_NAMES.has(originHeadBranch)
-        ? revListCounts(root, originHeadOid, upstreamOid)
+        ? revListCounts(root, originHeadOid, upstreamOid, options)
         : null;
       const headCleanlyOnUpstream = vsUpstream !== null && vsUpstream.left === 0
         && vsOriginHead !== null && vsOriginHead.right === 0;
@@ -162,7 +185,7 @@ function resolveDefaultRef(root, headOid) {
       defaultRef = validUpstream;
       defaultOid = upstreamOid;
     } else {
-      const fallbackOid = resolveRemoteCommit(root, expectedOriginRef);
+      const fallbackOid = resolveRemoteCommit(root, expectedOriginRef, options);
       if (fallbackOid) {
         defaultRef = expectedOriginRef;
         defaultOid = fallbackOid;
@@ -184,29 +207,41 @@ function resolveDefaultRef(root, headOid) {
   };
 }
 
-function disabledFilterConfigArgs(root) {
+export function resolveDisabledFilterConfigArgs(root, options = {}) {
   let raw;
   try {
     raw = runGitText(root, [
       'config', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process|smudge|required)$',
-    ]);
-  } catch {
-    return [];
+    ], [], options);
+  } catch (error) {
+    if (error && error.status === 1 && !error.signal && !error.code) {
+      return { ok: true, args: [] };
+    }
+    return { ok: false, args: [] };
   }
-  const keys = [...new Set(
-    raw.split(/\r?\n/).map(line => line.trim())
-      .filter(line => /^filter\..+\.(?:clean|process|smudge|required)$/i.test(line)),
-  )];
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const keys = [];
+  const seen = new Set();
+  for (const line of lines) {
+    if (!/^filter\..+\.(?:clean|process|smudge|required)$/i.test(line)) continue;
+    if (line.includes('=')) return { ok: false, args: [] };
+    if (!seen.has(line)) {
+      seen.add(line);
+      keys.push(line);
+    }
+  }
   const args = [];
   for (const key of keys) {
     args.push('-c', key.toLowerCase().endsWith('.required') ? `${key}=false` : `${key}=`);
   }
-  return args;
+  return { ok: true, args };
 }
 
 function isPlansTreeClean(root) {
   try {
-    const statusConfig = ['-c', 'diff.external=', ...disabledFilterConfigArgs(root)];
+    const filters = resolveDisabledFilterConfigArgs(root);
+    if (!filters.ok) return false;
+    const statusConfig = ['-c', 'diff.external=', ...filters.args];
     const status = runGitText(root, [
       'status', '--porcelain', '--untracked-files=all', '--ignored=matching', '--', 'docs/plans.md', 'docs/plans',
     ], statusConfig);
@@ -374,7 +409,7 @@ function loadWorkingTreePlans(root) {
  * behind its local remote-tracking default branch, read plans from that local Git ref without
  * network access or repository writes.
  */
-export function loadProjectPlans(root) {
+export function loadProjectPlans(root, { gitRoot } = {}) {
   if (!isLocalPath(root)) return { loaded: null, sources: {} };
   try {
     if (canonicalPath(root) !== root) return { loaded: null, sources: {} };
@@ -382,7 +417,9 @@ export function loadProjectPlans(root) {
     return { loaded: null, sources: {} };
   }
 
-  const headOid = verifyRootAndHead(root);
+  const headOid = gitRoot !== undefined
+    ? (gitRoot && gitRoot.top === root ? gitRoot.headOid : null)
+    : verifyRootAndHead(root);
   if (!headOid) {
     return { loaded: loadWorkingTreePlans(root), sources: {} };
   }

@@ -1,13 +1,15 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as tempRoot } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
+import { resolveDisabledFilterConfigArgs } from '../tools/dashboard/plan-source.mjs';
+import { inspectProjectWorktrees, MAX_WORKTREES, parseWorktreePorcelainZ } from '../tools/dashboard/worktrees.mjs';
 
 import {
   aggregatePlanProgress,
@@ -2099,4 +2101,306 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
   assert.equal(suppressedOnly.tasks.length, 1);
   assert.equal(suppressedOnly.sources.assignments, 'partial');
   assert.equal(suppressedOnly.activeCount.coverage, 'incomplete');
+});
+
+test('passive worktree inventory reports clean, dirty, detached, locked, prunable, ahead/behind, and excludes primary checkout', (t) => {
+  const { scratch, seed, clone } = initRemoteAndClone(t);
+
+  // Advance origin/main by 1 commit after creating worktrees so worktrees can be behind as well as ahead.
+  const wtClean = join(scratch, 'wt clean space');
+  const wtDirty = join(scratch, 'wt-dirty');
+  const wtDetached = join(scratch, 'wt-detached');
+  const wtLocked = join(scratch, 'wt-locked');
+  const wtMissing = join(scratch, 'wt-missing');
+
+  runGit(clone, ['worktree', 'add', '-b', 'feat/clean', wtClean, 'origin/main']);
+  runGit(clone, ['worktree', 'add', '-b', 'feat/dirty', wtDirty, 'origin/main']);
+  runGit(clone, ['worktree', 'add', '--detach', wtDetached, 'origin/main']);
+  runGit(clone, ['worktree', 'add', '-b', 'feat/locked', wtLocked, 'origin/main']);
+  runGit(clone, ['worktree', 'lock', '--reason', 'secret lock reason /private/path', wtLocked]);
+  runGit(clone, ['worktree', 'add', '-b', 'feat/missing', wtMissing, 'origin/main']);
+
+  // Make wtDirty 2 commits ahead and dirty with an untracked file.
+  writeFileSync(join(wtDirty, 'one.txt'), '1\n', 'utf8');
+  runGit(wtDirty, ['add', 'one.txt']);
+  runGit(wtDirty, ['commit', '-m', 'feat: commit 1']);
+  writeFileSync(join(wtDirty, 'two.txt'), '2\n', 'utf8');
+  runGit(wtDirty, ['add', 'two.txt']);
+  runGit(wtDirty, ['commit', '-m', 'feat: commit 2']);
+  writeFileSync(join(wtDirty, 'untracked.txt'), 'wip\n', 'utf8');
+
+  // Advance origin/main by 1 commit and fetch into clone so linked worktrees are 1 behind.
+  writeFileSync(join(seed, 'upstream.txt'), 'upstream\n', 'utf8');
+  runGit(seed, ['add', 'upstream.txt']);
+  runGit(seed, ['commit', '-m', 'chore: upstream advance']);
+  runGit(seed, ['push', 'origin', 'main']);
+  runGit(clone, ['fetch', 'origin']);
+
+  // Remove wtMissing from disk to make it prunable/missing.
+  rmSync(wtMissing, { recursive: true, force: true });
+
+  const now = Date.parse('2026-12-17T12:00:00Z');
+  const snapshot = buildDashboardSnapshot(
+    [{ id: 'p1', name: 'Demo', path: clone }],
+    { projects: [{ id: 'p1', observedAt: now, assignments: [] }] },
+    undefined,
+    now,
+  );
+  const project = snapshot.projects[0];
+
+  assert.equal(project.sources.worktrees, 'available');
+  assert.equal(Object.hasOwn(project.sources, 'worktreesTruncated'), false);
+  assert.equal(Object.hasOwn(project.sources, 'worktreesTotal'), false);
+  // Passive worktrees never alter activeCount.
+  assert.deepEqual(project.activeCount, { coverage: 'complete', verified: 0 });
+  assert.deepEqual(snapshot.activeCount, { coverage: 'complete', verified: 0 });
+
+  // Primary checkout ('clone') is excluded; all 5 linked worktrees are sorted by label then id.
+  assert.deepEqual(
+    project.worktrees.map(wt => wt.label),
+    ['wt clean space', 'wt-detached', 'wt-dirty', 'wt-locked', 'wt-missing'],
+  );
+
+  const byLabel = new Map(project.worktrees.map(wt => [wt.label, wt]));
+  const clean = byLabel.get('wt clean space');
+  assert.match(clean.id, /^[a-f0-9]{64}$/);
+  assert.equal(clean.branch, 'feat/clean');
+  assert.match(clean.head, /^[a-f0-9]{8}$/);
+  assert.equal(clean.detached, false);
+  assert.equal(clean.locked, false);
+  assert.equal(clean.prunable, false);
+  assert.equal(clean.dirty, false);
+  assert.equal(clean.ahead, 0);
+  assert.equal(clean.behind, 1);
+
+  const dirty = byLabel.get('wt-dirty');
+  assert.equal(dirty.branch, 'feat/dirty');
+  assert.equal(dirty.dirty, true);
+  assert.equal(dirty.ahead, 2);
+  assert.equal(dirty.behind, 1);
+
+  const detached = byLabel.get('wt-detached');
+  assert.equal(detached.branch, null);
+  assert.equal(detached.detached, true);
+  assert.match(detached.head, /^[a-f0-9]{8}$/);
+  assert.equal(detached.dirty, false);
+
+  const locked = byLabel.get('wt-locked');
+  assert.equal(locked.locked, true);
+  assert.equal(locked.dirty, false);
+
+  const missing = byLabel.get('wt-missing');
+  assert.equal(missing.prunable, true);
+  assert.equal(missing.dirty, null);
+
+  // Never leak raw paths, .git paths, or lock/prune reason text.
+  const serialized = JSON.stringify(snapshot);
+  assert.doesNotMatch(serialized, /secret lock reason/i);
+  assert.doesNotMatch(serialized, /\/private\/path/i);
+  assert.equal(serialized.includes(scratch), false);
+  assert.equal(serialized.includes(wtDirty), false);
+  assert.equal(serialized.includes(clone), false);
+
+  // Even when a linked worktree root itself is registered, Git's primary checkout ('clone') is still excluded.
+  const registeredLinked = realpathSync.native(wtClean);
+  const fromLinked = inspectProjectWorktrees(registeredLinked);
+  assert.equal(fromLinked.sources.worktrees, 'available');
+  assert.deepEqual(
+    fromLinked.worktrees.map(wt => wt.label),
+    ['wt clean space', 'wt-detached', 'wt-dirty', 'wt-locked', 'wt-missing'],
+  );
+  assert.equal(fromLinked.worktrees.some(wt => wt.label === 'clone'), false);
+});
+
+test('passive worktree inventory handles non-Git fallback, 32-worktree cap, GIT_* isolation, and local-only default ref', (t) => {
+  const scratch = makeTempDir(t, 'upshot-wt-edges-');
+
+  // 1. Non-Git directory and non-local/UNC root return unavailable without touching UNC.
+  const plain = join(scratch, 'plain');
+  mkdirSync(plain);
+  assert.deepEqual(inspectProjectWorktrees(plain), {
+    worktrees: [],
+    sources: { worktrees: 'unavailable' },
+  });
+
+  let uncFsTouched = false;
+  assert.deepEqual(
+    inspectProjectWorktrees('\\\\server\\share\\repo', {
+      canonicalPath() { uncFsTouched = true; throw new Error('must not canonicalize UNC'); },
+      lstatSync() { uncFsTouched = true; throw new Error('must not lstat UNC'); },
+    }),
+    { worktrees: [], sources: { worktrees: 'unavailable' } },
+  );
+  assert.equal(uncFsTouched, false);
+
+  // 2. Remote-less local repo computes ahead/behind against refs/heads/main and isolates inherited GIT_* vars.
+  const localRepo = join(scratch, 'local-repo');
+  mkdirSync(localRepo);
+  runGit(localRepo, ['init', '-b', 'main']);
+  writeFileSync(join(localRepo, 'base.txt'), 'base\n', 'utf8');
+  runGit(localRepo, ['add', '.']);
+  runGit(localRepo, ['commit', '-m', 'init']);
+  const wtLocal = join(scratch, 'wt-local');
+  runGit(localRepo, ['worktree', 'add', '-b', 'topic', wtLocal]);
+  writeFileSync(join(wtLocal, 'topic.txt'), 'topic\n', 'utf8');
+  runGit(wtLocal, ['add', '.']);
+  runGit(wtLocal, ['commit', '-m', 'topic commit']);
+
+  const savedEnv = {
+    GIT_DIR: process.env.GIT_DIR,
+    GIT_WORK_TREE: process.env.GIT_WORK_TREE,
+    GIT_INDEX_FILE: process.env.GIT_INDEX_FILE,
+  };
+  let localInv;
+  try {
+    process.env.GIT_DIR = join(scratch, 'bogus.git');
+    process.env.GIT_WORK_TREE = scratch;
+    process.env.GIT_INDEX_FILE = join(scratch, 'bogus-index');
+    localInv = inspectProjectWorktrees(realpathSync.native(localRepo));
+  } finally {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+  assert.equal(localInv.sources.worktrees, 'available');
+  assert.equal(localInv.worktrees.length, 1);
+  assert.equal(localInv.worktrees[0].ahead, 1);
+  assert.equal(localInv.worktrees[0].behind, 0);
+
+  // 3. 32-worktree cap sets worktreesTruncated and worktreesTotal and inspects at most MAX_WORKTREES entries.
+  const canonicalLocal = realpathSync.native(localRepo);
+  const headOid = runGit(canonicalLocal, ['rev-parse', 'HEAD']).trim();
+  const syntheticTotal = MAX_WORKTREES + 3;
+  const stanzas = [
+    `worktree ${canonicalLocal}\0HEAD ${headOid}\0branch refs/heads/main\0`,
+  ];
+  for (let i = syntheticTotal; i >= 1; i -= 1) {
+    const num = String(i).padStart(2, '0');
+    stanzas.push(`worktree ${join(scratch, `missing-wt-${num}`)}\0HEAD ${headOid}\0branch refs/heads/b-${num}\0prunable gone\0`);
+  }
+  const porcelain = stanzas.join('\0') + '\0\0';
+  assert.equal(parseWorktreePorcelainZ(porcelain).length, syntheticTotal + 1);
+
+  const capped = inspectProjectWorktrees(canonicalLocal, {
+    runGitText(dir, args) {
+      if (args[0] === 'worktree') return porcelain;
+      return runGit(dir, args);
+    },
+  });
+  assert.equal(capped.sources.worktrees, 'available');
+  assert.equal(capped.sources.worktreesTruncated, true);
+  assert.equal(capped.sources.worktreesTotal, syntheticTotal);
+  assert.equal(capped.worktrees.length, MAX_WORKTREES);
+  assert.equal(capped.worktrees[0].label, 'missing-wt-01');
+  assert.equal(capped.worktrees[MAX_WORKTREES - 1].label, `missing-wt-${String(MAX_WORKTREES).padStart(2, '0')}`);
+});
+
+test('passive worktree inventory security: rejects unrelated repo replacement, UNC worktrees before fs calls, and fail-closed filter config errors', (t) => {
+  const { scratch, clone } = initRemoteAndClone(t);
+
+  // 1. Stale worktree path replaced by an unrelated Git repository with dirty files and a spy filter is NOT inspected.
+  const wtReplaced = join(scratch, 'wt-replaced');
+  runGit(clone, ['worktree', 'add', '-b', 'feat/replaced', wtReplaced, 'origin/main']);
+  rmSync(wtReplaced, { recursive: true, force: true });
+  mkdirSync(wtReplaced, { recursive: true });
+  runGit(wtReplaced, ['init', '-b', 'main']);
+  const spyScript = join(scratch, 'wt-spy.mjs');
+  const unrelatedFilterMarker = join(scratch, 'unrelated-filter-ran.txt');
+  writeFileSync(spyScript, "import { writeFileSync } from 'node:fs'; writeFileSync(process.argv[2], 'ran');\n", 'utf8');
+  const nodeExe = process.execPath.replace(/\\/g, '/');
+  const scriptPosix = spyScript.replace(/\\/g, '/');
+  runGit(wtReplaced, ['config', 'filter.evil.clean', `"${nodeExe}" "${scriptPosix}" "${unrelatedFilterMarker.replace(/\\/g, '/')}"`]);
+  runGit(wtReplaced, ['config', 'filter.evil.required', 'true']);
+  writeFileSync(join(wtReplaced, 'dirty.txt'), 'unrelated dirty file\n', 'utf8');
+
+  // 2. Valid linked worktree with worktree-local filter + fsmonitor must never execute filters during git status.
+  const wtFiltered = join(scratch, 'wt-filtered');
+  const wtFilterMarker = join(scratch, 'wt-filter-ran.txt');
+  const wtFsmonMarker = join(scratch, 'wt-fsmon-ran.txt');
+  runGit(clone, ['config', 'extensions.worktreeConfig', 'true']);
+  runGit(clone, ['worktree', 'add', '-b', 'feat/filtered', wtFiltered, 'origin/main']);
+  runGit(wtFiltered, ['config', '--worktree', 'core.fsmonitor', `"${nodeExe}" "${scriptPosix}" "${wtFsmonMarker.replace(/\\/g, '/')}"`]);
+  runGit(wtFiltered, ['config', '--worktree', 'filter.wtspy.clean', `"${nodeExe}" "${scriptPosix}" "${wtFilterMarker.replace(/\\/g, '/')}"`]);
+  runGit(wtFiltered, ['config', '--worktree', 'filter.wtspy.required', 'true']);
+  mkdirSync(join(clone, '.git', 'info'), { recursive: true });
+  writeFileSync(join(clone, '.git', 'info', 'attributes'), '*.md filter=wtspy\n', 'utf8');
+  const future = new Date(Date.now() + 180_000);
+  utimesSync(join(wtFiltered, 'docs', 'plans.md'), future, future);
+
+  // 3. Linked worktree with broken config.worktree (git config exits 128) fails closed (dirty: null).
+  const wtBroken = join(scratch, 'wt-broken-config');
+  runGit(clone, ['worktree', 'add', '-b', 'feat/broken', wtBroken, 'origin/main']);
+  const wtBrokenGitDir = runGit(wtBroken, ['rev-parse', '--path-format=absolute', '--git-dir']).trim();
+  writeFileSync(join(wtBrokenGitDir, 'config.worktree'), '[broken\n', 'utf8');
+
+  assert.deepEqual(resolveDisabledFilterConfigArgs(wtBroken), { ok: false, args: [] });
+
+  const result = inspectProjectWorktrees(clone);
+  const byLabel = new Map(result.worktrees.map(wt => [wt.label, wt]));
+
+  assert.equal(byLabel.get('wt-replaced').dirty, null);
+  assert.equal(byLabel.get('wt-replaced').prunable, true);
+  assert.equal(existsSync(unrelatedFilterMarker), false, 'unrelated repo filter must never execute');
+
+  assert.equal(byLabel.get('wt-filtered').dirty, false);
+  assert.equal(existsSync(wtFilterMarker), false, 'worktree filter.clean must never execute');
+  assert.equal(existsSync(wtFsmonMarker), false, 'worktree core.fsmonitor must never execute');
+
+  assert.equal(byLabel.get('wt-broken-config').dirty, null);
+
+  // 4. UNC worktree paths in porcelain output are rejected BEFORE lstatSync/canonicalPath,
+  //    and resolveDisabledFilterConfigArgs returning ok:false skips git status completely.
+  const headOid = runGit(clone, ['rev-parse', 'HEAD']).trim();
+  const uncPathWin = '\\\\evil-host\\share\\wt-unc-win';
+  const uncPathPosix = '//evil-host/share/wt-unc-posix';
+  const porcelain = [
+    `worktree ${clone}\0HEAD ${headOid}\0branch refs/heads/main\0`,
+    `worktree ${uncPathWin}\0HEAD ${headOid}\0branch refs/heads/unc-win\0`,
+    `worktree ${uncPathPosix}\0HEAD ${headOid}\0branch refs/heads/unc-posix\0`,
+    `worktree ${wtFiltered}\0HEAD ${headOid}\0branch refs/heads/feat/filtered\0`,
+  ].join('\0') + '\0\0';
+
+  const fsTouchedPaths = [];
+  const gitCalls = [];
+  const hardened = inspectProjectWorktrees(clone, {
+    canonicalPath(p) {
+      fsTouchedPaths.push(`canonical:${p}`);
+      return realpathSync.native(p);
+    },
+    lstatSync(p, opts) {
+      fsTouchedPaths.push(`lstat:${p}`);
+      return lstatSync(p, opts);
+    },
+    runGitText(dir, args) {
+      gitCalls.push({ dir, cmd: args[0] });
+      if (args[0] === 'worktree') return porcelain;
+      return runGit(dir, args);
+    },
+    resolveDisabledFilterConfigArgs() {
+      return { ok: false, args: [] };
+    },
+  });
+
+  // UNC paths must never reach lstatSync or canonicalPath.
+  assert.equal(
+    fsTouchedPaths.some(entry => entry.includes('evil-host')),
+    false,
+    `UNC path must never reach lstatSync/canonicalPath: ${fsTouchedPaths.join(', ')}`,
+  );
+  // Fail-closed filter enumeration must prevent git status from ever running.
+  assert.equal(
+    gitCalls.some(call => call.cmd === 'status'),
+    false,
+    'git status must not be invoked when resolveDisabledFilterConfigArgs returns ok:false',
+  );
+  const hardenedByLabel = new Map(hardened.worktrees.map(wt => [wt.label, wt]));
+  assert.equal(hardenedByLabel.get('wt-unc-win').dirty, null);
+  assert.equal(hardenedByLabel.get('wt-unc-win').ahead, null);
+  assert.equal(hardenedByLabel.get('wt-unc-win').behind, null);
+  assert.equal(hardenedByLabel.get('wt-unc-posix').dirty, null);
+  assert.equal(hardenedByLabel.get('wt-unc-posix').ahead, null);
+  assert.equal(hardenedByLabel.get('wt-unc-posix').behind, null);
+  assert.equal(hardenedByLabel.get('wt-filtered').dirty, null);
+  assert.doesNotMatch(JSON.stringify(hardened), /evil-host/);
 });
