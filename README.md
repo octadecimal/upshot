@@ -290,7 +290,7 @@ Node.js 24+, Python 3.12+, and Git for repository work. Runtime helpers use stan
 
 ## <img src="assets/readme/icons/docs.svg" width="32" alt="">Documentation
 
-[Install and update](docs/install.md) · [Workflow](docs/workflow.md) · [Adopt plans](docs/adopting.md) · [Plan format](references/plan-format.md) · [Dashboard](docs/work-dashboard.md) · [Privacy](PRIVACY.md) · [Contributing](docs/contributing.md) · [Renamed in 2.0](docs/renamed-in-2.0.md)
+[Install and update](docs/install.md) · [Workflow](docs/workflow.md) · [Adopt plans](docs/adopting.md) · [Plan format](references/plan-format.md) · [Dashboard](docs/work-dashboard.md) · [Badges](docs/badges.md) · [Privacy](PRIVACY.md) · [Contributing](docs/contributing.md) · [Renamed in 2.0](docs/renamed-in-2.0.md)
 ## <img src="assets/readme/icons/license.svg" width="32" alt="">License
 Upshot uses the [PolyForm Noncommercial License 1.0.0](LICENSE). Copies received under MIT, including tagged release v2.0.0, retain their rights. See [NOTICE](NOTICE), [LICENSE-MIT](LICENSE-MIT), and [terms](TERMS.md). Commercial licensing enquiries can go to the [public issue tracker](https://github.com/octadecimal/upshot/issues).
 

@@ -1781,6 +1781,29 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(out_of_box.LOWEST_NODE, int(node))
         self.assertEqual(out_of_box.LOWEST_PYTHON, tuple(int(part) for part in python.split(".")))
 
+    def test_built_with_upshot_badges_are_plain_svg_files(self) -> None:
+        badges = (
+            ("assets/badges/built-with-upshot-pill.svg", (158, 32)),
+            ("assets/badges/built-with-upshot-split.svg", (246, 36)),
+            ("assets/badges/built-with-upshot-card.svg", (224, 46)),
+            ("assets/badges/built-with-upshot-light.svg", (274, 32)),
+        )
+        doc = (PLUGIN_ROOT / "docs" / "badges.md").read_text(encoding="utf-8")
+        pages_workflow = (PLUGIN_ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        self.assertIn("assets/badges/*.svg", pages_workflow)
+        for rel, size in badges:
+            with self.subTest(badge=rel):
+                path = PLUGIN_ROOT / rel
+                self.assertTrue(path.is_file(), rel)
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(image_size(path), size)
+                self.assertIn("Built with", text)
+                self.assertIn("Upshot", text)
+                plain = re.sub(r'(?:fill|clip-path)="url\(#[\w-]+\)"', "", text)
+                self.assertNotRegex(plain, r"(?i)<script|<foreignObject|<image|<use|<style|\bon\w+=|javascript:|@import|url\(")
+                self.assertEqual(re.findall(r"""(?:href|src)=|https?://[^"'\s]+""", text), ["http://www.w3.org/2000/svg"])
+                self.assertIn(f"../{rel}", doc)
+
 
 if __name__ == "__main__":
     unittest.main()
