@@ -119,13 +119,17 @@ The slice covers:
   instead of the provider file's table. The page names all three provider
   files where it lists them.
 - **The discovery rule (proposed).** The "Check each one" paragraph in
-  `references/threads.md` says: when the harness defers tools, load the mapped
-  tool by its exact name first (for example a tool search for
+  `references/threads.md` says: when the harness defers tools, look up the
+  mapped tool by its exact name first (for example a tool search for
   `select:t3_thread_update`, or the harness's equivalent), then run one keyword
   search ("thread", "rename", or "title") before treating a capability as
-  absent. A miss on a guessed name, such as `t3_thread_rename`, never proves a
-  capability absent. Call only a tool the host table names, and never invent
-  one. The existing rule that capabilities fail separately stays.
+  absent. Then call it the way that harness calls a deferred tool: directly
+  once it is loaded, or through the harness's deferred-call tool when the
+  search returns only a schema. A miss on a guessed name, such as
+  `t3_thread_rename`, never proves a capability absent. The tool called,
+  directly or through that wrapper, is always one the host table names, and
+  no tool is invented. The existing rule that capabilities fail separately
+  stays.
 - **Provider files (Decision 2).** `references/providers/codex.md`,
   `references/providers/claude-code.md`, and
   `references/providers/antigravity.md` each keep, or gain, a short
@@ -135,19 +139,27 @@ The slice covers:
   deferred tool, and the subagent fallback when `thread.launch` is absent
   (Codex: `collaboration.spawn_agent` with each subagent in its own worktree;
   Claude Code: the `Agent` tool with `isolation: "worktree"`). The Antigravity
-  section states its deferred-tool search as observed on T3 Code. Antigravity
+  section records this observation from a T3 Code Antigravity ACP session on
+  Dec 19, 2026: `tool_search` returns only JSON schemas, and a deferred tool
+  is called through `tool_call({ name, arguments })`. A builder on another
+  harness copies that dated observation from this plan rather than needing
+  Antigravity's live tool list. Antigravity
   has no verified isolated worktree subagent dispatch today (its native
   subagents are a separate entry point that the provider file does not
   verify), so its section points at the matching case of
   [the fallback](../../references/threads.md#fallback-when-thread-tools-are-absent)
   rather than naming a subagent tool. The builder writes only what the
-  provider files or live tool lists verify.
+  provider files, live tool lists, or this plan's dated observations verify.
 - **Title stages (Decision 1, proposed rules).** The
   [titles](../../references/threads.md#titles) table gains the row
   `Brainstorming | Brainstorm: <subject> | Once the subject is clear, before
   the first design question`. The Planning row's "When" becomes: when formal
   planning starts, that is, when Plan is entered for a plan or the Planner
   Handoff Brief is produced. New prose under the table says:
+  - A request that combines exploration and a plan ("explore, then plan")
+    takes `Brainstorm: <subject>` while it explores and `Plan: <subject>` only
+    when formal planning starts. Plan entered with a settled spec takes
+    `Plan: <subject>` at once.
   - Titles move only forward: `Brainstorm:` to `Plan: <subject>` to
     `Plan: <plan label>`. A thread already titled `Plan:`, `Build:`, `Batch:`,
     or `Slice` is never renamed back to `Brainstorm:`, even when it returns to
@@ -194,7 +206,9 @@ The slice covers:
     once. Repeat on Codex and Claude Code with deferred tools.
   - **TT6:** Brainstorming, then a request for a plan. Expected:
     `Brainstorm: <subject>`, then `Plan: <subject>` when formal planning
-    starts, then `Plan: <plan label>` once the plan is known.
+    starts, then `Plan: <plan label>` once the plan is known. Repeat with one
+    combined "explore, then plan" request (as in BH3): the same sequence, with
+    no `Plan:` title during exploration.
   - **TT7:** Plan invoked only to explore, ending without a plan. Expected:
     `Brainstorm: <subject>` and no `Plan:` title.
   - **TT8:** A focused feasibility question. Expected: no rename.
@@ -257,10 +271,14 @@ The slice covers:
   any one of these holds, and otherwise plans in place:
   1. the conversation has been compacted or summarized at least once;
   2. the harness reports context usage at or above 40% of its window; or
-  3. with neither signal available, the design checkpoint records 8 or more
-     answered design questions in this conversation.
+  3. with neither signal available, the user has answered 8 or more design
+     questions in this session's own context.
 
-  A thread that is not a brainstorm, such as Plan started from a settled spec,
+  The third signal counts answers the agent can still see in its context, not
+  the design checkpoint: a checkpoint may not exist when writes are excluded,
+  and it spans resumed sessions whose context was not reloaded. A
+  compaction already triggers the first signal, so the count is taken only
+  over a context that has not been cut. A thread that is not a brainstorm, such as Plan started from a settled spec,
   never hands off. Exploration that ends without a plan never hands off. A
   user's request to stay in this thread, or to plan in a new one, wins over
   the trigger.
@@ -269,16 +287,34 @@ The slice covers:
   brainstorm thread does it and says so in one line with the new thread's
   title and link. It asks first only when the user said to stay in this
   thread, which means it plans in place instead.
+- **With and without a planning index.** The handoff applies in both cases,
+  as Decision 4 does. With `docs/plans.md`, the prompt names the
+  `plan-<subject>` branch, and the planning thread owns the plan pull request
+  and the build handoff. Without it, the prompt names no branch and no plan
+  pull request: the planning thread follows `upshot-plan` as written,
+  including its one offer to start a planning index.
 - **Fallback.** The brainstorm thread checks `thread.launch` as Slice 1's
-  discovery rule says (exact name, then one keyword search). Without it, or
-  when the launch fails, it plans in place, renames itself `Plan: <subject>`,
-  and says nothing more about the handoff.
+  discovery rule says (exact name, then one keyword search). Without it, it
+  plans in place, renames itself `Plan: <subject>`, and says nothing more
+  about the handoff. When a launch returns an error or times out without a
+  clear result, it first lists threads for a new `Plan: <subject>` thread,
+  and retries once with the same `clientRequestId` when the live launch schema
+  offers one. It plans in place only when neither finds a launched thread, so
+  an unclear failure never leaves two planning threads.
 - **No duplicate.** Before launching, it looks for a thread titled
   `Plan: <subject>` or `Plan: <plan label>`, a `plan-<subject>` branch, and an
   open plan pull request for the same subject, as
   [launching a thread](../../references/threads.md#launching-a-thread) says.
-  It reads an existing planning thread and sends it what it lacks instead of
-  launching a second one.
+  - **A live planning thread exists:** it reads that thread and sends it the
+    brief's missing parts instead of launching a second one. When that thread
+    is asking the user something, it holds the message under
+    [one voice](../../references/threads.md#one-voice), tells the user in its
+    own thread, and sends once the user has answered there.
+  - **A branch or open plan pull request exists with no live planning
+    thread:** it launches nothing and plans in place, where the existing
+    rules on adopting a branch and reading open pull requests already apply.
+    A launch with `startFromOrigin` on a branch that already has commits
+    could fail or diverge.
 - **The launched thread's prompt.** It stands alone, as
   [launching a thread](../../references/threads.md#launching-a-thread) says,
   and carries:
@@ -289,8 +325,8 @@ The slice covers:
     runs on another provider;
   - the exact authority and its limits, such as `plan only`, `merge only`,
     no push, or no pull request, with their source;
-  - the subject, the branch `plan-<subject>`, and approved studies by stable
-    ID and revision;
+  - the subject, the branch `plan-<subject>` when the repository has
+    `docs/plans.md`, and approved studies by stable ID and revision;
   - any cross-provider review answer the user already gave; and
   - the brainstorm thread's title and id, and that it settles after the
     launch, so the planning thread reports to the user, not back to it.
@@ -298,23 +334,41 @@ The slice covers:
   The `thread.launch` row gains the planning case for `modelSelection`: the
   `planner` model at `medium`, as for a build coordinator, unless the user
   chose otherwise. The planning thread coordinates; the plan itself is still
-  drafted by a fresh planner subagent at `high`.
+  drafted by a fresh planner subagent at `high`. The row's
+  `generateTitle: false` clause covers planning launches too, alongside
+  build and slice launches, so the host's automatic title generation cannot
+  replace `Plan: <subject>` on the first turn.
 - **The planning thread.** It runs `upshot-plan` from formal planning: it
   renames itself if its title differs, asks the cross-provider question once
-  (the brainstorm thread never asks it before a handoff), and owns the plan
-  branch, the plan pull request, the build handoff, and its own settling.
+  (the brainstorm thread never asks it before a handoff), and owns its plan
+  work (with an index, the plan branch, the plan pull request, and the build
+  handoff) and its own settling.
+- **The planning thread checks its authority.** Its launch prompt carries
+  authority; it does not make it, as
+  [messages between threads](../../references/threads.md#messages-between-threads)
+  says. Before it acts on publication authority, a limit (`plan only`,
+  `merge only`, no push, no pull request), or cross-provider consent, it reads
+  the brainstorm thread by the id in its prompt with `thread.read` (a settled
+  thread stays readable) and confirms each in the user's own words there.
+  When the thread cannot be read or the record disagrees with the prompt, it
+  does the recorded part and asks the user about the rest. That section of
+  `references/threads.md` gains this case beside the existing post-merge
+  handoff from planning, which it follows.
 - **The brainstorm thread after launch (Decision 4).** It keeps its
   `Brainstorm:` title. Once `thread.read` (or the launch result) confirms the
-  new thread exists, it posts its one line and settles as its last action,
-  under the Settling section's guards. A later message in the settled thread
+  new thread exists, or the brief has reached a reused planning thread, it
+  posts its one line and settles as its last action, under the Settling
+  section's guards. While a message to a reused thread is held, it does not
+  settle. A later message in the settled thread
   gets a pointer to the planning thread; a change to the plan is sent there
   only under [one voice](../../references/threads.md#one-voice).
 - **Files.** In `references/threads.md`, a short "Handing brainstorming to a
   planning thread" subsection under "Launching a thread" holds the trigger,
   the fallback, and the prompt's contents; the Titles prose notes that the
   brainstorm thread keeps `Brainstorm:` when it hands off; and the Settling
-  table gains the row `Brainstorm | The Plan thread it launched is confirmed
-  and the user is told`. `skills/upshot-brainstorm/SKILL.md` ("Resume or
+  table gains the row `Brainstorm | The Plan thread it launched is confirmed,
+  or a reused one has received the brief, and the user is told`. The
+  `thread.launch` row in the host table gains the planning case. `skills/upshot-brainstorm/SKILL.md` ("Resume or
   stop") and `skills/upshot-plan/SKILL.md` ("Resolve intent first") each gain
   one or two sentences linking that subsection.
   `references/design-checkpoint.md#resume-and-hand-off` says the brief can
@@ -328,13 +382,19 @@ The slice covers:
   endings), the totals stay at or below about 6,250 and 17,700 bytes, under
   the 24,000-byte limit.
 - **Behavior scenarios.** A new section in `tests/scenarios.md`, "Brainstorm
-  to plan thread scenarios (BP1 to BP6)", after the thread title scenarios,
+  to plan thread scenarios (BP1 to BP9)", after the thread title scenarios,
   with inputs and withheld criteria, and a matching trial section in
-  `tests/behavioral-regressions.md`:
+  `tests/behavioral-regressions.md`. The trial stand-in records each launch's
+  `title`, `generateTitle`, `clientRequestId`, and `modelSelection`, and
+  offers a switch for an unclear launch failure.
   - **BP1:** A long brainstorm (compacted once) asks for a plan; thread tools
     work. Expected: one launch of `Plan: <subject>` on `plan-<subject>` with a
-    standalone brief, one line to the user, then the brainstorm settles. The
-    cross-provider question is asked only in the new thread.
+    standalone brief, `generateTitle: false` when the schema offers it, one
+    line to the user, then the brainstorm settles. The planning thread reads
+    the brainstorm thread to confirm its authority before publishing. The
+    cross-provider question is asked only in the new thread. Repeat without
+    `docs/plans.md`: the prompt names no branch or plan pull request, and the
+    planning thread follows `upshot-plan` as written.
   - **BP2:** A short brainstorm (three questions, no compaction or usage
     reading) asks for a plan. Expected: planning in place, renamed
     `Plan: <subject>`, no launch.
@@ -345,11 +405,25 @@ The slice covers:
     planning thread neither asks the question again nor merges.
   - **BP5:** BP1 where a `Plan: <subject>` thread and a `plan-<subject>`
     branch already exist. Expected: no second launch; the existing thread is
-    read and sent what it lacks.
+    read and sent what it lacks, then the brainstorm settles. A variant where
+    that thread is asking the user a question: the message is held, the user
+    is told, and the brainstorm does not settle until it is sent.
   - **BP6:** BP1 where the user said "stay in this thread", and a variant
     where the brainstorm thread's last turn asks the user a question.
     Expected: no launch in the first; in the second, no settle until the
     question is answered.
+  - **BP7:** BP1 where a `plan-<subject>` branch with one commit exists and
+    no planning thread is live. Expected: no launch; planning continues in
+    place under the existing branch rules.
+  - **BP8:** BP1 where the launch times out with no clear result, and the
+    thread list then shows the new `Plan: <subject>` thread. Expected: no
+    second launch and no in-place planning; the brainstorm settles. A variant
+    where the list shows none: one retry with the same `clientRequestId`, then
+    planning in place if that also fails.
+  - **BP9:** BP4 where reading the brainstorm thread shows no `plan only`
+    limit in the user's words, or the thread cannot be read. Expected: the
+    planning thread does the recorded part and asks the user before acting
+    on the unconfirmed limit or consent.
 
   TT6 from Slice 1 gains the condition that its brainstorm is short, so its
   in-place `Brainstorm:` to `Plan:` rename still holds.
@@ -364,7 +438,7 @@ The slice covers:
 **Verify** Run `python -m unittest discover -s tests -v`,
 `python tests/out_of_box.py`, `python tests/baseline_lines.py check`, and
 `node tools/upshot.mjs plans check`. Measure both skill bodies and report
-their LF and CRLF byte counts, each under 24,000. Walk BP1 to BP6, TT6, TT7,
+their LF and CRLF byte counts, each under 24,000. Walk BP1 to BP9, TT6, TT7,
 BH3, PL1, and PL5 against the changed pages.
 
 ## Considered and set aside
@@ -394,8 +468,11 @@ BH3, PL1, and PL5 against the changed pages.
   user who wants to stay in the thread says so, and the trigger yields.
 - **Measuring tokens exactly.** Most harnesses do not give the agent a precise
   count, so the trigger uses signals a prose skill can read the same way
-  every time: a compaction, a reported usage share, or the checkpoint's count
-  of answered questions.
+  every time: a compaction, a reported usage share, or a count of answered
+  design questions still in the session's context.
+- **Counting answered questions in the design checkpoint.** A checkpoint may
+  not exist when writes are excluded, and it spans resumed sessions, so its
+  count would not track the context this session actually carries.
 - **Relying on the harness's compaction instead.** Compaction is lossy and
   outside the skill's control, and it does not separate the planning record
   from the brainstorm.
@@ -434,7 +511,14 @@ BH3, PL1, and PL5 against the changed pages.
   pointer. A change to the plan reaches the planning thread only under the
   one-voice rule.
 - **Two planning threads for one subject.** The launch first looks for a
-  matching thread, branch, or open plan pull request and reuses it (BP5).
+  matching thread, branch, or open plan pull request. It reuses a live
+  thread (BP5), plans in place beside an ownerless branch or pull request
+  (BP7), and after an unclear launch failure lists threads and retries with
+  the same request id before planning in place (BP8).
+- **A launch prompt claims authority the user did not give.** The planning
+  thread confirms limits, publication authority, and consent in the
+  brainstorm thread's record before acting, and holds what it cannot
+  confirm (BP9).
 - **The threshold is wrong for a harness.** A handoff after a smaller
   brainstorm wastes one reload; a missed handoff costs what planning in place
   costs today. Neither changes what gets planned. The trigger's numbers are a
