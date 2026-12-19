@@ -2876,3 +2876,78 @@ test('dashboard snapshot includes package upshotVersion and topbar renders .bran
 
   controller.destroy();
 });
+
+test('dashboard snapshot exposes plan/slice lifecycle fields and chronologically sorted milestones', (t) => {
+  const scratch = mkdtempSync(join(tempRoot(), 'upshot-dash-lifecycle-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const repo = join(scratch, 'relay');
+  mkdirSync(join(repo, 'docs', 'plans'), { recursive: true });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo, windowsHide: true });
+  execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: repo, windowsHide: true });
+  execFileSync('git', ['config', 'user.name', 'Relay Maintainer'], { cwd: repo, windowsHide: true });
+  execFileSync('git', ['config', 'user.email', 'relay@example.test'], { cwd: repo, windowsHide: true });
+
+  writeFileSync(
+    join(repo, 'docs', 'plans.md'),
+    '# Plans\n\n| Document | Read when |\n| --- | --- |\n| [Relay](plans/relay.md) | Relay work |\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(repo, 'docs', 'plans', 'relay.md'),
+    '# Relay\n\n**Status:** active\n\n### Slice 1: Bootstrap\n\n- **Status:** merged in #18\n\nDone.\n',
+    'utf8',
+  );
+  execFileSync('git', ['add', '-A'], { cwd: repo, windowsHide: true });
+  execFileSync('git', ['commit', '-q', '-m', 'feat: ship relay slice 1'], {
+    cwd: repo,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_DATE: '2026-12-17T08:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-17T08:00:00Z',
+    },
+  });
+
+  const root = realpathSync.native(repo);
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const prOpenMs = Date.parse('2026-12-17T07:00:00Z');
+  const ciGreenMs = Date.parse('2026-12-17T07:30:00Z');
+  const snapshot = buildDashboardSnapshot(
+    [{ id: 'relay', name: 'Relay', path: root }],
+    {
+      version: 1,
+      projects: [{
+        id: 'relay',
+        observedAt: now,
+        assignments: [{
+          id: 'task-1',
+          attemptId: 'att-1',
+          state: 'completed',
+          sliceRef: 'relay/1',
+          startedAt: Date.parse('2026-12-17T06:30:00Z'),
+          endedAt: ciGreenMs,
+          prOpenedAt: prOpenMs,
+          ciGreenAt: ciGreenMs,
+        }],
+      }],
+    },
+    'relay',
+    now,
+  );
+  const project = snapshot.projects[0];
+  assert.equal(project.slices.plans[0].state, 'active');
+  assert.equal(project.slices.plans[0].startedAt, '2026-12-17T06:30:00.000Z');
+  assert.equal(project.slices.plans[0].completedAt, '2026-12-17T08:00:00.000Z');
+  assert.equal(project.slices.slices[0].startedAt, '2026-12-17T06:30:00.000Z');
+  assert.equal(project.slices.slices[0].mergedAt, '2026-12-17T08:00:00.000Z');
+  assert.equal(project.slices.slices[0].mergePr, 18);
+  assert.deepEqual(
+    project.milestones.map(m => [m.kind, m.at, m.plan, m.sliceRef]),
+    [
+      ['pr-opened', '2026-12-17T07:00:00.000Z', 'relay.md', 'relay/1'],
+      ['ci-green', '2026-12-17T07:30:00.000Z', 'relay.md', 'relay/1'],
+      ['pr-merged', '2026-12-17T08:00:00.000Z', 'relay.md', 'relay/1'],
+      ['plan-finished', '2026-12-17T08:00:00.000Z', 'relay.md', null],
+    ],
+  );
+});

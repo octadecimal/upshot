@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 18, 2026 (UTC), for reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 19, 2026 (UTC), for passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -84,7 +84,18 @@ selected provider. See
   (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
   `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
   and clean/process filters disabled), making no network request and writing
-  nothing to the repository. For each registered Git repository, the snapshot
+  nothing to the repository. To derive plan and slice lifecycle timestamps
+  (`plan.startedAt`, `plan.completedAt`, `slice.authorizedAt`,
+  `slice.startedAt`, `slice.mergedAt`) and verified `pr-merged` /
+  `plan-finished` milestones, the snapshot also runs a bounded, read-only local
+  Git history pass anchored strictly to the verified default-branch commit
+  (`git rev-parse --is-shallow-repository`, `git log -m --first-parent --max-count=500 --raw -z --no-abbrev --no-renames --no-textconv --no-ext-diff`,
+  and batched `git cat-file --batch` over regular top-level `docs/plans/*.md`
+  blobs with the same offline flags, `-c diff.external=`, fail-closed filter
+  disabling, UNC rejection, bounded timeouts and blob caps, and an in-memory
+  LRU cache keyed by canonical root and commit OID), reading only commit OIDs,
+  committer ISO timestamps, and regular plan blobs while never reading or
+  emitting commit messages, author names, emails, or local paths. For each registered Git repository, the snapshot
   also inventories up to 32 linked Git worktrees via local read-only Git
   commands (`git worktree list --porcelain -z`, `git rev-parse`, `git config`,
   `git status`, and `git rev-list` with the same offline flags, `-c diff.external=`,
@@ -127,7 +138,7 @@ selected provider. See
   with symlink/hardlink rejection and optimistic revision checks; tracked
   repository files stay strictly read-only, the server runs only local
   read-only Git commands (with lazy fetch and optional index locks disabled) to
-  inspect local plan refs and linked Git worktrees, starts no other external CLI, writes nothing to
+  inspect local plan refs, verified default-branch plan history, and linked Git worktrees, starts no other external CLI, writes nothing to
   tracked repositories, and makes no outbound network request. Re-staging with `--synthetic` removes
   `state/dashboard-api` and `state/overlay-evidence.json`, immediately
   disabling `/api/*` and CSRF meta injection on a running server. Use only
@@ -451,7 +462,7 @@ Upshot writes these, and the developer never receives them:
   from serialized snapshot tasks), optional non-negative `sequence` ordinals,
   display labels, model and harness names, optional display-safe subscription,
   rationale, and learning summaries, per-assignment verification and lifecycle
-  times, slice references and opaque pool identifiers. Session-only run files
+  times (including optional `prOpenedAt` and `ciGreenAt`), slice references and opaque pool identifiers. Session-only run files
   retain live non-terminal turns within 7 days and at most 200 historical
   entries. It stores no dispatch handles, prompts, thread contents, raw paths,
   account identifiers, or credentials. It contacts no host. Files remain local

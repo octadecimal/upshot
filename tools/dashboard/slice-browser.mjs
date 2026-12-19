@@ -3,9 +3,55 @@ import { parseArgs } from "node:util";
 import { loadPlans } from "../plans/cli.mjs";
 import { statusSlices } from "../plans/plan-queries.mjs";
 import { checkPlanDocs, parsePlans, sliceFields } from "../plans/plan-status.mjs";
+import { parseAuthorizedOnUtc, prSetKey } from "./plan-history.mjs";
 
 const template = new URL("./slice-browser.html", import.meta.url);
 const assets = new URL("../../assets/work-dashboard/", import.meta.url);
+
+export function earliestIso(values) {
+  let bestMs = Infinity;
+  let bestIso = null;
+  for (const value of values) {
+    if (typeof value !== "string" || !value) continue;
+    const ms = Date.parse(value);
+    if (!Number.isFinite(ms)) continue;
+    if (ms < bestMs) {
+      bestMs = ms;
+      bestIso = new Date(ms).toISOString();
+    }
+  }
+  return bestIso;
+}
+
+export function latestIso(values) {
+  let bestMs = -Infinity;
+  let bestIso = null;
+  for (const value of values) {
+    if (typeof value !== "string" || !value) continue;
+    const ms = Date.parse(value);
+    if (!Number.isFinite(ms)) continue;
+    if (ms > bestMs) {
+      bestMs = ms;
+      bestIso = new Date(ms).toISOString();
+    }
+  }
+  return bestIso;
+}
+
+export function computePlanCompletedAt(planState, planSlices, verifiedCompleteCommitAt) {
+  if (planState === "complete" && typeof verifiedCompleteCommitAt === "string" && verifiedCompleteCommitAt) {
+    return verifiedCompleteCommitAt;
+  }
+  if (planState === "superseded") return null;
+  const mergedSlices = planSlices.filter((slice) => slice.state === "merged");
+  if (mergedSlices.length === 0) return null;
+  const activeOrMerged = planSlices.filter((slice) => slice.state !== "not kept" && slice.state !== "superseded");
+  if (activeOrMerged.length !== mergedSlices.length) return null;
+  if (!mergedSlices.every((slice) => typeof slice.mergedAt === "string" && slice.mergedAt.length > 0)) {
+    return null;
+  }
+  return latestIso(mergedSlices.map((slice) => slice.mergedAt));
+}
 
 function describeSlice(lines, line) {
   const body = [];
@@ -24,7 +70,7 @@ function describeSlice(lines, line) {
 }
 
 /** Build one read-only project snapshot from the same parser and readiness query as the plans commands. */
-export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo } = {}) {
+export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, history } = {}) {
   if (githubRepo !== undefined && !/^[\w-]+\/[\w.-]+$/.test(githubRepo)) {
     throw new Error("Expected --github-repo OWNER/REPO.");
   }
@@ -32,13 +78,22 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo }
   const sections = new Map(plans.map(({ name, text }) => [name, text.split(/\r?\n/)]));
   const options = { fields: sliceFields(indexText).fields };
   const parsed = parsePlans(plans, options);
-  const groups = parsed.map(({ name }) => {
-    const title = sections.get(name).find((line) => line.startsWith("# "))?.slice(2).trim() || name;
-    return { name, title };
-  });
   const slices = statusSlices(parsed, undefined, { dependencyTargets: true }).map((row) => {
     const { id, ref, heading, anchor, state, authorizedOn, prs, gates, merge } = row.slice;
     const path = "docs/plans/" + row.plan;
+    const planHist = history?.plans?.get(row.plan) ?? null;
+    const sliceHist = planHist?.slices?.get(id) ?? null;
+    const validPrs = prs.filter((number) => Number.isSafeInteger(number) && number > 0);
+    const authorizedAt = state === "proposed"
+      ? null
+      : (sliceHist?.authorizedAt ?? parseAuthorizedOnUtc(authorizedOn) ?? null);
+    const startedAt = state === "proposed"
+      ? null
+      : (sliceHist?.startedAt ?? null);
+    const mergePr = state === "merged" && validPrs.length > 0 ? validPrs[validPrs.length - 1] : null;
+    const mergedAt = state === "merged" && validPrs.length > 0
+      ? (sliceHist?.mergedByPrSet?.get(prSetKey(validPrs)) ?? null)
+      : null;
     return {
       id, ref, state, authorizedOn, gates, merge, path, anchor, plan: row.plan,
       title: heading.replace(/^(?:Slice \S+|\d+[a-z]?\.)(?:\s*[:—–-])?\s*/, "") || heading,
@@ -47,7 +102,24 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo }
       prs: prs.map((number) => ({ number, url: github === null ? null : github + "/pull/" + number })),
       dependsOn: row.dependsOn,
       ready: row.ready,
+      authorizedAt,
+      startedAt,
+      mergedAt,
+      mergePr,
     };
+  });
+  const groups = parsed.map((planInfo) => {
+    const { name, state } = planInfo;
+    const title = sections.get(name).find((line) => line.startsWith("# "))?.slice(2).trim() || name;
+    const planHist = history?.plans?.get(name) ?? null;
+    const planSlices = slices.filter((slice) => slice.plan === name);
+    const planState = state ?? null;
+    const startedAt = earliestIso([
+      planHist?.createdAt ?? null,
+      ...planSlices.flatMap((slice) => [slice.authorizedAt, slice.startedAt]),
+    ]);
+    const completedAt = computePlanCompletedAt(planState, planSlices, planHist?.completedAt ?? null);
+    return { name, title, state: planState, startedAt, completedAt };
   });
   return {
     project: project || "",
