@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "shared" },
+    { "path": "demo" },
     { "path": "server" },
     { "path": "cli" },
     { "path": "client" },

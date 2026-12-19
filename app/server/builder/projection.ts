@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { type AvailableProject, graphSchema, milestoneSchema, planSchema, projectSectionSchema, sliceSchema, sourcesSchema, taskSchema, worktreeSchema } from "../../shared/project.ts";
+import { type AvailableProject, graphSchema, milestoneSchema, planSchema, type PlanSet, projectSectionSchema, sliceSchema, sourcesSchema, taskSchema, worktreeSchema } from "../../shared/project.ts";
 import { type QuotaPool, quotaPoolSchema, type QuotaSection, quotaSectionSchema, quotaWindowSchema } from "../../shared/quota.ts";
 import type { Report } from "../protocol/index.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
@@ -19,6 +19,7 @@ function pick<Shape extends z.ZodRawShape>(schema: z.ZodObject<Shape>, fields: F
   return schema.parse(Object.fromEntries(Object.keys(schema.shape).map((name) => [name, fields[name] ?? null])));
 }
 
+const planSetSchema = z.object({ plans: rowsSchema, slices: rowsSchema, problems: z.array(z.string()), graph: graphSchema });
 const snapshotSchema = z.object({
   projects: z.tuple([z.object({
     tasks: rowsSchema,
@@ -26,7 +27,7 @@ const snapshotSchema = z.object({
     activeCount: z.unknown(),
     decision: fieldsSchema.optional(),
     sources: fieldsSchema,
-    slices: z.object({ plans: rowsSchema, slices: rowsSchema, problems: z.unknown(), graph: z.unknown() }).nullable(),
+    slices: planSetSchema.nullable(),
     milestones: rowsSchema,
     worktrees: rowsSchema,
     poolIds: z.array(z.string()),
@@ -72,11 +73,8 @@ export function projectOf(snapshot: unknown, { id, name, planVersions, folders }
     activeCount: project.activeCount,
     decision,
     sources: pick(sourcesSchema, project.sources),
-    plans: project.slices?.plans.map((plan) => pick(planSchema, plan)) ?? [],
     planVersions,
-    slices: project.slices?.slices.map((slice) => pick(sliceSchema, { ...slice, url: slice["planUrl"] })) ?? [],
-    problems: project.slices?.problems ?? [],
-    graph: project.slices === null ? { columns: [], independent: [], edges: [], cycles: [] } : graphSchema.parse(project.slices.graph),
+    ...planSetOf(project.slices ?? { plans: [], slices: [], problems: [], graph: { columns: [], independent: [], edges: [], cycles: [] } }),
     tasks,
     milestones: project.milestones.map((milestone) => pick(milestoneSchema, clean(milestone, "label"))),
     worktrees: project.worktrees.map((worktree) => pick(worktreeSchema, worktree)),
@@ -84,6 +82,17 @@ export function projectOf(snapshot: unknown, { id, name, planVersions, folders }
   });
   if (section.state !== "available") throw new Error("A project that was built is available.");
   return { section, reports: reportsOf(project.tasks), pools: poolsOf(pools) };
+}
+
+/** The plans and slices of a 3.x slice list. */
+export function planSetOf(list: unknown): PlanSet {
+  const { plans, slices, problems, graph } = planSetSchema.parse(list);
+  return {
+    plans: plans.map((plan) => pick(planSchema, plan)),
+    slices: slices.map((slice) => pick(sliceSchema, { ...slice, url: slice["planUrl"] })),
+    problems,
+    graph,
+  };
 }
 
 function filled(fields: Fields, ...names: string[]): Fields {

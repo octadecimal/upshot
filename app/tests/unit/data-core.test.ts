@@ -275,6 +275,18 @@ test("a plan is read again when only the planning index changed", async (t) => {
   }
 });
 
+test("no path on this computer leaves in what an agent wrote", async (t) => {
+  const { home, register, publish, open } = setUp(t);
+  const { id, root } = register("Atlas");
+  const forms = [root, root.replaceAll("\\", "/"), join(home, "other"), "C:\\work\\notes.txt", "\\\\server\\share\\a", "/home/someone/a"];
+  for (const [index, path] of forms.entries()) publish(id, "started", { id: `task-${String(index)}`, attemptId: `a${String(index)}`, title: `Read ${path}`, note: `See "${path}" now` });
+  const core = open();
+  await core.refresh();
+  const { tasks } = available(core, id);
+  assert.deepEqual(new Set(tasks.map(({ title, note }) => `${title} | ${String(note)}`)), new Set(['Read [path] | See "[path]" now']));
+  assert.equal(tasks.length, forms.length);
+});
+
 test("the main thread goes on while a slow snapshot runs", async (t) => {
   const { home, register, open, behave, timesAsked } = setUp(t);
   const { id } = register("Atlas");

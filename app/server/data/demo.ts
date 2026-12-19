@@ -1,0 +1,43 @@
+import { randomUUID } from "node:crypto";
+
+import { buildDemo, type DemoScenario } from "../../demo/index.ts";
+import { readPlanSet } from "../builder/index.ts";
+import { appFolder, openDatabase } from "../database/index.ts";
+import { readPlan } from "../plans/index.ts";
+import { SectionStore } from "../sections/index.ts";
+import type { DataCore } from "./index.ts";
+
+export interface DemoCoreOptions {
+  /** A temporary folder. The database is made there, so that a demo never reaches a member's data. */
+  home: string;
+  build: string;
+  version: string;
+  runId?: string;
+  scenario?: DemoScenario;
+}
+
+/** The same as `openDataCore`, over invented data whose clock stands still. */
+export function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "busy" }: DemoCoreOptions): DataCore {
+  const demo = buildDemo(scenario, { content: readPlan, set: readPlanSet });
+  let now = demo.now - STALE_FOR;
+  const sections = new SectionStore(() => now);
+  for (const content of demo.sections) sections.set(content);
+  now = demo.now;
+  for (const content of demo.sections) if (!demo.stale.includes(content.name)) sections.set(content);
+  for (const name of demo.stale) sections.markStale(name, "timeout");
+  sections.set({ name: "server", data: { runId, version, build, ready: true, startedAt: new Date(now).toISOString() } });
+  const database = openDatabase(appFolder(home));
+  return {
+    sections,
+    database,
+    plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan
+      && (one.source.kind === "worktree" ? source.kind === "worktree" && one.source.id === source.id : source.kind === "default")) ?? null,
+    refresh: () => Promise.resolve(),
+    close: () => {
+      database.close();
+      return Promise.resolve();
+    },
+  };
+}
+
+const STALE_FOR = 12 * 60_000;

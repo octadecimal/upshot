@@ -1,0 +1,86 @@
+import type { PlanDocument } from "../shared/plan.ts";
+import { overviewOf, type ProjectSection } from "../shared/project.ts";
+import type { SectionContent, SectionName } from "../shared/sections.ts";
+import { indexText } from "./describe.ts";
+import { busyInbox, quietInbox } from "./inbox.ts";
+import { atlasPlans, CONFLICT_RULES, EARLIER_CONFLICT_RULES, GROVE_PLANS, HOOKS, RELAY_PLANS, syncPlan } from "./phone-plans.ts";
+import { demoProject, type DemoReader, fileOf } from "./project.ts";
+import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
+import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
+
+export type { DemoReader } from "./project.ts";
+
+/**
+ * What the demo can show. `busy` is the phone study, `quiet` is its day on which nothing needs the person,
+ * `timeline` is the Timeline study, `trouble` has data that cannot be read, and `empty` has no project.
+ */
+export const DEMO_SCENARIOS = ["busy", "quiet", "timeline", "trouble", "empty"] as const;
+export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
+
+export interface Demo {
+  /** The moment at which the demo's clock stands still. */
+  now: number;
+  sections: SectionContent[];
+  /** The sections whose newest data could not be read. */
+  stale: SectionName[];
+  documents: PlanDocument[];
+}
+
+const PHONE_NOW = Date.UTC(2026, 11, 19, 14, 32);
+const TIMELINE_NOW = Date.UTC(2026, 11, 19, 0, 48);
+const EMPTY_INBOX: SectionContent = { name: "inbox", data: { questions: [], replies: [], readPlans: [] } };
+const NO_DEVICES: SectionContent = { name: "devices", data: { devices: [] } };
+
+/** Invented data for every screen and state. It is the same in every run. */
+export function buildDemo(scenario: DemoScenario, reader: DemoReader): Demo {
+  switch (scenario) {
+    case "busy":
+    case "quiet":
+      return phoneDemo(scenario === "quiet", reader);
+    case "timeline": {
+      const { section, documents } = demoProject({ number: 0xa1, name: "Atlas", now: TIMELINE_NOW, plans: TIMELINE_PLANS, sessions: SESSIONS }, reader);
+      return demoOf(TIMELINE_NOW, [section], documents, [{ name: "quota", data: timelineQuota(TIMELINE_NOW) }, EMPTY_INBOX, NO_DEVICES]);
+    }
+    case "trouble": {
+      const { now, sections, documents } = phoneDemo(false, reader);
+      const projects = sections.flatMap(({ data }) => "state" in data ? [data] : []).map((project): ProjectSection => (
+        project.name === "Relay" ? { id: project.id, name: project.name, state: "unavailable", reason: "invalid-data" } : project
+      ));
+      const others = sections.filter(({ name }) => name !== "overview" && !name.startsWith("project:"));
+      return {
+        ...demoOf(now, projects, documents, others),
+        stale: projects.filter(({ name }) => name === "Grove").map(({ id }) => `project:${id}` as const),
+      };
+    }
+    case "empty":
+      return demoOf(PHONE_NOW, [], [], [{ name: "quota", data: { coverage: "unavailable", pools: [] } }, EMPTY_INBOX, NO_DEVICES]);
+  }
+}
+
+function phoneDemo(quiet: boolean, reader: DemoReader): Demo {
+  const now = PHONE_NOW;
+  const decided = syncPlan("Defines what happens for each kind of conflict. The later change wins, and an edit brings a deleted record back.");
+  const atlas = demoProject({ number: 0xa1, name: "Atlas", now, plans: atlasPlans(quiet), worktreePlans: [{ plan: decided, branch: "sync-3" }] }, reader);
+  const grove = demoProject({ number: 0xa2, name: "Grove", now, plans: GROVE_PLANS }, reader);
+  const relay = demoProject({ number: 0xa3, name: "Relay", now, plans: RELAY_PLANS, worktreePlans: [{ plan: HOOKS, branch: "plan-hooks" }] }, reader);
+  const projects = [atlas, grove, relay];
+  const documents = projects.flatMap((project) => project.documents);
+
+  const seen = quiet ? CONFLICT_RULES : EARLIER_CONFLICT_RULES;
+  const earlierSync = reader.content(fileOf(syncPlan(seen)), indexText(atlasPlans(quiet)));
+  const inbox = (quiet ? quietInbox : busyInbox)({
+    now, documents,
+    projectOf: (plan) => documents.find((document) => document.plan === plan)?.projectId ?? "",
+    conflictRules: { document: { ...earlierSync, projectId: atlas.section.id, source: { kind: "default" } }, text: seen },
+  });
+  return demoOf(now, projects.map(({ section }) => section), documents, [
+    { name: "quota", data: phoneQuota(now) }, { name: "inbox", data: inbox }, { name: "devices", data: pairedDevices(now) },
+  ]);
+}
+
+function demoOf(now: number, projects: readonly ProjectSection[], documents: PlanDocument[], others: readonly SectionContent[]): Demo {
+  return {
+    now, documents, stale: [],
+    sections: [...projects.map((data): SectionContent => ({ name: `project:${data.id}`, data })), { name: "overview", data: overviewOf(projects) }, ...others],
+  };
+}

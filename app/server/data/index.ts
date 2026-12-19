@@ -7,6 +7,8 @@ import { appFolder, type Database, openDatabase } from "../database/index.ts";
 import { SectionStore } from "../sections/index.ts";
 import { type FolderWatcher, Snapshots } from "../snapshots/index.ts";
 
+export { type DemoCoreOptions, openDemoCore } from "./demo.ts";
+
 export interface DataCoreOptions {
   /** The folder that holds `.upshot-dashboard`. */
   home: string;

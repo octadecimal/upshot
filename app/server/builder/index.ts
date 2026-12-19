@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
-import { buildDashboardSnapshot, readObservations, readPersistedCapacity } from "../library/index.ts";
+import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity } from "../library/index.ts";
 import { loadedPlansSchema, readVersions, type WorktreeFolder, worktreeFolderSchema } from "../plans/index.ts";
+import type { PlanSet } from "../../shared/project.ts";
 import type { BuiltProject, Request, Scan } from "../protocol/index.ts";
 import { inspectInputs } from "./inputs.ts";
-import { projectOf, quotaOf } from "./projection.ts";
+import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
 
 /** The 3.x snapshot names the plugin that built it. The new dashboard has its own build record, so nothing is named here. */
@@ -17,6 +18,11 @@ export function answer(home: string, request: Request): Scan | BuiltProject {
   const registration = readRegistrations(home).find(({ id }) => id === request.id);
   if (registration === undefined) throw new Error("The project is no longer registered.");
   return readProject({ home, registration, now: request.now, fresh: request.fresh, known: request.known });
+}
+
+/** What a set of plans says about its slices, from their texts alone. */
+export function readPlanSet(indexText: string, plans: readonly { name: string; text: string }[]): PlanSet {
+  return planSetOf(buildSliceSnapshot({ indexText, plans: [...plans] }));
 }
 
 export function scan(home: string, now: number): Scan {

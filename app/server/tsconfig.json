@@ -8,5 +8,5 @@
     "tsBuildInfoFile": "../node_modules/.cache/types/server.tsbuildinfo"
   },
   "include": ["**/*.ts", "../../tools/dashboard/*.mjs", "../../tools/dashboard/*.cjs", "../../tools/plans/*.mjs", "../../tools/routing/*.mjs"],
-  "references": [{ "path": "../shared" }]
+  "references": [{ "path": "../shared" }, { "path": "../demo" }]
 }

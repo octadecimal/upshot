@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -112,7 +112,7 @@ function changedPlans(worktree: WorktreeFolder): { indexText: string; files: Pla
       const text = readIfPresent(join(path, PLANS, name));
       return text === null || merged.has(blobId(normalText(text), headOid.length)) ? [] : [{ name, text }];
     });
-    return { indexText: readFileSync(join(path, "docs", "plans.md"), "utf8"), files };
+    return { indexText: fs.readFileSync(join(path, "docs", "plans.md"), "utf8"), files };
   } catch {
     // A worktree that cannot be read now adds nothing. The next look may read it.
     return none;
@@ -137,7 +137,7 @@ function list(output: unknown): string[] {
 
 function readIfPresent(path: string): string | null {
   try {
-    return readFileSync(path, "utf8");
+    return fs.readFileSync(path, "utf8");
   } catch {
     return null;
   }

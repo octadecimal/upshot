@@ -135,6 +135,8 @@ export const projectSectionSchema = z.discriminatedUnion("state", [
 ]);
 export type ProjectSection = z.infer<typeof projectSectionSchema>;
 export type AvailableProject = Extract<ProjectSection, { state: "available" }>;
+/** What a project's plans say, without when it happened in Git. */
+export type PlanSet = Pick<AvailableProject, "plans" | "slices" | "problems" | "graph">;
 
 /** The section `overview`. It lists every registered project, so a project that is not in it is gone. */
 export const overviewSectionSchema = z.object({
