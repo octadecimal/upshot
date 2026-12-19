@@ -57,10 +57,13 @@ export function commentLink({ id, target }: Reply): string {
   return linkTo("/plan", { project: projectId, plan, worktree: source.kind === "worktree" ? source.id : null, comment: id });
 }
 
+/** Stands for an option whose words are gone, because the question has others now. */
+export const EARLIER_OPTION = "An option of the question as it was then";
+
 /** What the person answered, in their own words. */
 export function replyText({ body, optionLabel }: Reply): { title: string; note: string | null } {
   if (body.option === null) return { title: body.note ?? "", note: null };
-  return { title: optionLabel ?? "An option of the question as it was then", note: body.note };
+  return { title: optionLabel ?? EARLIER_OPTION, note: body.note };
 }
 
 /** A tag in small capitals, beside a title. */

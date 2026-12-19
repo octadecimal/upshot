@@ -5,7 +5,7 @@ import { useIsConnected, useNow } from "../data/index.ts";
 import { Button, clockTime, Icon, ProviderMark, shortDuration } from "../ui/index.ts";
 import { ConfirmClose } from "./confirm.tsx";
 import { bodyOf, type Draft } from "./drafts.ts";
-import { agentName, HERE, replyText } from "./parts.tsx";
+import { agentName, EARLIER_OPTION, HERE, replyText } from "./parts.tsx";
 import type { Blocked } from "./situation.ts";
 import type { Presence } from "./words.ts";
 
@@ -149,8 +149,8 @@ interface KeptProps {
 export function KeptText({ question, draft, because, reply, onUse, onDiscard }: KeptProps) {
   const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   const { note } = bodyOf(draft);
-  const option = draft.revision === question.revision ? question.options.find(({ id }) => id === draft.option)?.label : undefined;
-  const text = [option, note].filter((part) => part !== undefined && part !== null).join("\n\n");
+  const label = draft.revision === question.revision ? question.options.find(({ id }) => id === draft.option)?.label : undefined;
+  const text = [draft.option === null ? null : label ?? EARLIER_OPTION, note].filter((part) => part !== null).join("\n\n");
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
