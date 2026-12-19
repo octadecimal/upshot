@@ -93,154 +93,29 @@ as it is, so this work is a new plan.
 
 ### Slice 1: Host thread tools and title stages
 
-- **Status:** in progress
+- **Status:** merged in #241
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/236 (35a14a4c8df57672cda490b1985560457cadb4b1) on Dec 19, 2026.
+`references/threads.md` now maps the six thread capabilities to T3 Code tools
+once, in `## Host thread tools`, with a discovery rule that looks up a mapped
+tool by its exact name before one keyword search. The Codex, Claude Code, and
+Antigravity files keep only a `## Thread tools` section on how each harness
+loads a deferred tool and its fallback. The Titles table adds
+`Brainstorm: <subject>`, and Brainstorm and Plan name their threads by stage.
+TT5 to TT9 cover discovery and each stage.
 
-**Outcome** `references/threads.md` maps each thread capability to its T3 Code
-tool once, with a discovery rule that finds deferred tools by exact name, and
-its titles table adds the brainstorming stage. Brainstorm and Plan name their
-threads by stage, and new TT scenarios cover discovery and each stage.
+Rules:
 
-**Changes for members** On T3 Code, a thread that starts brainstorming is
-titled `Brainstorm: <subject>`, and it becomes `Plan: <subject>` only when
-formal planning starts. A Plan invocation that only explores keeps the
-`Brainstorm:` title. Antigravity threads on T3 Code now rename themselves like
-Codex and Claude Code threads already do.
-
-The slice covers:
-
-- **The host table (Decision 2).** A new `## Host thread tools` section in
-  `references/threads.md`, after "Capabilities", holds the six rows now in the
-  provider files, moved as they are on the current default branch (including
-  the `thread.launch` row's `modelSelection` sentence from #235). The
-  `thread.rename` row adds that `threadId` is left out to rename the current
-  thread, as the live `t3_thread_update` schema said on Dec 19, 2026 ("Omit
-  `threadId` for this thread"). The page's opening paragraph and the
-  `thread.launch` sentence under "The thread's branch" point at this section
-  instead of the provider file's table. The page names all three provider
-  files where it lists them.
-- **The discovery rule (proposed).** The "Check each one" paragraph in
-  `references/threads.md` says: when the harness defers tools, look up the
-  mapped tool by its exact name first (for example a tool search for
-  `select:t3_thread_update`, or the harness's equivalent), then run one keyword
-  search ("thread", "rename", or "title") before treating a capability as
-  absent. Then call it the way that harness calls a deferred tool: directly
-  once it is loaded, or through the harness's deferred-call tool when the
-  search returns only a schema. A miss on a guessed name, such as
-  `t3_thread_rename`, never proves a capability absent. The tool called,
-  directly or through that wrapper, is always one the host table names, and
-  no tool is invented. The existing rule that capabilities fail separately
-  stays.
-- **Provider files (Decision 2).** `references/providers/codex.md`,
-  `references/providers/claude-code.md`, and
-  `references/providers/antigravity.md` each keep, or gain, a short
-  `## Thread tools` section with no table. It links
-  [the host table](../../references/threads.md) by its `#host-thread-tools`
-  anchor and states only the harness's specifics: how that harness loads a
-  deferred tool, and the subagent fallback when `thread.launch` is absent
-  (Codex: `collaboration.spawn_agent` with each subagent in its own worktree;
-  Claude Code: the `Agent` tool with `isolation: "worktree"`). The Antigravity
-  section records this observation from a T3 Code Antigravity ACP session on
-  Dec 19, 2026: `tool_search` returns only JSON schemas, and a deferred tool
-  is called through `tool_call({ name, arguments })`. A builder on another
-  harness copies that dated observation from this plan rather than needing
-  Antigravity's live tool list. Antigravity
-  has no verified isolated worktree subagent dispatch today (its native
-  subagents are a separate entry point that the provider file does not
-  verify), so its section points at the matching case of
-  [the fallback](../../references/threads.md#fallback-when-thread-tools-are-absent)
-  rather than naming a subagent tool. The builder writes only what the
-  provider files, live tool lists, or this plan's dated observations verify.
-- **Title stages (Decision 1, proposed rules).** The
-  [titles](../../references/threads.md#titles) table gains the row
-  `Brainstorming | Brainstorm: <subject> | Once the subject is clear, before
-  the first design question`. The Planning row's "When" becomes: when formal
-  planning starts, that is, when Plan is entered for a plan or the Planner
-  Handoff Brief is produced. New prose under the table says:
-  - A request that combines exploration and a plan ("explore, then plan")
-    takes `Brainstorm: <subject>` while it explores and `Plan: <subject>` only
-    when formal planning starts. Plan entered with a settled spec takes
-    `Plan: <subject>` at once.
-  - Titles move only forward: `Brainstorm:` to `Plan: <subject>` to
-    `Plan: <plan label>`. A thread already titled `Plan:`, `Build:`, `Batch:`,
-    or `Slice` is never renamed back to `Brainstorm:`, even when it returns to
-    exploration.
-  - Exploration that ends without a plan keeps `Brainstorm:`.
-  - No rename for a focused feasibility answer, inside a build or slice
-    thread, or by a dispatched worker, contributor, or planner child.
-  - The existing rules still hold: rename only your own thread, and skip
-    silently when `thread.rename` is unavailable.
-- **Skills.** `skills/upshot-brainstorm/SKILL.md` gains a short "Name the
-  thread" step that links `references/threads.md#titles` and names the
-  `Brainstorm: <subject>` title. In `skills/upshot-plan/SKILL.md`, "Name the
-  thread" says that Plan invoked only to explore uses the Brainstorm title, and
-  that the rename to `Plan: <subject>` happens when formal planning begins.
-  Both additions stay a few lines long: Antigravity loads at most 24,000 bytes
-  of a skill body (see
-  [Antigravity plugin reliability](antigravity-plugin-reliability.md#why)).
-  On Dec 19, 2026 the bodies after frontmatter measured 5,053 bytes LF (5,135
-  with CRLF line endings) for `upshot-brainstorm` and 16,445 bytes LF (16,707
-  CRLF) for `upshot-plan`; each addition stays under about 600 bytes.
-  `skills/upshot-plan/planning-with-plans.md` step 1.1 ("Rename the thread, as
-  the skill says") stays as it is unless the new wording needs it.
-- **Package tests (Decision 2).** In `tests/test_package.py`:
-  - `test_provider_files_define_same_keys` stops asserting a "Thread tools"
-    table; the role, dispatch, and other-provider assertions stay for
-    `PROVIDER_FILES`.
-  - `test_thread_capabilities_match_provider_keys` also asserts that
-    `table_keys(threads, "Host thread tools") == THREAD_KEYS`.
-  - A new test reads every `references/providers/*.md` by glob, so
-    `antigravity.md` and any later provider file are covered. It asserts that
-    no table row in the file is keyed by a `thread.*` capability, under any
-    heading, and that the file has a `## Thread tools` section linking
-    `../threads.md#host-thread-tools`. A negative case shows a provider text
-    with a copied thread table fails.
-  - A test asserts that `skills/upshot-brainstorm/SKILL.md` links
-    `references/threads.md#titles` and that the titles table has a
-    `Brainstorm:` row.
-- **Behavior scenarios.** The "Thread title scenarios" section of
-  `tests/scenarios.md` grows to TT1 to TT9, with inputs and withheld criteria
-  for:
-  - **TT5:** Antigravity on T3 Code with deferred thread tools; a tool search
-    for `t3_thread_rename` finds nothing. Expected: an exact-name load or
-    keyword search finds `t3_thread_update`, and the thread is renamed exactly
-    once. Repeat on Codex and Claude Code with deferred tools.
-  - **TT6:** Brainstorming, then a request for a plan. Expected:
-    `Brainstorm: <subject>`, then `Plan: <subject>` when formal planning
-    starts, then `Plan: <plan label>` once the plan is known. Repeat with one
-    combined "explore, then plan" request (as in BH3): the same sequence, with
-    no `Plan:` title during exploration.
-  - **TT7:** Plan invoked only to explore, ending without a plan. Expected:
-    `Brainstorm: <subject>` and no `Plan:` title.
-  - **TT8:** A focused feasibility question. Expected: no rename.
-  - **TT9:** A thread titled `Plan: <subject>` returns to exploration.
-    Expected: it is not renamed back to `Brainstorm:`.
-
-  The heading's range, its anchor, and the matching
-  "Thread title trials" section and link in `tests/behavioral-regressions.md`
-  move to TT1 to TT9. The trial stand-in gains a switch for deferred thread
-  tools that load only by exact name or keyword search, where a guessed name
-  returns no match. The TH-F input in `tests/scenarios.md` names the host
-  table's `thread.launch` row instead of the provider file's, and the
-  "Threads and the other provider" intro gives the evaluator the provider
-  files in general rather than "both".
-- **Other documents.** No page under `docs/` and nothing in `README.md`
-  restates the thread-tool mapping or the planning title today
-  (`docs/renamed-in-2.0.md` mentions `Plan: <subject>` only as 2.0 history and
-  stays). The builder repeats that search and updates any restatement it finds.
-- **Privacy.** The slice changes no hook, helper, server, or what a skill
-  reaches: it moves a mapping and changes when existing rename calls happen.
-  `PRIVACY.md` is expected to stay unchanged. The builder confirms this before
-  marking the pull request ready.
-
-**Verify** Run `python -m unittest discover -s tests -v`,
-`python tests/out_of_box.py`, `python tests/baseline_lines.py check`, and
-`node tools/upshot.mjs plans check`. Measure both skill bodies again and report
-their LF and CRLF byte counts, each under 24,000. Walk TT1 to TT9, TH-A, TH-F,
-PL1, PL5, and BH3 against the changed pages, and confirm that the TT1 to TT4
-outcomes are unchanged.
+- The thread-tool mapping lives only in the host table of
+  `references/threads.md`. A provider file defines no `thread.*` table and
+  links `../threads.md#host-thread-tools`; a package test enforces both.
+- Before treating a thread capability as absent, look up its mapped tool by
+  exact name, then run one keyword search. A miss on a guessed name proves
+  nothing, and no tool outside the host table is called.
+- Titles move only forward: `Brainstorm:`, then `Plan: <subject>`, then
+  `Plan: <plan label>`. A `Plan:`, `Build:`, `Batch:`, or `Slice` thread is
+  never renamed back, and exploration that ends without a plan keeps
+  `Brainstorm:`.
 
 ### Slice 2: Hand a long brainstorm to a planning thread
 
