@@ -650,38 +650,34 @@ Rules:
 
 ### Slice 7: Running work and quota screens
 
-- **Status:** in progress
+- **Status:** merged in #261
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 6
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+Members can start the new dashboard beside 3.x from the installed plugin with
+`upshot dashboard next`. Running lists quiet tasks, then running ones, then slices that wait
+for an answer. Quota has a card for each provider, with what is left of each limit, when it
+resets, and why a pool cannot run. The desktop's bar lists the running tasks and has a meter for
+each pool at the limit that binds. A provider that is off shows the command that turns it on, on
+the PC only. `dist/` holds preview 7.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Running, Quota and
-desktop suggestion 2; [desktop baseline](mockups/dashboard-4/8.html), the running and
-capacity popovers
+Rules:
 
-**Outcome** Members can start the new dashboard beside 3.x from the installed
-plugin and see live running work and quota on it.
-
-The slice covers:
-
-- Phone Running: quiet tasks first, then running, then waiting, each with its
-  provider, project, slice, role, last checkpoint and elapsed time.
-- Phone Quota: a card per provider with percent left and reset time for each
-  window. A pool that cannot run says why. Stale readings show their age. The copy
-  says that readings come from this PC's background check, which corrects the
-  study's text about tasks reporting usage.
-- Desktop: the "N running" list, and a meter per pool showing the limit that binds
-  and naming it in the popover.
-- An off provider shows how to turn it on, on the PC only.
-- A `dist/` refresh, so the milestone runs from an installed plugin.
-
-**Verify** Journeys cover zero, one and many running tasks, incomplete coverage, a
-quiet task, session full with week empty, low, stale, missing and off. A file
-change appears on both screens without a reload. The built server and the 3.x
-server run at the same time from one test home and neither changes the other's
-files.
+- Say that nothing runs only when every project was read completely, none is old, and no task
+  lacks a recent report. `runningWork` in `app/client/running/tasks.ts` gives what is missing.
+- A task that waits for an answer still runs and is counted. It is never called quiet.
+- What a pool shows comes from `limitOf` in `app/client/quota/pools.ts`, which joins `poolState`
+  and `bindingWindow`. A number from an old reading has a mark, and a missing one is a dash.
+- `windowName` in `app/shared/quota.ts` names a limit, for the page and the commands.
+- The desktop's bar stays one line at 1100 and wider. A journey checks it with six pools from 1250.
+- Until Settings can turn a reader on, the page gives only the command. Slice 11, or the one
+  that adds the control, changes `app/client/quota/reader.tsx`.
+- A journey over invented data that checks for errors on the page uses `watched` in
+  `app/tests/journeys/demo-site.ts`, which closes the page before its server stops.
+- `beside-processes.spec.ts` runs both servers from a copy of the tracked files. Keep it until
+  3.x is gone.
+- `tests/built_files.py` reads text. Declare there the exact text that names a program, also
+  when nothing starts it.
 
 ### Slice 8: Desktop Timeline
 
