@@ -506,6 +506,19 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
         prev.endMs = b;
         if (winner.model && !prev.models.includes(winner.model)) prev.models.push(winner.model);
         if (!prev.taskIds.includes(winner.id)) prev.taskIds.push(winner.id);
+        const lastRun = prev.modelRuns[prev.modelRuns.length - 1];
+        if (lastRun && lastRun.endMs === a && lastRun.model === winner.model && lastRun.provider === winner.provider) {
+          lastRun.endMs = b;
+          if (!lastRun.taskIds.includes(winner.id)) lastRun.taskIds.push(winner.id);
+        } else {
+          prev.modelRuns.push({
+            startMs: a,
+            endMs: b,
+            model: winner.model,
+            provider: winner.provider,
+            taskIds: [winner.id],
+          });
+        }
       } else {
         segments.push({
           phase: winner.phase,
@@ -515,6 +528,13 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
           model: winner.model,
           provider: winner.provider,
           models: winner.model ? [winner.model] : [],
+          modelRuns: [{
+            startMs: a,
+            endMs: b,
+            model: winner.model,
+            provider: winner.provider,
+            taskIds: [winner.id],
+          }],
           taskIds: [winner.id],
         });
       }
@@ -574,6 +594,7 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
           model: null,
           provider: null,
           models: [],
+          modelRuns: [],
           taskIds: [],
         });
         isBottleneck = waitingMs >= BOTTLENECK_WAIT_MS || (activeWorkMs > 0 && waitingMs > activeWorkMs);
@@ -600,6 +621,7 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
         model: null,
         provider: null,
         models: [],
+        modelRuns: [],
         taskIds: [],
       });
       mergeCapAtMs = mergedAtMs;

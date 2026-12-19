@@ -92,41 +92,17 @@ Rules:
 
 ### Slice 3: `Color by: Status | Model | Plan` switcher and time-axis milestone pins
 
-- **Status:** in progress
+- **Status:** merged in #227
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/217 (2f66564612e38fef7c6ae6dfe45702fe25bc1e6c) on Dec 18, 2026.
+Added pure zero-DOM `assets/work-dashboard/timeline-overlays.js` with `Status | Model | Plan` color resolvers, compact dynamic legend descriptors, range-filtered milestone projection, `2.5%` proximity clustering (`+N` badges), and distinct `createElementNS` SVG milestone glyphs, wired into `assets/work-dashboard/timeline-view.js` and `assets/work-dashboard/timeline-view.css` alongside per-project persisted `Color by` controls, interactive milestone pin/cluster inspection, and waiting/bottleneck row and Inspector badges, verified by `tests/timeline-view.test.mjs` and `tests/work-dashboard.test.mjs`.
 
-**Outcome** Members can switch Timeline bar coloring between `Status`, `Model`, and `Plan` with a dynamic compact legend, inspect clustered milestone pins (`PR opened`, `CI green`, `PR merged`, `plan finished`) directly on the time axis, and spot waiting/bottleneck tails at a glance.
+Rules:
 
-**Changes for members** The Timeline toolbar gains a `Color by: Status | Model | Plan` switcher with an inline color legend, the time axis displays interactive milestone pins (`PR opened`, `CI green`, `PR merged`, `Plan finished`) that open slice/plan details on click, and stalled slices surface clear waiting/bottleneck badges.
-
-This slice depends on Slice 1 (consumes `project.milestones[]`) and Slice 2 (consumes `timeline-model.js` including `normalizePlanKey`, the `--merged` palette, and the v2 hierarchical Timeline rows and axis wrapper). It has no dependency on Slice 4 and can run in parallel with Slice 4 once Slice 2 merges.
-
-The slice covers:
-
-- Adding pure zero-DOM `assets/work-dashboard/timeline-overlays.js` (auto-staged by `stage.mjs`) implementing Decision 3's color modes and milestone pins:
-  - `resolveColorMode()` and bar/segment color resolvers for `Status | Model | Plan`:
-    - `Status` (default): semantic lifecycle and phase colors (`--mint` Implementation, `--sky` Review, `--amber` Waiting/Bottleneck & Stale, `--merged` Merged, `--violet` Ad-hoc Session, `--rose` Failed/Cancelled).
-    - `Model`: deterministic high-contrast palette keyed by normalized model (`formatModelName` / `inferProvider`) across tasks and slice implementation/review segments, keeping waiting tails (`--amber`) and merge-cap / `PR #N` pills (`--merged`) recognizable.
-    - `Plan`: deterministic per-plan palette keyed via `normalizePlanKey()` across loaded plans in both `By Plan` and `Flat` modes while keeping unlinked ad-hoc sessions in `--violet`.
-    - Compact legend descriptor returning the active swatches for the current mode and visible items.
-  - `projectMilestonesForRange(milestones, rangeInfo, { planFilter, showMerged })` and `clusterMilestones(pins, { thresholdPct: 2.5 })`:
-    - Filter verified `project.milestones[]` by active `planFilter` (normalized via `normalizePlanKey()` so `alpha.md` and `alpha` match identically), `showMerged` (hiding `pr-merged` and `plan-finished` pins when `showMerged` is off), and `[rangeInfo.startMs, rangeInfo.endMs]`.
-    - Assign distinct accessible `createElementNS` SVG marker glyphs and colors for each kind (`pr-opened`, `ci-green`, `pr-merged`, `plan-finished`) so color is never the sole cue.
-    - Collapse dense pins within `2.5%` axis proximity into an accessible cluster badge (`+N`) listing all constituent milestones on hover/click.
-- Wiring `timeline-overlays.js` into `assets/work-dashboard/timeline-view.js` and `assets/work-dashboard/timeline-view.css`:
-  - Add the `Color by: Status | Model | Plan` segmented control (persisted per project in `projectViewStateCache` with focus restoration) and compact swatch legend.
-  - Render the milestone pin strip aligned with `.axis-t` above the timeline rows; clicking a pin or cluster inspects the linked slice, plan, or milestone cluster in Shell C's docked Inspector via `host.shell.setInspector(node)`.
-  - Surface concise waiting/bottleneck badges and waiting duration readouts on slice rows and Inspector cards whenever `computeSliceSegments()` flags `isBottleneck`.
-  - Keep all code free of DOM HTML sinks and inline `style` attributes.
-
-**Verify** `tests/timeline-view.test.mjs` and `tests/work-dashboard.test.mjs` verify:
-- Switching `Color by` across `Status`, `Model`, and `Plan` recolors bars and updates the legend deterministically (matching `.md` and extensionless plan keys) while preserving waiting-tail and merge-cap cues and persisting across `update()`.
-- All four milestone kinds (`pr-opened`, `ci-green`, `pr-merged`, `plan-finished`) render at accurate axis percentages, respect `.md` and extensionless `planFilter` plus `showMerged`, cluster cleanly when within `2.5%`, and open inspection details on click.
-- Bottleneck slice rows display waiting badges and durations accurately.
-- Static CSP/DOM-sink scan passes on `timeline-overlays.js`, and all checks in `docs/contributing.md#validate` pass.
+- Keep `assets/work-dashboard/timeline-overlays.js` pure and zero-DOM at import time with zero DOM HTML sinks or inline `style` attributes, creating all milestone marker glyphs via `createElementNS`.
+- Preserve `var(--amber)` waiting tails, `var(--merged)` merge-cap / `PR #N` pills, and `var(--violet)` ad-hoc sessions (under `Color by: Plan`) across all `Color by` modes, canonicalizing plan keys via `normalizePlanKey()` across `Color by: Plan` and `projectMilestonesForRange()`.
+- Keep every milestone pin button tagged with `.tl-pin` inside `.tl-milestone-track` aligned with `.axis-t`, and scope milestone drill-down inspection strictly to the active project's loaded plans and slices.
 
 ### Slice 4: Concurrency sparkline, drag-to-zoom, live `Now` line, and synthetic showcase
 
