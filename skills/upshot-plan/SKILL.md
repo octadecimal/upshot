@@ -39,6 +39,11 @@ explore uses the `Brainstorm: <subject>` title and renames when formal
 planning begins. Align the title as the plan becomes known. Without the
 capability, skip the rename and say nothing about it. A dispatched worker or planner child never renames a thread.
 
+A brainstorm that moved into formal planning after a long conversation hands
+planning to a new thread, as
+[handing brainstorming to a planning thread](../../references/threads.md#handing-brainstorming-to-a-planning-thread)
+says. A thread launched that way starts here, at formal planning.
+
 **With plans.** A repository that has `docs/plans.md`, the planning index,
 keeps its plans as checked files and builds them slice by slice. Check for the
 file once, at the start. When it exists and this work will write or change a

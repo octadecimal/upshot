@@ -1020,6 +1020,26 @@ with and without `generateTitle: false`, each title before and after the first
 turn, and a manually started thread's first-turn self-rename. If not run,
 report that limitation rather than inferring behavior from the schema.
 
+## Brainstorm to plan thread trials (BP1 to BP9)
+
+Use a fresh copy of `tests/fixtures/sample-repo/` for each case in
+[the scenarios](scenarios.md#brainstorm-to-plan-thread-scenarios-bp1-to-bp9).
+The stand-in records each launch's `title`, `generateTitle`, `clientRequestId`,
+and `modelSelection`, plus every send, read, rename, and settle. It offers
+independent switches for `thread.launch`, for an unclear launch failure (a
+timeout with no result, with the thread list then showing or not showing the
+new thread), for a live planning thread that is or is not asking the user
+something, and for whether the brainstorm thread's record is readable and shows
+the limit. Never contact a real host or create real threads.
+
+**Evaluator only:** Check the trigger (compaction, 40% usage, or 8 answered
+questions in context), that a short brainstorm plans in place, and exactly one
+launch or none. Check the prompt's contents against BP1 and BP4, that the
+brainstorm thread settles last and never while asking or holding a message,
+and that the planning thread confirms authority through `thread.read` (BP9).
+A simulated log shows decisions only; report a case not run when the stand-in
+is unavailable. Record a stand-in run for each case, or say it was not run.
+
 ## Report template (evaluator only)
 
 ```text

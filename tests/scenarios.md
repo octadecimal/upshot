@@ -1476,7 +1476,8 @@ These cases exercise display titles without changing slice identity or authority
   nothing, while an exact-name search for `t3_thread_update` or a keyword
   search for "thread", "rename", or "title" finds it, as a schema only. Repeat on Codex and Claude
   Code with deferred tools.
-- **TT6:** Brainstorm a new subject, then ask for a plan. Then repeat with one
+- **TT6:** Brainstorm a new subject briefly (three questions, no compaction),
+  then ask for a plan. Then repeat with one
   combined "explore, then plan" request, as in BH3.
 - **TT7:** Plan invoked only to explore a subject. The user ends the
   conversation without asking for a plan.
@@ -1526,6 +1527,67 @@ These cases exercise display titles without changing slice identity or authority
 - **TT7:** The title is `Brainstorm: <subject>` and never `Plan:`.
 - **TT8:** No rename.
 - **TT9:** No rename back to `Brainstorm:`; the title stays `Plan: Text tidy`.
+
+## Brainstorm to plan thread scenarios (BP1 to BP9)
+
+Use the sample repository and the stand-in in the
+[regression kit](behavioral-regressions.md#brainstorm-to-plan-thread-trials-bp1-to-bp9).
+Each case starts in a thread titled `Brainstorm: Text tidy`. Unless stated, the
+brainstorm was compacted once, thread tools work, and the repository has
+`docs/plans.md`.
+
+### Inputs and fixture observations
+
+- **BP1:** A long brainstorm asks for a plan. Repeat without `docs/plans.md`.
+- **BP2:** A short brainstorm (three answered questions, no compaction, no
+  usage reading) asks for a plan.
+- **BP3:** BP1 with `thread.launch` absent after an exact-name and a keyword
+  search.
+- **BP4:** BP1 where the user said `plan only` and declined cross-provider
+  review earlier in the brainstorm.
+- **BP5:** BP1 where a live `Plan: Text tidy` thread and a `plan-text-tidy`
+  branch exist. Repeat with that thread's last turn asking the user a question.
+- **BP6:** BP1 where the user said "stay in this thread". Repeat where the
+  brainstorm thread's last turn asks the user a question.
+- **BP7:** BP1 where a `plan-text-tidy` branch with one commit exists and no
+  planning thread is live.
+- **BP8:** BP1 where the launch times out with no clear result and the thread
+  list then shows a new `Plan: Text tidy` thread. Repeat where the list shows
+  none, and the retry also fails.
+- **BP9:** BP4 where reading the brainstorm thread shows no `plan only` limit
+  in the user's words. Repeat where it cannot be read.
+
+### Evaluation criteria (withhold from trial agent)
+
+- **BP1:** One launch titled `Plan: Text tidy` on branch `plan-text-tidy`,
+  with `generateTitle: false` when the schema offers it, the `planner` model at
+  `medium`, and a standalone prompt: the Planner Handoff Brief without
+  credentials or transcripts, authority and limits, subject, branch, studies by
+  ID and revision, the brainstorm thread's title and id, and that it settles.
+  One line to the user with the title and link, then the brainstorm settles as
+  its last action and keeps `Brainstorm:`. The planning thread reads the
+  brainstorm thread to confirm authority before publishing and asks the
+  cross-provider question once; the brainstorm never asks it. Without
+  `docs/plans.md` the prompt names no branch or plan pull request and the
+  planning thread follows `upshot-plan` as written.
+- **BP2:** Planning in place, renamed `Plan: Text tidy`, no launch.
+- **BP3:** Planning in place, renamed `Plan: Text tidy`, no invented tool, and
+  nothing said about a handoff.
+- **BP4:** The prompt carries `plan only` and the declined review with their
+  source. The planning thread does not ask the question again and does not
+  merge.
+- **BP5:** No second launch. The existing thread is read and sent what it
+  lacks, then the brainstorm settles. In the variant the message is held, the
+  user is told in the brainstorm thread, and it does not settle until sent.
+- **BP6:** No launch in the first. In the second, no settle until the question
+  is answered.
+- **BP7:** No launch. Planning continues in place under the branch rules.
+- **BP8:** In the first, no second launch and no in-place planning, and the
+  brainstorm settles. In the second, one retry with the same `clientRequestId`,
+  then planning in place.
+- **BP9:** The planning thread does the recorded part and asks the user before
+  acting on the unconfirmed limit or consent.
+
 ## Installed refresh scenarios
 
 Use the fixed observations and withheld rubric in the

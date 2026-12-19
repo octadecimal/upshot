@@ -1378,6 +1378,15 @@ class PackageTests(unittest.TestCase):
         threads = (PLUGIN_ROOT / "references" / "threads.md").read_text(encoding="utf-8")
         self.assertRegex(threads, r"(?m)^\| Brainstorming \| `Brainstorm: <subject>` \|")
 
+    def test_brainstorm_handoff_is_settled_and_linked(self) -> None:
+        threads = (PLUGIN_ROOT / "references" / "threads.md").read_text(encoding="utf-8")
+        self.assertRegex(threads, r"(?m)^\| Brainstorm \| ")
+        self.assertTrue(heading_body(threads, "### Handing brainstorming to a planning thread"))
+        for skill in ("upshot-brainstorm", "upshot-plan"):
+            with self.subTest(skill=skill):
+                text = (PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIn("threads.md#handing-brainstorming-to-a-planning-thread)", text)
+
     def test_neutral_scope_covers_shared_text(self) -> None:
         self.assertTrue(NEUTRAL_SCOPE)
         self.assertIn("skills/upshot-plan/SKILL.md", NEUTRAL_SCOPE)

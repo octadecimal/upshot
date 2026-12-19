@@ -71,7 +71,10 @@ in its original channel and preserve the pending question verbatim.
      compatibility, deferred ideas, and implementation suggestions separately
      from confirmed behavior.
    A brief-only request ends with the brief. Name any skill it calls for as
-   [skills in a handoff](threads.md#skills-in-a-handoff) says. Always
+   [skills in a handoff](threads.md#skills-in-a-handoff) says. The brief can
+   also be the first prompt of a planning thread, as
+   [handing brainstorming to a planning thread](threads.md#handing-brainstorming-to-a-planning-thread)
+   says. Always
    omit credentials, raw brainstorming transcripts, and keyed preview links from every brief. When
    the user asks for formal planning, pass this Planner Handoff Brief to
    [Plan](../skills/upshot-plan/SKILL.md) (which hands it to a fresh-context
