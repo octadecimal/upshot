@@ -236,9 +236,10 @@ export function mergeAttempt(attempts, next) {
   attempts.set(next.attemptId, merged);
 }
 
-function withRunLock(lockPath, fn) {
+function withRunLock(lockPath, fn, lockTimeoutMs = LOCK_TIMEOUT_MS) {
+  const timeoutMs = Number.isFinite(lockTimeoutMs) && lockTimeoutMs >= 0 ? lockTimeoutMs : LOCK_TIMEOUT_MS;
   const lockPayload = JSON.stringify({ pid: process.pid, token: randomUUID() });
-  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  const lockDeadline = Date.now() + timeoutMs;
   let acquired = false;
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -267,7 +268,7 @@ function withRunLock(lockPath, fn) {
           continue;
         }
       }
-      const remaining = deadline - Date.now();
+      const remaining = lockDeadline - Date.now();
       if (remaining <= 0) {
         throw new Error('Timed out waiting for dashboard observation lock.');
       }
@@ -358,6 +359,7 @@ export function publishObservation(registry, input, now = Date.now(), options = 
   const skipIfNoop = options?.skipIfNoop === true;
   const defaultStartedAt = options?.defaultStartedAt === true;
   const validateEndedAfterStarted = options?.validateEndedAfterStarted === true;
+  const lockTimeoutMs = options?.lockTimeoutMs;
   const dir = projectDirectory(registry.store, project.id, true);
   const path = join(dir, input.runId + '.json');
   const lockPath = join(dir, input.runId + '.lock');
@@ -407,7 +409,7 @@ export function publishObservation(registry, input, now = Date.now(), options = 
       result.written = true;
     }
     return result;
-  });
+  }, lockTimeoutMs);
 }
 
 function readProject(store, projectId, now) {

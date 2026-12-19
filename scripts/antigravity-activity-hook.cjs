@@ -8,6 +8,8 @@ const HOOKS_ENV_VAR = 'UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK';
 const MAX_STDIN_BYTES = 64 * 1024;
 const STDIN_TIMEOUT_MS = 500;
 const GIT_TIMEOUT_MS = 2000;
+const LOCK_TIMEOUT_MS = 2000;
+const RESOLUTION_DEADLINE_MS = 4000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
 const MAX_WORKSPACE_PATHS = 16;
@@ -138,9 +140,15 @@ function parseHookPayload(rawText) {
   const modelId = typeof parsed.modelName === 'string' && TOKEN_PATTERN.test(parsed.modelName)
     ? parsed.modelName
     : undefined;
-  const invocationNum = Number.isSafeInteger(parsed.invocationNum) && parsed.invocationNum >= 0
-    ? parsed.invocationNum
-    : undefined;
+  let invocationNum;
+  if (parsed.invocationNum !== undefined && parsed.invocationNum !== null) {
+    if (typeof parsed.invocationNum !== 'number'
+      || !Number.isSafeInteger(parsed.invocationNum)
+      || parsed.invocationNum < 0) {
+      return null;
+    }
+    invocationNum = parsed.invocationNum;
+  }
   const terminationReason = typeof parsed.terminationReason === 'string' && !CONTROL_CHARS.test(parsed.terminationReason)
     ? parsed.terminationReason
     : undefined;
@@ -156,30 +164,24 @@ function parseHookPayload(rawText) {
   };
 }
 
-function resolveRegisteredStatus(entries, target, core) {
-  const exact = entries.find(entry => {
-    const entryCanonical = core.safeCanonical(entry.path);
-    return entryCanonical !== null && entryCanonical === target.top;
-  });
-  if (exact) return { status: 'matched', project: exact };
-  const matches = entries.filter(entry => {
-    const entryCanonical = core.safeCanonical(entry.path);
-    if (!entryCanonical) return false;
-    const info = core.inspectGit(entryCanonical);
-    return Boolean(info && info.top === entryCanonical && info.common === target.common);
-  });
-  if (matches.length === 1) return { status: 'matched', project: matches[0] };
-  if (matches.length > 1) return { status: 'ambiguous' };
-  return { status: 'unregistered' };
-}
-
-function resolveTargetProject(entries, payload, core) {
+function resolveTargetProject(entries, payload, core, { deadlineMs = RESOLUTION_DEADLINE_MS } = {}) {
+  const budget = Number.isFinite(deadlineMs) && deadlineMs > 0 ? deadlineMs : RESOLUTION_DEADLINE_MS;
+  const deadlineAt = Date.now() + budget;
+  const resolver = core.createProjectResolver(entries, { deadlineAt });
   let sawGit = false;
+  let cwdCanonical = null;
+
   if (payload.cwd) {
-    const cwdGit = core.inspectGit(payload.cwd);
+    const rem = resolver.remainingMs();
+    if (rem <= 0) return { ok: false, reason: 'resolution-timeout' };
+    cwdCanonical = core.safeCanonical(payload.cwd);
+    const cwdGit = cwdCanonical ? core.inspectGit(cwdCanonical, Math.min(core.GIT_TIMEOUT_MS, rem)) : null;
     if (cwdGit) {
       sawGit = true;
-      const cwdResult = resolveRegisteredStatus(entries, cwdGit, core);
+      const cwdResult = resolver.resolve(cwdGit);
+      if (cwdResult.status === 'timeout') {
+        return { ok: false, reason: 'resolution-timeout' };
+      }
       if (cwdResult.status === 'matched') {
         return { ok: true, project: cwdResult.project, gitInfo: cwdGit };
       }
@@ -190,11 +192,22 @@ function resolveTargetProject(entries, payload, core) {
   }
 
   const resolvedByProject = new Map();
+  const seenWorkspaceCanonicals = new Set();
+  if (cwdCanonical) seenWorkspaceCanonicals.add(cwdCanonical);
   for (const workspacePath of payload.workspacePaths) {
-    const wpGit = core.inspectGit(workspacePath);
+    const rem = resolver.remainingMs();
+    if (rem <= 0) return { ok: false, reason: 'resolution-timeout' };
+    const wpCanonical = core.safeCanonical(workspacePath);
+    if (!wpCanonical || seenWorkspaceCanonicals.has(wpCanonical)) continue;
+    seenWorkspaceCanonicals.add(wpCanonical);
+    const wpGit = core.inspectGit(wpCanonical, Math.min(core.GIT_TIMEOUT_MS, rem));
+    if (resolver.remainingMs() <= 0) return { ok: false, reason: 'resolution-timeout' };
     if (!wpGit) continue;
     sawGit = true;
-    const wpResult = resolveRegisteredStatus(entries, wpGit, core);
+    const wpResult = resolver.resolve(wpGit);
+    if (wpResult.status === 'timeout') {
+      return { ok: false, reason: 'resolution-timeout' };
+    }
     if (wpResult.status === 'ambiguous') {
       return { ok: false, reason: 'ambiguous-workspace' };
     }
@@ -215,7 +228,16 @@ function resolveTargetProject(entries, payload, core) {
   return { ok: false, reason: sawGit ? 'unregistered' : 'not-git' };
 }
 
-async function handleHookPayload(rawText, { homeDir = os.homedir(), env = process.env, now = Date.now() } = {}) {
+async function handleHookPayload(
+  rawText,
+  {
+    homeDir = os.homedir(),
+    env = process.env,
+    now = Date.now(),
+    lockTimeoutMs = LOCK_TIMEOUT_MS,
+    resolutionDeadlineMs = RESOLUTION_DEADLINE_MS,
+  } = {},
+) {
   if (!isAntigravityActivityEnabled(homeDir, env)) return { handled: false, reason: 'disabled' };
   const payload = parseHookPayload(rawText);
   if (!payload) return { handled: false, reason: 'invalid-payload' };
@@ -228,9 +250,10 @@ async function handleHookPayload(rawText, { homeDir = os.homedir(), env = proces
   const entries = registry.list();
   if (entries.length === 0) return { handled: false, reason: 'unregistered' };
 
-  const target = resolveTargetProject(entries, payload, core);
+  const target = resolveTargetProject(entries, payload, core, { deadlineMs: resolutionDeadlineMs });
   if (!target.ok) return { handled: false, reason: target.reason };
   const { project, gitInfo } = target;
+  const publishOptions = { lockTimeoutMs };
 
   const sessionKey = core.sha256('antigravity-hook:' + payload.conversationId);
   const sessionHash16 = sessionKey.slice(0, 16);
@@ -274,7 +297,7 @@ async function handleHookPayload(rawText, { homeDir = os.homedir(), env = proces
         runId,
         observedAt: now,
         assignments: [...cancelled, nextAttempt],
-      }, now);
+      }, now, publishOptions);
       return {
         handled: true,
         event: 'PreInvocation',
@@ -334,7 +357,7 @@ async function handleHookPayload(rawText, { homeDir = os.homedir(), env = proces
       runId,
       observedAt: now,
       assignments: [...staleOpen, heartbeat],
-    }, now);
+    }, now, publishOptions);
     return {
       handled: true,
       event: 'PreInvocation',
@@ -355,7 +378,7 @@ async function handleHookPayload(rawText, { homeDir = os.homedir(), env = proces
         runId,
         observedAt: now,
         assignments: settled,
-      }, now);
+      }, now, publishOptions);
     }
     const pruned = core.pruneStaleHookRuns(registry.store, project.id, 'antigravity-hook', now, privateDirectory);
     return {
@@ -410,6 +433,8 @@ module.exports = {
   MAX_STDIN_BYTES,
   STDIN_TIMEOUT_MS,
   GIT_TIMEOUT_MS,
+  LOCK_TIMEOUT_MS,
+  RESOLUTION_DEADLINE_MS,
   SEVEN_DAYS_MS,
   HEARTBEAT_INTERVAL_MS,
   MAX_WORKSPACE_PATHS,

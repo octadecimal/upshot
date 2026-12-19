@@ -714,3 +714,172 @@ test('spawned hook process publishes via stdin under env override, emits {}\\n, 
   assert.equal(stop.stdout, '{}\n');
   assert.equal(stop.stderr, '');
 });
+
+test('fresh run lock bounds wait well under hooks.json 10s timeout and still emits {}\\n', (t) => {
+  const { scratch, home, env, dashboard } = setupEnv(t);
+  dashboard('hooks', 'enable', '--harness', 'antigravity');
+  const repo = initRepo(path.join(scratch, 'locked-repo'));
+  const entry = dashboard('register', repo, '--name', 'Locked');
+
+  const core = require(path.join(pluginRoot, 'scripts', 'activity-hook-core.cjs'));
+  const convId = 'conv-fresh-lock';
+  const runId = core.formatUuid(core.sha256('upshot-antigravity-hook-v1:' + entry.id + ':' + convId));
+  const obsDir = path.join(home, '.upshot-dashboard', 'observations', entry.id);
+  fs.mkdirSync(obsDir, { recursive: true, mode: 0o700 });
+  const lockPath = path.join(obsDir, runId + '.lock');
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, token: 'active-holder' }), { mode: 0o600 });
+
+  const start = Date.now();
+  const res = spawnSync(process.execPath, [hookScript], {
+    cwd: scratch,
+    env,
+    input: JSON.stringify({
+      hookEventName: 'PreInvocation',
+      conversationId: convId,
+      cwd: repo,
+      invocationNum: 0,
+    }),
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  const elapsed = Date.now() - start;
+
+  assert.equal(res.status, 0);
+  assert.equal(res.stdout, '{}\n');
+  assert.equal(res.stderr, '');
+  assert.ok(elapsed < 5500, `expected bounded lock wait well under 10s timeout, measured ${elapsed}ms`);
+  assert.equal(fs.existsSync(lockPath), true, 'fresh lock owned by another holder must stay intact');
+  assert.equal(fs.existsSync(path.join(obsDir, runId + '.json')), false);
+});
+
+test('workspacePaths resolution caches registered gitCommonDirs once and enforces a bounded wall-clock deadline', async (t) => {
+  const { scratch, home, env, dashboard } = setupEnv(t);
+  dashboard('hooks', 'enable', '--harness', 'antigravity');
+
+  const initEmptyRepo = (dir) => {
+    fs.mkdirSync(dir, { recursive: true });
+    runGit(dir, ['init', '-b', 'main']);
+    return fs.realpathSync.native(dir);
+  };
+
+  // Register 16 repositories (15 lightweight + 1 with a commit & linked worktree).
+  for (let i = 0; i < 15; i += 1) {
+    const dir = initEmptyRepo(path.join(scratch, `reg-${i}`));
+    dashboard('register', dir, '--name', `Reg${i}`);
+  }
+  const regLast = initRepo(path.join(scratch, 'reg-15'));
+  const entryLast = dashboard('register', regLast, '--name', 'Reg15');
+  const linkedLast = path.join(scratch, 'reg-15-linked');
+  runGit(regLast, ['worktree', 'add', '-b', 'wt-cached', linkedLast]);
+
+  // Create 16 unregistered Git repos and one plain non-Git directory.
+  const unregistered = Array.from({ length: 16 }, (_, i) => initEmptyRepo(path.join(scratch, `unreg-${i}`)));
+  const plainDir = path.join(scratch, 'plain-cwd');
+  fs.mkdirSync(plainDir);
+
+  // 16 unregistered Git workspacePaths across 16 registered projects completes cleanly well under 10s with "{}\n".
+  const start = Date.now();
+  const res = spawnSync(process.execPath, [hookScript], {
+    cwd: scratch,
+    env,
+    input: JSON.stringify({
+      hookEventName: 'PreInvocation',
+      conversationId: 'conv-many-ws',
+      cwd: plainDir,
+      workspacePaths: unregistered,
+      invocationNum: 0,
+    }),
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  const elapsed = Date.now() - start;
+
+  assert.equal(res.status, 0);
+  assert.equal(res.stdout, '{}\n');
+  assert.equal(res.stderr, '');
+  assert.ok(elapsed < 7000, `expected cached workspacePaths resolution well under 10s, measured ${elapsed}ms`);
+  assert.equal(fs.existsSync(path.join(home, '.upshot-dashboard', 'observations')), false);
+
+  // Cached gitCommonDir index still resolves a linked worktree at the 16th workspacePath cleanly.
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const resolved = await hook.handleHookPayload(JSON.stringify({
+    hookEventName: 'PreInvocation',
+    conversationId: 'conv-ws-16-linked',
+    cwd: plainDir,
+    workspacePaths: [...unregistered.slice(0, 15), linkedLast],
+    invocationNum: 0,
+  }), { homeDir: home, env, now, resolutionDeadlineMs: 15000 });
+  assert.equal(resolved.handled, true);
+  assert.equal(resolved.projectId, entryLast.id);
+
+  // Exceeding the resolution wall-clock deadline fails closed with zero writes.
+  const timedOut = await hook.handleHookPayload(JSON.stringify({
+    hookEventName: 'PreInvocation',
+    conversationId: 'conv-ws-timeout',
+    cwd: plainDir,
+    workspacePaths: [...unregistered.slice(0, 15), linkedLast],
+    invocationNum: 0,
+  }), { homeDir: home, env, now: now + 1000, resolutionDeadlineMs: 1 });
+  assert.equal(timedOut.handled, false);
+  assert.equal(timedOut.reason, 'resolution-timeout');
+});
+
+test('present-but-invalid invocationNum is rejected without cancelling an open turn', async (t) => {
+  const { scratch, home, env, dashboard } = setupEnv(t);
+  dashboard('hooks', 'enable', '--harness', 'antigravity');
+  const repo = initRepo(path.join(scratch, 'inv-repo'), 'feat/strict');
+  const entry = dashboard('register', repo, '--name', 'StrictInv');
+
+  const t0 = Date.parse('2026-12-18T12:00:00Z');
+  const convId = 'conv-invalid-invocation-num';
+  const hash = sha256('antigravity-hook:' + convId).slice(0, 16);
+
+  const started = await hook.handleHookPayload(JSON.stringify({
+    hookEventName: 'PreInvocation',
+    conversationId: convId,
+    cwd: repo,
+    invocationNum: 0,
+    modelName: 'gemini-4-neon',
+  }), { homeDir: home, env, now: t0 });
+  assert.equal(started.handled, true);
+  assert.equal(started.attemptId, `antigravity-${hash}-t000001`);
+
+  const runFile = path.join(home, '.upshot-dashboard', 'observations', entry.id, started.runId + '.json');
+  const rawAfterStart = fs.readFileSync(runFile, 'utf8');
+
+  for (const badValue of ['1', 1.5, -1, true, {}, []]) {
+    const rawPayload = JSON.stringify({
+      hookEventName: 'PreInvocation',
+      conversationId: convId,
+      cwd: repo,
+      invocationNum: badValue,
+    });
+    assert.equal(hook.parseHookPayload(rawPayload), null, `expected null for invocationNum=${JSON.stringify(badValue)}`);
+    const res = await hook.handleHookPayload(rawPayload, { homeDir: home, env, now: t0 + 5000 });
+    assert.equal(res.handled, false);
+    assert.equal(res.reason, 'invalid-payload');
+  }
+
+  // Spawned hook process with malformed invocationNum emits "{}\n", exits 0, and leaves the open turn untouched.
+  const spawned = spawnSync(process.execPath, [hookScript], {
+    cwd: scratch,
+    env,
+    input: JSON.stringify({
+      hookEventName: 'PreInvocation',
+      conversationId: convId,
+      cwd: repo,
+      invocationNum: '1',
+    }),
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  assert.equal(spawned.status, 0);
+  assert.equal(spawned.stdout, '{}\n');
+  assert.equal(spawned.stderr, '');
+
+  assert.equal(fs.readFileSync(runFile, 'utf8'), rawAfterStart);
+  const stored = JSON.parse(rawAfterStart);
+  assert.equal(stored.assignments.length, 1);
+  assert.equal(stored.assignments[0].attemptId, `antigravity-${hash}-t000001`);
+  assert.equal(stored.assignments[0].state, 'started');
+});
