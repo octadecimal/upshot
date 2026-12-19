@@ -2,7 +2,7 @@ import type { InboxSection } from "../inbox.ts";
 import type { AvailableProject, Slice, Task } from "../project.ts";
 import { isClosed, mergeTime, type Segment, sliceSegments, waitsOf } from "./segments.ts";
 import { stageOf, type SliceStage, type StageNow } from "./stage.ts";
-import { isRunning, isSession, type Span, spanOf, timeOf } from "./work.ts";
+import { isRunning, isSession, type Provider, providerOf, type Span, spanOf, timeOf } from "./work.ts";
 
 type Plan = AvailableProject["plans"][number];
 
@@ -34,6 +34,7 @@ export interface Others {
   sessions: number;
   unlinked: number;
   running: number;
+  providers: Provider[];
   /** When the last of the finished ones ended. */
   lastAt: number | null;
 }
@@ -98,7 +99,10 @@ function othersOf(tasks: Task[]): Others | null {
   if (tasks.length === 0) return null;
   const sessions = tasks.filter(isSession).length;
   const last = latest(tasks.map((task) => spanOf(task)?.to ?? null).filter((to) => to !== Infinity));
-  return { tasks, sessions, unlinked: tasks.length - sessions, running: tasks.filter(isRunning).length, lastAt: last === -Infinity ? null : last };
+  return {
+    tasks, sessions, unlinked: tasks.length - sessions, running: tasks.filter(isRunning).length,
+    providers: [...new Set(tasks.map(providerOf))], lastAt: last === -Infinity ? null : last,
+  };
 }
 
 /** A plan is complete when it says so, or when every slice that is to be built merged. */

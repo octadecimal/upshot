@@ -62,7 +62,7 @@ test("sessions and tasks without a known slice form one group, which comes first
   const group = (tasks: Task[]) => timelineOf(aProject({ plans: [{ name: "alpha.md" }], slices: [aSlice("alpha/1")], tasks }), null).others;
   const past = done("s1", "10:00", "10:20", { sliceRef: null, role: "Session" });
   const idle = group([past, done("u", "11:00", "11:10", { sliceRef: "gone/4" }), running("linked", "alpha/1", "11:00")]);
-  assert.deepEqual(idle && { ...idle, tasks: idle.tasks.map(({ id }) => id) }, { tasks: ["u", "s1"], sessions: 1, unlinked: 1, running: 0, lastAt: Date.parse(at("11:10")) });
+  assert.deepEqual(idle && { ...idle, tasks: idle.tasks.map(({ id }) => id) }, { tasks: ["u", "s1"], sessions: 1, unlinked: 1, running: 0, providers: ["other"], lastAt: Date.parse(at("11:10")) });
   // A planner without a slice runs here as well, and not only a session.
   for (const role of ["Session", "Planning"] as const) assert.equal(group([past, running("r", null, "11:40", { role })])?.running, 1, role);
   // A session that names a slice is still a session.
