@@ -93,7 +93,10 @@ as it is, so this work is a new plan.
 
 ### Slice 1: Host thread tools and title stages
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/236 (35a14a4c8df57672cda490b1985560457cadb4b1) on Dec 19, 2026.
 
 **Outcome** `references/threads.md` maps each thread capability to its T3 Code
 tool once, with a discovery rule that finds deferred tools by exact name, and
@@ -241,8 +244,11 @@ outcomes are unchanged.
 
 ### Slice 2: Hand a long brainstorm to a planning thread
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/236 (35a14a4c8df57672cda490b1985560457cadb4b1) on Dec 19, 2026.
 
 **Outcome** When a long brainstorm moves into formal planning on a host with
 `thread.launch`, the brainstorm thread launches a fresh `Plan: <subject>`
