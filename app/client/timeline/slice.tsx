@@ -8,6 +8,7 @@ import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { buttonClass, EmptyState, Loading } from "../ui/index.ts";
 import { Callouts, Group, Phases, SliceFacts, StateLine, TaskList } from "./card.tsx";
 import { StaleLine, Unreadable } from "./notes.tsx";
+import { useZone } from "./view.ts";
 
 /** One slice with its phases, tasks and checkpoints. */
 export function SliceScreen() {
@@ -32,6 +33,7 @@ function Unnamed() {
 }
 
 function SliceContent({ project, sliceRef }: { project: AvailableProject; sliceRef: string | null }) {
+  const zone = useZone();
   const inbox = useInbox()?.data ?? null;
   const timeline = useMemo(() => timelineOf(project, inbox), [project, inbox]);
   const node = timeline.plans.flatMap(({ slices }) => slices).find(({ slice }) => slice.ref === sliceRef);
@@ -49,12 +51,12 @@ function SliceContent({ project, sliceRef }: { project: AvailableProject; sliceR
         <h2 className="text-xl/snug font-bold tracking-tight">{slice.title}</h2>
         <StateLine node={node} />
       </div>
-      <Callouts inbox={inbox} node={node} projectId={project.id} zone="local" />
-      <Phases node={node} zone="local" />
+      <Callouts inbox={inbox} node={node} projectId={project.id} zone={zone} />
+      <Phases node={node} zone={zone} />
       <Group count={tasks.length} title="Tasks">
-        {tasks.length === 0 ? <p className="text-sm text-sub">No agent reported a task for this slice.</p> : <TaskList slice={slice} tasks={tasks} zone="local" />}
+        {tasks.length === 0 ? <p className="text-sm text-sub">No agent reported a task for this slice.</p> : <TaskList slice={slice} tasks={tasks} zone={zone} />}
       </Group>
-      <Group title="Details"><div className="rounded-2xl border border-edge bg-surface px-3.5 py-3"><SliceFacts node={node} zone="local" /></div></Group>
+      <Group title="Details"><div className="rounded-2xl border border-edge bg-surface px-3.5 py-3"><SliceFacts node={node} zone={zone} /></div></Group>
       <Group title="In the plan">
         {slice.summary === "" ? null : <p className="rounded-2xl border border-edge bg-surface px-3.5 py-3 phone:text-[0.9375rem]">{slice.summary}</p>}
         <Link className={buttonClass()} to={linkTo("/plan", { project: project.id, plan: slice.plan, slice: slice.ref })}>Read it in the plan</Link>

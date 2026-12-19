@@ -6,7 +6,7 @@ import { activeSlices, isAtWork, isInside, type Others, runningNow, type Shown, 
 import { useDataTime, useInbox, useIsConnected, useOverview, useProject, useProjects } from "../data/index.ts";
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { RunningTabs } from "../running/index.tsx";
-import { buttonClass, Choice, clockTime, EmptyState, Loading, Sheet } from "../ui/index.ts";
+import { buttonClass, Choice, EmptyState, Loading, Sheet } from "../ui/index.ts";
 import { AxisTimes, Crosshair, GridLayer, Spark, usePeak } from "./axis.tsx";
 import { BlipLane, SliceLane } from "./bars.tsx";
 import { Callouts, Phases, StateLine, TaskList, taskName } from "./card.tsx";
@@ -18,8 +18,8 @@ import { StaleLine, Unreadable } from "./notes.tsx";
 import { isSelection, nameIn, type Selection, useLeaveSelection, useSelection } from "./selection.ts";
 import { keptBy, subjectOf } from "./subject.ts";
 import { Legend, MergedToggle } from "./toolbar.tsx";
-import { type PhoneChoice, usePhoneView } from "./view.ts";
-import { phasesInWords, quietWords, stageWord } from "./words.ts";
+import { type PhoneChoice, usePhoneView, useZone } from "./view.ts";
+import { clock, phasesInWords, quietWords, stageWord } from "./words.ts";
 import "./timeline.css";
 
 const RANGES = [{ value: "30m", label: "30m" }, { value: "2h", label: "2h" }, { value: "6h", label: "6h" }, { value: "24h", label: "24h" }] as const satisfies readonly { value: PhoneChoice["range"]; label: string }[];
@@ -43,6 +43,7 @@ export function PhoneTimeline() {
   const inbox = useInbox()?.data ?? null;
   const [{ range, showsMerged }, setView] = usePhoneView();
   const [selected, select] = useSelection();
+  const zone = useZone();
   const panel = useRef<HTMLDivElement>(null);
   const owner = of ?? only;
 
@@ -75,19 +76,19 @@ export function PhoneTimeline() {
                 <MergedToggle isPressed={showsMerged} onPress={() => { setView({ showsMerged: !showsMerged }); }}><MergedInside nodes={mergedIn(parts, plan)} /></MergedToggle>
               </div>
             </div>
-            <div className="tl-axis mt-2"><AxisTimes mostTicks={MOST_TICKS} roomForNow={0.17} zone="local" /></div>
+            <div className="tl-axis mt-2"><AxisTimes mostTicks={MOST_TICKS} roomForNow={0.17} zone={zone} /></div>
           </>
         )}
       >
         {listed.map(({ id }) => <ProjectNote key={id} id={id} />)}
         <Count only={only} parts={parts} plan={plan} range={range} work={work} />
         <div className="relative -mx-4 select-none" data-rows="" onClick={press}>
-          <GridLayer mostTicks={MOST_TICKS} zone="local" />
+          <GridLayer mostTicks={MOST_TICKS} zone={zone} />
           {parts.map(({ project, shown }) => shown.plans.map((one) => (
             <PlanGroup key={`${project.id} ${one.node.name}`} plan={one} project={project} selected={project.id === owner ? keptBy(selected, project)?.slice ?? null : null} />
           )))}
           {parts.map(({ project, shown }) => shown.others === null ? null : <OthersRow key={project.id} others={shown.others} projectName={project.name} />)}
-          <div aria-hidden="true" className="tl-grid tl-layer"><div className="tl-layer-column"><Crosshair panel={panel} zone="local" /></div></div>
+          <div aria-hidden="true" className="tl-grid tl-layer"><div className="tl-layer-column"><Crosshair panel={panel} zone={zone} /></div></div>
         </div>
         {parts.length === 0 ? null : (
           <Below all={all} showsMerged={showsMerged}>
@@ -122,6 +123,7 @@ function ProjectNote({ id }: { id: string }) {
 
 /** How many tasks run now and how many ran at once. */
 function Count({ parts, only, plan, range, work }: { parts: readonly Part[]; only: string | null; plan: string | null; range: PhoneChoice["range"]; work: Parameters<typeof Spark>[0]["work"] }) {
+  const zone = useZone();
   const overview = useOverview();
   const isConnected = useIsConnected();
   const at = useDataTime();
@@ -135,7 +137,7 @@ function Count({ parts, only, plan, range, work }: { parts: readonly Part[]; onl
     <section aria-label="Work side by side" className="pt-1 pb-2.5">
       <p className="flex flex-wrap items-baseline gap-x-2 pb-1 text-sm text-sub">
         <b className="font-mono text-2xl/none font-semibold text-ink">{count}{isComplete ? "" : "+"}</b>
-        <span className="flex-1">{isConnected ? "running now" : `running at ${clockTime(at, at)}`}</span>
+        <span className="flex-1">{isConnected ? "running now" : `running at ${clock(at, zone)}`}</span>
         <span className="font-semibold text-sky">peak {peak} in {range}</span>
       </p>
       {isComplete ? null : <p className="pb-1 text-compact text-amber">There may be more, because not everything could be read.</p>}
@@ -167,6 +169,7 @@ const PlanGroup = memo(function PlanGroup({ plan: { node, slices }, project, sel
 });
 
 const SliceRow = memo(function SliceRow({ node, projectId, isSelected }: { node: SliceNode; projectId: string; isSelected: boolean }) {
+  const zone = useZone();
   const id = useId();
   const { slice, stage } = node;
   return (
@@ -178,7 +181,7 @@ const SliceRow = memo(function SliceRow({ node, projectId, isSelected }: { node:
         <StateWord id={id} node={node} />
       </div>
       <SliceLane mode="status" node={node} planColor={UNKNOWN_COLOR} room="narrow" />
-      <span className="sr-only">{phasesInWords(node, "local")}</span>
+      <span className="sr-only">{phasesInWords(node, zone)}</span>
     </li>
   );
 });
@@ -224,6 +227,7 @@ function Below({ all, showsMerged, children }: { all: Shown; showsMerged: boolea
 function SelectionSheet({ projectId, selected }: { projectId: string; selected: Selection | null }) {
   const project = useProject(projectId)?.data;
   const inbox = useInbox()?.data ?? null;
+  const zone = useZone();
   const leave = useLeaveSelection();
   const available = project?.state === "available" ? project : null;
   const timeline = useMemo(() => available === null ? null : timelineOf(available, inbox), [available, inbox]);
@@ -245,14 +249,14 @@ function SelectionSheet({ projectId, selected }: { projectId: string; selected: 
         <div className="flex flex-col gap-3">
           <p className="text-sm text-dim">{[project?.name, plan].filter((part) => part !== undefined).join(" · ")}</p>
           <div role="status"><StateLine node={node} /></div>
-          <Callouts inbox={inbox} node={node} projectId={projectId} zone="local" />
-          <Phases node={node} zone="local" />
-          {tasks.length === 0 ? null : <TaskList slice={slice} tasks={tasks} zone="local" />}
+          <Callouts inbox={inbox} node={node} projectId={projectId} zone={zone} />
+          <Phases node={node} zone={zone} />
+          {tasks.length === 0 ? null : <TaskList slice={slice} tasks={tasks} zone={zone} />}
         </div>
       </Sheet>
     );
   }
-  if (subject.kind === "task") return <Sheet title={taskName(subject.task, null)} onClose={leave}><TaskList slice={null} tasks={[subject.task]} zone="local" /></Sheet>;
+  if (subject.kind === "task") return <Sheet title={taskName(subject.task, null)} onClose={leave}><TaskList slice={null} tasks={[subject.task]} zone={zone} /></Sheet>;
   return (
     <Sheet title={nameIn(selected, "slice") === null ? "This task is not on the dashboard" : "This slice is not in the project"} onClose={leave}>
       <p className="text-sub" role="status">{nameIn(selected, "slice") === null ? "Old tasks are cleared after a while, or the link is wrong." : "It was removed or renamed in its plan, or the link is wrong."}</p>

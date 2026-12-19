@@ -255,7 +255,8 @@
 .tl-phone .tl-lane { height: 1.25rem; margin-right: 0; margin-left: -2px; }
 /* The words hide the lines of the time behind them, which show beside the bars. */
 .tl-words { display: flex; min-height: 2.25rem; align-items: center; gap: 0.5rem; background: var(--color-bg); }
-.tl-words > .tl-select { min-width: 0; font-size: 0.9375rem; }
+/* The whole row opens the sheet. The button itself is as big as a finger too, and takes no room from the row. */
+.tl-words > .tl-select { min-width: 2.75rem; min-height: 2.75rem; margin-block: -0.25rem; font-size: 0.9375rem; }
 .tl-others { cursor: default; border-top: 1px solid var(--color-edge); }
 .tl-plan-head { position: relative; display: flex; width: 100%; min-height: 3.75rem; align-items: center; gap: 0.75rem; border-block: 1px solid var(--color-edge); padding: 0.5rem 1rem; background: var(--color-surface); text-align: left; }
 .tl-plan-head:focus-visible { outline-offset: -2px; }

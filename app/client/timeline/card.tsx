@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { Slice, Task } from "../../shared/project.ts";
-import { isLongWait, modelName, type Next, type OpenQuestion, openQuestions, providerOf, type SliceNode, waitedFor } from "../../shared/timeline/index.ts";
+import { isLongWait, lastNote, modelName, type Next, type OpenQuestion, openQuestions, providerOf, type SliceNode, waitedFor } from "../../shared/timeline/index.ts";
 import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
 import { linkTo } from "../frame/index.ts";
 import { buttonClass, Icon, ProviderMark, providerName } from "../ui/index.ts";
@@ -86,12 +86,12 @@ export function Callouts({ node, projectId, inbox, zone }: { node: SliceNode; pr
 /** Nothing while anything that runs here still reports. */
 export function QuietCallout({ tasks, zone }: { tasks: readonly Task[]; zone: Zone }) {
   const words = quietWords(tasks, useDataTime());
-  const last = tasks.filter(({ quietSince, note }) => quietSince !== null && note !== null).toSorted((a, b) => Date.parse(b.noteAt ?? "") - Date.parse(a.noteAt ?? ""))[0];
+  const last = lastNote(tasks.filter(({ quietSince }) => quietSince !== null));
   if (words === null) return null;
   return (
     <Callout title={`${words.charAt(0).toUpperCase()}${words.slice(1)}`}>
       <p>That is much longer than usual. The agent may have stopped, or it waits in its own chat.</p>
-      {last === undefined ? null : <p className="text-sub">Last checkpoint: <Checkpoint task={last} zone={zone} /></p>}
+      {last === null ? null : <p className="text-sub">Last checkpoint: <Checkpoint task={last} zone={zone} /></p>}
     </Callout>
   );
 }

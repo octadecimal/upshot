@@ -6,7 +6,7 @@ import { selectionIn, withSelection } from "../../client/timeline/selection.ts";
 import { subjectOf } from "../../client/timeline/subject.ts";
 import { countWords, gapWords, spanWords, taskState, timeWords } from "../../client/timeline/words.ts";
 import type { AvailableProject } from "../../shared/project.ts";
-import { foldedTask, isAtWork, milestonesIn, openQuestions, rightNow, type Timeline, timelineOf } from "../../shared/timeline/index.ts";
+import { foldedTask, isAtWork, lastNote, milestonesIn, openQuestions, rightNow, type Timeline, timelineOf } from "../../shared/timeline/index.ts";
 import { anInbox, aProject, aQuestion, aReply, aSlice, at, aTask, done, MINUTE, NOON } from "./timeline-fixture.ts";
 
 const alpha = { plans: [{ name: "alpha.md", title: "Alpha" }, { name: "beta.md", title: "Beta" }] };
@@ -152,4 +152,13 @@ test("where the address shows every project, the selection names its own", () =>
   assert.equal(selectionIn(all), "slice:sync/3");
   assert.equal(withSelection(all, null).toString(), "");
   assert.equal(withSelection(all, "slice:sync/4").toString(), "slice=sync%2F4");
+});
+
+test("the last checkpoint is the latest one, and one without a time comes after every other", () => {
+  const notes = (...times: (string | null)[]) => times.map((time, index) => aTask(String(index), { note: `note ${String(index)}`, noteAt: time === null ? null : at(time) }));
+  assert.equal(lastNote(notes("01:00", null, "05:00"))?.note, "note 2");
+  assert.equal(lastNote(notes(null, "05:00"))?.note, "note 1");
+  assert.equal(lastNote(notes("05:00", null, "01:00"))?.note, "note 0");
+  assert.equal(lastNote(notes(null, null))?.note, "note 0");
+  assert.equal(lastNote([aTask("silent", { noteAt: at("05:00") })]), null);
 });

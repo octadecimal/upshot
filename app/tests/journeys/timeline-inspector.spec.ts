@@ -292,8 +292,9 @@ test("text from a project is text in every card, and a pull request leads nowher
   await expect(fact(page, "Pull request")).toHaveText("#9");
   await expect(fact(page, "Pull request").getByRole("link")).toHaveCount(0);
   await pick(page, `${text} 2`).click();
-  // Its checkpoint has the time behind it.
-  await expect(rail(page).getByText(text, { exact: true })).toHaveCount(3);
+  await expect(heading(page)).toHaveText(`${text} 2`);
+  // The plan, the reason for the model and both parts of what was learned. The checkpoint has its time behind it.
+  await expect(rail(page).getByText(text, { exact: true })).toHaveCount(4);
   await expect(rail(page).getByText(`${text} · 19:46`)).toBeVisible();
   await open(page, "&item=plan%3Aengine.md");
   await expect(heading(page)).toHaveText(text);

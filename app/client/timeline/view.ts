@@ -17,6 +17,11 @@ const FIRST: ViewChoice = { range: "30m", custom: null, zone: "local", layout: "
 /** By the project's ID. It holds nothing of the project's data, so a sign-out has nothing to clear here. */
 const views = hookstate<Readonly<Partial<Record<string, ViewChoice>>>>({});
 
+/** The zone of every time on the phone's Timeline, its sheet and the slice screen. A wide page has its own choice for each project. */
+export function useZone(): Zone {
+  return "local";
+}
+
 /** Whether a wide page shows the inspector beside the chart. */
 const inspector = hookstate(true);
 
