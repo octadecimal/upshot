@@ -8,6 +8,13 @@ import {
   sliceToneColor,
   taskToneColor,
 } from './work-model.js';
+import {
+  bindTimelineZoom,
+  computeConcurrencySeries,
+  computeNowLinePosition,
+  computeZoomWindow,
+  renderConcurrencySparkline,
+} from './timeline-zoom.js';
 import { createProviderIcon } from './work-icons.js';
 import {
   BOTTLENECK_WAIT_MS,
@@ -295,14 +302,15 @@ export function formatTimestamp(value, timeZoneMode = 'local', { includeDate = t
   return timeZoneMode === 'utc' ? `${text} UTC` : text;
 }
 
-/** Build 4 evenly spaced axis ticks ending with 'Now' in Local or UTC time. */
+/** Build 4 evenly spaced axis ticks ending with the zoom endpoint or 'Now' in Local or UTC time. */
 export function formatAxisTicks(rangeInfo, timeZoneMode = 'local', { localTimeZone } = {}) {
   if (!rangeInfo?.validAxis || !Number.isFinite(rangeInfo.startMs) || !Number.isFinite(rangeInfo.endMs)) {
     return ['Timeline time unavailable'];
   }
   const dayFmt = makeFormatter({ year: 'numeric', month: '2-digit', day: '2-digit' }, timeZoneMode, localTimeZone);
-  const clockFmt = makeFormatter({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZoneMode, localTimeZone);
-  const dateClockFmt = makeFormatter({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZoneMode, localTimeZone);
+  const precision = rangeInfo.isZoomed && rangeInfo.durationMs < 180_000 ? { second: '2-digit' } : {};
+  const clockFmt = makeFormatter({ ...precision, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZoneMode, localTimeZone);
+  const dateClockFmt = makeFormatter({ ...precision, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZoneMode, localTimeZone);
   const dateOnlyFmt = makeFormatter({ month: 'short', day: 'numeric' }, timeZoneMode, localTimeZone);
   const endDay = dayFmt.format(rangeInfo.endMs);
   const multiDay = rangeInfo.durationMs > DAY_MS;
@@ -310,12 +318,12 @@ export function formatAxisTicks(rangeInfo, timeZoneMode = 'local', { localTimeZo
 
   const ticks = [];
   for (let i = 0; i < 4; i += 1) {
-    if (i === 3) {
+    if (i === 3 && !rangeInfo.isZoomed) {
       ticks.push('Now');
       continue;
     }
     const ms = rangeInfo.startMs + (rangeInfo.durationMs * i) / 3;
-    if (longRange) {
+    if (longRange && i !== 3) {
       ticks.push(dateOnlyFmt.format(ms));
     } else if (multiDay || dayFmt.format(ms) !== endDay) {
       ticks.push(dateClockFmt.format(ms));
@@ -1106,6 +1114,7 @@ export function mountPanel(container, initialState, host) {
   let currentCacheKey = projectCacheKey(initialState);
   let lastSelectedTaskId = initialState?.selectedTaskId ?? null;
   const initialCached = projectViewStateCache.get(currentCacheKey);
+  let customRange = initialCached?.customRange ?? null;
   let selectedRange = initialCached?.range ?? '30m';
   let lastPrefTz = resolveTimeZoneMode(initialState?.uiPrefs);
   let manualTimeZoneMode = initialCached?.manualTimeZoneMode ?? null;
@@ -1122,12 +1131,35 @@ export function mountPanel(container, initialState, host) {
   let historyDetailsEl = null;
   let lastMilestoneClusters = [];
 
+  const zoom = bindTimelineZoom(root, doc, changeRange);
+  let clockTimer = null;
+  let lastClockMs;
+
+  function changeRange(next) {
+    customRange = next;
+    persistState();
+    render({ syncInspector: selectedInspector?.kind === 'milestone' });
+  }
+
+  function syncClock() {
+    if (currentState?.apiAvailable === true) {
+      clockTimer ??= setInterval(() => {
+        if (zoom.dragging || doc.hidden) return;
+        if (!customRange || customRange.endMs >= lastClockMs) render();
+      }, 10_000);
+    } else if (clockTimer !== null) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+  }
+
   function persistState() {
     if (historyDetailsEl) {
       historyOpen = Boolean(historyDetailsEl.open);
     }
     saveProjectViewState(currentCacheKey, {
       range: selectedRange,
+      customRange,
       manualTimeZoneMode,
       historyOpen,
       viewMode: preferredViewMode,
@@ -1401,13 +1433,16 @@ export function mountPanel(container, initialState, host) {
     const lifecycleTimestamps = effectiveViewMode === 'plan'
       ? [...hierarchy.visibleLifecycleTimestamps, ...filteredMilestoneMs]
       : filteredMilestoneMs;
-
-    const rangeInfo = computeTimelineRange(
-      flatVisible,
-      snapshot?.observedAt,
-      selectedRange,
-      lifecycleTimestamps.length > 0 ? { lifecycleTimestamps } : {},
-    );
+    const options = {
+      lifecycleTimestamps,
+      nowMs: currentState?.apiAvailable === true ? Date.now() : undefined,
+    };
+    const preset = computeTimelineRange(flatVisible, snapshot?.observedAt, selectedRange, options);
+    const rangeInfo = customRange
+      ? computeTimelineRange(flatVisible, snapshot?.observedAt, selectedRange, { ...options, customRange })
+      : preset;
+    lastClockMs = rangeInfo.nowMs;
+    zoom.update(rangeInfo, null);
 
     const projectedPins = projectMilestonesForRange(rawMilestones, rangeInfo, {
       planFilter,
@@ -1518,13 +1553,14 @@ export function mountPanel(container, initialState, host) {
     rangeSeg.setAttribute('aria-label', 'Timeline range');
     for (const r of TIMELINE_RANGES) {
       const b = makeButton(doc, '', () => {
-        if (selectedRange === r) return;
+        if (selectedRange === r && !customRange) return;
+        customRange = null;
         selectedRange = r;
         persistState();
         render({ syncInspector: selectedInspector?.kind === 'milestone' });
       }, rangeButtonLabel(r));
       b.setAttribute('data-range', r);
-      b.setAttribute('aria-pressed', String(selectedRange === r));
+      b.setAttribute('aria-pressed', String(!customRange && selectedRange === r));
       rangeSeg.append(b);
     }
 
@@ -1545,6 +1581,33 @@ export function mountPanel(container, initialState, host) {
     }
 
     controls.append(colorWrap, rangeSeg, tzSeg);
+    if (rangeInfo.validAxis) {
+      const group = make(doc, 'div', 'seg tl-zoom');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', 'Timeline zoom');
+      function action(key, label, title, run, disabled = false) {
+        const button = makeButton(doc, '', run, label);
+        button.setAttribute('data-focus-key', key);
+        button.setAttribute('aria-label', title);
+        button.title = title;
+        button.disabled = disabled;
+        group.append(button);
+      }
+      action('zoom-in', '+', 'Zoom in', () => changeRange(computeZoomWindow(rangeInfo, 25, 75)),
+        rangeInfo.durationMs <= 60_000);
+      action('zoom-out', '−', 'Zoom out', () => {
+        const width = rangeInfo.durationMs * 2;
+        if (width >= preset.durationMs) return changeRange(null);
+        const left = Math.max(preset.startMs, Math.min(preset.endMs - width,
+          Math.round(rangeInfo.startMs - rangeInfo.durationMs / 2)));
+        changeRange({ startMs: left, endMs: left + width });
+      }, !customRange);
+      action('reset-zoom', 'Reset zoom', 'Reset zoom', () => changeRange(null), !customRange);
+      if (rangeInfo.isZoomed && rangeInfo.nowMs > rangeInfo.endMs) {
+        action('jump-now', 'Jump to Now →', 'Jump to Now', () => changeRange(null));
+      }
+      controls.append(group);
+    }
     head.append(headMeta, controls);
     root.append(head);
 
@@ -1556,6 +1619,44 @@ export function mountPanel(container, initialState, host) {
       root.append(buildRevealMergedPrompt(
         `${hierarchy.selectedPlanTitle || planFilter} is merged and hidden while Show merged is off.`,
       ));
+    }
+
+    function startChart() {
+      const chart = make(doc, 'div', 'tl-chart');
+      if (rangeInfo.validAxis) {
+        const intervals = collectConcurrencyIntervals(project, { planFilter, showMerged, observedAt: snapshot?.observedAt });
+        const series = computeConcurrencySeries(intervals, rangeInfo);
+        const peak = make(doc, 'strong', 'tl-peak', `Peak ${series.peak}`);
+        if (series.peakAt !== null) peak.title = formatTimestamp(series.peakAt, timeZoneMode);
+        const spark = make(doc, 'div', 'axis tl-spark',
+          make(doc, 'div', 'tl-concurrency', 'Concurrent', peak), renderConcurrencySparkline(doc, series));
+        const brush = make(doc, 'div', 'tl-brush');
+        brush.hidden = true;
+        const layer = make(doc, 'div', 'tl-overlay', brush);
+        const now = computeNowLinePosition(rangeInfo, rangeInfo.nowMs);
+        if (now !== null) {
+          const line = make(doc, 'div', 'tl-now-line');
+          line.style.setProperty('--now', now + '%');
+          layer.append(line);
+        }
+        const overlay = make(doc, 'div', 'axis tl-layer', layer);
+        overlay.setAttribute('aria-hidden', 'true');
+        chart.append(spark, overlay);
+        zoom.update(rangeInfo, brush);
+      }
+      if (milestoneClusters.length > 0) {
+        chart.append(buildMilestoneStrip(doc, milestoneClusters, {
+          timeZoneMode,
+          selectedInspector,
+          onInspectCluster: cluster => {
+            inspectMilestoneCluster(cluster, hierarchy);
+            render();
+          },
+        }));
+      }
+      chart.append(buildAxis(doc, rangeInfo, timeZoneMode));
+      root.append(chart);
+      return chart;
     }
 
     const rowCtx = {
@@ -1573,20 +1674,6 @@ export function mountPanel(container, initialState, host) {
       },
     };
 
-    const appendAxisHeader = () => {
-      if (milestoneClusters.length > 0) {
-        root.append(buildMilestoneStrip(doc, milestoneClusters, {
-          timeZoneMode,
-          selectedInspector,
-          onInspectCluster: cluster => {
-            inspectMilestoneCluster(cluster, hierarchy);
-            render();
-          },
-        }));
-      }
-      root.append(buildAxis(doc, rangeInfo, timeZoneMode));
-    };
-
     if (effectiveViewMode === 'plan') {
       const hasAnyRows = hierarchy.plans.length > 0
         || hierarchy.sessions.length > 0
@@ -1598,7 +1685,7 @@ export function mountPanel(container, initialState, host) {
 
       if (!hasAnyRows) {
         if (milestoneClusters.length > 0) {
-          appendAxisHeader();
+          startChart();
         }
         if (!hierarchy.selectedPlanHiddenByMerged) {
           if (!showMerged && (hierarchy.hiddenMergedPlans > 0 || hierarchy.hiddenMergedSlices > 0)) {
@@ -1637,7 +1724,7 @@ export function mountPanel(container, initialState, host) {
         ...colorContext,
       });
       root.append(buildLegend(doc, colorMode, legendSwatches));
-      appendAxisHeader();
+      const chart = startChart();
 
       const tree = make(doc, 'div', 'tl-hierarchy');
 
@@ -1738,7 +1825,7 @@ export function mountPanel(container, initialState, host) {
         tree.append(unlinkedGroup);
       }
 
-      root.append(tree);
+      chart.append(tree);
       root.scrollTop = rootScroll;
       container.scrollTop = containerScroll;
       restoreFocusKey(root, focusKey);
@@ -1754,7 +1841,7 @@ export function mountPanel(container, initialState, host) {
 
     if (!flatVisible.length) {
       if (milestoneClusters.length > 0) {
-        appendAxisHeader();
+        startChart();
       }
       if (!hierarchy.selectedPlanHiddenByMerged) {
         const complete = project?.activeCount?.coverage === 'complete';
@@ -1782,16 +1869,16 @@ export function mountPanel(container, initialState, host) {
     });
     const flatLegendEl = buildLegend(doc, colorMode, computeFlatLegend());
     root.append(flatLegendEl);
-    appendAxisHeader();
+    const chart = startChart();
 
     if (active.length) {
       const activeList = make(doc, 'div', 'tl-active-list');
       for (const entry of active) {
         activeList.append(buildTaskItem(doc, entry, rangeInfo, rowCtx));
       }
-      root.append(activeList);
+      chart.append(activeList);
     } else if (history.length) {
-      root.append(make(doc, 'p', 'tl-note', 'No active tasks right now — expand Completed / history below.'));
+      chart.append(make(doc, 'p', 'tl-note', 'No active tasks right now — expand Completed / history below.'));
     }
 
     if (history.length) {
@@ -1812,7 +1899,7 @@ export function mountPanel(container, initialState, host) {
       }
       details.append(summary, listEl);
       historyDetailsEl = details;
-      root.append(details);
+      chart.append(details);
     }
 
     root.scrollTop = rootScroll;
@@ -1821,6 +1908,7 @@ export function mountPanel(container, initialState, host) {
   }
 
   render({ syncInspector: Boolean(selectedInspector) });
+  syncClock();
 
   return {
     update(nextState) {
@@ -1829,6 +1917,7 @@ export function mountPanel(container, initialState, host) {
         persistState();
         currentCacheKey = nextKey;
         const cached = projectViewStateCache.get(currentCacheKey);
+        customRange = cached?.customRange ?? null;
         selectedRange = cached?.range ?? '30m';
         manualTimeZoneMode = cached?.manualTimeZoneMode ?? null;
         historyOpen = Boolean(cached?.historyOpen);
@@ -1856,10 +1945,13 @@ export function mountPanel(container, initialState, host) {
       }
       lastPrefTz = nextPrefTz;
       currentState = nextState;
+      syncClock();
       persistState();
       render({ syncInspector: true });
     },
     destroy() {
+      zoom.destroy();
+      if (clockTimer !== null) clearInterval(clockTimer);
       persistState();
       historyDetailsEl = null;
       root.replaceChildren();

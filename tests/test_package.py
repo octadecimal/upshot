@@ -635,13 +635,14 @@ def diagram_program_hits(files: dict[str, str]) -> list[str]:
     return hits
 
 
-# The command docs/install.md gives for a Codex submission ZIP leaves out five paths, and nothing else.
+# The command docs/install.md gives for a Codex submission ZIP leaves out six paths, and nothing else.
 CODEX_ZIP_LEFT_OUT = (
     ".claude-plugin/",
     "scripts/claude-session-start.cjs",
     "tests/claude-session-start.test.cjs",
     "scripts/claude-activity-hook.cjs",
     "tests/claude-activity-hook.test.cjs",
+    "scripts/activity-hook-core.cjs",
 )
 CODEX_ZIP_REQUIRED = (*ROOT_PAGES, "LICENSE", "LICENSE-MIT", "NOTICE", "README.md")
 CODEX_ZIP_FORBIDDEN_NAMES = {"hooks.json", ".app.json", "mcp.json", ".mcp.json"}
@@ -1799,7 +1800,7 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(text.strip())
                 self.assertTrue(text.startswith("# "), "the page starts with a heading")
 
-    def test_the_codex_zip_holds_no_hook_and_every_tracked_file_but_five(self) -> None:
+    def test_the_codex_zip_holds_no_hook_and_every_tracked_file_but_six(self) -> None:
         files = read_codex_zip(codex_zip_command())
         self.assertGreater(len(files), 100)
         self.assertEqual(codex_zip_problems(files, tracked_files(PLUGIN_ROOT)), [])
@@ -1825,7 +1826,8 @@ class PackageTests(unittest.TestCase):
         for name in (
             "hooks/hooks.json", "skills/x/hooks/run.sh", ".app.json", "mcp.json", ".mcp.json", "plugin.json",
             "scripts/claude-session-start.cjs", "scripts/claude-activity-hook.cjs",
-            "tests/claude-activity-hook.test.cjs", ".claude-plugin/plugin.json", "docs/hooks.json",
+            "scripts/activity-hook-core.cjs", "tests/claude-activity-hook.test.cjs",
+            ".claude-plugin/plugin.json", "docs/hooks.json",
         ):
             cases[f"adds {name}"] = ({**real, name: b"{}"}, (name,))
         for key in ("hooks", "apps", "mcpServers", "extensions"):

@@ -118,7 +118,7 @@ guide prints, and fails when the ZIP holds the Claude manifest, either hook
 script, or anything else that declares a hook, an app, or an MCP server, when
 a file the Codex manifest names is missing, when a Markdown file in it links a
 path that was left out, or when its file list differs from the tracked files
-without the five paths left out. No ZIP file is tracked.
+without the excluded paths. No ZIP file is tracked.
 
 The `npx` job in the same workflow runs
 [the pinned command](adopting.md#3-the-pinned-command-and-ci) on a copy of the

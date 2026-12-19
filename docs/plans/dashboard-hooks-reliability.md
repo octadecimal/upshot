@@ -49,35 +49,16 @@ After `ad-hoc-activity` shipped opt-in Claude Code lifecycle hooks and unbound T
 
 ### Slice 1: Multi-harness hook contract, unified `dashboard hooks` config, and shared hook core
 
-- **Status:** in progress
+- **Status:** merged in #224
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/219 (f6c921cc61832c76cb5d1c9699ec4904cae98272) on Dec 18, 2026.
+Extended the observation store, staging pipeline, snapshot deduplicator, unified `dashboard hooks` CLI, shared hardened hook runtime (`scripts/activity-hook-core.cjs`), and Command Center session/harness formatters to support `claude-hook`, `antigravity-hook`, and `codex-hook`, while refactoring `scripts/claude-activity-hook.cjs` onto the shared core and updating packaging, tests, and docs.
 
-**Outcome** The observation store, staging pipeline, snapshot deduplicator, unified `dashboard hooks` configuration CLI, shared hardened hook runtime (`scripts/activity-hook-core.cjs`), and Command Center session labels support all three runtime hooks (`claude-hook`, `antigravity-hook`, `codex-hook`) while keeping existing Claude Code setups backward compatible and never enabling hooks whose scripts have not shipped.
+Rules:
 
-**Changes for members** `upshot dashboard hooks status|enable|disable` gains an optional `--harness <claude|antigravity|codex|all>` selector to inspect or toggle installed activity hooks across all harnesses or individually, and the Command Center renders formatted `Antigravity` and `Codex` badges alongside `Claude Code` and `T3`.
-
-The slice covers:
-
-- Extending allowlisted `sessionSources` / `SESSION_SOURCES` in `tools/dashboard/observations.mjs`, `tools/dashboard/stage.mjs`, and `tools/dashboard/snapshot.mjs` to `new Set(['t3', 'claude-hook', 'antigravity-hook', 'codex-hook'])`, and ranking all three runtime hook sources at Tier 3 in `recordTier()` (`upshot` Tier 1 > `t3` Tier 2 > runtime hooks Tier 3 > other sessions Tier 4) while preserving opaque projection (omitting `sessionKey`, `worktreeKey`, and `sequence`) and incomplete-coverage enforcement (Decision 1).
-- Extending `tools/dashboard/hooks-config.mjs` and `tools/dashboard/cli.mjs` for unified multi-harness opt-in state (Decision 1):
-  - Extend `~/.upshot-dashboard/hooks.json` v1 schema to `{ version: 1, claudeActivity, antigravityActivity, codexActivity }` while reading legacy `{ version: 1, claudeActivity }` files cleanly (defaulting omitted harness keys to `false`) and failing closed to all-false on absent, malformed, non-boolean, symlinked, hardlinked, or group/world-accessible (`0o077` on POSIX) files.
-  - Enforce per-harness environment variable precedence (`"0"` > `"1"` > `hooks.json`) for `UPSHOT_CLAUDE_ACTIVITY_HOOK`, `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK`, and `UPSHOT_CODEX_ACTIVITY_HOOK`.
-  - Gate enablement on installed script presence (`scripts/<harness>-activity-hook.cjs` existing as a regular file inside the resolved plugin root) so neither hooks-stripped Codex directory ZIPs nor interim builds between Slice 1 and Wave 2 persist `true` for an absent hook script: an explicit `--harness <name>` for an unavailable script exits `2` with an actionable error, while bare `enable` / `--harness all` enables only harnesses whose hook scripts are present and reports `scriptAvailable: false` with an explicit `note` for unavailable ones.
-  - Support `upshot dashboard hooks status|enable|disable [--harness <claude|antigravity|codex|all>]`: targeting one harness updates only that harness's flag while preserving the others; omitting `--harness` or passing `--harness all` reports/updates all harnesses under `{ harnesses: { claude, antigravity, codex }, ... }` with explicit `envOverrideActive` and `note` when an env var overrides the persisted value. Retain `setClaudeActivityHook()` as a wrapper for internal callers.
-- Extracting shared hardened hook runtime helpers from `scripts/claude-activity-hook.cjs` into `scripts/activity-hook-core.cjs` (private file/dir checks, bounded stdin 64 KiB / 500 ms, UNC rejection prior to canonicalization, read-only hardened Git `rev-parse` and `symbolic-ref` with 2 s timeout, registered project resolution, deterministic UUID v5 formatting, attempt settling, and source-scoped 7-day stale run-file pruning that touches only files whose assignments are exclusively `kind: 'session'` for that hook's `source`).
-- Refactoring `scripts/claude-activity-hook.cjs` to keep its zero-dependency synchronous fast-exit gate (`node:fs`, `node:os`, `node:path` only; `< 5 ms`, zero writes, zero Git calls, zero `require('./activity-hook-core.cjs')` when disabled) and delegate enabled payloads to `scripts/activity-hook-core.cjs`.
-- Extending `formatSessionSource()` (`'antigravity-hook' -> 'Antigravity'`, `'codex-hook' -> 'Codex'`) and `formatHarnessName()` (`'antigravity' -> 'Antigravity'`, `'codex' -> 'Codex'`) in `assets/work-dashboard/work-model.js`, with zero DOM HTML sinks or inline styles and zero edits to `timeline-view.js`.
-- Registering `scripts/activity-hook-core.cjs` under `"hook"` in `tests/out_of_box.py`, adding `scripts/activity-hook-core.cjs` to `docs/install.md`'s `git archive` command and `CODEX_ZIP_LEFT_OUT` in `tests/test_package.py` (with zero relative Markdown links to excluded files from shipped pages), updating `docs/install.md`'s Claude Code section to name `--harness claude` for Claude-only setup alongside the unified command, and updating `docs/work-dashboard.md` and `PRIVACY.md` (with `Last changed` date).
-
-**Verify** Unit and integration tests in `tests/claude-activity-hook.test.cjs`, `tests/dashboard-integration.test.mjs`, and `tests/work-dashboard.test.mjs` verify:
-
-- `observations.mjs`, `stage.mjs`, and `snapshot.mjs` accept `'antigravity-hook'` and `'codex-hook'`, rank all three hooks at Tier 3 below Tier 1 Upshot and Tier 2 T3 records, omit internal keys from snapshots, and keep `activeCount.coverage` at `"incomplete"`.
-- `dashboard hooks status|enable|disable` works with `--harness claude|antigravity|codex|all` and no `--harness`, preserves untouched harnesses, reads legacy Claude-only `hooks.json` files, refuses to persist `true` for unavailable hook scripts, enforces per-harness env var precedence, and fails closed on unsafe/malformed files.
-- `scripts/claude-activity-hook.cjs` still passes its `< 5 ms` fast-exit gate and full lifecycle test suite via `scripts/activity-hook-core.cjs`.
-- `formatSessionSource()` and `formatHarnessName()` format all four sources and all three harnesses cleanly.
-- All checks in `docs/contributing.md#validate` (including `python tests/out_of_box.py`, `tests/test_package.py` Codex ZIP build, and `python tests/baseline_lines.py check`) pass.
+- Allowlisted session sources in `observations.mjs`, `stage.mjs`, and `snapshot.mjs` are `t3`, `claude-hook`, `antigravity-hook`, and `codex-hook`, with all three runtime hooks ranked at Tier 3 while preserving opaque projection and incomplete coverage.
+- Activity hook scripts keep a zero-dependency synchronous fast-exit gate (`node:fs`, `node:os`, `node:path` only) that never loads `scripts/activity-hook-core.cjs` when disabled, and delegate enabled payloads (including source-scoped 7-day stale run-file pruning) to `scripts/activity-hook-core.cjs`.
+- `dashboard hooks enable` gates enablement on `scripts/<harness>-activity-hook.cjs` existing as a regular single-link file inside the resolved plugin root (preserving existing `hooks.json` flags for unavailable scripts on bare `enable`/`--harness all`, and keeping `effective: false` whenever `scriptAvailable` is `false`), and `scripts/activity-hook-core.cjs` stays excluded from the OpenAI Codex submission ZIP (`CODEX_ZIP_LEFT_OUT` and `docs/install.md`) with zero relative Markdown links to excluded files.
 
 ### Slice 2: Opt-in Antigravity native lifecycle hook and packaging
 

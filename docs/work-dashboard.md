@@ -18,6 +18,30 @@ All screenshots below use synthetic sample data (never live user data).
 
 See [README.md](../README.md#see-whats-happening) for the Timeline, Board, and Insights screenshots.
 
+## Explore the Timeline
+
+Open a project and choose **Timeline**. **By Plan** groups tasks under
+collapsible plans and slices. Ad-hoc sessions appear separately under **All
+plans**. **Flat** lists active tasks first and puts history in a drawer.
+Use **Show merged** to hide or reveal finished work. Orchid bars and a
+merge marker distinguish merged slices with PR numbers from active work.
+A complete plan shows its completion and merged count. Slice segments show
+implementation, review and recorded waits. [Lifecycle evidence](#plan-and-slice-lifecycle-timestamps-and-milestones)
+can include milestones for PR opening, green CI, merge and plan completion.
+
+The blue chart above the time axis shows the highest number of simultaneous
+tasks and sessions in each time bucket. **Peak** reports the maximum across
+the window. Plan and merged filters apply to the chart, even when rows are
+collapsed. Unverified or untimed work contributes no intervals.
+
+Choose a preset and **Local** or **UTC**. Drag horizontally on the axis or
+any row track to zoom, or tab to **+** and **−** to narrow or widen the
+window. Zoom stops at one minute. A custom window stays fixed across
+refreshes. Double-click the axis, press **Escape**, choose **Reset zoom**
+or select a preset to return. **Now** follows the live clock between polls
+and stays at observation time for static snapshots. When viewing history,
+the axis ends at a timestamp and **Jump to Now →** restores the preset.
+
 ## Register a project
 
 Registration and removal require an explicit request in chat. Resolve the
@@ -330,7 +354,8 @@ milliseconds), and `assignments`. Each row contains opaque `id` (task ID),
 `attemptId`, and `state` (`reserved`, `pending`, `started`, `completed`,
 `cancelled` or `failed`). Optional fields are `kind` (`"review"` or
 `"session"`, omitted for ordinary implementation slices), closed-allowlist
-`source` (`"t3"` or `"claude-hook"`, allowed only when `kind === "session"`),
+`source` (`"t3"`, `"claude-hook"`, `"antigravity-hook"`, or `"codex-hook"`,
+allowed only when `kind === "session"`),
 opaque 64-character lowercase SHA-256 correlation digests `sessionKey` and
 `worktreeKey` (never raw filesystem paths or raw host thread or session IDs),
 a non-negative safe integer `sequence` for deterministic ordering across
@@ -383,9 +408,10 @@ them, including before registering the same root again if desired.
 When building a snapshot, the dashboard selects the latest attempt per task
 `id` and applies deterministic tier precedence across surviving records:
 Tier 1 Upshot assignments (`kind !== "session"`) outrank Tier 2 T3 ad-hoc
-sessions (`kind: "session"`, `source: "t3"`), which outrank Tier 3 Claude Code
-hook sessions (`kind: "session"`, `source: "claude-hook"`), which outrank any
-other `kind: "session"` record.
+sessions (`kind: "session"`, `source: "t3"`), which outrank Tier 3 runtime
+activity hook sessions (`kind: "session"`, `source: "claude-hook"`,
+`"antigravity-hook"`, or `"codex-hook"`), which outrank any other
+`kind: "session"` record.
 
 - **Exact `sessionKey` suppression:** A lower-tier `kind: "session"` record
   sharing a non-empty SHA-256 `sessionKey` with a surviving higher-tier record
@@ -414,37 +440,55 @@ other `kind: "session"` record.
 
 ## Opt-in Claude Code activity hook
 
-Installing Upshot in Claude Code keeps ad-hoc session hook tracking off by
-default. When disabled, the hook exits `0` immediately after an in-process
-check with zero Git calls, zero dynamic module loads, and zero file writes.
-Manage the local preference with:
+Installing Upshot keeps ad-hoc session activity hook tracking off by default.
+When disabled, the Claude Code hook exits `0` immediately after an in-process
+check with zero Git calls, zero dynamic module loads (including skipping the
+shared hook runtime `scripts/activity-hook-core.cjs`), and zero file writes.
+Manage local opt-in preferences across harnesses or individually with:
 
 ```text
-node <plugin-root>/tools/upshot.mjs dashboard hooks status
-node <plugin-root>/tools/upshot.mjs dashboard hooks enable
-node <plugin-root>/tools/upshot.mjs dashboard hooks disable
+node <plugin-root>/tools/upshot.mjs dashboard hooks status [--harness <claude|antigravity|codex|all>]
+node <plugin-root>/tools/upshot.mjs dashboard hooks enable [--harness <claude|antigravity|codex|all>]
+node <plugin-root>/tools/upshot.mjs dashboard hooks disable [--harness <claude|antigravity|codex|all>]
 ```
 
-The preference lives in private local file `~/.upshot-dashboard/hooks.json`
-(`{ "version": 1, "claudeActivity": true | false }`, mode `0o600` inside
-`0o700` on POSIX, with symlink and hardlink rejection). Missing, malformed, or
-unsafe files fail closed to disabled. Environment override precedence is:
+The preferences live in private local file `~/.upshot-dashboard/hooks.json`
+(`{ "version": 1, "claudeActivity": true | false, "antigravityActivity": true | false, "codexActivity": true | false }`,
+mode `0o600` inside `0o700` on POSIX, with symlink and hardlink rejection).
+Legacy Claude-only `{ "version": 1, "claudeActivity": true | false }` files
+read cleanly with omitted harness keys defaulting to `false`. Missing,
+malformed, non-boolean, or unsafe files fail closed to all-disabled.
+Per-harness environment override precedence (`UPSHOT_CLAUDE_ACTIVITY_HOOK`,
+`UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK`, and `UPSHOT_CODEX_ACTIVITY_HOOK`) is:
 
-1. `UPSHOT_CLAUDE_ACTIVITY_HOOK="0"` force-disables the hook for that process.
-2. `UPSHOT_CLAUDE_ACTIVITY_HOOK="1"` enables the hook for that process.
+1. `"0"` force-disables that harness's hook for that process.
+2. `"1"` enables that harness's hook for that process.
 3. Otherwise `~/.upshot-dashboard/hooks.json` governs.
 
-`dashboard hooks status` prints `{ configured, envOverride, effective }`.
-`dashboard hooks disable` persists `claudeActivity: false` and sets
-`envOverrideActive: true` with an explicit note whenever
-`UPSHOT_CLAUDE_ACTIVITY_HOOK="1"` is currently set in the environment so the
-effective state stays clear.
+Enablement is gated on installed hook script presence
+(`scripts/<harness>-activity-hook.cjs` existing as a regular single-link file
+inside the resolved plugin root). Passing an explicit `--harness <name>` for a
+script that is not installed exits `2` with an actionable error and writes
+nothing; bare `enable` or `--harness all` enables only harnesses whose scripts
+are installed, leaves unavailable harnesses' existing `hooks.json` flags
+unchanged, and reports `scriptAvailable: false` with an explicit `note` for
+unavailable ones. When a harness script is not installed in the active plugin
+root, `effective` remains `false` even if its environment variable is set to
+`"1"` (with an explicit note). Targeting one harness with `--harness <name>`
+updates only that harness's flag while preserving the others.
 
-When enabled, the hook handles `UserPromptSubmit`, `Stop`, and `SessionEnd`
-inside registered Git repositories (exiting `0` with zero writes for non-Git,
-unregistered, ambiguous, or UNC paths, and bounding stdin at 64 KiB / 500 ms
-and every local read-only Git call at 2 seconds). Each Claude Code session
-writes to its own deterministic per-session run file under
+Omitting `--harness` or passing `--harness all` prints
+`{ harnesses: { claude, antigravity, codex }, envOverrideActive, note? }`, while
+targeting one harness prints its individual status object. Whenever an
+environment variable overrides the persisted flag, `envOverrideActive: true`
+and an explicit `note` keep the effective state clear.
+
+When enabled, the Claude Code hook delegates payloads to
+`scripts/activity-hook-core.cjs` and handles `UserPromptSubmit`, `Stop`, and
+`SessionEnd` inside registered Git repositories (exiting `0` with zero writes
+for non-Git, unregistered, ambiguous, or UNC paths, and bounding stdin at
+64 KiB / 500 ms and every local read-only Git call at 2 seconds). Each Claude
+Code session writes to its own deterministic per-session run file under
 `~/.upshot-dashboard/observations/<project-id>/` with `kind: "session"`,
 `source: "claude-hook"`, canonical `harness: "claude-code"`, session-scoped
 `attemptId`s (`claude-<hash16>-t<nnnnnn>`), monotonic `sequence` ordinals,
@@ -454,12 +498,13 @@ token-validated `modelId`, and a safe synthesized title
 transcript paths, tool payloads, raw session IDs, and filesystem paths are
 never read or stored. `UserPromptSubmit` settles any prior open turn in that
 session to `cancelled` before starting the next turn; `Stop` and `SessionEnd`
-settle active turns to `completed`, and `SessionEnd` prunes `claude-hook`-only
-run files older than 7 days without touching Upshot or T3 run files. A crashed
-session's last active attempt ages out to `activityEvidence: "stale"` after one
-hour. Leave this hook disabled if all your Claude Code sessions already run
-inside T3 in Git's primary checkout, because T3 thread IDs and Claude Code hook
-session IDs live in separate namespaces.
+settle active turns to `completed`, and `SessionEnd` prunes only
+`claude-hook`-only run files older than 7 days without touching Upshot, T3, or
+other harness run files. A crashed session's last active attempt ages out to
+`activityEvidence: "stale"` after one hour. Leave this hook disabled if all
+your Claude Code sessions already run inside T3 in Git's primary checkout,
+because T3 thread IDs and Claude Code hook session IDs live in separate
+namespaces.
 
 ## Reconcile T3 assignments
 

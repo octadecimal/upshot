@@ -231,11 +231,103 @@
   font: 10px/1.2 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   color: var(--dim, #6f7f91);
   margin-bottom: 5px;
-  padding-inline: 8px;
+  padding-inline: 9px;
   font-variant-numeric: tabular-nums;
 }
 
+.tl-chart {
+  position: relative;
+  min-width: 0;
+}
+
+.upshot-work .tl-spark {
+  align-items: center;
+  color: var(--sub);
+  margin-bottom: 3px;
+}
+
+.tl-concurrency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tl-peak {
+  color: var(--sky);
+}
+
+.tl-spark svg {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  fill: rgba(124, 182, 255, 0.16);
+  stroke: var(--sky);
+  stroke-width: 1.5;
+  overflow: visible;
+}
+
+.upshot-work .axis.tl-layer {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.tl-overlay {
+  grid-column: 2;
+  position: relative;
+}
+
+.tl-brush,
+.tl-now-line {
+  position: absolute;
+  inset-block: 0;
+}
+
+.tl-brush {
+  left: var(--zx);
+  width: var(--zw);
+  background: rgba(124, 182, 255, 0.2);
+  border-inline: 1px solid var(--sky);
+}
+
+.tl-now-line {
+  left: var(--now);
+  width: 1px;
+  background: var(--mint);
+  opacity: 0.7;
+}
+
+.upshot-work .tl-zoom button {
+  min-width: 30px;
+}
+
+.upshot-work .tl-zoom button:disabled {
+  color: var(--dim);
+  cursor: default;
+}
+
+.upshot-work .axis-t,
+.upshot-work .gantt {
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+@media (min-width: 641px) {
+  /* A long status must not shrink just one row's time scale. */
+  .tl-status {
+    max-width: 84px;
+  }
+}
+
 .upshot-work .axis-t {
+  min-width: 0;
+  align-items: center;
+  min-height: 22px;
   display: flex;
   justify-content: space-between;
   gap: 4px;
@@ -777,7 +869,8 @@
 
   .upshot-work .tl-controls .seg button,
   .upshot-work .tl-merged-toggle {
-    flex: 1 1 0;
+    flex: 1 1 auto;
+    white-space: nowrap;
     min-height: 36px;
     padding: 6px 4px;
     text-align: center;
@@ -786,7 +879,7 @@
 
   .upshot-work .tl-milestone-row {
     grid-template-columns: 1fr;
-    padding-inline: 10px;
+    padding-inline: 11px;
     margin-bottom: 4px;
   }
 
@@ -807,7 +900,7 @@
 
   .upshot-work .axis {
     grid-template-columns: 1fr;
-    padding-inline: 10px;
+    padding-inline: 11px;
     margin-bottom: 6px;
   }
 
@@ -816,7 +909,16 @@
     display: none;
   }
 
+  .tl-overlay {
+    grid-column: 1;
+  }
+
+  .upshot-work .tl-spark {
+    gap: 4px;
+  }
+
   .upshot-work .axis-t {
+    min-height: 32px;
     font-size: 9.5px;
   }
 
