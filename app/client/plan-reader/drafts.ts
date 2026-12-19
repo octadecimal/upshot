@@ -15,6 +15,8 @@ const draftSchema = z.object({
   /** The version of the comment that the person saw when they began to change it, or null for a new comment. */
   version: z.int().positive().nullable(),
   text: z.string(),
+  /** Every text that was sent under this ID. It tells the person's own comment from one that was edited elsewhere. */
+  sent: z.array(z.string()),
 });
 export type Draft = z.infer<typeof draftSchema>;
 export type DraftPlace = Pick<Draft, "projectId" | "plan" | "worktree" | "paragraph">;

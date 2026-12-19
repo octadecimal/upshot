@@ -190,10 +190,10 @@ test("a draft keeps its text and its ID, under a name that a sign-out deletes", 
   const storage = memory();
   const drafts = new Drafts(storage);
   const id = randomUUID();
-  drafts.save({ ...place, id, text: "half a thought", version: null });
+  drafts.save({ ...place, id, text: "half a thought", version: null, sent: [] });
   assert.ok([...storage.values.keys()].every((name) => name.startsWith("upshot.")));
   const reopened = new Drafts(storage);
-  assert.deepEqual(reopened.find(place), { ...place, id, text: "half a thought", version: null });
+  assert.deepEqual(reopened.find(place), { ...place, id, text: "half a thought", version: null, sent: [] });
   assert.equal(reopened.find({ ...place, worktree: "b".repeat(64) }), null);
   assert.equal(reopened.find({ ...place, paragraph: "abd" }), null);
   reopened.delete(place, randomUUID());
@@ -206,7 +206,7 @@ test("the drafts of a plan are listed, and a damaged one is left out", () => {
   const storage = memory();
   const drafts = new Drafts(storage);
   for (const [paragraph, plan] of [["one", "sync.md"], ["two", "sync.md"], ["one", "carts.md"]] as const) {
-    drafts.save({ ...place, plan, paragraph, id: randomUUID(), text: `${plan} ${paragraph}`, version: null });
+    drafts.save({ ...place, plan, paragraph, id: randomUUID(), text: `${plan} ${paragraph}`, version: null, sent: [] });
   }
   const [name = ""] = storage.values.keys();
   storage.setItem(`${name}x`, "{");
@@ -219,7 +219,7 @@ test("everyone who shows drafts hears of a change, and a full browser costs no t
   const drafts = new Drafts(storage);
   let heard = 0;
   const stop = drafts.subscribe(() => { heard += 1; });
-  const draft = { ...place, id: randomUUID(), text: "a", version: null };
+  const draft = { ...place, id: randomUUID(), text: "a", version: null, sent: [] };
   drafts.save(draft);
   assert.equal(heard, 1);
   storage.setItem = () => { throw new Error("QuotaExceededError"); };

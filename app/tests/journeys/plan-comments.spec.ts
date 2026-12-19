@@ -4,7 +4,9 @@ import { expect } from "@playwright/test";
 import { z } from "zod";
 
 import { Inbox } from "../../server/inbox/index.ts";
+import { sendRequestSchema } from "../../shared/inbox.ts";
 import { write } from "../unit/git-fixture.ts";
+import { inPlace } from "../unit/inbox-fixture.ts";
 import { openStore } from "../unit/store-fixture.ts";
 import { opened, test as built } from "./built-server.ts";
 import { boxOf, expectSound } from "./checks.ts";
@@ -116,6 +118,35 @@ test("a lost answer does not save a comment twice, and a draft survives a reload
   expect(commentsOn(demo, "report.md")).toEqual([["waiting", 1, "A whole thought."]]);
   expect(await page.evaluate("Object.keys(localStorage).filter((name) => name.startsWith('upshot.comment-draft.'))")).toEqual([]);
   // The browser reports the answers that this test took away.
+  expect(problems.splice(0).filter((text) => !text.includes("ERR_FAILED"))).toEqual([]);
+});
+
+test("sending again after a lost answer does not replace what the comment says since on another device", async ({ demo, page, problems }) => {
+  setPlan(demo, "report.md", REPORT);
+  await open(page, demo, "report.md");
+  await openThread(page, TEAM);
+  await writing(page).fill("Words from here.");
+  // The comment is saved and changed on a phone before the page hears anything, and the answer is lost.
+  await page.route("**/api/inbox/send", async (route) => {
+    const inbox = new Inbox(demo.data.database, demo.data.now);
+    const { id } = inbox.send(sendRequestSchema.parse(route.request().postDataJSON()), { kind: "pc" }, inPlace);
+    inbox.edit({ id, version: 1, body: { option: null, note: "Words from the phone." } }, { kind: "device", name: "Phone" });
+    await route.abort();
+  }, { times: 1 });
+  const send = panel(page).getByRole("button", { name: "Send" });
+  await send.click();
+  await expect(panel(page).getByRole("listitem").filter({ hasText: "Words from the phone." })).toBeVisible();
+  await expect(panel(page).getByText(/Your text is still here/)).toBeVisible();
+  await page.reload();
+  await expect(writing(page)).toHaveValue("Words from here.");
+  await send.click();
+  await expect(panel(page).getByText("This was edited somewhere else. Your text was not sent.")).toBeVisible();
+  await expect(writing(page)).toHaveValue("Words from here.");
+  expect(commentsOn(demo, "report.md")).toEqual([["waiting", 2, "Words from the phone."]]);
+  await send.click();
+  await expect(panel(page).getByRole("listitem")).toHaveCount(2);
+  expect(commentsOn(demo, "report.md")).toEqual([["waiting", 2, "Words from the phone."], ["waiting", 1, "Words from here."]]);
+  // The browser reports the answer that this test took away.
   expect(problems.splice(0).filter((text) => !text.includes("ERR_FAILED"))).toEqual([]);
 });
 

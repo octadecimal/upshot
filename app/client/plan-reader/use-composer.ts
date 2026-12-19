@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { type EditRequest, type InboxRefusal, type ParagraphPlace, replySchema, type SendRequest } from "../../shared/inbox.ts";
-import { ask, ConnectionProblem } from "../connection/index.ts";
+import type { InboxRefusal, ParagraphPlace } from "../../shared/inbox.ts";
+import { ConnectionProblem } from "../connection/index.ts";
+import { type Body, post, sendWords } from "../sending/index.ts";
 import type { Comment } from "./comments.ts";
 import type { Draft, DraftPlace } from "./drafts.ts";
 import { drafts } from "./use-drafts.ts";
@@ -59,19 +60,20 @@ export function useComposer({ place, target, comment, comments, onSent }: Compos
   };
   const send = async () => {
     if (isSending || note === "") return;
-    const draft = isNew && kept.version !== null ? { ...kept, id: crypto.randomUUID(), version: null } : kept;
-    keep(draft);
+    const draft = isNew && kept.version !== null ? { ...kept, id: crypto.randomUUID(), version: null, sent: [] } : kept;
+    // Kept before it is sent. If the answer gets lost, also by a reload, the page still knows its own words.
+    keep({ ...draft, sent: [...new Set([...draft.sent, note])] });
     setProgress({ state: "sending" });
     try {
-      if (isNew) await sendNew(draft.id, target, note);
-      else await edit({ id: comment.id, version: comment.version, body: { option: null, note } });
+      await sendWords(post, target, { id: draft.id, version: isNew ? null : comment.version, body: bodyOf(note), sent: draft.sent.map(bodyOf) });
       drafts.delete(place, draft.id);
       setKept(begin(place, null));
       setProgress({ state: "sent" });
       onSent();
     } catch (error) {
       const refusal = error instanceof ConnectionProblem && error.reason === "refused" ? error : null;
-      if (refusal !== null && OVER.has(refusal.code)) keep({ ...draft, id: crypto.randomUUID(), version: null });
+      // A new comment that has other words by now was edited elsewhere, and stays as it is.
+      if (refusal !== null && (OVER.has(refusal.code) || (isNew && refusal.code === "edited"))) keep({ ...draft, id: crypto.randomUUID(), version: null, sent: [] });
       setProgress({ state: "failed", reason: refusal?.message ?? "This was not sent, or the answer was lost. Your text is still here, and sending it again saves it once." });
     }
   };
@@ -91,16 +93,9 @@ export function useComposer({ place, target, comment, comments, onSent }: Compos
 }
 
 function begin(place: DraftPlace, comment: Comment | null): Draft {
-  return { ...place, id: comment?.id ?? crypto.randomUUID(), version: comment?.version ?? null, text: comment?.body.note ?? "" };
+  return { ...place, id: comment?.id ?? crypto.randomUUID(), version: comment?.version ?? null, text: comment?.body.note ?? "", sent: [] };
 }
 
-async function sendNew(id: string, target: ParagraphPlace, note: string): Promise<void> {
-  const request: SendRequest = { id, target, body: { option: null, note } };
-  const saved = await ask("POST", "/api/inbox/send", replySchema, request);
-  // An earlier request was saved although its answer was lost, and the person changed the text since.
-  if (saved.body.note !== note) await edit({ id, version: saved.version, body: request.body });
-}
-
-async function edit(request: EditRequest): Promise<void> {
-  await ask("POST", "/api/inbox/edit", replySchema, request);
+function bodyOf(note: string): Body {
+  return { option: null, note };
 }
