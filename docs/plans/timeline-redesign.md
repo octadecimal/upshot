@@ -52,6 +52,11 @@ using synthetic data. Reading the code confirms the problems it names:
    Drag-to-zoom stays (user, Dec 19, 2026).
 5. The telemetry strip and the tab row fold into the top bar (user, Dec 19,
    2026).
+6. The inspector has no pin. It stays on the selected row until closed, and
+   the "Sticky" tag is removed with no replacement control. The mockup's pin
+   button is not built (user, Dec 19, 2026).
+7. Slice 4 replaces [`timeline-v2/5`](timeline-v2.md#slice-5-follow-up-fixes-for-timeline-v2-zoom-drag-escape-live-update-and-pill-width),
+   which is marked superseded and will not be built (user, Dec 19, 2026).
 
 ## Rules this plan changes
 
@@ -106,11 +111,11 @@ the brush rules from `timeline-v2/4`, and `slice-view.js` unchanged
   proposals, carried here as defaults a slice may tune with a reason in its
   pull request.
 - `slice-view.js` and `slice-view.css` stay unchanged. The shell hides the
-  slice view's own "Sticky" tag with CSS scoped to the rail.
+  slice view's own "Sticky" tag with CSS scoped to the rail (Decision 6).
 - No slice changes a helper, hook or server, so none changes `PRIVACY.md`.
 - Each slice updates the text in `docs/work-dashboard.md`,
   `assets/work-dashboard/README.md` and `tests/scenarios.md` that it makes
-  untrue. Slice 11 refreshes the screenshots.
+  untrue. Slice 10 refreshes the screenshots.
 - Synthetic data only: fixtures, tests and screenshots use generic names such
   as Atlas, Grove and Relay.
 
@@ -147,8 +152,7 @@ of the last data.
 - **After Slice 6:** Slice 7 (running and capacity) and Slice 8 (connection)
   can run together.
 - **After Slices 1 and 6:** Slice 9 (inspector rail).
-- **After Slice 9:** Slice 10 (pin toggle), once its gate passes.
-- **Last:** Slice 11 (docs and screenshots).
+- **Last:** Slice 10 (docs and screenshots).
 
 Shared files and merge order:
 
@@ -281,7 +285,8 @@ The slice covers:
 **Verify** `tests/timeline-view.test.mjs` and `tests/work-dashboard.test.mjs`
 cover each mode's fills, the hatch only on waiting segments, the live cap
 only on growing bars, the left fade on clipped bars, label thresholds, ring
-stages, folding for one and two tasks, the out-of-window hint, Flat for
+stages, folding for one and two tasks, the out-of-window hint, a
+"Complete · N/M merged" status that is not cut off at 641px and wider, Flat for
 projects with and without plans, and the static DOM-sink and inline-style
 ban. Stage the synthetic dashboard and compare Atlas → Timeline with the
 mockup at 1440px and 390px.
@@ -373,15 +378,23 @@ The slice covers:
   Slice 8 sets the attribute.
 - Below 700px the grid layer and the axis side cells hide, and the
   navigator and ticks span the width.
+- The fixes from `timeline-v2/5` that still apply (Decision 7): Escape during
+  a drag of six pixels or more arms the click guard, so releasing over a row
+  selects nothing, and does not also reset an existing zoom; a live
+  `update()` keeps an active drag instead of discarding it; and the outside
+  label reads "Outside this window". Its zoom-out and `+`/`−` focus fixes
+  lapse with those controls. Its completed-plan pill fix is met by Slice 2's
+  status cell.
 - `docs/work-dashboard.md` "Explore the Timeline" and scenario `WD15` in
   `tests/scenarios.md` drop `+`, `−`, `Reset zoom` and `Jump to Now`.
 
 **Verify** Tests cover panning from a preset and from a custom window, the
 stop at now, `Live` pressed state and return, Escape and double-click reset,
 focus after a control disappears, ticks matching grid lines, the milestone
-track inside the axis, the crosshair ignoring pointer events, and drag-to-zoom
-on the axis and a row with no row selected afterward. Walk `WD15` as
-rewritten.
+track inside the axis, the crosshair ignoring pointer events, drag-to-zoom
+on the axis and a row with no row selected afterward, Escape mid-drag
+selecting no row, and a live `update()` during a drag keeping the brush. Walk
+`WD15` as rewritten.
 
 ### Slice 5: Timeline inspector cards
 
@@ -399,8 +412,8 @@ duration, its tasks, and a button that copies its reference.
 
 The slice covers:
 
-- Slice card: breadcrumb (plan title, `#id`, and the existing "Sticky" tag
-  until Slice 10), title clamped to three lines, state line with ring, word
+- Slice card: breadcrumb (plan title and `#id`, with no "Sticky" tag, per
+  Decision 6), title clamped to three lines, state line with ring, word
   and total elapsed, the bottleneck callout when there is one, summary
   clamped to four lines, and a phase block: a proportional bar, then one row
   per segment with start, end (or "now") and duration.
@@ -555,38 +568,17 @@ The slice covers:
   the shell's rail. The choice lasts for the page session.
 - Between 820px and 1100px the rail sits under the content. Below 820px the
   existing bottom sheet stays.
+- The "Sticky" tag goes, with no replacement control (Decision 6): the shell
+  removes it from its own cards and hides the slice view's with CSS scoped
+  to the rail. The inspector stays on the selected row until closed. The
+  mockup's pin button is not built.
 
 **Verify** Tests cover close on a slice, plan, ad-hoc and task card, a poll
 after close not restoring the card, the overview's counts and lists against a
 fixture, choosing an overview row, hiding and showing the rail on each tab,
-and the rail's placement at 1000px.
+the rail's placement at 1000px, and no "Sticky" tag or pin on any tab.
 
-### Slice 10: Pin toggle
-
-- **Status:** proposed
-- **Depends on:** Slice 9
-- **Gates:** the user decides what an unpinned inspector does
-
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/10.html)
-
-**Outcome** A pin toggle beside the close button replaces the "Sticky" tag on
-every card.
-
-**Changes for members** The "Sticky" tag becomes a pin button.
-
-The slice covers:
-
-- The pin button with `aria-pressed`, beside close. The mockup's tooltip
-  says an unpinned inspector "follows hover", which the dashboard does not
-  do today. The gate asks the user to confirm that behavior or choose
-  another before work starts.
-- Hiding every card's "Sticky" tag in the rail, including the slice view's,
-  through CSS.
-
-**Verify** Tests cover the toggle's state and the confirmed unpinned behavior
-on each tab.
-
-### Slice 11: Documentation and screenshots
+### Slice 10: Documentation and screenshots
 
 - **Status:** proposed
 - **Depends on:** Slice 2, Slice 3, Slice 4, Slice 5, Slice 7, Slice 8, and
@@ -616,11 +608,6 @@ README and site checks.
 - **Keyboard zoom.** `+` and `−` were the keyboard path to zoom. After
   Decision 4, keyboard users choose presets and pan instead. Slice 4 keeps
   every remaining control focusable and in order.
-- **Overlap with `timeline-v2/5`.** That proposed slice fixes zoom-out
-  containment and focus around `+`, `−`, `Reset zoom` and `Jump to Now`,
-  which Slice 4 removes, and also Escape and live-update fixes for the brush,
-  which still apply. This plan leaves it as it is; the user decides whether
-  to narrow or supersede it.
 - **Violet for review and sessions.** Review and ad-hoc sessions share
   `--violet`. Sessions appear only as blips in their own group, and the
   legend names both.
