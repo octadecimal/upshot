@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { legalComments, licenseFile, PackageCollector, readPackage } from "../../build/licenses.ts";
+import { inSlashOrder, legalComments, licenseFile, PackageCollector, readPackage } from "../../build/licenses.ts";
 
 const root = mkdtempSync(join(tmpdir(), "upshot-licenses-"));
 after(() => { rmSync(root, { recursive: true }); });
@@ -45,6 +45,14 @@ test("the collector names every package that may not be bundled", () => {
   const collector = new PackageCollector();
   collector.add(join(packageWith("stranger", { license: "MIT" }), "index.js"));
   assert.throws(() => collector.packages(join(root, "node_modules")), /stranger \(MIT\) is not in build\/packages\.ts/);
+});
+
+test("files are in the same order on every system", () => {
+  const slashes = ["p/lib2/b.js", "p/lib/a.js", "p/libZ/c.js", "p/lib.js"];
+  const expected = ["p/lib.js", "p/lib/a.js", "p/lib2/b.js", "p/libZ/c.js"];
+  assert.deepEqual(inSlashOrder(slashes), expected);
+  const backslashes = slashes.map((name) => name.replaceAll("/", "\\"));
+  assert.deepEqual(inSlashOrder(backslashes).map((name) => name.replaceAll("\\", "/")), expected);
 });
 
 test("an ordinary comment is not a license comment", () => {

@@ -29,7 +29,7 @@ await buildNode(partial, [collector.plugin()]);
 await buildClient({
   configFile: join(import.meta.dirname, "client.config.ts"),
   logLevel: "warn",
-  plugins: [collector.plugin()],
+  plugins: [collector.clientPlugin()],
   build: { outDir: join(partial, "client"), emptyOutDir: false },
 });
 writeFileSync(join(partial, "THIRD-PARTY-LICENSES.txt"), licenseFile(collector.packages(join(APP, "node_modules"))));

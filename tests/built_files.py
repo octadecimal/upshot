@@ -36,11 +36,28 @@ RECORD = "build.json"
 MAY_START_PROGRAMS: frozenset[str] = frozenset()
 STARTS_PROGRAMS = {"node:child_process", "node:cluster"}
 
-STATIC_IMPORT = re.compile(r"""^(?:import|export)\b(?:[^;'"]*?\bfrom)?\s*(["'])([^"'\n]+)\1""", re.M)
-# `require("x")`, `import("x")`, and the bundler's `(__require())("x")`. A quote before the word means the
-# call is text inside a string, which is how a schema compiler writes code for another file. So is a
-# placeholder between plain quotes.
-CALLED_IMPORT = re.compile(r"""(?<!["'`\w$.])(?:require|__require|import|\([^()\n]*__require\(\)\))\s*\(\s*(["'`])(?!(?<=["'])\$\{)([^"'`\n]+)\1""")
+# The checks below read text, so each pattern leaves out a name that comes right after a quote: that is text
+# inside a string, which is how a schema compiler writes code for another file. No JavaScript has code there.
+#
+# What they cannot see: a loader kept under another name (`const load = require`), code that is built from
+# strings and evaluated, a property name built at run time, and a `createRequire` that was itself renamed to
+# something without that word. The lint rules in app/ refuse most of these in Upshot's own code, the build
+# lists every package that comes in, and the run from each host's layout fails on a module that is not there.
+SPACE = r"(?:\s|/\*[^*]*(?:\*(?!/)[^*]*)*\*/)*"
+BEFORE = r"""(?<!["'`\\\w$])"""
+STATIC_IMPORT = re.compile(
+    BEFORE + r"""(?<!\.)(?:import|export)\b(?:(?:\{[^{}]*\}|[^;'"`(){}])*?\bfrom)?\s*(["'])([^"'\n]+)\1"""
+)
+# `require(x)`, `import(x)`, and what the bundler makes of them: `__require$1(x)` and `(__require())(x)`.
+# The second group is a plain string that is the whole name. Without it, the name is computed.
+CALLED_IMPORT = re.compile(
+    BEFORE + r"(?:(?:__)?require(?:\$\d+)?|(?<!\.)import)\b" + SPACE + r"(?:\(" + SPACE + r"\))?(?:" + SPACE + r"\))*"
+    + SPACE + r"(?:\?\.)?" + SPACE + r"\((?!" + SPACE + r"\))"
+    + r"(?:" + SPACE + r"""(["'])([^"'\\\n]+)\1""" + SPACE + r"[,)])?"
+)
+# The two forms in which the bundler makes a loader. It calls each with no argument, or through `__require`.
+MADE_LOADER = re.compile(r"createRequire(?:\$\d+)?\s*\((?!import\.meta\.url\);|import\.meta\.url\)\)\(\);)")
+UNSEEN_LOADER = re.compile(r"getBuiltinModule|_linkedBinding|\bprocess\s*\.\s*(?:binding|dlopen)\b")
 
 
 def read_record(dist: Path) -> dict | None:
@@ -74,18 +91,36 @@ def folder_problems(dist: Path) -> list[str]:
 
 
 def import_problems(dist: Path) -> list[str]:
-    """Each load in a built module of something that is not built in, and each undeclared way to start a program."""
-    problems = []
+    """Each load in a built module of something that is not built in, or whose name the check cannot read.
+
+    Every module that Node.js loads is a `.mjs` file directly in the folder. The page's own files are in
+    `client/`, where a browser loads them, so they are not read here.
+    """
+    names = [name for name in file_names(dist) if name.endswith((".mjs", ".cjs", ".js")) and not name.startswith("client/")]
+    problems = [f"{name}: is not a .mjs file directly in the folder" for name in names if "/" in name or not name.endswith(".mjs")]
     for path in sorted(dist.glob("*.mjs")):
         text = path.read_text(encoding="utf-8")
+
+        def report(position: int, problem: str) -> None:
+            problems.append(f"{path.name}:{text.count(chr(10), 0, position) + 1}: {problem}")
+
         for match in [*STATIC_IMPORT.finditer(text), *CALLED_IMPORT.finditer(text)]:
             name = match[2]
-            where = f"{path.name}:{text.count(chr(10), 0, match.start()) + 1}"
+            if name is None:
+                report(match.start(), "loads a module by a name that is not a plain string")
+                continue
+            # A placeholder between plain quotes is a line that a schema compiler writes out, inside a template.
+            if name.startswith("${"):
+                continue
             beside = name.startswith("./") and "/" not in name[2:] and (dist / name).is_file()
             if not beside and not name.startswith("node:"):
-                problems.append(f"{where}: loads {name}, which is not built in")
+                report(match.start(), f"loads {name}, which is not built in")
             elif name in STARTS_PROGRAMS and path.name not in MAY_START_PROGRAMS:
-                problems.append(f"{where}: loads {name}, and the file is not declared to start programs")
+                report(match.start(), f"loads {name}, and the file is not declared to start programs")
+        for match in MADE_LOADER.finditer(text):
+            report(match.start(), "makes a module loader in a form that the bundler does not use")
+        for match in UNSEEN_LOADER.finditer(text):
+            report(match.start(), f"names {match[0]}, which loads a module unseen")
     return problems
 
 

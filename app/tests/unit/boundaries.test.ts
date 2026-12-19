@@ -35,6 +35,8 @@ const REFUSED: readonly [string, string, string, string][] = [
   ["the client reaches outside the app", "client/main.tsx", 'import "../../tools/upshot.mjs";', BOUNDARY],
   ["an area skips another's entry file", "server/index.ts", 'import "./quota/store.ts";', BOUNDARY],
   ["an area skips a sibling's entry file", "server/inbox/index.ts", 'import "../quota/store.ts";', BOUNDARY],
+  ["an area imports a folder inside another", "server/inbox/index.ts", 'import "../quota/sub/index.ts";', BOUNDARY],
+  ["a command imports a folder inside a server area", "cli/index.ts", 'import "../server/quota/sub/index.ts";', BOUNDARY],
   ["another module starts programs", "server/index.ts", 'import { spawn } from "node:child_process"; spawn("git");', BOUNDARY],
   ["a program module without its prefix", "cli/index.ts", 'await import("child_process");', BOUNDARY],
   ["the server loads an HTTP client", "server/index.ts", 'import "node:https";', BOUNDARY],
@@ -64,6 +66,9 @@ test("lint refuses a suppression comment, which also hides nothing", async () =>
 const ALLOWED: readonly [string, string, string][] = [
   ["the client imports shared code", "client/main.tsx", 'import "../shared/build-info.ts";'],
   ["an area imports another's entry file", "server/inbox/index.ts", 'import "../quota/index.ts"; import "./store.ts";'],
+  ["an area imports a folder inside itself", "server/inbox/index.ts", 'import "./sub/index.ts"; import "./sub/store.ts";'],
+  ["an entry file with components", "client/main.tsx", 'import "./proof/index.tsx";'],
+  ["a command imports the server's own entry", "cli/index.ts", 'import "../server/index.ts";'],
   ["a command imports a server area", "cli/index.ts", 'import "../server/build-info/index.ts";'],
   ["the server imports a 3.x library", "server/snapshots/index.ts", 'import "../../../tools/dashboard/snapshot.mjs";'],
   ["the program module starts programs", "server/programs/index.ts", 'import { spawn } from "node:child_process"; spawn("git");'],

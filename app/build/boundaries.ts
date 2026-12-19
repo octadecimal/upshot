@@ -31,7 +31,7 @@ export function importProblem(from: string, specifier: string): string | null {
   const [targetLayer = ""] = target.split("/");
   if (targetLayer === "..") return BROWSER_LAYERS.has(layer) ? `${layer} may not import a file outside app/` : null;
   if (!allowed.includes(targetLayer)) return `${layer} may not import ${targetLayer}`;
-  if (targetLayer !== "shared" && area(target) !== area(from) && !/\/index\.tsx?$/.test(target)) {
+  if (targetLayer !== "shared" && area(target) !== area(from) && target !== `${area(target)}/index.ts` && target !== `${area(target)}/index.tsx`) {
     return `import ${area(target)} through its index file`;
   }
   return null;

@@ -96,6 +96,39 @@ class ImportTests(Temporary):
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn("a.mjs:1", problems[0])
 
+    def test_a_renamed_loader_and_a_computed_name_fail(self) -> None:
+        for text in (
+            "await import(name);", "const a = require(name);", "const a = __require(name);", "const a = (__require())(name);",
+            'const a = __require$1("fastify");', 'const a = (__require$1())("fastify");', 'const a = __require$12()("fastify");',
+            'const a = (/* @__PURE__ */ __require$1())("fastify");', 'const a = (0, __require)("fastify");',
+            'const a = module.require("fastify");', 'const a = require?.("fastify");', 'const a = require("node:" + name);',
+            "const a = await import(`node:${name}`);", 'const a = createRequire(import.meta.url)("fastify");',
+            "const load = createRequire(folder);", 'process.getBuiltinModule("node:child_process");',
+            'process["getBuiltinModule"]("node:fs");', '; import fastify from "fastify";', 'import { "a b" as c } from "fastify";',
+        ):
+            with self.subTest(text=text):
+                problems = self.problems(text + "\n")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("a.mjs:1", problems[0])
+
+    def test_the_bundlers_own_loader_is_allowed(self) -> None:
+        self.assertEqual(self.problems(
+            'import { createRequire as __createRequire } from "node:module";\n'
+            "function __require() {\n\tconst require = __createRequire(import.meta.url);\n"
+            "\t__require = () => require;\n\treturn require;\n}\n"
+            "var __require$1 = (() => createRequire(import.meta.url))();\nconst cache = (/* @__PURE__ */ __require()).cache;\n"
+            'const a = (/* @__PURE__ */ __require$1())("node:http");\nconst b = import.meta.dirname;\n'
+        ), [])
+
+    def test_a_module_outside_the_top_folder_fails_whatever_it_holds(self) -> None:
+        for name in ("sub/x.mjs", "sub/x.js", "x.cjs", "x.js", "node_modules/p/index.mjs"):
+            with self.subTest(name=name):
+                write(self.root, {name: "export {};\n"})
+                self.assertEqual(import_problems(self.root), [f"{name}: is not a .mjs file directly in the folder"])
+                (self.root / name).unlink()
+        write(self.root, {"client/app.js": "export {};\n"})
+        self.assertEqual(import_problems(self.root), [])
+
     def test_a_module_that_starts_programs_must_be_declared(self) -> None:
         for text in ('import { spawn } from "node:child_process";', 'const a = __require("node:cluster");'):
             with self.subTest(text=text):

@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import type { Plugin } from "rolldown";
+import type { Plugin as VitePlugin } from "vite";
 import { z } from "zod";
 
 import { IMPLICIT_PACKAGES, MIT_TERMS_FROM, MIT_WITHOUT_TEXT, REVIEWED_PACKAGES } from "./packages.ts";
@@ -13,6 +14,8 @@ const packageSchema = z.object({
 });
 const LICENSE_FILE = /^(?:licen[cs]e|copying)(?:[.-].*)?$/i;
 const LEGAL_COMMENT = /\/\*(?:!|[^*]|\*(?!\/))*?\*\//g;
+/** Tailwind writes a comment that starts like this above its output. None of its files holds it. */
+const TAILWIND_BANNER = "/*! tailwindcss v";
 const IS_LEGAL = /^\/\*!|@license|@preserve|\(c\)|copyright/i;
 
 export interface BundledPackage {
@@ -51,8 +54,13 @@ export function readPackage(
   const expected = reviewed.get(name);
   if (expected === undefined) throw new Error(`${name} (${license}) is not in build/packages.ts`);
   if (expected !== license) throw new Error(`${name}: was reviewed under ${expected}, and is now ${license}`);
-  const comments = [...files].sort().flatMap((file) => legalComments(readFileSync(file, "utf8")));
+  const comments = inSlashOrder(files).flatMap((file) => legalComments(readFileSync(file, "utf8")));
   return { name, version, license, text: licenseText(folder) ?? mitText(folder, name, license), comments };
+}
+
+/** Sorts paths as if each used forward slashes, so that the order is the same on every system. */
+export function inSlashOrder(files: Iterable<string>): string[] {
+  return [...files].sort((a, b) => compare(a.replaceAll("\\", "/"), b.replaceAll("\\", "/")));
 }
 
 function licenseText(folder: string): string | null {
@@ -79,9 +87,10 @@ function tidy(text: string): string {
 /** Collects the packages that end up in the output, and fails on an import that no built file provides. */
 export class PackageCollector {
   readonly #files = new Map<string, Set<string>>();
+  readonly #styles = new Set<string>();
   readonly #styleComments: string[] = [];
 
-  plugin(): Plugin {
+  plugin() {
     return {
       name: "upshot-packages",
       generateBundle: (_options, bundle) => {
@@ -98,10 +107,23 @@ export class PackageCollector {
           for (const id of output.moduleIds) this.add(id);
         }
       },
+    } satisfies Plugin;
+  }
+
+  /**
+   * The same for the client. Tailwind and Vite merge a style sheet or font that another style sheet names
+   * into the output. It is a module of no chunk, and they tell the bundler only that they read the file.
+   */
+  clientPlugin(): VitePlugin {
+    return {
+      ...this.plugin(),
+      configResolved: (config) => {
+        for (const plugin of config.plugins) recordFilesRead(plugin, (file) => this.add(file));
+      },
     };
   }
 
-  /** Takes the license comments out of a style sheet, which only Tailwind adds. */
+  /** Takes the license comments out of a style sheet. */
   #moveComments(source: string | Uint8Array): string | Uint8Array {
     if (typeof source !== "string") return source;
     this.#styleComments.push(...legalComments(source));
@@ -109,32 +131,67 @@ export class PackageCollector {
   }
 
   add(id: string): void {
-    // Vite writes ids with forward slashes on Windows and Rolldown does not.
     const file = resolve(id.replace(/[?#].*$/, "").replace(/^\0/, ""));
+    if (!existsSync(file)) return;
+    if (file.endsWith(".css")) this.#styles.add(file);
     const folder = packageFolder(file);
-    if (folder === null || !existsSync(file)) return;
-    this.#files.set(folder, (this.#files.get(folder) ?? new Set()).add(file));
+    if (folder !== null) this.#files.set(folder, (this.#files.get(folder) ?? new Set()).add(file));
   }
 
-  packages(modules: string): BundledPackage[] {
+  packages(modules: string, reviewed: ReadonlyMap<string, string> = REVIEWED_PACKAGES): BundledPackage[] {
     for (const name of IMPLICIT_PACKAGES) {
       const folder = join(modules, name);
       if (!this.#files.has(folder)) this.#files.set(folder, new Set());
     }
-    const problems: string[] = [];
+    const problems = [...this.#styles].flatMap(pluginProblems);
     const packages: BundledPackage[] = [];
     for (const [folder, files] of this.#files) {
       try {
-        const found = readPackage(folder, files);
-        const moved = found.name === "tailwindcss" ? this.#styleComments : [];
-        packages.push({ ...found, comments: [...found.comments, ...moved] });
+        packages.push(readPackage(folder, files, reviewed));
       } catch (error) {
         problems.push(error instanceof Error ? error.message : String(error));
       }
     }
+    const known = new Set([...packages.flatMap(({ comments }) => comments), ...this.#ownComments()].map(oneLine));
+    for (const comment of this.#styleComments.filter((entry) => !known.has(oneLine(entry)))) {
+      const tailwind = comment.startsWith(TAILWIND_BANNER) ? packages.find(({ name }) => name === "tailwindcss") : undefined;
+      if (tailwind === undefined) problems.push(`no file that was read holds this license comment: ${comment}`);
+      else tailwind.comments = [...tailwind.comments, comment];
+    }
     if (problems.length > 0) throw new Error(`Packages that may not be bundled:\n  ${problems.sort().join("\n  ")}`);
     return packages.sort((a, b) => compare(`${a.name}@${a.version}`, `${b.name}@${b.version}`));
   }
+
+  #ownComments(): string[] {
+    const own = [...this.#styles].filter((file) => packageFolder(file) === null);
+    return own.flatMap((file) => legalComments(readFileSync(file, "utf8")));
+  }
+}
+
+function oneLine(comment: string): string {
+  return comment.replace(/\s+/g, " ");
+}
+
+/** Tailwind loads a plugin or a configuration from a package without telling the bundler which files it read. */
+function pluginProblems(style: string): string[] {
+  const found = readFileSync(style, "utf8").matchAll(/@(?:plugin|config)\s+(["'])(?!\.)(.+?)\1/g);
+  return [...found].map(([, , name = ""]) => `${basename(style)}: loads the Tailwind plugin ${name} from a package, whose files the build cannot see`);
+}
+
+/** Passes on each file that a plugin says its transform read, which a bundle does not list. */
+function recordFilesRead(plugin: VitePlugin, record: (file: string) => void): void {
+  const hook = plugin.transform;
+  if (hook === undefined) return;
+  const handler = typeof hook === "function" ? hook : hook.handler;
+  const recording: typeof handler = function (...args) {
+    const addWatchFile = this.addWatchFile.bind(this);
+    this.addWatchFile = (file) => {
+      record(file);
+      addWatchFile(file);
+    };
+    return handler.apply(this, args);
+  };
+  plugin.transform = typeof hook === "function" ? recording : { ...hook, handler: recording };
 }
 
 function compare(a: string, b: string): number {
