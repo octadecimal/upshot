@@ -2,5 +2,5 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "types": ["node"], "tsBuildInfoFile": "../node_modules/.cache/types/build.tsbuildinfo" },
   "include": ["**/*.ts", "../eslint.config.ts"],
-  "references": [{ "path": "../shared" }]
+  "references": [{ "path": "../shared" }, { "path": "../demo" }, { "path": "../server" }]
 }

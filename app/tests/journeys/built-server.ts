@@ -19,6 +19,13 @@ export const test = base.extend<object, { address: string }>({
     { scope: "worker" },
   ],
   baseURL: async ({ address }, use) => { await use(address); },
+  page: async ({ page, address }, use) => {
+    // The server answers only at its root so far, so an address of a screen gets the page from there.
+    await page.route((url) => url.origin === address && !/\.\w+$/.test(url.pathname), async (route) => {
+      await route.fulfill({ response: await route.fetch({ url: `${address}/` }) });
+    });
+    await use(page);
+  },
 });
 
 type ServerModule = Pick<typeof import("../../server/index.ts"), "createServer">;

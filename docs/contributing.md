@@ -85,6 +85,10 @@ one that does.
 - `npm run journeys` builds and then opens the built page in a browser: Chromium, or
   the installed Edge on Windows. Elsewhere, run `npx playwright install chromium`
   once.
+- `npm run dev` serves the page with invented projects, and every shared component at
+  `/gallery.html`. Set the home folder to a temporary one first. A control, mark or state
+  that two screens need goes in `app/client/ui/`, and into that gallery, which a journey
+  checks at each width.
 - A package whose code ends up in the build must be in `app/build/packages.ts` with
   its license. The build fails for one that is not, that states another license,
   or that has no license text.

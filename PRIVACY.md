@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the built files of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the page of the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -639,6 +639,10 @@ command starts yet.
 Each part below says what the preview does with your data once that part exists.
 
 - **Server and sign-in.** Not in the preview yet.
+- **The page.** No command opens it yet. It shows invented projects from a file in the
+  build, and reads nothing of yours. Your browser keeps the project, plan and screen that
+  you look at in the page's address, so they are also in the browser's history. While a tab
+  is open it also keeps how far you scrolled on each screen, in that tab's session storage.
 - **Quota.** Not in the preview yet.
 - **Projects, plans and running work.** No command starts this part yet. It reads the
   same files as today's dashboard: your registered projects, reported tasks and capacity
