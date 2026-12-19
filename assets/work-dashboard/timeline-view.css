@@ -134,6 +134,21 @@
   border: 1px dashed var(--c, var(--amber, #f7b96b));
 }
 
+.tl-legend-swatch-striped {
+  background-color: var(--c, var(--mint, #5ce1b0));
+  background-image: linear-gradient(
+    -45deg,
+    rgba(11, 15, 20, 0.30) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(11, 15, 20, 0.30) 50%,
+    rgba(11, 15, 20, 0.30) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 8px 8px;
+}
+
 .tl-legend-swatch-diamond {
   width: 8px;
   height: 8px;
@@ -744,8 +759,8 @@
 }
 
 .upshot-work .gbar {
-  height: 10px;
-  border-radius: 999px;
+  height: 8px;
+  border-radius: 0;
   background: var(--c, var(--mint, #5ce1b0));
   margin-left: min(var(--x, 0%), calc(100% - 4px));
   width: var(--w, 0%);
@@ -754,12 +769,16 @@
   flex-shrink: 0;
 }
 
+.upshot-work .tl-task-nested .gbar {
+  height: 6px;
+}
+
 .upshot-work .tl-seg {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  height: 10px;
-  border-radius: 3px;
+  height: 8px;
+  border-radius: 0;
   background: var(--c, var(--mint, #5ce1b0));
   left: min(var(--x, 0%), calc(100% - 4px));
   width: var(--w, 0%);
@@ -768,13 +787,12 @@
 }
 
 .upshot-work .tl-seg-plan {
-  height: 12px;
-  border-radius: 999px;
+  height: 15px;
   opacity: 0.88;
 }
 
 .upshot-work .tl-seg-plan[data-color-mode="model"]:not(.tl-seg-merged) {
-  background: rgba(111, 127, 145, 0.35);
+  background-color: rgba(111, 127, 145, 0.35);
   border: 1px solid var(--dim, #6f7f91);
 }
 
@@ -782,8 +800,34 @@
   background: var(--c, var(--merged, #e078f4));
 }
 
+@keyframes tl-progress-stripes {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 16px 0;
+  }
+}
+
+.upshot-work .tl-seg-in-progress,
+.upshot-work .tl-seg-ongoing {
+  background-color: var(--c, var(--mint, #5ce1b0));
+  background-image: linear-gradient(
+    -45deg,
+    rgba(11, 15, 20, 0.28) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(11, 15, 20, 0.28) 50%,
+    rgba(11, 15, 20, 0.28) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 16px 16px;
+  animation: tl-progress-stripes 1.2s linear infinite;
+}
+
 .upshot-work .tl-seg-waiting {
-  height: 8px;
+  height: 6px;
   background: repeating-linear-gradient(
     -45deg,
     rgba(247, 185, 107, 0.48) 0 3px,
@@ -1214,5 +1258,10 @@
   .upshot-work .t-row,
   .upshot-work .tl-pin {
     transition: none;
+  }
+
+  .upshot-work .tl-seg-in-progress,
+  .upshot-work .tl-seg-ongoing {
+    animation: none;
   }
 }

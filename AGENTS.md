@@ -101,3 +101,6 @@ that other projects install.
   restate nothing.
 - Skills and references are prose. Verify a changed decision with the
   [behavior scenarios](tests/scenarios.md), not only with the package tests.
+- Whenever a change is made to the dashboard, run
+  `node tools/upshot.mjs dashboard serve` and include a clickable link to the
+  preview URL in the reply so the user can inspect it directly.

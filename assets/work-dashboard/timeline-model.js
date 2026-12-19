@@ -36,6 +36,7 @@ const PHASE_COLORS = Object.freeze({
   failed: 'var(--rose)',
   waiting: 'var(--amber)',
   merged: 'var(--merged)',
+  'in-progress': 'var(--mint)',
 });
 
 function parseTimeMs(value) {
@@ -462,6 +463,7 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
         priority: PHASE_PRIORITY[phase] ?? 1,
         startMs,
         endMs,
+        ongoing: Boolean(resolved.ongoing),
         model: typeof task.model === 'string' && task.model.trim() ? task.model.trim() : null,
         provider: inferProvider(task),
         id: taskIdentity(task, i),
@@ -501,9 +503,10 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
       const span = b - a;
       if (hasNonFailed) activeWorkMs += span;
       phaseDurations[winner.phase] = (phaseDurations[winner.phase] ?? 0) + span;
+      const isOngoing = covering.some(iv => iv.ongoing && iv.phase === winner.phase);
 
       const prev = segments[segments.length - 1];
-      if (prev && prev.phase === winner.phase && prev.endMs === a) {
+      if (prev && prev.phase === winner.phase && Boolean(prev.ongoing) === isOngoing && prev.endMs === a) {
         prev.endMs = b;
         if (winner.model && !prev.models.includes(winner.model)) prev.models.push(winner.model);
         if (!prev.taskIds.includes(winner.id)) prev.taskIds.push(winner.id);
@@ -525,6 +528,7 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
           phase: winner.phase,
           startMs: a,
           endMs: b,
+          ongoing: isOngoing,
           color: PHASE_COLORS[winner.phase] ?? 'var(--mint)',
           model: winner.model,
           provider: winner.provider,
@@ -603,6 +607,7 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
     }
   }
 
+  const isInProgress = slice?.state === 'in progress';
   let mode = 'empty';
   let mergeCapAtMs = null;
   let untimedMerged = false;
@@ -635,6 +640,25 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
     }
   } else if (segments.length > 0) {
     mode = 'segments';
+  } else if (
+    isInProgress
+    && Number.isFinite(sliceStartMs)
+    && Number.isFinite(observedMs)
+    && sliceStartMs < observedMs
+  ) {
+    mode = 'in-progress-span';
+    segments.push({
+      phase: 'in-progress',
+      startMs: sliceStartMs,
+      endMs: observedMs,
+      ongoing: true,
+      color: PHASE_COLORS['in-progress'],
+      model: null,
+      provider: null,
+      models: [],
+      modelRuns: [],
+      taskIds: [],
+    });
   }
 
   const startCandidates = [

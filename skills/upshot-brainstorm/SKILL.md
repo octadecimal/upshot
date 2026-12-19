@@ -18,6 +18,12 @@ goes directly to [Plan](../upshot-plan/SKILL.md). Answer a focused feasibility
 question directly. A failing test, bounded edit, accepted-design implementation
 or build pick follows its [existing route](../upshot-start/SKILL.md).
 
+Title the thread `Brainstorm: <subject>` once the subject is clear (or at
+launch for a dedicated brainstorming thread), following
+[thread titles](../../references/threads.md#titles), when the live tool schema
+supports renaming; if exploration moves into formal planning in the same
+thread, update the title to `Plan: <subject>`.
+
 ## Work through the choices
 
 1. Read relevant context, prior choices and constraints. For a large product,

@@ -43,6 +43,7 @@ For a legacy handoff without a label, read the plan heading and derive it here.
 
 | Thread | Title | When |
 | --- | --- | --- |
+| Brainstorming | `Brainstorm: <subject>` | At launch or once the subject is clear, before the first design question; update to `Plan: <subject>` if formal planning starts in the same thread |
 | Planning | `Plan: <subject>` | Once the subject is clear, before the first design question |
 | Planning a new plan | `Plan: <plan label>` | Align before handoff and before settlement |
 | Planning an addition | `Plan: <plan label> · <short subject>` | Once the existing plan is known; omit the subject if it repeats the label |

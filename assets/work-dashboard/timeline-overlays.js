@@ -453,6 +453,7 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
   let hasWaiting = false;
   let hasMerged = false;
   let hasImplementation = false;
+  let hasInProgress = false;
   let hasReview = false;
   let hasFailed = false;
   let hasStatusSession = false;
@@ -529,6 +530,10 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
         else if (seg.phase === 'failed') hasFailed = true;
         else if (seg.phase === 'review') hasReview = true;
         else if (seg.phase === 'implementation') hasImplementation = true;
+        else if (seg.phase === 'in-progress') {
+          hasInProgress = true;
+          hasUnknownModel = true;
+        }
 
         if (seg.phase === 'implementation' || seg.phase === 'review') {
           const descs = collectModelDescriptors(seg);
@@ -615,6 +620,7 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
   if (mode === 'status') {
     const swatches = [];
     if (hasImplementation) swatches.push({ key: 'implementation', label: 'Implementation', color: 'var(--mint)' });
+    if (hasInProgress) swatches.push({ key: 'in-progress', label: 'In progress', color: 'var(--mint)', striped: true });
     if (hasReview) swatches.push({ key: 'review', label: 'Review', color: 'var(--sky)' });
     if (hasWaiting || hasStale) {
       swatches.push({
