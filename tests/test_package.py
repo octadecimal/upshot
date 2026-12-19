@@ -635,7 +635,7 @@ def diagram_program_hits(files: dict[str, str]) -> list[str]:
     return hits
 
 
-# The command docs/install.md gives for a Codex submission ZIP leaves out nine paths, and nothing else.
+# The command docs/install.md gives for a Codex submission ZIP leaves out eleven paths, and nothing else.
 CODEX_ZIP_LEFT_OUT = (
     ".claude-plugin/",
     "hooks.json",
@@ -646,6 +646,8 @@ CODEX_ZIP_LEFT_OUT = (
     "scripts/antigravity-activity-hook.cjs",
     "tests/antigravity-activity-hook.test.cjs",
     "scripts/activity-hook-core.cjs",
+    "scripts/codex-activity-hook.cjs",
+    "tests/codex-activity-hook.test.cjs",
 )
 CODEX_ZIP_REQUIRED = (*ROOT_PAGES, "LICENSE", "LICENSE-MIT", "NOTICE", "README.md")
 CODEX_ZIP_FORBIDDEN_NAMES = {"hooks.json", ".app.json", "mcp.json", ".mcp.json"}
@@ -1846,8 +1848,8 @@ class PackageTests(unittest.TestCase):
         for name in (
             "hooks.json", "hooks/hooks.json", "skills/x/hooks/run.sh", ".app.json", "mcp.json", ".mcp.json", "plugin.json",
             "scripts/claude-session-start.cjs", "scripts/claude-activity-hook.cjs",
-            "scripts/antigravity-activity-hook.cjs", "scripts/activity-hook-core.cjs",
-            "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs",
+            "scripts/antigravity-activity-hook.cjs", "scripts/codex-activity-hook.cjs", "scripts/activity-hook-core.cjs",
+            "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs", "tests/codex-activity-hook.test.cjs",
             ".claude-plugin/plugin.json", "docs/hooks.json",
         ):
             cases[f"adds {name}"] = ({**real, name: b"{}"}, (name,))
@@ -1913,6 +1915,14 @@ class PackageTests(unittest.TestCase):
             {**real, "README.md": real["README.md"] + b"\n[agt](tests/antigravity-activity-hook.test.cjs)\n"},
             ("README.md", "tests/antigravity-activity-hook.test.cjs"),
         )
+        cases["link to the Codex activity hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[ca](scripts/codex-activity-hook.cjs)\n"},
+            ("README.md", "scripts/codex-activity-hook.cjs"),
+        )
+        cases["link to the Codex activity hook's test"] = (
+            {**real, "README.md": real["README.md"] + b"\n[cat](tests/codex-activity-hook.test.cjs)\n"},
+            ("README.md", "tests/codex-activity-hook.test.cjs"),
+        )
         # A link inside a fenced block, an address on another site, and an autolink are not local links.
         harmless = (
             b"\n```md\n[hook](scripts/claude-session-start.cjs)\n[h]: .claude-plugin/plugin.json\n```\n"
@@ -1933,6 +1943,10 @@ class PackageTests(unittest.TestCase):
             "the Antigravity activity hook is not left out": (
                 [a for a in command if a != "':!scripts/antigravity-activity-hook.cjs'" and a != ":!scripts/antigravity-activity-hook.cjs"],
                 "scripts/antigravity-activity-hook.cjs",
+            ),
+            "the Codex activity hook is not left out": (
+                [a for a in command if a != "':!scripts/codex-activity-hook.cjs'" and a != ":!scripts/codex-activity-hook.cjs"],
+                "scripts/codex-activity-hook.cjs",
             ),
             "a folder too many is left out": ([*command, ":!docs"], "docs/"),
         }

@@ -155,7 +155,8 @@ test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail 
   // Unsafe POSIX permissions fail closed.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, codexActivity: true }), { mode: 0o600 });
   assert.equal(hook.isCodexActivityEnabled(home, env), true);
-  if (process.platform !== 'win32') {
+  const enforcePosixMode = process.platform !== 'win32';
+  if (enforcePosixMode) {
     fs.chmodSync(hooksFile, 0o644);
     assert.equal(hook.isCodexActivityEnabled(home, env), false);
     fs.chmodSync(hooksFile, 0o600);
@@ -653,16 +654,17 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
   assert.deepEqual(afterReg.customTopLevel, { keep: true });
   assert.deepEqual(afterReg.hooks.PreToolUse, [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre-tool' }] }]);
   const expectedCurCmd = `node "${path.join(fs.realpathSync.native(curRoot), 'scripts', 'codex-activity-hook.cjs').replace(/\\/g, '/')}"`;
-  assert.equal(afterReg.hooks.UserPromptSubmit.length, 3);
+  // Stale Upshot entry in Group 0 is replaced IN PLACE without shifting Group 1's index.
+  assert.equal(afterReg.hooks.UserPromptSubmit.length, 2);
   assert.deepEqual(afterReg.hooks.UserPromptSubmit[0], {
     matcher: 'keep-me',
-    hooks: [{ type: 'command', command: 'echo user-hook' }],
+    hooks: [
+      { type: 'command', command: 'echo user-hook' },
+      { type: 'command', command: expectedCurCmd },
+    ],
   });
   assert.deepEqual(afterReg.hooks.UserPromptSubmit[1], {
     hooks: [{ type: 'command', command: `bash -c 'node "${staleOldPath}"'` }],
-  });
-  assert.deepEqual(afterReg.hooks.UserPromptSubmit[2], {
-    hooks: [{ type: 'command', command: expectedCurCmd }],
   });
   for (const ev of ['Stop', 'Interrupt', 'SessionEnd']) {
     assert.deepEqual(afterReg.hooks[ev], [{ hooks: [{ type: 'command', command: expectedCurCmd }] }]);
@@ -674,6 +676,49 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
   assert.equal(curInspect.targetExists, true);
   assert.equal(curInspect.commandCurrent, true);
 
+  // Order preservation & no-op re-enable: [upshotOld, userAfter, duplicateUpshot] updates in place to [upshotCur, userAfter],
+  // and re-running registerCodexHooks when already current leaves hooks.json untouched on disk.
+  const orderSeed = {
+    customTopLevel: { keep: true },
+    hooks: {
+      UserPromptSubmit: [
+        { hooks: [{ type: 'command', command: `node "${staleOldPath}"` }] },
+        { hooks: [{ type: 'command', command: 'echo user-after' }] },
+        { hooks: [{ type: 'command', command: `node ${staleOldPath}` }] },
+      ],
+      Stop: [
+        { hooks: [{ type: 'command', command: `node "${staleOldPath}"` }] },
+        { hooks: [{ type: 'command', command: 'echo stop-user-after' }] },
+      ],
+      Interrupt: [{ hooks: [{ type: 'command', command: `node "${staleOldPath}"` }] }],
+      SessionEnd: [{ hooks: [{ type: 'command', command: `node "${staleOldPath}"` }] }],
+    },
+  };
+  fs.writeFileSync(codexHooksFile, JSON.stringify(orderSeed, null, 2) + '\n', { mode: 0o600 });
+  registerCodexHooks({ homeDir: home, env, pluginRoot: curRoot, createCodexHome: true });
+  const afterInPlace = JSON.parse(fs.readFileSync(codexHooksFile, 'utf8'));
+  assert.deepEqual(afterInPlace.hooks.UserPromptSubmit, [
+    { hooks: [{ type: 'command', command: expectedCurCmd }] },
+    { hooks: [{ type: 'command', command: 'echo user-after' }] },
+  ]);
+  assert.deepEqual(afterInPlace.hooks.Stop, [
+    { hooks: [{ type: 'command', command: expectedCurCmd }] },
+    { hooks: [{ type: 'command', command: 'echo stop-user-after' }] },
+  ]);
+  // Re-enabling when already current must be a no-op on disk (preserving exact bytes and mtime) and keep [upshot, user].
+  const pastTime = new Date(Date.now() - 60_000);
+  fs.utimesSync(codexHooksFile, pastTime, pastTime);
+  const mtimeBefore = fs.lstatSync(codexHooksFile).mtimeMs;
+  const rawBefore = fs.readFileSync(codexHooksFile, 'utf8');
+  const noopReg = registerCodexHooks({ homeDir: home, env, pluginRoot: curRoot, createCodexHome: true });
+  assert.equal(noopReg.registered, true);
+  assert.equal(noopReg.commandCurrent, true);
+  assert.equal(fs.lstatSync(codexHooksFile).mtimeMs, mtimeBefore, 'current-command re-enable must not rewrite hooks.json');
+  assert.equal(fs.readFileSync(codexHooksFile, 'utf8'), rawBefore);
+
+  // Restore mixed-group structure before testing deregistration.
+  fs.writeFileSync(codexHooksFile, JSON.stringify(afterReg, null, 2) + '\n', { mode: 0o600 });
+
   // Deregister removes ONLY Upshot entries and drops empty outer groups / empty event arrays cleanly.
   const dereg = deregisterCodexHooks({ homeDir: home, env });
   assert.equal(dereg.ok, true);
@@ -682,6 +727,10 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
   assert.deepEqual(afterDereg.customTopLevel, { keep: true });
   assert.deepEqual(afterDereg.hooks.PreToolUse, [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre-tool' }] }]);
   assert.equal(afterDereg.hooks.UserPromptSubmit.length, 2);
+  assert.deepEqual(afterDereg.hooks.UserPromptSubmit[0], {
+    matcher: 'keep-me',
+    hooks: [{ type: 'command', command: 'echo user-hook' }],
+  });
   assert.equal(Object.prototype.hasOwnProperty.call(afterDereg.hooks, 'Stop'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(afterDereg.hooks, 'Interrupt'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(afterDereg.hooks, 'SessionEnd'), false);
@@ -689,6 +738,35 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
     const entries = (afterDereg.hooks[ev] || []).flatMap(g => g.hooks || []);
     assert.equal(entries.some(isUpshotCodexHookEntry), false);
   }
+
+  // Deregister error note references $CODEX_HOME/hooks.json (no raw path) when CODEX_HOME is set.
+  fs.writeFileSync(codexHooksFile, '{corrupted', { mode: 0o600 });
+  const badDereg = deregisterCodexHooks({ homeDir: home, env });
+  assert.equal(badDereg.ok, false);
+  assert.match(badDereg.manualCleanupNote, /\$CODEX_HOME\/hooks\.json/);
+  assert.equal(badDereg.manualCleanupNote.includes('~/.codex/hooks.json'), false);
+  assert.equal(badDereg.manualCleanupNote.includes(codexHome), false);
+
+  // Absent Codex home skips BEFORE validating plugin-root shell metacharacters (e.g. apostrophe) on createCodexHome: false.
+  const quoteRoot = path.join(scratch, "team's-plugin");
+  fs.mkdirSync(path.join(quoteRoot, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(quoteRoot, 'scripts', 'codex-activity-hook.cjs'), '// stub\n');
+  const absentCodexHome = path.join(scratch, 'missing-codex-home');
+  const skippedQuote = registerCodexHooks({
+    homeDir: home,
+    env: { CODEX_HOME: absentCodexHome },
+    pluginRoot: quoteRoot,
+    createCodexHome: false,
+  });
+  assert.equal(skippedQuote.skipped, true);
+  assert.equal(skippedQuote.reason, 'codex-home-absent');
+  assert.equal(fs.existsSync(absentCodexHome), false);
+  // Explicit createCodexHome: true still rejects the apostrophe path without creating the directory.
+  assert.throws(
+    () => registerCodexHooks({ homeDir: home, env: { CODEX_HOME: absentCodexHome }, pluginRoot: quoteRoot, createCodexHome: true }),
+    /metacharacters|control/i,
+  );
+  assert.equal(fs.existsSync(absentCodexHome), false);
 
   // Reject UNC CODEX_HOME and plugin roots containing shell metacharacters.
   assert.throws(

@@ -2032,7 +2032,8 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   assert.match(enabledCodex.trustNote, /\[features\] hooks/);
   assert.match(enabledCodex.note, /\/hooks/);
   assert.equal(existsSync(codexHome), true);
-  if (process.platform !== 'win32') {
+  const enforcePosixPerms = process.platform !== 'win32';
+  if (enforcePosixPerms) {
     assert.equal(lstatSync(codexHome).mode & 0o777, 0o700);
   }
   const writtenCodexHooks = JSON.parse(readFileSync(codexHooksFile, 'utf8'));
@@ -2081,6 +2082,38 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   assert.equal(malformedEnable.code, 2);
   assert.match(malformedEnable.stderr, /Malformed JSON/i);
   assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+
+  // Bare enable with malformed ~/.codex/hooks.json still enables other available harnesses (claude and antigravity), leaves codexActivity: false, reports registrationError, and exits 2.
+  writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false, antigravityActivity: false, codexActivity: false }) + '\n', { mode: 0o600 });
+  const bareEnableMalformedCodex = runHooks(['enable']);
+  assert.equal(bareEnableMalformedCodex.code, 2);
+  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+    version: 1,
+    claudeActivity: true,
+    antigravityActivity: true,
+    codexActivity: false,
+  });
+  const bareEnableBody = JSON.parse(bareEnableMalformedCodex.stdout);
+  assert.equal(bareEnableBody.harnesses.claude.configured, true);
+  assert.equal(bareEnableBody.harnesses.antigravity.configured, true);
+  assert.equal(bareEnableBody.harnesses.codex.configured, false);
+  assert.ok(bareEnableBody.registrationError);
+  assert.ok(bareEnableBody.harnesses.codex.registrationError);
+  assert.match(bareEnableMalformedCodex.stderr, /Malformed JSON/i);
+
+  // Disable with CODEX_HOME set and malformed hooks.json clears hooks.json first and references $CODEX_HOME/hooks.json (never raw path).
+  const customCodexHome = join(scratch, 'custom-codex-home');
+  mkdirSync(customCodexHome, { mode: 0o700 });
+  const customCodexHooks = join(customCodexHome, 'hooks.json');
+  writeFileSync(customCodexHooks, '{broken-custom-codex', { mode: 0o600 });
+  writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: false, codexActivity: true }) + '\n', { mode: 0o600 });
+  const customEnvDisable = runHooks(['disable', '--harness', 'codex'], { CODEX_HOME: customCodexHome });
+  assert.equal(customEnvDisable.code, 2);
+  assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+  const customDisableBody = JSON.parse(customEnvDisable.stdout);
+  assert.match(customDisableBody.note, /\$CODEX_HOME\/hooks\.json/);
+  assert.equal(customDisableBody.note.includes('~/.codex/hooks.json'), false);
+  assert.equal(customDisableBody.note.includes(customCodexHome), false);
 
   // Non-object hooks and non-array event entries fail BEFORE persisting codexActivity: true, and status reports registrationError.
   for (const broken of ['{"hooks":[]}', '{"hooks":{"Stop":"bad"}}']) {
@@ -2145,7 +2178,7 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
     rmSync(codexHooksFile);
   }
 
-  if (process.platform !== 'win32') {
+  if (enforcePosixPerms) {
     writeFileSync(codexHooksFile, '{"hooks":{}}\n', { mode: 0o600 });
     chmodSync(codexHooksFile, 0o664);
     assert.equal(runHooks(['enable', '--harness', 'codex']).code, 2);
@@ -2167,5 +2200,21 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
     /codex-activity-hook\.cjs/i,
   );
   assert.equal(existsSync(codexHooksFile), false);
+  assert.equal(readHooksConfig(store).codexActivity, false);
+
+  // Bare enable with an apostrophe in pluginRoot and absent CODEX_HOME still enables Claude and skips Codex cleanly.
+  const quoteRoot = join(scratch, "team's-plugin");
+  mkdirSync(join(quoteRoot, 'scripts'), { recursive: true });
+  writeFileSync(join(quoteRoot, 'scripts', 'claude-activity-hook.cjs'), '// stub\n');
+  writeFileSync(join(quoteRoot, 'scripts', 'codex-activity-hook.cjs'), '// stub\n');
+  const absentCodexHome = join(scratch, 'no-codex-here');
+  writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false, antigravityActivity: false, codexActivity: false }) + '\n', { mode: 0o600 });
+  const quoteRes = setActivityHooks(store, true, { harness: 'all', env: { CODEX_HOME: absentCodexHome }, pluginRoot: quoteRoot });
+  assert.equal(quoteRes.harnesses.claude.configured, true);
+  assert.equal(quoteRes.harnesses.codex.configured, false);
+  assert.equal(quoteRes.harnesses.codex.skipped, true);
+  assert.equal(quoteRes.harnesses.codex.reason, 'codex-home-absent');
+  assert.equal(existsSync(absentCodexHome), false);
+  assert.equal(readHooksConfig(store).claudeActivity, true);
   assert.equal(readHooksConfig(store).codexActivity, false);
 });

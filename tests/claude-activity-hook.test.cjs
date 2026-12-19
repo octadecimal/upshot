@@ -41,6 +41,7 @@ function setupEnv(t) {
   fs.mkdirSync(home, { recursive: true });
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.UPSHOT_CLAUDE_ACTIVITY_HOOK;
+  delete env.CODEX_HOME;
 
   const dashboard = (...args) => {
     const res = spawnSync(process.execPath, [cliScript, 'dashboard', ...args], {

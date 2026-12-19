@@ -628,6 +628,62 @@ to `failed`, and normal/other reasons (`NO_TOOL_CALL`, `TERMINAL_STEP_TYPE`,
 `INJECTED_RESPONSE`, or fallback) to `completed`, then opportunistically prunes
 only `antigravity-hook`-only run files older than 7 days.
 
+### Opt-in Codex activity hook
+
+Codex plugins do not declare hooks in `.codex-plugin/plugin.json` (and OpenAI's
+Codex directory ZIP excludes all hook scripts). From a local plugin checkout
+that includes `scripts/codex-activity-hook.cjs`, `upshot dashboard hooks`
+manages Upshot's opt-in `UserPromptSubmit`, `Stop`, `Interrupt`, and
+`SessionEnd` entries in user-global `~/.codex/hooks.json` (or
+`$CODEX_HOME/hooks.json` when `CODEX_HOME` is a local non-UNC path):
+
+- **Strict ownership and safety:** Upshot recognizes only `type: "command"`
+  entries whose `command` matches the anchored `node` invocation of
+  `scripts/codex-activity-hook.cjs`, preserving all unrelated user hooks,
+  wrapper scripts, and top-level keys. UNC paths, symlinks, hardlinks
+  (`nlink !== 1`), non-regular files, POSIX group/world-writable files or
+  directories (`(mode & 0o022) !== 0`), malformed JSON, non-object `hooks`,
+  non-array event lists, and plugin root paths with control characters or shell
+  metacharacters are rejected.
+- **`enable` ordering and trust:** `dashboard hooks enable --harness codex`
+  creates `~/.codex` (`0o700` on POSIX) if absent, validates and updates
+  `~/.codex/hooks.json` **before** persisting `codexActivity: true` in
+  `~/.upshot-dashboard/hooks.json` (so a failed registration never leaves
+  `codexActivity: true` orphaned), and returns `trustRequired: true` with an
+  explicit reminder to approve (or re-approve after path updates) via `/hooks`
+  in Codex and confirm `[features] hooks` is not disabled. Bare
+  `dashboard hooks enable` (or `--harness all`) registers Codex only when the
+  Codex home directory already exists—never creating `~/.codex` on machines
+  without Codex (`skipped: true, reason: "codex-home-absent"`).
+- **`disable` ordering:** `dashboard hooks disable` (or `--harness codex`)
+  **always clears `~/.upshot-dashboard/hooks.json` first** so consent revocation
+  takes effect immediately via the fast-exit gate, then removes only Upshot's
+  entries from `~/.codex/hooks.json` when present (dropping empty outer groups
+  and event arrays cleanly without creating `~/.codex/hooks.json` when absent).
+  If `~/.codex/hooks.json` is malformed or unsafe, it is left untouched, the
+  cleared `false` flags remain persisted, output includes `deregistrationError`
+  and a manual-cleanup note, and the command exits `2`.
+- **`status` inspection:** `dashboard hooks status [--harness codex]` inspects
+  `~/.codex/hooks.json` read-only and reports `registered`, `scriptAvailable`,
+  `targetExists`, `commandCurrent`, `trustNote`, and any `registrationError`.
+
+When enabled, `scripts/codex-activity-hook.cjs` enforces the same `< 5 ms`
+fast-exit gate (`UPSHOT_CODEX_ACTIVITY_HOOK` `"0"` > `"1"` >
+`hooks.json.codexActivity`) without loading `scripts/activity-hook-core.cjs`
+when disabled. Enabled invocations delegate to `scripts/activity-hook-core.cjs`,
+read only `hook_event_name`, `session_id`, `cwd`, and optional token-validated
+`model` (never reading or storing `prompt`, `transcript_path`,
+`last_assistant_message`, raw `session_id`, `turn_id`, or filesystem paths),
+and publish deterministic per-session run files with `kind: "session"`,
+`source: "codex-hook"`, `harness: "codex"`, linked-worktree-only `worktreeKey`,
+and `"Codex · <safe-branch>"` (or `"Codex session"`). `UserPromptSubmit`
+settles prior open turns to `cancelled` and starts a new `started` turn; `Stop`
+settles open turns to `completed` and opportunistically prunes `codex-hook`-only
+run files older than 7 days; `Interrupt` settles open turns to `cancelled`; and
+`SessionEnd` settles any remaining open turns to `completed` and prunes
+`codex-hook`-only run files older than 7 days without touching Upshot, T3,
+Claude, or Antigravity run files.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing

@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CODEX_TRUST_NOTE,
   deregisterCodexHooks,
   inspectCodexHooks,
   registerCodexHooks,
@@ -307,18 +308,28 @@ export function setActivityHooks(
         continue;
       }
       if (name === 'codex') {
-        const codexReg = registerCodexHooks({
-          homeDir: effectiveHomeDir,
-          env,
-          pluginRoot,
-          createCodexHome: false,
-        });
-        if (codexReg.skipped) {
-          codexState = { ...codexReg, skippedCodexHomeAbsent: true };
-        } else {
-          codexState = codexReg;
-          nextConfig[meta.key] = true;
-          shouldWrite = true;
+        try {
+          const codexReg = registerCodexHooks({
+            homeDir: effectiveHomeDir,
+            env,
+            pluginRoot,
+            createCodexHome: false,
+          });
+          if (codexReg.skipped) {
+            codexState = { ...codexReg, skippedCodexHomeAbsent: true };
+          } else {
+            codexState = codexReg;
+            nextConfig[meta.key] = true;
+            shouldWrite = true;
+          }
+        } catch (error) {
+          codexState = {
+            registered: false,
+            targetExists: false,
+            commandCurrent: false,
+            trustNote: CODEX_TRUST_NOTE,
+            registrationError: error.message,
+          };
         }
       } else {
         nextConfig[meta.key] = true;
@@ -352,6 +363,7 @@ export function setActivityHooks(
   return {
     harnesses,
     envOverrideActive: HOOK_HARNESSES.some(name => harnesses[name].envOverrideActive),
+    ...(codexState?.registrationError ? { registrationError: codexState.registrationError } : {}),
     ...(codexState?.deregistrationError ? { deregistrationError: codexState.deregistrationError } : {}),
     ...(notes.length > 0 ? { note: notes.join(' ') } : {}),
   };

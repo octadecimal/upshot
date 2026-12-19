@@ -27,6 +27,15 @@ references together from the verified `installedPath`, as
 [the preflight](../guidance-preflight.md#4-reread-what-this-session-loaded)
 says. A fresh thread loads them by itself.
 
+If the member has opted into the Codex work-dashboard activity hook, check
+`node <installedPath>/tools/upshot.mjs dashboard hooks status --harness codex`
+after a refresh. When `registered` is `true` and `commandCurrent` is `false`
+(or `targetExists` is `false` because the earlier plugin cache moved or was
+removed), run `node <installedPath>/tools/upshot.mjs dashboard hooks enable --harness codex`
+so Upshot's entries in `~/.codex/hooks.json` point at the refreshed
+`installedPath`, and remind the member to re-approve the updated hook command
+once via `/hooks` in Codex (and verify `[features] hooks` is not disabled).
+
 ## Role mapping
 
 | Key | Model family |

@@ -266,25 +266,64 @@ function isRegularSingleLinkTarget(scriptPath) {
   }
 }
 
-function stripUpshotEntriesFromGroups(groups) {
-  let removed = false;
-  const keptGroups = [];
+function codexHooksDisplayPath(env) {
+  return typeof env?.CODEX_HOME === 'string' && env.CODEX_HOME.trim().length > 0
+    ? '$CODEX_HOME/hooks.json'
+    : '~/.codex/hooks.json';
+}
+
+function updateUpshotEntriesInPlace(groups, expectedCommand) {
+  let replacedFirst = false;
+  let changed = false;
+  const nextGroups = [];
+
   for (const group of groups) {
     if (isPlainObject(group) && Array.isArray(group.hooks)) {
-      const keptHooks = group.hooks.filter(entry => !isUpshotCodexHookEntry(entry));
-      if (keptHooks.length !== group.hooks.length) {
-        removed = true;
-        if (keptHooks.length > 0) {
-          keptGroups.push({ ...group, hooks: keptHooks });
+      let groupRemovedDuplicate = false;
+      let groupChanged = false;
+      const nextHooks = [];
+      for (const entry of group.hooks) {
+        if (isUpshotCodexHookEntry(entry)) {
+          if (!replacedFirst) {
+            replacedFirst = true;
+            if (entry.command === expectedCommand) {
+              nextHooks.push(entry);
+            } else {
+              nextHooks.push({ ...entry, command: expectedCommand });
+              groupChanged = true;
+              changed = true;
+            }
+          } else {
+            groupRemovedDuplicate = true;
+            groupChanged = true;
+            changed = true;
+          }
+        } else {
+          nextHooks.push(entry);
         }
-      } else {
-        keptGroups.push(group);
       }
+      if (groupRemovedDuplicate && nextHooks.length === 0) {
+        continue;
+      }
+      nextGroups.push(groupChanged ? { ...group, hooks: nextHooks } : group);
     } else {
-      keptGroups.push(group);
+      nextGroups.push(group);
     }
   }
-  return { groups: keptGroups, removed };
+
+  if (!replacedFirst) {
+    nextGroups.push({
+      hooks: [
+        {
+          type: 'command',
+          command: expectedCommand,
+        },
+      ],
+    });
+    changed = true;
+  }
+
+  return { groups: nextGroups, changed };
 }
 
 export function inspectCodexHooks({ homeDir = homedir(), env = process.env, pluginRoot } = {}) {
@@ -361,51 +400,78 @@ export function inspectCodexHooks({ homeDir = homedir(), env = process.env, plug
   }
 }
 
+function stripUpshotEntriesFromGroups(groups) {
+  let removed = false;
+  const keptGroups = [];
+  for (const group of groups) {
+    if (isPlainObject(group) && Array.isArray(group.hooks)) {
+      const keptHooks = group.hooks.filter(entry => !isUpshotCodexHookEntry(entry));
+      if (keptHooks.length !== group.hooks.length) {
+        removed = true;
+        if (keptHooks.length > 0) {
+          keptGroups.push({ ...group, hooks: keptHooks });
+        }
+      } else {
+        keptGroups.push(group);
+      }
+    } else {
+      keptGroups.push(group);
+    }
+  }
+  return { groups: keptGroups, removed };
+}
+
 export function registerCodexHooks({
   homeDir = homedir(),
   env = process.env,
   pluginRoot,
   createCodexHome = false,
 } = {}) {
+  const codexHome = resolveCodexHome({ homeDir, env });
+  if (!createCodexHome) {
+    const dirState = validateCodexHomeDir(codexHome, { create: false });
+    if (!dirState.exists) {
+      return {
+        skipped: true,
+        reason: 'codex-home-absent',
+        registered: false,
+        targetExists: false,
+        commandCurrent: false,
+        trustNote: CODEX_TRUST_NOTE,
+      };
+    }
+  }
+
   const resolved = resolveCodexHookCommand(pluginRoot);
   if (!resolved.available || resolved.pathInvalid) {
     throw new Error(resolved.error);
   }
 
-  const codexHome = resolveCodexHome({ homeDir, env });
-  const dirState = validateCodexHomeDir(codexHome, { create: createCodexHome });
-  if (!dirState.exists) {
-    return {
-      skipped: true,
-      reason: 'codex-home-absent',
-      registered: false,
-      targetExists: false,
-      commandCurrent: false,
-      trustNote: CODEX_TRUST_NOTE,
-    };
+  if (createCodexHome) {
+    validateCodexHomeDir(codexHome, { create: true });
   }
 
   const hooksFile = join(codexHome, 'hooks.json');
   const { exists, data } = readAndValidateCodexHooksFile(hooksFile);
   const rootObj = exists ? { ...data } : {};
-  const nextHooks = isPlainObject(rootObj.hooks) ? { ...rootObj.hooks } : {};
+  const hadHooksObj = exists && isPlainObject(rootObj.hooks);
+  const nextHooks = hadHooksObj ? { ...rootObj.hooks } : {};
+  let changed = !exists || !hadHooksObj;
 
   for (const event of CODEX_HOOK_EVENTS) {
-    const existingGroups = Array.isArray(nextHooks[event]) ? nextHooks[event] : [];
-    const { groups } = stripUpshotEntriesFromGroups(existingGroups);
-    groups.push({
-      hooks: [
-        {
-          type: 'command',
-          command: resolved.command,
-        },
-      ],
-    });
-    nextHooks[event] = groups;
+    const hadEventArray = Array.isArray(nextHooks[event]);
+    const existingGroups = hadEventArray ? nextHooks[event] : [];
+    const updated = updateUpshotEntriesInPlace(existingGroups, resolved.command);
+    if (!hadEventArray || updated.changed) {
+      nextHooks[event] = updated.groups;
+      changed = true;
+    }
   }
 
-  rootObj.hooks = nextHooks;
-  writeCodexHooksFile(hooksFile, JSON.stringify(rootObj, null, 2) + '\n');
+  if (changed) {
+    rootObj.hooks = nextHooks;
+    writeCodexHooksFile(hooksFile, JSON.stringify(rootObj, null, 2) + '\n');
+  }
 
   return {
     skipped: false,
@@ -473,10 +539,11 @@ export function deregisterCodexHooks({ homeDir = homedir(), env = process.env } 
       trustNote: CODEX_TRUST_NOTE,
     };
   } catch (error) {
+    const targetLabel = codexHooksDisplayPath(env);
     return {
       ok: false,
       deregistrationError: error.message,
-      manualCleanupNote: 'Updated ~/.upshot-dashboard/hooks.json to disable Codex activity hooks, but left ~/.codex/hooks.json untouched because it could not be safely parsed or validated. Inspect ~/.codex/hooks.json and remove any Upshot codex-activity-hook.cjs entries manually.',
+      manualCleanupNote: `Updated ~/.upshot-dashboard/hooks.json to disable Codex activity hooks, but left ${targetLabel} untouched because it could not be safely parsed or validated. Inspect ${targetLabel} and remove any Upshot codex-activity-hook.cjs entries manually.`,
       registered: false,
       targetExists: false,
       commandCurrent: false,
