@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for multi-harness activity hook session sources (`claude-hook`, `antigravity-hook`, `codex-hook`), unified `dashboard hooks --harness` configuration and script-presence gating, and the shared hardened hook runtime helper (`scripts/activity-hook-core.cjs`), passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 19, 2026 (UTC), for single-line `dashboard publish` CLI flags, `kind: "plan"`, attempt metadata carry-forward, `upshot-plan` Tier-1 observation publishing, and the active-plugin `dashboard` vs repo-pinned `plans` CLI boundary, multi-harness activity hook session sources (`claude-hook`, `antigravity-hook`, `codex-hook`), unified `dashboard hooks --harness` configuration and script-presence gating, and the shared hardened hook runtime helper (`scripts/activity-hook-core.cjs`), passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -182,14 +182,22 @@ selected provider. See
   worktree to its registered project without mutating registrations or
   contacting any remote. Removing a registration leaves the repository files
   intact and refuses linked worktree paths that are not themselves registered.
-  Build coordinators publish verified updates for external routed launches,
-  inline coordinator slice passes, and build-scoped cross-provider reviews
-  under the coordinator's single `runId`, keeping PR and CI status separate
-  from live assignment verification. Optional `dashboard publish --worktree PATH`
-  checks local read-only Git metadata (`--no-optional-locks`,
-  `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`) to attach a 64-character
-  SHA-256 digest only when `PATH` is a local linked worktree belonging to the
-  registered project, without persisting any filesystem path.
+  Build and Plan coordinators publish verified updates from the active
+  installed plugin's `tools/upshot.mjs` (separate from repo-pinned `plans`
+  commands) via single-line `dashboard publish` flags or positional `FILE`
+  input for external routed launches, inline coordinator slice passes, frontier
+  planner authoring (`--kind plan`), and build- or plan-scoped cross-provider
+  reviews (`--kind review`) under each coordinator's single `runId`, keeping PR
+  and CI status separate from live assignment verification and never publishing
+  prompts, credentials, private notes, or raw filesystem paths. Single-line
+  mode validates every supplied flag before writing, carries forward omitted
+  descriptive and correlation metadata across follow-up updates for the same
+  `attemptId`, and skips cleanly when unregistered and `--project` is omitted.
+  Explicit `dashboard publish --worktree PATH` checks local read-only Git
+  metadata (`--no-optional-locks`, `GIT_OPTIONAL_LOCKS=0`,
+  `GIT_NO_LAZY_FETCH=1`) to attach a 64-character SHA-256 digest only when
+  `PATH` is a local linked worktree belonging to the registered project,
+  without auto-attaching `process.cwd()` or persisting any filesystem path.
 - **Helper scripts and the plan tools**, which read and write files in the
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository
@@ -458,22 +466,26 @@ Upshot writes these, and the developer never receives them:
   closed to all-disabled, and `dashboard hooks enable` never persists `true`
   for a harness whose hook script is absent from the active plugin root).
 - `~/.upshot-dashboard/observations/<project-id>/` holds one versioned file
-  per Build, Review, or session observation run, serialized during updates with
-  a temporary private `<run-id>.lock` file (`0o600` on POSIX, removed on
-  release with 30-second stale-lock recovery). The publisher writes an
-  allowlist of opaque identifiers, assignment states, optional `kind`
-  (`review` or `session`), closed-allowlist session `source` tokens (`t3`,
-  `claude-hook`, `antigravity-hook`, or `codex-hook`), optional 64-character SHA-256 `sessionKey` and linked-worktree
-  `worktreeKey` digests (never persisted as raw paths or host IDs, and omitted
-  from serialized snapshot tasks), optional non-negative `sequence` ordinals,
-  display labels, model and harness names, optional display-safe subscription,
-  rationale, and learning summaries, per-assignment verification and lifecycle
-  times (including optional `prOpenedAt` and `ciGreenAt`), slice references and opaque pool identifiers. Session-only run files
+  per Build, Plan, Review, or session observation run, serialized during
+  updates with a temporary private `<run-id>.lock` file (`0o600` on POSIX,
+  removed on release with 30-second stale-lock recovery). The publisher writes
+  an allowlist of opaque identifiers, assignment states, optional `kind`
+  (`plan`, `review`, or `session`), closed-allowlist session `source` tokens
+  (`t3`, `claude-hook`, `antigravity-hook`, or `codex-hook`), optional
+  64-character SHA-256 `sessionKey` and linked-worktree `worktreeKey` digests
+  (never persisted as raw paths or host IDs, and omitted from serialized
+  snapshot tasks), optional non-negative `sequence` ordinals, display labels,
+  model and harness names, optional display-safe subscription, rationale, and
+  learning summaries, per-assignment verification and lifecycle times
+  (including optional `prOpenedAt` and `ciGreenAt`), slice references and
+  opaque pool identifiers, carrying forward omitted descriptive and correlation
+  fields across updates for the same `attemptId` while keeping terminal states
+  sticky. Session-only run files
   retain live non-terminal turns within 7 days and at most 200 historical
-  entries. It stores no dispatch handles, prompts, thread contents, raw paths,
-  account identifiers, or credentials. It contacts no host. Files remain local
-  until you delete them. Removing a registration hides its evidence from
-  refresh and leaves the files on disk.
+  entries. It stores no dispatch handles, prompts, private notes, thread
+  contents, raw paths, account identifiers, or credentials. It contacts no
+  host. Files remain local until you delete them. Removing a registration hides
+  its evidence from refresh and leaves the files on disk.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events. A dashboard session's `state/`

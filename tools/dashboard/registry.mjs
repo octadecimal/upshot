@@ -209,34 +209,50 @@ export function openRegistry(home = homedir()) {
     return { registered: false, ambiguous: false, project: null };
   }
 
-  function linkedWorktreeKey(input, expectedProjectId) {
-    if (typeof input !== 'string' || !input.trim() || typeof expectedProjectId !== 'string' || !expectedProjectId) {
-      return undefined;
+  function inspectWorktree(input, expectedProjectId) {
+    if (typeof input !== 'string' || !input.trim()) {
+      return { ok: false, reason: 'invalid' };
     }
-    if (isUncPath(input)) return undefined;
+    if (isUncPath(input)) return { ok: false, reason: 'unc' };
     const requested = resolve(input);
-    if (isUncPath(requested)) return undefined;
+    if (isUncPath(requested)) return { ok: false, reason: 'unc' };
     let target;
     try {
       target = gitPaths(requested);
     } catch {
-      return undefined;
+      return { ok: false, reason: 'unc' };
     }
-    if (!target || !target.isLinkedWorktree) return undefined;
-    const entry = list().find(item => item.id === expectedProjectId);
-    if (!entry || isUncPath(entry.path)) return undefined;
-    let entryCanonical;
-    let entryInfo;
-    try {
-      entryCanonical = canonicalPath(entry.path);
-      entryInfo = gitPaths(entryCanonical);
-    } catch {
-      return undefined;
+    if (!target) return { ok: false, reason: 'not-git' };
+    if (expectedProjectId !== undefined) {
+      if (typeof expectedProjectId !== 'string' || !expectedProjectId) {
+        return { ok: false, reason: 'different-repo' };
+      }
+      const entry = list().find(item => item.id === expectedProjectId);
+      if (!entry || isUncPath(entry.path)) return { ok: false, reason: 'different-repo' };
+      let entryCanonical;
+      let entryInfo;
+      try {
+        entryCanonical = canonicalPath(entry.path);
+        entryInfo = gitPaths(entryCanonical);
+      } catch {
+        return { ok: false, reason: 'different-repo' };
+      }
+      if (!entryInfo || entryInfo.top !== entryCanonical || entryInfo.common !== target.common) {
+        return { ok: false, reason: 'different-repo' };
+      }
+      return {
+        ok: true,
+        isLinkedWorktree: target.isLinkedWorktree,
+        worktreeKey: target.isLinkedWorktree ? idFor(target.top) : undefined,
+      };
     }
-    if (!entryInfo || entryInfo.top !== entryCanonical || entryInfo.common !== target.common) {
-      return undefined;
-    }
-    return idFor(target.top);
+    return { ok: true, isLinkedWorktree: target.isLinkedWorktree, worktreeKey: undefined };
+  }
+
+  function linkedWorktreeKey(input, expectedProjectId) {
+    if (typeof expectedProjectId !== 'string' || !expectedProjectId) return undefined;
+    const result = inspectWorktree(input, expectedProjectId);
+    return result.ok ? result.worktreeKey : undefined;
   }
 
   function remove(input) {
@@ -245,7 +261,7 @@ export function openRegistry(home = homedir()) {
     return entry;
   }
 
-  return { store, list, find, resolve: resolveProject, linkedWorktreeKey, register, remove };
+  return { store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove };
 }
 
 export function linkedWorktreeKey(input, expectedProjectId, registryOrHome = homedir()) {

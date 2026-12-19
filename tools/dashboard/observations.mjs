@@ -3,15 +3,15 @@ import { lstatSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, w
 import { join } from 'node:path';
 import { privateDirectory, readLocalJson, writePrivate } from './registry.mjs';
 
-const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+export const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
-const token = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
+export const tokenPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 export const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const sessionSources = new Set(['t3', 'claude-hook', 'antigravity-hook', 'codex-hook']);
 const controlChars = /[\x00-\x1f\x7f-\x9f]/;
-const states = ['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed'];
-const terminal = state => states.indexOf(state) >= 3;
+export const assignmentStates = ['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed'];
+const terminal = state => assignmentStates.indexOf(state) >= 3;
 const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
 const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
 
@@ -93,6 +93,24 @@ export function sanitizeMilestones(records, now) {
   return records.map(record => sanitizeMilestone(record, now)).filter(Boolean);
 }
 
+const CARRY_FORWARD_FIELDS = [
+  'startedAt',
+  'kind',
+  'source',
+  'sessionKey',
+  'worktreeKey',
+  'sliceRef',
+  'title',
+  'modelId',
+  'actualModelId',
+  'harness',
+  'subscription',
+  'rationale',
+  'learning',
+  'poolIds',
+  'sequence',
+];
+
 const STALE_LOCK_MS = 30_000;
 const LOCK_TIMEOUT_MS = 10_000;
 const SESSION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -104,7 +122,7 @@ function pauseMs(ms) {
   Atomics.wait(sleepCell, 0, 0, ms);
 }
 
-function printableField(value, maxLength) {
+export function printableField(value, maxLength) {
   if (typeof value !== 'string' || !value.trim() || value.length > maxLength || controlChars.test(value)) {
     return undefined;
   }
@@ -125,11 +143,11 @@ export function compareAttempts(a, b) {
 }
 
 export function sanitizeAttempt(record, observedAt, now) {
-  if (!matches(record?.id, token) || !matches(record.attemptId, token) || !states.includes(record.state)) {
+  if (!matches(record?.id, tokenPattern) || !matches(record.attemptId, tokenPattern) || !assignmentStates.includes(record.state)) {
     throw new Error('Invalid dashboard assignment identity or state.');
   }
   const attempt = { id: record.id, attemptId: record.attemptId, state: record.state, observedAt };
-  if (record.kind === 'review' || record.kind === 'session') attempt.kind = record.kind;
+  if (record.kind === 'plan' || record.kind === 'review' || record.kind === 'session') attempt.kind = record.kind;
   if (attempt.kind === 'session' && typeof record.source === 'string' && sessionSources.has(record.source)) {
     attempt.source = record.source;
   }
@@ -137,7 +155,7 @@ export function sanitizeAttempt(record, observedAt, now) {
   if (matches(record.worktreeKey, sha256Pattern)) attempt.worktreeKey = record.worktreeKey;
   if (Number.isSafeInteger(record.sequence) && record.sequence >= 0) attempt.sequence = record.sequence;
   for (const field of ['modelId', 'actualModelId', 'harness']) {
-    if (matches(record[field], token)) attempt[field] = record[field];
+    if (matches(record[field], tokenPattern)) attempt[field] = record[field];
   }
   if (matches(record.sliceRef, sliceRefPattern)) attempt.sliceRef = record.sliceRef;
   if (typeof record.title === 'string' && record.title.length <= 160 && !/[\x00-\x1f\x7f]/.test(record.title)) {
@@ -158,7 +176,7 @@ export function sanitizeAttempt(record, observedAt, now) {
     const ts = sanitizeOptionalEpochMs(record[field], now);
     if (ts !== undefined) attempt[field] = ts;
   }
-  if (Array.isArray(record.poolIds)) attempt.poolIds = record.poolIds.filter(id => matches(id, token));
+  if (Array.isArray(record.poolIds)) attempt.poolIds = record.poolIds.filter(id => matches(id, tokenPattern));
   return attempt;
 }
 
@@ -198,13 +216,20 @@ export function mergeAttempt(attempts, next) {
     return;
   }
   if (previous.id !== next.id) throw new Error('Dashboard attempt ID was reused for another task.');
-  const advances = next.observedAt >= previous.observedAt && states.indexOf(next.state) >= states.indexOf(previous.state);
-  const selected = terminal(previous.state) ? previous : terminal(next.state) || advances ? next : previous;
-  const merged = {
-    ...selected,
-    firstObservedAt: Math.min(previous.firstObservedAt, next.firstObservedAt),
-  };
-  for (const field of ['startedAt', 'prOpenedAt', 'ciGreenAt']) {
+  const advances = next.observedAt >= previous.observedAt
+    && assignmentStates.indexOf(next.state) >= assignmentStates.indexOf(previous.state);
+  const nextWins = !terminal(previous.state) && (terminal(next.state) || advances);
+  const merged = nextWins ? { ...next } : { ...previous };
+  if (nextWins) {
+    for (const field of CARRY_FORWARD_FIELDS) {
+      if (merged[field] === undefined && previous[field] !== undefined) {
+        if (field === 'source' && merged.kind !== 'session') continue;
+        merged[field] = previous[field];
+      }
+    }
+  }
+  merged.firstObservedAt = Math.min(previous.firstObservedAt, next.firstObservedAt);
+  for (const field of ['prOpenedAt', 'ciGreenAt']) {
     const preserved = earliestEpochMs(previous[field], next[field]);
     if (preserved !== undefined) merged[field] = preserved;
   }
@@ -328,9 +353,11 @@ export function publishObservation(registry, input, now = Date.now(), options = 
     return { ...sanitizeAttempt(record, recordObservedAt, now), firstObservedAt: recordFirstObservedAt };
   });
   const removeIds = options?.removeAttemptIds
-    ? [...new Set([...options.removeAttemptIds].filter(id => matches(id, token)))]
+    ? [...new Set([...options.removeAttemptIds].filter(id => matches(id, tokenPattern)))]
     : [];
   const skipIfNoop = options?.skipIfNoop === true;
+  const defaultStartedAt = options?.defaultStartedAt === true;
+  const validateEndedAfterStarted = options?.validateEndedAfterStarted === true;
   const dir = projectDirectory(registry.store, project.id, true);
   const path = join(dir, input.runId + '.json');
   const lockPath = join(dir, input.runId + '.lock');
@@ -354,7 +381,21 @@ export function publishObservation(registry, input, now = Date.now(), options = 
         written: false,
       };
     }
-    for (const update of updates) mergeAttempt(attempts, update);
+    for (const update of updates) {
+      mergeAttempt(attempts, update);
+      let merged = attempts.get(update.attemptId);
+      if (defaultStartedAt && merged && merged.state === 'started' && merged.startedAt === undefined) {
+        merged = { ...merged, startedAt: update.observedAt };
+        attempts.set(update.attemptId, merged);
+      }
+      if (validateEndedAfterStarted) {
+        const effectiveStart = merged?.startedAt;
+        const effectiveEnd = update.endedAt ?? merged?.endedAt;
+        if (effectiveStart !== undefined && effectiveEnd !== undefined && effectiveEnd < effectiveStart) {
+          throw new Error('Invalid --ended-at: cannot be earlier than startedAt.');
+        }
+      }
+    }
     const observedAt = Math.max(input.observedAt, previous?.observedAt ?? 0);
     const assignments = boundSessionAttempts([...attempts.values()], now);
     writePrivate(path, JSON.stringify({

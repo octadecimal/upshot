@@ -113,6 +113,18 @@ child performs its own assigned planning or preview work, returns questions and
 triage decisions to the coordinator, never owns Git mutations (commits, pushes,
 or pull requests), and never starts a second planner.
 
+**CLI boundary and dashboard observations.** Run repo-scoped `plans` commands
+(`plans check`, `plans status`, `plans ready`) through the repository's pinned
+command in `AGENTS.md`. Always run machine-local `dashboard` commands
+(`resolve`, `publish`, `t3-publish`, `hooks`, `snapshot`, etc.) through the
+active installed plugin's `tools/upshot.mjs`. For formal planning in a
+registered repository, resolve once at planning start (`dashboard resolve`),
+skip quietly when unregistered or ambiguous, and publish frontier planner
+authoring (`--kind plan`) and opted-in cross-provider plan adversary reviews
+(`--kind review`) under the planning coordinator's `runId` using single-line
+[dashboard publish](../../references/routed-assignments.md#publish-dashboard-observations)—never
+publishing prompts, credentials, private notes, or raw filesystem paths.
+
 Use the user's latest intent:
 
 | Intent | Behavior |

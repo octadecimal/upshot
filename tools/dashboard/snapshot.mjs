@@ -465,7 +465,7 @@ function describeProject(entry, source, now) {
       harness: text(candidate?.harness) ?? text(record.harness),
       model: text(record.actualModelId) ?? text(record.modelId),
       subscription: text(task?.subscription) ?? text(record.subscription),
-      role: isSession ? 'Session' : record.kind === 'review' ? 'Review' : 'Implementation',
+      role: isSession ? 'Session' : record.kind === 'plan' ? 'Planning' : record.kind === 'review' ? 'Review' : 'Implementation',
       ...(sessionSource ? { source: sessionSource } : {}),
       rationale: text(task?.rationale) ?? text(record.rationale)
         ?? (reason?.routeId === record.routeId ? text(reason?.reason?.code) : undefined),

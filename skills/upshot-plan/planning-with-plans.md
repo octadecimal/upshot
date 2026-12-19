@@ -40,10 +40,13 @@ when each step happens.
 | [CI completion](../../references/ci-completion.md) | Observing checks on the current head, and who may merge what |
 
 Commands, the default branch's checks, and the merge command come from the
-repository's `AGENTS.md`. Run the plan tools with the command it names for
-`plans check`, `plans status`, and `plans ready`. For first adoption, establish
-the shared command through project setup and use it to validate the new plan.
-Read the default branch's name from the remote.
+repository's `AGENTS.md`. Run repo-scoped `plans` commands (`plans check`,
+`plans status`, and `plans ready`) through the pinned command `AGENTS.md`
+names; always run machine-local `dashboard` commands (`resolve`, `publish`,
+`t3-publish`, `hooks`, `snapshot`, etc.) through the active installed plugin's
+`tools/upshot.mjs`. For first adoption, establish the shared `plans` command
+through project setup and use it to validate the new plan. Read the default
+branch's name from the remote.
 
 ## What a request authorizes
 
@@ -105,6 +108,12 @@ Do these in order, once the subject is clear:
    [delivery checkpoint](../../references/delivery-checkpoint.md). When the
    user chose the independent approach, run it now, before you form or write
    an approach of your own to send.
+4. **Resolve dashboard registration once.** Run
+   `node <plugin-root>/tools/upshot.mjs dashboard resolve` from the active
+   installed plugin: when `registered` is `true`, record `projectId` and
+   generate one `runId` UUID in the private delivery checkpoint so planner
+   authoring and opted-in plan reviews publish under that run. Skip quietly
+   when unregistered or ambiguous.
 
 Then read the repository's `AGENTS.md` and, when it exists, the planning
 index `docs/plans.md` and only the plans this subject touches. For first
@@ -200,7 +209,20 @@ provider-restricted material outside consent into the draft plan or index edit.
 The coordinator retains sole Git ownership (the planner never stages, commits,
 pushes, or opens a pull request). Degrade to inline drafting only when subagent
 dispatch is absent from the live tool schema, disclosing the missing
-capability.
+capability. When publishing for a registered project under
+[dashboard observations](../../references/routed-assignments.md#publish-dashboard-observations),
+publish frontier planner authoring (or inline drafting) with `--kind plan` via
+the active plugin's single-line `dashboard publish` (`--state started` on
+dispatch/start with single-quoted `--title` to avoid shell expansion of
+backticks/`$`, confirmed `--model`/`--harness`, and `--worktree <path>` when in
+a linked worktree; `--state completed|cancelled|failed` when the planner
+returns or stops; new `attemptId` under the same task `id` for triage or
+revision passes), never publishing prompts, credentials, private notes, or raw
+filesystem paths:
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id plan-<slug> --attempt <attemptId> --kind plan --state started --title '<title>' --model <model> --harness <harness> [--worktree <path>]
+```
 
 - **The format.** Follow [the plan format](../../references/plan-format.md)
   and start a new plan from its
@@ -284,7 +306,13 @@ pushing or opening the pull request:
    [replacement procedure](../../references/cross-provider-review.md#replacement-after-a-rejection)
    says. If the review still cannot run, follow the planning
    [unavailable procedure](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached)
-   before pushing or opening any pull request.
+   before pushing or opening any pull request. For a registered project,
+   publish the opted-in plan review under the planning coordinator's `runId`
+   using the active plugin's single-line `dashboard publish` with
+   `--kind review` (`--state started` on dispatch, a new `attemptId` on a
+   qualifying replacement, and `--state completed|failed|cancelled` when the
+   review arrives or terminates), never publishing prompts, credentials,
+   private notes, or raw paths.
 4. **Planner-owned triage and local recheck.** Send the adversary findings back
    to the same frontier planner subagent (via continuation where supported, or
    a fresh planner follow-up carrying the reviewed snapshot/plan and findings)

@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
 import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../tools/dashboard/hooks-config.mjs';
-import { publishObservation, readObservations, sanitizeAttempt } from '../tools/dashboard/observations.mjs';
+import { mergeAttempt, publishObservation, readObservations, sanitizeAttempt } from '../tools/dashboard/observations.mjs';
 import { openRegistry } from '../tools/dashboard/registry.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
 import { sanitizeOverlayEvidence, stageDashboard } from '../tools/dashboard/stage.mjs';
@@ -1203,4 +1203,525 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   assert.equal(runHooks(['status', '--harness', 'other']).code, 2);
   assert.equal(runHooks(['enable', '--harness', 'other']).code, 2);
   assert.equal(runHooks(['status', 'extra']).code, 2);
+});
+
+test('mergeAttempt carries forward omitted descriptive and correlation fields while keeping explicit values and sticky terminals', (t) => {
+  const { project } = setup(t);
+  const root = project('carry-demo');
+  const now = Date.parse('2026-12-19T00:00:00Z');
+  const sha = text => createHash('sha256').update(text).digest('hex');
+  const sessionKey = sha('session-1');
+  const worktreeKey = sha('worktree-1');
+
+  // sanitizeAttempt and sanitizeOverlayEvidence accept kind: "plan" and snapshot maps it to role: "Planning" at Tier 1.
+  const planAttempt = sanitizeAttempt({
+    id: 'plan-task',
+    attemptId: 'plan-att-1',
+    state: 'started',
+    kind: 'plan',
+    source: 'claude-hook',
+    sessionKey,
+    worktreeKey,
+    sequence: 2,
+    sliceRef: 'demo/1',
+    title: 'Draft architecture plan',
+    modelId: 'model-a',
+    actualModelId: 'model-a-high',
+    harness: 'harness-a',
+    subscription: 'Sub A',
+    rationale: 'Frontier planner',
+    learning: { summary: 'Clear structure', detail: 'Scoped cleanly' },
+    startedAt: now - 30_000,
+    poolIds: ['pool-a', 'pool-b'],
+  }, now - 30_000, now);
+  assert.equal(planAttempt.kind, 'plan');
+  assert.equal(planAttempt.source, undefined, 'source is only allowed on kind: "session"');
+
+  const overlay = sanitizeOverlayEvidence({
+    version: 1,
+    observedAt: now,
+    projects: [{
+      id: 'proj-1',
+      observedAt: now,
+      assignments: [{ id: 'plan-task', attemptId: 'plan-att-1', state: 'started', kind: 'plan', title: 'Overlay plan' }],
+    }],
+  }, [{ id: 'proj-1', path: root, name: 'Carry' }], now);
+  assert.equal(overlay.projects[0].assignments[0].kind, 'plan');
+
+  // Concise terminal update carries forward all omitted descriptive/correlation fields while explicit values win.
+  const attempts = new Map();
+  mergeAttempt(attempts, { ...planAttempt, firstObservedAt: now - 30_000 });
+  const conciseComplete = sanitizeAttempt({
+    id: 'plan-task',
+    attemptId: 'plan-att-1',
+    state: 'completed',
+    actualModelId: 'model-a-final',
+    endedAt: now - 1000,
+  }, now - 1000, now);
+  mergeAttempt(attempts, { ...conciseComplete, firstObservedAt: now - 1000 });
+
+  const merged = attempts.get('plan-att-1');
+  assert.equal(merged.state, 'completed');
+  assert.equal(merged.startedAt, now - 30_000);
+  assert.equal(merged.endedAt, now - 1000);
+  assert.equal(merged.firstObservedAt, now - 30_000);
+  assert.equal(merged.kind, 'plan');
+  assert.equal(merged.sessionKey, sessionKey);
+  assert.equal(merged.worktreeKey, worktreeKey);
+  assert.equal(merged.sequence, 2);
+  assert.equal(merged.sliceRef, 'demo/1');
+  assert.equal(merged.title, 'Draft architecture plan');
+  assert.equal(merged.modelId, 'model-a');
+  assert.equal(merged.actualModelId, 'model-a-final');
+  assert.equal(merged.harness, 'harness-a');
+  assert.equal(merged.subscription, 'Sub A');
+  assert.equal(merged.rationale, 'Frontier planner');
+  assert.deepEqual(merged.learning, { summary: 'Clear structure', detail: 'Scoped cleanly' });
+  assert.deepEqual(merged.poolIds, ['pool-a', 'pool-b']);
+
+  // Delayed non-terminal update cannot revive terminal state or overwrite explicit fields.
+  const delayed = sanitizeAttempt({
+    id: 'plan-task',
+    attemptId: 'plan-att-1',
+    state: 'started',
+    title: 'Stale title',
+  }, now, now);
+  mergeAttempt(attempts, { ...delayed, firstObservedAt: now });
+  assert.equal(attempts.get('plan-att-1').state, 'completed');
+  assert.equal(attempts.get('plan-att-1').title, 'Draft architecture plan');
+
+  // Snapshot maps kind: "plan" to role: "Planning" and keeps it at Tier 1.
+  const snapshot = buildDashboardSnapshot(
+    [{ id: 'proj-1', path: root, name: 'Carry' }],
+    { projects: [{ id: 'proj-1', observedAt: now, assignments: [merged] }] },
+    'proj-1',
+    now,
+  );
+  assert.equal(snapshot.projects[0].tasks[0].role, 'Planning');
+  assert.equal(snapshot.projects[0].tasks[0].title, 'Draft architecture plan');
+  assert.equal(snapshot.projects[0].tasks[0].startedAt, new Date(now - 30_000).toISOString());
+  assert.equal(snapshot.projects[0].tasks[0].endedAt, new Date(now - 1000).toISOString());
+});
+
+test('single-line dashboard publish CLI supports Implementation, Planning, and Review with carry-forward, strict validation, and Tier-3 deduplication', (t) => {
+  const { command, home, json, scratch } = setup(t);
+  const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+  });
+  const initRepo = (name) => {
+    const dir = join(scratch, name);
+    cpSync(new URL('./fixtures/slice-browser/', import.meta.url), dir, { recursive: true });
+    runGit(dir, ['init', '-b', 'main']);
+    runGit(dir, ['config', 'user.email', 'test@example.com']);
+    runGit(dir, ['config', 'user.name', 'Test User']);
+    runGit(dir, ['add', '.']);
+    runGit(dir, ['commit', '-m', 'init']);
+    return realpathSync.native(dir);
+  };
+
+  const mainRepo = initRepo('cli-pub-main');
+  const linkedWt = join(scratch, 'cli-pub-linked');
+  const secondLinkedWt = join(scratch, 'cli-pub-linked-2');
+  runGit(mainRepo, ['worktree', 'add', '-b', 'feat-slice-4', linkedWt]);
+  runGit(mainRepo, ['worktree', 'add', '-b', 'feat-slice-4b', secondLinkedWt]);
+  const canonicalLinked = realpathSync.native(linkedWt);
+  const expectedLinkedKey = createHash('sha256').update(canonicalLinked).digest('hex');
+
+  const otherRepo = initRepo('cli-pub-other');
+  const unregRepo = initRepo('cli-pub-unregistered');
+
+  const entry = json('register', mainRepo, '--name', 'Main');
+  const runId = '66666666-6666-4666-8666-666666666666';
+  const hookRunId = '77777777-7777-4777-8777-777777777777';
+  const now = Date.now();
+  const tStart = now - 20_000;
+  const tBeat = now - 10_000;
+  const tEnd = now - 2_000;
+
+  // Helper to run publish with a specific cwd.
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const publishIn = (cwd, ...args) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', 'publish', ...args], {
+      cwd, env, encoding: 'utf8', windowsHide: true,
+    });
+    return { code: status, stdout, stderr };
+  };
+
+  // 1. Implementation slice started via single-line flags with --worktree and repeatable --pool.
+  const implStart = json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'slice-impl',
+    '--attempt', 'slice-impl-att-1',
+    '--state', 'started',
+    '--slice', 'saved-workspaces/4',
+    '--title', 'Implement single-line publish',
+    '--model', 'model-impl',
+    '--harness', 'harness-impl',
+    '--worktree', linkedWt,
+    '--observed-at', String(tStart),
+    '--rationale', 'Fastest eligible worker',
+    '--subscription', 'Included plan',
+    '--pool', 'pool-alpha',
+    '--pool', 'pool-beta',
+  );
+  assert.equal(implStart.published, true);
+  assert.equal(implStart.projectId, entry.id);
+  assert.equal(implStart.runId, runId);
+
+  // Heartbeat without --started-at preserves original startedAt and all descriptive metadata.
+  const implBeat = json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'slice-impl',
+    '--attempt', 'slice-impl-att-1',
+    '--state', 'started',
+    '--observed-at', String(tBeat),
+  );
+  assert.equal(implBeat.published, true);
+
+  // 2. Planning attempt (--kind plan) resolving project from --worktree (linked) and deduplicating Tier-3 hook bar.
+  const planStart = json(
+    'publish',
+    '--run', runId,
+    '--id', 'plan-author',
+    '--attempt', 'plan-author-att-1',
+    '--kind', 'plan',
+    '--state', 'started',
+    '--title', 'Author reliability plan',
+    '--model', 'model-planner',
+    '--harness', 'harness-planner',
+    '--worktree', linkedWt,
+    '--observed-at', String(tStart),
+  );
+  assert.equal(planStart.published, true);
+  assert.equal(planStart.projectId, entry.id);
+
+  // Seed an active Tier-3 claude-hook session in the same linked worktree.
+  const hookFile = join(scratch, 'hook-session.json');
+  writeFileSync(hookFile, JSON.stringify({
+    version: 1,
+    projectId: entry.id,
+    runId: hookRunId,
+    observedAt: tBeat,
+    assignments: [{
+      id: 'claude-hook-wt',
+      attemptId: 'claude-hook-wt-t1',
+      state: 'started',
+      kind: 'session',
+      source: 'claude-hook',
+      worktreeKey: expectedLinkedKey,
+      title: 'Claude Code · feat-slice-4',
+      harness: 'claude-code',
+      startedAt: tStart,
+    }],
+  }));
+  json('publish', hookFile);
+
+  // Active Tier-1 assignments suppress the Tier-3 hook session in the same linked worktree.
+  const snapActive = json('snapshot').snapshot;
+  const projActive = snapActive.projects.find(p => p.id === entry.id);
+  assert.equal(projActive.tasks.some(task => task.kind === 'session'), false, 'Tier-3 hook bar must be deduplicated');
+  const activePlan = projActive.tasks.find(task => task.role === 'Planning');
+  assert.ok(activePlan, 'expected Planning task in snapshot');
+  assert.equal(activePlan.title, 'Author reliability plan');
+  assert.equal(activePlan.startedAt, new Date(tStart).toISOString());
+
+  // 3. Review attempt (--kind review) with same-repo primary checkout --worktree (accepted without worktreeKey).
+  const reviewStart = json(
+    'publish',
+    '--project-path', mainRepo,
+    '--run', runId,
+    '--id', 'review-slice-4',
+    '--attempt', 'review-slice-4-att-1',
+    '--kind', 'review',
+    '--state', 'started',
+    '--slice', 'saved-workspaces/4',
+    '--title', 'Review slice 4',
+    '--model', 'model-reviewer',
+    '--harness', 'harness-reviewer',
+    '--worktree', mainRepo,
+    '--observed-at', String(tStart),
+  );
+  assert.equal(reviewStart.published, true);
+
+  // Concise terminal updates preserve startedAt, sliceRef, title, modelId, harness, worktreeKey, and poolIds.
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'slice-impl',
+    '--attempt', 'slice-impl-att-1',
+    '--state', 'completed',
+    '--actual-model', 'model-impl-v2',
+    '--observed-at', String(tEnd),
+  );
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'plan-author',
+    '--attempt', 'plan-author-att-1',
+    '--state', 'completed',
+    '--observed-at', String(tEnd),
+  );
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'review-slice-4',
+    '--attempt', 'review-slice-4-att-1',
+    '--state', 'completed',
+    '--observed-at', String(tEnd),
+  );
+
+  // Running inside a linked worktree WITHOUT --worktree must resolve the project from cwd but NOT auto-attach worktreeKey.
+  const cwdPublish = publishIn(
+    linkedWt,
+    '--run', runId,
+    '--id', 'cwd-no-wt',
+    '--attempt', 'cwd-no-wt-att-1',
+    '--state', 'started',
+    '--title', 'Coordinator in linked worktree',
+    '--observed-at', String(tBeat),
+  );
+  assert.equal(cwdPublish.code, 0, cwdPublish.stderr);
+  assert.equal(JSON.parse(cwdPublish.stdout).published, true);
+
+  const storedRun = JSON.parse(readFileSync(
+    join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json'), 'utf8',
+  ));
+  const storedById = new Map(storedRun.assignments.map(a => [a.id, a]));
+  const storedImpl = storedById.get('slice-impl');
+  assert.equal(storedImpl.state, 'completed');
+  assert.equal(storedImpl.startedAt, tStart);
+  assert.equal(storedImpl.endedAt, tEnd);
+  assert.equal(storedImpl.sliceRef, 'saved-workspaces/4');
+  assert.equal(storedImpl.title, 'Implement single-line publish');
+  assert.equal(storedImpl.modelId, 'model-impl');
+  assert.equal(storedImpl.actualModelId, 'model-impl-v2');
+  assert.equal(storedImpl.harness, 'harness-impl');
+  assert.equal(storedImpl.worktreeKey, expectedLinkedKey);
+  assert.deepEqual(storedImpl.poolIds, ['pool-alpha', 'pool-beta']);
+
+  const storedPlan = storedById.get('plan-author');
+  assert.equal(storedPlan.kind, 'plan');
+  assert.equal(storedPlan.state, 'completed');
+  assert.equal(storedPlan.startedAt, tStart);
+  assert.equal(storedPlan.endedAt, tEnd);
+  assert.equal(storedPlan.worktreeKey, expectedLinkedKey);
+
+  const storedReview = storedById.get('review-slice-4');
+  assert.equal(storedReview.kind, 'review');
+  assert.equal(storedReview.state, 'completed');
+  assert.equal(storedReview.worktreeKey, undefined, 'primary checkout --worktree must not attach worktreeKey');
+
+  const storedCwd = storedById.get('cwd-no-wt');
+  assert.equal(storedCwd.worktreeKey, undefined, 'omitting --worktree must never auto-attach process.cwd()');
+
+  const snapAfter = json('snapshot').snapshot;
+  const projAfter = snapAfter.projects.find(p => p.id === entry.id);
+  const roles = new Set(projAfter.tasks.map(t => t.role));
+  assert.equal(roles.has('Implementation'), true);
+  assert.equal(roles.has('Planning'), true);
+  assert.equal(roles.has('Review'), true);
+
+  // 4. Unregistered repository skips cleanly (exit 0) when --project is omitted, with zero observation writes.
+  const skipped = publishIn(
+    unregRepo,
+    '--run', runId,
+    '--id', 'skip-task',
+    '--attempt', 'skip-att-1',
+    '--state', 'started',
+  );
+  assert.equal(skipped.code, 0, skipped.stderr);
+  assert.deepEqual(JSON.parse(skipped.stdout), { published: false, skipped: true, reason: 'unregistered' });
+
+  // 5. Fail-loud validation: every malformed flag exits 2 naming the flag and writes nothing.
+  const runFilePath = join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json');
+  const beforeInvalid = readFileSync(runFilePath, 'utf8');
+  const baseValid = ['publish', '--project', entry.id, '--run', runId, '--id', 'bad-check', '--attempt', 'bad-att', '--state', 'started'];
+  const invalidCases = [
+    [['publish', '--project', entry.id, '--run', 'not-a-uuid', '--id', 't1', '--attempt', 'a1', '--state', 'started'], /--run/],
+    [['publish', '--project', entry.id, '--run', runId, '--id', 'bad id', '--attempt', 'a1', '--state', 'started'], /--id/],
+    [['publish', '--project', entry.id, '--run', runId, '--id', 't1', '--attempt', 'bad attempt', '--state', 'started'], /--attempt/],
+    [['publish', '--project', entry.id, '--run', runId, '--id', 't1', '--attempt', 'a1', '--state', 'bogus'], /--state/],
+    [[...baseValid, '--kind', 'session'], /--kind/],
+    [[...baseValid, '--kind', 'unknown'], /--kind/],
+    [[...baseValid, '--slice', 'NOT_A_SLICE'], /--slice/],
+    [[...baseValid, '--model', 'bad model'], /--model/],
+    [[...baseValid, '--actual-model', 'bad actual'], /--actual-model/],
+    [[...baseValid, '--harness', 'bad harness'], /--harness/],
+    [[...baseValid, '--title', '   '], /--title/],
+    [[...baseValid, '--title', 'x'.repeat(161)], /--title/],
+    [[...baseValid, '--title', 'bad\x07title'], /--title/],
+    [[...baseValid, '--subscription', 'x'.repeat(81)], /--subscription/],
+    [[...baseValid, '--rationale', 'x'.repeat(401)], /--rationale/],
+    [[...baseValid, '--pool', 'good-pool', '--pool', 'bad pool'], /--pool/],
+    [[...baseValid, '--observed-at', 'abc'], /--observed-at/],
+    [[...baseValid, '--observed-at', String(Date.now() + 60_000)], /--observed-at/],
+    [[...baseValid, '--started-at', '12.5'], /--started-at/],
+    [[...baseValid, '--ended-at', String(tStart - 1), '--started-at', String(tStart)], /--ended-at/],
+    [[...baseValid, '--worktree', '\\\\server\\share\\wt'], /--worktree/],
+    [[...baseValid, '--worktree', join(scratch, 'does-not-exist')], /--worktree/],
+    [[...baseValid, '--worktree', scratch], /--worktree/],
+    [[...baseValid, '--worktree', otherRepo], /--worktree/],
+    [['publish', '--project', 'unregistered-id', '--run', runId, '--id', 't1', '--attempt', 'a1', '--state', 'started'], /--project/],
+    [['publish', hookFile, '--run', runId, '--id', 't1', '--attempt', 'a1', '--state', 'started'], /Cannot combine/],
+  ];
+  for (const [args, pattern] of invalidCases) {
+    const res = command(...args);
+    assert.equal(res.code, 2, `expected exit 2 for ${args.join(' ')}`);
+    assert.match(res.stderr, pattern, `expected ${pattern} in stderr for ${args.join(' ')}: ${res.stderr}`);
+  }
+  assert.equal(readFileSync(runFilePath, 'utf8'), beforeInvalid, 'malformed publish flags must produce zero writes');
+
+  // 6. Ambiguous project registration without --project exits 2 with zero writes.
+  json('register', linkedWt, '--name', 'Main Linked');
+  const ambiguousRes = publishIn(
+    secondLinkedWt,
+    '--run', runId,
+    '--id', 'ambig-task',
+    '--attempt', 'ambig-att',
+    '--state', 'started',
+  );
+  assert.equal(ambiguousRes.code, 2);
+  assert.match(ambiguousRes.stderr, /Ambiguous/);
+  assert.equal(readFileSync(runFilePath, 'utf8'), beforeInvalid);
+});
+
+test('mergeAttempt never backfills from losing stale updates and single-line publish rejects endedAt earlier than carried-forward startedAt', (t) => {
+  const { command, home, json, project } = setup(t);
+  const root = project('review-regression');
+  const entry = json('register', root, '--name', 'Regression');
+  const runId = '88888888-8888-4888-8888-888888888888';
+  const now = Date.now();
+  const tBase = now - 10_000;
+
+  // Finding 2: a late started update after completed Implementation must not pollute omitted fields.
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'impl-only',
+    '--attempt', 'impl-only-att-1',
+    '--state', 'completed',
+    '--title', 'Impl',
+    '--observed-at', String(tBase),
+  );
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'impl-only',
+    '--attempt', 'impl-only-att-1',
+    '--state', 'started',
+    '--kind', 'review',
+    '--slice', 'demo/9',
+    '--model', 'stale-model',
+    '--started-at', String(tBase + 4_000),
+    '--observed-at', String(tBase + 4_000),
+  );
+
+  const runFilePath = join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json');
+  const storedAfterLate = JSON.parse(readFileSync(runFilePath, 'utf8'));
+  const implRecord = storedAfterLate.assignments.find(a => a.attemptId === 'impl-only-att-1');
+  assert.equal(implRecord.state, 'completed');
+  assert.equal(implRecord.kind, undefined, 'stale started must not turn Implementation into Review');
+  assert.equal(implRecord.sliceRef, undefined, 'stale started must not backfill sliceRef');
+  assert.equal(implRecord.modelId, undefined, 'stale started must not backfill modelId');
+  assert.equal(implRecord.startedAt, undefined, 'stale started must not backfill startedAt');
+  assert.equal(implRecord.endedAt, tBase);
+
+  const snap = json('snapshot').snapshot;
+  const task = snap.projects.find(p => p.id === entry.id).tasks.find(item => item.title === 'Impl');
+  assert.equal(task.role, 'Implementation');
+  assert.equal(task.sliceRef, undefined);
+  assert.equal(task.model, undefined);
+  assert.equal(task.startedAt, null);
+
+  // Finding 3: single-line flag mode rejects endedAt earlier than carried-forward startedAt with zero writes.
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'bounded-task',
+    '--attempt', 'bounded-att-1',
+    '--state', 'started',
+    '--title', 'Bounded work',
+    '--observed-at', String(tBase),
+  );
+  const beforeBadEnd = readFileSync(runFilePath, 'utf8');
+
+  const explicitBadEnd = command(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'bounded-task',
+    '--attempt', 'bounded-att-1',
+    '--state', 'completed',
+    '--ended-at', String(tBase - 50_000),
+    '--observed-at', String(tBase),
+  );
+  assert.equal(explicitBadEnd.code, 2);
+  assert.match(explicitBadEnd.stderr, /--ended-at/);
+  assert.equal(readFileSync(runFilePath, 'utf8'), beforeBadEnd, 'explicit inverted --ended-at must not mutate run file');
+
+  const implicitBadEnd = command(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'bounded-task',
+    '--attempt', 'bounded-att-1',
+    '--state', 'completed',
+    '--observed-at', String(tBase - 50_000),
+  );
+  assert.equal(implicitBadEnd.code, 2);
+  assert.match(implicitBadEnd.stderr, /--ended-at/);
+  assert.equal(readFileSync(runFilePath, 'utf8'), beforeBadEnd, 'defaulted inverted endedAt must not mutate run file');
+
+  // Combined timeline-v2 + carry-forward regression: post-terminal ciGreenAt preserves carried-forward metadata
+  // while terminal state stays sticky and stale non-terminal fields are not backfilled.
+  const combinedAttempts = new Map();
+  mergeAttempt(combinedAttempts, {
+    id: 'combo-task',
+    attemptId: 'combo-att-1',
+    state: 'started',
+    sliceRef: 'demo/1',
+    title: 'Combo slice',
+    modelId: 'model-a',
+    harness: 'harness-a',
+    startedAt: tBase - 20_000,
+    observedAt: tBase - 20_000,
+    firstObservedAt: tBase - 20_000,
+  });
+  mergeAttempt(combinedAttempts, {
+    id: 'combo-task',
+    attemptId: 'combo-att-1',
+    state: 'completed',
+    endedAt: tBase - 5_000,
+    observedAt: tBase - 5_000,
+    firstObservedAt: tBase - 5_000,
+  });
+  mergeAttempt(combinedAttempts, {
+    id: 'combo-task',
+    attemptId: 'combo-att-1',
+    state: 'started',
+    kind: 'review',
+    ciGreenAt: tBase - 1_000,
+    observedAt: tBase - 1_000,
+    firstObservedAt: tBase - 1_000,
+  });
+  const combo = combinedAttempts.get('combo-att-1');
+  assert.equal(combo.state, 'completed');
+  assert.equal(combo.kind, undefined, 'post-terminal stale started must not overwrite omitted Implementation kind');
+  assert.equal(combo.startedAt, tBase - 20_000);
+  assert.equal(combo.endedAt, tBase - 5_000);
+  assert.equal(combo.ciGreenAt, tBase - 1_000);
+  assert.equal(combo.sliceRef, 'demo/1');
+  assert.equal(combo.title, 'Combo slice');
+  assert.equal(combo.modelId, 'model-a');
+  assert.equal(combo.harness, 'harness-a');
 });
