@@ -685,38 +685,45 @@ files.
 
 ### Slice 8: Desktop Timeline
 
-- **Status:** in progress
+- **Status:** merged in #259
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+The wide page has the approved Timeline over live data: plans, slices, tasks and ad-hoc sessions
+in rows, with one grid, one header and one meaning per mark. Its rules are a typed model in
+`app/shared/timeline/`, ported from 3.x with the test cases. The browser places the bars from
+times in their styles, so a moment that passes draws no row again. A phone keeps its placeholder,
+and a selection marks its row or milestone until Slice 9 adds the inspector.
 
-Mockup: [Desktop baseline](mockups/dashboard-4/8.html)
+Rules:
 
-**Outcome** The approved Timeline works in the new app: one meaning per mark, one
-header, and live bars.
-
-The slice covers the behavior in the old plan's
-[Slice 1](timeline-redesign.md#slice-1-timeline-model-helpers-for-the-redesign),
-[Slice 2](timeline-redesign.md#slice-2-bars-rows-and-color-encoding),
-[Slice 3](timeline-redesign.md#slice-3-plan-preview-lanes-and-ad-hoc-order) and
-[Slice 4](timeline-redesign.md#slice-4-timeline-header-live-and-grid-layer), read with
-[What carries over](#what-carries-over-from-the-timeline-redesign):
-
-- A typed, pure model in `app/shared/` for segments, stages, lanes, pips,
-  concurrency and ranges. Port the logic and its test cases from
-  `timeline-model.js` instead of rewriting the rules.
-- Rows, fills for each color mode, lifecycle rings, labels, plan preview lanes,
-  the ad-hoc group's order, milestones, the navigator, the axis, the grid layer,
-  panning, `Live` and drag to zoom.
-- The quiet mark: a running bar's cap turns amber and stops pulsing.
-- Time moves without re-rendering every row. A chart with 200 slices stays smooth.
-
-**Verify** The ported model tests pass, with the cases from #239. Component and
-journey tests cover each item in the old slices' verify lists except those about
-removed files. Zoom and selection survive a live update. Color never carries a
-meaning alone: every state also has a shape or a word.
+- `app/shared/timeline/` decides what a project's history means, and a screen only draws it.
+  `timelineOf` gives a project's whole history, `viewOf` what a choice shows of it, and neither
+  knows the time. `summaryOf` has the counts, the attention list and the latest merges for the
+  inspector's overview. An open span ends at `Infinity`.
+- The selection is in the address, and `useSelection` in `app/client/timeline/selection.ts` is the
+  only way to read or change it. A slice is `slice=sync/3`, as on every screen. Anything else is
+  `item=`, with `plan:sync.md`, `task:<id>`, `milestone:<id>` or `sessions`. The first selection
+  adds one entry to the history and a later one replaces it, so one step back leaves them all.
+  A name that the project no longer has stays in the address and marks nothing.
+- `useView` holds the range, an own window, the zone, the order, the color and Merged for each
+  project while the page is open. A window is never in the address. `windowOf` turns the range or
+  own window into times, and `panned` and `zoomedTo` change it. `null` means that it is live again.
+- What changes with time reads the moment through `useMoving` with one plain value, inside
+  `MovingWindow`. `useNow` in a row would draw that row every ten seconds. A journey counts this
+  with 200 slices.
+- A mark stands at a time through `usePlace` and `timeline.css`. A bar without an end stops at
+  `useDataTime`, and its cap rests while the server is away.
+- Stripes mean waiting, a cap means that a bar grows, an outline means that no task was recorded,
+  and a low bar failed. A color never says this alone. A new state needs a shape or a word too.
+- Rows get no callback. One listener on the chart reads `data-select` and `data-toggle`, so a new
+  control in a row names what it does with one of them.
+- Escape closes one thing. The chart takes it only while no popover or dialog is open, the focus
+  is in the chart or nowhere, and a drag or an own window is there to end. It then calls
+  `preventDefault`, and the inspector must look at `defaultPrevented` before it closes.
+- Which rows are open stays in the chart's own state until the page leaves the Timeline. A task that
+  becomes the selection opens its slice's row or the ad-hoc group once. The person can close it
+  again, and the task stays selected.
 
 ### Slice 9: Timeline inspector and phone Timeline
 
@@ -787,41 +794,39 @@ text alternative to it.
 
 ### Slice 11: Insights and Settings
 
-- **Status:** in progress
+- **Status:** merged in #262
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 6, and Slice 15
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+On the PC, Insights shows the learning results, the rules that choose a model, and the model
+profiles. Settings has General, Routing, Learning, Providers and Startup. They use the 3.x stores
+and checks, so 3.x and 4.0 can be used side by side. When somebody else changed the same file, what
+was typed stays, and the person reloads or applies it again. The refresh interval is gone.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the Settings frame on
-the Devices screen. The content follows the 3.x panels.
+`ui-prefs.json` holds only what 3.5 accepts. Plan as the default view is in the app's database,
+which wins when both are set.
 
-**Outcome** Members manage everything they could in 3.x, plus provider access, from
-the PC.
+Rules:
 
-The slice covers:
-
-- Insights: learning results, the policy stack and model profiles, as in 3.x.
-- Settings sections: General (time zone, default view and scope), Routing
-  (preferences, with the tracked project file read-only), Learning, Providers (Slice
-  6's switches, the last result, credit answers and manual readings), and Startup
-  (Slice 15's switch and status). Slice 16 adds Devices.
-- The same stores, checks and revision conflicts as 3.x. A conflict keeps what was
-  typed and offers reload or apply again.
-- The refresh interval goes, because updates are live.
-- `ui-prefs.json` keeps only values that 3.5 accepts. 3.5 refuses the whole file for
-  one unknown key or view. So Plan as the default view, and every new preference, go
-  in the app's database, which wins when both are set. The stored refresh interval is
-  kept for 3.x.
-- These write routes exist only on the PC listener.
-
-**Verify** The 3.x rules in `insights-settings.test.mjs` and
-`dashboard-api.test.mjs` have equivalents, including unknown keys kept on save, two
-editors, a read-only file, links refused, and two-step confirmation for a reset. The
-v3.5.0 reader accepts `ui-prefs.json` after every setting has been changed, Plan as
-the default view included. A test lists every route marked for phones and finds none
-of these.
+- A settings section is one entry in `SECTIONS` in `app/client/settings/index.tsx`: the `section` in
+  the address, a name, a lead and a component. All sections stay mounted, so a draft survives a look
+  at another one. Build a section from `Part`, `Line`, `Switch` and `AskedFirst` in `parts.tsx`.
+- Read what a section needs with `useAnswer` and show it with `Answered`, which has the words for
+  loading, an error, a PC that does not answer, and a device that may not see it. Send with
+  `useSending`. A form that two people can edit uses `useDraft` and `SaveBar`.
+- `useGeneral` has the zone, the default view and whether lists begin without what is merged. A
+  choice on a screen goes before it. Every clock goes through `clockTime`, which knows the zone.
+- A new preference goes in the `preferences` table. `ui-prefs.json` never gets a key or value that
+  v3.5.0 refuses. A test runs that version's reader.
+- Change a 3.x file only through `app/server/library`, with the revision that the page read. The 3.x
+  check has the last word, and a refused save leaves the file as it was.
+- `routesOf` in `app/server/listener` lists every route. A route of the settings, the insights, the
+  quota or the startup is never for phones, and a test lists them.
+- `sections.subscribe` is for a page only, because the quota readers and the look at the files follow
+  `isFollowed`. An area of the server that listens uses `sections.watch`.
+- The server looks at the settings' files only while a page is open. A new file goes in
+  `watchedFiles`.
+- The demo's settings are files in its temporary home, written by `app/server/settings/demo.ts`.
 
 ### Slice 12: Questions, replies and the agent commands
 
@@ -900,38 +905,35 @@ Rules:
 
 ### Slice 14: Plan reader and comments
 
-- **Status:** in progress
+- **Status:** merged in #260
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 12
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`/plan` shows the whole text of a plan on a phone or a PC, with its contents, its progress, the
+header of each slice and links between slices and plans. A person comments on a paragraph, edits
+the comment while it waits, and sees what became of it. The page names the version shown, says
+when its text changed, and marks a proposed plan as read. The text comes from
+`GET /api/plan-text`, because the live sections hold only what a list shows.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the plan reader,
-contents, comment thread and slice screens
+Rules:
 
-**Outcome** A person reads a whole plan comfortably on either screen and comments on
-a paragraph.
-
-The slice covers:
-
-- The plan from Slice 2's blocks: real headings, lists, tables and code, slice
-  headers with state, dependencies and merge rule, contents, progress, and links
-  between slices and plans.
-- Safe rendering as in [Security model](#security-model). Mockup links name the
-  file and do not open it.
-- Comments on a block: thread, count, waiting edits and the four states. A changed
-  paragraph shows the old excerpt, and an outdated comment stays near its heading.
-- A plan that changes while open keeps the reading position, and says it changed.
-- When a plan has several versions, the reader names the one shown and lets the person
-  switch. The default branch comes first, except when a link names another.
-- "Mark as read" for a proposed plan.
-
-**Verify** Tests render every plan in this repository without error, and a hostile
-plan with scripts, event handlers, `javascript:` links, remote images, HTML and
-very deep nesting without running or fetching anything. Journeys comment, edit,
-lose a pickup race, change the paragraph, mark as read in one session and see it in
-another, and read by keyboard and in screen reader order.
+- A plan is hostile text. The reader draws the server's blocks as React elements and never sets
+  HTML. A mockup or an image is only named. A new kind of block needs the same care, and a case
+  in the hostile plan of `app/tests/journeys/plan-site.ts`.
+- Plan text stays in the page. The browser keeps only a person's own unsent comments and, for
+  each tab, how far down they read.
+- A link to a comment is `linkTo("/plan", { project, plan, worktree, comment })` with the ID of
+  the reply. It opens the comment at its paragraph, or at the nearest heading once the text
+  changed. An unknown ID opens the plan as if it was not there.
+- A comment on a version that is gone shows on the first version of the plan.
+- `paragraphId` gives a paragraph's ID in the page. It holds none of the plan's words, so that
+  an address holds none either.
+- `useDocument` asks for the text again when the plan's `hash` in the live section changes. Each
+  change of the text or its marks goes through `keepPlace`, so that the line being read stays.
+- An unsent comment keeps its ID until the server has it. Its text leaves the browser only when
+  the server has it or the person discards it.
+- Replies and comments are sent with `sendWords` from `app/client/sending/`. After a lost answer
+  it saves them once, and never replaces words that another device wrote since.
 
 ### Slice 15: Always on
 

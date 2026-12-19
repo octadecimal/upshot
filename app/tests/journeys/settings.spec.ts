@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { expect, mergeTests } from "@playwright/test";
 
+import { idOf } from "../../demo/project.ts";
 import type { ReaderSettings } from "../../shared/quota.ts";
 import type { Startup } from "../../shared/startup.ts";
 import type { DemoServer } from "../unit/demo-server.ts";
@@ -66,6 +67,24 @@ test("a choice counts at once in the whole page, and after a reload @smoke", asy
     await page.getByRole("link", { name: "Atlas" }).first().click();
     await expect(page).toHaveURL(/\/plan\?project=/);
   }
+});
+
+test("the Timeline begins as the settings say, and a choice there goes before them", async ({ page }, { project }) => {
+  test.skip(project.name === "phone", "The phone's Timeline has no such choices.");
+  const general = page.getByRole("region", { name: "General" });
+  const onTimeline = page.getByRole("group", { name: "Time zone" });
+  await page.goto("/settings");
+  await general.getByRole("button", { name: "UTC" }).click();
+  await general.getByRole("button", { name: "Include merged" }).click();
+  await general.getByRole("button", { name: "Save" }).click();
+  await expect(general.getByRole("status")).toHaveText("Saved");
+  await page.goto(`/timeline?project=${idOf(0xa1)}`);
+  await expect(onTimeline.getByRole("button", { name: "UTC" })).toHaveAttribute("aria-pressed", "true");
+  const merged = page.getByRole("button", { name: /^Merged/ });
+  await expect(merged).toHaveAttribute("aria-pressed", "true");
+  await onTimeline.getByRole("button", { name: "Local" }).click();
+  await expect(onTimeline.getByRole("button", { name: "Local" })).toHaveAttribute("aria-pressed", "true");
+  await expect(merged).toHaveAttribute("aria-pressed", "true");
 });
 
 test("what was typed survives a change from elsewhere, and the person chooses which one counts @smoke", async ({ page, demo, problems }) => {

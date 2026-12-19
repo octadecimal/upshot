@@ -33,7 +33,7 @@ function GeneralForm({ answer, data }: { answer: Answer<GeneralAnswer>; data: Ge
         <Line about="Whether lists begin with the slices that are already merged." name="Slices">
           <Choice label="Slices" options={[{ value: "open", label: "Open only" }, { value: "all", label: "Include merged" }]} value={openOnly ? "open" : "all"} onChange={(chosen) => { edit({ openOnly: chosen === "open" }); }} />
         </Line>
-        <Line about="The zone of every time in the dashboard." name="Time zone">
+        <Line about="The zone of every time. The Timeline can show another one for a while." name="Time zone">
           <Choice label="Time zone" options={[{ value: "local", label: "This computer's" }, { value: "utc", label: "UTC" }]} value={timeZone} onChange={(chosen) => { edit({ timeZone: chosen }); }} />
         </Line>
       </Part>
