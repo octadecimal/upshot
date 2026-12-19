@@ -6,6 +6,8 @@ import { join } from "node:path";
 const PARTS = [".upshot-dashboard", "app"];
 const ONLY_THE_OWNER = 0o077;
 const isWindows = process.platform === "win32";
+const ATTEMPT_PAUSE = 5;
+const MOST_ATTEMPTS = 200;
 const pauseCell = new Int32Array(new SharedArrayBuffer(4));
 
 export interface PrivateFolder {
@@ -36,16 +38,16 @@ export function openPrivateFolder(home: string, { create }: { create: boolean })
     path,
     file,
     read(name) {
-      return isPrivateFile(file(name)) ? fs.readFileSync(file(name), "utf8") : null;
+      return patiently(() => (isPrivateFile(file(name)) ? fs.readFileSync(file(name), "utf8") : null));
     },
     write(name, text) {
       isPrivateFile(file(name));
       const pending = file(`${name}.${randomUUID()}.tmp`);
       try {
         fs.writeFileSync(pending, text, { mode: 0o600, flag: "wx" });
-        rename(pending, file(name));
+        replace(pending, file(name));
       } finally {
-        fs.rmSync(pending, { force: true });
+        removeFile(pending);
       }
     },
     ensure(name) {
@@ -83,16 +85,37 @@ function openToOthers(status: fs.Stats): boolean {
   return !isWindows && ((status.mode & ONLY_THE_OWNER) !== 0 || status.uid !== process.getuid?.());
 }
 
-/** On Windows a virus scanner can hold a new file open for a moment. */
-function rename(from: string, to: string): void {
-  for (let attempt = 0; ; attempt += 1) {
+/** Gives a file or folder another name in one step. */
+export function replace(from: string, to: string): void {
+  patiently(() => { fs.renameSync(from, to); });
+}
+
+/**
+ * Deletes a file, when it is there. `rmSync` would end the whole process on Windows when it fails on a path
+ * with letters that the system's code page lacks.
+ */
+export function removeFile(path: string): void {
+  patiently(() => {
     try {
-      fs.renameSync(from, to);
-      return;
+      fs.unlinkSync(path);
     } catch (error) {
-      const passes = isWindows && error instanceof Error && "code" in error && (error.code === "EPERM" || error.code === "EBUSY");
-      if (!passes || attempt === 5) throw error;
-      Atomics.wait(pauseCell, 0, 0, 10 * 2 ** attempt);
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+  });
+}
+
+/**
+ * Does one thing with a file, and tries again for a second at most while Windows refuses it. That happens while
+ * another process reads or replaces the same file, or a virus scanner holds a new one open.
+ */
+function patiently<Result>(action: () => Result): Result {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return action();
+    } catch (error) {
+      const passes = isWindows && error instanceof Error && "code" in error && (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");
+      if (!passes || attempt === MOST_ATTEMPTS) throw error;
+      Atomics.wait(pauseCell, 0, 0, ATTEMPT_PAUSE);
     }
   }
 }

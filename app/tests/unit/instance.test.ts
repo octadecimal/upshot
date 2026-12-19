@@ -93,8 +93,9 @@ for (const host of ["127.0.0.1", "0.0.0.0"]) {
   });
 }
 
+// The servers of tests that run at the same time take random ports from 20000 to 29999, and the system hands out higher ones.
 test("a first port that something already answers at is passed over, also where the system would give it", async () => {
-  const [held, free] = [20_000 + (process.pid % 9000), 19_999];
+  const [held, free] = [32_000 + (process.pid % 700), 19_999];
   const received = await foreignProgram(held);
   const ports = [held, free];
   const listened: number[] = [];
@@ -108,11 +109,11 @@ test("a new port is tried again while it is taken, and any other failure is not 
   const tried: number[] = [];
   const listen = (port: number) => {
     tried.push(port);
-    return port === 20_003 ? Promise.resolve() : Promise.reject(Object.assign(new Error("taken"), { code: port === 20_001 ? "EACCES" : "EADDRINUSE" }));
+    return port === 30_003 ? Promise.resolve() : Promise.reject(Object.assign(new Error("taken"), { code: port === 30_001 ? "EACCES" : "EADDRINUSE" }));
   };
-  let next = 20_000;
-  assert.equal(await listenOnFreePort(listen, 25_000, () => (next += 1)), 20_003);
-  assert.deepEqual(tried, [25_000, 20_001, 20_002, 20_003]);
+  let next = 30_000;
+  assert.equal(await listenOnFreePort(listen, 31_000, () => (next += 1)), 30_003);
+  assert.deepEqual(tried, [31_000, 30_001, 30_002, 30_003]);
   await assert.rejects(listenOnFreePort(() => Promise.reject(new Error("broken")), null), /broken/);
   await assert.rejects(listenOnFreePort(() => Promise.reject(Object.assign(new Error("all taken"), { code: "EADDRINUSE" })), null), /is taken/);
 });

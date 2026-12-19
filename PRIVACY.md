@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the live data, the demo, the quota readings, and the questions, replies and comments of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the 4.0 preview: its live data, the demo, the quota readings, its
+questions, replies and comments, and starting it at login.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -738,7 +739,30 @@ Each part below says what the preview does with your data once that part exists.
     read marks of a text that is no longer current and keys that nothing uses. What
     still waits stays until it is handled. When you remove a project from the dashboard,
     all its items go.
-- **Starting at login.** Not in the preview yet.
+- **Starting at login.** Off until you turn it on, with `upshot dashboard next startup
+  enable`. Installing, updating or opening the dashboard never does. It works on Windows
+  only so far, and needs no administrator.
+  - **What it adds.** One value named `Upshot dashboard` under your account's `Run` key in
+    the Windows registry, which Windows also lists under Settings > Apps > Startup, and a
+    shortcut with that name in your Start menu, which opens the dashboard. In
+    `~/.upshot-dashboard/app/` it keeps at most two copies of the built files, a small
+    launcher, a script that starts it, and `startup.json`. That file holds the versions, the
+    paths of your Node.js and Python, and the time, the build and a short error code of the
+    last crash and of each build that kept crashing.
+  - **What runs.** At login Windows starts your Python without a window, which starts the
+    launcher with your Node.js. The launcher keeps the dashboard's server running and starts
+    it again after a crash. The dashboard also starts Windows' own `reg.exe` to read, add and
+    remove its value, and reads the switch that Windows keeps beside it.
+  - **Updates.** `upshot dashboard next` copies a newer version from your installed plugin
+    and lets it take over. Nothing is downloaded.
+  - **Turning it off.** `upshot dashboard next startup disable` removes the value, the
+    shortcut, the copies, the launcher and the script, and stops the server. `startup.json`
+    stays only when a build kept crashing, so that it is not started again. If a part cannot
+    be removed, the command removes the others and names it. A server that stops while the
+    value is gone removes the copies, the launcher and the script too. A link in place of a
+    copy is left alone, with everything behind it. Run the command before you
+    remove the plugin. Afterwards you can turn the entry off under Settings > Apps > Startup,
+    and delete the shortcut and the folder.
 - **Phone access.** Not in the preview yet.
 
 ## Contact
