@@ -910,38 +910,33 @@ chat-only item offers no answer form and its write is refused.
 
 ### Slice 14: Plan reader and comments
 
-- **Status:** in progress
+- **Status:** merged in #260
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 12
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`/plan` shows the whole text of a plan on a phone or a PC, with its contents, its progress, the
+header of each slice and links between slices and plans. A person comments on a paragraph, edits
+the comment while it waits, and sees what became of it. The page names the version shown, says
+when its text changed, and marks a proposed plan as read. The text comes from
+`GET /api/plan-text`, because the live sections hold only what a list shows.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the plan reader,
-contents, comment thread and slice screens
+Rules:
 
-**Outcome** A person reads a whole plan comfortably on either screen and comments on
-a paragraph.
-
-The slice covers:
-
-- The plan from Slice 2's blocks: real headings, lists, tables and code, slice
-  headers with state, dependencies and merge rule, contents, progress, and links
-  between slices and plans.
-- Safe rendering as in [Security model](#security-model). Mockup links name the
-  file and do not open it.
-- Comments on a block: thread, count, waiting edits and the four states. A changed
-  paragraph shows the old excerpt, and an outdated comment stays near its heading.
-- A plan that changes while open keeps the reading position, and says it changed.
-- When a plan has several versions, the reader names the one shown and lets the person
-  switch. The default branch comes first, except when a link names another.
-- "Mark as read" for a proposed plan.
-
-**Verify** Tests render every plan in this repository without error, and a hostile
-plan with scripts, event handlers, `javascript:` links, remote images, HTML and
-very deep nesting without running or fetching anything. Journeys comment, edit,
-lose a pickup race, change the paragraph, mark as read in one session and see it in
-another, and read by keyboard and in screen reader order.
+- A plan is hostile text. The reader draws the server's blocks as React elements and never sets
+  HTML. A mockup or an image is only named. A new kind of block needs the same care, and a case
+  in the hostile plan of `app/tests/journeys/plan-site.ts`.
+- Plan text stays in the page. The browser keeps only a person's own unsent comments and, for
+  each tab, how far down they read.
+- A link to a comment is `linkTo("/plan", { project, plan, worktree, comment })` with the ID of
+  the reply. It opens the comment at its paragraph, or at the nearest heading once the text
+  changed. An unknown ID opens the plan as if it was not there.
+- A comment on a version that is gone shows on the first version of the plan.
+- `paragraphId` gives a paragraph's ID in the page. It holds none of the plan's words, so that
+  an address holds none either.
+- `useDocument` asks for the text again when the plan's `hash` in the live section changes. Each
+  change of the text or its marks goes through `keepPlace`, so that the line being read stays.
+- An unsent comment keeps its ID until the server has it, so sending again saves it once. Its
+  text leaves the browser only when the server has it or the person discards it.
 
 ### Slice 15: Always on
 
