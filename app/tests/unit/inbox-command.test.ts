@@ -13,7 +13,7 @@ import { run } from "../../cli/index.ts";
 import { DatabaseRefused, openDatabase } from "../../server/database/index.ts";
 import { readPlan } from "../../server/plans/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
-import { Inbox } from "../../server/inbox/index.ts";
+import { findCheckout, Inbox, planReader } from "../../server/inbox/index.ts";
 import type { SendRequest } from "../../shared/inbox.ts";
 import { commit, git, INDEX, plan, temporaryFolder, write } from "./git-fixture.ts";
 import { PC, replyTo } from "./inbox-fixture.ts";
@@ -306,6 +306,26 @@ test("without a server, take looks a comment up in the worktree it was written o
   const taken = await take();
   assert.deepEqual([taken.code, taken.comments?.length], [CODES.ok, 1]);
   assert.deepEqual(states(), ["outdated paragraph-changed", "picked-up"]);
+});
+
+test("a comment that is saved after its plan's versions were read waits, unless its worktree is gone", () => {
+  const open = setUp();
+  const { home, root, section } = open;
+  commit(root, { "docs/plans/sync.md": syncPlan("Shared.") });
+  const [read, late, gone] = ["read", "late", "gone"].map((branch) => {
+    const { path, source } = addWorktree(open, branch);
+    write(path, { "docs/plans/sync.md": syncPlan("Shared.", `Only in ${branch}.`) });
+    comment(open, path, `Only in ${branch}.`, source);
+    return { path, source };
+  });
+  assert.ok(read !== undefined && late !== undefined && gone !== undefined);
+  git(root, "worktree", "remove", "--force", gone.path);
+  const fates = (sources: Parameters<ReturnType<typeof planReader>>[0]) => {
+    const copy = planReader(findCheckout(home, root), "sync.md")(sources);
+    return section().replies.map(({ target }) => target.kind === "paragraph" ? copy.fateOf(target) : null);
+  };
+  assert.deepEqual(fates([read.source]), ["there", "unknown", "version-gone"]);
+  assert.deepEqual(fates([read.source, late.source, gone.source]), ["there", "there", "version-gone"]);
 });
 
 test("without a server, take treats a comment whose worktree is gone as one on the default version", async () => {

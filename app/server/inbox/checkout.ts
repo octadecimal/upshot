@@ -68,7 +68,8 @@ export function planReader({ projectId, project, top }: Checkout, plan: string):
       projectId, plan, has,
       fateOf: ({ source, paragraph }) => {
         // A comment whose worktree is gone belongs to the default version, as it does in the server.
-        const isGone = source.kind === "worktree" && complete && !inWorktrees.has(source.id);
+        // One that is there but was not read got its comment a moment ago, so that comment waits for the next look.
+        const isGone = source.kind === "worktree" && complete && !folders.has(source.id);
         const version = source.kind === "default" || isGone ? inDefault : inWorktrees.get(source.id) ?? null;
         if (version === null) return "unknown";
         return version(paragraph) ? "there" : isGone ? "version-gone" : "paragraph-changed";
