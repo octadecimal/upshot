@@ -49,8 +49,10 @@ After `ad-hoc-activity` shipped opt-in Claude Code lifecycle hooks and unbound T
 
 ### Slice 1: Multi-harness hook contract, unified `dashboard hooks` config, and shared hook core
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/219 (f6c921cc61832c76cb5d1c9699ec4904cae98272) on Dec 18, 2026.
 
 **Outcome** The observation store, staging pipeline, snapshot deduplicator, unified `dashboard hooks` configuration CLI, shared hardened hook runtime (`scripts/activity-hook-core.cjs`), and Command Center session labels support all three runtime hooks (`claude-hook`, `antigravity-hook`, `codex-hook`) while keeping existing Claude Code setups backward compatible and never enabling hooks whose scripts have not shipped.
 
@@ -79,9 +81,11 @@ The slice covers:
 
 ### Slice 2: Opt-in Antigravity native lifecycle hook and packaging
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/219 (f6c921cc61832c76cb5d1c9699ec4904cae98272) on Dec 18, 2026.
 
 **Outcome** Members using Antigravity can opt into silent turn-lifecycle activity tracking via `upshot dashboard hooks enable [--harness antigravity]` backed by a native plugin-root `hooks.json` and `scripts/antigravity-activity-hook.cjs`, with zero overhead when disabled and clean protojson stdout on every invocation.
 
@@ -110,9 +114,11 @@ The slice covers:
 
 ### Slice 3: Opt-in Codex lifecycle hook and managed `~/.codex/hooks.json` registration
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/219 (f6c921cc61832c76cb5d1c9699ec4904cae98272) on Dec 18, 2026.
 
 **Outcome** Members using Codex can opt into silent turn-lifecycle activity tracking via `upshot dashboard hooks enable [--harness codex]` (and cleanly uninstall it via `disable`), with `tools/dashboard/codex-hooks.mjs` safely managing only Upshot's entries across `UserPromptSubmit`, `Stop`, `Interrupt`, and `SessionEnd` in user-global `~/.codex/hooks.json`, guiding members through Codex's one-time `/hooks` trust step, and keeping `.codex-plugin/plugin.json` and OpenAI's Codex submission ZIP completely free of hooks.
 
@@ -144,8 +150,10 @@ The slice covers:
 
 ### Slice 4: Single-line `dashboard publish` CLI, `kind: "plan"`, attempt metadata preservation, and active-plugin workflow wiring
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/219 (f6c921cc61832c76cb5d1c9699ec4904cae98272) on Dec 18, 2026.
 
 **Outcome** Coordinators can publish Tier-1 `Implementation`, `Planning`, and `Review` updates in a single strictly-validated shell line without temporary JSON files, follow-up updates preserve existing attempt metadata (`startedAt`, `sliceRef`, `title`, `modelId`, `harness`, `worktreeKey`), and `upshot-build` and `upshot-plan` explicitly route repo-scoped `plans` commands through the repository pin while invoking machine-local `dashboard` commands through the active installed plugin.
 
@@ -173,8 +181,10 @@ The slice covers:
 
 ### Slice 5: First-class active-plugin dashboard launcher (`dashboard serve|status|stop`) and version/build-drift detection
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/219 (f6c921cc61832c76cb5d1c9699ec4904cae98272) on Dec 18, 2026.
 
 **Outcome** Members and agents can check, launch, upgrade-restart, and stop the work dashboard from the active installed plugin with a single command (`upshot dashboard serve|status|stop`), running servers advertise both their SemVer version and deterministic dashboard `buildHash` so stale checkouts (including same-SemVer commits) upgrade cleanly on the same port and key while older harness installs never downgrade a newer running server, and open browser tabs accurately distinguish server-restart vs tab-reload notices next to `.brand-version`.
 
