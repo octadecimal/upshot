@@ -16,7 +16,8 @@ that other projects install.
   pushes and deletion are blocked. Auto-merge is on and there is no merge
   queue, so `gh pr merge --squash --auto` waits for the required checks only.
   The `npx` checks are not required: before any merge, observe every check
-  pass on the PR's current head.
+  pass on the PR's current head. They are skipped, as expected, on a PR that
+  changes only Markdown, images, or plan mockups under `docs/`.
 - Merge needs the user's review or testing and explicit approval of that
   revision. Three exceptions merge once their checks pass, because each records
   an approval the user already gave:

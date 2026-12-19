@@ -127,7 +127,10 @@ link in the README and in each page directly under `docs/`, anchor included,
 and the two diagram files under `assets/`, which hold no script and no
 external reference.
 
-GitHub Actions runs those checks on Ubuntu and Windows for pushes and pull requests.
+GitHub Actions runs those checks on Ubuntu and Windows for pull requests and for pushes
+to `main`. A pull request that changes only Markdown, images, or plan mockups under
+`docs/` skips the `npx` jobs, and from the dashboard app it runs only the test that
+reads this repository's plans.
 They validate the complete skill catalogue, metadata, local references, and runnable
 preview/execution helpers.
 They do not run paid model calls or prove agent behavior. The repeatable manual
