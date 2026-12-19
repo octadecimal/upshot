@@ -1,4 +1,5 @@
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
@@ -32,10 +33,10 @@ export function clearDemoHome(home: string): void {
   for (const suffix of ["", "-wal", "-shm"]) removeFile(folder.file(`dashboard.sqlite${suffix}`));
 }
 
-/** Deletes the demo's home folder, and no other. */
-export function removeDemoHome(home: string): void {
+/** Deletes the demo's home folder, and no other. Not with `rmSync`, for the reason that `removeFile` gives. */
+export async function removeDemoHome(home: string): Promise<void> {
   if (!isDemoHome(home)) return;
   // Windows keeps a folder that a process stands in.
   if (!relative(realpathSync.native(home), realpathSync.native(process.cwd())).startsWith("..")) process.chdir(dirname(home));
-  rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

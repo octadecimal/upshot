@@ -43,7 +43,7 @@ async function stop(context: CommandContext): Promise<CommandResult> {
   if (release !== null) {
     // Its server was killed, so nobody deleted the folder.
     release();
-    removeDemoHome(home);
+    await removeDemoHome(home);
     return succeeded(NOT_RUNNING);
   }
   // The server deletes the folder that this command watches, so what the command says about it is not used.

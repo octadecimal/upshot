@@ -191,7 +191,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
       } finally {
         release();
         // The server that takes over runs in the same home folder.
-        if (isDemo && code !== EXIT_CODES.handedOver) removeDemoHome(home);
+        if (isDemo && code !== EXIT_CODES.handedOver) await removeDemoHome(home);
         stopped.resolve(code);
       }
     };

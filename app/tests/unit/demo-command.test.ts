@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +23,7 @@ function remember(home: string, demoHome: string): void {
   openPrivateFolder(home, { create: true }).write("demo-home", demoHome);
 }
 
-test("only a home that was made for the demo counts as one, and only that is ever deleted", () => {
+test("only a home that was made for the demo counts as one, and only that is ever deleted", async () => {
   const home = createDemoHome();
   assert.ok(isDemoHome(home));
   const unmarked = join(realpathSync.native(tmpdir()), `upshot-demo-unmarked-${String(process.pid)}`);
@@ -33,14 +35,14 @@ test("only a home that was made for the demo counts as one, and only that is eve
   openPrivateFolder(person, { create: true }).write("demo", "");
   for (const other of [unmarked, elsewhere, person]) {
     assert.ok(!isDemoHome(other), other);
-    removeDemoHome(other);
+    await removeDemoHome(other);
     assert.ok(existsSync(other), other);
   }
-  removeDemoHome(home);
+  await removeDemoHome(home);
   assert.ok(!existsSync(home));
-  removeDemoHome(home);
+  await removeDemoHome(home);
   openPrivateFolder(unmarked, { create: true }).write("demo", "");
-  removeDemoHome(unmarked);
+  await removeDemoHome(unmarked);
   assert.ok(!existsSync(unmarked));
 });
 
@@ -98,4 +100,24 @@ test("stop deletes what a demo whose server was killed left behind", async () =>
 test("the demo has no other commands", async () => {
   assert.equal((await demo(newHome(), "sign-out")).code, 2);
   assert.equal((await demo(newHome(), "stop", "now")).code, 2);
+});
+
+test("a demo's home in a path with letters outside the code page goes, and one that is in use is an error that the process survives", async (t) => {
+  const temporary = join(newHome(), "Zoë 日本");
+  mkdirSync(temporary);
+  const before = { TEMP: process.env["TEMP"], TMP: process.env["TMP"], TMPDIR: process.env["TMPDIR"] };
+  t.after(() => { for (const [name, value] of Object.entries(before)) if (value === undefined) Reflect.deleteProperty(process.env, name); else process.env[name] = value; });
+  for (const name of Object.keys(before)) process.env[name] = temporary;
+  const home = createDemoHome();
+  assert.ok(home.startsWith(realpathSync.native(temporary)));
+  if (process.platform === "win32") {
+    // Windows keeps a folder that a process stands in.
+    const standing = spawn(process.execPath, ["-e", "process.stdout.write('in'); process.stdin.resume();"], { cwd: home, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    await once(standing.stdout, "data");
+    await assert.rejects(async () => { await removeDemoHome(home); }, { code: "EBUSY" });
+    standing.stdin.end();
+    await once(standing, "close");
+  }
+  await removeDemoHome(home);
+  assert.ok(!existsSync(home));
 });
