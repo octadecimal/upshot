@@ -98,6 +98,9 @@ function createMockDom() {
         if (!listeners.has(type)) listeners.set(type, []);
         listeners.get(type).push(fn);
       },
+      removeEventListener(type, fn) {
+        listeners.set(type, (listeners.get(type) ?? []).filter(f => f !== fn));
+      },
       dispatch(type, event = {}) {
         for (const fn of listeners.get(type) ?? []) fn({ target: node, ...event });
       },
@@ -3091,4 +3094,28 @@ test('Timeline v2 merged palette tokens, sliceToneColor/planToneColor, Shell C s
   assert.equal(controller.getState().selectedSliceRef, 'shipped/1');
 
   controller.destroy();
+});
+
+test('synthetic timeline has verified project-local lifecycle events and concurrent Atlas work', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/work-dashboard.json', import.meta.url), 'utf8'));
+  const { computeTimelineRange, collectConcurrencyIntervals } = await import('../assets/work-dashboard/timeline-model.js');
+  for (const id of ['atlas', 'grove', 'relay']) {
+    const project = fixture.projects.find(p => p.id === id);
+    assert.ok(project.slices?.plans.length && project.milestones?.length);
+    let last = 0;
+    for (const event of project.milestones) {
+      assert.ok(Date.parse(event.at) >= last && Date.parse(event.at) <= Date.parse(fixture.observedAt));
+      last = Date.parse(event.at);
+      assert.ok(project.slices.plans.some(plan => plan.name === event.plan));
+      if (event.sliceRef) assert.ok(project.slices.slices.some(s => s.ref === event.sliceRef && s.plan === event.plan));
+    }
+    for (const slice of project.slices.slices.filter(s => s.state === 'merged')) {
+      assert.ok(Date.parse(slice.startedAt) <= Date.parse(slice.mergedAt));
+      assert.ok(slice.prs.includes(slice.mergePr));
+    }
+  }
+  const atlas = fixture.projects.find(p => p.id === 'atlas');
+  const { computeConcurrencySeries } = await import('../assets/work-dashboard/timeline-zoom.js');
+  const intervals = collectConcurrencyIntervals(atlas, { observedAt: fixture.observedAt });
+  assert.equal(computeConcurrencySeries(intervals, computeTimelineRange(atlas.tasks, fixture.observedAt)).peak, 3);
 });

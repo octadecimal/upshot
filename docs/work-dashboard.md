@@ -18,6 +18,30 @@ All screenshots below use synthetic sample data (never live user data).
 
 See [README.md](../README.md#see-whats-happening) for the Timeline, Board, and Insights screenshots.
 
+## Explore the Timeline
+
+Open a project and choose **Timeline**. **By Plan** groups tasks under
+collapsible plans and slices. Ad-hoc sessions appear separately under **All
+plans**. **Flat** lists active tasks first and puts history in a drawer.
+Use **Show merged** to hide or reveal finished work. Orchid bars and a
+merge marker distinguish merged slices with PR numbers from active work.
+A complete plan shows its completion and merged count. Slice segments show
+implementation, review and recorded waits. [Lifecycle evidence](#plan-and-slice-lifecycle-timestamps-and-milestones)
+can include milestones for PR opening, green CI, merge and plan completion.
+
+The blue chart above the time axis shows the highest number of simultaneous
+tasks and sessions in each time bucket. **Peak** reports the maximum across
+the window. Plan and merged filters apply to the chart, even when rows are
+collapsed. Unverified or untimed work contributes no intervals.
+
+Choose a preset and **Local** or **UTC**. Drag horizontally on the axis or
+any row track to zoom, or tab to **+** and **−** to narrow or widen the
+window. Zoom stops at one minute. A custom window stays fixed across
+refreshes. Double-click the axis, press **Escape**, choose **Reset zoom**
+or select a preset to return. **Now** follows the live clock between polls
+and stays at observation time for static snapshots. When viewing history,
+the axis ends at a timestamp and **Jump to Now →** restores the preset.
+
 ## Register a project
 
 Registration and removal require an explicit request in chat. Resolve the
