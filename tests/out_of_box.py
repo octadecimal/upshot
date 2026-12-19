@@ -88,6 +88,7 @@ HELPERS: dict[str, Helper] = {
     "tools/routing/capacity.mjs": Helper("capacity"),
     "scripts/claude-session-start.cjs": Helper("hook"),
     "scripts/claude-activity-hook.cjs": Helper("hook"),
+    "scripts/antigravity-activity-hook.cjs": Helper("hook"),
     "scripts/activity-hook-core.cjs": Helper("hook"),
     "scripts/portable_handoff.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/task_workspace.py": Helper("python helpers"),
@@ -1217,10 +1218,15 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
     words = shlex.split(hook.replace("${CLAUDE_PLUGIN_ROOT}", ROOT.as_posix()))
     activity_hook = manifest["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
     activity_words = shlex.split(activity_hook.replace("${CLAUDE_PLUGIN_ROOT}", ROOT.as_posix()))
+    antigravity_hooks = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))
+    antigravity_hook = antigravity_hooks["upshot-activity"]["PreInvocation"][0]["command"]
+    antigravity_words = shlex.split(antigravity_hook)
     if (program := shutil.which(words[0], path=narrow.env["PATH"])) is None:
         settle(problems, f"hook: {words[0]} was not found on the narrow search path")
     elif (activity_program := shutil.which(activity_words[0], path=narrow.env["PATH"])) is None:
         settle(problems, f"hook: {activity_words[0]} was not found on the narrow search path")
+    elif (antigravity_program := shutil.which(antigravity_words[0], path=narrow.env["PATH"])) is None:
+        settle(problems, f"hook: {antigravity_words[0]} was not found on the narrow search path")
     else:
         with tempfile.TemporaryDirectory() as folder:
             hook_env = {**with_coverage(narrow.env, folder), "CLAUDE_PLUGIN_ROOT": str(ROOT)}
@@ -1236,11 +1242,22 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
                     check=lambda output: None if output == "" else "disabled activity hook wrote stdout",
                 ),
             )
+            antigravity_env = {**hook_env, "UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK": "0"}
+            settle(
+                problems,
+                run_step(
+                    "hook: antigravity activity fast-exit",
+                    [antigravity_program, *antigravity_words[1:]],
+                    antigravity_env,
+                    ROOT,
+                    check=lambda output: None if output == "{}\n" else f"disabled Antigravity hook wrote {output!r}, expected '{{}}\\n'",
+                ),
+            )
             settle(
                 problems,
                 run_step(
                     "hook: activity tests",
-                    [node, "--test", "tests/claude-activity-hook.test.cjs"],
+                    [node, "--test", "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs"],
                     hook_env,
                     ROOT,
                 ),

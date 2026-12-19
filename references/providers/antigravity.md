@@ -38,6 +38,20 @@ Upshot has no verified automatic refresh for the staged package. The
 warns, records `unknown` and leaves the package alone. The user can update it
 with the [install guide](../../docs/install.md#install-locally-in-antigravity).
 
+## Opt-in activity hook
+
+The native Antigravity package includes plugin-root `hooks.json` registering
+`upshot-activity` on `PreInvocation` and `Stop` (`timeout: 10`), backed by
+`scripts/antigravity-activity-hook.cjs`. It stays off by default with a
+fast-exit gate that skips loading `scripts/activity-hook-core.cjs`, runs zero
+Git calls, writes zero files, and emits `{}\n` on stdout with empty stderr on
+every exit path. Enable or check it with
+`node <plugin-root>/tools/upshot.mjs dashboard hooks enable --harness antigravity`
+(or `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK=1`, with `"0"` force-disabling per
+process). See [the work dashboard guide](../../docs/work-dashboard.md#opt-in-antigravity-activity-hook)
+for throttle, heartbeat, `workspacePaths` fallback, termination mapping, and
+privacy guarantees, and run `agy plugin validate --json .` after package updates.
+
 ## Resolve the route
 
 Treat Antigravity as the harness, Gemini as the model family and the signed-in

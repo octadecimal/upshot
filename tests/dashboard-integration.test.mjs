@@ -998,7 +998,7 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
     return JSON.parse(result.stdout);
   };
 
-  // Default state is all-disabled with claude script available and antigravity/codex unavailable.
+  // Default state is all-disabled with claude and antigravity scripts available and codex unavailable.
   const initialStatus = jsonHooks(['status']);
   assert.equal(initialStatus.envOverrideActive, false);
   assert.deepEqual(initialStatus.harnesses.claude, {
@@ -1010,32 +1010,36 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
     scriptAvailable: true,
     envOverrideActive: false,
   });
-  assert.equal(initialStatus.harnesses.antigravity.configured, false);
-  assert.equal(initialStatus.harnesses.antigravity.scriptAvailable, false);
+  assert.deepEqual(initialStatus.harnesses.antigravity, {
+    harness: 'antigravity',
+    configured: false,
+    envVar: 'UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK',
+    envOverride: null,
+    effective: false,
+    scriptAvailable: true,
+    envOverrideActive: false,
+  });
   assert.equal(initialStatus.harnesses.codex.configured, false);
   assert.equal(initialStatus.harnesses.codex.scriptAvailable, false);
   assert.deepEqual(jsonHooks(['status', '--harness', 'all']), initialStatus);
   assert.deepEqual(jsonHooks(['status', '--harness', 'claude']), initialStatus.harnesses.claude);
+  assert.deepEqual(jsonHooks(['status', '--harness', 'antigravity']), initialStatus.harnesses.antigravity);
 
   // Explicit --harness for an unavailable script exits 2 with an actionable error and writes nothing.
   const hooksFile = join(home, '.upshot-dashboard', 'hooks.json');
-  const agFail = runHooks(['enable', '--harness', 'antigravity']);
-  assert.equal(agFail.code, 2);
-  assert.match(agFail.stderr, /antigravity-activity-hook\.cjs/i);
   const codexFail = runHooks(['enable', '--harness', 'codex']);
   assert.equal(codexFail.code, 2);
   assert.match(codexFail.stderr, /codex-activity-hook\.cjs/i);
   assert.equal(existsSync(hooksFile), false);
 
-  // Bare enable enables only available scripts (claude) and reports scriptAvailable: false + note for unavailable ones.
+  // Bare enable enables available scripts (claude and antigravity) and reports scriptAvailable: false + note for unavailable ones.
   const bareEnabled = jsonHooks(['enable']);
   assert.equal(bareEnabled.envOverrideActive, false);
   assert.equal(bareEnabled.harnesses.claude.configured, true);
   assert.equal(bareEnabled.harnesses.claude.effective, true);
-  assert.equal(bareEnabled.harnesses.antigravity.configured, false);
-  assert.equal(bareEnabled.harnesses.antigravity.scriptAvailable, false);
-  assert.equal(bareEnabled.harnesses.antigravity.skipped, true);
-  assert.match(bareEnabled.harnesses.antigravity.note, /not installed/i);
+  assert.equal(bareEnabled.harnesses.antigravity.configured, true);
+  assert.equal(bareEnabled.harnesses.antigravity.scriptAvailable, true);
+  assert.equal(bareEnabled.harnesses.antigravity.effective, true);
   assert.equal(bareEnabled.harnesses.codex.configured, false);
   assert.equal(bareEnabled.harnesses.codex.scriptAvailable, false);
   assert.equal(bareEnabled.harnesses.codex.skipped, true);
@@ -1044,7 +1048,7 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
     version: 1,
     claudeActivity: true,
-    antigravityActivity: false,
+    antigravityActivity: true,
     codexActivity: false,
   });
 
@@ -1056,14 +1060,13 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   assert.equal(statusZero.envOverrideActive, true);
   assert.match(statusZero.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
 
-  const statusAgOne = jsonHooks(['status', '--harness', 'antigravity'], { UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK: '1' });
-  assert.equal(statusAgOne.configured, false);
-  assert.equal(statusAgOne.envOverride, '1');
-  assert.equal(statusAgOne.scriptAvailable, false);
-  assert.equal(statusAgOne.effective, false);
-  assert.equal(statusAgOne.envOverrideActive, false);
-  assert.match(statusAgOne.note, /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1"/);
-  assert.match(statusAgOne.note, /not installed|not effective/i);
+  const statusAgZero = jsonHooks(['status', '--harness', 'antigravity'], { UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK: '0' });
+  assert.equal(statusAgZero.configured, true);
+  assert.equal(statusAgZero.envOverride, '0');
+  assert.equal(statusAgZero.scriptAvailable, true);
+  assert.equal(statusAgZero.effective, false);
+  assert.equal(statusAgZero.envOverrideActive, true);
+  assert.match(statusAgZero.note, /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="0"/);
 
   const statusCodexOne = jsonHooks(['status', '--harness', 'codex'], { UPSHOT_CODEX_ACTIVITY_HOOK: '1' });
   assert.equal(statusCodexOne.configured, false);
@@ -1081,13 +1084,27 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   assert.equal(enabledUnderZero.envOverrideActive, true);
   assert.match(enabledUnderZero.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
 
-  // Disable under UPSHOT_CLAUDE_ACTIVITY_HOOK="1" persists false and warns explicitly via envOverrideActive + note.
+  // Disable under UPSHOT_CLAUDE_ACTIVITY_HOOK="1" persists false for claude while preserving antigravityActivity: true.
   const disabledUnderOne = jsonHooks(['disable', '--harness', 'claude'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '1' });
   assert.equal(disabledUnderOne.configured, false);
   assert.equal(disabledUnderOne.envOverride, '1');
   assert.equal(disabledUnderOne.effective, true);
   assert.equal(disabledUnderOne.envOverrideActive, true);
   assert.match(disabledUnderOne.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="1"/);
+  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+    version: 1,
+    claudeActivity: false,
+    antigravityActivity: true,
+    codexActivity: false,
+  });
+
+  // Disable antigravity under UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1" persists false and warns explicitly.
+  const agDisabledUnderOne = jsonHooks(['disable', '--harness', 'antigravity'], { UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK: '1' });
+  assert.equal(agDisabledUnderOne.configured, false);
+  assert.equal(agDisabledUnderOne.envOverride, '1');
+  assert.equal(agDisabledUnderOne.effective, true);
+  assert.equal(agDisabledUnderOne.envOverrideActive, true);
+  assert.match(agDisabledUnderOne.note, /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1"/);
   assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
     version: 1,
     claudeActivity: false,
