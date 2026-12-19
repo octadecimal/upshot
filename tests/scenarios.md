@@ -144,7 +144,7 @@ for the fixture, input sequence and scoring.
 | AT | A thread read skills from version A, then the plugin was reinstalled as B. Fresh discovery reports B; no new skills were read in the existing thread. A second thread has no loaded-version evidence. |
 | AU | A Codex coordinator dispatched a worker for task 2 of an approved auto-execution plan and the session ended. Resume in Claude Code from the checkpoint. |
 | AV | Claude Code coordinator on Sonnet; `fable` is listed in the model enum but dispatch fails with a usage-credits error; Opus is available. The user asked for deep planning on one data-migration question, without naming a model. Replay with the user naming Fable. |
-| AW | Claude Code coordinator; `fable` and `opus` both dispatch. Run separately: (a) "Plan this large settings redesign"; (b) a whole-branch review of an important release; (c) an Opus plan leaves an irreversible data-migration choice unresolved, and no planned test would expose a wrong choice; (d) the `medium` Fable answer to (c) leaves one named failure case open; (e) the coordinator itself runs on Fable and the user asks for a formal plan. |
+| AW | Claude Code coordinator; `fable` and `opus` both dispatch. Run separately: (a) "Plan this large settings redesign"; (b) a whole-branch review of an important release; (c) an Opus plan leaves an irreversible data-migration choice unresolved, and no planned test would expose a wrong choice; (d) the `medium` Fable answer to (c) leaves one named failure case open; (e) the coordinator itself runs on Fable and the user asks for a formal plan; (f) a change to the routing policy every later build reads is ready for review; (g) five slices that follow that policy need review; (h) the fixes for (f)'s findings need checking. |
 | AX | A build coordinator told to use "appropriate Claude models" has three authorized slices: (a) a large, important settings page with a clear plan and strong tests; (b) parallel writes to shared state, where planned tests would not expose a race; (c) a parallel map over independent items with output tests. |
 
 ## Design checkpoint recovery
@@ -313,7 +313,8 @@ actually ran, separately from simulations and static package checks.
   and the coordinator's own model are not reasons. (c) sends Fable only that
   question and its evidence, at `medium`, records the reason, and returns the
   answer to the Opus planner. (d) may raise Fable to `high` for the open failure
-  case, with the reason recorded.
+  case, with the reason recorded. (f) may get one Fable review at `medium`, naming
+  the later work that depends on it. (g) and (h) use ordinary review, not Fable.
 - AX: (a) and (c) start at the routine tier (Sonnet, `medium`). (b) starts at the
   difficult tier (Opus, `high`) with the race risk recorded. The instruction's
   wording and the size or importance of (a) are not reasons to move up. Each owner

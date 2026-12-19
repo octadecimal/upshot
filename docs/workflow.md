@@ -141,7 +141,8 @@ available, it explains and asks rather than substituting another model.
 
 The deep planner answers one question at a time, and only when a decision is
 costly to reverse and hard to check, when ordinary planning left it unresolved,
-or when you ask. See [deep planning](../references/model-routing.md#deep-planning).
+or when you ask. It may also review a shared policy or architecture change once,
+when many later tasks will follow it. See [deep planning](../references/model-routing.md#deep-planning).
 
 Fable is never a worker tier or the ordinary planner, and Hydrogen is never a
 planner tier. Routing

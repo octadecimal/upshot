@@ -189,7 +189,7 @@ other eligible independent routes through the shared selector.
 | Key | Value |
 | --- | --- |
 | `other.provider` | Anthropic, through Claude Code |
-| `other.model` | The newest eligible Opus, at `high` effort. For a review question that meets [deep planning](../model-routing.md#deep-planning), the newest eligible Fable at `medium` effort, or the newest eligible Opus when Fable is confirmed absent or rejected as described below. Use the actual catalog id and record the id that ran |
+| `other.model` | The newest eligible Opus, at `high` effort. For a review that meets [deep planning](../model-routing.md#deep-planning), the newest eligible Fable at `medium` effort, or the newest eligible Opus when Fable is confirmed absent or rejected as described below. Use the actual catalog id and record the id that ran |
 | `other.check` | The [T3 catalog](../model-routing.md#t3-code-model-discovery) lists the model under a provider with `canRunCrossProviderChildTask: true` |
 | `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
 

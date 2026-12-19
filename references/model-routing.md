@@ -185,7 +185,7 @@ routing reason. Try the selector again at the next new assignment.
 - **Planner**: architecture, task decomposition, material replanning, visual
   design, layout, interaction, mockup authoring and revision, interpretation of
   visual feedback, and integrated plan review.
-- **Deep planner**: one bounded planning question that meets
+- **Deep planner**: one bounded planning question or review that meets
   [deep planning](#deep-planning). It is the same role under its own key,
   because a provider can map it to a much costlier model.
 - **Worker**: routine implementation, tests, bounded investigation, and mechanical
@@ -281,8 +281,15 @@ Use `planner.deep` only when one of these holds, and record which:
 - A `planner` attempt with a sufficient brief left a specific material
   question unresolved, or two planner-level reviews disagree on one and
   repository evidence does not settle it.
+- A plan or change sets shared policy or architecture that many later tasks
+  will follow. It may get one deep review. Name the later work that depends on
+  it. An ordinary feature plan or a build slice that follows an existing
+  design does not qualify.
 
-Send the deep planner that question and its evidence, not the whole plan.
+Send the deep planner that question and its evidence, not the whole plan. A
+deep review gets the policy or architecture text under review, and fixes to its
+findings are checked by ordinary review. It counts as cross-provider review only
+when its provider is independent of the authors.
 Its answer returns to the ordinary planner, which keeps ownership of the plan
 and later revisions. Each further deep dispatch needs its own recorded reason.
 
@@ -308,7 +315,7 @@ the selector.
 | Difficult diagnosis or consequential review | worker, difficult | high |
 | Architecture, task decomposition, material replanning, integrated plan review | planner | high |
 | Visual design, layout, interaction, or mockup authoring and revision | planner | high |
-| One question that meets [deep planning](#deep-planning) | planner, with the `planner.deep` key | as the provider file gives |
+| One question or review that meets [deep planning](#deep-planning) | planner, with the `planner.deep` key | as the provider file gives |
 
 Implementation, including a whole slice, and its review start at the routine tier. Choose the
 difficult tier only with a recorded reason specific to that task: concurrency,
