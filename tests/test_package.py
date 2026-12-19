@@ -1710,6 +1710,18 @@ class PackageTests(unittest.TestCase):
         adding = (skills / "upshot-build/references/adding-slices.md").read_text(encoding="utf-8")
         self.assertIn("](../../../references/guidance-preflight.md", adding)
 
+    def test_build_checks_its_thread_before_it_records_a_pick(self) -> None:
+        build = (PLUGIN_ROOT / "skills/upshot-build/SKILL.md").read_text(encoding="utf-8")
+        before_pick = build.split("\n## 1. Choose the slices\n", 1)[0]
+        self.assertIn("**Check which thread this is.**", before_pick)
+        check = before_pick.split("**Check which thread this is.**", 1)[1].split("**Check the installed guidance.**", 1)[0]
+        self.assertIn("](../upshot-plan/planning-with-plans.md#6-hand-off-to-a-build)", check)
+        # The entry skill is loaded again after every compaction, so its row carries the rule too.
+        start = (PLUGIN_ROOT / "skills/upshot-start/SKILL.md").read_text(encoding="utf-8")
+        rows = [line for line in start.splitlines() if line.startswith("|") and "](../upshot-build/SKILL.md)" in line]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("own top-level thread", rows[0])
+
     def test_guidance_preflight_keeps_its_limits(self) -> None:
         path = PLUGIN_ROOT / "references/guidance-preflight.md"
         text = " ".join(path.read_text(encoding="utf-8").split())

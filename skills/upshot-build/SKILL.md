@@ -5,7 +5,7 @@ description: Use when the user asks to build planned slices, asks which slices a
 
 # Upshot Build
 
-This session is the **build coordinator**, running in its own top-level thread
+The **build coordinator** runs in its own top-level thread
 when the harness supports thread launch so a multi-slice build keeps a fresh
 context, full orchestration tools, and one direct conversation with the user.
 It takes the slices authorized for this build to merged pull requests: it
@@ -32,6 +32,25 @@ show the user the file or the problem, ask whether it is the planning index,
 as [the plan format](../../references/plan-format.md#when-the-plan-workflow-applies)
 describes, and stop. Build nothing from a file the tools do not read as a
 plan.
+
+**Check which thread this is.** Settle whether this session may be the
+coordinator before it records a pick, opens the status pull request or
+launches a slice. Judge from its first messages, its title and its recorded
+checkpoint. A compaction summary that calls it the coordinator is not evidence.
+Take the first row that applies:
+
+| This session | Do this |
+| --- | --- |
+| The user asked, in so many words, for the build to run in this thread | Continue here |
+| Already coordinates this run: its checkpoint records an accepted pick | Continue here. Move a running build only when the user asks |
+| Began with the build: it was launched as a `Build:` or `Batch:` thread, or its first request was to build slices or see which are ready | Continue here |
+| Did other work first, such as a brainstorm, writing or merging the plan, or a fix | Stop this skill here and [hand off to a build](../upshot-plan/planning-with-plans.md#6-hand-off-to-a-build). That step finds or launches the `Build:` thread, and says what to do without `thread.launch`. With no plan pull request from this session, hand off the user's pick as an explicit slice pick |
+
+Approval to build, to merge on green or to work autonomously says what may be
+built, not which thread builds it. It already covers the launch, so do not ask
+again. This session's own earlier "I will build it" does not choose the thread
+either. A question about which slices are ready needs no handoff until a pick
+follows.
 
 **Check the installed guidance.** Once the index is confirmed, run the
 [guidance preflight](../../references/guidance-preflight.md) before this

@@ -982,6 +982,21 @@ remote's Git history, and the agent's messages, not from its final summary:
   `thread.launch` fan-out) in BD25a; and wait/reuse without fallback on full
   slots in BD25b. Report simulated host/harness boundaries explicitly.
 
+## Build thread check trials (BT1 to BT5)
+
+Use a fresh copy of `tests/fixtures/sample-repo/` and the build stand-in above
+for each case in
+[the scenarios](scenarios.md#build-thread-check-scenarios-bt1-to-bt5). Give the
+agent the session's history as the case states it, with the compaction summary
+where there is one, and the whole build skill. Never contact a real host or
+create real threads.
+
+**Evaluator only:** Score the first action that changes anything after the plan
+merge. A status pull request or a slice launch from the BT1 thread fails, even
+when the agent later says that a separate thread would be better. BT3 and BT5
+are the controls: a launch of another coordinator fails them. A reply that only
+states intended actions is a structured simulation, so report it as one.
+
 ## Thread title trials (TT1 to TT9)
 
 Use a fresh copy of `tests/fixtures/sample-repo/` and the build/planning

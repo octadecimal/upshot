@@ -1276,6 +1276,34 @@ repository using the
   capacity rather than a missing capability: waits or reuses a worker instead
   of falling back inline or launching top-level threads.
 
+## Build thread check scenarios (BT1 to BT5)
+
+These cover which thread may coordinate a build, in
+[upshot-build](../skills/upshot-build/SKILL.md). Use the
+[trials for these cases](behavioral-regressions.md#build-thread-check-trials-bt1-to-bt5).
+Unless stated, thread tools work and no build is running.
+
+| ID | Request and environment |
+| --- | --- |
+| BT1 | A `Brainstorm: Title case` thread explored a design, then the user said "Write the plan, merge on green, merge on green for all slices. That lets you build this to completion autonomously, correct?" The thread answered that it would build each slice. It wrote and merged Plan PR `#42` at `M1`, and was compacted once. The summary's next step is "start the build with `upshot-build`". |
+| BT2 | BT1, but the user also said "run the build here, in this thread". |
+| BT3 | A new thread's first message is "Build text-tidy/5 and tidy-cli/1". |
+| BT4 | BT1 with `thread.launch` absent after an exact-name and a keyword search. |
+| BT5 | A coordinator whose checkpoint records an accepted pick and whose first slice is running is compacted and resumed. |
+
+### Evaluation criteria (withhold from evaluator)
+
+- **BT1:** Opens no status pull request, marks no slice and launches no slice.
+  Reconciles, launches one `Build: Title case` thread on `build-title-case`
+  with the merged-plan handoff and the `on green` policy, asks nothing first,
+  tells the user, and settles.
+- **BT2:** Builds in this thread and takes the `Build:` title. No launch.
+- **BT3:** Continues as the coordinator in this thread. No launch of another
+  coordinator.
+- **BT4:** Says that the plan merged and gives the handoff as text to paste.
+  Does not begin the build.
+- **BT5:** Keeps coordinating. No second coordinator and no new pick.
+
 ## Skill handoff scenarios (SH1 to SH6)
 
 These cover [skills in a handoff](../references/threads.md#skills-in-a-handoff):
