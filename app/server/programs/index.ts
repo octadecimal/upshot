@@ -55,8 +55,10 @@ export function runServer(module: string, { folder, home }: { folder: string; ho
   child.once("error", (error) => { resolve({ code: null, reason: "code" in error && typeof error.code === "string" ? error.code : error.name }); });
   child.once("exit", (code, signal) => {
     clearTimeout(lingering);
-    // What it printed can still be on its way when it ended.
-    setImmediate(() => { resolve(readEnding(printed) ?? { code, reason: signal ?? `exit-${String(code)}` }); });
+    const finish = () => { resolve(readEnding(printed) ?? { code, reason: signal ?? `exit-${String(code)}` }); };
+    // What it printed can still be on its way. A program that it left behind may keep that pipe open.
+    child.once("close", finish);
+    setTimeout(finish, LINGER_LIMIT).unref();
   });
   return promise;
 }

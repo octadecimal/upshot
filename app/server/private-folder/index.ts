@@ -6,6 +6,8 @@ import { join } from "node:path";
 const PARTS = [".upshot-dashboard", "app"];
 const ONLY_THE_OWNER = 0o077;
 const isWindows = process.platform === "win32";
+const ATTEMPT_PAUSE = 5;
+const MOST_ATTEMPTS = 200;
 const pauseCell = new Int32Array(new SharedArrayBuffer(4));
 
 export interface PrivateFolder {
@@ -36,7 +38,7 @@ export function openPrivateFolder(home: string, { create }: { create: boolean })
     path,
     file,
     read(name) {
-      return isPrivateFile(file(name)) ? fs.readFileSync(file(name), "utf8") : null;
+      return patiently(() => (isPrivateFile(file(name)) ? fs.readFileSync(file(name), "utf8") : null));
     },
     write(name, text) {
       isPrivateFile(file(name));
@@ -83,16 +85,23 @@ function openToOthers(status: fs.Stats): boolean {
   return !isWindows && ((status.mode & ONLY_THE_OWNER) !== 0 || status.uid !== process.getuid?.());
 }
 
-/** Gives a file or folder another name in one step. On Windows a virus scanner can hold a new file open for a moment. */
+/** Gives a file or folder another name in one step. */
 export function replace(from: string, to: string): void {
-  for (let attempt = 0; ; attempt += 1) {
+  patiently(() => { fs.renameSync(from, to); });
+}
+
+/**
+ * Does one thing with a file, and tries again for a second at most while Windows refuses it. That happens while
+ * another process reads or replaces the same file, or a virus scanner holds a new one open.
+ */
+function patiently<Result>(action: () => Result): Result {
+  for (let attempt = 1; ; attempt += 1) {
     try {
-      fs.renameSync(from, to);
-      return;
+      return action();
     } catch (error) {
-      const passes = isWindows && error instanceof Error && "code" in error && (error.code === "EPERM" || error.code === "EBUSY");
-      if (!passes || attempt === 5) throw error;
-      Atomics.wait(pauseCell, 0, 0, 10 * 2 ** attempt);
+      const passes = isWindows && error instanceof Error && "code" in error && (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");
+      if (!passes || attempt === MOST_ATTEMPTS) throw error;
+      Atomics.wait(pauseCell, 0, 0, ATTEMPT_PAUSE);
     }
   }
 }
