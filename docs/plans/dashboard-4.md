@@ -678,6 +678,9 @@ Rules:
   `app/tests/journeys/demo-site.ts`, which closes the page before its server stops.
 - `beside-processes.spec.ts` runs both servers from a copy of the tracked files. Keep it until
   3.x is gone.
+- `app/build/client.config.ts` splits the page's own code into `base.js`, `plans.js` and `app.js`,
+  each under 256 KiB. `base.js` imports no screen. `dist/` now holds 40 files, which is its limit,
+  so a slice that adds a built file joins two others or asks the user.
 - `tests/built_files.py` reads text. Declare there the exact text that names a program, also
   when nothing starts it.
 

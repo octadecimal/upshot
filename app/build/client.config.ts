@@ -3,7 +3,7 @@ import { join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-import { groupByPackage } from "./groups.ts";
+import { groupByFolder, groupByPackage } from "./groups.ts";
 
 /** The client build, and the development page that `npm run dev` serves. */
 export default defineConfig({
@@ -25,7 +25,18 @@ export default defineConfig({
         entryFileNames: "app.js",
         chunkFileNames: "[name].js",
         assetFileNames: "[name][extname]",
-        codeSplitting: { groups: groupByPackage({ "react-dom": ["react-dom"], router: ["react-router"], zod: ["zod"] }) },
+        codeSplitting: {
+          groups: [
+            ...groupByPackage({ "react-dom": ["react-dom"], router: ["react-router"] }),
+            ...groupByFolder({
+              // What every screen uses. `setup.ts` comes along, because it has to run before any schema exists.
+              base: [
+                "shared/", "client/setup.ts", "client/connection/", "client/data/", "client/frame/", "client/page/", "client/sending/", "client/sign-in/", "client/ui/",
+              ],
+              plans: ["client/plans/", "client/plan-reader/"],
+            }),
+          ],
+        },
       },
     },
   },
