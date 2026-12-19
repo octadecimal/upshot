@@ -181,7 +181,7 @@ function sanitizeStopResult(parsed, sessionDir) {
 }
 
 async function waitForServerExit(launcherScript, sessionDir, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
+  const stopWaitingAt = Date.now() + timeoutMs;
   let delay = 25;
   for (;;) {
     const check = await runStartServerCaptured(launcherScript, ['status', '--session-dir', sessionDir]);
@@ -191,7 +191,7 @@ async function waitForServerExit(launcherScript, sessionDir, timeoutMs) {
     if (check.parsed?.status === 'not_running' && !isStartLockActive(sessionDir)) {
       return { status: 'exited' };
     }
-    const remaining = deadline - Date.now();
+    const remaining = stopWaitingAt - Date.now();
     if (remaining <= 0) {
       return { status: 'restart_timeout' };
     }
@@ -309,15 +309,16 @@ export async function dashboardServe(store, options = {}) {
 
   // Step 2: Refuse silent downgrade of a newer running server (preserving newer staged assets).
   if (runningInfo?.status === 'running' && runningInfo.drift_direction === 'downgrade' && !allowDowngrade) {
-    const startArgs = ['start', '--session-dir', sessionDir];
-    if (open) startArgs.push('--open');
-    const reuseRes = await runStartServerCaptured(launcherScript, startArgs);
-    if (reuseRes.parsed?.status === 'refused') {
-      return { code: 1, output: reuseRes.parsed };
+    let base = { ...runningInfo, type: 'server-existing' };
+    if (open) {
+      const reuseRes = await runStartServerCaptured(launcherScript, ['start', '--session-dir', sessionDir, '--open']);
+      if (reuseRes.parsed?.status === 'refused') {
+        return { code: 1, output: reuseRes.parsed };
+      }
+      if (reuseRes.parsed && typeof reuseRes.parsed === 'object') {
+        base = reuseRes.parsed;
+      }
     }
-    const base = reuseRes.parsed && typeof reuseRes.parsed === 'object'
-      ? reuseRes.parsed
-      : { ...runningInfo, type: 'server-existing' };
     return {
       code: 0,
       output: {

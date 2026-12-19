@@ -508,8 +508,7 @@ async function startMockPreviewServer(sessionDir, { version, buildHash, ignoreSt
   const key = token || crypto.randomBytes(32).toString('hex');
   const stateDir = path.join(sessionDir, 'state');
   const contentDir = path.join(sessionDir, 'content');
-  fs.mkdirSync(stateDir, { recursive: true });
-  fs.mkdirSync(contentDir, { recursive: true });
+  for (const dir of [stateDir, contentDir]) fs.mkdirSync(dir, { recursive: true });
 
   let stoppedCount = 0;
   const server = http.createServer((req, res) => {

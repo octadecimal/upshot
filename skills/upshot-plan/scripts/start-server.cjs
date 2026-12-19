@@ -266,7 +266,7 @@ async function isStillHealthy(info, told) {
 }
 
 async function waitForShutdownAndLock(sessionDir, existing, told, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
+  const stopWaitingAt = Date.now() + timeoutMs;
   let delay = 25;
   for (;;) {
     const alive = await isStillHealthy(existing, told);
@@ -278,7 +278,7 @@ async function waitForShutdownAndLock(sessionDir, existing, told, timeoutMs) {
         if (!/already in progress/.test(String(error?.message || ''))) throw error;
       }
     }
-    const remaining = deadline - Date.now();
+    const remaining = stopWaitingAt - Date.now();
     if (remaining <= 0) return { ok: false };
     await pause(Math.min(delay, remaining));
     delay = Math.min(delay * 2, 200);
