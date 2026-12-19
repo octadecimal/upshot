@@ -4,6 +4,24 @@
     {
       "id": "relay",
       "name": "Relay",
+      "slices": {
+        "plans": [
+          {"name": "inbox.md", "title": "Inbox", "state": "complete", "startedAt": "2026-12-15T09:20:00Z", "completedAt": "2026-12-15T10:24:00Z"}
+        ],
+        "slices": [
+          {"id": "1", "ref": "inbox/1", "plan": "inbox.md", "title": "Message list", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:31:00Z", "mergedAt": "2026-12-15T09:54:00Z", "mergePr": 38, "prs": [{"number": 38, "url": null}]},
+          {"id": "2", "ref": "inbox/2", "plan": "inbox.md", "title": "Unread counts", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:45:00Z", "mergedAt": "2026-12-15T10:02:00Z", "mergePr": 39, "prs": [{"number": 39, "url": null}]},
+          {"id": "3", "ref": "inbox/3", "plan": "inbox.md", "title": "Thread view", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:56:00Z", "mergedAt": "2026-12-15T10:12:00Z", "mergePr": 40, "prs": [{"number": 40, "url": null}]},
+          {"id": "4", "ref": "inbox/4", "plan": "inbox.md", "title": "Refresh", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:10:00Z", "mergedAt": "2026-12-15T10:21:00Z", "mergePr": 41, "prs": [{"number": 41, "url": null}]}
+        ]
+      },
+      "milestones": [
+        {"kind": "pr-merged", "at": "2026-12-15T09:54:00Z", "plan": "inbox.md", "sliceRef": "inbox/1", "prNumber": 38, "label": "PR #38 merged"},
+        {"kind": "pr-merged", "at": "2026-12-15T10:02:00Z", "plan": "inbox.md", "sliceRef": "inbox/2", "prNumber": 39, "label": "PR #39 merged"},
+        {"kind": "pr-merged", "at": "2026-12-15T10:12:00Z", "plan": "inbox.md", "sliceRef": "inbox/3", "prNumber": 40, "label": "PR #40 merged"},
+        {"kind": "pr-merged", "at": "2026-12-15T10:21:00Z", "plan": "inbox.md", "sliceRef": "inbox/4", "prNumber": 41, "label": "PR #41 merged"},
+        {"kind": "plan-finished", "at": "2026-12-15T10:24:00Z", "plan": "inbox.md", "sliceRef": null, "prNumber": null, "label": "Plan finished"}
+      ],
       "title": "Release 1.8",
       "status": "Testing needed",
       "progress": { "completed": 4, "total": 4 },
@@ -20,44 +38,85 @@
     {
       "id": "atlas",
       "name": "Atlas",
+      "slices": {
+        "plans": [
+          {"name": "release-24.md", "title": "Release 2.4", "state": "active", "startedAt": "2026-12-15T09:20:00Z", "completedAt": null}
+        ],
+        "slices": [
+          {"id": "1", "ref": "release-24/1", "plan": "release-24.md", "title": "Index schema", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:42:00Z", "mergedAt": "2026-12-15T10:04:00Z", "mergePr": 31, "prs": [{"number": 31, "url": null}]},
+          {"id": "2", "ref": "release-24/2", "plan": "release-24.md", "title": "Saved views", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:52:00Z", "mergedAt": "2026-12-15T10:16:00Z", "mergePr": 32, "prs": [{"number": 32, "url": null}]},
+          {"id": "3", "ref": "release-24/3", "plan": "release-24.md", "title": "Search filters", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:01:12Z", "mergedAt": null, "mergePr": null, "prs": []},
+          {"id": "4", "ref": "release-24/4", "plan": "release-24.md", "title": "CSV export", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:11:24Z", "mergedAt": null, "mergePr": null, "prs": []},
+          {"id": "5", "ref": "release-24/5", "plan": "release-24.md", "title": "Empty states", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:13:00Z", "mergedAt": null, "mergePr": null, "prs": []}
+        ]
+      },
+      "milestones": [
+        {"kind": "pr-merged", "at": "2026-12-15T10:04:00Z", "plan": "release-24.md", "sliceRef": "release-24/1", "prNumber": 31, "label": "PR #31 merged"},
+        {"kind": "pr-opened", "at": "2026-12-15T10:08:00Z", "plan": "release-24.md", "sliceRef": "release-24/2", "prNumber": 32, "label": "PR #32 opened"},
+        {"kind": "ci-green", "at": "2026-12-15T10:15:45Z", "plan": "release-24.md", "sliceRef": "release-24/2", "prNumber": 32, "label": "PR #32 CI green"},
+        {"kind": "pr-merged", "at": "2026-12-15T10:16:00Z", "plan": "release-24.md", "sliceRef": "release-24/2", "prNumber": 32, "label": "PR #32 merged"},
+        {"kind": "pr-opened", "at": "2026-12-15T10:19:00Z", "plan": "release-24.md", "sliceRef": "release-24/5", "prNumber": 33, "label": "PR #33 opened"}
+      ],
       "title": "Release 2.4",
       "status": "Building",
       "progress": { "completed": 2, "total": 5 },
       "poolIds": ["claude-review"],
       "tasks": [
         {
-          "title": "Search filters", "status": "Testing", "role": "Implementation", "startedAt": "2026-12-15T10:01:12Z",
+          "sliceRef": "release-24/3", "title": "Search filters", "status": "Testing", "role": "Implementation", "startedAt": "2026-12-15T10:01:12Z",
           "harness": "Antigravity", "model": "Gemini", "subscription": "Google AI", "poolId": "google-ai",
           "rationale": "Gemini wrote the failing tests and stayed on to implement the filters.",
           "learning": { "summary": "Local history · 8 of 10 passed first review", "detail": "Gemini completed 8 of 10 similar tasks without a corrective review." }
         },
         {
-          "title": "CSV export", "status": "Building", "role": "Implementation", "startedAt": "2026-12-15T10:11:24Z",
+          "sliceRef": "release-24/4", "title": "CSV export", "status": "Building", "role": "Implementation", "startedAt": "2026-12-15T10:11:24Z",
           "harness": "Antigravity", "model": "Gemini", "subscription": "Google AI", "poolId": "google-ai",
           "rationale": "Gemini is preferred for routine implementation. Export can proceed independently of search filters."
         },
         {
+          "sliceRef": "release-24/5", "prOpenedAt": "2026-12-15T10:19:00Z",
           "title": "Empty states", "status": "Review", "role": "Independent review", "startedAt": "2026-12-15T10:19:30Z",
           "harness": "Codex", "model": "Astra", "subscription": "Codex", "poolId": "codex",
           "rationale": "Fable’s review pool reached 0%. Astra was the approved fallback for independent review of Gemini’s changes.",
           "learning": { "summary": "Review history · 2 comparable reviews", "detail": "The sample was too small to rank Astra reliably. The explicit fallback preference determined this assignment." }
+        },
+        {
+          "sliceRef": "release-24/5", "title": "Empty states implementation", "status": "completed", "active": false,
+          "role": "Implementation", "model": "Gemini", "startedAt": "2026-12-15T10:13:00Z", "endedAt": "2026-12-15T10:19:00Z"
         }
       ]
     },
     {
       "id": "grove",
       "name": "Grove",
+      "slices": {
+        "plans": [
+          {"name": "imports.md", "title": "Import tools", "state": "active", "startedAt": "2026-12-15T09:20:00Z", "completedAt": null}
+        ],
+        "slices": [
+          {"id": "1", "ref": "imports/1", "plan": "imports.md", "title": "File reader", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:31:00Z", "mergedAt": "2026-12-15T10:01:00Z", "mergePr": 14, "prs": [{"number": 14, "url": null}]},
+          {"id": "2", "ref": "imports/2", "plan": "imports.md", "title": "Preview rows", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:40:00Z", "mergedAt": "2026-12-15T10:05:00Z", "mergePr": 15, "prs": [{"number": 15, "url": null}]},
+          {"id": "3", "ref": "imports/3", "plan": "imports.md", "title": "Type hints", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:52:00Z", "mergedAt": "2026-12-15T10:12:00Z", "mergePr": 16, "prs": [{"number": 16, "url": null}]},
+          {"id": "4", "ref": "imports/4", "plan": "imports.md", "title": "Import validation", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:08:00Z", "mergedAt": null, "mergePr": null, "prs": []},
+          {"id": "5", "ref": "imports/5", "plan": "imports.md", "title": "Column mapping", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:18:00Z", "mergedAt": null, "mergePr": null, "prs": []}
+        ]
+      },
+      "milestones": [
+        {"kind": "pr-merged", "at": "2026-12-15T10:01:00Z", "plan": "imports.md", "sliceRef": "imports/1", "prNumber": 14, "label": "PR #14 merged"},
+        {"kind": "pr-merged", "at": "2026-12-15T10:05:00Z", "plan": "imports.md", "sliceRef": "imports/2", "prNumber": 15, "label": "PR #15 merged"},
+        {"kind": "pr-merged", "at": "2026-12-15T10:12:00Z", "plan": "imports.md", "sliceRef": "imports/3", "prNumber": 16, "label": "PR #16 merged"}
+      ],
       "title": "Import tools",
       "status": "Building",
       "progress": { "completed": 3, "total": 5 },
       "tasks": [
         {
-          "title": "Import validation", "status": "Testing", "role": "Implementation", "startedAt": "2026-12-15T10:08:00Z",
+          "sliceRef": "imports/4", "title": "Import validation", "status": "Testing", "role": "Implementation", "startedAt": "2026-12-15T10:08:00Z",
           "harness": "Antigravity", "model": "Gemini", "subscription": "Google AI", "poolId": "google-ai",
           "rationale": "Gemini is testing duplicate rows and missing headers before finishing the importer."
         },
         {
-          "title": "Column mapping", "status": "Review", "role": "Independent review", "startedAt": "2026-12-15T10:18:00Z",
+          "sliceRef": "imports/5", "title": "Column mapping", "status": "Review", "role": "Independent review", "startedAt": "2026-12-15T10:18:00Z",
           "harness": "Claude Code", "model": "Sonnet", "subscription": "Claude", "poolId": "claude",
           "rationale": "Sonnet is independently reviewing the mapping rules within the reserved Claude allowance."
         }

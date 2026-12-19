@@ -27,6 +27,14 @@ function createMockNode(tag, ns = null) {
     },
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.get(k) ?? null; },
+    contains(target) {
+      return target === node || node.children.some(child => child.contains(target));
+    },
+    matches(selectors) {
+      return selectors.split(', ').some(selector => selector.startsWith('.')
+        ? node.className.split(' ').includes(selector.slice(1))
+        : node.tagName === selector.toUpperCase());
+    },
     focus(opts) {
       node.focusCalls.push(opts ?? null);
       if (node.ownerDocument) node.ownerDocument.activeElement = node;
@@ -35,6 +43,10 @@ function createMockNode(tag, ns = null) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
     },
+    removeEventListener(type, fn) {
+      listeners.set(type, (listeners.get(type) ?? []).filter(f => f !== fn));
+    },
+    listenerCount(type) { return listeners.get(type)?.length ?? 0; },
     dispatch(type, event = {}) {
       for (const fn of listeners.get(type) ?? []) fn({ target: node, ...event });
     },
@@ -65,6 +77,7 @@ function createMockNode(tag, ns = null) {
 
 function createMockDoc() {
   const doc = {
+    ...createMockNode('document'),
     activeElement: null,
     createElement(tag) {
       const n = createMockNode(tag);
@@ -1396,4 +1409,158 @@ test('review regressions: slices:null no jump, untimed merged cap with segments,
   assert.deepEqual(inspectorCalls[2].opts, { openMobile: false }, 'remount refresh must not pop open mobile sheet');
   assert.match(collectText(inspectorCalls[2].node), /b\/1.*Merged.*PR #92/);
   handle2.destroy();
+});
+
+test('concurrency counts simultaneous work in half-open buckets and draws an accessible stepped SVG', async () => {
+  const zoom = await import('../assets/work-dashboard/timeline-zoom.js');
+  const range = { startMs: 0, endMs: 120, durationMs: 120, validAxis: true };
+  const series = zoom.computeConcurrencySeries([
+    [-10, 5], [5, 25], [25, 30], [30, 61], [35, 55], [60, 90],
+    [60, 61], [90, 100], [120, 150], [40, 40], [NaN, 50],
+  ].map(([startMs, endMs]) => ({ startMs, endMs })), range, { buckets: 4 });
+  assert.deepEqual(series, { counts: [1, 2, 3, 1], peak: 3, peakAt: 60 });
+  const empty = zoom.computeConcurrencySeries([], range);
+  assert.equal(empty.counts.length, 48);
+  assert.equal(empty.peakAt, null);
+  assert.equal(empty.peak, 0);
+  const svg = zoom.renderConcurrencySparkline(createMockDoc(), series);
+  assert.equal(svg.namespaceURI, 'http://www.w3.org/2000/svg');
+  assert.match(svg.getAttribute('aria-label'), /Peak 3/);
+  assert.match(svg.children[0].getAttribute('d'), /H.*V/);
+  const wide = { ...range, endMs: 120000, durationMs: 120000 };
+  assert.deepEqual(zoom.computeZoomWindow(wide, 110, 99), { startMs: 60000, endMs: 120000 });
+  assert.deepEqual(zoom.computeZoomWindow(wide, 75, 15), { startMs: 18000, endMs: 90000 });
+  assert.equal(zoom.computeNowLinePosition(wide, 30000), 25);
+  assert.equal(zoom.computeNowLinePosition(wide, 120001), null);
+});
+
+test('zoomed end tick formats the actual endpoint even for minute-long windows', () => {
+  const endMs = Date.parse('2026-12-15T10:22:00Z');
+  const range = timelinePanel.computeTimelineRange([], endMs, '30m', {
+    customRange: { startMs: endMs - 60000, endMs },
+  });
+  const ticks = timelinePanel.formatAxisTicks(range, 'utc');
+  assert.match(ticks.at(-1), /10:22/);
+  assert.equal(new Set(ticks).size, 4);
+});
+
+function zoomPanel(live = false) {
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const host = makeHost();
+  const state = {
+    project: { id: 'atlas', tasks: [{ id: 'one', title: 'Search', startedAt: '2026-12-15T10:01:00Z',
+      activityEvidence: 'current', status: 'Building' }] },
+    snapshot: { observedAt: '2026-12-15T10:30:00Z' }, apiAvailable: live, uiPrefs: { timeZoneMode: 'utc' },
+  };
+  const container = doc.createElement('div');
+  const panel = timelinePanel.mountPanel(container, state, host);
+  const root = container.children[0];
+  const byClass = name => findAll(root, n => n.className.split(' ').includes(name))[0];
+  const button = key => findAll(root, n => n.getAttribute('data-focus-key') === key)[0];
+  const ticks = () => byClass('axis-t').children.map(n => n.textContent);
+  function down(target, clientX = 10) {
+    target.getBoundingClientRect = () => ({ left: 0, width: 600 });
+    root.dispatch('pointerdown', { target, clientX, pointerId: 4, button: 0 });
+  }
+  return { doc, host, state, root, panel, byClass, button, ticks, down, container };
+}
+
+test('track brush permits clicks, excludes controls, suppresses drag selection and persists zoom per project', () => {
+  const { doc, host, state, root, panel, byClass, button, ticks, down, container } = zoomPanel();
+  assert.ok(byClass('tl-now-line'));
+  const track = byClass('gantt');
+  const row = byClass('t-row');
+  const pin = doc.createElement('button');
+  pin.className = 'tl-pin';
+  byClass('axis-t').append(pin);
+  down(pin);
+  assert.equal(doc.listenerCount('pointermove'), 0);
+  down(byClass('tl-meta'));
+  assert.equal(doc.listenerCount('pointermove'), 0);
+  row.click();
+  down(track);
+  doc.dispatch('pointermove', { clientX: 15, pointerId: 4 });
+  doc.dispatch('pointerup', { clientX: 15, pointerId: 4 });
+  row.click();
+  assert.equal(host.selectedTasks.length, 2);
+  assert.equal(ticks()[3], 'Now');
+  down(track);
+  doc.dispatch('pointermove', { clientX: 16, pointerId: 4 });
+  assert.ok(byClass('tl-brush').style.getPropertyValue('--zw'));
+  doc.dispatch('pointerup', { clientX: 16, pointerId: 4 });
+  let prevented = false;
+  root.dispatch('click', { target: row, detail: 1, preventDefault() { prevented = true; },
+    stopImmediatePropagation() {} });
+  if (!prevented) row.click();
+  assert.equal(host.selectedTasks.length, 2);
+  assert.equal(root.listenerCount('click'), 0);
+  // 30 minutes / 600 px = 3 s per px. Center one minute on x = 13.
+  assert.equal(ticks()[0], '10:00:09');
+  assert.equal(ticks()[3], '10:01:09');
+  assert.equal(doc.listenerCount('pointermove'), 0);
+  const zoomTicks = ticks();
+  assert.notEqual(zoomTicks.at(-1), 'Now');
+  assert.ok(button('jump-now'));
+  assert.ok(!byClass('tl-now-line'));
+  panel.update({ ...state, snapshot: { observedAt: '2026-12-15T10:31:00Z' } });
+  assert.deepEqual(ticks(), zoomTicks);
+  panel.update({ ...state, project: { ...state.project, id: 'grove' } });
+  assert.equal(ticks().at(-1), 'Now');
+  panel.update(state);
+  assert.deepEqual(ticks(), zoomTicks);
+  doc.dispatch('keydown', { key: 'Escape', target: doc.createElement('input') });
+  assert.deepEqual(ticks(), zoomTicks);
+  button('jump-now').click();
+  assert.equal(ticks().at(-1), 'Now');
+  for (const reset of [
+    () => button('reset-zoom').click(),
+    () => findAll(root, n => n.getAttribute('data-range') === '30m')[0].click(),
+    () => doc.dispatch('keydown', { key: 'Escape', target: root }),
+    () => root.dispatch('dblclick', { target: byClass('axis-t') }),
+    () => button('zoom-out').click(),
+  ]) {
+    button('zoom-in').click();
+    assert.notEqual(ticks().at(-1), 'Now');
+    reset();
+    assert.equal(ticks().at(-1), 'Now');
+  }
+  down(byClass('axis-t'));
+  doc.dispatch('pointercancel', { pointerId: 4 });
+  assert.equal(doc.listenerCount('pointermove'), 0);
+  down(byClass('gantt'));
+  panel.destroy();
+  for (const type of ['pointermove', 'pointerup', 'pointercancel', 'keydown']) assert.equal(doc.listenerCount(type), 0);
+  assert.equal(root.listenerCount('pointerdown'), 0);
+  assert.equal(container.children[0].children.length, 0);
+});
+
+test('live clock advances the preset edge, preserves historical zoom and stops on static update or destroy', t => {
+  let clock = Date.parse('2026-12-15T10:30:00Z');
+  t.mock.method(Date, 'now', () => clock);
+  const timers = new Set();
+  t.mock.method(globalThis, 'setInterval', fn => { timers.add(fn); return fn; });
+  t.mock.method(globalThis, 'clearInterval', fn => timers.delete(fn));
+  const { panel, state, byClass, ticks, button } = zoomPanel(true);
+  assert.equal(timers.size, 1);
+  const before = ticks();
+  clock += 60000;
+  [...timers][0]();
+  assert.notDeepEqual(ticks(), before);
+  assert.equal(ticks().at(-1), 'Now');
+  assert.equal(byClass('tl-now-line').style.getPropertyValue('--now'), '100%');
+  assert.ok(!button('jump-now'));
+  button('zoom-in').click();
+  const frozen = ticks();
+  clock += 60000;
+  panel.update(state);
+  assert.deepEqual(ticks(), frozen);
+  assert.ok(button('jump-now'));
+  panel.update({ ...state, apiAvailable: false });
+  assert.equal(timers.size, 0);
+  button('reset-zoom').click();
+  assert.deepEqual(ticks(), before);
+  panel.update(state);
+  panel.destroy();
+  assert.equal(timers.size, 0);
 });

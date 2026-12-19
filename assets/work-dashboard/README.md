@@ -44,6 +44,11 @@ DOM element builders (`createElement` / `createElementNS`) and CSSOM
   `Show merged` toggle, collapsible plan/slice rows, multi-segment phase bars,
   merge-cap/`PR #N` pills, pinned ad-hoc sessions, and inline Plan/Slice
   right-rail inspection.
+- `timeline-zoom.js` — exact concurrency peaks in 48 time buckets, SVG
+  sparkline, drag selection, and zoom and clock geometry. The panel keeps
+  the absolute window per project and owns the live timer. Static sessions
+  use the snapshot clock. Stage the synthetic fixture to try Atlas (three
+  overlapping tasks) and Relay (a finished plan).
 - `insights-view.js`, `settings-view.js`, and `panels-view.css` — `✦ Insights`
   and `⚙ Settings` panels (header buttons appear only when the corresponding
   module exports `ready === true`).

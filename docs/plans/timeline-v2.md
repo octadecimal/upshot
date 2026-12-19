@@ -130,37 +130,17 @@ The slice covers:
 
 ### Slice 4: Concurrency sparkline, drag-to-zoom, live `Now` line, and synthetic showcase
 
-- **Status:** in progress
+- **Status:** merged in #226
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/217 (2f66564612e38fef7c6ae6dfe45702fe25bc1e6c) on Dec 18, 2026.
+Added the SVG concurrency sparkline, pointer and keyboard zoom, per-project window persistence, historical end ticks and live Now marker in both Timeline layouts. Extended the synthetic dashboard, documentation and behavior tests.
 
-**Outcome** The Timeline tab renders a pure-SVG concurrency/parallelism sparkline aligned above the Gantt column, supports pointer drag-to-zoom and accessible keyboard zoom controls whose custom window persists across live polls, draws a vertical live `Now` line across the chart with accurate zoomed-axis end ticks, and updates the synthetic fixture, dashboard documentation, and behavior scenarios.
+Rules:
 
-**Changes for members** Members see a concurrency/parallelism sparkline with peak active count above the timeline rows, can drag across the axis or track (or use `+` / `-` / `Reset zoom` controls) to zoom into any time slice without live refreshes resetting their viewport or triggering row selection, and see a vertical `Now` marker tracking the current observation or live clock.
-
-This slice depends on Slice 2's `timeline-model.js` (`rangeInfo` / `customRange` / `nowMs` contract and `collectConcurrencyIntervals()`) and `.tl-panel` layout. It has no dependency on Slice 3 and can run in parallel with Slice 3 once Slice 2 merges.
-
-The slice covers:
-
-- Adding pure zero-DOM `assets/work-dashboard/timeline-zoom.js` (auto-staged by `stage.mjs`) implementing Decision 3's sparkline, zoom engine, and `Now` indicator:
-  - `computeConcurrencySeries(intervals, rangeInfo, { buckets: 48 })` and `renderConcurrencySparkline(doc, series)`: consume Slice 2's `collectConcurrencyIntervals()` output, computing exact sweep-line maximum simultaneous overlapping intervals within each bucket `[bStart, bEnd)` (so sequential non-overlapping tasks within a wide bucket never inflate concurrency) plus overall `peak` and `peakAt`, rendering a compact stepped-area SVG sparkline strictly via `createElementNS` (zero DOM HTML sinks, zero inline style attributes) aligned over the Gantt column with a `Peak N` label and accessible `aria-label`.
-  - `computeZoomWindow(rangeInfo, startPct, endPct, { minDurationMs: 60_000 })` and pointer/keyboard drag-to-zoom controller:
-    - Initiate drag (`pointerdown` -> `pointermove` -> `pointerup` / `pointercancel`) only on `.axis-t` or `.gantt` (ignoring nested interactive controls inside them such as milestone pins `.tl-pin`, while allowing `.gantt` tracks inside `<button class="t-row">` and Plan/Slice row buttons). Stay passive below `6px` horizontal travel so plain clicks select rows reliably; once `>= 6px` travel enters brush mode, draw the rubber-band overlay (`--zx`, `--zw`), commit `customRange = { startMs, endMs }` on release, and suppress the resulting synthetic `click` on ancestor row buttons via a one-shot capture-phase click guard.
-    - Accessible `+` / `-` zoom buttons, `Reset zoom` pill, double-click axis reset, and `Escape` key reset; clicking a preset range button (`30m · 2h · 6h · 24h · All`) clears `customRange`, while live 60-second `update()` refreshes preserve `customRange` in `projectViewStateCache`.
-  - `computeNowLinePosition(rangeInfo, nowMs)`:
-    - In unzoomed live mode (`state.apiAvailable === true && !customRange`), tick cleanly on a timer and advance the unzoomed window right edge via `computeTimelineRange(..., { nowMs: Math.max(observedMs, liveClockMs) })` so the live `Now` line stays visible at the live edge between 60-second polls (while static/synthetic snapshots remain anchored to `snapshot.observedAt`), with guaranteed `clearInterval` and listener teardown in `destroy()`.
-    - When zoomed (`rangeInfo.isZoomed === true`), position `Now` inside `[rangeInfo.startMs, rangeInfo.endMs]` if visible, or hide the line and show `"Jump to Now →"` when zoomed into history (`nowMs > rangeInfo.endMs`, never showing `"Jump to Now →"` in unzoomed live mode).
-- Updating `formatAxisTicks(rangeInfo, timeZoneMode, opts)` in `assets/work-dashboard/timeline-view.js` so that when `rangeInfo.isZoomed` is true, the final tick formats `rangeInfo.endMs` as a timestamp instead of unconditionally outputting `'Now'` (preserving `'Now'` at the final tick for all unzoomed ranges).
-- Wiring `timeline-zoom.js` into `assets/work-dashboard/timeline-view.js` and `assets/work-dashboard/timeline-view.css` (aligned sparkline row, rubber-band overlay, zoom toolbar pill, and vertical `.tl-now-line` spanning sparkline, axis, and rows without blocking pointer clicks).
-- Updating `tests/fixtures/work-dashboard.json` (adding realistic synthetic plan/slice lifecycle timestamps and milestones for generic `Atlas`/`Grove`/`Relay` projects while keeping existing fixture fields and assertions intact), `docs/work-dashboard.md` (documenting Timeline v2 controls, merged coloring, hierarchy, milestones, sparkline, and zoom), `assets/work-dashboard/README.md`, and `tests/scenarios.md` (adding a Timeline v2 behavior scenario).
-
-**Verify** `tests/timeline-view.test.mjs` and `tests/work-dashboard.test.mjs` verify:
-- `computeConcurrencySeries` accurately counts maximum simultaneous overlapping intervals per bucket (distinguishing concurrent tasks from sequential tasks in the same bucket) and reports `peak`; SVG sparkline uses `createElementNS` with zero HTML sinks.
-- Drag-to-zoom starting on `.gantt` inside `<button class="t-row">` commits zoom (`>= 1m` clamp) without invoking `selectTask`, while `< 6px` clicks on `.gantt` or row labels invoke `selectTask` without zooming; custom window updates `rangeInfo.isZoomed`, persists across live `update()` polls, and resets via `Reset zoom`, preset range click, or `Escape`; `destroy()` removes timers and listeners cleanly.
-- Live unzoomed `Now` line stays visible as the live clock advances past `snapshot.observedAt` (without falsely showing `"Jump to Now →"`), while historical zoom replaces the final `'Now'` axis tick with the formatted `rangeInfo.endMs` timestamp and shows `"Jump to Now →"`.
-- Static CSP/DOM-sink scan passes on `timeline-zoom.js`, `tests/fixtures/work-dashboard.json` validates cleanly, and all checks in `docs/contributing.md#validate` pass.
+- Count the maximum simultaneous verified intervals in each half-open bucket, respecting the plan and merged filters.
+- Start a brush only on the axis or a row track after six pixels of horizontal travel. Preserve nested control clicks and suppress the click following a drag.
+- Keep custom windows fixed across polls. Advance the live axis independently of observation evidence, anchor static snapshots to their observation time, and remove the clock and listeners on panel teardown.
 
 ## Considered and set aside
 
