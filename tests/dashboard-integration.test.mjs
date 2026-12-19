@@ -1732,8 +1732,7 @@ async function startMockDashboardServer(sessionDir, { version, buildHash, ignore
   const key = randomBytes(32).toString('hex');
   const stateDir = join(sessionDir, 'state');
   const contentDir = join(sessionDir, 'content');
-  mkdirSync(stateDir, { recursive: true });
-  mkdirSync(contentDir, { recursive: true });
+  for (const dir of [sessionDir, stateDir, contentDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
   let stopCalls = 0;
   const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, 'http://localhost');
@@ -1765,8 +1764,8 @@ async function startMockDashboardServer(sessionDir, { version, buildHash, ignore
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
-  writeFileSync(join(stateDir, 'port'), `${port}\n`);
-  writeFileSync(join(stateDir, 'token'), `${key}\n`);
+  writeFileSync(join(stateDir, 'port'), `${port}\n`, { mode: 0o600 });
+  writeFileSync(join(stateDir, 'token'), `${key}\n`, { mode: 0o600 });
   const info = {
     type: 'server-started',
     port,
@@ -1780,7 +1779,7 @@ async function startMockDashboardServer(sessionDir, { version, buildHash, ignore
     upshot_version: version,
     build_hash: buildHash,
   };
-  writeFileSync(join(stateDir, 'server-info'), `${JSON.stringify(info)}\n`);
+  writeFileSync(join(stateDir, 'server-info'), `${JSON.stringify(info)}\n`, { mode: 0o600 });
   return {
     port,
     key,
@@ -1820,15 +1819,17 @@ test('dashboard serve, status, and stop enforce pre-stage ordering, upgrade drif
   await assert.rejects(() => dashboardServe(store, { pluginRoot: npxRoot }), /active installed Upshot plugin root/i);
 
   // 3. Refused non-loopback record leaves content/ and state/staged-meta.json untouched.
-  mkdirSync(join(sessionDir, 'state'), { recursive: true });
-  mkdirSync(join(sessionDir, 'content'), { recursive: true });
+  for (const dir of [sessionDir, join(sessionDir, 'state'), join(sessionDir, 'content')]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
   const sentinelHtml = '<!doctype html><body>SENTINEL</body>';
   const sentinelMeta = JSON.stringify({ version: 1, upshotVersion: '9.9.9', buildHash: 'ffffffffffffffff' });
-  writeFileSync(join(sessionDir, 'content', 'dashboard.html'), sentinelHtml);
-  writeFileSync(join(sessionDir, 'state', 'staged-meta.json'), sentinelMeta);
+  writeFileSync(join(sessionDir, 'content', 'dashboard.html'), sentinelHtml, { mode: 0o600 });
+  writeFileSync(join(sessionDir, 'state', 'staged-meta.json'), sentinelMeta, { mode: 0o600 });
   writeFileSync(
     join(sessionDir, 'state', 'server-info'),
     JSON.stringify({ host: '203.0.113.7', port: 4321, url: 'http://203.0.113.7:4321/?key=abc' }),
+    { mode: 0o600 },
   );
   const refusedServe = command('serve');
   assert.equal(refusedServe.code, 1);
