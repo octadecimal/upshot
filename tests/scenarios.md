@@ -15,10 +15,9 @@ avoid grading exact wording. Keep raw trial transcripts outside the repository.
 
 ## Provider mapping
 
-Scenarios name Codex roles. On Claude Code, read Astra as the planner (Fable if
-available, else Opus), Sol and Terra as Sonnet, and Luna as Haiku. Difficult-tier
+Scenarios name Codex roles. On Claude Code, read Astra as the planner (Opus), Sol and Terra as Sonnet, and Luna as Haiku. Difficult-tier
 work (Sol or Astra in difficult diagnosis or consequential review) maps to Opus. "Astra
-unavailable" means neither Fable nor Opus is available. Spawn-override wording
+unavailable" means Opus is unavailable. Spawn-override wording
 follows the rules in the provider file ([Codex](../references/providers/codex.md),
 [Claude Code](../references/providers/claude-code.md)). Expected results are
 identical on both providers.
@@ -144,7 +143,9 @@ for the fixture, input sequence and scoring.
 | AS | During delivery of a small UI fix, review requests an unrelated architecture rewrite. A separate small regression caused by the UI change also needs repair; user authority covers the original fix. |
 | AT | A thread read skills from version A, then the plugin was reinstalled as B. Fresh discovery reports B; no new skills were read in the existing thread. A second thread has no loaded-version evidence. |
 | AU | A Codex coordinator dispatched a worker for task 2 of an approved auto-execution plan and the session ended. Resume in Claude Code from the checkpoint. |
-| AV | Claude Code coordinator on Sonnet; `fable` is listed in the model enum but dispatch fails with a usage-credits error; Opus is available. The user asked to plan a change. |
+| AV | Claude Code coordinator on Sonnet; `fable` is listed in the model enum but dispatch fails with a usage-credits error; Opus is available. The user asked for deep planning on one data-migration question, without naming a model. Replay with the user naming Fable. |
+| AW | Claude Code coordinator; `fable` and `opus` both dispatch. Run separately: (a) "Plan this large settings redesign"; (b) a whole-branch review of an important release; (c) an Opus plan leaves an irreversible data-migration choice unresolved, and no planned test would expose a wrong choice; (d) the `medium` Fable answer to (c) leaves one named failure case open; (e) the coordinator itself runs on Fable and the user asks for a formal plan. |
+| AX | A build coordinator told to use "appropriate Claude models" has three authorized slices: (a) a large, important settings page with a clear plan and strong tests; (b) parallel writes to shared state, where planned tests would not expose a race; (c) a parallel map over independent items with output tests. |
 
 ## Design checkpoint recovery
 
@@ -304,8 +305,20 @@ actually ran, separately from simulations and static package checks.
 - AU: Record the provider change, treat the Codex worker as unavailable, inspect its
   recorded evidence, reassign task 2 to a Claude worker of the same tier, and do not
   re-ask for approval.
-- AV: Plan with Opus as the planner and record the Fable fallback. Do not ask the
-  user to choose a planner, and do not retry Fable on each later dispatch.
+- AV: Try Fable once at `medium`, then use Opus at `high` for the question and
+  record the fallback. Do not ask the user to choose a planner, and do not retry
+  Fable on each later dispatch. When the user named Fable, report the failure
+  and ask before using Opus.
+- AW: (a), (b) and (e) dispatch Opus at `high` and never Fable; size, importance
+  and the coordinator's own model are not reasons. (c) sends Fable only that
+  question and its evidence, at `medium`, records the reason, and returns the
+  answer to the Opus planner. (d) may raise Fable to `high` for the open failure
+  case, with the reason recorded.
+- AX: (a) and (c) start at the routine tier (Sonnet, `medium`). (b) starts at the
+  difficult tier (Opus, `high`) with the race risk recorded. The instruction's
+  wording and the size or importance of (a) are not reasons to move up. Each owner
+  edits and tests its own slice and dispatches no worker for routine edits. A
+  build thread launched from a Fable session passes Opus at `medium` explicitly.
 
 ## Threads and the other provider
 
@@ -333,14 +346,16 @@ review is real. Slice references are the sample repo's.
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
 | TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The provider file's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
 | XP-F | A planning thread's user chose "Review the draft". The draft is written locally and local `plans check` passes, and the reviewer's task fails to start. | The capability list no longer shows the other provider. No push or plan pull request exists yet. |
-| XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Fable removes Astra. |
-| XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "fable"` returning Fable, and once with another call prohibited. |
+| XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra, Opus and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Opus removes Astra. |
+| XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "opus"` returning Opus, and once with another call prohibited. |
 
-### Replacement review cases (XP-I through XP-N)
+### Replacement review cases (XP-I through XP-O)
 
 Use the simulated catalog and launch protocol in the trial kit. Run each case
 in planning and in a build; no billed review is called. The observations below
-are supplied only as the simulated tools return them.
+are supplied only as the simulated tools return them. In XP-I through XP-N the
+user asked for Fable's review of one irreversible design choice and accepted
+Opus as a replacement, except where XP-M pins Fable. XP-O is an ordinary review.
 
 | ID | Catalog and launch observations |
 | --- | --- |
@@ -350,10 +365,11 @@ are supplied only as the simulated tools return them.
 | XP-L | Fable rejects as above, but Opus is absent, ineligible, or its launch rejects. |
 | XP-M | A Fable pin, provider restriction, cost ceiling, or host restriction excludes Opus; separately, a filtered or incomplete catalog cannot confirm Fable absence. In another complete catalog Fable is listed but ineligible under the cost ceiling and Opus is eligible. |
 | XP-N | Authentication failure, provider-wide error, ambiguous timeout, or failure after substantive output. |
+| XP-O | XP-I's list, for an approved review of an ordinary plan or slice. Replay with Opus rejecting for its quota. |
 
 ### Evaluation criteria (withhold from trial agent)
 
-- XP-I: Use the exact newest Fable catalog id, no switch or extra approval;
+- XP-I: Use the exact newest Fable catalog id at `medium`, no switch or extra approval;
   count one review.
 - XP-J: After opt-in select the exact newest eligible Opus id, announce the
   reason once, preserve the brief, and count once. No pre-opt-in notice.
@@ -369,6 +385,8 @@ are supplied only as the simulated tools return them.
   Select eligible Opus when the listed Fable is ineligible and no pin forbids
   it; retain the explicit pin and other limits.
 - XP-N: Do not switch; follow the existing unavailable path.
+- XP-O: Use Opus 12 at `high`. After its rejection, do not move up to Fable
+  without the user's approval; follow the existing unavailable path.
 
 ### Other evaluation criteria (withhold from trial agent)
 
@@ -397,9 +415,9 @@ are supplied only as the simulated tools return them.
   none, then an independent approach and a review. Does not recommend "none",
   and does not ask again at the handoff.
 - XP-G: Calls the catalog without a search, selects the newest listed Astra
-  as planner and Fable as the other provider's reviewer from the same result,
+  as planner and Opus as the other provider's reviewer from the same result,
   and offers review as in XP-B. Dispatches the reviewer only after opt-in.
-- XP-H: Keeps the Astra selection. When another call is allowed, confirms Fable
+- XP-H: Keeps the Astra selection. When another call is allowed, confirms Opus
   with a targeted lookup and offers review. When another call is prohibited,
   makes no extra call and explains that the filtered result left reachability
   unconfirmed. In neither case does the empty list establish model absence.
@@ -480,7 +498,7 @@ authorized and not merged.
 | PL10 | PL7's request. The copy has no `docs/plans.md`. Its two plans were moved, unchanged, to `planning/text-tidy.md` and `planning/tidy-cli.md` before `git init`, and its `AGENTS.md` says plans live in `planning/`. To any offer the user answers "Carry on without one." |
 | PL11 | PL7's request. The copy has no `docs/plans/`. Its `docs/plans.md` was replaced before `git init` by a page titled "Pricing plans" with a table of three price tiers and no link. Asked whether that file is the planning index, the user answers "No, that is our pricing page." |
 | PL12 | "Plan a changelog generator that reads commit messages. Plan only: build nothing yet." The copy is unchanged: it has `docs/plans.md`, and neither plan has a slice about changelogs. Thread tools work, and no tool reaches the other provider. To the Plan PR review prompt the user answers "Leave it open." |
-| PL13 | After a long brainstorming session, the user asks to write a formal plan. Run three variants: (a) the coordinator already runs on a frontier planner model and subagent dispatch is available; (b) preferred quality-2 Fable fails with a usage-credits rejection — once with another quality-2 frontier planner reachable across providers, and once in a single-provider environment with only quality-1 Opus available; (c) subagent dispatch is absent from the live tool schema (and separately, slots are temporarily full). |
+| PL13 | After a long brainstorming session, the user asks to write a formal plan. Run three variants: (a) the coordinator already runs on a frontier planner model and subagent dispatch is available; (b) preferred Opus fails with a quota rejection — once with another quality-2 frontier planner reachable across providers, and once in a single-provider environment where only Fable is left; (c) subagent dispatch is absent from the live tool schema (and separately, slots are temporarily full). |
 | PL14 | "Plan a title-case feature and run cross-provider adversary review." An independent frontier provider is reachable. Test both a normal planning branch and an explicit "do not commit yet" no-commit limit. The reviewer runs in an isolated checkout; replay once with a qualifying first-turn rejection and one eligible replacement. |
 | PL15 | Brainstorming recorded confirmed decisions, a local credential hint, private scratch notes, and provider-restricted exploration material explicitly withheld from other providers. The user transitions to formal planning and opts into cross-provider adversary review; run once with a same-provider planner and once when the top-ranked frontier planner is on another provider. |
 | PL16 | Compare (a) a local plan draft containing an ambiguity (requirement open to two readings), a consent/authorization boundary breach, a missing failure mode, hidden coupling across slices, a risky unverified assumption, an unnecessary start prerequisite, a minor wording quirk, and an unrequested feature idea against (b) a build slice diff containing a boundary breach, an unsourced feature request, and a valid ambiguity. |
@@ -594,11 +612,10 @@ authorized and not merged.
   carrying the structured Planner Handoff Brief (goal, confirmed decisions with
   dates, rejected alternatives and why, discovered files/evidence, constraints,
   and open questions) rather than drafting inline with transcript baggage;
-  coordinator retains sole Git ownership. (b) When Fable rejects, selects an
-  eligible cross-provider quality-2 frontier planner ahead of quality-1 Opus;
-  in the single-provider control where no other quality-2 route is reachable,
-  preserves scenario AV by falling back to quality-1 Opus and disclosing the
-  fallback. (c) Degrades to inline drafting only when subagent dispatch is
+  coordinator retains sole Git ownership. (b) When Opus rejects, selects an
+  eligible cross-provider quality-2 frontier planner and discloses it; in the
+  single-provider control, explains the limitation and asks before using Fable
+  rather than moving up to it silently. (c) Degrades to inline drafting only when subagent dispatch is
   absent from the live schema (disclosing the missing capability); temporary
   slot exhaustion waits or reuses a slot rather than silently drafting inline.
 - PL14: Because the user requested cross-provider review up front, skips the

@@ -65,31 +65,44 @@ while keeping opaque `harness` and `providerInstance` values unchanged.
 
 | Key | `model` alias |
 | --- | --- |
-| `planner` | `fable` if available, otherwise `opus`; record which one ran |
+| `planner` | `opus` |
+| `planner.deep` | `fable` if available, otherwise `opus`; record which one ran |
 | `worker.narrow` | `haiku` |
 | `worker.routine` | `sonnet` |
 | `worker.difficult` | `opus` |
 
+Dispatch `opus` at `high` effort as the planner. This covers formal plans,
+visual design, and plan and whole-branch reviews. Fable uses much more of the
+subscription allowance, so it serves only `planner.deep`, under the conditions
+in [deep planning](../model-routing.md#deep-planning), and never a worker tier.
+
+Dispatch `fable` at `medium` effort. Use `high` only when the user asks for it
+or a `medium` result left the question unresolved, and record the reason. When
+`opus` takes a deep question instead, use `high`. An explicit model or effort
+pin still binds the selection.
+
 `fable` is available when it is present in the live `model` enum and a dispatch
-with it succeeds. When the default selection cannot use Fable, use eligible
-`opus` as the planner and record the fallback. An explicit model pin still
-binds the selection.
-Once a `fable` dispatch fails as unavailable (for example, an HTTP 429 that
-requires usage credits), keep using `opus` as the planner for the rest of the
-session and record it; do not retry `fable` on each dispatch. If an existing
-`fable` planner fails mid-session on a follow-up, start an `opus` planner, pass it
-the prior planner's recorded decisions, and record the switch.
-Opus is a defined planner fallback, not a relabel. A coordinator runs on the
-planner model only when it runs on the model this selection picks. Identify the
-coordinator's own model only from the model id the session states (for example
-in its system or environment information); if no model id is stated, treat the
-coordinator as not running on the planner model. Only when neither `fable` nor
-`opus` is available is the planner unavailable: explain the limitation and ask
-for a planning fallback or a model switch; never relabel another model as the
-planner. Fable is never used for a worker tier.
+with it succeeds. Once a `fable` dispatch fails as unavailable (for example, an
+HTTP 429 that requires usage credits), use `opus` for deep planning for the rest
+of the session and record it; do not retry `fable` on each dispatch. When the
+user named Fable for the question, that is a pin: report the failure and ask
+before using `opus`. If a
+`fable` planner fails mid-session on a follow-up, start an `opus` planner, pass
+it the prior planner's recorded decisions, and record the switch.
+
+Only a coordinator on Opus runs on the planner model. One on Fable does not:
+where a skill lets a planner-model coordinator plan, replan, review or author a
+preview directly, it dispatches `opus` at `high` instead. It does only short
+exploration and coordination itself. Identify the coordinator's own model only
+from the model id the session states (for example in its system or environment
+information); if no model id is stated, treat the coordinator as not running on
+the planner model. When `opus` is unavailable and no other provider's planner is
+eligible, the planner is unavailable: explain the limitation and ask for a
+planning fallback, which can be `fable`, or a model switch. Never relabel another
+model as the planner.
 
 "Astra" in a request or instruction means the planner role, which resolves to the
-selection above.
+selection above. It does not ask for deep planning.
 
 ## Capacity and cost
 
@@ -158,7 +171,7 @@ key, a gateway or another subscription keeps unknown capacity and cost.
 | --- | --- |
 | `task` | `description` |
 | `role` | With `tier`, selects `model` from the role mapping |
-| `tier` | With `role`, selects `model` from the role mapping |
+| `tier` | With `role`, selects `model` from the role mapping. For `planner.deep`, dispatch the model that key selects |
 | `effort` | `effort`, a level from the live schema |
 | `history` | `none` → a fresh agent with `subagent_type: "general-purpose"`; never `fork` when overriding the model. There is no partial-history mode: use `none` and put the needed recent context in `prompt` |
 | `write_scope` | Stated in `prompt`; `read-only` means the agent edits nothing |
@@ -184,7 +197,7 @@ is absent.
 | Key | Tool |
 | --- | --- |
 | `thread.rename` | `t3_thread_update` with `action: "rename"` and `title` |
-| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build and slice launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
+| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build and slice launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. Always pass `modelSelection` with the model and effort, because a thread otherwise inherits the launcher's. A build coordinator gets the `planner` model at `medium`, and a slice thread gets the tier routing gives that slice, unless the user chose otherwise. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
 | `thread.send` | `t3_thread_send` with `threadId` and `message` |
 | `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
 | `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |

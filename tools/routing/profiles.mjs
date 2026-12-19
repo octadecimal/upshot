@@ -6,25 +6,28 @@ export const MODEL_PROVIDERS = Object.freeze({
 });
 
 /** Role-mapping keys a profile can be attached for. See references/routing-profiles.md. */
-export const PROFILE_KEYS = Object.freeze(['planner', 'worker.narrow', 'worker.routine', 'worker.difficult']);
+export const PROFILE_KEYS = Object.freeze(['planner', 'planner.deep', 'worker.narrow', 'worker.routine', 'worker.difficult']);
 
 const row = (host, modelProvider, family, key, quality, isDefault) =>
   Object.freeze({ host, modelProvider, family, key, quality, default: isDefault });
 
 /** The curated profile table, one row per host provider role-mapping entry. See references/routing-profiles.md. */
 export const PROFILES = Object.freeze([
-  row('claude-code', 'anthropic', 'fable', 'planner', 2, true),
-  row('claude-code', 'anthropic', 'opus', 'planner', 1, false),
+  row('claude-code', 'anthropic', 'opus', 'planner', 2, true),
+  row('claude-code', 'anthropic', 'fable', 'planner.deep', 2, true),
+  row('claude-code', 'anthropic', 'opus', 'planner.deep', 1, false),
   row('claude-code', 'anthropic', 'haiku', 'worker.narrow', 2, true),
   row('claude-code', 'anthropic', 'sonnet', 'worker.routine', 2, true),
   row('claude-code', 'anthropic', 'opus', 'worker.difficult', 2, true),
   row('codex', 'openai', 'astra', 'planner', 2, true),
+  row('codex', 'openai', 'astra', 'planner.deep', 2, true),
   row('codex', 'openai', 'luna', 'worker.narrow', 2, true),
   row('codex', 'openai', 'terra', 'worker.routine', 2, true),
   row('codex', 'openai', 'sol', 'worker.routine', 2, false),
   row('codex', 'openai', 'sol', 'worker.difficult', 2, true),
   row('codex', 'openai', 'astra', 'worker.difficult', 2, false),
   row('antigravity', 'google', 'neon', 'planner', 2, true),
+  row('antigravity', 'google', 'neon', 'planner.deep', 2, true),
   row('antigravity', 'google', 'hydrogen', 'worker.narrow', 2, true),
   row('antigravity', 'google', 'hydrogen', 'worker.routine', 2, true),
   row('antigravity', 'google', 'neon', 'worker.routine', 2, false),

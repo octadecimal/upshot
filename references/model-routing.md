@@ -93,7 +93,8 @@ For a new assignment:
 
 1. **Classify.** Take the role and tier from
    [required implementation routing](#required-implementation-routing). The
-   role-mapping key is `planner` or `worker.<tier>`. Build the selector
+   role-mapping key is `planner`, `planner.deep` or `worker.<tier>`. Use
+   `planner.deep` only under [deep planning](#deep-planning). Build the selector
    `task` as [the selector inputs](routing-selector.md#inputs) describe:
    `authorized: true` only for authorized work, `bounded: true` only for
    bounded work, and the exact `requiredCapabilities`, such as `edit`, the
@@ -101,7 +102,9 @@ For a new assignment:
 2. **Discover.** List the current harness's native routes from its provider
    file and, through T3 Code, the routes of every other provider, as
    [candidate discovery](#candidate-discovery) and
-   [T3 Code model discovery](#t3-code-model-discovery) describe. Set each
+   [T3 Code model discovery](#t3-code-model-discovery) describe. For the
+   `planner` key, leave out a family that its provider file maps only to
+   `planner.deep`, even for bounded work, unless the user pinned it. Set each
    candidate's `host` from live discovery as its provider file describes,
    keeping opaque `harness` and `providerInstance` fields unchanged, and set
    `modelRevision` as [model revisions](routing-learning.md#model-revisions)
@@ -182,6 +185,9 @@ routing reason. Try the selector again at the next new assignment.
 - **Planner**: architecture, task decomposition, material replanning, visual
   design, layout, interaction, mockup authoring and revision, interpretation of
   visual feedback, and integrated plan review.
+- **Deep planner**: one bounded planning question that meets
+  [deep planning](#deep-planning). It is the same role under its own key,
+  because a provider can map it to a much costlier model.
 - **Worker**: routine implementation, tests, bounded investigation, and mechanical
   checks, in three tiers: *narrow*, *routine*, and *difficult*.
 - **Coordinator**: the main session. It plans, coordinates, reviews, integrates,
@@ -191,8 +197,9 @@ Each branch has one Git owner. Normally that is the coordinator. In a repository
 that has `docs/plans.md`, the owner of a slice's branch is whoever
 runs the slice: its own thread or session, or a subagent that a build launched
 in its own worktree. That owner is the coordinator for its slice. It commits,
-pushes, and owns the pull request, and it routes its own edits to workers as
-this guide requires. The build coordinator that launched it does not commit to
+pushes, and owns the pull request. An owner that a build launched at a worker
+tier is also [the worker for its slice](#required-implementation-routing). Any
+other owner routes its edits to workers as this guide requires. The build coordinator that launched it does not commit to
 that branch. An edit-only worker never commits, whoever dispatched it. See
 [one Git owner](ci-completion.md#one-git-owner). Without `docs/plans.md`, and
 for work that is not a slice, only the main session's coordinator owns Git.
@@ -204,7 +211,8 @@ identifier is a hard model requirement.
 ## Planning ownership
 
 When available, a frontier planner model (`planner` role) with `high` effort is
-the planning default; use more effort when the problem warrants it. The planner
+the planning default. Raise it only when the user asks or a `high` result left a
+named question unresolved, and record the reason. The planner
 is the high-capability planner and visual designer, not the cheap exploration
 worker. Visual design, layout, interaction, mockup authoring, and mockup
 revision are planner work even when the artifact is HTML, CSS, or JavaScript.
@@ -257,6 +265,32 @@ quality-2 frontier planner or permitted provider-file planner fallback is
 available, explain the limitation and ask for a planning fallback or a model
 switch; do not silently label another model as the planner.
 
+### Deep planning
+
+Ordinary planning uses the `planner` key. This includes formal plans, task
+decomposition, visual design, plan review and whole-branch review. A task's
+size, its importance, or a wish for extra confidence does not make it deep.
+
+Use `planner.deep` only when one of these holds, and record which:
+
+- The user asks for deep planning, or names the model the provider file maps
+  to it.
+- The decision is costly to reverse, such as a public contract, a data
+  migration, a trust boundary or a concurrency design. The tests and reviews
+  already planned also would not expose a wrong choice before it ships.
+- A `planner` attempt with a sufficient brief left a specific material
+  question unresolved, or two planner-level reviews disagree on one and
+  repository evidence does not settle it.
+
+Send the deep planner that question and its evidence, not the whole plan.
+Its answer returns to the ordinary planner, which keeps ownership of the plan
+and later revisions. Each further deep dispatch needs its own recorded reason.
+
+Use the effort the provider file gives for `planner.deep`. Raise it only when
+the user asks or when a result at that effort left the question unresolved.
+Record the reason. If no `planner.deep` route is available, continue with the
+`planner` route and disclose it.
+
 ## Required implementation routing
 
 Minimize the cost of reaching a verified result, including context, retries, and
@@ -274,6 +308,15 @@ the selector.
 | Difficult diagnosis or consequential review | worker, difficult | high |
 | Architecture, task decomposition, material replanning, integrated plan review | planner | high |
 | Visual design, layout, interaction, or mockup authoring and revision | planner | high |
+| One question that meets [deep planning](#deep-planning) | planner, with the `planner.deep` key | as the provider file gives |
+
+Implementation, including a whole slice, and its review start at the routine tier. Choose the
+difficult tier only with a recorded reason specific to that task: concurrency,
+memory safety, a migration, a security boundary, an unclear diagnosis, or a
+failed routine attempt that had a sufficient brief. The risk must be one the
+planned checks could miss. Size, importance and an instruction to choose
+"appropriate" models are not reasons. Classify each slice separately, and start
+a slice that qualifies at the difficult tier instead of failing up to it.
 
 Do not assume relative prices among middle-tier models without session evidence.
 When a preferred worker is unavailable, use an available model suited to the task
@@ -301,6 +344,9 @@ The only exceptions are:
 - the user explicitly requires inline or no-agent execution;
 - dispatch or suitable-model selection is actually unavailable in the live tool
   or allowlist; temporarily full slots require reuse or waiting, not inline work;
+- the session is a slice owner that a build launched at a worker tier. It is the
+  worker for that slice: it writes its own private task list, edits and tests.
+  It dispatches a planner only for a material replan;
 - the change is pure non-executable prose or a comment typo, with no behavior,
   tests, configuration, dependency, schema, or contract effect.
 

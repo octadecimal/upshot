@@ -74,11 +74,13 @@ describes, and send fixes to the same worker as its follow-ups. Record the
 task, model, effort, and routing reason, then dispatch or reuse the selected
 worker. Routine code and test edits go to a cheaper capable worker in
 both ways: briefing cost, task size, coupling, and sequential order are not
-exceptions, and sequential does not mean inline. Scale up only with evidence.
+exceptions, and sequential does not mean inline. A slice owner that a build
+launched at a worker tier is that worker, and edits its slice itself. Scale up
+only with evidence.
 
 - Complete-code transcription or a single-file mechanical edit: lowest-cost capable worker.
 - Routine implementation, integration, or investigation: balanced coding worker.
-- Subtle concurrency, persistence, security, or broad diagnosis: stronger coding model.
+- Work with a recorded reason for the [difficult tier](../../references/model-routing.md#required-implementation-routing): stronger coding model.
 - Planning, material replanning, and review of the whole branch: the planner.
 
 Specify model and reasoning effort explicitly. The live dispatch tool schema is

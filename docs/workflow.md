@@ -133,12 +133,18 @@ available, it explains and asks rather than substituting another model.
 
 | Role | Codex | Claude Code | Antigravity |
 | --- | --- | --- | --- |
-| Planner/designer | Astra | Fable if available, else Opus (record which ran) | Neon |
+| Planner/designer | Astra | Opus at `high` | Neon |
+| Deep planner | Astra | Fable at `medium` if available, else Opus (record which ran) | Neon |
 | Narrow worker | Luna | Haiku | Hydrogen |
 | Routine worker | Terra or Sol | Sonnet | Hydrogen or Neon |
 | Difficult worker | Sol or Astra | Opus | Neon |
 
-Fable is never a worker tier, and Hydrogen is never a planner tier. Routing
+The deep planner answers one question at a time, and only when a decision is
+costly to reverse and hard to check, when ordinary planning left it unresolved,
+or when you ask. See [deep planning](../references/model-routing.md#deep-planning).
+
+Fable is never a worker tier or the ordinary planner, and Hydrogen is never a
+planner tier. Routing
 details live in the provider files:
 [Codex](../references/providers/codex.md),
 [Claude Code](../references/providers/claude-code.md), and

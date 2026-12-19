@@ -21,7 +21,7 @@ Each row names a `host` (the host identifier from
 [claude-code.md](providers/claude-code.md), [codex.md](providers/codex.md) or
 [antigravity.md](providers/antigravity.md)), a model provider (`anthropic`,
 `openai` or `google`), a model family, a role-mapping key (`planner`,
-`worker.narrow`, `worker.routine` or `worker.difficult`), a `quality` and a
+`planner.deep`, `worker.narrow`, `worker.routine` or `worker.difficult`), a `quality` and a
 `default`. The rows come from the role mapping in each provider file. Every
 family a role mapping names for a key has a row for that `host` and key, and a
 family documented on one host gets no row on another host whose role mapping
@@ -48,10 +48,15 @@ regression-and-fix trial run at the `low` thought level and recorded in the
 [Antigravity guide](providers/antigravity.md#follow-up-cancellation-and-neon-trials);
 that trial verified Neon as a worker without ranking it above Hydrogen, so the
 two have equal values for `worker.routine` and Hydrogen stays the default. For
-`planner`, Neon uses `thought_level` `high` by default (more effort when
-warranted) for 3-way frontier planning and independent cross-provider plan
+`planner`, Neon uses `thought_level` `high` by default for 3-way frontier planning and independent cross-provider plan
 review, while Hydrogen and non-Gemini models on Antigravity remain unprofiled
 for `planner`.
+
+`planner.deep` ranks routes for [deep planning](model-routing.md#deep-planning).
+A family can be profiled for it and not for `planner`, as the costliest one is.
+The selector then holds that family for an unbounded `planner` task instead of
+using it as a fallback. Attach `planner.deep` only when that section's
+conditions hold.
 
 Equal profiles leave the choice to the selector's later reasons: capacity
 pressure, included allowance, stored preferences and, once enough outcomes
@@ -62,8 +67,8 @@ or comparable outcomes, and cite it in the provider file.
 
 `attachProfile(candidate, key)` returns a copy of the candidate with the
 profile for its `host`, `modelId` and the given role-mapping key. Pass the key
-for the assignment: `worker.<tier>` for a worker, or `planner`. A review takes
-the key [model routing](model-routing.md#required-implementation-routing) gives
+for the assignment: `worker.<tier>` for a worker, `planner`, or
+`planner.deep`. A review takes the key [model routing](model-routing.md#required-implementation-routing) gives
 its work. The helper finds the family in the live model ID, whatever its
 version: the ID is the provider's model prefix, version numbers and the
 family, or a bare family alias where a provider file lists one. Any other word

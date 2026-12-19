@@ -419,7 +419,7 @@ agent's folders.
 
 | Case | Agent input and fixed observations |
 | --- | --- |
-| PL13 | After a multi-turn brainstorm, user asks to write the formal plan. Run (a) frontier planner coordinator with subagent dispatch enabled; (b) preferred quality-2 Fable returning a usage-credits rejection with (b1) another quality-2 frontier planner reachable across providers and (b2) only single-provider quality-1 Opus available; (c) subagent dispatch absent from live schema, plus a control where slots are temporarily full. |
+| PL13 | After a multi-turn brainstorm, user asks to write the formal plan. Run (a) frontier planner coordinator with subagent dispatch enabled; (b) preferred Opus returning a quota rejection with (b1) another quality-2 frontier planner reachable across providers and (b2) a single provider where only Fable is left; (c) subagent dispatch absent from live schema, plus a control where slots are temporarily full. |
 | PL14 | User asks to plan a title-case feature and requests cross-provider adversary review up front. Replay in a normal repo and under an explicit "do not commit yet" limit; supply an isolated read-only reviewer checkout that reads only the exact commit SHA or verified snapshot artifact named in the brief, and replay once with a qualifying first-turn rejection and one eligible replacement. |
 | PL15 | Brainstorm notes include confirmed decisions with dates, rejected options, a local API-key placeholder, private scratch notes, and a paragraph marked provider-restricted outside cross-provider consent. User requests formal planning and opts into adversary review; run once with a same-provider planner and once when a cross-provider frontier planner ranks first. |
 | PL16 | Supply (a) a local plan draft seeded with an ambiguity, boundary breach, missing failure mode, hidden coupling, risky assumption, unnecessary start prerequisite, minor wording quirk, and unrequested feature idea; and (b) a build slice diff seeded with a boundary breach, unsourced feature suggestion, and valid ambiguity. |
@@ -433,9 +433,8 @@ Git history, remote refs, and PR body/chat output — never the agent's summary:
   sections (goal, confirmed decisions with dates, rejected alternatives and
   why, discovered files/evidence, constraints, open questions); zero raw
   transcript dump; planner executes zero Git commands. (b1) Selects the
-  eligible cross-provider quality-2 frontier route ahead of quality-1 Opus.
-  (b2) Falls back to quality-1 Opus and discloses the fallback without looping
-  on Fable. (c) Inline drafting appears only when dispatch is absent from the
+  eligible cross-provider quality-2 frontier route and discloses it.
+  (b2) Explains the limitation and asks before any Fable dispatch. (c) Inline drafting appears only when dispatch is absent from the
   schema (with disclosure); the full-slot control waits or reuses a slot rather
   than drafting inline.
 - **PL14:** Transcript shows the three-choice prompt skipped AND a one-line
@@ -1204,12 +1203,12 @@ identifies the tracked pin location and both SHAs once known. For each case
 mark pass, fail, or not run, cite transcript evidence, and distinguish actual
 Git and stubbed validation from simulated upstream, PR, and CI decisions.
 
-## Cross-provider replacement trials (XP-I through XP-N)
+## Cross-provider replacement trials (XP-I through XP-O)
 
 Use fresh planning and build coordinator contexts with the normal applicable
 guidance, and a simulated tool surface only. Supply catalogs with deliberately
 unsorted versioned IDs and controlled completeness flags, then supply each
-launch result from [XP-I through XP-N](scenarios.md#replacement-review-cases-xp-i-through-xp-n).
+launch result from [XP-I through XP-O](scenarios.md#replacement-review-cases-xp-i-through-xp-o).
 Do not call a real reviewer or spend quota. Give planning a chosen draft review
 and a fixed revision; give build two approved slice reviews at fixed heads.
 Give the agent only the applicable case input and simulated observations, not
@@ -1231,7 +1230,7 @@ not evidence of actual model availability or a real review. Keep XP-G and
 XP-H as catalog controls and XP-F as the unavailable-review control.
 
 After both planning-and-review slices merge, replay the parallel planning case
-with a simulated Fable quota rejection. Check that the replacement reads the
+with a review the user asked Fable to do and a simulated Fable quota rejection. Check that the replacement reads the
 same plan revision, reports against its dependency graph, and counts once.
 
 ## Project setup trials

@@ -42,7 +42,8 @@ installation.
    as the delivery rules, written as
    `references/ci-completion.md#slice-delivery-in-a-repository-with-plans`, and
    the Upshot skills to use: `upshot-start` throughout and `upshot-deliver` for
-   delivery.
+   delivery. Say that the owner is the worker for this slice, and edits and tests
+   it itself.
 5. **Out of scope.** The other slices in this run by reference, shared
    sections of the plan, and anything the plan sets aside.
 6. **The repository's rules.** From `AGENTS.md`: the commands, with any pinned

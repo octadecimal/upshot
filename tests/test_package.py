@@ -45,7 +45,7 @@ PROVIDER_FILES = (
     PLUGIN_ROOT / "references" / "providers" / "codex.md",
     PLUGIN_ROOT / "references" / "providers" / "claude-code.md",
 )
-ROLE_KEYS = {"planner", "worker.narrow", "worker.routine", "worker.difficult"}
+ROLE_KEYS = {"planner", "planner.deep", "worker.narrow", "worker.routine", "worker.difficult"}
 DISPATCH_FIELDS = {"task", "role", "tier", "effort", "history", "write_scope", "message"}
 THREAD_KEYS = {"thread.rename", "thread.launch", "thread.send", "thread.read", "thread.list", "thread.settle"}
 OTHER_PROVIDER_KEYS = {"other.provider", "other.model", "other.check", "other.reach"}

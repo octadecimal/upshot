@@ -55,8 +55,13 @@ const row = (modelProvider, family, key) =>
   PROFILES.find(entry => entry.modelProvider === modelProvider && entry.family === family && entry.key === key);
 
 test('order is preserved within a provider and equal across providers', () => {
-  assert.ok(row('anthropic', 'fable', 'planner').quality > row('anthropic', 'opus', 'planner').quality);
-  assert.equal(row('anthropic', 'fable', 'planner').default, true);
+  assert.equal(row('anthropic', 'fable', 'planner'), undefined);
+  assert.equal(row('anthropic', 'opus', 'planner').quality, 2);
+  assert.equal(row('anthropic', 'opus', 'planner').default, true);
+  assert.ok(row('anthropic', 'fable', 'planner.deep').quality > row('anthropic', 'opus', 'planner.deep').quality);
+  assert.equal(row('anthropic', 'fable', 'planner.deep').default, true);
+  assert.equal(row('anthropic', 'opus', 'planner.deep').default, false);
+  assert.equal(PROFILES.filter(entry => entry.family === 'fable').every(entry => entry.key === 'planner.deep'), true);
   for (const key of PROFILE_KEYS) {
     const qualities = new Set(PROFILES.filter(entry => entry.key === key && entry.default)
       .map(entry => entry.quality));
@@ -86,7 +91,12 @@ test('profileFor and attachProfile', () => {
   assert.deepEqual(profileFor('gpt-6-terra', 'worker.routine', 'codex'), { quality: 2, default: true });
   assert.deepEqual(profileFor('gpt-6-sol', 'worker.routine', 'codex'), { quality: 2, default: false });
   assert.deepEqual(profileFor('claude-opus-5-5', 'worker.difficult', 'claude-code'), { quality: 2, default: true });
-  assert.deepEqual(profileFor('claude-opus-5-5', 'planner', 'claude-code'), { quality: 1, default: false });
+  assert.deepEqual(profileFor('claude-opus-5-5', 'planner', 'claude-code'), { quality: 2, default: true });
+  assert.equal(profileFor('fable', 'planner', 'claude-code'), null);
+  assert.deepEqual(profileFor('fable', 'planner.deep', 'claude-code'), { quality: 2, default: true });
+  assert.deepEqual(profileFor('claude-opus-5-5', 'planner.deep', 'claude-code'), { quality: 1, default: false });
+  assert.deepEqual(profileFor('gpt-6-astra', 'planner.deep', 'codex'), { quality: 2, default: true });
+  assert.deepEqual(profileFor('gemini-4-neon', 'planner.deep', 'antigravity'), { quality: 2, default: true });
   assert.equal(profileFor('claude-opus-5-5', 'worker.difficult', 'antigravity'), null);
   assert.equal(profileFor('claude-opus-5-5', 'worker.difficult', 'unknown'), null);
   assert.equal(profileFor('claude-opus-5-5', 'worker.difficult'), null);
@@ -100,7 +110,7 @@ test('profileFor and attachProfile', () => {
   assert.deepEqual(profileFor('gemini-4-neon', 'worker.difficult', 'antigravity'), { quality: 2, default: true });
   assert.deepEqual(profileFor('gemini-4-neon', 'planner', 'antigravity'), { quality: 2, default: true });
   assert.equal(profileFor('gemini-4-neon', 'planner', 'antigravity').quality,
-    profileFor('fable', 'planner', 'claude-code').quality);
+    profileFor('fable', 'planner.deep', 'claude-code').quality);
   assert.equal(profileFor('gemini-4-neon', 'planner', 'antigravity').quality,
     profileFor('gpt-6-astra', 'planner', 'codex').quality);
   assert.equal(profileFor('gemini-4-hydrogen', 'planner', 'antigravity'), null);
@@ -228,4 +238,42 @@ test('an unbounded planner task goes to Neon on antigravity, and is held without
   });
   assert.equal(assigned.status, 'assigned');
   assert.equal(assigned.routeId, 'a-antigravity');
+});
+
+test('PROFILE_KEYS lists planner.deep directly after planner', () => {
+  assert.deepEqual([...PROFILE_KEYS],
+    ['planner', 'planner.deep', 'worker.narrow', 'worker.routine', 'worker.difficult']);
+});
+
+test('fable is unreachable for planner but wins planner.deep over opus', t => {
+  const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-fable-'));
+  t.after(() => rmSync(learningHome, { recursive: true, force: true }));
+  const plannerTask = {
+    authorized: true, role: 'planner', taskClass: 'planning', requiredCapabilities: ['readOnly'],
+  };
+  const capacity = { now, maxAgeMs: hour, pools: [], observations: [] };
+  const mk = (routeId, modelId) => base(routeId, modelId, {
+    host: 'claude-code', capabilities: { readOnly: true },
+  });
+  const fable = mk('a-fable', 'fable');
+  const opus = mk('b-opus', 'claude-opus-5-5');
+  const run = (key, list, strategy) => selectAssignment({
+    task: plannerTask, learningHome, capacity,
+    preferences: strategy ? { personal: { strategy } } : {},
+    candidates: list.map(entry => attachProfile(entry, key)),
+  });
+  for (const strategy of [undefined, 'balanced', 'quality', 'conserve', 'utilize']) {
+    const planner = run('planner', [fable, opus], strategy);
+    assert.equal(planner.status, 'assigned', String(strategy));
+    assert.equal(planner.routeId, 'b-opus', String(strategy));
+    const deep = run('planner.deep', [fable, opus], strategy);
+    assert.equal(deep.status, 'assigned', String(strategy));
+    assert.equal(deep.routeId, 'a-fable', String(strategy));
+  }
+  const heldFable = run('planner', [fable]);
+  assert.equal(heldFable.status, 'held');
+  assert.equal(heldFable.decisive.code, 'unprofiled-unbounded-work');
+  const opusDeep = run('planner.deep', [opus]);
+  assert.equal(opusDeep.status, 'assigned');
+  assert.equal(opusDeep.routeId, 'b-opus');
 });

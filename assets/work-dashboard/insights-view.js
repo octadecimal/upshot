@@ -21,6 +21,7 @@ const HOST_ORDER = Object.freeze({
 
 const ROLE_KEY_LABELS = Object.freeze({
   planner: 'Planner',
+  'planner.deep': 'Deep planner',
   'worker.narrow': 'Narrow worker',
   'worker.routine': 'Routine worker',
   'worker.difficult': 'Difficult worker',
@@ -28,9 +29,10 @@ const ROLE_KEY_LABELS = Object.freeze({
 
 const ROLE_KEY_ORDER = Object.freeze({
   planner: 0,
-  'worker.narrow': 1,
-  'worker.routine': 2,
-  'worker.difficult': 3,
+  'planner.deep': 1,
+  'worker.narrow': 2,
+  'worker.routine': 3,
+  'worker.difficult': 4,
 });
 
 function el(doc, tag, className, ...children) {
