@@ -721,3 +721,428 @@ test('ad-hoc Session tasks render violet tone, Session/source badges, tooltips, 
 
   handle.destroy();
 });
+
+test('normalizePlanKey, filterTasksByPlan (.md and extensionless), and extended computeTimelineRange contracts', () => {
+  assert.equal(timelinePanel.normalizePlanKey('alpha.md'), 'alpha');
+  assert.equal(timelinePanel.normalizePlanKey('alpha'), 'alpha');
+  assert.equal(timelinePanel.normalizePlanKey('alpha/1'), 'alpha');
+  assert.equal(timelinePanel.normalizePlanKey('release-24.md'), 'release-24');
+  assert.equal(timelinePanel.normalizePlanKey('release-24/3a'), 'release-24');
+  assert.equal(timelinePanel.normalizePlanKey(''), '');
+  assert.equal(timelinePanel.normalizePlanKey(null), '');
+
+  const tasks = [
+    { id: 't1', sliceRef: 'release-24/1', status: 'started', active: true },
+    { id: 't2', sliceRef: 'other-plan/1', status: 'started', active: true },
+    { id: 's1', kind: 'session', source: 't3', sliceRef: 'release-24/1', status: 'started', active: true },
+    { id: 'u1', status: 'started', active: true },
+  ];
+  const byMd = timelinePanel.filterTasksByPlan(tasks, 'release-24.md');
+  const bySlug = timelinePanel.filterTasksByPlan(tasks, 'release-24');
+  assert.deepEqual(byMd.visible.map(t => t.id), ['t1']);
+  assert.deepEqual(bySlug.visible.map(t => t.id), ['t1']);
+  assert.equal(byMd.hiddenUnlinked, 2);
+  assert.equal(byMd.hiddenSessions, 1);
+
+  // Extended computeTimelineRange includes plan/slice lifecycle timestamps, observedMs, isZoomed, customRange, and nowMs.
+  const observedAt = '2026-12-18T12:00:00Z';
+  const obsMs = Date.parse(observedAt);
+  const withLifecycle = timelinePanel.computeTimelineRange([], observedAt, 'all', {
+    plans: [{ startedAt: '2026-12-15T12:00:00Z', completedAt: '2026-12-17T12:00:00Z' }],
+    slices: [{ authorizedAt: '2026-12-16T00:00:00Z', mergedAt: '2026-12-17T12:00:00Z' }],
+  });
+  assert.equal(withLifecycle.validAxis, true);
+  assert.equal(withLifecycle.untimedFallback, false);
+  assert.equal(withLifecycle.startMs, Date.parse('2026-12-15T12:00:00Z'));
+  assert.equal(withLifecycle.endMs, obsMs);
+  assert.equal(withLifecycle.observedMs, obsMs);
+  assert.equal(withLifecycle.isZoomed, false);
+
+  const liveEnd = Date.parse('2026-12-18T12:05:00Z');
+  const withNow = timelinePanel.computeTimelineRange([], observedAt, '30m', { nowMs: liveEnd });
+  assert.equal(withNow.observedMs, obsMs);
+  assert.equal(withNow.endMs, liveEnd);
+  assert.equal(withNow.startMs, liveEnd - 30 * 60_000);
+  assert.equal(withNow.isZoomed, false);
+
+  const customStart = Date.parse('2026-12-18T10:00:00Z');
+  const customEnd = Date.parse('2026-12-18T11:00:00Z');
+  const zoomed = timelinePanel.computeTimelineRange([], observedAt, '6h', {
+    customRange: { startMs: customStart, endMs: customEnd },
+  });
+  assert.equal(zoomed.validAxis, true);
+  assert.equal(zoomed.isZoomed, true);
+  assert.equal(zoomed.startMs, customStart);
+  assert.equal(zoomed.endMs, customEnd);
+  assert.equal(zoomed.durationMs, 60 * 60_000);
+  assert.equal(zoomed.observedMs, obsMs);
+});
+
+test('computeSliceSegments resolves overlapping phases, waiting/bottleneck tails, evidence rules, and all merged modes', () => {
+  const observedAt = '2026-12-18T12:00:00Z';
+  const currentProject = { sources: { assignments: 'available', assignmentsObservedAt: observedAt } };
+
+  // 1. Overlapping phases: review > implementation > failed, activeWorkMs is disjoint union of non-failed intervals.
+  const overlapSlice = { ref: 'alpha/1', plan: 'alpha.md', state: 'in progress' };
+  const overlapRes = timelinePanel.computeSliceSegments(overlapSlice, [
+    { id: 'i1', sliceRef: 'alpha/1', role: 'Implementation', status: 'completed', active: false, startedAt: '2026-12-18T10:00:00Z', endedAt: '2026-12-18T10:30:00Z' },
+    { id: 'r1', sliceRef: 'alpha/1', role: 'Review', status: 'completed', active: false, startedAt: '2026-12-18T10:15:00Z', endedAt: '2026-12-18T10:25:00Z' },
+    { id: 'f1', sliceRef: 'alpha/1', role: 'Implementation', status: 'failed', active: false, startedAt: '2026-12-18T10:20:00Z', endedAt: '2026-12-18T10:40:00Z' },
+    // Session task with matching sliceRef MUST be ignored completely.
+    { id: 'sess', kind: 'session', source: 't3', sliceRef: 'alpha/1', role: 'Session', status: 'started', active: true, startedAt: '2026-12-18T10:45:00Z' },
+  ], { project: currentProject, observedAt });
+
+  assert.deepEqual(
+    overlapRes.segments.map(s => [s.phase, new Date(s.startMs).toISOString(), new Date(s.endMs).toISOString(), s.color]),
+    [
+      ['implementation', '2026-12-18T10:00:00.000Z', '2026-12-18T10:15:00.000Z', 'var(--mint)'],
+      ['review', '2026-12-18T10:15:00.000Z', '2026-12-18T10:25:00.000Z', 'var(--sky)'],
+      ['implementation', '2026-12-18T10:25:00.000Z', '2026-12-18T10:30:00.000Z', 'var(--mint)'],
+      ['failed', '2026-12-18T10:30:00.000Z', '2026-12-18T10:40:00.000Z', 'var(--rose)'],
+    ],
+  );
+  assert.equal(overlapRes.activeWorkMs, 30 * 60_000, 'activeWorkMs is disjoint union of non-failed intervals');
+  // Terminal stop was failed (10:40 >= 10:30) -> NO waiting tail and NO bottleneck!
+  assert.equal(overlapRes.waitingMs, 0);
+  assert.equal(overlapRes.isBottleneck, false);
+
+  // 2. Waiting tail after completed task with current evidence -> bottleneck when waiting >= 15m or waiting > activeWorkMs.
+  const waitingRes = timelinePanel.computeSliceSegments(
+    { ref: 'alpha/2', plan: 'alpha.md', state: 'in progress' },
+    [
+      { id: 'c1', sliceRef: 'alpha/2', role: 'Implementation', status: 'completed', active: false, startedAt: '2026-12-18T11:30:00Z', endedAt: '2026-12-18T11:40:00Z' },
+    ],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(waitingRes.segments.length, 2);
+  assert.equal(waitingRes.segments[1].phase, 'waiting');
+  assert.equal(waitingRes.segments[1].color, 'var(--amber)');
+  assert.equal(waitingRes.waitingMs, 20 * 60_000);
+  assert.equal(waitingRes.isBottleneck, true);
+
+  // Waiting shorter than 15m can still be a bottleneck if waitingMs > activeWorkMs.
+  const shortBottleneck = timelinePanel.computeSliceSegments(
+    { ref: 'alpha/2b', plan: 'alpha.md', state: 'in progress' },
+    [
+      { id: 'c2', sliceRef: 'alpha/2b', role: 'Implementation', status: 'completed', active: false, startedAt: '2026-12-18T11:45:00Z', endedAt: '2026-12-18T11:50:00Z' },
+    ],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(shortBottleneck.activeWorkMs, 5 * 60_000);
+  assert.equal(shortBottleneck.waitingMs, 10 * 60_000);
+  assert.equal(shortBottleneck.isBottleneck, true);
+
+  // 3. Stale, unverified, or absent observations NEVER emit a waiting tail on an unmerged slice.
+  for (const proj of [
+    { sources: { assignments: 'stale', assignmentsObservedAt: '2026-12-18T11:50:00Z' } },
+    { sources: { assignments: 'unavailable' } },
+    {},
+  ]) {
+    const noWait = timelinePanel.computeSliceSegments(
+      { ref: 'alpha/3', plan: 'alpha.md', state: 'in progress' },
+      [{ id: 'c3', sliceRef: 'alpha/3', role: 'Implementation', status: 'completed', active: false, startedAt: '2026-12-18T11:00:00Z', endedAt: '2026-12-18T11:20:00Z' }],
+      { project: proj, observedAt },
+    );
+    assert.equal(noWait.waitingMs, 0);
+    assert.equal(noWait.isBottleneck, false);
+    assert.equal(noWait.segments.some(s => s.phase === 'waiting'), false);
+  }
+
+  // Active task after lastCompletedEndMs suppresses waiting tail.
+  const activeAfterDone = timelinePanel.computeSliceSegments(
+    { ref: 'alpha/4', plan: 'alpha.md', state: 'in progress' },
+    [
+      { id: 'c4', sliceRef: 'alpha/4', role: 'Implementation', status: 'completed', active: false, startedAt: '2026-12-18T11:00:00Z', endedAt: '2026-12-18T11:20:00Z' },
+      { id: 'r4', sliceRef: 'alpha/4', role: 'Review', status: 'started', active: true, startedAt: '2026-12-18T11:25:00Z' },
+    ],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(activeAfterDone.waitingMs, 0);
+  assert.equal(activeAfterDone.segments.some(s => s.phase === 'waiting'), false);
+
+  // 4. Merged slice modes:
+  // (a) With task segments + waiting tail ending cleanly at mergedAt (no zero-width or post-merge phantom span).
+  const mergedWithTasks = timelinePanel.computeSliceSegments(
+    { ref: 'beta/1', plan: 'beta.md', state: 'merged', mergedAt: '2026-12-18T11:00:00Z', mergePr: 41 },
+    [
+      { id: 'm1', sliceRef: 'beta/1', role: 'Implementation', status: 'completed', active: false, startedAt: '2026-12-18T10:00:00Z', endedAt: '2026-12-18T10:30:00Z' },
+      { id: 'm2', sliceRef: 'beta/1', role: 'Review', status: 'completed', active: false, startedAt: '2026-12-18T10:30:00Z', endedAt: '2026-12-18T10:40:00Z' },
+    ],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(mergedWithTasks.mode, 'segments');
+  assert.deepEqual(mergedWithTasks.segments.map(s => s.phase), ['implementation', 'review', 'waiting']);
+  assert.equal(mergedWithTasks.segments[2].endMs, Date.parse('2026-12-18T11:00:00Z'));
+  assert.equal(mergedWithTasks.mergeCapAtMs, Date.parse('2026-12-18T11:00:00Z'));
+  assert.equal(mergedWithTasks.mergePr, 41);
+  assert.ok(mergedWithTasks.segments.every(s => s.endMs > s.startMs && s.endMs <= mergedWithTasks.mergeCapAtMs));
+
+  // (a2) Completed right at mergedAt -> no zero-width waiting segment.
+  const mergedExact = timelinePanel.computeSliceSegments(
+    { ref: 'beta/1b', plan: 'beta.md', state: 'merged', mergedAt: '2026-12-18T10:30:00Z', mergePr: 42 },
+    [{ id: 'm3', sliceRef: 'beta/1b', role: 'Implementation', status: 'completed', active: false, startedAt: '2026-12-18T10:00:00Z', endedAt: '2026-12-18T10:30:00Z' }],
+    { project: currentProject, observedAt },
+  );
+  assert.deepEqual(mergedExact.segments.map(s => s.phase), ['implementation']);
+  assert.equal(mergedExact.waitingMs, 0);
+
+  // (b) No task segments + startedAt < mergedAt -> --merged work span [startedAt, mergedAt] + merge-cap.
+  const mergedSpan = timelinePanel.computeSliceSegments(
+    { ref: 'beta/2', plan: 'beta.md', state: 'merged', startedAt: '2026-12-18T09:00:00Z', mergedAt: '2026-12-18T10:00:00Z', mergePr: 43 },
+    [],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(mergedSpan.mode, 'merged-span');
+  assert.equal(mergedSpan.segments.length, 1);
+  assert.equal(mergedSpan.segments[0].phase, 'merged');
+  assert.equal(mergedSpan.segments[0].color, 'var(--merged)');
+  assert.equal(mergedSpan.mergeCapAtMs, Date.parse('2026-12-18T10:00:00Z'));
+
+  // (c) No task segments + no startedAt + valid mergedAt -> point-in-time merge-cap only.
+  const mergedPoint = timelinePanel.computeSliceSegments(
+    { ref: 'beta/3', plan: 'beta.md', state: 'merged', startedAt: null, mergedAt: '2026-12-18T10:00:00Z', mergePr: 44 },
+    [],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(mergedPoint.mode, 'merge-point');
+  assert.equal(mergedPoint.segments.length, 0);
+  assert.equal(mergedPoint.mergeCapAtMs, Date.parse('2026-12-18T10:00:00Z'));
+
+  // (d) No mergedAt -> untimed merged badge.
+  const mergedUntimed = timelinePanel.computeSliceSegments(
+    { ref: 'beta/4', plan: 'beta.md', state: 'merged', startedAt: null, mergedAt: null, mergePr: 45 },
+    [],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(mergedUntimed.mode, 'untimed-merged');
+  assert.equal(mergedUntimed.untimedMerged, true);
+  assert.equal(mergedUntimed.mergeCapAtMs, null);
+  assert.equal(mergedUntimed.mergePr, 45);
+});
+
+test('collectConcurrencyIntervals honors planFilter, showMerged, historical/active/stale intervals, and excludes unverified/untimed', () => {
+  const observedAt = '2026-12-18T12:00:00Z';
+  const project = {
+    id: 'atlas',
+    slices: {
+      plans: [
+        { name: 'alpha.md', title: 'Alpha', state: 'active' },
+        { name: 'done.md', title: 'Done', state: 'complete' },
+      ],
+      slices: [
+        { ref: 'alpha/1', plan: 'alpha.md', state: 'merged' },
+        { ref: 'alpha/2', plan: 'alpha.md', state: 'in progress' },
+        { ref: 'done/1', plan: 'done.md', state: 'merged' },
+      ],
+    },
+    tasks: [
+      { id: 't-active', sliceRef: 'alpha/2', status: 'started', active: true, startedAt: '2026-12-18T11:30:00Z' },
+      { id: 't-hist-done', sliceRef: 'alpha/1', status: 'completed', active: false, startedAt: '2026-12-18T10:00:00Z', endedAt: '2026-12-18T10:30:00Z' },
+      { id: 't-hist-fail', sliceRef: 'alpha/2', status: 'failed', active: false, startedAt: '2026-12-18T11:00:00Z', endedAt: '2026-12-18T11:10:00Z' },
+      { id: 't-stale', sliceRef: 'alpha/2', status: 'started', active: true, activityEvidence: 'stale', assignmentObservedAt: '2026-12-18T11:20:00Z', startedAt: '2026-12-18T11:05:00Z' },
+      { id: 't-unver', sliceRef: 'alpha/2', status: 'started', active: true, activityEvidence: 'unverified', startedAt: '2026-12-18T11:40:00Z' },
+      { id: 't-untimed', sliceRef: 'alpha/2', status: 'started', active: true },
+      { id: 't-done-plan', sliceRef: 'done/1', status: 'completed', active: false, startedAt: '2026-12-18T09:00:00Z', endedAt: '2026-12-18T09:30:00Z' },
+      { id: 's-adhoc', kind: 'session', source: 't3', status: 'started', active: true, startedAt: '2026-12-18T11:45:00Z' },
+    ],
+    sources: { assignments: 'available', assignmentsObservedAt: observedAt },
+  };
+
+  const allShown = timelinePanel.collectConcurrencyIntervals(project, { planFilter: 'all', showMerged: true, observedAt });
+  assert.deepEqual(
+    allShown.map(iv => iv.id).sort(),
+    ['s-adhoc', 't-active', 't-done-plan', 't-hist-done', 't-hist-fail', 't-stale'],
+  );
+
+  // Hiding merged drops alpha/1 (merged slice) and done/1 (complete plan), keeping open alpha/2 tasks and ad-hoc session.
+  const hideMerged = timelinePanel.collectConcurrencyIntervals(project, { planFilter: 'all', showMerged: false, observedAt });
+  assert.deepEqual(
+    hideMerged.map(iv => iv.id).sort(),
+    ['s-adhoc', 't-active', 't-hist-fail', 't-stale'],
+  );
+
+  // Filtering by alpha.md matches alpha/1 and alpha/2 identically to 'alpha', excluding done/1 and ad-hoc session.
+  const byAlphaMd = timelinePanel.collectConcurrencyIntervals(project, { planFilter: 'alpha.md', showMerged: true, observedAt });
+  const byAlphaSlug = timelinePanel.collectConcurrencyIntervals(project, { planFilter: 'alpha', showMerged: true, observedAt });
+  assert.deepEqual(byAlphaMd.map(iv => iv.id).sort(), ['t-active', 't-hist-done', 't-hist-fail', 't-stale']);
+  assert.deepEqual(byAlphaSlug.map(iv => iv.id).sort(), byAlphaMd.map(iv => iv.id).sort());
+});
+
+test('By Plan hierarchy renders merged plans/slices with --merged, PR #N pills, collapsible rows, pinned sessions, inspector cards, and persists state across update()', () => {
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const container = doc.createElement('div');
+  const inspectedNodes = [];
+  const host = makeHost();
+  host.shell.setInspector = node => inspectedNodes.push(node);
+
+  const observedAt = '2026-12-18T12:00:00Z';
+  const collectText = node => [node.textContent, ...(node.children ?? []).map(collectText)].join(' ');
+
+  const project = {
+    id: 'atlas',
+    name: 'Atlas',
+    slices: {
+      plans: [
+        { name: 'shipped.md', title: 'Shipped Plan', state: 'complete', startedAt: '2026-12-18T08:00:00Z', completedAt: '2026-12-18T10:00:00Z' },
+        { name: 'release-24.md', title: 'Release 2.4', state: 'active', startedAt: '2026-12-18T10:15:00Z', completedAt: null },
+      ],
+      slices: [
+        {
+          ref: 'shipped/1', plan: 'shipped.md', title: 'Core migration', state: 'merged',
+          authorizedAt: '2026-12-18T08:00:00Z', startedAt: '2026-12-18T08:30:00Z', mergedAt: '2026-12-18T10:00:00Z',
+          mergePr: 77, prs: [{ number: 77, url: 'https://github.com/octadecimal/upshot/pull/77' }],
+          planUrl: 'https://evil.example/phish',
+        },
+        {
+          ref: 'release-24/1', plan: 'release-24.md', title: 'Search filters', state: 'in progress',
+          authorizedAt: '2026-12-18T10:15:00Z', startedAt: '2026-12-18T10:30:00Z', mergedAt: null,
+          mergePr: null, prs: [],
+        },
+        {
+          ref: 'release-24/2', plan: 'release-24.md', title: 'Waiting slice', state: 'in progress',
+          authorizedAt: '2026-12-18T10:20:00Z', startedAt: '2026-12-18T11:00:00Z', mergedAt: null,
+          mergePr: null, prs: [],
+        },
+      ],
+    },
+    tasks: [
+      { id: 't-active', title: 'Search filters', sliceRef: 'release-24/1', role: 'Implementation', model: 'gemini-4-neon', status: 'started', active: true, activityEvidence: 'current', startedAt: '2026-12-18T11:40:00Z' },
+      { id: 't-wait-done', title: 'Waiting slice', sliceRef: 'release-24/2', role: 'Implementation', model: 'openai:gpt-5.4', status: 'completed', active: false, activityEvidence: 'current', startedAt: '2026-12-18T11:00:00Z', endedAt: '2026-12-18T11:20:00Z' },
+      { id: 't-sess', kind: 'session', source: 't3', role: 'Session', harness: 'T3', title: 'T3 · adhoc-fix', sliceRef: 'release-24/1', status: 'started', active: true, activityEvidence: 'current', startedAt: '2026-12-18T11:45:00Z' },
+      { id: 't-foreign', title: 'Foreign slice task', sliceRef: 'other-project/9', role: 'Implementation', model: 'claude-sonnet-4-6', status: 'started', active: true, activityEvidence: 'current', startedAt: '2026-12-18T11:50:00Z' },
+    ],
+    sources: { plans: 'available', assignments: 'partial', assignmentsObservedAt: observedAt },
+  };
+
+  const baseState = {
+    snapshot: { observedAt, projects: [project], pools: [] },
+    projectId: 'atlas',
+    project,
+    planFilter: 'all',
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'utc', defaultOpenOnly: true, defaultView: 'timeline' },
+    selectedSliceRef: null,
+    selectedTaskId: null,
+    apiAvailable: false,
+  };
+
+  const handle = timelinePanel.mountPanel(container, baseState, host);
+  const root = container.children[0];
+
+  // Defaults to By Plan when plans exist, Show merged defaults to true.
+  const viewByPlanBtn = findAll(root, n => n.getAttribute('data-view-mode') === 'plan')[0];
+  const viewFlatBtn = findAll(root, n => n.getAttribute('data-view-mode') === 'flat')[0];
+  const showMergedBtn = findAll(root, n => n.getAttribute('data-show-merged') !== null)[0];
+  assert.equal(viewByPlanBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(viewFlatBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(showMergedBtn.getAttribute('aria-pressed'), 'true');
+
+  // Switch to All range so 08:00..12:00 plan/slice bars and merge-caps are inside the axis.
+  findAll(root, n => n.getAttribute('data-range') === 'all')[0].click();
+
+  // Plans ordered active-first (release-24 before shipped).
+  const planGroups = findAll(root, n => n.getAttribute('data-plan-group') !== null);
+  assert.deepEqual(planGroups.map(g => g.getAttribute('data-plan-group')), ['release-24', 'shipped']);
+
+  // Complete plan renders with var(--merged), geometric completion cap (SVG), Complete · 1/1 merged pill, and NO plan-level PR #N.
+  const shippedPlanRow = findAll(planGroups[1], n => n.getAttribute('data-plan-id') === 'shipped')[0];
+  assert.equal(shippedPlanRow.getAttribute('data-merged'), 'true');
+  const shippedPlanBar = findAll(shippedPlanRow, n => n.getAttribute('data-phase') === 'merged')[0];
+  assert.equal(shippedPlanBar.style.getPropertyValue('--c'), 'var(--merged)');
+  const shippedPlanCap = findAll(shippedPlanRow, n => n.getAttribute('data-completion-cap') === 'true')[0];
+  assert.ok(shippedPlanCap);
+  assert.equal(shippedPlanCap.children[0].namespaceURI, 'http://www.w3.org/2000/svg');
+  const shippedPlanPill = findAll(shippedPlanRow, n => n.className.includes('tl-plan-pill'))[0];
+  assert.equal(shippedPlanPill.textContent, 'Complete · 1/1 merged');
+  assert.equal(findAll(shippedPlanRow, n => n.className.includes('tl-pr-pill')).length, 0, 'plan row must never fabricate PR #N');
+
+  // Merged slice renders with var(--merged) span, geometric merge-cap SVG, and PR #77 pill.
+  const shippedSliceRow = findAll(planGroups[1], n => n.getAttribute('data-slice-id') === 'shipped/1')[0];
+  assert.equal(shippedSliceRow.getAttribute('data-merged'), 'true');
+  assert.equal(findAll(shippedSliceRow, n => n.getAttribute('data-phase') === 'merged')[0].style.getPropertyValue('--c'), 'var(--merged)');
+  const sliceMergeCap = findAll(shippedSliceRow, n => n.getAttribute('data-merge-cap') === 'true')[0];
+  assert.ok(sliceMergeCap);
+  assert.equal(sliceMergeCap.children[0].namespaceURI, 'http://www.w3.org/2000/svg');
+  assert.equal(findAll(shippedSliceRow, n => n.getAttribute('data-pr') === '77')[0].textContent, 'PR #77');
+
+  // Waiting slice renders waiting segment in --amber and bottleneck readout.
+  const waitingSliceRow = findAll(planGroups[0], n => n.getAttribute('data-slice-id') === 'release-24/2')[0];
+  assert.equal(findAll(waitingSliceRow, n => n.getAttribute('data-phase') === 'waiting')[0].style.getPropertyValue('--c'), 'var(--amber)');
+  assert.match(collectText(waitingSliceRow), /Wait 40m/);
+
+  // Ad-hoc session is pinned in Ad-hoc sessions group under All plans, NEVER nested under release-24/1.
+  const sessGroup = findAll(root, n => n.getAttribute('data-group') === 'sessions')[0];
+  assert.ok(sessGroup);
+  assert.equal(findAll(sessGroup, n => n.getAttribute('data-task-id') === 't-sess').length, 1);
+  assert.equal(findAll(planGroups[0], n => n.getAttribute('data-task-id') === 't-sess').length, 0);
+
+  // Foreign unlinked task lives in Unlinked tasks with ZERO slice jump buttons (never jumping across projects).
+  const unlinkedGroup = findAll(root, n => n.getAttribute('data-group') === 'unlinked')[0];
+  assert.ok(unlinkedGroup);
+  assert.equal(findAll(unlinkedGroup, n => n.getAttribute('data-task-id') === 't-foreign').length, 1);
+  assert.equal(findAll(unlinkedGroup, n => n.className === 'tl-slice-jump').length, 0);
+
+  // Clicking Plan row and Slice row calls host.shell.setInspector without leaving Timeline.
+  shippedPlanRow.click();
+  assert.equal(inspectedNodes.length, 1);
+  assert.match(collectText(inspectedNodes[0]), /Shipped Plan.*Complete.*1\/1 merged/);
+  assert.equal(host.selectedSlices.length, 0);
+
+  const shippedSliceRowAfterPlanClick = findAll(root, n => n.getAttribute('data-slice-id') === 'shipped/1')[0];
+  shippedSliceRowAfterPlanClick.click();
+  assert.equal(inspectedNodes.length, 2);
+  const sliceCard = inspectedNodes[1];
+  assert.match(collectText(sliceCard), /shipped\/1.*Core migration/);
+  // Valid https://github.com PR link renders as <a>, while non-GitHub planUrl is NOT rendered as <a>!
+  const links = findAll(sliceCard, n => n.tagName === 'A');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].href, 'https://github.com/octadecimal/upshot/pull/77');
+  const openInListBtn = findAll(sliceCard, n => n.getAttribute('data-open-slice') === 'shipped/1')[0];
+  assert.equal(openInListBtn.textContent, 'Open slice in List →');
+  openInListBtn.click();
+  assert.deepEqual(host.selectedSlices, ['shipped/1']);
+
+  // Collapse release-24 plan and expand release-24/2 slice; live update() preserves both plus view mode & Show merged.
+  const toggleReleasePlan = findAll(root, n => n.getAttribute('data-plan-toggle') === 'release-24')[0];
+  assert.equal(toggleReleasePlan.getAttribute('aria-expanded'), 'true');
+  toggleReleasePlan.click();
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === 'release-24')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(findAll(root, n => n.getAttribute('data-slice-id') === 'release-24/1').length, 0);
+
+  // Toggling Show merged off hides shipped plan; selecting shipped.md in topbar displays one-click reveal prompt.
+  findAll(root, n => n.getAttribute('data-show-merged') !== null)[0].click();
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-group') === 'shipped').length, 0);
+
+  // Live update() preserves collapsed release-24 plan and Show merged = false.
+  handle.update({
+    ...baseState,
+    snapshot: { ...baseState.snapshot, observedAt: '2026-12-18T12:01:00Z' },
+  });
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === 'release-24')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(findAll(root, n => n.getAttribute('data-show-merged') !== null)[0].getAttribute('aria-pressed'), 'false');
+
+  // Selecting merged plan via .md filter while Show merged is off surfaces one-click reveal prompt.
+  handle.update({ ...baseState, planFilter: 'shipped.md' });
+  const revealBtn = findAll(root, n => n.getAttribute('data-reveal-merged') === 'true')[0];
+  assert.ok(revealBtn, 'selecting a merged plan while Show merged is off must offer one-click reveal');
+  revealBtn.click();
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-group') === 'shipped').length, 1);
+
+  // Filtering by release-24.md in By Plan hides ad-hoc session and shows hidden-session banner.
+  handle.update({ ...baseState, planFilter: 'release-24.md' });
+  assert.equal(findAll(root, n => n.getAttribute('data-group') === 'sessions').length, 0);
+  assert.ok(findAll(root, n => n.className === 'tl-note').some(n => /ad-hoc session.*All plans/i.test(n.textContent)));
+
+  // Switching to Flat preserves active-first + history and keeps .md plan-filter banner and scoped jump links.
+  findAll(root, n => n.getAttribute('data-view-mode') === 'flat')[0].click();
+  assert.equal(findAll(root, n => n.className === 'tl-active-list').length, 1);
+  assert.equal(findAll(root, n => n.tagName === 'DETAILS').length, 1);
+  assert.ok(findAll(root, n => n.className === 'tl-note').some(n => /ad-hoc session.*All plans/i.test(n.textContent)));
+  // In Flat under All plans, foreign task still gets NO slice jump button while loaded release-24/1 DOES.
+  handle.update({ ...baseState, planFilter: 'all' });
+  const flatJumps = findAll(root, n => n.className === 'tl-slice-jump').map(b => b.textContent);
+  assert.ok(flatJumps.includes('↳ release-24/1'));
+  assert.equal(flatJumps.includes('↳ other-project/9'), false);
+
+  handle.destroy();
+});

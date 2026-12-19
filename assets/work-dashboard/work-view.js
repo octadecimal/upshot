@@ -255,7 +255,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     inspectorSheetEl.classList.toggle('mobile-inspector-open', sheetOpen);
     inspectorBackdropEl.classList.toggle('mobile-inspector-open', sheetOpen);
     inspectorSheetTitleEl.textContent = customInspectorNode
-      ? 'Details'
+      ? (customInspectorNode.getAttribute?.('data-inspector-title') || 'Details')
       : state.inspectKind === 'task'
         ? (isSessionTask(findSelectedTask()) ? 'Session details' : 'Task routing')
         : 'Slice details';
@@ -414,6 +414,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
 
   function setInspector(node) {
     customInspectorNode = node ?? null;
+    if (customInspectorNode && state.surface === 'work' && state.project) {
+      state.mobileInspectorOpen = true;
+      inspectorEl.scrollTop = 0;
+    }
     renderInspector();
   }
 
