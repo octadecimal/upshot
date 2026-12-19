@@ -105,5 +105,5 @@ export function addRoutes(server: FastifyInstance, routes: readonly Route[]): vo
   }
 }
 
-export { addChecks, sendProblem } from "./checks.ts";
+export { addChecks, refuseUnreadable } from "./checks.ts";
 export { Problem } from "./problem.ts";

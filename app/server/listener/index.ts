@@ -5,7 +5,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
 import { readBuildInfo } from "../build-info/index.ts";
 import { openDevices } from "../devices/index.ts";
-import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession, sendProblem } from "../http/index.ts";
+import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession, refuseUnreadable } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openInbox } from "../inbox/index.ts";
 import { listenOnFreePort, readRecord, takeLock, writeRecord } from "../instance/index.ts";
@@ -50,18 +50,17 @@ export function createServer(changes: Partial<Parts> = {}): FastifyInstance {
     ...changes,
   };
   const info = readBuildInfo(parts.folder);
-  const server = Fastify({
+  const address = (): string | null => {
+    const [listening] = server.addresses();
+    return typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
+  };
+  const server: FastifyInstance = Fastify({
     logger: false,
     bodyLimit: BODY_LIMIT,
     requestTimeout: REQUEST_DEADLINE,
     exposeHeadRoutes: false,
-    // An address that cannot be read is refused before any check can run.
-    frameworkErrors: (error, _request, reply) => { sendProblem(reply, error, parts.log); },
+    frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
   });
-  const address = () => {
-    const [listening] = server.addresses();
-    return typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
-  };
   const sendPage = addPages(server, parts.folder, info);
   addChecks(server, { address, sessions: parts.sessions, control: parts.control, sendPage, log: parts.log });
   const areas = AREAS.map((open) => open(parts));

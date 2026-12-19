@@ -47,7 +47,7 @@ test("a signed-in page reads the session, with headers that keep it out of other
 
 const WRONG_HOSTS = ["localhost", "evil.example", "127.0.0.1", `localhost:${new URL(address).port}`, `127.0.0.1:1`, `[::1]:${new URL(address).port}`, ""];
 for (const wrong of WRONG_HOSTS) {
-  for (const url of ["/", "/api/session", "/api/proof", "/absent"]) {
+  for (const url of ["/", "/api/session", "/api/proof", "/absent", "/api/%zz"]) {
     test(`a wrong Host gets an empty refusal: "${wrong}" at ${url}`, async () => {
       const response = await ask({ url, headers: { ...signedIn, host: wrong } });
       assert.equal(response.statusCode, 421);

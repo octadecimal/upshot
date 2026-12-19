@@ -43,8 +43,7 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
   server.addHook("onRequest", async (request, reply) => {
     reply.headers(SECURITY_HEADERS);
     const address = checks.address();
-    // Another name for this machine can belong to an outside page, so it learns nothing at all here.
-    if (address === null || `http://${request.headers.host ?? ""}` !== address) return reply.code(421).send();
+    if (address === null || !isOwnHost(request, address)) return reply.code(421).send();
     checkOrigin(request, address);
     if (!READS.has(request.method) && !isJson(request)) throw new Problem(415, "json-only", "This server accepts only JSON.");
     if (!isPage(request)) checkAccess(request, checks);
@@ -57,8 +56,19 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
   server.setErrorHandler((error, _request, reply) => sendProblem(reply, error, checks.log));
 }
 
+/** Another name for this machine can belong to an outside page, so a request under one learns nothing at all. */
+function isOwnHost(request: FastifyRequest, address: string | null): boolean {
+  return `http://${request.headers.host ?? ""}` === address;
+}
+
+/** Answers an address that cannot be read. Fastify refuses one before any check can run. */
+export function refuseUnreadable(error: unknown, request: FastifyRequest, reply: FastifyReply, { address, log }: Pick<Checks, "address" | "log">): void {
+  if (isOwnHost(request, address())) sendProblem(reply, error, log);
+  else reply.code(421).headers(SECURITY_HEADERS).send();
+}
+
 /** Answers an error. One that this app did not write itself gets a general message, and its code goes to the log. */
-export function sendProblem(reply: FastifyReply, error: unknown, log: Log): FastifyReply {
+function sendProblem(reply: FastifyReply, error: unknown, log: Log): FastifyReply {
   const problem = error instanceof Problem ? error : frameworkProblem(error);
   if (problem.status >= 500) log("request-failed", { code: codeOf(error) });
   return reply.code(problem.status).headers(SECURITY_HEADERS).send({ error: { code: problem.code, message: problem.message } });
