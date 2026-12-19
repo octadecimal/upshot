@@ -65,7 +65,10 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
   database.watch("quota", () => { snapshots.publishQuota(); });
   let closing: Promise<void> | null = null;
   void snapshots.refresh().then(() => {
-    if (closing === null) sections.set({ name: "server", data: { ...server, ready: true } });
+    if (closing !== null) return;
+    const held = sections.get("server");
+    // The settings may have been added meanwhile.
+    sections.set({ name: "server", data: { ...(held?.name === "server" ? held.data : server), ready: true } });
   });
   return {
     home,

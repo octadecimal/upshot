@@ -421,7 +421,7 @@ test.describe("on a wide page", () => {
     await expect(models.getByRole("listitem").filter({ hasText: "Gemini 3" })).toContainText(/1 task.*0% left/);
 
     await row("Grove").getByRole("link", { name: "Grove" }).click();
-    await expect(page).toHaveURL(`/list?project=${grove}`);
+    await expect(page, "a project opens in the default view").toHaveURL(`/timeline?project=${grove}`);
   });
 
   test("the overview narrows to projects that are active or that wait", async ({ page, demo }) => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { generalSchema } from "./settings.ts";
 import { hashSchema, lineSchema, timeSchema } from "./values.ts";
 
 /** The section `server`: which run of which build answers. */
@@ -9,6 +10,11 @@ export const serverSectionSchema = z.object({
   build: z.string().regex(/^[0-9a-f]{12}$/),
   ready: z.boolean(),
   startedAt: timeSchema,
+  settings: z.object({
+    general: generalSchema,
+    /** Rises when a setting, a preference file or a learning result changed, in whatever program. A page then asks for them again. */
+    changes: z.int().nonnegative(),
+  }).optional(),
 });
 export type ServerSection = z.infer<typeof serverSectionSchema>;
 

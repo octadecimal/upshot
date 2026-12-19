@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
 import { basename } from "node:path";
 
 import { randomText } from "../../server/identity/index.ts";
 import { type AgentSession, type Inbox, Refused } from "../../server/inbox/index.ts";
-import type { PrivateFolder } from "../../server/private-folder/index.ts";
+import { type PrivateFolder, removeFile } from "../../server/private-folder/index.ts";
 
 export interface KeptSession extends AgentSession {
   /** The path of the file that holds the key. The key itself is never printed. */
@@ -22,7 +21,7 @@ export function startSession(inbox: Inbox, folder: PrivateFolder, provider: Agen
   try {
     inbox.addSession(session, key);
   } catch (error) {
-    rmSync(folder.file(name), { force: true });
+    removeFile(folder.file(name));
     throw error;
   }
   return { ...session, file: printable(folder.file(name)) };
@@ -41,7 +40,7 @@ export function resumeSession(inbox: Inbox, folder: PrivateFolder, path: string)
 
 /** Removes sessions that have been over for a while, with their files. */
 export function forgetOldSessions(inbox: Inbox, folder: PrivateFolder): void {
-  for (const id of inbox.forgetOldSessions()) rmSync(folder.file(nameOf(id)), { force: true });
+  for (const id of inbox.forgetOldSessions()) removeFile(folder.file(nameOf(id)));
 }
 
 function nameOf(id: string): string {

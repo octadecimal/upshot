@@ -31,9 +31,10 @@ export default defineConfig({
             ...groupByFolder({
               // What every screen uses. `setup.ts` comes along, because it has to run before any schema exists.
               base: [
-                "shared/", "client/setup.ts", "client/connection/", "client/data/", "client/frame/", "client/page/", "client/sending/", "client/sign-in/", "client/ui/",
+                "shared/", "client/setup.ts", "client/connection/", "client/data/", "client/frame/", "client/page/", "client/sending/", "client/sign-in/", "client/ui/", "client/zone/",
               ],
-              plans: ["client/plans/", "client/plan-reader/"],
+              // Insights and Settings are here too, because the entry file would pass 256 KiB with them, and `dist/` has no room for one more file.
+              plans: ["client/plans/", "client/plan-reader/", "client/insights/", "client/settings/"],
             }),
           ],
         },

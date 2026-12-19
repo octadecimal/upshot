@@ -37,10 +37,12 @@ export interface Params {
   /** The project that the Timeline's selection belongs to, where the address shows every project. */
   of?: string | null;
   question?: string | null;
+  /** A part of the settings, such as `routing`. */
+  section?: string | null;
   /** The ID of a comment, whose paragraph the plan reader then shows. */
   comment?: string | null;
-  /** `merged` shows merged slices too. */
-  show?: "merged" | null;
+  /** `merged` shows merged slices too, and `open` leaves them out. Without it, the settings say which. */
+  show?: "merged" | "open" | null;
   /** The one state of slices that a list shows. */
   status?: string | null;
 }
@@ -62,7 +64,8 @@ export function useParameters(): Required<Params> {
     of: search.get("of"),
     question: search.get("question"),
     comment: search.get("comment"),
-    show: search.get("show") === "merged" ? "merged" : null,
+    section: search.get("section"),
+    show: (["merged", "open"] as const).find((one) => one === search.get("show")) ?? null,
     status: search.get("status"),
   };
 }

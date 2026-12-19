@@ -83,3 +83,17 @@ test("a listener that left hears nothing more", () => {
   store.set(overview(2));
   assert.equal(heard, 1);
 });
+
+test("only a page counts as a follower, and an area of the server hears as much", () => {
+  const store = new SectionStore();
+  let heard = 0;
+  const end = store.watch(() => { heard += 1; });
+  store.set(overview(1));
+  assert.deepEqual([heard, store.isFollowed], [1, false]);
+  const leave = store.subscribe(() => undefined);
+  assert.equal(store.isFollowed, true);
+  leave();
+  end();
+  store.set(overview(2));
+  assert.deepEqual([heard, store.isFollowed], [1, false]);
+});

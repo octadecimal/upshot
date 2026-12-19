@@ -5,7 +5,7 @@ import { needsYou } from "../../shared/attention.ts";
 import type { AvailableProject, OverviewSection, ProjectSection } from "../../shared/project.ts";
 import { providerOf } from "../../shared/timeline/index.ts";
 import { useInbox, useNow, useOverview, useProject, useProjects, useQuota } from "../data/index.ts";
-import { linkTo, Screen } from "../frame/index.ts";
+import { linkTo, Screen, useFirstView } from "../frame/index.ts";
 import { Choice, clockTime, Meter, Popover, type Provider, ProviderMark } from "../ui/index.ts";
 import { plural, ProgressBar } from "./marks.tsx";
 import { allocation, coverageOf, nameOf, runningTasks, worktreeSummary } from "./work.ts";
@@ -67,12 +67,13 @@ function runningWords({ coverage, verified }: OverviewSection["activeCount"]): s
 function Row({ row: { id, name, progress, activeCount }, needs }: { row: OverviewRow; needs: number }) {
   const section = useProject(id);
   const now = useNow();
+  const first = useFirstView();
   const project = section?.data.state === "available" ? section.data : null;
   const worktrees = project === null ? null : worktreeSummary(project);
   return (
     <li className="grid grid-cols-[minmax(12rem,1.2fr)_minmax(12rem,1fr)_minmax(12rem,1.2fr)_minmax(9rem,0.7fr)] items-center gap-x-5 gap-y-1 px-3.5 py-2.5 max-[900px]:grid-cols-2">
       <div className="min-w-0">
-        <Link className="text-sm font-semibold underline-offset-2 hover:underline" to={linkTo("/list", { project: id })}>{name}</Link>
+        <Link className="text-sm font-semibold underline-offset-2 hover:underline" to={linkTo(first, { project: id })}>{name}</Link>
         {worktrees === null ? null : <p className="text-xs text-dim">{`${worktrees.count} linked worktree${worktrees.count === "1" ? "" : "s"}${worktrees.changed === 0 ? "" : ` · ${String(worktrees.changed)} with changes`}`}</p>}
       </div>
       <div>

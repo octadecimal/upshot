@@ -1,6 +1,7 @@
 import { hookstate, useHookstate } from "@hookstate/core";
 
 import type { Choice, Range } from "../../shared/timeline/index.ts";
+import { useGeneral } from "../data/index.ts";
 import type { ColorMode } from "./colors.ts";
 import type { Zone } from "./words.ts";
 
@@ -12,14 +13,14 @@ export interface ViewChoice extends Choice {
   showsMerged: boolean;
 }
 
-const FIRST: ViewChoice = { range: "30m", custom: null, zone: "local", layout: "plans", color: "status", showsMerged: false };
+const FIRST: Omit<ViewChoice, "zone" | "showsMerged"> = { range: "30m", custom: null, layout: "plans", color: "status" };
 
-/** By the project's ID. It holds nothing of the project's data, so a sign-out has nothing to clear here. */
-const views = hookstate<Readonly<Partial<Record<string, ViewChoice>>>>({});
+/** What the person chose here, by the project's ID. The rest is as the settings say. It holds nothing of the project's data, so a sign-out has nothing to clear here. */
+const views = hookstate<Readonly<Partial<Record<string, Partial<ViewChoice>>>>>({});
 
 /** The zone of every time on the phone's Timeline, its sheet and the slice screen. A wide page has its own choice for each project. */
 export function useZone(): Zone {
-  return "local";
+  return useGeneral().timeZone;
 }
 
 /** Whether a wide page shows the inspector beside the chart. */
@@ -35,15 +36,17 @@ export interface PhoneChoice {
   showsMerged: boolean;
 }
 
-const phone = hookstate<PhoneChoice>({ range: "2h", showsMerged: false });
+const phone = hookstate<Partial<PhoneChoice>>({});
 
 export function usePhoneView(): [PhoneChoice, (changes: Partial<PhoneChoice>) => void] {
-  return [useHookstate(phone).get({ noproxy: true }), (changes) => { phone.merge(changes); }];
+  const { openOnly } = useGeneral();
+  return [{ range: "2h", showsMerged: !openOnly, ...useHookstate(phone).get({ noproxy: true }) }, (changes) => { phone.merge(changes); }];
 }
 
 export function useView(projectId: string): [ViewChoice, (changes: Partial<ViewChoice>) => void] {
   const state = useHookstate(views);
-  const view = state.nested(projectId).get({ noproxy: true }) ?? FIRST;
+  const { timeZone, openOnly } = useGeneral();
+  const view = { ...FIRST, zone: timeZone, showsMerged: !openOnly, ...state.nested(projectId).get({ noproxy: true }) };
   // From the latest state, because two changes can come before the next render.
-  return [view, (changes) => { views.merge((all) => ({ [projectId]: { ...FIRST, ...all[projectId], ...changes } })); }];
+  return [view, (changes) => { views.merge((all) => ({ [projectId]: { ...all[projectId], ...changes } })); }];
 }

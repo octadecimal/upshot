@@ -2,7 +2,7 @@
 
 Last changed: December 19, 2026 (UTC), for the 4.0 preview: its live data, the demo, the quota readings, the
 plans that you read, what the Timeline keeps in the page's address, its questions, replies, comments and
-drafts, and starting it at login.
+drafts, its settings and insights, and starting it at login.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -690,8 +690,8 @@ Each part below says what the preview does with your data once that part exists.
   `upshot dashboard next --demo stop` or the server ends normally.
   `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
 - **Quota.** Off for each provider until you turn it on, with
-  `upshot dashboard next quota enable <provider>` or in the dashboard's settings once they
-  exist. Upshot then runs the provider's own program on your PC and reads the limits that it
+  `upshot dashboard next quota enable <provider>` or in the dashboard's settings, under
+  Providers. Upshot then runs the provider's own program on your PC and reads the limits that it
   prints: `codex app-server` for Codex, `claude -p /usage` for Claude and
   `agy usage --json` for Antigravity. While the dashboard's server runs, it does this every
   minute when a page is open or work is running, and every five minutes otherwise.
@@ -713,6 +713,21 @@ Each part below says what the preview does with your data once that part exists.
     deletes its reading and what it learned about credits. The subscription's name and your
     own answer about Claude's credits stay in the file, and the answer counts only while the
     reader is on. Choosing another subscription deletes the answer too.
+- **Settings and insights.** You change them in the dashboard on your PC, and no other device
+  can see them or change them. They use the same files as today's dashboard:
+  `~/.upshot-routing/preferences.json` for your routing rules, `~/.upshot-learning/` for the
+  results of finished tasks and whether new ones are recorded, and
+  `~/.upshot-dashboard/capacity/` for the readings that you type. Each project's
+  `.upshot-routing.json` is only read. A project's rules, your own rules and counts of those
+  results reach the page, and no path on your machine does.
+  - **What is written.** The time zone, the default view and whether lists begin with merged
+    slices go in `~/.upshot-dashboard/ui-prefs.json` and in `dashboard.sqlite`. The second
+    file holds what 3.x cannot read, such as Plan as the default view. The copy that the
+    browser keeps for a day holds these three choices too, and none of your rules or results.
+  - **Noticing a change.** While a page is open, the server looks every two seconds at the
+    size and time of these files, so that a change by an agent or a command shows by itself.
+  - **Deleting.** Learning deletes one project's results or all of them, and Providers
+    deletes one typed reading or all of them. Each asks first, except for one reading.
 - **Projects, plans and running work.** The server that `upshot dashboard next` starts
   reads the same files as today's dashboard, for as long as it runs: your registered
   projects, reported tasks and capacity readings. The page shows them. With read-only

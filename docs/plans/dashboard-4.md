@@ -796,41 +796,43 @@ Rules:
 
 ### Slice 11: Insights and Settings
 
-- **Status:** in progress
+- **Status:** merged in #262
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 6, and Slice 15
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+On the PC, Insights shows the learning results, the rules that choose a model, and the model
+profiles. Settings has General, Routing, Learning, Providers and Startup. They use the 3.x stores
+and checks, so 3.x and 4.0 can be used side by side. When somebody else changed the same file, what
+was typed stays, and the person reloads or applies it again. The refresh interval is gone.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the Settings frame on
-the Devices screen. The content follows the 3.x panels.
+`ui-prefs.json` holds only what 3.5 accepts. Plan as the default view is in the app's database,
+which wins when both are set.
 
-**Outcome** Members manage everything they could in 3.x, plus provider access, from
-the PC.
+Rules:
 
-The slice covers:
-
-- Insights: learning results, the policy stack and model profiles, as in 3.x.
-- Settings sections: General (time zone, default view and scope), Routing
-  (preferences, with the tracked project file read-only), Learning, Providers (Slice
-  6's switches, the last result, credit answers and manual readings), and Startup
-  (Slice 15's switch and status). Slice 16 adds Devices.
-- The same stores, checks and revision conflicts as 3.x. A conflict keeps what was
-  typed and offers reload or apply again.
-- The refresh interval goes, because updates are live.
-- `ui-prefs.json` keeps only values that 3.5 accepts. 3.5 refuses the whole file for
-  one unknown key or view. So Plan as the default view, and every new preference, go
-  in the app's database, which wins when both are set. The stored refresh interval is
-  kept for 3.x.
-- These write routes exist only on the PC listener.
-
-**Verify** The 3.x rules in `insights-settings.test.mjs` and
-`dashboard-api.test.mjs` have equivalents, including unknown keys kept on save, two
-editors, a read-only file, links refused, and two-step confirmation for a reset. The
-v3.5.0 reader accepts `ui-prefs.json` after every setting has been changed, Plan as
-the default view included. A test lists every route marked for phones and finds none
-of these.
+- A settings section is one entry in `SECTIONS` in `app/client/settings/index.tsx`: the `section` in
+  the address, a name, a lead and a component. All sections stay mounted, so a draft survives a look
+  at another one. Build a section from `Part`, `Line`, `Switch` and `AskedFirst` in `parts.tsx`.
+- Read what a section needs with `useAnswer` and show it with `Answered`, which has the words for
+  loading, an error, a PC that does not answer, and a device that may not see it. Send with
+  `useSending`. A form that two people can edit uses `useDraft` and `SaveBar`.
+- `useGeneral` has the zone, the default view and whether lists begin without what is merged. A
+  choice on a screen goes before it: in the address, `show` is `merged` or `open`, and without it the
+  settings count. A clock goes through `clockTime`, which knows the zone, or takes the zone from
+  `useView` or `useZone` in the Timeline. A link that opens a project goes to `useFirstView`.
+- A new preference goes in the `preferences` table. `ui-prefs.json` never gets a key or value that
+  v3.5.0 refuses. A test runs that version's reader.
+- Change a 3.x file only through `app/server/library`, with the revision that the page read. The 3.x
+  check has the last word, and a refused save leaves the file as it was.
+- `routesOf` in `app/server/listener` lists every route. A route of the settings, the insights, the
+  quota or the startup is never for phones, and a test lists them.
+- `sections.subscribe` is for a page only, because the quota readers and the look at the files follow
+  `isFollowed`. An area of the server that listens uses `sections.watch`.
+- The server looks at the settings' files only while a page is open. A new file goes in
+  `watchedFiles`.
+- The demo's settings are files in its temporary home, written by `app/server/settings/demo.ts`.
+- `plans.js` in the build also holds Insights and Settings, so that each file stays under 256 KiB.
+  The quota screens link to the Providers section, on the PC only.
 
 ### Slice 12: Questions, replies and the agent commands
 

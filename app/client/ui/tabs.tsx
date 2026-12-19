@@ -30,7 +30,7 @@ export function Choice<Value extends string>({ label, options, value, onChange }
   onChange: (value: Value) => void;
 }) {
   return (
-    <div aria-label={label} className={frame} role="group">
+    <div aria-label={label} className={`${frame} max-w-full flex-wrap`} role="group">
       {options.map((option) => (
         <button
           key={option.value}

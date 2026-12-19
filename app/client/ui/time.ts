@@ -1,12 +1,20 @@
+import { shownZone } from "../zone/index.ts";
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** A time of day on a 24-hour clock, with the day when that is not today. Both are moments of the same clock. */
 export function clockTime(time: number, now: number): string {
-  const clock = new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  if (new Date(time).toDateString() === new Date(now).toDateString()) return clock;
-  return `${new Date(time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}, ${clock}`;
+  const moment = new Date(time);
+  const timeZone = shownZone();
+  const clock = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone });
+  if (dayOf(moment) === dayOf(new Date(now))) return clock;
+  return `${moment.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone })}, ${clock}`;
+}
+
+function dayOf(moment: Date): string {
+  return moment.toLocaleDateString("en-GB", { timeZone: shownZone() });
 }
 
 /** How long something takes or is ago, in its largest unit, such as `13m`. */

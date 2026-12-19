@@ -12,7 +12,7 @@ import { clearDemoHome, isDemoHome, removeDemoHome } from "../demo-home/index.ts
 import { openDevices } from "../devices/index.ts";
 import { EXIT_CODES } from "../ending/index.ts";
 import { openEvents } from "../events/index.ts";
-import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
+import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, type Route, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openInbox } from "../inbox/index.ts";
 import { readRecord, takeLock, writeRecord } from "../instance/index.ts";
@@ -44,6 +44,9 @@ interface Parts extends AreaContext {
   /** Which page it gives. Only the page of the device listener installs itself and works while the server is away. */
   listener: Audience;
 }
+
+type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run">;
+type Info = Pick<ReturnType<typeof readBuildInfo>, "build" | "version" | "ready">;
 
 /** The PC listener, with its checks ahead of every route. `startServer` is what a command runs. */
 export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): FastifyInstance {
@@ -78,13 +81,18 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): Fas
   });
   const sendPage = addPages(server, parts.folder, info, parts.listener);
   addChecks(server, { address, sessions: parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
-  const areas = AREAS.map((open) => open(parts));
-  addRoutes(server, [signIn(parts, address, info), openEvents({ ...parts, build: info.build }), ...areas].flatMap(({ routes }) => routes));
+  addRoutes(server, routesOf(parts, address, info));
   return server;
 }
 
+/** Every route of the server. The audience of each one says which listeners may have it. */
+export function routesOf(parts: RouteParts, address: () => string | null, info: Info): Route[] {
+  const areas = AREAS.map((open) => open(parts));
+  return [signIn(parts, address, info), openEvents({ ...parts, build: info.build }), ...areas].flatMap(({ routes }) => routes);
+}
+
 /** Proof, sign-in and sign-out for the page, and what Upshot's commands ask of a running server. */
-function signIn(parts: Parts, address: () => string | null, { build, version, ready }: ReturnType<typeof readBuildInfo>): Area {
+function signIn(parts: RouteParts, address: () => string | null, { build, version, ready }: Info): Area {
   const { identity, sessions, run, log, process: { launched } } = parts;
   return {
     routes: [
@@ -192,7 +200,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
       } finally {
         release();
         // The server that takes over runs in the same home folder.
-        if (isDemo && code !== EXIT_CODES.handedOver) removeDemoHome(home);
+        if (isDemo && code !== EXIT_CODES.handedOver) await removeDemoHome(home);
         stopped.resolve(code);
       }
     };

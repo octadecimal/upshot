@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { AvailableProject, ProjectSection, Slice } from "../../shared/project.ts";
-import { useNow, useOverview, useProject } from "../data/index.ts";
+import { useGeneral, useNow, useOverview, useProject } from "../data/index.ts";
 import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { buttonClass, Choice, clockTime, EmptyState, Field, Loading, Notice, Sheet } from "../ui/index.ts";
 import { plural } from "./marks.tsx";
@@ -83,11 +83,12 @@ function Unavailable({ project }: { project: Extract<ProjectSection, { state: "u
 
 function Project({ project, staleSince, shownIn, filters, children }: Omit<WorkspaceProps, "title"> & { project: AvailableProject; staleSince: string | null }) {
   const { plan, show, status, slice: chosen } = useParameters();
+  const { openOnly } = useGeneral();
   const isPhone = useIsPhone();
   const now = useNow();
   const [query] = useSearch(project.id);
   const sheet = useSliceSheet();
-  const view: View = { project, plan, showsMerged: show === "merged", status: readFilter(status), query };
+  const view: View = { project, plan, showsMerged: show === null ? !openOnly : show === "merged", status: readFilter(status), query };
   const missing = <MissingPlan {...view} />;
   const hasSlices = project.slices.length > 0 && (plan === null || project.plans.some(({ name }) => name === plan));
   const shown = hasSlices ? shownIn(view) : [];
@@ -195,7 +196,7 @@ function Filters({ view: { project, showsMerged }, children }: { view: View; chi
           label="Merged slices"
           options={[{ value: "open", label: "Open only" }, { value: "merged", label: "Include merged" }]}
           value={showsMerged ? "merged" : "open"}
-          onChange={(value) => { change({ show: value === "merged" ? "merged" : null }); }}
+          onChange={(show) => { change({ show }); }}
         />
       </div>
     </div>

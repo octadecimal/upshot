@@ -54,11 +54,12 @@ test.describe("readers", () => {
     const off = card(page, "Antigravity");
     await expect(off).toContainText("No reading yet");
     await expect(off).toContainText("Upshot does not check Antigravity's limits.");
-    await expect(off.getByText("upshot dashboard next quota enable antigravity", { exact: true })).toBeVisible();
+    await expect(off).toContainText("The demo checks no provider.");
+    await expect(off.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings?section=providers");
     await expect(card(page, "Codex")).toContainText("Codex took too long and was ended. Last tried 1m ago. Upshot tries again by itself.");
     await expect(card(page, "Claude")).toContainText("Read 1m ago");
     setQuota(demo, { readers: [readerOf("claude", { state: "stopped", problem: "spent" }), readerOf("codex")] });
-    await expect(card(page, "Claude")).toContainText(/which costs quota or money\. The reader turned itself off\..*upshot dashboard next quota enable claude to turn it on again\./);
+    await expect(card(page, "Claude")).toContainText(/which costs quota or money\. The reader turned itself off\..*you can turn it on again in Settings\./);
     await expect(card(page, "Codex")).toContainText("The background check is on and has read nothing yet.");
     await expect(page.getByRole("main")).toContainText("No limit was read yet.");
     await expectSound(page, "readers without a reading");
@@ -68,7 +69,7 @@ test.describe("readers", () => {
     const demo = await startDemo({ scenario: "timeline", listener: "phone" });
     await openQuota(page, demo);
     await expect(card(page, "Antigravity")).toContainText("Upshot does not check Antigravity's limits. Only your PC can turn it on.");
-    await expect(page.getByRole("main")).not.toContainText("quota enable");
+    await expect(page.getByRole("main").getByRole("link", { name: "Settings" })).toHaveCount(0);
     await expect(page.getByRole("main")).toContainText("Readings come from your PC's background check.");
   });
 });
@@ -138,7 +139,7 @@ test.describe("on a desktop", () => {
     const bar = page.getByRole("button", { name: /^Capacity left/ });
     await expect(bar).toHaveAccessibleName("Capacity left: Claude All models 62%; Codex All models 36% at its last reading; Antigravity Group A: Pro models not known;");
     await bar.click();
-    await expect(page.getByRole("group", { name: "Capacity" })).toContainText("upshot dashboard next quota enable antigravity");
+    await expect(page.getByRole("group", { name: "Capacity" })).toContainText("you can turn it on in Settings.");
     await expect(page.getByRole("group", { name: "Capacity" })).toContainText("Codex took too long and was ended.");
   });
 
@@ -169,7 +170,10 @@ served("while the PC is away the numbers say from when they are", async ({ page,
 built("a reading that is saved on this PC shows by itself, and so does the next one @smoke", async ({ installation, app: page }) => {
   await page.goto(new URL("/quota", page.url()).href);
   await expect(page.getByRole("main")).toContainText("No limit was read yet.");
-  await expect(card(page, "Codex")).toContainText("On this PC, run upshot dashboard next quota enable codex to turn it on.");
+  await expect(card(page, "Codex")).toContainText("Upshot does not check Codex's limits. You can turn it on in Settings.");
+  await card(page, "Codex").getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("switch", { name: "Read the quota of Codex" })).not.toBeChecked();
+  await page.goBack();
   await page.evaluate("window.isSamePage = true");
   const save = (remaining: number) => {
     const now = Date.now();

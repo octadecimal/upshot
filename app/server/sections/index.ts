@@ -14,7 +14,10 @@ export class SectionStore {
   readonly #held = new Map<SectionName, Held>();
   /** The last revision of each name. It outlives the section, so that a revision is never used twice. */
   readonly #revisions = new Map<SectionName, number>();
+  /** The streams of the open pages. */
   readonly #listeners = new Set<(section: Section) => void>();
+  /** The server's own areas. */
+  readonly #areas = new Set<(section: Section) => void>();
 
   constructor(now: () => number = Date.now) {
     this.#now = now;
@@ -52,21 +55,28 @@ export class SectionStore {
     return [...this.#held.values()].flatMap(({ section }) => maySee(audience, section.name) ? [section] : []);
   }
 
-  /** Whether anyone listens for changes, as an open page does. */
+  /** Whether a page is open. */
   get isFollowed(): boolean {
     return this.#listeners.size > 0;
   }
 
+  /** Tells a page about every change. Work that only an open page needs goes on until it leaves. */
   subscribe(changed: (section: Section) => void): () => void {
     this.#listeners.add(changed);
     return () => { this.#listeners.delete(changed); };
+  }
+
+  /** Tells an area of the server about every change, which does not count as a page. */
+  watch(changed: (section: Section) => void): () => void {
+    this.#areas.add(changed);
+    return () => { this.#areas.delete(changed); };
   }
 
   #publish(held: Held): void {
     const { section } = held;
     this.#held.set(section.name, held);
     this.#revisions.set(section.name, section.revision);
-    for (const changed of this.#listeners) changed(section);
+    for (const changed of [...this.#listeners, ...this.#areas]) changed(section);
   }
 
   #nextRevision(name: SectionName): number {

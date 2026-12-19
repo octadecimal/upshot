@@ -2,6 +2,8 @@ import { hookstate, useHookstate } from "@hookstate/core";
 
 import type { ProjectSection } from "../../shared/project.ts";
 import type { Section, SectionName } from "../../shared/sections.ts";
+import { DEFAULT_GENERAL, type General } from "../../shared/settings.ts";
+import { showTimesIn } from "../zone/index.ts";
 
 /** What the event stream does now. `unreadable` means that its data is in a form that this page does not know. */
 export type StreamState =
@@ -44,18 +46,25 @@ export function show(changes: Partial<Omit<Held, "sections">>): void {
 
 /** Puts a whole set of sections in place of the earlier one. */
 export function replaceAll(sections: readonly Section[]): void {
+  const server = sections.find(({ name }) => name === "server");
+  if (server !== undefined) applyZone(server);
   held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
 }
 
 /** Puts one section in place of the earlier one. A project that a new overview does not list is gone. */
 export function replaceOne(section: Section): void {
   if (section.name !== "overview") {
+    applyZone(section);
     held.sections.merge({ [section.name]: section });
     return;
   }
   const listed = new Set<string>(section.data.projects.map(({ id }) => `project:${id}`));
   const others = currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name)));
   replaceAll([...others, section]);
+}
+
+function applyZone(section: Section): void {
+  if (section.name === "server") showTimesIn(section.data.settings?.general.timeZone ?? DEFAULT_GENERAL.timeZone);
 }
 
 export function currentSections(): Section[] {
@@ -92,8 +101,9 @@ export function useRefusal(): string | null {
   return useHookstate(held.refusal).get();
 }
 
-/** The current time for ages. The demo's clock stands still. */
+/** The current time, for ages and clocks. The demo's stands still. Whoever shows a clock is drawn again when the person chooses another zone. */
 export function useNow(): number {
+  useGeneral();
   return useHookstate(held.now).get();
 }
 
@@ -153,6 +163,16 @@ export function useDevices(): Found<"devices"> {
 export function useServer(): Found<"server"> {
   const section = useSection("server");
   return section?.name === "server" ? section : null;
+}
+
+/** How the person wants the screens to show things: the zone of every clock, the view that a project opens in, and whether lists begin without what is merged. */
+export function useGeneral(): General {
+  return useServer()?.data.settings?.general ?? DEFAULT_GENERAL;
+}
+
+/** Changes when the settings, the preferences or the learning results did, in whatever program. */
+export function useSettingsVersion(): number {
+  return useServer()?.data.settings?.changes ?? 0;
 }
 
 export function useProject(id: string | null): Found<`project:${string}`> {
