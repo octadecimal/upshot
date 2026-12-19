@@ -9,9 +9,13 @@ build keeps one clean inbox thread and supports per-slice model routing; a
 slice escalates to its own top-level thread only when it genuinely needs direct
 interactive back-and-forth with the user or when the user asks for one.
 
-This page names capabilities, not tools. The "Thread tools" table in the
-provider file for the current harness, [codex.md](providers/codex.md) or
-[claude-code.md](providers/claude-code.md), maps each capability to a tool. The
+This page names capabilities and maps each to a tool once, in the
+[host table](#host-thread-tools): the tools belong to the host, so every
+harness that runs on it uses that table. The provider file for the current
+harness, [codex.md](providers/codex.md#thread-tools),
+[claude-code.md](providers/claude-code.md#thread-tools), or
+[antigravity.md](providers/antigravity.md#thread-tools), says only how that
+harness loads a deferred tool and what it does without `thread.launch`. The
 live tool schema is authoritative: a capability exists only when its tool is in
 the schema now.
 
@@ -26,11 +30,35 @@ the schema now.
 | `thread.list` | Lists threads, and gives this thread's own id |
 | `thread.settle` | Marks a thread finished, so it leaves the user's inbox |
 
-Check each one before relying on it. When a harness defers tools, load them
-through its tool search before calling a capability absent. Capabilities fail
-separately: without `thread.rename`, skip the rename and carry on; without
-`thread.launch`, use the [fallback](#fallback-when-thread-tools-are-absent).
-Never invent a tool, a parameter, or a result.
+## Host thread tools
+
+On T3 Code the capabilities map to these tools. Thread tools exist only when
+the session runs in a host that provides them and the live tool schema lists
+them.
+
+| Key | Tool |
+| --- | --- |
+| `thread.rename` | `t3_thread_update` with `action: "rename"` and `title`. Leave `threadId` out to rename the current thread |
+| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build and slice launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. Always pass `modelSelection` with the model and effort, because a thread otherwise inherits the launcher's. A build coordinator gets the `planner` model at `medium`, and a slice thread gets the tier routing gives that slice, unless the user chose otherwise. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
+| `thread.send` | `t3_thread_send` with `threadId` and `message` |
+| `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
+| `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |
+| `thread.settle` | `t3_thread_organize` with `action: "settle"` |
+
+**Check each one before relying on it.** When the harness defers tools, look up
+the mapped tool by its exact name first (for example a tool search for
+`select:t3_thread_update`, or the harness's equivalent), then run one keyword
+search ("thread", "rename", or "title") before treating a capability as
+absent. Then call it the way that harness calls a deferred tool: directly once
+it is loaded, or through the harness's deferred-call tool when the search
+returns only a schema. A miss on a guessed name, such as `t3_thread_rename`,
+never proves a capability absent. The tool called, directly or through that
+wrapper, is always one this table names, and no tool is invented.
+
+Capabilities fail separately: without `thread.rename`, skip the rename and
+carry on; without `thread.launch`, use the
+[fallback](#fallback-when-thread-tools-are-absent). Never invent a tool, a
+parameter, or a result.
 
 ## Titles
 
@@ -43,8 +71,8 @@ For a legacy handoff without a label, read the plan heading and derive it here.
 
 | Thread | Title | When |
 | --- | --- | --- |
-| Brainstorming | `Brainstorm: <subject>` | At launch or once the subject is clear, before the first design question; update to `Plan: <subject>` if formal planning starts in the same thread |
-| Planning | `Plan: <subject>` | Once the subject is clear, before the first design question |
+| Brainstorming | `Brainstorm: <subject>` | Once the subject is clear, before the first design question |
+| Planning | `Plan: <subject>` | When formal planning starts, that is, when Plan is entered for a plan or the Planner Handoff Brief is produced |
 | Planning a new plan | `Plan: <plan label>` | Align before handoff and before settlement |
 | Planning an addition | `Plan: <plan label> · <short subject>` | Once the existing plan is known; omit the subject if it repeats the label |
 | Build coordinator, no known plan | `Build: choosing slices` | Until the first pick is accepted |
@@ -67,6 +95,20 @@ grammar in [the plan format](plan-format.md#heading-and-id), including numbered
 headings. When looking for an existing owner, also consider the earlier titles
 `Slice: <plan label> · <slice name>` and `<plan title> · <slice heading>`.
 Use the full slice reference to verify ownership.
+
+**Stages.**
+
+- A request that combines exploration and a plan ("explore, then plan") takes
+  `Brainstorm: <subject>` while it explores and `Plan: <subject>` only when
+  formal planning starts. Plan entered with a settled spec takes
+  `Plan: <subject>` at once.
+- Titles move only forward: `Brainstorm:` to `Plan: <subject>` to
+  `Plan: <plan label>`. A thread already titled `Plan:`, `Build:`, `Batch:`,
+  or `Slice` is never renamed back to `Brainstorm:`, even when it returns to
+  exploration.
+- Exploration that ends without a plan keeps `Brainstorm:`.
+- No rename for a focused feasibility answer, inside a build or slice thread,
+  or by a dispatched worker, contributor, or planner child.
 
 Rename only your own thread, when the expected title differs and
 `thread.rename` exists. Skip it when unavailable. A manual title regeneration
@@ -106,7 +148,7 @@ repository's own instructions.
 yourself, and never read one from the repository or from the host's settings.
 A host may put the user's own prefix on a branch it names itself; a launcher
 does not leave the name to the host to get one. The `thread.launch` row of the
-provider file says how to pass the name.
+[host table](#host-thread-tools) says how to pass the name.
 
 ### Skills in a handoff
 

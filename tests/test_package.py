@@ -177,6 +177,19 @@ def table_keys(text: str, heading: str) -> set[str]:
     return keys
 
 
+def thread_tools_problems(text: str) -> list[str]:
+    """Report a provider file that defines its own thread table or lacks the host link."""
+    problems = []
+    if any(re.match(r"^\|\s*`thread\.[^`]*`\s*\|", line) for line in text.splitlines()):
+        problems.append("defines its own thread-tools table")
+    section = re.search(r"^## Thread tools\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    if not section:
+        problems.append("has no Thread tools section")
+    elif "(../threads.md#host-thread-tools)" not in section[1]:
+        problems.append("Thread tools does not link the host table")
+    return problems
+
+
 def prose_markdown(text: str) -> str:
     """Exclude fenced example documents from live-link validation."""
     lines = []
@@ -1334,14 +1347,36 @@ class PackageTests(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertEqual(table_keys(text, "Role mapping"), ROLE_KEYS)
                 self.assertEqual(table_keys(text, "Dispatch header"), DISPATCH_FIELDS)
-                self.assertEqual(table_keys(text, "Thread tools"), THREAD_KEYS)
                 self.assertEqual(table_keys(text, "Other provider"), OTHER_PROVIDER_KEYS)
 
     def test_thread_capabilities_match_provider_keys(self) -> None:
         text = (PLUGIN_ROOT / "references" / "threads.md").read_text(encoding="utf-8")
         self.assertEqual(table_keys(text, "Capabilities"), THREAD_KEYS)
+        self.assertEqual(table_keys(text, "Host thread tools"), THREAD_KEYS)
         review = (PLUGIN_ROOT / "references" / "cross-provider-review.md").read_text(encoding="utf-8")
         self.assertIn("Other provider", review)
+
+    def test_provider_files_link_host_thread_tools(self) -> None:
+        paths = sorted((PLUGIN_ROOT / "references" / "providers").glob("*.md"))
+        self.assertIn("antigravity.md", [path.name for path in paths])
+        for path in paths:
+            with self.subTest(path=path.name):
+                self.assertEqual(thread_tools_problems(path.read_text(encoding="utf-8")), [])
+        good = "## Thread tools\n\nSee [the host table](../threads.md#host-thread-tools).\n"
+        self.assertEqual(thread_tools_problems(good), [])
+        copied = good + "\n| Key | Tool |\n| --- | --- |\n| `thread.rename` | `t3_thread_update` |\n"
+        self.assertEqual(thread_tools_problems(copied), ["defines its own thread-tools table"])
+        elsewhere = good + "\n## Other\n\n| Key | Tool |\n| --- | --- |\n| `thread.send` | `t3_thread_send` |\n"
+        self.assertEqual(thread_tools_problems(elsewhere), ["defines its own thread-tools table"])
+        self.assertEqual(thread_tools_problems("## Other\n"), ["has no Thread tools section"])
+        self.assertEqual(thread_tools_problems("## Thread tools\n\nNo link.\n"),
+                         ["Thread tools does not link the host table"])
+
+    def test_brainstorm_names_its_thread_by_stage(self) -> None:
+        skill = (PLUGIN_ROOT / "skills" / "upshot-brainstorm" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("(../../references/threads.md#titles)", skill)
+        threads = (PLUGIN_ROOT / "references" / "threads.md").read_text(encoding="utf-8")
+        self.assertRegex(threads, r"(?m)^\| Brainstorming \| `Brainstorm: <subject>` \|")
 
     def test_neutral_scope_covers_shared_text(self) -> None:
         self.assertTrue(NEUTRAL_SCOPE)
