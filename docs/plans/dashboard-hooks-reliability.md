@@ -58,7 +58,7 @@ Rules:
 
 - Allowlisted session sources in `observations.mjs`, `stage.mjs`, and `snapshot.mjs` are `t3`, `claude-hook`, `antigravity-hook`, and `codex-hook`, with all three runtime hooks ranked at Tier 3 while preserving opaque projection and incomplete coverage.
 - Activity hook scripts keep a zero-dependency synchronous fast-exit gate (`node:fs`, `node:os`, `node:path` only) that never loads `scripts/activity-hook-core.cjs` when disabled, and delegate enabled payloads (including source-scoped 7-day stale run-file pruning) to `scripts/activity-hook-core.cjs`.
-- `dashboard hooks enable` gates enablement on `scripts/<harness>-activity-hook.cjs` existing as a regular single-link file inside the resolved plugin root, and `scripts/activity-hook-core.cjs` stays excluded from the OpenAI Codex submission ZIP (`CODEX_ZIP_LEFT_OUT` and `docs/install.md`) with zero relative Markdown links to excluded files.
+- `dashboard hooks enable` gates enablement on `scripts/<harness>-activity-hook.cjs` existing as a regular single-link file inside the resolved plugin root (preserving existing `hooks.json` flags for unavailable scripts on bare `enable`/`--harness all`, and keeping `effective: false` whenever `scriptAvailable` is `false`), and `scripts/activity-hook-core.cjs` stays excluded from the OpenAI Codex submission ZIP (`CODEX_ZIP_LEFT_OUT` and `docs/install.md`) with zero relative Markdown links to excluded files.
 
 ### Slice 2: Opt-in Antigravity native lifecycle hook and packaging
 

@@ -446,9 +446,12 @@ Enablement is gated on installed hook script presence
 inside the resolved plugin root). Passing an explicit `--harness <name>` for a
 script that is not installed exits `2` with an actionable error and writes
 nothing; bare `enable` or `--harness all` enables only harnesses whose scripts
-are installed and reports `scriptAvailable: false` with an explicit `note` for
-unavailable ones. Targeting one harness with `--harness <name>` updates only
-that harness's flag while preserving the others.
+are installed, leaves unavailable harnesses' existing `hooks.json` flags
+unchanged, and reports `scriptAvailable: false` with an explicit `note` for
+unavailable ones. When a harness script is not installed in the active plugin
+root, `effective` remains `false` even if its environment variable is set to
+`"1"` (with an explicit note). Targeting one harness with `--harness <name>`
+updates only that harness's flag while preserving the others.
 
 Omitting `--harness` or passing `--harness all` prints
 `{ harnesses: { claude, antigravity, codex }, envOverrideActive, note? }`, while

@@ -136,14 +136,19 @@ function buildHarnessStatus(config, harness, env, pluginRoot, { skippedUnavailab
   const meta = HOOK_HARNESS_CONFIG[harness];
   const configured = config[meta.key] === true;
   const envOverride = readEnvOverride(meta.envVar, env);
-  const effective = envOverride === '0' ? false : envOverride === '1' ? true : configured;
   const scriptAvailable = isHookScriptAvailable(harness, pluginRoot);
+  const effective = scriptAvailable && (envOverride === '0' ? false : envOverride === '1' ? true : configured);
   const envOverrideActive = envOverride !== null && effective !== configured;
   const notes = [];
   if (skippedUnavailable) {
-    notes.push(`${meta.label} activity hook script (${meta.scriptRelPath}) is not installed in this plugin root; left disabled.`);
+    const outcome = configured ? 'left unchanged (already enabled in hooks.json)' : 'left disabled';
+    notes.push(`${meta.label} activity hook script (${meta.scriptRelPath}) is not installed in this plugin root; ${outcome}.`);
   }
-  if (envOverrideActive) {
+  if (envOverride === '1' && !scriptAvailable) {
+    notes.push(
+      `${meta.envVar}="1" is set in the current environment, but ${meta.scriptRelPath} is not installed in this plugin root so it is not effective here.`,
+    );
+  } else if (envOverrideActive) {
     notes.push(envOverrideNote(meta, envOverride, effective));
   }
   return {
@@ -219,10 +224,6 @@ export function setActivityHooks(
         nextConfig[meta.key] = true;
         shouldWrite = true;
       } else {
-        if (nextConfig[meta.key] === true) {
-          nextConfig[meta.key] = false;
-          shouldWrite = true;
-        }
         skippedUnavailable.add(name);
       }
     } else {
