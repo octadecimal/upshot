@@ -195,7 +195,12 @@ Shared files and merge order:
 
 ### Slice 1: Timeline model helpers for the redesign
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 **Outcome** `timeline-model.js` provides every derived value the redesigned
 rows, inspector and overview read, as pure zero-DOM helpers with tests.
@@ -240,8 +245,13 @@ segments and with only historical ones. Existing model tests pass unchanged.
 
 ### Slice 2: Bars, rows and color encoding
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/2.html)
 
@@ -316,8 +326,13 @@ mockup at 1440px and 390px.
 
 ### Slice 3: Plan preview lanes and ad-hoc order
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/3.html)
 
@@ -357,7 +372,12 @@ against the mockup.
 
 ### Slice 4: Timeline header, Live and grid layer
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/4.html)
 
@@ -428,8 +448,13 @@ rewritten.
 
 ### Slice 5: Timeline inspector cards
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/5.html)
 
@@ -478,7 +503,12 @@ synthetic dashboard against the mockup.
 
 ### Slice 6: One top bar
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/6.html)
 
@@ -512,7 +542,12 @@ row. Walk `WD2` at desktop and phone widths.
 
 ### Slice 7: Running and capacity controls
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/7.html)
 
@@ -551,7 +586,12 @@ outside-click closing with the mobile sheet open.
 
 ### Slice 8: Connection control
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/8.html)
 
@@ -587,8 +627,13 @@ coverage rows in the popover, and the root attribute in each state.
 
 ### Slice 9: Inspector rail: close, hide and overview
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/9.html)
 
@@ -641,9 +686,14 @@ no "Sticky" tag or pin on any tab.
 
 ### Slice 10: Documentation and screenshots
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
 - **Depends on:** Slice 2, Slice 3, Slice 4, Slice 5, Slice 7, Slice 8, and
   Slice 9
+
+Picked for a build from merged Plan PR
+<https://github.com/octadecimal/upshot/pull/237>
+(0feb776365db699600c6640e4189429929fa5d95) on Dec 19, 2026.
 
 **Outcome** The README, the site and the dashboard docs show and describe the
 redesigned dashboard.
