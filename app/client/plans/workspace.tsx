@@ -8,7 +8,7 @@ import { buttonClass, Choice, clockTime, EmptyState, Field, Loading, Notice, She
 import { plural } from "./marks.tsx";
 import { SliceLinks, useChange, useLinkHere, useSearch, useSliceSheet } from "./place.tsx";
 import { SliceCard } from "./slice-card.tsx";
-import { defaultSlice, readFilter, type StatusFilter } from "./slices.ts";
+import { defaultSlice, planProgress, readFilter, type StatusFilter } from "./slices.ts";
 import { Worktrees } from "./worktrees.tsx";
 
 /** A project with the filters that List, Board and Graph share. */
@@ -151,16 +151,16 @@ function OtherVersion({ project }: { project: AvailableProject }) {
 }
 
 /** A phone has no bar with the plans, so it chooses one here. */
-function PlanSelect({ project: { plans } }: { project: AvailableProject }) {
+function PlanSelect({ project }: { project: AvailableProject }) {
   const { plan } = useParameters();
   const change = useChange();
-  if (plans.length < 2) return null;
+  if (project.plans.length < 2) return null;
   return (
     <Field isLabelHidden label="Plan">
       {(control) => (
         <select {...control} value={plan ?? ""} onChange={({ target }) => { change({ plan: target.value === "" ? null : target.value, worktree: null, slice: null }); }}>
           <option value="">All plans</option>
-          {plans.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
+          {planProgress(project).map(({ name, title, merged, total }) => <option key={name} value={name}>{`${title} (${String(merged)} of ${String(total)} merged)`}</option>)}
         </select>
       )}
     </Field>
@@ -173,24 +173,24 @@ function Filters({ view: { project, showsMerged }, children }: { view: View; chi
   return (
     <div className="flex flex-wrap items-center gap-2">
       {children}
-      <div className="ml-auto w-56 phone:w-full">
-        <Field isLabelHidden label="Search slices">
-          {(control) => (
-            <input
-              {...control}
-              autoCapitalize="none"
-              autoComplete="off"
-              enterKeyHint="search"
-              placeholder="Search slices"
-              spellCheck={false}
-              type="search"
-              value={query}
-              onChange={({ target }) => { search(target.value); }}
-            />
-          )}
-        </Field>
-      </div>
-      <div className="phone:w-full">
+      <div className="ml-auto flex items-center gap-2 phone:w-full phone:flex-col phone:items-stretch">
+        <div className="w-40 min-[1401px]:w-56 phone:w-full">
+          <Field isLabelHidden label="Search slices">
+            {(control) => (
+              <input
+                {...control}
+                autoCapitalize="none"
+                autoComplete="off"
+                enterKeyHint="search"
+                placeholder="Search slices"
+                spellCheck={false}
+                type="search"
+                value={query}
+                onChange={({ target }) => { search(target.value); }}
+              />
+            )}
+          </Field>
+        </div>
         <Choice
           label="Merged slices"
           options={[{ value: "open", label: "Open only" }, { value: "merged", label: "Include merged" }]}

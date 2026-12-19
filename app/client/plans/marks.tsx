@@ -20,7 +20,7 @@ const PHASES: Readonly<Record<Task["role"], { stage: Stage; name: string } | nul
 };
 
 /** A slice's state, in a shape and in words. A slice in progress also says which phase runs now. */
-export function StatusTag({ slice, tasks }: { slice: Slice; tasks: readonly Task[] }) {
+export function StatusTag({ slice, tasks, isShort = false }: { slice: Slice; tasks: readonly Task[]; /** Leaves the phase's word to the shape, where there is no room for it. */ isShort?: boolean }) {
   const status = sliceStatus(slice);
   const { name, color, stage } = STATUSES[status];
   const running = status === "in progress" ? tasks.findLast(({ sliceRef, active, evidence }) => sliceRef === slice.ref && active && evidence === "current") : undefined;
@@ -28,7 +28,7 @@ export function StatusTag({ slice, tasks }: { slice: Slice; tasks: readonly Task
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold phone:text-compact ${color}`}>
       <span aria-hidden="true" className="inline-flex"><StageMark stage={phase?.stage ?? stage} /></span>
-      {name}{phase === null ? null : ` · ${phase.name}`}
+      <span>{name}{phase === null ? null : <span className={isShort ? "sr-only" : undefined}> · {phase.name}</span>}</span>
     </span>
   );
 }

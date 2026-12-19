@@ -378,7 +378,9 @@ test.describe("on a phone", () => {
 
   test("a phone chooses the plan above the list", async ({ page }) => {
     await page.goto(`/list?project=${atlas}`);
-    await page.getByRole("combobox", { name: "Plan" }).selectOption({ label: "Media library uploads" });
+    const plans = page.getByRole("combobox", { name: "Plan" });
+    expect((await boxOf(search(page), "the search")).width, "the search is as wide as the plans").toBe((await boxOf(plans, "the plans")).width);
+    await plans.selectOption({ label: "Media library uploads (1 of 3 merged)" });
     await expect(page).toHaveURL(`/list?project=${atlas}&plan=media.md`);
     await expect(main(page).locator("a[data-slice]")).toHaveCount(2);
   });
