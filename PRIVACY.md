@@ -678,7 +678,7 @@ Each part below says what the preview does with your data once that part exists.
     page's address, so they are also in the browser's history. So is the ID of a paragraph or a
     comment that you opened in a plan, and what you select on the Timeline: the plan and number
     of a slice, the file name of a plan, the ID of a task, or the kind, time, slice and pull
-    request number of a milestone.
+    request number of a milestone. The ID of its project can stand beside it.
     While a tab is open it also keeps how far you scrolled on each screen and in each plan, in
     that tab's session storage. Closing the tab deletes that, and `Sign out` does not.
   - **As an app.** The page can be installed as an app. The build also holds a service worker, which
