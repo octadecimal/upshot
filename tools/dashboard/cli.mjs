@@ -310,7 +310,10 @@ function runPublish(registry, values, positionals, now) {
     registry,
     { version: 1, projectId, runId: values.run, observedAt, assignments: [assignment] },
     now,
-    values.state === 'started' && startedAt === undefined ? { defaultStartedAt: true } : undefined,
+    {
+      ...(values.state === 'started' && startedAt === undefined ? { defaultStartedAt: true } : {}),
+      validateEndedAfterStarted: true,
+    },
   );
   return { published: true, ...result };
 }

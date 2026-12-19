@@ -1591,3 +1591,137 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
   assert.match(ambiguousRes.stderr, /Ambiguous/);
   assert.equal(readFileSync(runFilePath, 'utf8'), beforeInvalid);
 });
+
+test('mergeAttempt never backfills from losing stale updates and single-line publish rejects endedAt earlier than carried-forward startedAt', (t) => {
+  const { command, home, json, project } = setup(t);
+  const root = project('review-regression');
+  const entry = json('register', root, '--name', 'Regression');
+  const runId = '88888888-8888-4888-8888-888888888888';
+  const now = Date.now();
+  const tBase = now - 10_000;
+
+  // Finding 2: a late started update after completed Implementation must not pollute omitted fields.
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'impl-only',
+    '--attempt', 'impl-only-att-1',
+    '--state', 'completed',
+    '--title', 'Impl',
+    '--observed-at', String(tBase),
+  );
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'impl-only',
+    '--attempt', 'impl-only-att-1',
+    '--state', 'started',
+    '--kind', 'review',
+    '--slice', 'demo/9',
+    '--model', 'stale-model',
+    '--started-at', String(tBase + 4_000),
+    '--observed-at', String(tBase + 4_000),
+  );
+
+  const runFilePath = join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json');
+  const storedAfterLate = JSON.parse(readFileSync(runFilePath, 'utf8'));
+  const implRecord = storedAfterLate.assignments.find(a => a.attemptId === 'impl-only-att-1');
+  assert.equal(implRecord.state, 'completed');
+  assert.equal(implRecord.kind, undefined, 'stale started must not turn Implementation into Review');
+  assert.equal(implRecord.sliceRef, undefined, 'stale started must not backfill sliceRef');
+  assert.equal(implRecord.modelId, undefined, 'stale started must not backfill modelId');
+  assert.equal(implRecord.startedAt, undefined, 'stale started must not backfill startedAt');
+  assert.equal(implRecord.endedAt, tBase);
+
+  const snap = json('snapshot').snapshot;
+  const task = snap.projects.find(p => p.id === entry.id).tasks.find(item => item.title === 'Impl');
+  assert.equal(task.role, 'Implementation');
+  assert.equal(task.sliceRef, undefined);
+  assert.equal(task.model, undefined);
+  assert.equal(task.startedAt, null);
+
+  // Finding 3: single-line flag mode rejects endedAt earlier than carried-forward startedAt with zero writes.
+  json(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'bounded-task',
+    '--attempt', 'bounded-att-1',
+    '--state', 'started',
+    '--title', 'Bounded work',
+    '--observed-at', String(tBase),
+  );
+  const beforeBadEnd = readFileSync(runFilePath, 'utf8');
+
+  const explicitBadEnd = command(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'bounded-task',
+    '--attempt', 'bounded-att-1',
+    '--state', 'completed',
+    '--ended-at', String(tBase - 50_000),
+    '--observed-at', String(tBase),
+  );
+  assert.equal(explicitBadEnd.code, 2);
+  assert.match(explicitBadEnd.stderr, /--ended-at/);
+  assert.equal(readFileSync(runFilePath, 'utf8'), beforeBadEnd, 'explicit inverted --ended-at must not mutate run file');
+
+  const implicitBadEnd = command(
+    'publish',
+    '--project', entry.id,
+    '--run', runId,
+    '--id', 'bounded-task',
+    '--attempt', 'bounded-att-1',
+    '--state', 'completed',
+    '--observed-at', String(tBase - 50_000),
+  );
+  assert.equal(implicitBadEnd.code, 2);
+  assert.match(implicitBadEnd.stderr, /--ended-at/);
+  assert.equal(readFileSync(runFilePath, 'utf8'), beforeBadEnd, 'defaulted inverted endedAt must not mutate run file');
+
+  // Combined timeline-v2 + carry-forward regression: post-terminal ciGreenAt preserves carried-forward metadata
+  // while terminal state stays sticky and stale non-terminal fields are not backfilled.
+  const combinedAttempts = new Map();
+  mergeAttempt(combinedAttempts, {
+    id: 'combo-task',
+    attemptId: 'combo-att-1',
+    state: 'started',
+    sliceRef: 'demo/1',
+    title: 'Combo slice',
+    modelId: 'model-a',
+    harness: 'harness-a',
+    startedAt: tBase - 20_000,
+    observedAt: tBase - 20_000,
+    firstObservedAt: tBase - 20_000,
+  });
+  mergeAttempt(combinedAttempts, {
+    id: 'combo-task',
+    attemptId: 'combo-att-1',
+    state: 'completed',
+    endedAt: tBase - 5_000,
+    observedAt: tBase - 5_000,
+    firstObservedAt: tBase - 5_000,
+  });
+  mergeAttempt(combinedAttempts, {
+    id: 'combo-task',
+    attemptId: 'combo-att-1',
+    state: 'started',
+    kind: 'review',
+    ciGreenAt: tBase - 1_000,
+    observedAt: tBase - 1_000,
+    firstObservedAt: tBase - 1_000,
+  });
+  const combo = combinedAttempts.get('combo-att-1');
+  assert.equal(combo.state, 'completed');
+  assert.equal(combo.kind, undefined, 'post-terminal stale started must not overwrite omitted Implementation kind');
+  assert.equal(combo.startedAt, tBase - 20_000);
+  assert.equal(combo.endedAt, tBase - 5_000);
+  assert.equal(combo.ciGreenAt, tBase - 1_000);
+  assert.equal(combo.sliceRef, 'demo/1');
+  assert.equal(combo.title, 'Combo slice');
+  assert.equal(combo.modelId, 'model-a');
+  assert.equal(combo.harness, 'harness-a');
+});

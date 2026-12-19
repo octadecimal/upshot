@@ -113,8 +113,7 @@ Do these in order, once the subject is clear:
    installed plugin: when `registered` is `true`, record `projectId` and
    generate one `runId` UUID in the private delivery checkpoint so planner
    authoring and opted-in plan reviews publish under that run. Skip quietly
-   when unregistered, or note ambiguity once and skip publication when
-   `ambiguous` is `true`.
+   when unregistered or ambiguous.
 
 Then read the repository's `AGENTS.md` and, when it exists, the planning
 index `docs/plans.md` and only the plans this subject touches. For first
@@ -214,14 +213,15 @@ capability. When publishing for a registered project under
 [dashboard observations](../../references/routed-assignments.md#publish-dashboard-observations),
 publish frontier planner authoring (or inline drafting) with `--kind plan` via
 the active plugin's single-line `dashboard publish` (`--state started` on
-dispatch/start with `--title`, confirmed `--model`/`--harness`, and
-`--worktree <path>` when in a linked worktree; `--state completed|cancelled|failed`
-when the planner returns or stops; new `attemptId` under the same task `id` for
-triage or revision passes), never publishing prompts, credentials, private
-notes, or raw filesystem paths:
+dispatch/start with single-quoted `--title` to avoid shell expansion of
+backticks/`$`, confirmed `--model`/`--harness`, and `--worktree <path>` when in
+a linked worktree; `--state completed|cancelled|failed` when the planner
+returns or stops; new `attemptId` under the same task `id` for triage or
+revision passes), never publishing prompts, credentials, private notes, or raw
+filesystem paths:
 
 ```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id plan-<slug> --attempt <attemptId> --kind plan --state started --title "<title>" --model <model> --harness <harness> [--worktree <path>]
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id plan-<slug> --attempt <attemptId> --kind plan --state started --title '<title>' --model <model> --harness <harness> [--worktree <path>]
 ```
 
 - **The format.** Follow [the plan format](../../references/plan-format.md)

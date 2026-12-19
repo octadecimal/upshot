@@ -357,6 +357,7 @@ export function publishObservation(registry, input, now = Date.now(), options = 
     : [];
   const skipIfNoop = options?.skipIfNoop === true;
   const defaultStartedAt = options?.defaultStartedAt === true;
+  const validateEndedAfterStarted = options?.validateEndedAfterStarted === true;
   const dir = projectDirectory(registry.store, project.id, true);
   const path = join(dir, input.runId + '.json');
   const lockPath = join(dir, input.runId + '.lock');
@@ -382,10 +383,16 @@ export function publishObservation(registry, input, now = Date.now(), options = 
     }
     for (const update of updates) {
       mergeAttempt(attempts, update);
-      if (defaultStartedAt) {
-        const merged = attempts.get(update.attemptId);
-        if (merged && merged.state === 'started' && merged.startedAt === undefined) {
-          attempts.set(update.attemptId, { ...merged, startedAt: update.observedAt });
+      let merged = attempts.get(update.attemptId);
+      if (defaultStartedAt && merged && merged.state === 'started' && merged.startedAt === undefined) {
+        merged = { ...merged, startedAt: update.observedAt };
+        attempts.set(update.attemptId, merged);
+      }
+      if (validateEndedAfterStarted) {
+        const effectiveStart = merged?.startedAt;
+        const effectiveEnd = update.endedAt ?? merged?.endedAt;
+        if (effectiveStart !== undefined && effectiveEnd !== undefined && effectiveEnd < effectiveStart) {
+          throw new Error('Invalid --ended-at: cannot be earlier than startedAt.');
         }
       }
     }

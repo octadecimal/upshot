@@ -463,11 +463,11 @@ stay reserved). For a registered project, publish verified updates via the
 active plugin's single-line
 [dashboard publish](../../references/routed-assignments.md#publish-dashboard-observations)
 at reservation/start and confirmed terminal completion (pass `--worktree <path>`
-explicitly for linked worktrees; omitted fields carry forward on follow-up
-updates):
+explicitly for linked worktrees; single-quote `--title` to avoid shell
+expansion of backticks/`$`; omitted fields carry forward on follow-up updates):
 
 ```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|started> --slice <plan>/<id> --title "<title>" --model <model> --harness <harness> [--worktree <path>]
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|started> --slice <plan>/<id> --title '<title>' --model <model> --harness <harness> [--worktree <path>]
 ```
 
 **In this session, one after another.** Only here—when isolated worktree

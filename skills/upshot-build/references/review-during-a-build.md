@@ -55,12 +55,12 @@ publishing for a registered project under
 [dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations),
 always invoke the active installed plugin's `tools/upshot.mjs` (never the
 repository's pinned `plans` command) with `--kind review` on reservation/start
-(passing `--worktree <path>` only when running inside a linked worktree, and
-using a new `attemptId` under the same review task `id` on a qualifying
-replacement):
+(passing `--worktree <path>` only when running inside a linked worktree,
+single-quoting `--title` to avoid shell expansion of backticks/`$`, and using
+a new `attemptId` under the same review task `id` on a qualifying replacement):
 
 ```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <reviewTaskId> --attempt <attemptId> --kind review --state <reserved|started> --slice <plan>/<id> --title "<title>" --model <model> --harness <harness>
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <reviewTaskId> --attempt <attemptId> --kind review --state <reserved|started> --slice <plan>/<id> --title '<title>' --model <model> --harness <harness>
 ```
 
 Then go on with the build. Do not poll the task: its report arrives when it ends.

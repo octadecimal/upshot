@@ -139,8 +139,8 @@ Added closed-allowlist `kind: "plan"` (`role: "Planning"`, Tier 1) across `obser
 Rules:
 
 - Run repo-scoped `plans` commands through the repository's pinned command in `AGENTS.md`, and always run machine-local `dashboard` commands through the active installed plugin's `tools/upshot.mjs`.
-- Single-line `dashboard publish` and positional `FILE` mode are mutually exclusive; single-line mode validates every supplied flag fail-loud before writing and never auto-attaches `process.cwd()` as `worktreeKey` when `--worktree` is omitted.
-- `mergeAttempt()` preserves omitted descriptive and correlation fields (`startedAt`, `kind`, `source`, `sessionKey`, `worktreeKey`, `sliceRef`, `title`, `modelId`, `actualModelId`, `harness`, `subscription`, `rationale`, `learning`, `poolIds`, `sequence`) while letting explicit values win and keeping terminal states sticky.
+- Single-line `dashboard publish` and positional `FILE` mode are mutually exclusive; single-line mode validates every supplied flag fail-loud before writing (including `endedAt >= carried-forward startedAt`) and never auto-attaches `process.cwd()` as `worktreeKey` when `--worktree` is omitted.
+- `mergeAttempt()` carries forward omitted descriptive and correlation fields (`startedAt`, `kind`, `source`, `sessionKey`, `worktreeKey`, `sliceRef`, `title`, `modelId`, `actualModelId`, `harness`, `subscription`, `rationale`, `learning`, `poolIds`, `sequence`) only when a newer update advances the attempt, letting explicit values win while keeping terminal states sticky and unpolluted by stale losing updates.
 
 ### Slice 5: First-class active-plugin dashboard launcher (`dashboard serve|status|stop`) and version/build-drift detection
 

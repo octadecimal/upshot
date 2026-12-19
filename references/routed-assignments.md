@@ -202,9 +202,11 @@ required; mutually exclusive with positional `FILE` mode) from the
 [publication format](../docs/work-dashboard.md#publish-assignment-observations):
 
 ```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|pending|started|completed|cancelled|failed> [--kind plan|review] [--slice <plan>/<id>] [--title "<title>"] [--model <model>] [--actual-model <model>] [--harness <harness>] [--worktree <path>] [--started-at <ms>] [--ended-at <ms>] [--observed-at <ms>] [--rationale "<text>"] [--subscription "<text>"] [--pool <poolId>]...
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|pending|started|completed|cancelled|failed> [--kind plan|review] [--slice <plan>/<id>] [--title '<title>'] [--model <model>] [--actual-model <model>] [--harness <harness>] [--worktree <path>] [--started-at <ms>] [--ended-at <ms>] [--observed-at <ms>] [--rationale '<text>'] [--subscription '<text>'] [--pool <poolId>]...
 ```
 
+Single-quote `--title` (and other free-text flags) in shell invocations so
+backticks and `$` in slice or plan titles are never expanded by the shell.
 Omit `--kind` for implementation slices; use `--kind plan` (`role: "Planning"`)
 for frontier plan authoring and `--kind review` (`role: "Review"`) for
 cross-provider reviews. Single-line mode validates every supplied flag loudly
