@@ -3270,6 +3270,31 @@ test('topbar distinguishes server-behind-staged Restart badge from tab-behind-se
 
   controllerB.destroy();
 
+  // Scenario C: Older staged HTML (3.4.0 / dddd) sitting on disk under a newer running server (3.5.0 / aaaa) ->
+  // api.mjs sets stagedBehindServer: true, so remounting from the older HTML must NOT show a looping Reload button.
+  const rootC = doc.createElement('main');
+  const initialOlderDisk = {
+    version: 1,
+    upshotVersion: '3.4.0',
+    buildHash: 'dddddddddddddddd',
+    observedAt: '2026-12-19T00:00:00Z',
+    projects: [],
+    pools: [],
+  };
+  const controllerC = mountWorkView(rootC, initialOlderDisk, {
+    document: doc,
+    reloadPage: () => { reloadCalls += 1; },
+  });
+  controllerC.update({
+    ...initialOlderDisk,
+    upshotVersion: '3.5.0',
+    buildHash: 'aaaaaaaaaaaaaaaa',
+    stagedBehindServer: true,
+  });
+  assert.equal(findAll(rootC, '.brand-version-drift').length, 0, 'older staged disk assets must not trigger a looping Reload button');
+  assert.equal(findAll(rootC, '.brand-version-stale').length, 0);
+  controllerC.destroy();
+
   // Ensure work-view.js stays free of DOM HTML sinks and inline style attribute strings.
   const viewSource = readFileSync(new URL('../assets/work-dashboard/work-view.js', import.meta.url), 'utf8');
   assert.doesNotMatch(viewSource, /\.(?:innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write/);

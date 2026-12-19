@@ -775,7 +775,7 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
       staleBadge.title = 'Newer dashboard assets are staged on disk. Run "upshot dashboard serve" from the active plugin root to restart the server.';
       staleBadge.setAttribute('aria-label', `${staleLabel}. Run upshot dashboard serve from the active plugin root.`);
       brandChildren.push(staleBadge);
-    } else {
+    } else if (!state.snapshot?.stagedBehindServer) {
       const versionDrifted = Boolean(loadedUpshotVersion && upshotVersion && upshotVersion !== loadedUpshotVersion);
       const buildDrifted = Boolean(loadedBuildHash && serverBuildHash && serverBuildHash !== loadedBuildHash);
       if (versionDrifted || buildDrifted) {

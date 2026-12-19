@@ -391,10 +391,13 @@ async function handleGetSnapshot({ store, home, sessionDir }, searchParams, now,
     : (snapshot.buildHash ?? null);
 
   let stagedDiff = null;
+  let stagedBehindServer = false;
   const staged = readStagedMeta(sessionDir);
   if (staged && serverVersion && serverHash) {
     const cmp = compareSemver(staged.upshotVersion, serverVersion);
-    if (cmp !== null && cmp >= 0 && (staged.upshotVersion !== serverVersion || staged.buildHash !== serverHash)) {
+    if (cmp !== null && cmp < 0) {
+      stagedBehindServer = true;
+    } else if (cmp !== null && cmp >= 0 && (staged.upshotVersion !== serverVersion || staged.buildHash !== serverHash)) {
       stagedDiff = staged;
     }
   }
@@ -409,6 +412,7 @@ async function handleGetSnapshot({ store, home, sessionDir }, searchParams, now,
         stagedUpshotVersion: stagedDiff.upshotVersion,
         stagedBuildHash: stagedDiff.buildHash,
       } : {}),
+      ...(stagedBehindServer ? { stagedBehindServer: true } : {}),
       insights,
       uiPrefs,
       uiPrefsRevision,

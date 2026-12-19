@@ -306,6 +306,28 @@ export async function dashboardServe(store, options = {}) {
   if (runningInfo?.status === 'refused') {
     return { code: 1, output: runningInfo };
   }
+  if (runningInfo?.status !== 'running') {
+    if (isStartLockActive(sessionDir)) {
+      return {
+        code: 1,
+        output: {
+          status: 'busy',
+          sessionDir,
+          error: 'An existing dashboard server or start lock is active but did not answer /__health; staged files were left unchanged. Retry shortly or stop the running server first.',
+        },
+      };
+    }
+    if (runningInfo?.status !== 'not_running') {
+      return {
+        code: 1,
+        output: {
+          status: 'error',
+          sessionDir,
+          error: 'Could not verify dashboard server status; staged files were left unchanged.',
+        },
+      };
+    }
+  }
 
   // Step 2: Refuse silent downgrade of a newer running server (preserving newer staged assets).
   if (runningInfo?.status === 'running' && runningInfo.drift_direction === 'downgrade' && !allowDowngrade) {

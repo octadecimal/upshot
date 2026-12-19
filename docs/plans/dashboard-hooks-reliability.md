@@ -151,10 +151,10 @@ Added `tools/dashboard/build-hash.cjs` for deterministic dashboard build hashing
 
 Rules:
 
-- `tools/dashboard/build-hash.cjs` hashes only `package.json`, sorted regular files under `tools/dashboard/` and `assets/work-dashboard/`, and optional `skills/upshot-plan/scripts/server.cjs` (skipping `.git` and absent `server.cjs` in `npx` caches), and is shared by CommonJS preview scripts and ESM dashboard tools.
+- `tools/dashboard/build-hash.cjs` hashes only `package.json`, sorted regular files under `tools/dashboard/` and `assets/work-dashboard/`, and optional `skills/upshot-plan/scripts/server.cjs` (skipping `.git` and absent `server.cjs` in `npx` caches, normalizing CRLF to LF for text files), and is shared by CommonJS preview scripts and ESM dashboard tools.
 - `tools/dashboard/launcher.mjs` imports no `node:http` or browser opener and delegates exclusively to `<plugin-root>/skills/upshot-plan/scripts/start-server.cjs`, keeping `http_requests=1` and browser-opener permission strictly on `start-server.cjs`.
-- `dashboard serve` runs `start-server.cjs status` before staging, leaving `content/` and `state/staged-meta.json` untouched on `refused`, `downgrade_prevented`, or `restart_timeout`, and exits `2` when `start-server.cjs` is absent.
-- `api.mjs` attaches `stagedUpshotVersion` and `stagedBuildHash` only from a private regular single-link `state/staged-meta.json` at `>=` server SemVer whose version or build hash differs, and `work-view.js` evaluates that `Restart` badge strictly before the tab-behind-server `Reload` button.
+- `dashboard serve` runs `start-server.cjs status` before staging, leaving `content/` and `state/staged-meta.json` untouched on `refused`, `downgrade_prevented`, `restart_timeout`, or an active `start.lock` after `/__health` timeout (`busy`), and exits `2` when `start-server.cjs` is absent.
+- `api.mjs` attaches `stagedUpshotVersion` and `stagedBuildHash` only from a private regular single-link `state/staged-meta.json` at `>=` server SemVer whose version or build hash differs (and `stagedBehindServer: true` when staged SemVer is older than the running server), and `work-view.js` evaluates the `Restart` badge first while suppressing the `Reload` button when `stagedBehindServer` is true.
 
 ## Considered and set aside
 

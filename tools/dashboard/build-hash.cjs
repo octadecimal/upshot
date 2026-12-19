@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULT_PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
+const TEXT_EXTENSIONS = new Set(['.json', '.js', '.mjs', '.cjs', '.css', '.html', '.md', '.txt', '.svg']);
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const NUMERIC_ID_RE = /^(0|[1-9]\d*)$/;
 const DIGITS_ONLY_RE = /^\d+$/;
@@ -112,11 +113,18 @@ function readPackageVersion(pkgPath) {
   }
 }
 
+function normalizeForHash(rel, bytes) {
+  const ext = path.extname(rel).toLowerCase();
+  if (!TEXT_EXTENSIONS.has(ext)) return bytes;
+  return Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+}
+
 /**
  * Compute `{ upshotVersion, buildHash }` for a plugin root without reading `.git`.
  * `buildHash` is a 16-character lowercase SHA-256 hex digest over `package.json`,
  * sorted regular files under `tools/dashboard/` and `assets/work-dashboard/`,
  * and `skills/upshot-plan/scripts/server.cjs` (skipped cleanly when absent in npx caches).
+ * Text files normalize CRLF to LF before hashing so LF and CRLF checkouts match.
  */
 function readDashboardBuildInfo(pluginRoot = DEFAULT_PLUGIN_ROOT) {
   const root = path.resolve(pluginRoot || DEFAULT_PLUGIN_ROOT);
@@ -136,7 +144,7 @@ function readDashboardBuildInfo(pluginRoot = DEFAULT_PLUGIN_ROOT) {
   const hash = crypto.createHash('sha256');
   for (const rel of relFiles) {
     const abs = path.join(root, ...rel.split('/'));
-    const bytes = fs.readFileSync(abs);
+    const bytes = normalizeForHash(rel, fs.readFileSync(abs));
     hash.update(rel);
     hash.update('\0');
     hash.update(String(bytes.length));

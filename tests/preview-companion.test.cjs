@@ -616,6 +616,20 @@ test('build-hash helper compares SemVer strictly and hashes dashboard files with
   assert.match(withServer.buildHash, /^[a-f0-9]{16}$/);
   assert.notEqual(withServer.buildHash, first.buildHash);
   assert.equal(readDashboardBuildInfo(dir).buildHash, withServer.buildHash);
+
+  // Identical fixture trees with LF vs CRLF text line endings hash identically.
+  const crlfDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upshot-build-hash-crlf-'));
+  t.after(() => fs.rmSync(crlfDir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(crlfDir, 'tools', 'dashboard'), { recursive: true });
+  fs.mkdirSync(path.join(crlfDir, 'assets', 'work-dashboard'), { recursive: true });
+  fs.mkdirSync(path.join(crlfDir, 'skills', 'upshot-plan', 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'assets', 'work-dashboard', 'view.css'), '.a {\n  color: red;\n}\n');
+  fs.writeFileSync(path.join(crlfDir, 'package.json'), JSON.stringify({ version: '3.5.0' }));
+  fs.writeFileSync(path.join(crlfDir, 'tools', 'dashboard', 'a.mjs'), 'export const a = 1;\r\n');
+  fs.writeFileSync(path.join(crlfDir, 'assets', 'work-dashboard', 'view.js'), 'export const v = 1;\r\n');
+  fs.writeFileSync(path.join(crlfDir, 'assets', 'work-dashboard', 'view.css'), '.a {\r\n  color: red;\r\n}\r\n');
+  fs.writeFileSync(path.join(crlfDir, 'skills', 'upshot-plan', 'scripts', 'server.cjs'), '// server\r\n');
+  assert.equal(readDashboardBuildInfo(crlfDir).buildHash, readDashboardBuildInfo(dir).buildHash);
 });
 
 async function runLauncherAsync(args) {

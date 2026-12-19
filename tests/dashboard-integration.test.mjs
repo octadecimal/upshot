@@ -1728,7 +1728,7 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
   assert.equal(combo.harness, 'harness-a');
 });
 
-async function startMockDashboardServer(sessionDir, { version, buildHash, ignoreStop = false } = {}) {
+async function startMockDashboardServer(sessionDir, { version, buildHash, ignoreStop = false, hangHealth = false } = {}) {
   const key = randomBytes(32).toString('hex');
   const stateDir = join(sessionDir, 'state');
   const contentDir = join(sessionDir, 'content');
@@ -1742,6 +1742,7 @@ async function startMockDashboardServer(sessionDir, { version, buildHash, ignore
       return;
     }
     if (req.method === 'GET' && reqUrl.pathname === '/__health') {
+      if (hangHealth) return;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ status: 'ok', port: server.address().port, upshot_version: version, build_hash: buildHash }));
       return;
@@ -1794,7 +1795,8 @@ async function startMockDashboardServer(sessionDir, { version, buildHash, ignore
 
 test('dashboard serve, status, and stop enforce pre-stage ordering, upgrade drifted servers, protect downgrades, and reject npx caches', { timeout: 25000 }, async (t) => {
   const { command, json, project, scratch, home } = setup(t);
-  const store = join(home, '.upshot-dashboard');
+  const canonicalHome = realpathSync.native(home);
+  const store = join(canonicalHome, '.upshot-dashboard');
   const sessionDir = join(store, 'preview');
   json('register', project('atlas'), '--name', 'Atlas');
 
@@ -1852,6 +1854,26 @@ test('dashboard serve, status, and stop enforce pre-stage ordering, upgrade drif
   await newerMock.close();
   rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
 
+  // 4b. Busy newer (99.0.0) server holding start.lock that hangs /__health -> returns busy without clobbering staged files.
+  const busyMock = await startMockDashboardServer(sessionDir, {
+    version: '99.0.0',
+    buildHash: '9999999999999999',
+    hangHealth: true,
+  });
+  t.after(() => busyMock.close());
+  const lockPath = join(sessionDir, 'state', 'start.lock');
+  writeFileSync(lockPath, JSON.stringify({ pid: process.pid, instance_id: 'busy-test-lock' }) + '\n', { mode: 0o600 });
+  const busyRes = await dashboardServe(store, {
+    stage: () => { throw new Error('stage must not run when start.lock is active after /__health timeout'); },
+  });
+  assert.equal(busyRes.code, 1);
+  assert.equal(busyRes.output.status, 'busy');
+  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
+  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
+  rmSync(lockPath, { force: true });
+  await busyMock.close();
+  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
+
   // 5. restart_timeout leaves content/ and state/staged-meta.json untouched.
   const stuckMock = await startMockDashboardServer(sessionDir, {
     version: '3.0.0',
@@ -1880,7 +1902,7 @@ test('dashboard serve, status, and stop enforce pre-stage ordering, upgrade drif
 
   const serveChild = spawn(process.execPath, [cli, 'dashboard', 'serve'], {
     cwd: scratch,
-    env: { ...process.env, HOME: home, USERPROFILE: home },
+    env: { ...process.env, HOME: canonicalHome, USERPROFILE: canonicalHome },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });

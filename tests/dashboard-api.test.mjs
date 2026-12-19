@@ -1349,6 +1349,7 @@ test('staged-meta.json and /api/snapshot report staged drift only for regular pr
   assert.equal(aligned.body.buildHash, snapshot.buildHash);
   assert.equal(aligned.body.stagedUpshotVersion, undefined);
   assert.equal(aligned.body.stagedBuildHash, undefined);
+  assert.equal(aligned.body.stagedBehindServer, undefined);
 
   // Newer staged SemVer -> attaches stagedUpshotVersion & stagedBuildHash while reporting running server version.
   writeFileSync(metaPath, JSON.stringify({ version: 1, upshotVersion: '9.0.0', buildHash: 'bbbbbbbbbbbbbbbb' }));
@@ -1365,6 +1366,7 @@ test('staged-meta.json and /api/snapshot report staged drift only for regular pr
   assert.equal(newerSemver.body.buildHash, 'aaaaaaaaaaaaaaaa');
   assert.equal(newerSemver.body.stagedUpshotVersion, '9.0.0');
   assert.equal(newerSemver.body.stagedBuildHash, 'bbbbbbbbbbbbbbbb');
+  assert.equal(newerSemver.body.stagedBehindServer, undefined);
 
   // Same SemVer, different buildHash -> attaches stagedUpshotVersion & stagedBuildHash.
   writeFileSync(metaPath, JSON.stringify({ version: 1, upshotVersion: '3.5.0', buildHash: 'cccccccccccccccc' }));
@@ -1380,7 +1382,7 @@ test('staged-meta.json and /api/snapshot report staged drift only for regular pr
   assert.equal(sameSemver.body.stagedUpshotVersion, '3.5.0');
   assert.equal(sameSemver.body.stagedBuildHash, 'cccccccccccccccc');
 
-  // Older staged SemVer -> NEVER attaches staged drift.
+  // Older staged SemVer -> NEVER attaches staged drift, and signals stagedBehindServer to prevent Reload loops.
   writeFileSync(metaPath, JSON.stringify({ version: 1, upshotVersion: '3.4.0', buildHash: 'dddddddddddddddd' }));
   const olderSemver = await handleDashboardApiRequest({
     method: 'GET',
@@ -1393,6 +1395,7 @@ test('staged-meta.json and /api/snapshot report staged drift only for regular pr
   assert.equal(olderSemver.status, 200);
   assert.equal(olderSemver.body.stagedUpshotVersion, undefined);
   assert.equal(olderSemver.body.stagedBuildHash, undefined);
+  assert.equal(olderSemver.body.stagedBehindServer, true);
 
   // Hardlinked staged-meta.json is rejected.
   rmSync(metaPath);
