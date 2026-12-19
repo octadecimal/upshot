@@ -23,6 +23,8 @@ export class ConnectionProblem extends Error {
   }
 }
 
+/** What the server's routes take. */
+export type Method = "GET" | "POST" | "PUT";
 type SignIn = z.infer<typeof signInSchema>;
 
 /** Takes the ticket out of the address at once, so that it is in no bookmark, history entry or copied link. */
@@ -71,7 +73,7 @@ export function onTrouble(listener: typeof tellTrouble): void {
  * Asks the server something. Trouble with the connection shows on the page by itself, so a screen only says what
  * became of its own request. A `refused` problem is for the screen: it has the server's code and words.
  */
-export async function ask<Result>(method: "GET" | "POST", path: `/api/${string}`, schema: z.ZodType<Result>, body?: object): Promise<Result> {
+export async function ask<Result>(method: Method, path: `/api/${string}`, schema: z.ZodType<Result>, body?: object): Promise<Result> {
   try {
     const answer = schema.safeParse(await readAnswer(await request(method, path, { body, deadline: AbortSignal.timeout(DEADLINE) })));
     if (!answer.success) throw new ConnectionProblem("unreadable");
@@ -127,7 +129,7 @@ interface Options {
  * Sends a request of the person who is signed in. Before the token or any text leaves the page, the server proves
  * each time that it is the one the person signed in to: another program may have taken its port since the last request.
  */
-async function request(method: "GET" | "POST", path: string, options: Options): Promise<Response> {
+async function request(method: Method, path: string, options: Options): Promise<Response> {
   const saved = savedSignIn();
   if (saved === null) throw new ConnectionProblem("sign-in-needed");
   await prove(saved, options.deadline);
@@ -169,7 +171,7 @@ async function prove({ publicKey }: SignIn, deadline: AbortSignal): Promise<void
   if (!proven) throw new ConnectionProblem("different-server");
 }
 
-async function send(method: "GET" | "POST", path: string, { body, token, deadline }: Options): Promise<Response> {
+async function send(method: Method, path: string, { body, token, deadline }: Options): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, {

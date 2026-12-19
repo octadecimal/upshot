@@ -33,6 +33,8 @@ export interface Params {
   /** A slice's reference, such as `sync/3`. */
   slice?: string | null;
   question?: string | null;
+  /** A part of the settings, such as `routing`. */
+  section?: string | null;
 }
 
 export function linkTo(path: Path, params: Params = {}): string {
@@ -43,7 +45,10 @@ export function linkTo(path: Path, params: Params = {}): string {
 /** What the current address names. */
 export function useParameters(): Required<Params> {
   const [search] = useSearchParams();
-  return { project: search.get("project"), plan: search.get("plan"), worktree: search.get("worktree"), slice: search.get("slice"), question: search.get("question") };
+  return {
+    project: search.get("project"), plan: search.get("plan"), worktree: search.get("worktree"), slice: search.get("slice"), question: search.get("question"),
+    section: search.get("section"),
+  };
 }
 
 export function usePath(): Path | null {

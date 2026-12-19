@@ -70,7 +70,7 @@ function keepCurrent(inbox: Inbox, plans: LivePlans, { data, log, stop }: Pick<A
   };
   const closers = [
     data.database.watch("inbox", publish),
-    data.sections.subscribe(({ name }) => { if (name === "overview" || name.startsWith("project:")) settle(); }),
+    data.sections.watch(({ name }) => { if (name === "overview" || name.startsWith("project:")) settle(); }),
   ];
   const settleAndPublish = () => {
     settle();

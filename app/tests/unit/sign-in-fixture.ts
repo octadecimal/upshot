@@ -6,7 +6,7 @@ import { readRecord } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 
-export type Ask = (method: "GET" | "POST", url: string, payload?: object) => Promise<LightMyRequestResponse>;
+export type Ask = (method: "GET" | "POST" | "PUT", url: string, payload?: object) => Promise<LightMyRequestResponse>;
 
 /** Signs in to a server of this process, and gives what a signed-in page uses to ask it. */
 export async function signInTo({ server, address }: RunningServer, home: string): Promise<Ask> {

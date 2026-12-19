@@ -1,7 +1,26 @@
-import { Screen } from "../frame/index.ts";
-import { EmptyState } from "../ui/index.ts";
+import { insightsSchema } from "../../shared/insights.ts";
+import { useAnswer, useSettingsVersion } from "../data/index.ts";
+import { Answered, Screen } from "../frame/index.ts";
+import { LearningResults } from "./learning.tsx";
+import { ModelProfiles } from "./models.tsx";
+import { RoutingPolicy } from "./policy-card.tsx";
 
-/** Learning results, the policy and the model profiles. */
+/** How well each model did its work, the rules that choose a model, and the models that Upshot suggests. */
 export function InsightsScreen() {
-  return <Screen title="Insights"><EmptyState icon="insights" title="Insights are not here yet">You will see here how well each model did its work.</EmptyState></Screen>;
+  const answer = useAnswer("/api/insights", insightsSchema, useSettingsVersion());
+  return (
+    <Screen title="Insights">
+      <Answered answer={answer} title="The insights">
+        {({ learning, policy, profiles }) => (
+          <div className="grid items-start gap-3.5 min-[1041px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <LearningResults learning={learning} />
+            <div className="flex flex-col gap-3.5">
+              <RoutingPolicy policy={policy} />
+              <ModelProfiles profiles={profiles} />
+            </div>
+          </div>
+        )}
+      </Answered>
+    </Screen>
+  );
 }

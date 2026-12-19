@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
 import { bindingWindow, type QuotaPool } from "../../shared/quota.ts";
-import { useInbox, useIsConnected, useOverview, useProject, useProjects, useQuota, useServer } from "../data/index.ts";
+import { useGeneral, useInbox, useIsConnected, useOverview, useProject, useProjects, useQuota, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useParameters, usePath } from "../frame/index.ts";
 import { CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
@@ -55,6 +55,7 @@ const choice = "flex min-h-8 items-center gap-2 rounded-lg px-2 text-compact tex
 function ProjectPicker() {
   const overview = useOverview();
   const view = useView();
+  const first = useFirstView();
   const { project } = useParameters();
   const projects = overview?.data.projects ?? [];
   const name = projects.find(({ id }) => id === project)?.name ?? "All projects";
@@ -66,7 +67,7 @@ function ProjectPicker() {
     >
       <Link aria-current={project === null ? "true" : undefined} className={choice} to="/plans">All projects</Link>
       {projects.map(({ id, name: one }) => (
-        <Link key={id} aria-current={id === project ? "true" : undefined} className={choice} to={linkTo(view ?? "/timeline", { project: id })}>{one}</Link>
+        <Link key={id} aria-current={id === project ? "true" : undefined} className={choice} to={linkTo(view ?? first, { project: id })}>{one}</Link>
       ))}
     </Popover>
   );
@@ -74,6 +75,7 @@ function ProjectPicker() {
 
 function PlanPicker() {
   const view = useView();
+  const first = useFirstView();
   const { project: id, plan, worktree } = useParameters();
   const project = useProject(id)?.data;
   if (project?.state !== "available" || project.planVersions.length === 0) return <span className="px-1.5 text-dim">{id === null ? "No project chosen" : "No plans"}</span>;
@@ -85,7 +87,7 @@ function PlanPicker() {
       buttonClass={picker}
       label="Choose a plan"
     >
-      <Link aria-current={plan === null ? "true" : undefined} className={choice} to={linkTo(view ?? "/timeline", { project: id })}>All plans</Link>
+      <Link aria-current={plan === null ? "true" : undefined} className={choice} to={linkTo(view ?? first, { project: id })}>All plans</Link>
       {project.planVersions.map((version) => {
         const { source } = version;
         const worktreeId = source.kind === "default" ? null : source.id;
@@ -109,6 +111,12 @@ function PlanPicker() {
 function useView(): Path | null {
   const path = usePath();
   return VIEWS.find(([view]) => view === path)?.[0] ?? null;
+}
+
+/** The view that the person wants a project to open in. */
+function useFirstView(): Path {
+  const { view } = useGeneral();
+  return `/${view}`;
 }
 
 function NeedsYouLink({ isCurrent }: { isCurrent: boolean }) {

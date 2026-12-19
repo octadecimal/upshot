@@ -1,6 +1,7 @@
 /** Every screen reads the dashboard's data through these, wherever it comes from. */
+export { type Answer, useAnswer } from "./answer.ts";
 export { endData, forgetData, startLive, tryAgain } from "./start.ts";
 export {
-  type Connection, type Progress, useConnection, useDataTime, useDevices, useHasData, useInbox, useIsConnected, useIsDemo, useLastContact, useNow, useOverview,
-  useProgress, useProject, useProjects, useQuota, useRefusal, useServer,
+  type Connection, type Progress, useConnection, useDataTime, useDevices, useGeneral, useHasData, useInbox, useIsConnected, useIsDemo, useLastContact, useNow, useOverview,
+  useProgress, useProject, useProjects, useQuota, useRefusal, useServer, useSettingsVersion,
 } from "./store.ts";
