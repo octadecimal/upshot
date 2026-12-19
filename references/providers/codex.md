@@ -41,14 +41,17 @@ once via `/hooks` in Codex (and verify `[features] hooks` is not disabled).
 | Key | Model family |
 | --- | --- |
 | `planner` | `Astra` |
+| `planner.deep` | `Astra` |
 | `worker.narrow` | `Luna` |
 | `worker.routine` | `Terra` or `Sol` |
 | `worker.difficult` | `Sol` or `Astra` |
 
 Resolve a family to the newest version of that family in the live model list (highest version number in the `gpt-<version>-<family>` id), and record the id that ran. An explicit model id from the user is a hard requirement and is not re-resolved. If no version of a family is available, follow the fallback rules in the routing policy and disclose the substitute.
 
-When available, the newest Astra with `high` effort is the planning default; use more
-effort when the problem warrants it. Astra is the high-capability planner and visual
+When available, the newest Astra with `high` effort is the planning default, raised
+only as [planning ownership](../model-routing.md#planning-ownership) allows. A
+[deep planning](../model-routing.md#deep-planning) question uses the same model and
+starts at the same effort. Astra is the high-capability planner and visual
 designer, not the cheap exploration worker. An Astra coordinator runs on the planner
 model; a non-Astra coordinator dispatches or reuses one Astra planner. If neither an
 Astra conversation nor an Astra child is available, the planner is unavailable:
@@ -168,7 +171,7 @@ is absent.
 | Key | Tool |
 | --- | --- |
 | `thread.rename` | `t3_thread_update` with `action: "rename"` and `title` |
-| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build and slice launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
+| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build and slice launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. Always pass `modelSelection` with the model and effort, because a thread otherwise inherits the launcher's. A build coordinator gets the `planner` model at `medium`, and a slice thread gets the tier routing gives that slice, unless the user chose otherwise. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
 | `thread.send` | `t3_thread_send` with `threadId` and `message` |
 | `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
 | `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |
@@ -186,7 +189,7 @@ other eligible independent routes through the shared selector.
 | Key | Value |
 | --- | --- |
 | `other.provider` | Anthropic, through Claude Code |
-| `other.model` | The newest eligible Fable, or the newest eligible Opus when Fable is confirmed absent or rejected as described below. Use the actual catalog id and record the id that ran |
+| `other.model` | The newest eligible Opus, at `high` effort. For a review that meets [deep planning](../model-routing.md#deep-planning), the newest eligible Fable at `medium` effort, or the newest eligible Opus when Fable is confirmed absent or rejected as described below. Use the actual catalog id and record the id that ran |
 | `other.check` | The [T3 catalog](../model-routing.md#t3-code-model-discovery) lists the model under a provider with `canRunCrossProviderChildTask: true` |
 | `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
 
@@ -198,7 +201,11 @@ family absent. If presence or absence cannot be confirmed, use the existing
 unconfirmed reachability path; do not guess an id.
 
 Honor an explicit model pin, provider restriction, cost ceiling, and all host
-constraints. A replacement is eligible only if it satisfies all of them. A pin
+constraints. The rest of this section covers a review that selected Fable, by
+pin or as a deep question. Opus has no Claude replacement: when it is absent or
+rejected, do not move up to Fable without the user's approval.
+
+A replacement is eligible only if it satisfies all of those constraints. A pin
 to Fable does not authorize Opus. A complete catalog confirming Fable absent, or a listed Fable that is
 ineligible under the applicable constraints, selects eligible Opus directly.
 A Fable pin still prevents that selection. A confirmed Fable-specific availability or

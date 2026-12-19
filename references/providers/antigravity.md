@@ -77,6 +77,7 @@ the provider side.
 | Key | Model family |
 | --- | --- |
 | `planner` | `Neon` |
+| `planner.deep` | `Neon` |
 | `worker.narrow` | `Hydrogen` |
 | `worker.routine` | `Hydrogen`, `Neon` |
 | `worker.difficult` | `Neon` |
@@ -84,9 +85,10 @@ the provider side.
 Resolve a family to the live catalog's model ID, for example
 `gemini-4-hydrogen` or `gemini-4-neon`, and record the model the run reports.
 When available, `Neon` with `thought_level` `high` is the planning default
-(use more effort when the problem warrants it), serving unbounded `planner`
-assignments and independent cross-provider plan reviews alongside Claude and
-Codex in 3-way frontier routing. `Hydrogen` and non-Gemini models listed by
+(raised only as [planning ownership](../model-routing.md#planning-ownership)
+allows), serving unbounded `planner`
+assignments, [deep planning](../model-routing.md#deep-planning) and
+independent cross-provider plan reviews alongside Claude and Codex in 3-way frontier routing. `Hydrogen` and non-Gemini models listed by
 Antigravity remain unprofiled for `planner`. Hydrogen and Neon have their worker
 tiers because a bounded worker run verified each, as the trial evidence below
 records. Hydrogen is the default for `worker.routine`. Neon is the alternative

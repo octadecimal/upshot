@@ -42,7 +42,15 @@ installation.
    as the delivery rules, written as
    `references/ci-completion.md#slice-delivery-in-a-repository-with-plans`, and
    the Upshot skills to use: `upshot-start` throughout and `upshot-deliver` for
-   delivery.
+   delivery. Say that the owner is the worker for this slice, and edits and tests
+   it itself. For an owner at a worker tier, name the sections it reads:
+   - always `references/model-routing.md#required-implementation-routing`, and in
+     `references/ci-completion.md` everything from
+     `#observe-the-current-revision` through `#completion-evidence`, and
+     `#slice-delivery-in-a-repository-with-plans`;
+   - `#runnable-testing-preparation` when the slice has a preview;
+   - `#merging-through-a-merge-queue` when it was handed a merge there;
+   - the rest of either file only when its work reaches that case.
 5. **Out of scope.** The other slices in this run by reference, shared
    sections of the plan, and anything the plan sets aside.
 6. **The repository's rules.** From `AGENTS.md`: the commands, with any pinned

@@ -472,14 +472,19 @@ test('Insights displays merged policy stack, active/expired overrides, error ban
 
   const profiles = [
     { host: 'antigravity', modelProvider: 'google', family: 'neon', key: 'worker.difficult', quality: 2, default: true },
-    { host: 'claude-code', modelProvider: 'anthropic', family: 'fable', key: 'planner', quality: 2, default: true },
-    { host: 'claude-code', modelProvider: 'anthropic', family: 'opus', key: 'planner', quality: 1, default: false },
+    { host: 'claude-code', modelProvider: 'anthropic', family: 'opus', key: 'planner', quality: 2, default: true },
+    { host: 'claude-code', modelProvider: 'anthropic', family: 'fable', key: 'planner.deep', quality: 2, default: true },
+    { host: 'claude-code', modelProvider: 'anthropic', family: 'opus', key: 'planner.deep', quality: 1, default: false },
     { host: 'codex', modelProvider: 'openai', family: 'astra', key: 'planner', quality: 2, default: true },
   ];
   const grouped = insightsPanel.groupProfilesByHost(profiles);
   assert.deepEqual(grouped.map(g => g.hostLabel), ['Claude Code', 'Codex', 'Antigravity']);
   assert.equal(grouped[0].roles[0].roleLabel, 'Planner');
   assert.deepEqual(grouped[0].roles[0].entries.map(e => [e.label, e.quality, e.isDefault]), [
+    ['Opus', 2, true],
+  ]);
+  assert.deepEqual(grouped[0].roles.map(r => r.roleLabel), ['Planner', 'Deep planner']);
+  assert.deepEqual(grouped[0].roles[1].entries.map(e => [e.label, e.quality, e.isDefault]), [
     ['Fable', 2, true],
     ['Opus', 1, false],
   ]);

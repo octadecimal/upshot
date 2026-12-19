@@ -328,11 +328,11 @@ test('Neon on Antigravity is admitted for unbounded planning and 3-way independe
   assert.equal(codeOf(heldBare.decision.alternatives, 'gemini-neon'), 'unprofiled-unbounded-work');
   assert.equal(codeOf(heldBare.decision.alternatives, 'codex-neon'), 'unprofiled-unbounded-work');
 
-  // Quality-2 Neon outranks quality-1 Opus when Fable is unavailable.
+  // Quality-2 Neon outranks quality-1 Opus for deep planning when Fable is unavailable.
   const ranked = routeAssignments({
     requests: [{ id: 'plan-rank', attemptId: 'plan-rank-1', task: plannerTask,
       preferences: input.preferences, limits: input.limits }],
-    candidates: [claudeOpus, geminiNeon].map(entry => attachProfile(entry, 'planner')),
+    candidates: [claudeOpus, geminiNeon].map(entry => attachProfile(entry, 'planner.deep')),
     capacity,
     assignments: [],
     maxConcurrent: 1,
@@ -343,6 +343,21 @@ test('Neon on Antigravity is admitted for unbounded planning and 3-way independe
   assert.equal(ranked.status, 'reserved');
   assert.equal(ranked.routeId, 'gemini-neon');
   assert.equal(ranked.decision.decisive.code, 'curated-profile');
+
+  // Ordinary planning has equal quality-2 Opus and Neon, so the stable order applies.
+  const ordinary = routeAssignments({
+    requests: [{ id: 'plan-ordinary', attemptId: 'plan-ordinary-1', task: plannerTask,
+      preferences: input.preferences, limits: input.limits }],
+    candidates: [claudeOpus, geminiNeon].map(entry => attachProfile(entry, 'planner')),
+    capacity,
+    assignments: [],
+    maxConcurrent: 1,
+    expiresAt,
+    mode: 'reserve',
+    learningHome: input.learningHome,
+  }).decisions[0];
+  assert.equal(ordinary.status, 'reserved');
+  assert.notEqual(ordinary.decision.decisive.code, 'curated-profile');
 
   // 3-way independent cross-provider plan review admits Neon on Antigravity.
   const review = routeAssignments({

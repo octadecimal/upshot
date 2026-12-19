@@ -511,9 +511,11 @@ For an isolated worktree subagent, request worktree isolation from the freshly
 fetched default branch and set its model and effort explicitly, as
 [model routing](../../references/model-routing.md) requires; the subagent
 creates `<plan>-<id>` (exact name, with no prefix) in its worktree if the host
-did not already create that branch for it. Its owner plans and reviews its own
-slice, so use the difficult worker tier, or the routine tier for a mechanical
-slice. For an escalated interactive slice thread, give it the title that
+did not already create that branch for it. Start its owner at the routine
+worker tier. Use the difficult tier only with the slice-specific reason that
+guide requires. The owner does its slice's planning, edits and tests itself. For
+an escalated interactive slice thread, choose its model and effort the same way
+and pass them explicitly, and give it the title that
 [threads](../../references/threads.md#titles) gives, its own worktree from the
 fresh default branch, and the branch `<plan>-<id>`, passed to the host
 exactly, with no prefix, as

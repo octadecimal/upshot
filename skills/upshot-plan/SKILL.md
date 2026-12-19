@@ -222,7 +222,7 @@ Workers edit only their assigned files and do not commit, push, or spawn more
 workers.
 
 Dispatch or reuse a cheaper capable edit-only worker for every routine code or
-test task under the routing guide, including production implementation of an
+test task under the routing guide and its exceptions, including production implementation of an
 accepted visual design. One worker owns the full RED/GREEN cycle for a coupled
 task; serialize dependencies without moving their edits to the coordinator.
 

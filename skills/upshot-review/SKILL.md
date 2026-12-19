@@ -15,7 +15,7 @@ Review that nobody asked for enters at the second part: a person's comments on a
 
 Keep review evidence out of the coordinator's context when a file can carry it.
 
-Read [model routing](../../references/model-routing.md) before dispatch. Use a lower-cost reviewer for a small mechanical diff, a stronger coding model for cross-file or subtle behavior, and the planner for consequential architecture, final whole-branch review, or material plan assessment. The live dispatch tool schema is authoritative.
+Read [model routing](../../references/model-routing.md) before dispatch. Use a lower-cost reviewer for a small mechanical diff, the routine tier for ordinary cross-file changes, the difficult tier only with the recorded reason that guide requires, and the planner for consequential architecture, final whole-branch review, or material plan assessment. The live dispatch tool schema is authoritative.
 
 Select and reserve the reviewer with
 [Build and review assignments](../../references/routed-assignments.md), using
@@ -114,7 +114,8 @@ Do not ignore valid Critical or Important findings. If evidence is unavailable, 
 
 Before an accepted finding causes code or test edits, read
 [model routing](../../references/model-routing.md), record the route, and dispatch
-or reuse one edit-only worker for the related fix set. Keep its follow-up fixes with
+or reuse one edit-only worker for the related fix set, unless its tiny-edit
+exception applies to the whole set. Keep its follow-up fixes with
 that same worker; it owns the complete RED/GREEN cycle and does not delegate.
 
 Order multi-item feedback by dependency:
