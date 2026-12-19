@@ -4,6 +4,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import buildHashHelper from './build-hash.cjs';
 import {
   clearCapacity,
   mergeCapacityEvidence,
@@ -16,8 +17,10 @@ import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
 import { DEFAULT_UI_PREFS, readUiPrefs, uiPrefsPath, validateUiPrefs, writeUiPrefs } from './ui-prefs.mjs';
 import { parseRoutingPreferences } from '../routing/preferences.mjs';
 
+const { compareSemver } = buildHashHelper;
 const OVERLAY_MAX_AGE_MS = 60 * 60_000;
 const REVISION_PATTERN = /^[a-f0-9]{64}$/;
+const BUILD_HASH_PATTERN = /^[a-f0-9]{16}$/;
 const isPosix = process.platform !== 'win32';
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const sha256 = buffer => createHash('sha256').update(buffer).digest('hex');
@@ -190,6 +193,28 @@ function verifyDashboardStore(sessionDir, home = homedir()) {
   }
 }
 
+function readStagedMeta(sessionDir) {
+  const filePath = join(sessionDir, 'state', 'staged-meta.json');
+  const stat = lstatSync(filePath, { throwIfNoEntry: false });
+  if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) return null;
+  if (isPosix && (stat.mode & 0o077) !== 0) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!isObject(parsed) || parsed.version !== 1) return null;
+  const upshotVersion = typeof parsed.upshotVersion === 'string' && parsed.upshotVersion.trim()
+    ? parsed.upshotVersion.trim()
+    : null;
+  const buildHash = typeof parsed.buildHash === 'string' && BUILD_HASH_PATTERN.test(parsed.buildHash)
+    ? parsed.buildHash
+    : null;
+  if (!upshotVersion || !buildHash) return null;
+  return { upshotVersion, buildHash };
+}
+
 function readOverlayEvidence(sessionDir, now) {
   const filePath = join(sessionDir, 'state', 'overlay-evidence.json');
   const stat = lstatSync(filePath, { throwIfNoEntry: false });
@@ -298,7 +323,7 @@ function writeAtomicPrivateFile(dir, filePath, content, writeFileImpl = writeFil
   }
 }
 
-async function handleGetSnapshot({ store, home, sessionDir }, searchParams, now) {
+async function handleGetSnapshot({ store, home, sessionDir }, searchParams, now, serverBuildInfo) {
   const registry = openRegistry(home);
   const entries = registry.list();
   let selectedProjectId;
@@ -358,10 +383,32 @@ async function handleGetSnapshot({ store, home, sessionDir }, searchParams, now)
     uiPrefsError = sanitizeClientMessage(error?.message, 'Could not read dashboard UI preferences.');
   }
 
+  const serverVersion = typeof serverBuildInfo?.upshotVersion === 'string' && serverBuildInfo.upshotVersion.trim()
+    ? serverBuildInfo.upshotVersion.trim()
+    : (snapshot.upshotVersion ?? null);
+  const serverHash = typeof serverBuildInfo?.buildHash === 'string' && BUILD_HASH_PATTERN.test(serverBuildInfo.buildHash)
+    ? serverBuildInfo.buildHash
+    : (snapshot.buildHash ?? null);
+
+  let stagedDiff = null;
+  const staged = readStagedMeta(sessionDir);
+  if (staged && serverVersion && serverHash) {
+    const cmp = compareSemver(staged.upshotVersion, serverVersion);
+    if (cmp !== null && cmp >= 0 && (staged.upshotVersion !== serverVersion || staged.buildHash !== serverHash)) {
+      stagedDiff = staged;
+    }
+  }
+
   return {
     status: 200,
     body: {
       ...snapshot,
+      ...(serverVersion ? { upshotVersion: serverVersion } : {}),
+      ...(serverHash ? { buildHash: serverHash } : {}),
+      ...(stagedDiff ? {
+        stagedUpshotVersion: stagedDiff.upshotVersion,
+        stagedBuildHash: stagedDiff.buildHash,
+      } : {}),
       insights,
       uiPrefs,
       uiPrefsRevision,
@@ -563,6 +610,7 @@ export async function handleDashboardApiRequest({
   home = homedir(),
   now = Date.now(),
   writeFileImpl,
+  serverBuildInfo,
 }) {
   try {
     const context = verifyDashboardStore(sessionDir, home);
@@ -570,7 +618,7 @@ export async function handleDashboardApiRequest({
       if (method !== 'GET') {
         return { status: 405, headers: { Allow: 'GET' }, body: { error: 'Method not allowed.' } };
       }
-      return await handleGetSnapshot(context, searchParams, now);
+      return await handleGetSnapshot(context, searchParams, now, serverBuildInfo);
     }
     if (pathname === '/api/settings') {
       if (method !== 'POST') {

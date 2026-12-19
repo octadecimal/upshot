@@ -1318,3 +1318,103 @@ test('staging overlay-evidence.json and /api/snapshot preserve session metadata,
   assert.equal(project.tasks.some(task => task.id === 'claude-dup'), false, 'Tier 3 dup on shared worktreeKey must be suppressed');
   assert.equal(project.tasks.some(task => task.id === 'claude-primary'), true, 'Tier 3 primary checkout session must survive');
 });
+
+test('staged-meta.json and /api/snapshot report staged drift only for regular private files at >= server SemVer and clear on --synthetic', async (t) => {
+  const { home, cliJson, createProject, scratch } = setupEnv(t);
+  const atlasRoot = createProject('atlas');
+  cliJson('register', atlasRoot, '--name', 'Atlas');
+  const { snapshot, sessionDir } = cliJson('snapshot', '--stage');
+
+  assert.match(snapshot.buildHash, /^[a-f0-9]{16}$/);
+  const metaPath = join(sessionDir, 'state', 'staged-meta.json');
+  assert.equal(existsSync(metaPath), true);
+  const stagedMeta = JSON.parse(readFileSync(metaPath, 'utf8'));
+  assert.deepEqual(stagedMeta, {
+    version: 1,
+    upshotVersion: snapshot.upshotVersion,
+    buildHash: snapshot.buildHash,
+  });
+
+  // Aligned server and staged-meta -> no stagedUpshotVersion / stagedBuildHash attached.
+  const aligned = await handleDashboardApiRequest({
+    method: 'GET',
+    pathname: '/api/snapshot',
+    searchParams: new URLSearchParams(),
+    sessionDir,
+    home,
+    serverBuildInfo: { upshotVersion: snapshot.upshotVersion, buildHash: snapshot.buildHash },
+  });
+  assert.equal(aligned.status, 200);
+  assert.equal(aligned.body.upshotVersion, snapshot.upshotVersion);
+  assert.equal(aligned.body.buildHash, snapshot.buildHash);
+  assert.equal(aligned.body.stagedUpshotVersion, undefined);
+  assert.equal(aligned.body.stagedBuildHash, undefined);
+
+  // Newer staged SemVer -> attaches stagedUpshotVersion & stagedBuildHash while reporting running server version.
+  writeFileSync(metaPath, JSON.stringify({ version: 1, upshotVersion: '9.0.0', buildHash: 'bbbbbbbbbbbbbbbb' }));
+  const newerSemver = await handleDashboardApiRequest({
+    method: 'GET',
+    pathname: '/api/snapshot',
+    searchParams: new URLSearchParams(),
+    sessionDir,
+    home,
+    serverBuildInfo: { upshotVersion: '3.5.0', buildHash: 'aaaaaaaaaaaaaaaa' },
+  });
+  assert.equal(newerSemver.status, 200);
+  assert.equal(newerSemver.body.upshotVersion, '3.5.0');
+  assert.equal(newerSemver.body.buildHash, 'aaaaaaaaaaaaaaaa');
+  assert.equal(newerSemver.body.stagedUpshotVersion, '9.0.0');
+  assert.equal(newerSemver.body.stagedBuildHash, 'bbbbbbbbbbbbbbbb');
+
+  // Same SemVer, different buildHash -> attaches stagedUpshotVersion & stagedBuildHash.
+  writeFileSync(metaPath, JSON.stringify({ version: 1, upshotVersion: '3.5.0', buildHash: 'cccccccccccccccc' }));
+  const sameSemver = await handleDashboardApiRequest({
+    method: 'GET',
+    pathname: '/api/snapshot',
+    searchParams: new URLSearchParams(),
+    sessionDir,
+    home,
+    serverBuildInfo: { upshotVersion: '3.5.0', buildHash: 'aaaaaaaaaaaaaaaa' },
+  });
+  assert.equal(sameSemver.status, 200);
+  assert.equal(sameSemver.body.stagedUpshotVersion, '3.5.0');
+  assert.equal(sameSemver.body.stagedBuildHash, 'cccccccccccccccc');
+
+  // Older staged SemVer -> NEVER attaches staged drift.
+  writeFileSync(metaPath, JSON.stringify({ version: 1, upshotVersion: '3.4.0', buildHash: 'dddddddddddddddd' }));
+  const olderSemver = await handleDashboardApiRequest({
+    method: 'GET',
+    pathname: '/api/snapshot',
+    searchParams: new URLSearchParams(),
+    sessionDir,
+    home,
+    serverBuildInfo: { upshotVersion: '3.5.0', buildHash: 'aaaaaaaaaaaaaaaa' },
+  });
+  assert.equal(olderSemver.status, 200);
+  assert.equal(olderSemver.body.stagedUpshotVersion, undefined);
+  assert.equal(olderSemver.body.stagedBuildHash, undefined);
+
+  // Hardlinked staged-meta.json is rejected.
+  rmSync(metaPath);
+  const extMeta = join(scratch, 'ext-staged-meta.json');
+  writeFileSync(extMeta, JSON.stringify({ version: 1, upshotVersion: '9.0.0', buildHash: 'eeeeeeeeeeeeeeee' }));
+  linkSync(extMeta, metaPath);
+  const linked = await handleDashboardApiRequest({
+    method: 'GET',
+    pathname: '/api/snapshot',
+    searchParams: new URLSearchParams(),
+    sessionDir,
+    home,
+    serverBuildInfo: { upshotVersion: '3.5.0', buildHash: 'aaaaaaaaaaaaaaaa' },
+  });
+  assert.equal(linked.status, 200);
+  assert.equal(linked.body.stagedUpshotVersion, undefined);
+  assert.equal(linked.body.stagedBuildHash, undefined);
+  rmSync(metaPath);
+
+  // Re-staging live restores staged-meta.json; --synthetic removes it cleanly.
+  cliJson('snapshot', '--stage');
+  assert.equal(existsSync(metaPath), true);
+  cliJson('snapshot', '--synthetic', '--stage');
+  assert.equal(existsSync(metaPath), false);
+});

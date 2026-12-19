@@ -1,9 +1,13 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import buildHashHelper from './build-hash.cjs';
 import { mergeCapacityEvidence, normalizePoolId } from './capacity-store.mjs';
 import { sanitizeMilestones, sanitizeOptionalEpochMs } from './observations.mjs';
 import { privateDirectory, writePrivate } from './registry.mjs';
+
+const { readDashboardBuildInfo } = buildHashHelper;
+const BUILD_HASH_PATTERN = /^[a-f0-9]{16}$/;
 
 const DEFAULT_ASSETS_DIR = fileURLToPath(new URL('../../assets/work-dashboard/', import.meta.url));
 const STAGEABLE_ASSET = /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(js|css)$/;
@@ -260,11 +264,24 @@ export function stageDashboard(
 
   const apiFlag = join(state, 'dashboard-api');
   const overlayFile = join(state, 'overlay-evidence.json');
+  const stagedMetaFile = join(state, 'staged-meta.json');
   if (synthetic) {
     rmSync(apiFlag, { force: true });
     rmSync(overlayFile, { force: true });
+    rmSync(stagedMetaFile, { force: true });
   } else {
     writePrivate(apiFlag, '1');
+    const activeBuild = readDashboardBuildInfo();
+    const stagedUpshotVersion = typeof snapshot?.upshotVersion === 'string' && snapshot.upshotVersion.trim()
+      ? snapshot.upshotVersion.trim()
+      : activeBuild.upshotVersion;
+    const stagedBuildHash = typeof snapshot?.buildHash === 'string' && BUILD_HASH_PATTERN.test(snapshot.buildHash)
+      ? snapshot.buildHash
+      : activeBuild.buildHash;
+    writePrivate(
+      stagedMetaFile,
+      JSON.stringify({ version: 1, upshotVersion: stagedUpshotVersion, buildHash: stagedBuildHash }, null, 2) + '\n',
+    );
     const cleanOverlay = overlay ? sanitizeOverlayEvidence(overlay, entries, now) : null;
     if (cleanOverlay) {
       writePrivate(overlayFile, JSON.stringify(cleanOverlay, null, 2) + '\n');

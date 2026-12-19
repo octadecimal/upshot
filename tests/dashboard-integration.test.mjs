@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
-import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import http from 'node:http';
 import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +12,7 @@ import { reconcileAssignment, routeAssignments } from '../tools/routing/assignme
 import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../tools/dashboard/hooks-config.mjs';
 import { mergeAttempt, publishObservation, readObservations, sanitizeAttempt } from '../tools/dashboard/observations.mjs';
 import { openRegistry } from '../tools/dashboard/registry.mjs';
+import { dashboardServe, dashboardStatus, dashboardStop } from '../tools/dashboard/launcher.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
 import { sanitizeOverlayEvidence, stageDashboard } from '../tools/dashboard/stage.mjs';
 import { describeWork } from '../assets/work-dashboard/work-model.js';
@@ -1724,4 +1726,224 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
   assert.equal(combo.title, 'Combo slice');
   assert.equal(combo.modelId, 'model-a');
   assert.equal(combo.harness, 'harness-a');
+});
+
+async function startMockDashboardServer(sessionDir, { version, buildHash, ignoreStop = false } = {}) {
+  const key = randomBytes(32).toString('hex');
+  const stateDir = join(sessionDir, 'state');
+  const contentDir = join(sessionDir, 'content');
+  mkdirSync(stateDir, { recursive: true });
+  mkdirSync(contentDir, { recursive: true });
+  let stopCalls = 0;
+  const server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url, 'http://localhost');
+    if (reqUrl.searchParams.get('key') !== key) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+    if (req.method === 'GET' && reqUrl.pathname === '/__health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', port: server.address().port, upshot_version: version, build_hash: buildHash }));
+      return;
+    }
+    if (req.method === 'POST' && reqUrl.pathname === '/__stop') {
+      stopCalls += 1;
+      res.writeHead(202, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'stopping' }));
+      if (!ignoreStop) {
+        res.on('finish', () => {
+          rmSync(join(stateDir, 'server-info'), { force: true });
+          server.close();
+          server.closeAllConnections();
+        });
+      }
+      return;
+    }
+    res.writeHead(404);
+    res.end('Not found');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  writeFileSync(join(stateDir, 'port'), `${port}\n`);
+  writeFileSync(join(stateDir, 'token'), `${key}\n`);
+  const info = {
+    type: 'server-started',
+    port,
+    host: '127.0.0.1',
+    url_host: 'localhost',
+    url: `http://localhost:${port}/?key=${key}`,
+    screen_dir: contentDir,
+    state_dir: stateDir,
+    session_dir: sessionDir,
+    idle_timeout_ms: 60000,
+    upshot_version: version,
+    build_hash: buildHash,
+  };
+  writeFileSync(join(stateDir, 'server-info'), `${JSON.stringify(info)}\n`);
+  return {
+    port,
+    key,
+    info,
+    get stopCalls() { return stopCalls; },
+    close: () => new Promise(resolve => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    }),
+  };
+}
+
+test('dashboard serve, status, and stop enforce pre-stage ordering, upgrade drifted servers, protect downgrades, and reject npx caches', { timeout: 25000 }, async (t) => {
+  const { command, json, project, scratch, home } = setup(t);
+  const store = join(home, '.upshot-dashboard');
+  const sessionDir = join(store, 'preview');
+  json('register', project('atlas'), '--name', 'Atlas');
+
+  // 1. Non-blocking status when server is not running.
+  const coldStatus = json('status');
+  assert.equal(coldStatus.running, false);
+  assert.equal(coldStatus.sessionDir, sessionDir);
+  assert.match(coldStatus.activeBuildHash, /^[a-f0-9]{16}$/);
+  assert.equal(coldStatus.runningVersion, null);
+  assert.equal(coldStatus.runningBuildHash, null);
+  assert.equal(coldStatus.stagedVersion, null);
+  assert.equal(coldStatus.stagedBuildHash, null);
+  assert.equal(coldStatus.versionDrift, false);
+  assert.equal(coldStatus.driftDirection, 'none');
+  assert.equal(Object.hasOwn(coldStatus, 'url'), false);
+
+  // 2. Missing start-server.cjs (simulating repo-pinned npx cache) exits with actionable error.
+  const npxRoot = join(scratch, 'npx-cache');
+  mkdirSync(npxRoot, { recursive: true });
+  await assert.rejects(() => dashboardStatus(store, { pluginRoot: npxRoot }), /active installed Upshot plugin root/i);
+  await assert.rejects(() => dashboardStop(store, { pluginRoot: npxRoot }), /active installed Upshot plugin root/i);
+  await assert.rejects(() => dashboardServe(store, { pluginRoot: npxRoot }), /active installed Upshot plugin root/i);
+
+  // 3. Refused non-loopback record leaves content/ and state/staged-meta.json untouched.
+  mkdirSync(join(sessionDir, 'state'), { recursive: true });
+  mkdirSync(join(sessionDir, 'content'), { recursive: true });
+  const sentinelHtml = '<!doctype html><body>SENTINEL</body>';
+  const sentinelMeta = JSON.stringify({ version: 1, upshotVersion: '9.9.9', buildHash: 'ffffffffffffffff' });
+  writeFileSync(join(sessionDir, 'content', 'dashboard.html'), sentinelHtml);
+  writeFileSync(join(sessionDir, 'state', 'staged-meta.json'), sentinelMeta);
+  writeFileSync(
+    join(sessionDir, 'state', 'server-info'),
+    JSON.stringify({ host: '203.0.113.7', port: 4321, url: 'http://203.0.113.7:4321/?key=abc' }),
+  );
+  const refusedServe = command('serve');
+  assert.equal(refusedServe.code, 1);
+  assert.equal(JSON.parse(refusedServe.stdout).status, 'refused');
+  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
+  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
+  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
+
+  // 4. Downgrade protection: newer running server skips staging, preserves files, emits downgrade_prevented: true.
+  const newerMock = await startMockDashboardServer(sessionDir, { version: '9.9.9', buildHash: 'eeeeeeeeeeeeeeee' });
+  t.after(() => newerMock.close());
+  const downgradeRes = await dashboardServe(store, {
+    stage: () => { throw new Error('stage must not run on downgrade'); },
+  });
+  assert.equal(downgradeRes.code, 0);
+  assert.equal(downgradeRes.output.downgrade_prevented, true);
+  assert.equal(newerMock.stopCalls, 0);
+  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
+  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
+  await newerMock.close();
+  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
+
+  // 5. restart_timeout leaves content/ and state/staged-meta.json untouched.
+  const stuckMock = await startMockDashboardServer(sessionDir, {
+    version: '3.0.0',
+    buildHash: '1111111111111111',
+    ignoreStop: true,
+  });
+  t.after(() => stuckMock.close());
+  const timeoutRes = await dashboardServe(store, {
+    restartTimeoutMs: 250,
+    stage: () => { throw new Error('stage must not run on restart_timeout'); },
+  });
+  assert.equal(timeoutRes.code, 1);
+  assert.equal(timeoutRes.output.status, 'restart_timeout');
+  assert.equal(stuckMock.stopCalls, 1);
+  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
+  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
+  await stuckMock.close();
+  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
+
+  // 6. Live CLI `dashboard serve` upgrades a same-SemVer-drifted server preserving port/key, updates staged-meta, status reports aligned, stop shuts down cleanly.
+  const driftedMock = await startMockDashboardServer(sessionDir, {
+    version: coldStatus.activeVersion,
+    buildHash: '0000000000000000',
+  });
+  t.after(() => driftedMock.close());
+
+  const serveChild = spawn(process.execPath, [cli, 'dashboard', 'serve'], {
+    cwd: scratch,
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let serveOut = '';
+  let serveErr = '';
+  serveChild.stdout.on('data', chunk => { serveOut += chunk.toString('utf8'); });
+  serveChild.stderr.on('data', chunk => { serveErr += chunk.toString('utf8'); });
+  const serveClosed = new Promise(resolve => serveChild.once('close', resolve));
+  t.after(async () => {
+    if (serveChild.exitCode === null) {
+      command('stop');
+      await Promise.race([serveClosed, new Promise(r => setTimeout(r, 2000))]);
+      if (serveChild.exitCode === null) serveChild.kill('SIGTERM');
+    }
+  });
+
+  const startedInfo = await new Promise((resolve, reject) => {
+    const deadline = Date.now() + 8000;
+    const poll = () => {
+      if (serveChild.exitCode !== null) {
+        reject(new Error(`dashboard serve exited ${serveChild.exitCode}: ${serveErr || serveOut}`));
+        return;
+      }
+      for (const line of serveOut.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed.type === 'server-started') {
+            resolve(parsed);
+            return;
+          }
+        } catch {
+          // ignore partial lines
+        }
+      }
+      if (Date.now() >= deadline) {
+        reject(new Error(`timed out waiting for dashboard serve: ${serveErr || serveOut}`));
+        return;
+      }
+      setTimeout(poll, 30);
+    };
+    poll();
+  });
+
+  assert.equal(driftedMock.stopCalls, 1);
+  assert.equal(startedInfo.port, driftedMock.port);
+  assert.equal(new URL(startedInfo.url).searchParams.get('key'), driftedMock.key);
+  assert.equal(startedInfo.upshot_version, coldStatus.activeVersion);
+  assert.equal(startedInfo.build_hash, coldStatus.activeBuildHash);
+
+  const liveStatus = json('status');
+  assert.equal(liveStatus.running, true);
+  assert.equal(liveStatus.versionDrift, false);
+  assert.equal(liveStatus.driftDirection, 'none');
+  assert.equal(liveStatus.runningVersion, coldStatus.activeVersion);
+  assert.equal(liveStatus.runningBuildHash, coldStatus.activeBuildHash);
+  assert.equal(liveStatus.stagedVersion, coldStatus.activeVersion);
+  assert.equal(liveStatus.stagedBuildHash, coldStatus.activeBuildHash);
+  assert.equal(liveStatus.url, startedInfo.url);
+
+  const stopped = json('stop');
+  assert.equal(stopped.status, 'stopping');
+  await serveClosed;
+
+  const afterStop = json('status');
+  assert.equal(afterStop.running, false);
 });
