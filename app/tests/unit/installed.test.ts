@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
   buildOf, changeState, compareVersions, copyFolder, type Force, installBuild, isIntact, judge, nameOf, readState, removeInstalled, type StartupState,
 } from "../../server/installed/index.ts";
+import { takeLock } from "../../server/lock/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { temporaryFolder } from "./git-fixture.ts";
 
@@ -116,6 +117,18 @@ test("two updates at once end with the higher version, whichever comes first", a
     assert.equal(state.current, `4.2.0-${letter("c")}`);
     assert.ok(state.previous !== null && isIntact(folder, state.previous));
   }
+});
+
+test("a change waits for the one before it, and decides from what that one left", async () => {
+  const folder = newFolder();
+  await installBuild(folder, plugin("4.0.0", letter("a")), NO_FORCE, programs);
+  const release = takeLock(folder, "startup.lock");
+  if (release === null) throw new Error("The lock is taken.");
+  const update = installBuild(folder, plugin("4.1.0", letter("b")), NO_FORCE, programs);
+  folder.write("startup.json", JSON.stringify({ ...readState(folder), current: `4.2.0-${letter("c")}` }));
+  release();
+  assert.equal(await update, "older");
+  assert.equal(readState(folder).current, `4.2.0-${letter("c")}`);
 });
 
 test("a build that kept crashing is not offered again, and a retry or another build is", async () => {
