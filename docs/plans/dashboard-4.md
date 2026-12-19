@@ -727,36 +727,41 @@ Rules:
 
 ### Slice 9: Timeline inspector and phone Timeline
 
-- **Status:** in progress
+- **Status:** merged in #263
 - **Merge:** on green
 - **Depends on:** Slice 8
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+The inspector beside the desktop's chart explains what is selected: a slice, plan, task, milestone
+or the ad-hoc sessions. Without a selection it counts what goes on right now and names what could
+not be read. A phone has its own Timeline over every project, a sheet for a slice, and a screen for
+it at `/slice`. A slice that waits on the person links to its question on each of them.
 
-Mockup: [Desktop baseline](mockups/dashboard-4/8.html), its inspector and overview;
-[phone and desktop study](mockups/dashboard-4/5.html), the phone Timeline and slice
-screens
+Rules:
 
-**Outcome** Selecting anything on the Timeline explains it, on the desktop and on
-the phone.
-
-The slice covers:
-
-- The cards, folding, close, hide and project overview from the old plan's
-  [Slice 5](timeline-redesign.md#slice-5-timeline-inspector-cards) and
-  [Slice 9](timeline-redesign.md#slice-9-inspector-rail-close-hide-and-overview),
-  with one selection kept in the URL instead of two that must agree.
-- A slice that waits on the person links to its question (design choice 8).
-- Phone Timeline: ranges of 30 minutes, 2, 6 and 24 hours, plan rows with slice
-  lanes, Merged, and a bottom sheet for a slice with its phases and tasks.
-- The phone's slice screen: state, phases, tasks, checkpoints and a link into the
-  plan.
-
-**Verify** Journeys cover each card kind, closing and hiding, the overview with
-complete and incomplete coverage, a selected slice that merges or disappears while
-open, a touch drag that reads a time without scrolling the page, and the sheet's
-focus and Back behavior at each phone width.
+- The selection in the address is all that decides which card or sheet is open. Nothing is pinned.
+  Closing a card takes the selection away and keeps the place on the page. `subjectOf` in
+  `app/client/timeline/subject.ts` says what a selection means, and `gone` is a name that the
+  project does not have. A new kind of selection needs a card there.
+- Where a phone's address shows every project, `of` names the project of the selection. With
+  `project` in the address it is left out.
+- A sheet opens as a new entry in the history, and `useLeaveSelection` goes back from it, so Back,
+  Escape and its button do the same. A sheet that a link opened goes from the address instead.
+- Besides the selection, the inspector remembers one thing: whether it is hidden. `useInspectorShown`
+  in `view.ts` holds that for every project while the page is open, and nothing is saved. The phone's
+  range and Merged are beside it, in `usePhoneView`.
+- `useZone` in `view.ts` is the zone of every time on the phone's Timeline, its sheet and the slice
+  screen. A setting for the zone changes that one function.
+- `card.tsx` has the parts that explain a slice. The inspector, the sheet and the slice screen share
+  them, so a new fact about a slice goes there once. They follow the clock, and no row uses them.
+- `rightNow` counts for the overview. A count that rests on something missing is "at least", and one
+  that nobody could read is unknown, never 0. Each gap is named beside the counts.
+- `openQuestions` decides what an open question needs next. What its slice waits for uses the same
+  replies, so a card and its bar agree.
+- A slice whose one task has its title shows that task in its own row (`foldedTask`). A selected task
+  without a row of its own marks that row.
+- A finger that moves across the phone's rows reads a time, and one that moves up or down scrolls.
+  `touch-action` on `[data-rows]` decides it, so nothing in a row may set one that allows `pan-x`.
+- Focus goes to the inspector only when the control that had it is gone.
 
 ### Slice 10: Overview, List, Board and Graph
 
@@ -813,7 +818,7 @@ Rules:
 - `useGeneral` has the zone, the default view and whether lists begin without what is merged. A
   choice on a screen goes before it: in the address, `show` is `merged` or `open`, and without it the
   settings count. A clock goes through `clockTime`, which knows the zone, or takes the zone from
-  `useView` in the Timeline. A link that opens a project goes to `useFirstView`.
+  `useView` or `useZone` in the Timeline. A link that opens a project goes to `useFirstView`.
 - A new preference goes in the `preferences` table. `ui-prefs.json` never gets a key or value that
   v3.5.0 refuses. A test runs that version's reader.
 - Change a 3.x file only through `app/server/library`, with the revision that the page read. The 3.x

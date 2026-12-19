@@ -96,6 +96,29 @@ test("the Timeline and the List begin as the settings say, and a choice there go
   await expect(merged).toHaveAttribute("aria-pressed", "true");
 });
 
+test.describe("in another zone", () => {
+  test.use({ timezoneId: "Asia/Tokyo" });
+  test("the phone's Timeline has the zone and the merged slices of the settings", async ({ page }, { project }) => {
+    test.skip(project.name !== "phone", "A wide page has a Timeline with choices of its own.");
+    const now = page.locator(".tl-now-mark");
+    const merged = page.getByRole("main").getByRole("button", { name: /^Merged/ });
+    await page.goto("/timeline");
+    await expect(now).toHaveText("Now: 23:32");
+    await expect(merged).toHaveAttribute("aria-pressed", "false");
+    await page.goto("/settings");
+    const general = page.getByRole("region", { name: "General" });
+    await general.getByRole("button", { name: "UTC" }).click();
+    await general.getByRole("button", { name: "Include merged" }).click();
+    await general.getByRole("button", { name: "Save" }).click();
+    await expect(general.getByRole("status")).toHaveText("Saved");
+    await page.goto("/timeline");
+    await expect(now).toHaveText("Now: 14:32");
+    await expect(merged).toHaveAttribute("aria-pressed", "true");
+    await merged.click();
+    await expect(merged).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
 test("what was typed survives a change from elsewhere, and the person chooses which one counts @smoke", async ({ page, demo, problems }) => {
   await page.goto("/settings?section=routing");
   const routing = page.getByRole("region", { name: "Routing" });

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { Range } from "../../shared/timeline/index.ts";
 import { useIsConnected } from "../data/index.ts";
-import { Choice, IconButton, LiveDot } from "../ui/index.ts";
+import { Choice, IconButton, iconButtonClass, LiveDot } from "../ui/index.ts";
 import type { LegendEntry } from "./legend.ts";
 import { useMoving } from "./moving.tsx";
 import type { ViewChoice } from "./view.ts";
@@ -22,10 +22,12 @@ export interface ToolbarProps {
   legend: readonly LegendEntry[];
   /** Why the window is not what its range says. */
   notice: string | null;
+  hasInspector: boolean;
+  onInspector: (isShown: boolean) => void;
 }
 
 /** What decides about time stands on the left, and what decides about the rows on the right. */
-export function Toolbar({ view, onChange, onPan, merged, legend, notice }: ToolbarProps) {
+export function Toolbar({ view, onChange, onPan, merged, legend, notice, hasInspector, onInspector }: ToolbarProps) {
   const { range, custom, zone, layout, color, showsMerged } = view;
   const isLive = custom === null;
   return (
@@ -40,36 +42,57 @@ export function Toolbar({ view, onChange, onPan, merged, legend, notice }: Toolb
         </div>
         <Choice label="Time zone" options={ZONES} value={zone} onChange={(value) => { onChange({ zone: value }); }} />
         <LivePill isLive={isLive} onPress={() => { onChange({ custom: null }); }} />
-        {merged === null ? null : (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Choice label="Order" options={LAYOUTS} value={layout} onChange={(value) => { onChange({ layout: value }); }} />
-            <button
-              aria-pressed={showsMerged}
-              className="group inline-flex min-h-7.5 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-sub hover:border-edge-strong hover:text-ink
-                aria-pressed:border-merged/40 aria-pressed:bg-merged/12 aria-pressed:text-merged"
-              type="button"
-              onClick={() => { onChange({ showsMerged: !showsMerged }); }}
-            >
-              <span aria-hidden="true" className="size-2 rotate-45 rounded-[1.5px] border-[1.5px] border-merged group-aria-pressed:bg-merged" />
-              Merged <span className="font-mono text-2xs font-semibold">{merged}</span>
-            </button>
-          </div>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {merged === null ? null : <Choice label="Order" options={LAYOUTS} value={layout} onChange={(value) => { onChange({ layout: value }); }} />}
+          {merged === null ? null : <MergedToggle isPressed={showsMerged} onPress={() => { onChange({ showsMerged: !showsMerged }); }}>{merged}</MergedToggle>}
+          <button
+            aria-label="Inspector"
+            aria-pressed={hasInspector}
+            className={`${iconButtonClass} border border-edge aria-pressed:border-mint/30 aria-pressed:bg-mint/10 aria-pressed:text-mint`}
+            title={hasInspector ? "Hide the inspector" : "Show the inspector"}
+            type="button"
+            onClick={() => { onInspector(!hasInspector); }}
+          >
+            <svg aria-hidden="true" className="size-4 fill-none stroke-current stroke-[1.6]" viewBox="0 0 16 16"><rect height="11" rx="2" width="12" x="2" y="2.5" /><path d="M10 2.5v11" /></svg>
+          </button>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 pb-2 text-2xs text-sub">
         <span aria-hidden="true" className="label">Color</span>
         <Choice label="Color" options={merged === null ? COLORS.slice(0, 2) : COLORS} value={color} onChange={(value) => { onChange({ color: value }); }} />
-        <ul aria-label="Legend" className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-          {legend.map(({ name, color: fill, look }) => (
-            <li key={`${look} ${name}`} className="inline-flex items-center gap-1.5">
-              <i aria-hidden="true" className="tl-swatch" data-look={look} style={{ "--c": fill }} />
-              <span className="max-w-44 truncate">{name}</span>
-            </li>
-          ))}
-        </ul>
+        <Legend entries={legend} />
       </div>
       {notice === null ? null : <p className="px-3 pb-2 text-2xs text-sub">{notice}</p>}
     </>
+  );
+}
+
+export function Legend({ entries }: { entries: readonly LegendEntry[] }) {
+  return (
+    <ul aria-label="Legend" className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+      {entries.map(({ name, color, look }) => (
+        <li key={`${look} ${name}`} className="inline-flex items-center gap-1.5">
+          <i aria-hidden="true" className="tl-swatch" data-look={look} style={{ "--c": color }} />
+          <span className="max-w-44 truncate">{name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Shows or hides what merged. `children` says how much that is. */
+export function MergedToggle({ isPressed, onPress, children }: { isPressed: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <button
+      aria-pressed={isPressed}
+      className="group inline-flex min-h-7.5 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-sub hover:border-edge-strong hover:text-ink
+        aria-pressed:border-merged/40 aria-pressed:bg-merged/12 aria-pressed:text-merged phone:min-h-12 phone:rounded-xl phone:bg-surface phone:text-sm phone:font-medium"
+      type="button"
+      onClick={onPress}
+    >
+      <span aria-hidden="true" className="size-2 flex-none rotate-45 rounded-[1.5px] border-[1.5px] border-merged group-aria-pressed:bg-merged" />
+      Merged <span className="font-mono text-2xs font-semibold phone:text-xs">{children}</span>
+    </button>
   );
 }
 

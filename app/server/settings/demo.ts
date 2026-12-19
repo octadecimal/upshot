@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { SectionStore } from "../sections/index.ts";
@@ -12,7 +12,9 @@ const HOUR = 3600_000;
 export function demoPlaces(home: string, sections: SectionStore): Place[] {
   const overview = sections.get("overview");
   if (overview?.name !== "overview") return [];
-  return overview.data.projects.map(({ id, name }, number) => ({ id, name, path: join(home, "projects", String(number + 1)) }));
+  // 3.x reads no project whose path is a link or a short form, and Windows can name its temporary folder by a short form.
+  const folder = join(realpathSync.native(home), "projects");
+  return overview.data.projects.map(({ id, name }, number) => ({ id, name, path: join(folder, String(number + 1)) }));
 }
 
 /** Fills a demo's own home folder with invented rules, results and one reading, unless an earlier server of it did. */

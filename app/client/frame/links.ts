@@ -34,6 +34,8 @@ export interface Params {
   slice?: string | null;
   /** What else the Timeline selects, such as `task:…` or `plan:sync.md`. */
   item?: string | null;
+  /** The project that the Timeline's selection belongs to, where the address shows every project. */
+  of?: string | null;
   question?: string | null;
   /** A part of the settings, such as `routing`. */
   section?: string | null;
@@ -59,6 +61,7 @@ export function useParameters(): Required<Params> {
     worktree: search.get("worktree"),
     slice: search.get("slice"),
     item: search.get("item"),
+    of: search.get("of"),
     question: search.get("question"),
     comment: search.get("comment"),
     section: search.get("section"),

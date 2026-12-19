@@ -4,7 +4,7 @@ import type { Task } from "../../shared/project.ts";
 import { isInside, isRunning, isSession, phaseOf, previewLanes, type SliceNode, spanOf } from "../../shared/timeline/index.ts";
 import { type ColorMode, taskColor, UNKNOWN_COLOR } from "./colors.ts";
 import { useMoving, usePlace } from "./moving.tsx";
-import { cutOf, labelOf, type Piece, piecesOf } from "./pieces.ts";
+import { cutOf, labelOf, type Piece, piecesOf, type Room } from "./pieces.ts";
 import { hintOf } from "./words.ts";
 
 /* What the lanes of the chart draw. It is all hidden from a screen reader, for which each row has the same in words. */
@@ -15,17 +15,17 @@ interface Colors {
 }
 
 /** A slice's bars with its merge, or a few words where there is nothing to draw. */
-export function SliceLane({ node, mode, planColor }: { node: SliceNode } & Colors) {
+export function SliceLane({ node, mode, planColor, room = "wide" }: { node: SliceNode; room?: Room } & Colors) {
   return (
     <div aria-hidden="true" className="tl-lane">
-      {piecesOf(node, mode, planColor).map((piece) => <Bar key={piece.from} node={node} piece={piece} />)}
+      {piecesOf(node, mode, planColor).map((piece) => <Bar key={piece.from} node={node} piece={piece} room={room} />)}
       {node.mergedAt === null ? null : <Diamond time={node.mergedAt} />}
       <LaneHint node={node} />
     </div>
   );
 }
 
-function Bar({ piece, node = null, size = null, lane }: { piece: Piece; node?: SliceNode | null; size?: "thin" | "mini" | null; lane?: CSSProperties }) {
+function Bar({ piece, node = null, room = "wide", size = null, lane }: { piece: Piece; node?: SliceNode | null; room?: Room; size?: "thin" | "mini" | null; lane?: CSSProperties }) {
   const { span } = usePlace();
   const cut = useMoving(({ window, at }) => cutOf(piece, window, at));
   if (cut === "outside") return null;
@@ -40,13 +40,13 @@ function Bar({ piece, node = null, size = null, lane }: { piece: Piece; node?: S
       data-phase={piece.phase}
       style={{ "--c": piece.color, ...span(piece), ...lane }}
     >
-      {node === null ? null : <BarLabel node={node} piece={piece} />}
+      {node === null ? null : <BarLabel node={node} piece={piece} room={room} />}
     </i>
   );
 }
 
-function BarLabel({ node, piece }: { node: SliceNode; piece: Piece }) {
-  const label = useMoving(({ window, at }) => labelOf(node, piece, window, at));
+function BarLabel({ node, piece, room }: { node: SliceNode; piece: Piece; room: Room }) {
+  const label = useMoving(({ window, at }) => labelOf(node, piece, window, at, room));
   return label === "" ? null : <b>{label}</b>;
 }
 

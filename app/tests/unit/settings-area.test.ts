@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -10,6 +11,7 @@ import { Identity } from "../../server/identity/index.ts";
 import { createServer, routesOf } from "../../server/listener/index.ts";
 import { noLog } from "../../server/log/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
+import { demoPlaces } from "../../server/settings/demo.ts";
 import { fileScope } from "../../server/settings/readings.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import { insightsSchema } from "../../shared/insights.ts";
@@ -175,6 +177,16 @@ test("no route of the settings or the insights is marked for phones", (t) => {
     "POST /api/settings/readings/remove session", "POST /api/settings/routing/check session", "POST /api/settings/routing/clear session",
     "PUT /api/settings/general session", "PUT /api/settings/learning session", "PUT /api/settings/routing session",
   ]);
+});
+
+test("the demo's projects have their full path, also when its home was given in another form", (t) => {
+  const [home, link] = [newHome(), join(newHome(), "link")];
+  symlinkSync(home, link, "junction");
+  const data = openDemoCore({ home, ...ABOUT });
+  t.after(() => data.close());
+  const places = demoPlaces(link, data.sections);
+  assert.ok(places.length > 1);
+  for (const { path } of places) assert.ok(path.startsWith(join(realpathSync.native(home), "projects")), path);
 });
 
 test("the demo has settings to look at, and keeps a change in its own folder", async (t) => {
