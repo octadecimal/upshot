@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { readDemo } from "../../build/demo.ts";
+import { linkTo, PHONE } from "../../client/frame/links.ts";
+import { needsYou, type NeedsYou } from "../../shared/attention.ts";
+import type { InboxSection } from "../../shared/inbox.ts";
+import type { ProjectSection } from "../../shared/project.ts";
+import { bindingWindow } from "../../shared/quota.ts";
+
+const demos = new Map(await Promise.all((["busy", "quiet", "empty"] as const).map(async (scenario) => [scenario, await readDemo(scenario)] as const)));
+
+function parts(scenario: "busy" | "quiet" | "empty"): { inbox: InboxSection; projects: ProjectSection[] } {
+  const sections = demos.get(scenario)?.sections ?? [];
+  const inbox = sections.find((section) => section.name === "inbox");
+  assert.ok(inbox);
+  return { inbox: inbox.data, projects: sections.flatMap((section) => "state" in section.data ? [section.data] : []) };
+}
+
+const titles = ({ questions, plans, chat, count }: NeedsYou) => ({
+  questions: questions.map(({ sliceRef }) => sliceRef), plans: plans.map(({ plan }) => plan), chat: chat.map(({ sliceRef }) => sliceRef), count,
+});
+
+test("questions and unread proposed plans need the person, and what waits in chat is never counted", () => {
+  const { inbox, projects } = parts("busy");
+  assert.deepEqual(titles(needsYou(inbox, projects)), {
+    // onboard/1 has a reply that waits for its agent, and media/2 changed after its reply.
+    questions: ["sync/3", "media/2", "search/3"], plans: ["hooks.md"], chat: ["carts/5"], count: 4,
+  });
+});
+
+test("a project's filter keeps only what that project needs", () => {
+  const { inbox, projects } = parts("busy");
+  const counts = projects.map(({ id, name }) => [name, needsYou(inbox, projects, id).count]);
+  assert.deepEqual(counts, [["Atlas", 2], ["Grove", 1], ["Relay", 1]]);
+});
+
+test("nothing needs the person on a quiet day, or without projects", () => {
+  for (const scenario of ["quiet", "empty"] as const) {
+    const { inbox, projects } = parts(scenario);
+    assert.equal(needsYou(inbox, projects).count, 0, scenario);
+  }
+});
+
+test("a proposed plan that changed after it was read needs the person again", () => {
+  const { inbox, projects } = parts("quiet");
+  const [read] = inbox.readPlans;
+  assert.ok(read);
+  const earlier = { ...inbox, readPlans: [{ ...read, hash: "0".repeat(64) }] };
+  assert.deepEqual(needsYou(earlier, projects).plans.map(({ plan }) => plan), [read.plan]);
+});
+
+test("the limit that binds a pool is the emptiest one with a reading", () => {
+  const quota = demos.get("busy")?.sections.find((section) => section.name === "quota");
+  assert.ok(quota);
+  const binding = quota.data.pools.map((pool) => [pool.id, bindingWindow(pool)?.window, bindingWindow(pool)?.remaining]);
+  assert.deepEqual(binding, [
+    ["claude", "weekly", 41], ["claude-opus", "weekly", 12], ["codex", "weekly", 64], ["antigravity-a", "weekly", 0], ["antigravity-b", "session", 55],
+  ]);
+});
+
+test("a link holds the project, plan and slice, and leaves out what is not set", () => {
+  assert.equal(linkTo("/plans", { project: null }), "/plans");
+  const link = new URL(linkTo("/slice", { project: "ab", slice: "sync/3" }), "http://127.0.0.1");
+  assert.equal(link.pathname, "/slice");
+  assert.deepEqual([...link.searchParams], [["project", "ab"], ["slice", "sync/3"]]);
+});
+
+const styles = fs.readFileSync(join(import.meta.dirname, "..", "..", "client", "styles.css"), "utf8");
+
+test("the styles and the code agree on what a phone is", () => {
+  // Once for the `phone` variant, and once for the text size of the page.
+  assert.deepEqual(styles.match(/@media .*max-width: 700px.*(?= \{)/g), [`@media ${PHONE}`, `@media ${PHONE}`]);
+});
+
+/** A solid color of the theme as three numbers from 0 to 1. */
+function color(name: string): number[] {
+  const hex = new RegExp(`--color-${name}: #([0-9a-f]{6});`).exec(styles)?.[1];
+  assert.ok(hex, `${name} is a solid color`);
+  return [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+}
+
+/** The contrast ratio of WCAG 2. */
+function contrast(one: string, other: string): number {
+  const [light = 0, dark = 0] = [one, other].map((name) => {
+    const [red = 0, green = 0, blue = 0] = color(name).map((part) => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  }).sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+const BACKGROUNDS = ["bg", "surface", "panel", "elev"];
+const TEXTS = ["ink", "sub", "dim", "mint", "amber", "sky", "violet", "rose", "merged"];
+
+test("every text color reaches 4.5 to 1 on every background, and every control's edge 3 to 1", () => {
+  const measured = (names: readonly string[], least: number) => names.flatMap((name) => BACKGROUNDS.flatMap((background) => {
+    const ratio = contrast(name, background);
+    return ratio < least ? [`${name} on ${background}: ${ratio.toFixed(2)}`] : [];
+  }));
+  assert.deepEqual([...measured(TEXTS, 4.5), ...measured(["control"], 3)], []);
+  for (const fill of ["mint", "amber", "rose", "ink"]) assert.ok(contrast("on-fill", fill) >= 4.5, fill);
+});

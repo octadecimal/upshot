@@ -23,6 +23,12 @@ export const quotaPoolSchema = z.object({
   windows: z.array(quotaWindowSchema),
 });
 export type QuotaPool = z.infer<typeof quotaPoolSchema>;
+export type QuotaWindow = z.infer<typeof quotaWindowSchema>;
+
+/** The limit of a pool that stops its next task first, or null when nothing is known. */
+export function bindingWindow({ windows }: QuotaPool): QuotaWindow | null {
+  return windows.filter(({ remaining }) => remaining !== null).sort((a, b) => (a.remaining ?? 0) - (b.remaining ?? 0))[0] ?? null;
+}
 
 /** The providers whose quota Upshot can read in the background, once the person turns that on. */
 export const readerProviderSchema = z.enum(["codex", "claude", "antigravity"]);
@@ -81,8 +87,6 @@ export const readerSettingsSchema = z.object({
   })),
 });
 export type ReaderSettings = z.infer<typeof readerSettingsSchema>;
-
-type QuotaWindow = QuotaPool["windows"][number];
 
 /**
  * Whether a pool can be used, and the window that decides it. One empty window is enough to stop a pool. A window

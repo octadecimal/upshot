@@ -584,42 +584,39 @@ the server and sees fresh data after the steps that the state asks for.
 
 ### Slice 5: App shell and shared components
 
-- **Status:** in progress
+- **Status:** merged in #251
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+Added the phone and desktop frames, the theme and the shared components, inside Slice 3's
+sign-in gate. Every screen has its own address and a placeholder in its own folder. The
+project, plan, worktree, slice and open sheet live in the address, so Back, a reload and a
+copied link work. The built page shows invented projects from `demo.json`. The browser's own
+`<dialog>` and `popover` took the place of Radix, which is no longer a dependency.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), phone direction A's
-navigation and the desktop bar; [desktop baseline](mockups/dashboard-4/8.html), its
-top bar
+Rules:
 
-**Outcome** The phone and desktop frames, the theme and the shared components
-exist, so screens can be built side by side.
-
-The slice covers:
-
-- Desktop: one bar with the brand and version, the project and plan path, the
-  tabs Plan, List, Board, Graph and Timeline, then "N need you", "N running",
-  capacity, connection, and icon buttons for Insights and Settings. It wraps below
-  about 1250px. Plan and project live in the URL.
-- Phone, at 700px and below: the four tabs with badges, a back stack that the
-  browser's Back button follows, project filters, and sheets that Back and Escape
-  close.
-- Theme tokens from the baseline with the color meanings kept, system fonts, and
-  contrast measured and corrected.
-- One of each shared component: button, field, dialog, sheet, popover, tabs,
-  empty, loading and error states, save feedback, provider and stage marks, the
-  reply state mark with its wording, and the meter.
-- A placeholder for every screen, with a short empty state. Screens receive data
-  through one interface. The demo data satisfies it here, and Slice 4's store next.
-- No inline script or injected style breaks the content policy. Radix's scroll lock
-  adds a style element, so give it the page's nonce or replace it.
-
-**Verify** Browser tests at every width check navigation, deep links, Back, focus
-return, keyboard order, 125% text, no sideways scroll, no content policy error and
-no accessibility violation, with a long project name and no projects.
+- A screen is a component in its own folder under `app/client/`, drawn inside `Screen` from
+  `app/client/frame/`. The shell has the address, the parent for Back and the navigation of
+  every screen already, so a screen's slice fills its folder and edits no shared list.
+- Links come from `linkTo`, and `useParameters` reads what the address names. A selection that a
+  person may share or go back from goes in the address, through `Params`.
+- Screens read data only through the hooks in `app/client/data/index.ts`. Slice 4 puts live data
+  into `store.ts` with `replaceAll`, deletes `data/demo.ts` and `app/build/demo.ts`, and adds its
+  states to `Connection`.
+- A control, mark or state that two screens need goes in `app/client/ui/` and into
+  `app/client/gallery.tsx`, which is checked at every width. `npm run dev` shows it at
+  `/gallery.html`.
+- A modal is `Dialog` or `Sheet`, and a small panel is `Popover`. A sheet that Back closes uses
+  `useSheet`. None of them adds a style element, which the content policy would block.
+- The theme has only colors with a meaning, and a test measures their contrast. Tailwind's own
+  palette is off, so a class such as `bg-slate-900` does nothing.
+- A phone is what `PHONE` in `frame/links.ts` says, and the `phone:` variant has the same words.
+  Below 1400px the `compact:` variant leaves out words in the desktop's bar.
+- Tests use `expectSound` in `app/tests/journeys/checks.ts` for accessibility and sideways scroll.
+  Its `test` fails on anything the page reports, such as a content policy error.
+- `needsYou`, `bindingWindow` and `findVersion` in `app/shared/` decide what counts, which limit
+  binds and which plan version a link means. No screen decides that again.
 
 ### Slice 6: Quota collection
 

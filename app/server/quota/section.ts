@@ -1,10 +1,8 @@
-import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
+import type { QuotaPool, QuotaSection, QuotaWindow } from "../../shared/quota.ts";
 import { storedCounts } from "./evidence.ts";
 import type { Reading } from "./reading.ts";
 import type { ReaderRecord } from "./store.ts";
 import { MAX_AGE } from "./stored.ts";
-
-type QuotaWindow = QuotaPool["windows"][number];
 
 /** Puts the collected readings beside the stored ones that the section has, so that each pool is there once. */
 export function addReadings({ coverage, pools }: QuotaSection, records: readonly ReaderRecord[], now: number): QuotaSection {
