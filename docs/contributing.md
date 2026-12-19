@@ -25,6 +25,7 @@ Validation uses the Node.js and Python under
 
 ```text
 python tests/out_of_box.py
+python tests/built_files.py check
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python tests/baseline_lines.py check
@@ -37,7 +38,15 @@ node --test tests/sample-repo.test.mjs
 node tools/upshot.mjs plans check
 ```
 
-The last four cover [the plan tools](adopting.md#the-plan-tools) in `tools/plans/`.
+The dashboard app has its own toolchain in `app/`. Run these there:
+
+```text
+npm ci --ignore-scripts
+npm run check
+npm run journeys
+```
+
+The last four lines of the first list cover [the plan tools](adopting.md#the-plan-tools) in `tools/plans/`.
 `tests/fixtures/sample-repo/` is a small sample repository with two plans.
 `tests/sample-repo.test.mjs` compares the tools' output on it with
 `tests/fixtures/sample-repo-expected/`; regenerate those files after a
@@ -57,6 +66,39 @@ Python install that holds no package, so they run it before `pip install`.
 When Python starts a program on Windows, the system folders are searched
 whatever the search path holds, so there the source check is what stops a
 Python helper from starting a system program.
+
+### The dashboard app and its built files
+
+`app/` holds the TypeScript source of the 4.0 dashboard, and `dist/` holds its
+committed build, so a member needs no install step. The toolchain stays in
+`app/`: npm would install every development package for a member if the root
+`package.json` had a script, a workspace or a dependency, and a package test fails
+one that does.
+
+- `npm run check` runs the lint, type and unit checks. The lint rules hold the
+  boundaries: the client never imports the server, areas meet through their
+  `index.ts`, one module may start programs, and the server and commands make no
+  outbound call. A comment cannot turn a rule off.
+- `npm run build` writes a build to `app/.build/`, which Git ignores.
+  `npm run build -- --dist` replaces `dist/`. Only a slice or release that
+  [AGENTS.md](../AGENTS.md#application-code) names commits that.
+- `npm run journeys` builds and then opens the built page in a browser: Chromium, or
+  the installed Edge on Windows. Elsewhere, run `npx playwright install chromium`
+  once.
+- A package whose code ends up in the build must be in `app/build/packages.ts` with
+  its license. The build fails for one that is not, that states another license,
+  or that has no license text.
+
+`dist/build.json` records the version, whether the build is released, a hash of the
+source and a hash of each file. `python tests/built_files.py check` fails when a
+file does not match, when the folder holds another file, or when a built module loads
+something that is not built in. It does not compare `dist/` with `app/`, which
+may be ahead. A pull request that changes `dist/` also builds its own head commit on
+Ubuntu and Windows, and fails unless the result is identical. The
+out-of-the-box run then starts the built files from a copy of each host's
+layout.
+
+### The other checks
 
 `python tests/baseline_lines.py check` hashes every line of 30 characters or
 more in every tracked file and fails, with the path and line number, when a

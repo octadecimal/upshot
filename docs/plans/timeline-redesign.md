@@ -249,7 +249,7 @@ segments and with only historical ones. Existing model tests pass unchanged.
 - **Status:** superseded by [dashboard-4/8](dashboard-4.md#slice-8-desktop-timeline)
 - **Depends on:** Slice 1
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/2.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** Timeline rows follow the encoding rules: fill color means phase,
 provider or plan; amber hatch means waiting; a pulsing cap means still
@@ -325,7 +325,7 @@ mockup at 1440px and 390px.
 - **Status:** superseded by [dashboard-4/8](dashboard-4.md#slice-8-desktop-timeline)
 - **Depends on:** Slice 2
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/3.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** A collapsed plan previews its active slices, an expanded plan
 shrinks to a hairline, and the ad-hoc group sorts by whether anything in it
@@ -365,7 +365,7 @@ against the mockup.
 
 - **Status:** superseded by [dashboard-4/8](dashboard-4.md#slice-8-desktop-timeline)
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/4.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** The Timeline's sticky header is a two-row toolbar over a
 concurrency navigator and an axis, and one grid layer draws the ticks, Now
@@ -437,7 +437,7 @@ rewritten.
 - **Status:** superseded by [dashboard-4/9](dashboard-4.md#slice-9-timeline-inspector-and-phone-timeline)
 - **Depends on:** Slice 2
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/5.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** The Timeline's slice, plan, ad-hoc and milestone cards answer
 "what is it doing and for how long" in the mockup's order.
@@ -486,7 +486,7 @@ synthetic dashboard against the mockup.
 
 - **Status:** superseded by [dashboard-4/5](dashboard-4.md#slice-5-app-shell-and-shared-components)
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/6.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** The brand, the project and plan pickers, and the view tabs share
 one bar, and Insights and Settings become icon buttons (Decision 5).
@@ -520,7 +520,7 @@ row. Walk `WD2` at desktop and phone widths.
 
 - **Status:** superseded by [dashboard-4/7](dashboard-4.md#slice-7-running-work-and-quota-screens)
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/7.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** Two bar controls replace the telemetry strip: "N running" and a
 compact capacity meter per pool group (Decision 5).
@@ -559,7 +559,7 @@ outside-click closing with the mobile sheet open.
 
 - **Status:** superseded by [dashboard-4/4](dashboard-4.md#slice-4-live-stream-and-connection-state)
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/8.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** One connection control replaces the coverage pill, the live
 refresh label and the interval picker (Decision 5).
@@ -596,7 +596,7 @@ coverage rows in the popover, and the root attribute in each state.
 - **Status:** superseded by [dashboard-4/9](dashboard-4.md#slice-9-timeline-inspector-and-phone-timeline)
 - **Depends on:** Slice 1
 
-Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/9.html)
+Mockup: [Study tl-redesign, revision 2](mockups/dashboard-4/8.html)
 
 **Outcome** The rail can be closed back to a project overview and hidden, and
 it moves under the content at medium widths.

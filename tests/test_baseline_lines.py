@@ -9,7 +9,7 @@ from pathlib import Path
 
 import baseline_lines
 from baseline_lines import (
-    ALLOWED_LICENSE_LINES, ALLOWED_LINES, HASH_FILE, LICENSE_FILE, BaselineError,
+    ALLOWED_LICENSE_LINES, ALLOWED_LINES, HASH_FILE, LICENSE_FILES, BaselineError,
     check, decode, line_hash, matches, read_baseline, text_hashes, tracked_text, write,
 )
 
@@ -56,13 +56,17 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(matches("a.js", text, baseline), [(2, line)])
         self.assertEqual(matches("a.js", "const answer = computeAnotherAnswer(input);\n", baseline), [])
 
-    def test_allowed_lines_pass_and_license_lines_pass_only_in_the_license(self) -> None:
+    def test_allowed_lines_pass_and_license_lines_pass_only_in_the_license_files(self) -> None:
         allowed = next(iter(ALLOWED_LINES))
         sentence = ALLOWED_LICENSE_LINES[0]
         baseline = text_hashes(allowed + "\n" + sentence)
         self.assertEqual(matches("tests/a.mjs", "  " + allowed + "\n", baseline), [])
-        self.assertEqual(matches(LICENSE_FILE, sentence + "\n", baseline), [])
-        self.assertEqual(matches("skills/a.md", sentence + "\n", baseline), [(1, sentence)])
+        self.assertEqual(sorted(LICENSE_FILES), ["LICENSE-MIT", "dist/THIRD-PARTY-LICENSES.txt"])
+        for name in LICENSE_FILES:
+            self.assertEqual(matches(name, sentence + "\n", baseline), [])
+        for name in ("skills/a.md", "dist/vendor.mjs", "dist/client/THIRD-PARTY-LICENSES.txt", "app/THIRD-PARTY-LICENSES.txt"):
+            with self.subTest(name=name):
+                self.assertEqual(matches(name, sentence + "\n", baseline), [(1, sentence)])
 
     def test_every_allowed_line_has_a_reason_and_is_in_the_baseline(self) -> None:
         baseline = read_baseline()
@@ -70,6 +74,9 @@ class MatchTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertGreater(len(reason), 20)
                 self.assertIn(line_hash(line), baseline, "not in the baseline: remove it from the list")
+        for name, reason in LICENSE_FILES.items():
+            with self.subTest(name=name):
+                self.assertGreater(len(reason), 20)
         for line in ALLOWED_LICENSE_LINES:
             with self.subTest(line=line):
                 self.assertIn(line_hash(line), baseline, "not in the baseline: remove it from the list")

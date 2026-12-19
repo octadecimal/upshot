@@ -1,0 +1,31 @@
+{
+  "build": "9922e4d5af27",
+  "version": "4.0.0-preview.1",
+  "ready": false,
+  "source": "a7d37be003a814e5396c7959402075d7754f09a39a68602b02b44a1b776db3af",
+  "files": {
+    "THIRD-PARTY-LICENSES.txt": "ca5e1aea68a370b0bac12d59110bf6eebd2ec43b87a9865b3c57288a20f582b6",
+    "ajv.mjs": "a5fde525301cc9bc2bb3c0629dcc1743e551e2707516b97daeed0ed57408276a",
+    "build-info.mjs": "a1ec2a7b427dad89107c117d035e6041a977a8f3802bd9e62e95cef3d99ca7ba",
+    "client/app.js": "6a09595f0ecc5518f55677b73e68251cdd74c0fab7b317003df062a49555ddd9",
+    "client/index.css": "78acaa035213ae18f95d95f851d5e2d7e39fc11f0aee088e0aa196a64d70195b",
+    "client/index.html": "6cf8298ccc7b6fb4530897c83d4426c43e0e3b22fab865f3a43b4f28a6df1606",
+    "client/react-dom.js": "1bfaddf1c8d64ffc8df665cb9178ee570bc121536514cef51eb4753a940fbbfe",
+    "client/rolldown-runtime.js": "2088fde23532b1ea407fd4ba33f2a96841766e955fb26836e68183c1260b1340",
+    "client/router.js": "c7f02c3b7f0d640664f477fb4124c206c539ca1f3f9447de4ce00b3eaaae2704",
+    "client/vendor.js": "05e79000d2e2ff38cdb6a3557c8c2c8ff286510132a080061cc261bf7fa38ab9",
+    "client/zod.js": "565717bfa59487d42811acfb89fc2cbc889b3dbdd0d0d32047aa306252ad5177",
+    "command.mjs": "685f1060d6a0281b04ccdd69a63c679af991bb69943f5278fbfd59b1b01c0ed8",
+    "fastify-config.mjs": "521de0cd4cbde28abb1d25c0c38f261e5ee5592a8a8cfec23953eb6f5a491b8b",
+    "fastify.mjs": "fbd4faa9bd010841a27543b8779ca708cb79932e28fba61ae5e5f390f44da059",
+    "json.mjs": "6709b5e59e26fa2805353c8c5b9b7e2cbde2eac5fe69aae39358c2bbff6707bd",
+    "pino.mjs": "80d77ffffb5156ea1a569c1f9d1294c0baf25e8aad5b7b7cac3c18db9b63bd5d",
+    "requests.mjs": "c1618b8d5a6fe1589c374aec9b9e615fcb549d82b5e4e4398c0c602c8a8824d1",
+    "rolldown-runtime.mjs": "5ec20b1f2de498de8dc74fa87582b927ce573c664cb389ea941781a46b360ac2",
+    "routing.mjs": "944f7160451ab945e6e10125264b4e8f282b8aec855a379f0c380fe57e8da723",
+    "server.mjs": "07847b671de144478faca1429fa6e575b772d2cd5dfa5588ef9e7fd872fb4ed4",
+    "uri.mjs": "060c4916ff3700c68eb900463b109cee1749fa2af21345e94336e12566aacd55",
+    "worker.mjs": "83feaded082d508188c3f8d281c96541ec7c59fc55b6a23a4a4c44dae90fc9ab",
+    "zod.mjs": "4e15e1a52bbd3d1b8ad693327f57e7e2d8c5a364e82454ae459e1f956770dd84"
+  }
+}

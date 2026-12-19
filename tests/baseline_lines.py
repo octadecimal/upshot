@@ -43,8 +43,11 @@ ALLOWED_LINES = {
     "buffer = Buffer.concat([buffer, chunk]);": "a language idiom: collecting the chunks of a Node stream",
 }
 
-# The prior MIT license text remains available for copies already distributed under those terms.
-LICENSE_FILE = "LICENSE-MIT"
+# The files that may hold the standard MIT terms, each with its reason. No other file may.
+LICENSE_FILES = {
+    "LICENSE-MIT": "the prior license text remains available for copies already distributed under those terms",
+    "dist/THIRD-PARTY-LICENSES.txt": "the build writes it: the packages bundled in dist/ require their MIT notices to go with them",
+}
 ALLOWED_LICENSE_LINES = (
     'Permission is hereby granted, free of charge, to any person obtaining a copy',
     'of this software and associated documentation files (the "Software"), to deal',
@@ -91,7 +94,7 @@ def is_allowed(path: str, line: str) -> bool:
     collapsed = " ".join(line.split())
     if collapsed in ALLOWED_LINES:
         return True
-    return path == LICENSE_FILE and collapsed in ALLOWED_LICENSE_LINES
+    return path in LICENSE_FILES and collapsed in ALLOWED_LICENSE_LINES
 
 
 def matches(path: str, text: str, baseline: set[str]) -> list[tuple[int, str]]:

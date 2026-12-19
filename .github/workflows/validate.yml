@@ -16,7 +16,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
+      # A pull request is checked out as its merge into the base. Depth 2 brings both parents of that merge.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -31,6 +34,24 @@ jobs:
       # Keep this before `pip install`: it fails when any Python package is installed.
       - name: Out of the box - every helper runs with only Node.js, Python, and Git
         run: python tests/out_of_box.py --strict
+      # These stay inside this job because branch protection requires it by name.
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Dashboard app - lint, types and unit tests
+        working-directory: app
+        run: npm run check
+      - name: Dashboard app - every browser journey in Chromium
+        if: runner.os == 'Linux'
+        working-directory: app
+        run: npx playwright install --with-deps chromium && npm run journeys
+      - name: Dashboard app - smoke journey in the installed Edge
+        if: runner.os == 'Windows'
+        working-directory: app
+        run: npm run journeys -- --grep "@smoke"
+      - name: Built files - a pull request that changes dist/ commits exactly what its head builds
+        if: github.event_name == 'pull_request'
+        run: python tests/built_files.py pull-request HEAD^1 HEAD^2
       - run: node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
       - run: node --test tests/sample-repo.test.mjs
       - run: node --test
@@ -75,3 +96,7 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}/sample-repo
         run: npx --yes "github:$UPSHOT_REPO#$UPSHOT_PIN" plans status | diff - "$GITHUB_WORKSPACE/tests/fixtures/sample-repo-expected/status.txt"
+      - name: The built files at the pinned commit run
+        shell: bash
+        working-directory: ${{ runner.temp }}/sample-repo
+        run: npx --yes "github:$UPSHOT_REPO#$UPSHOT_PIN" dashboard next --version | tee /dev/stderr | grep -q "^Upshot dashboard 4\."

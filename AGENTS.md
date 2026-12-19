@@ -104,16 +104,18 @@ These rules cover the 4.0 dashboard app in `app/`, its tests, and each file in
 
 The other rules on this page stay true until the slice that changes them merges:
 
-- Every helper imports only the standard library or `node:` built-ins, until
-  [Slice 1](docs/plans/dashboard-4.md#slice-1-toolchain-and-packaging-proof)
-  allows reviewed, bundled packages in `dist/`. Slice 1 also adds the type and
-  lint checks to CI.
+- Every helper imports only the standard library or `node:` built-ins. The built
+  files in `dist/` may also hold the reviewed packages that `app/build/packages.ts`
+  lists, bundled in.
 - A helper starts only itself, Git, or the browser opener, until
   [Slice 6](docs/plans/dashboard-4.md#slice-6-quota-collection) allows fixed
   provider commands. Slices 15 and 16 add the login entry and Tailscale.
 - Every tracked file is under 256 KiB, apart from the list in the package test, and
-  there are at most 512. Slice 1 adds two named files to that list and a budget for
-  `app/` and `dist/`. Only the user's review raises 512.
+  there are at most 512. The same test holds a budget for `app/` and `dist/`. Only
+  the user's review raises 512.
+- `dist/` holds built files, and nobody edits them by hand. Only Slices 1, 7, 17, 19
+  and 20 and the releases from 4.0.0 on commit a build. A 3.x release leaves `dist/`
+  alone, and it ships the last preview build.
 - The preview for a dashboard change is `dashboard serve`, until
   [Slice 17](docs/plans/dashboard-4.md#slice-17-cutover-to-the-new-dashboard).
   Work on the 4.0 app previews with `dashboard next --demo` once Slice 4 adds
@@ -129,7 +131,7 @@ The other rules on this page stay true until the slice that changes them merges:
 - A file added under `skills/*/scripts/`, `scripts/`, or `tools/` is added to
   `HELPERS` in `tests/out_of_box.py`. A helper imports only the standard
   library or `node:` built-ins, and starts only itself, Git, or, in the
-  preview, the browser opener.
+  preview, the browser opener. `tests/built_files.py` checks `dist/` instead.
 - A pull request that changes a hook, a helper, a server, or what a skill
   reaches changes [PRIVACY.md](PRIVACY.md) and its "Last changed" date in the
   same pull request.

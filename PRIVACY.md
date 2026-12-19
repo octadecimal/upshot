@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the opt-in Codex lifecycle activity hook (`scripts/codex-activity-hook.cjs`) and managed `~/.codex/hooks.json` registration/deregistration (`tools/dashboard/codex-hooks.mjs`), the opt-in Antigravity native lifecycle activity hook (plugin-root `hooks.json` and `scripts/antigravity-activity-hook.cjs`), the first-class active-plugin dashboard launcher (`dashboard serve|status|stop`), deterministic plugin build-hash and directional SemVer drift detection (`tools/dashboard/build-hash.cjs` and `state/staged-meta.json`), single-line `dashboard publish` CLI flags, `kind: "plan"`, attempt metadata carry-forward, `upshot-plan` Tier-1 observation publishing, and the active-plugin `dashboard` vs repo-pinned `plans` CLI boundary, multi-harness activity hook session sources (`claude-hook`, `antigravity-hook`, `codex-hook`), unified `dashboard hooks --harness` configuration and script-presence gating, and the shared hardened hook runtime helper (`scripts/activity-hook-core.cjs`), passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 19, 2026 (UTC), for the built files of the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -625,6 +625,24 @@ agent makes for you are your own work, in your own repository.
   personal or confidential data before sharing. Bundle contents are readable
   by anyone who can access the file.
 - Remove the plugin with your harness's own plugin command.
+
+## The 4.0 preview
+
+Upshot 4.0 will have a new dashboard, and its built files are already in `dist/`.
+They hold Upshot's code and reviewed open-source packages, which
+`dist/THIRD-PARTY-LICENSES.txt` lists. Nothing is downloaded when they run. Today
+one command uses them: `upshot dashboard next --version` reads
+`dist/build.json` and prints the version and build. It starts no server, writes
+no file and reaches no network. The folder also holds a server and a page, which no
+command starts yet.
+
+Each part below says what the preview does with your data once that part exists.
+
+- **Server and sign-in.** Not in the preview yet.
+- **Quota.** Not in the preview yet.
+- **Questions, replies and comments.** Not in the preview yet.
+- **Starting at login.** Not in the preview yet.
+- **Phone access.** Not in the preview yet.
 
 ## Contact
 
