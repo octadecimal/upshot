@@ -33,30 +33,70 @@ import {
   rangeButtonLabel,
   resolveTaskInterval,
 } from './timeline-model.js';
+import {
+  COLOR_MODES,
+  DEFAULT_CLUSTER_THRESHOLD_PCT,
+  MILESTONE_KIND_SPECS,
+  MODEL_PALETTE,
+  PLAN_PALETTE,
+  buildColorLegend,
+  clusterMilestones,
+  colorModeLabel,
+  createMilestoneGlyph,
+  createModelColorMap,
+  createPlanColorMap,
+  normalizeModelDescriptor,
+  projectMilestonesForRange,
+  resolveColorMode,
+  resolveModelColor,
+  resolvePlanBarColor,
+  resolvePlanColor,
+  resolveSegmentColor,
+  resolveTaskColor,
+} from './timeline-overlays.js';
 
 export {
   BOTTLENECK_WAIT_MS,
+  COLOR_MODES,
+  DEFAULT_CLUSTER_THRESHOLD_PCT,
   MAX_ALL_RANGE_DAYS,
   MAX_ALL_RANGE_MS,
+  MILESTONE_KIND_SPECS,
   MIN_BAR_WIDTH_PCT,
+  MODEL_PALETTE,
+  PLAN_PALETTE,
   TIMELINE_RANGES,
+  buildColorLegend,
   buildTimelineHierarchy,
+  clusterMilestones,
   collectConcurrencyIntervals,
+  colorModeLabel,
   computeBarGeometry,
   computePlanRollup,
   computePointPosition,
   computeSliceSegments,
   computeSpanGeometry,
   computeTimelineRange,
+  createMilestoneGlyph,
+  createModelColorMap,
+  createPlanColorMap,
   filterTasksByPlan,
   formatDuration,
   isPlanComplete,
   isTimelineTaskActive,
+  normalizeModelDescriptor,
   normalizePlanKey,
   normalizeTimelineRange,
   partitionTimelineTasks,
   planToneColor,
+  projectMilestonesForRange,
   rangeButtonLabel,
+  resolveColorMode,
+  resolveModelColor,
+  resolvePlanBarColor,
+  resolvePlanColor,
+  resolveSegmentColor,
+  resolveTaskColor,
   resolveTaskInterval,
   sliceToneColor,
   taskToneColor,
@@ -72,6 +112,8 @@ const FOCUS_KEY_ATTRS = [
   'data-range',
   'data-tz',
   'data-view-mode',
+  'data-color-mode',
+  'data-pin-id',
   'data-reveal-merged',
   'data-plan-toggle',
   'data-plan-id',
@@ -347,7 +389,173 @@ function buildAxis(doc, rangeInfo, timeZoneMode) {
   return axis;
 }
 
-function buildPlanInspectorNode(doc, planNode, { timeZoneMode, host, loadedSliceRefs }) {
+function buildLegend(doc, colorMode, swatches) {
+  const legend = make(doc, 'div', 'tl-legend');
+  legend.setAttribute('role', 'list');
+  legend.setAttribute('aria-label', `Color legend (${colorModeLabel(colorMode)})`);
+  legend.setAttribute('data-color-legend', colorMode);
+  for (const item of swatches) {
+    const entry = make(doc, 'span', 'tl-legend-item');
+    entry.setAttribute('role', 'listitem');
+    entry.setAttribute('data-legend-key', item.key);
+    const swatchClass = item.shape === 'diamond'
+      ? 'tl-legend-swatch tl-legend-swatch-diamond'
+      : item.dashed
+        ? 'tl-legend-swatch tl-legend-swatch-dashed'
+        : 'tl-legend-swatch';
+    const swatch = make(doc, 'span', swatchClass);
+    swatch.setAttribute('aria-hidden', 'true');
+    swatch.style.setProperty('--c', item.color);
+    entry.append(swatch, make(doc, 'span', 'tl-legend-label', item.label));
+    legend.append(entry);
+  }
+  return legend;
+}
+
+function buildMilestoneStrip(doc, clusters, { timeZoneMode, selectedInspector, onInspectCluster }) {
+  const row = make(doc, 'div', 'tl-milestone-row');
+  row.setAttribute('data-milestone-strip', 'true');
+  const label = make(doc, 'span', 'tl-milestone-label', 'Milestones');
+  const track = make(doc, 'div', 'tl-milestone-track');
+  track.setAttribute('role', 'group');
+  track.setAttribute('aria-label', 'Timeline milestones');
+
+  for (const cluster of clusters) {
+    const isSelected = selectedInspector?.pinId === cluster.id
+      || (selectedInspector?.kind === 'milestone' && selectedInspector.id === cluster.id);
+    const btnClass = cluster.isCluster
+      ? 'tl-pin tl-pin-cluster'
+      : `tl-pin tl-pin-${cluster.kind}`;
+    const pinBtn = makeButton(doc, btnClass, () => onInspectCluster(cluster));
+    pinBtn.setAttribute('data-pin-id', cluster.id);
+    pinBtn.setAttribute('data-pin-kind', cluster.isCluster ? 'cluster' : cluster.kind);
+    pinBtn.setAttribute('data-pin-pct', cluster.pct.toFixed(2));
+    if (cluster.isCluster) {
+      pinBtn.setAttribute('data-cluster-count', String(cluster.count));
+    }
+    pinBtn.setAttribute('aria-pressed', String(isSelected));
+    pinBtn.style.setProperty('--x', `${cluster.pct}%`);
+    pinBtn.style.setProperty('--c', cluster.color);
+
+    const tipLines = cluster.items.map(item => {
+      const ts = formatTimestamp(item.atMs, timeZoneMode, { includeDate: true });
+      return ts ? `${item.label} · ${ts}` : item.label;
+    });
+    pinBtn.title = tipLines.join('\n');
+    pinBtn.setAttribute(
+      'aria-label',
+      cluster.isCluster
+        ? `${cluster.count} milestones: ${cluster.items.map(i => i.label).join(', ')}`
+        : tipLines[0],
+    );
+
+    if (cluster.isCluster) {
+      pinBtn.append(
+        createMilestoneGlyph(doc, cluster.primary.kind),
+        make(doc, 'span', 'tl-pin-badge', cluster.badgeText),
+      );
+    } else {
+      pinBtn.append(createMilestoneGlyph(doc, cluster.kind));
+    }
+    track.append(pinBtn);
+  }
+
+  const totalEvents = clusters.reduce((sum, c) => sum + c.count, 0);
+  const countEl = make(
+    doc,
+    'span',
+    'tl-milestone-count',
+    `${totalEvents} ${totalEvents === 1 ? 'event' : 'events'}`,
+  );
+  row.append(label, track, countEl);
+  return row;
+}
+
+function buildMilestoneInspectorNode(doc, cluster, {
+  timeZoneMode,
+  hierarchy,
+  onInspectPlan,
+  onInspectSlice,
+}) {
+  const card = make(doc, 'div', 'tl-insp-card');
+  card.setAttribute('data-inspector-title', cluster.isCluster ? 'Milestone cluster' : 'Milestone details');
+  card.setAttribute('data-milestone-inspector', cluster.isCluster ? 'cluster' : cluster.kind);
+
+  const headLabel = cluster.isCluster
+    ? `Milestones · ${cluster.count} events`
+    : cluster.primary.kindLabel;
+  const head = make(
+    doc,
+    'div',
+    cluster.primary.kind === 'pr-merged' || cluster.primary.kind === 'plan-finished'
+      ? 'insp-head tl-insp-head-merged'
+      : 'insp-head',
+    make(doc, 'span', '', headLabel),
+    make(doc, 'span', 'sticky-tag', 'Sticky'),
+  );
+  head.style.setProperty('--c', cluster.color);
+
+  const title = make(
+    doc,
+    'h4',
+    'insp-title',
+    cluster.isCluster ? `${cluster.count} milestones` : cluster.primary.label,
+  );
+
+  const list = make(doc, 'div', 'tl-ms-list');
+  const planByKey = new Map((hierarchy?.plans ?? []).map(p => [p.key, p]));
+  const sliceByRef = new Map();
+  for (const planNode of hierarchy?.plans ?? []) {
+    for (const sliceNode of planNode.slices) {
+      sliceByRef.set(sliceNode.ref, sliceNode);
+    }
+  }
+
+  for (const item of cluster.items) {
+    const entry = make(doc, 'div', 'tl-ms-item');
+    entry.setAttribute('data-milestone-kind', item.kind);
+    const iconWrap = make(doc, 'span', 'tl-ms-icon', createMilestoneGlyph(doc, item.kind));
+    iconWrap.style.setProperty('--c', item.color);
+
+    const body = make(doc, 'div', 'tl-ms-body');
+    body.append(make(doc, 'span', 'tl-ms-title', item.label));
+    const metaParts = [item.kindLabel];
+    const ts = formatTimestamp(item.atMs, timeZoneMode, { includeDate: true });
+    if (ts) metaParts.push(ts);
+    if (item.prNumber) metaParts.push(`PR #${item.prNumber}`);
+    body.append(make(doc, 'span', 'tl-ms-meta', metaParts.join(' · ')));
+
+    const linkedSlice = item.sliceRef ? sliceByRef.get(item.sliceRef) : null;
+    const linkedPlan = !linkedSlice && item.planKey ? planByKey.get(item.planKey) : null;
+    if (linkedSlice && onInspectSlice) {
+      const jump = makeButton(
+        doc,
+        'insp-link tl-ms-jump',
+        () => onInspectSlice(linkedSlice),
+        `Inspect ${linkedSlice.ref}`,
+      );
+      jump.setAttribute('data-ms-inspect-slice', linkedSlice.ref);
+      body.append(jump);
+    } else if (linkedPlan && onInspectPlan) {
+      const jump = makeButton(
+        doc,
+        'insp-link tl-ms-jump',
+        () => onInspectPlan(linkedPlan),
+        `Inspect ${linkedPlan.plan.title || linkedPlan.plan.name}`,
+      );
+      jump.setAttribute('data-ms-inspect-plan', linkedPlan.key);
+      body.append(jump);
+    }
+
+    entry.append(iconWrap, body);
+    list.append(entry);
+  }
+
+  card.append(head, title, list);
+  return card;
+}
+
+function buildPlanInspectorNode(doc, planNode, { timeZoneMode, host, loadedSliceRefs, milestones = [] }) {
   const { plan, rollup, slices } = planNode;
   const card = make(doc, 'div', 'tl-insp-card');
   card.setAttribute('data-inspector-title', 'Plan details');
@@ -395,6 +603,19 @@ function buildPlanInspectorNode(doc, planNode, { timeZoneMode, host, loadedSlice
     kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Slices'), sliceList));
   }
 
+  if (milestones.length > 0) {
+    const msList = make(doc, 'div', 'kv-list');
+    for (const m of milestones) {
+      const label = (typeof m.label === 'string' && m.label.trim())
+        ? m.label.trim()
+        : (MILESTONE_KIND_SPECS[m.kind]?.label ?? m.kind ?? 'Milestone');
+      const ts = formatTimestamp(m.at, timeZoneMode, { includeDate: true });
+      const text = ts ? `${label} · ${ts}` : label;
+      msList.append(make(doc, 'span', 'kv-val', text));
+    }
+    kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Milestones'), msList));
+  }
+
   card.append(
     head,
     make(doc, 'h4', 'insp-title', plan.title || plan.name),
@@ -403,7 +624,7 @@ function buildPlanInspectorNode(doc, planNode, { timeZoneMode, host, loadedSlice
   return card;
 }
 
-function buildSliceInspectorNode(doc, sliceNode, { timeZoneMode, host, canJumpSlice }) {
+function buildSliceInspectorNode(doc, sliceNode, { timeZoneMode, host, canJumpSlice, milestones = [] }) {
   const { slice, segmentsInfo } = sliceNode;
   const color = sliceToneColor(slice);
   const card = make(doc, 'div', 'tl-insp-card');
@@ -474,6 +695,19 @@ function buildSliceInspectorNode(doc, sliceNode, { timeZoneMode, host, canJumpSl
     kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Delivery'), prVal));
   }
 
+  if (milestones.length > 0) {
+    const msList = make(doc, 'div', 'kv-list');
+    for (const m of milestones) {
+      const label = (typeof m.label === 'string' && m.label.trim())
+        ? m.label.trim()
+        : (MILESTONE_KIND_SPECS[m.kind]?.label ?? m.kind ?? 'Milestone');
+      const ts = formatTimestamp(m.at, timeZoneMode, { includeDate: true });
+      const text = ts ? `${label} · ${ts}` : label;
+      msList.append(make(doc, 'span', 'kv-val', text));
+    }
+    kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Milestones'), msList));
+  }
+
   if (slice.planUrl) {
     kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Plan'), safeGithubLink(doc, slice.planUrl, 'Open plan section')));
   }
@@ -482,6 +716,14 @@ function buildSliceInspectorNode(doc, sliceNode, { timeZoneMode, host, canJumpSl
     head,
     make(doc, 'h4', 'insp-title', slice.title || slice.ref),
   ];
+  if (isBottleneck) {
+    const summaryText = activeWorkMs > 0
+      ? `Bottleneck · Waiting ${formatDuration(waitingMs)} (${formatDuration(activeWorkMs)} active)`
+      : `Bottleneck · Waiting ${formatDuration(waitingMs)}`;
+    const callout = make(doc, 'div', 'tl-bottleneck-callout', summaryText);
+    callout.setAttribute('data-bottleneck-badge', 'true');
+    nodes.push(callout);
+  }
   if (slice.summary) {
     nodes.push(make(doc, 'p', 'insp-desc', slice.summary));
   }
@@ -507,6 +749,8 @@ function buildTaskItem(doc, entry, rangeInfo, ctx) {
     selectedTaskId,
     selectedInspector,
     timeZoneMode,
+    colorMode = 'status',
+    colorContext = {},
     host,
     loadedSliceRefs,
     nested = false,
@@ -514,7 +758,8 @@ function buildTaskItem(doc, entry, rangeInfo, ctx) {
   } = ctx;
   const isSession = isSessionTask(task);
   const sessionSource = isSession ? formatSessionSource(task?.source) : null;
-  const color = taskToneColor(task, evidence);
+  const statusColor = taskToneColor(task, evidence);
+  const barColor = resolveTaskColor(task, evidence, colorMode, colorContext);
   const modelInfo = formatModelName(task?.model);
   const provider = inferProvider(task);
   const bar = computeBarGeometry(task, rangeInfo, {
@@ -557,9 +802,10 @@ function buildTaskItem(doc, entry, rangeInfo, ctx) {
   track.setAttribute('aria-hidden', 'true');
   if (bar) {
     const pill = make(doc, 'span', 'gbar');
+    pill.setAttribute('data-color-mode', colorMode);
     pill.style.setProperty('--x', `${bar.left}%`);
     pill.style.setProperty('--w', `${bar.width}%`);
-    pill.style.setProperty('--c', color);
+    pill.style.setProperty('--c', barColor);
     track.append(pill);
   } else {
     const hasStart = Number.isFinite(Date.parse(task?.startedAt));
@@ -573,7 +819,7 @@ function buildTaskItem(doc, entry, rangeInfo, ctx) {
 
   const statusWrap = make(doc, 'span', 'tl-status');
   const statusLabel = make(doc, 'span', 'tl-status-text', formatStatusLabel(task?.status));
-  statusLabel.style.setProperty('--c', color);
+  statusLabel.style.setProperty('--c', statusColor);
   statusWrap.append(statusLabel);
   if (evidence === 'stale') {
     const timeOnly = formatTimestamp(taskObservedAt, timeZoneMode, { includeDate: false });
@@ -606,7 +852,8 @@ function buildTaskItem(doc, entry, rangeInfo, ctx) {
 
 function buildPlanRow(doc, planNode, rangeInfo, ctx) {
   const { plan, key, rollup, slices } = planNode;
-  const { expanded, onToggle, onInspect, selected, timeZoneMode } = ctx;
+  const { expanded, onToggle, onInspect, selected, timeZoneMode, colorMode = 'status', colorContext = {} } = ctx;
+  const planBarColor = resolvePlanBarColor(planNode, colorMode, colorContext);
 
   const shell = make(doc, 'div', rollup.complete ? 'tl-row-shell tl-plan-row tl-row-merged' : 'tl-row-shell tl-plan-row');
   shell.setAttribute('data-plan-key', key);
@@ -643,9 +890,10 @@ function buildPlanRow(doc, planNode, rangeInfo, ctx) {
   if (barGeom) {
     const seg = make(doc, 'span', rollup.complete ? 'tl-seg tl-seg-plan tl-seg-merged' : 'tl-seg tl-seg-plan');
     seg.setAttribute('data-phase', rollup.complete ? 'merged' : rollup.status);
+    seg.setAttribute('data-color-mode', colorMode);
     seg.style.setProperty('--x', `${barGeom.left}%`);
     seg.style.setProperty('--w', `${barGeom.width}%`);
-    seg.style.setProperty('--c', rollup.color);
+    seg.style.setProperty('--c', planBarColor);
     track.append(seg);
     renderedTrack = true;
   }
@@ -687,7 +935,7 @@ function buildPlanRow(doc, planNode, rangeInfo, ctx) {
 
 function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
   const { slice, segmentsInfo, tasks } = sliceNode;
-  const { expanded, onToggle, onInspect, selected, timeZoneMode } = ctx;
+  const { expanded, onToggle, onInspect, selected, timeZoneMode, colorMode = 'status', colorContext = {} } = ctx;
   const color = sliceToneColor(slice);
   const hasTasks = tasks.length > 0;
 
@@ -697,6 +945,7 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
     segmentsInfo.isMerged ? 'tl-row-shell tl-slice-row tl-row-merged' : 'tl-row-shell tl-slice-row',
   );
   shell.setAttribute('data-slice-ref', slice.ref);
+  if (segmentsInfo.isBottleneck) shell.setAttribute('data-bottleneck', 'true');
 
   if (hasTasks) {
     const expander = makeButton(doc, 'tl-expander tl-slice-expander', onToggle, expanded ? '▾' : '▸');
@@ -710,6 +959,7 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
   row.setAttribute('data-slice-id', slice.ref);
   row.setAttribute('data-row-kind', 'slice');
   if (segmentsInfo.isMerged) row.setAttribute('data-merged', 'true');
+  if (segmentsInfo.isBottleneck) row.setAttribute('data-bottleneck', 'true');
   row.setAttribute('aria-pressed', String(selected));
   row.title = formatSliceTooltip(sliceNode, timeZoneMode);
 
@@ -721,7 +971,10 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
     subNode.append(` · ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`);
   }
   if (segmentsInfo.isBottleneck) {
-    subNode.append(make(doc, 'span', 'tl-wait-badge', `Wait ${formatDuration(segmentsInfo.waitingMs)}`));
+    const waitBadge = make(doc, 'span', 'tl-wait-badge', `Bottleneck · Wait ${formatDuration(segmentsInfo.waitingMs)}`);
+    waitBadge.setAttribute('data-bottleneck-badge', 'true');
+    waitBadge.title = `Waiting ${formatDuration(segmentsInfo.waitingMs)} (bottleneck)`;
+    subNode.append(waitBadge);
   }
   titleWrap.append(titleNode, subNode);
 
@@ -732,11 +985,16 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
   for (const seg of segmentsInfo.segments) {
     const geom = computeSpanGeometry(seg.startMs, seg.endMs, rangeInfo);
     if (!geom) continue;
+    const segColor = resolveSegmentColor(seg, slice, colorMode, {
+      ...colorContext,
+      planKey: sliceNode.planKey,
+    });
     const segEl = make(doc, 'span', `tl-seg tl-seg-${seg.phase}`);
     segEl.setAttribute('data-phase', seg.phase);
+    segEl.setAttribute('data-color-mode', colorMode);
     segEl.style.setProperty('--x', `${geom.left}%`);
     segEl.style.setProperty('--w', `${geom.width}%`);
-    segEl.style.setProperty('--c', seg.color);
+    segEl.style.setProperty('--c', segColor);
     track.append(segEl);
     renderedTrack = true;
   }
@@ -845,6 +1103,7 @@ export function mountPanel(container, initialState, host) {
   let timeZoneMode = resolveTimeZoneMode(initialState?.uiPrefs, manualTimeZoneMode);
   let historyOpen = Boolean(initialCached?.historyOpen);
   let preferredViewMode = initialCached?.viewMode ?? null; // 'plan' | 'flat' | null
+  let colorMode = resolveColorMode(initialCached?.colorMode);
   let showMerged = initialCached?.showMerged !== undefined ? Boolean(initialCached.showMerged) : true;
   let expandedPlans = new Set(initialCached?.expandedPlans ?? []);
   let touchedPlans = new Set(initialCached?.touchedPlans ?? []);
@@ -862,6 +1121,7 @@ export function mountPanel(container, initialState, host) {
       manualTimeZoneMode,
       historyOpen,
       viewMode: preferredViewMode,
+      colorMode,
       showMerged,
       expandedPlans,
       touchedPlans,
@@ -881,7 +1141,89 @@ export function mountPanel(container, initialState, host) {
     return sliceNode.hasActiveTasks;
   }
 
-  function syncSelectedInspector(hierarchy) {
+  function milestonesForPlan(planKey) {
+    const raw = Array.isArray(currentState?.project?.milestones) ? currentState.project.milestones : [];
+    return raw.filter(m =>
+      m
+      && MILESTONE_KIND_SPECS[m.kind]
+      && (showMerged || (m.kind !== 'pr-merged' && m.kind !== 'plan-finished'))
+      && normalizePlanKey(m.plan || m.sliceRef || '') === planKey);
+  }
+
+  function milestonesForSlice(sliceRef) {
+    const raw = Array.isArray(currentState?.project?.milestones) ? currentState.project.milestones : [];
+    return raw.filter(m =>
+      m
+      && MILESTONE_KIND_SPECS[m.kind]
+      && (showMerged || (m.kind !== 'pr-merged' && m.kind !== 'plan-finished'))
+      && m.sliceRef === sliceRef);
+  }
+
+  function inspectPlanNode(planNode, hierarchy, { pinId = null, openMobile } = {}) {
+    selectedInspector = { kind: 'plan', key: planNode.key, ...(pinId ? { pinId } : {}) };
+    persistState();
+    const node = buildPlanInspectorNode(doc, planNode, {
+      timeZoneMode,
+      host,
+      loadedSliceRefs: hierarchy.loadedSliceRefs,
+      milestones: milestonesForPlan(planNode.key),
+    });
+    if (openMobile !== undefined) host?.shell?.setInspector?.(node, { openMobile });
+    else host?.shell?.setInspector?.(node);
+  }
+
+  function inspectSliceNode(sliceNode, hierarchy, { pinId = null, openMobile } = {}) {
+    selectedInspector = { kind: 'slice', ref: sliceNode.ref, ...(pinId ? { pinId } : {}) };
+    persistState();
+    const node = buildSliceInspectorNode(doc, sliceNode, {
+      timeZoneMode,
+      host,
+      canJumpSlice: hierarchy.loadedSliceRefs.has(sliceNode.ref),
+      milestones: milestonesForSlice(sliceNode.ref),
+    });
+    if (openMobile !== undefined) host?.shell?.setInspector?.(node, { openMobile });
+    else host?.shell?.setInspector?.(node);
+  }
+
+  function inspectMilestoneCluster(cluster, hierarchy, { openMobile } = {}) {
+    if (!cluster.isCluster) {
+      const single = cluster.primary;
+      if (single.sliceRef) {
+        for (const planNode of hierarchy.plans) {
+          const sliceNode = planNode.slices.find(s => s.ref === single.sliceRef);
+          if (sliceNode) {
+            inspectSliceNode(sliceNode, hierarchy, { pinId: cluster.id, openMobile });
+            return;
+          }
+        }
+      }
+      if (single.planKey) {
+        const planNode = hierarchy.plans.find(p => p.key === single.planKey);
+        if (planNode) {
+          inspectPlanNode(planNode, hierarchy, { pinId: cluster.id, openMobile });
+          return;
+        }
+      }
+    }
+    selectedInspector = { kind: 'milestone', id: cluster.id, pinId: cluster.id };
+    persistState();
+    const node = buildMilestoneInspectorNode(doc, cluster, {
+      timeZoneMode,
+      hierarchy,
+      onInspectPlan: planNode => {
+        inspectPlanNode(planNode, hierarchy);
+        render();
+      },
+      onInspectSlice: sliceNode => {
+        inspectSliceNode(sliceNode, hierarchy);
+        render();
+      },
+    });
+    if (openMobile !== undefined) host?.shell?.setInspector?.(node, { openMobile });
+    else host?.shell?.setInspector?.(node);
+  }
+
+  function syncSelectedInspector(hierarchy, milestoneClusters = []) {
     if (!selectedInspector) return;
     if (selectedInspector.kind === 'plan') {
       const planNode = hierarchy.plans.find(p => p.key === selectedInspector.key);
@@ -891,6 +1233,7 @@ export function mountPanel(container, initialState, host) {
             timeZoneMode,
             host,
             loadedSliceRefs: hierarchy.loadedSliceRefs,
+            milestones: milestonesForPlan(planNode.key),
           }),
           { openMobile: false },
         );
@@ -905,11 +1248,32 @@ export function mountPanel(container, initialState, host) {
               timeZoneMode,
               host,
               canJumpSlice: hierarchy.loadedSliceRefs.has(sliceNode.ref),
+              milestones: milestonesForSlice(sliceNode.ref),
             }),
             { openMobile: false },
           );
           return;
         }
+      }
+    } else if (selectedInspector.kind === 'milestone') {
+      const cluster = milestoneClusters.find(c => c.id === selectedInspector.id);
+      if (cluster) {
+        host?.shell?.setInspector?.(
+          buildMilestoneInspectorNode(doc, cluster, {
+            timeZoneMode,
+            hierarchy,
+            onInspectPlan: planNode => {
+              inspectPlanNode(planNode, hierarchy);
+              render();
+            },
+            onInspectSlice: sliceNode => {
+              inspectSliceNode(sliceNode, hierarchy);
+              render();
+            },
+          }),
+          { openMobile: false },
+        );
+        return;
       }
     }
     selectedInspector = null;
@@ -948,9 +1312,6 @@ export function mountPanel(container, initialState, host) {
       showMerged,
       observedAt: snapshot?.observedAt,
     });
-    if (syncInspector) {
-      syncSelectedInspector(hierarchy);
-    }
     const effectiveViewMode = hierarchy.hasPlans ? (preferredViewMode ?? 'plan') : 'flat';
 
     // Filter tasks for Flat mode (and task starts for range calculation).
@@ -979,14 +1340,60 @@ export function mountPanel(container, initialState, host) {
       });
     }
 
+    const rawMilestones = Array.isArray(project?.milestones) ? project.milestones : [];
+    const filteredMilestoneMs = [];
+    if (rawMilestones.length > 0) {
+      const isFiltered = Boolean(planFilter && planFilter !== 'all');
+      const targetKey = isFiltered ? normalizePlanKey(planFilter) : '';
+      for (const m of rawMilestones) {
+        if (!m || typeof m !== 'object' || !MILESTONE_KIND_SPECS[m.kind]) continue;
+        if (!showMerged && (m.kind === 'pr-merged' || m.kind === 'plan-finished')) continue;
+        const mk = normalizePlanKey(m.plan || m.sliceRef || '');
+        if (isFiltered && (!mk || mk !== targetKey)) continue;
+        const ms = Date.parse(m.at);
+        if (Number.isFinite(ms)) filteredMilestoneMs.push(ms);
+      }
+    }
+
+    const lifecycleTimestamps = effectiveViewMode === 'plan'
+      ? [...hierarchy.visibleLifecycleTimestamps, ...filteredMilestoneMs]
+      : filteredMilestoneMs;
+
     const rangeInfo = computeTimelineRange(
       flatVisible,
       snapshot?.observedAt,
       selectedRange,
-      effectiveViewMode === 'plan'
-        ? { lifecycleTimestamps: hierarchy.visibleLifecycleTimestamps }
-        : {},
+      lifecycleTimestamps.length > 0 ? { lifecycleTimestamps } : {},
     );
+
+    const projectedPins = projectMilestonesForRange(rawMilestones, rangeInfo, {
+      planFilter,
+      showMerged,
+    });
+    const milestoneClusters = clusterMilestones(projectedPins);
+
+    if (syncInspector) {
+      syncSelectedInspector(hierarchy, milestoneClusters);
+    }
+
+    const allSegmentSources = [];
+    for (const planNode of hierarchy.plans) {
+      for (const sliceNode of planNode.slices) {
+        for (const seg of sliceNode.segmentsInfo.segments) {
+          if (seg.phase === 'implementation' || seg.phase === 'review') {
+            allSegmentSources.push(seg);
+          }
+        }
+      }
+    }
+    const planDefs = [
+      ...(Array.isArray(project?.slices?.plans) ? project.slices.plans : []),
+      ...hierarchy.plans.map(p => p.plan),
+    ];
+    const colorContext = {
+      modelColorMap: createModelColorMap([...tasks, ...allSegmentSources]),
+      planColorMap: createPlanColorMap(planDefs),
+    };
 
     const hiddenUnlinked = effectiveViewMode === 'plan' ? hierarchy.hiddenUnlinked : filteredFlat.hiddenUnlinked;
     const hiddenSessions = effectiveViewMode === 'plan' ? hierarchy.hiddenSessions : filteredFlat.hiddenSessions;
@@ -1033,6 +1440,24 @@ export function mountPanel(container, initialState, host) {
       controls.append(viewSeg, mergedBtn);
     }
 
+    const colorWrap = make(doc, 'div', 'tl-color-control');
+    colorWrap.append(make(doc, 'span', 'tl-control-label', 'Color by'));
+    const colorSeg = make(doc, 'div', 'seg tl-color-seg');
+    colorSeg.setAttribute('role', 'group');
+    colorSeg.setAttribute('aria-label', 'Color by');
+    for (const mode of COLOR_MODES) {
+      const b = makeButton(doc, '', () => {
+        if (colorMode === mode) return;
+        colorMode = mode;
+        persistState();
+        render();
+      }, colorModeLabel(mode));
+      b.setAttribute('data-color-mode', mode);
+      b.setAttribute('aria-pressed', String(colorMode === mode));
+      colorSeg.append(b);
+    }
+    colorWrap.append(colorSeg);
+
     const rangeSeg = make(doc, 'div', 'seg');
     rangeSeg.setAttribute('role', 'group');
     rangeSeg.setAttribute('aria-label', 'Timeline range');
@@ -1041,7 +1466,7 @@ export function mountPanel(container, initialState, host) {
         if (selectedRange === r) return;
         selectedRange = r;
         persistState();
-        render();
+        render({ syncInspector: selectedInspector?.kind === 'milestone' });
       }, rangeButtonLabel(r));
       b.setAttribute('data-range', r);
       b.setAttribute('aria-pressed', String(selectedRange === r));
@@ -1064,7 +1489,7 @@ export function mountPanel(container, initialState, host) {
       tzSeg.append(b);
     }
 
-    controls.append(rangeSeg, tzSeg);
+    controls.append(colorWrap, rangeSeg, tzSeg);
     head.append(headMeta, controls);
     root.append(head);
 
@@ -1083,12 +1508,28 @@ export function mountPanel(container, initialState, host) {
       selectedTaskId: currentState?.selectedTaskId,
       selectedInspector,
       timeZoneMode,
+      colorMode,
+      colorContext,
       host,
       loadedSliceRefs: hierarchy.loadedSliceRefs,
       onSelectTask() {
         selectedInspector = null;
         persistState();
       },
+    };
+
+    const appendAxisHeader = () => {
+      if (milestoneClusters.length > 0) {
+        root.append(buildMilestoneStrip(doc, milestoneClusters, {
+          timeZoneMode,
+          selectedInspector,
+          onInspectCluster: cluster => {
+            inspectMilestoneCluster(cluster, hierarchy);
+            render();
+          },
+        }));
+      }
+      root.append(buildAxis(doc, rangeInfo, timeZoneMode));
     };
 
     if (effectiveViewMode === 'plan') {
@@ -1114,7 +1555,29 @@ export function mountPanel(container, initialState, host) {
         return;
       }
 
-      root.append(buildAxis(doc, rangeInfo, timeZoneMode));
+      const visiblePlansForLegend = [];
+      const visibleNestedTasks = [];
+      for (const planNode of hierarchy.plans) {
+        const planExpanded = isPlanExpanded(planNode.key);
+        visiblePlansForLegend.push({
+          ...planNode,
+          slices: planExpanded ? planNode.slices : [],
+        });
+        if (planExpanded) {
+          for (const sliceNode of planNode.slices) {
+            if (isSliceExpanded(sliceNode)) {
+              visibleNestedTasks.push(...sliceNode.tasks);
+            }
+          }
+        }
+      }
+      const legendSwatches = buildColorLegend(colorMode, {
+        plans: visiblePlansForLegend,
+        tasks: [...hierarchy.sessions, ...hierarchy.unlinkedTasks, ...visibleNestedTasks],
+        ...colorContext,
+      });
+      root.append(buildLegend(doc, colorMode, legendSwatches));
+      appendAxisHeader();
 
       const tree = make(doc, 'div', 'tl-hierarchy');
 
@@ -1142,6 +1605,8 @@ export function mountPanel(container, initialState, host) {
           expanded: planExpanded,
           selected: selectedInspector?.kind === 'plan' && selectedInspector.key === planNode.key,
           timeZoneMode,
+          colorMode,
+          colorContext,
           onToggle: () => {
             touchedPlans.add(planNode.key);
             if (planExpanded) expandedPlans.delete(planNode.key);
@@ -1150,13 +1615,7 @@ export function mountPanel(container, initialState, host) {
             render();
           },
           onInspect: () => {
-            selectedInspector = { kind: 'plan', key: planNode.key };
-            persistState();
-            host?.shell?.setInspector?.(buildPlanInspectorNode(doc, planNode, {
-              timeZoneMode,
-              host,
-              loadedSliceRefs: hierarchy.loadedSliceRefs,
-            }));
+            inspectPlanNode(planNode, hierarchy);
             render();
           },
         }));
@@ -1171,6 +1630,8 @@ export function mountPanel(container, initialState, host) {
               expanded: sliceExpanded,
               selected: selectedInspector?.kind === 'slice' && selectedInspector.ref === sliceNode.ref,
               timeZoneMode,
+              colorMode,
+              colorContext,
               onToggle: () => {
                 touchedSlices.add(sliceNode.ref);
                 if (sliceExpanded) expandedSlices.delete(sliceNode.ref);
@@ -1179,13 +1640,7 @@ export function mountPanel(container, initialState, host) {
                 render();
               },
               onInspect: () => {
-                selectedInspector = { kind: 'slice', ref: sliceNode.ref };
-                persistState();
-                host?.shell?.setInspector?.(buildSliceInspectorNode(doc, sliceNode, {
-                  timeZoneMode,
-                  host,
-                  canJumpSlice: hierarchy.loadedSliceRefs.has(sliceNode.ref),
-                }));
+                inspectSliceNode(sliceNode, hierarchy);
                 render();
               },
             }));
@@ -1255,7 +1710,13 @@ export function mountPanel(container, initialState, host) {
       return;
     }
 
-    root.append(buildAxis(doc, rangeInfo, timeZoneMode));
+    const flatLegendSwatches = buildColorLegend(colorMode, {
+      plans: [],
+      tasks: [...active, ...history],
+      ...colorContext,
+    });
+    root.append(buildLegend(doc, colorMode, flatLegendSwatches));
+    appendAxisHeader();
 
     if (active.length) {
       const activeList = make(doc, 'div', 'tl-active-list');
@@ -1304,6 +1765,7 @@ export function mountPanel(container, initialState, host) {
         manualTimeZoneMode = cached?.manualTimeZoneMode ?? null;
         historyOpen = Boolean(cached?.historyOpen);
         preferredViewMode = cached?.viewMode ?? null;
+        colorMode = resolveColorMode(cached?.colorMode);
         showMerged = cached?.showMerged !== undefined ? Boolean(cached.showMerged) : true;
         expandedPlans = new Set(cached?.expandedPlans ?? []);
         touchedPlans = new Set(cached?.touchedPlans ?? []);

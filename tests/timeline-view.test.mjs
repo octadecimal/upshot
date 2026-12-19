@@ -1397,3 +1397,391 @@ test('review regressions: slices:null no jump, untimed merged cap with segments,
   assert.match(collectText(inspectorCalls[2].node), /b\/1.*Merged.*PR #92/);
   handle2.destroy();
 });
+
+test('timeline-overlays.js pure helpers: Color by Status/Model/Plan resolvers, legend descriptors, milestone projection, clustering, and SVG glyphs', () => {
+  assert.deepEqual(timelinePanel.COLOR_MODES, ['status', 'model', 'plan']);
+  assert.equal(timelinePanel.resolveColorMode('MODEL'), 'model');
+  assert.equal(timelinePanel.resolveColorMode(' plan '), 'plan');
+  assert.equal(timelinePanel.resolveColorMode('bogus'), 'status');
+  assert.equal(timelinePanel.resolveColorMode(null), 'status');
+
+  // Model normalization reconciles provider prefixes and date stamps deterministically.
+  const gptA = timelinePanel.normalizeModelDescriptor({ model: 'openai:gpt-5.4' });
+  const gptB = timelinePanel.normalizeModelDescriptor('gpt-5.4');
+  assert.equal(gptA.key, gptB.key);
+  assert.equal(gptA.label, 'GPT-5.4');
+  assert.equal(gptA.provider, 'codex');
+
+  const claudeA = timelinePanel.normalizeModelDescriptor({ model: 'anthropic:claude-opus-5-5-20260501' });
+  const claudeB = timelinePanel.normalizeModelDescriptor({ model: 'claude-opus-5-5' });
+  assert.equal(claudeA.key, claudeB.key);
+  assert.equal(claudeA.provider, 'claude');
+
+  const gemini = timelinePanel.normalizeModelDescriptor({ model: 'gemini-4-neon' });
+  assert.equal(gemini.provider, 'antigravity');
+
+  const modelMap = timelinePanel.createModelColorMap([
+    { model: 'openai:gpt-5.4' },
+    { model: 'anthropic:claude-opus-5-5-20260501' },
+    { model: 'claude-sonnet-4-6' },
+    { model: 'gemini-4-neon' },
+  ]);
+  const cGpt = timelinePanel.resolveModelColor({ model: 'gpt-5.4' }, modelMap);
+  const cOpus = timelinePanel.resolveModelColor({ model: 'claude-opus-5-5' }, modelMap);
+  const cSonnet = timelinePanel.resolveModelColor({ model: 'claude-sonnet-4-6' }, modelMap);
+  const cGemini = timelinePanel.resolveModelColor({ model: 'gemini-4-neon' }, modelMap);
+  assert.equal(new Set([cGpt, cOpus, cSonnet, cGemini]).size, 4, 'distinct models receive distinct high-contrast colors');
+  assert.notEqual(cGpt, 'var(--amber)');
+  assert.notEqual(cOpus, 'var(--merged)');
+  assert.equal(timelinePanel.resolveModelColor({ title: 'No model or provider' }, modelMap), 'var(--dim)');
+
+  // Plan color map canonicalizes .md, slug, and sliceRef identically via normalizePlanKey().
+  const planMap = timelinePanel.createPlanColorMap([
+    { name: 'alpha.md', title: 'Alpha Plan' },
+    { name: 'beta.md', title: 'Beta Plan' },
+  ]);
+  const cAlphaMd = timelinePanel.resolvePlanColor('alpha.md', planMap);
+  const cAlphaSlug = timelinePanel.resolvePlanColor('alpha', planMap);
+  const cAlphaRef = timelinePanel.resolvePlanColor('alpha/2', planMap);
+  const cBeta = timelinePanel.resolvePlanColor('beta.md', planMap);
+  assert.equal(cAlphaMd, cAlphaSlug);
+  assert.equal(cAlphaMd, cAlphaRef);
+  assert.notEqual(cAlphaMd, cBeta);
+
+  // resolveTaskColor and resolveSegmentColor preserve waiting tails (--amber), sessions (--violet in Plan mode), and merged cues.
+  const ctx = { modelColorMap: modelMap, planColorMap: planMap };
+  const sessionTask = { kind: 'session', source: 't3', sliceRef: 'alpha/1', model: 'claude-sonnet-4-6', status: 'started', active: true };
+  assert.equal(timelinePanel.resolveTaskColor(sessionTask, 'current', 'status', ctx), 'var(--violet)');
+  assert.equal(timelinePanel.resolveTaskColor(sessionTask, 'current', 'model', ctx), cSonnet);
+  assert.equal(timelinePanel.resolveTaskColor(sessionTask, 'current', 'plan', ctx), 'var(--violet)');
+
+  const linkedTask = { sliceRef: 'alpha/1', model: 'gemini-4-neon', role: 'Implementation', status: 'started', active: true };
+  assert.equal(timelinePanel.resolveTaskColor(linkedTask, 'current', 'status', ctx), 'var(--mint)');
+  assert.equal(timelinePanel.resolveTaskColor(linkedTask, 'current', 'model', ctx), cGemini);
+  assert.equal(timelinePanel.resolveTaskColor(linkedTask, 'current', 'plan', ctx), cAlphaMd);
+
+  const waitSeg = { phase: 'waiting', color: 'var(--amber)' };
+  const implSeg = { phase: 'implementation', color: 'var(--mint)', model: 'gemini-4-neon', provider: 'antigravity' };
+  const revSeg = { phase: 'review', color: 'var(--sky)', model: 'openai:gpt-5.4', provider: 'codex' };
+  const mergedSeg = { phase: 'merged', color: 'var(--merged)' };
+  const sliceAlpha = { ref: 'alpha/1', plan: 'alpha.md', state: 'merged' };
+
+  for (const mode of timelinePanel.COLOR_MODES) {
+    assert.equal(timelinePanel.resolveSegmentColor(waitSeg, sliceAlpha, mode, ctx), 'var(--amber)');
+  }
+  assert.equal(timelinePanel.resolveSegmentColor(implSeg, sliceAlpha, 'model', ctx), cGemini);
+  assert.equal(timelinePanel.resolveSegmentColor(revSeg, sliceAlpha, 'model', ctx), cGpt);
+  assert.equal(timelinePanel.resolveSegmentColor(mergedSeg, sliceAlpha, 'model', ctx), 'var(--merged)');
+  assert.equal(timelinePanel.resolveSegmentColor(implSeg, sliceAlpha, 'plan', ctx), cAlphaMd);
+  assert.equal(timelinePanel.resolveSegmentColor(revSeg, sliceAlpha, 'plan', ctx), cAlphaMd);
+  assert.equal(timelinePanel.resolveSegmentColor(mergedSeg, sliceAlpha, 'plan', ctx), cAlphaMd);
+
+  // projectMilestonesForRange filters by .md / extensionless planFilter, showMerged, and [startMs, endMs] (including zoomed ranges).
+  const observedAt = '2026-12-18T12:00:00Z';
+  const range4h = {
+    validAxis: true,
+    startMs: Date.parse('2026-12-18T08:00:00Z'),
+    endMs: Date.parse('2026-12-18T12:00:00Z'),
+    durationMs: 4 * 60 * 60_000,
+    isZoomed: true,
+  };
+  const milestones = [
+    { kind: 'pr-opened', at: '2026-12-18T09:00:00Z', plan: 'alpha.md', sliceRef: 'alpha/1', prNumber: 12, label: 'PR #12 opened' },
+    { kind: 'ci-green', at: '2026-12-18T10:00:00Z', plan: 'alpha.md', sliceRef: 'alpha/1', prNumber: 12, label: 'CI green · PR #12' },
+    { kind: 'pr-merged', at: '2026-12-18T11:00:00Z', plan: 'alpha.md', sliceRef: 'alpha/1', prNumber: 12, label: 'PR #12 merged' },
+    { kind: 'plan-finished', at: '2026-12-18T11:03:00Z', plan: 'alpha.md', sliceRef: null, prNumber: null, label: 'Alpha Plan finished' },
+    { kind: 'pr-opened', at: '2026-12-18T10:30:00Z', plan: 'beta.md', sliceRef: 'beta/1', prNumber: 15, label: 'PR #15 opened' },
+    { kind: 'pr-merged', at: '2026-12-18T07:00:00Z', plan: 'alpha.md', sliceRef: 'alpha/0', prNumber: 9, label: 'Outside range' },
+  ];
+
+  const allPins = timelinePanel.projectMilestonesForRange(milestones, range4h, { planFilter: 'all', showMerged: true });
+  assert.equal(allPins.length, 5, 'out-of-range milestone excluded');
+  assert.equal(allPins[0].pct, 25); // 09:00 in 08:00..12:00
+  assert.equal(allPins[1].pct, 50); // 10:00 in 08:00..12:00
+  assert.equal(allPins[2].pct, 62.5); // 10:30
+  assert.equal(allPins[3].pct, 75); // 11:00
+  assert.equal(allPins[4].pct, 76.25); // 11:03 (1.25% from 11:00)
+
+  // .md and extensionless planFilter match identically.
+  const alphaMdPins = timelinePanel.projectMilestonesForRange(milestones, range4h, { planFilter: 'alpha.md', showMerged: true });
+  const alphaSlugPins = timelinePanel.projectMilestonesForRange(milestones, range4h, { planFilter: 'alpha', showMerged: true });
+  assert.deepEqual(alphaMdPins.map(p => p.kind), ['pr-opened', 'ci-green', 'pr-merged', 'plan-finished']);
+  assert.deepEqual(alphaSlugPins.map(p => p.id), alphaMdPins.map(p => p.id));
+
+  // showMerged: false hides pr-merged and plan-finished while keeping pr-opened and ci-green.
+  const unmergedPins = timelinePanel.projectMilestonesForRange(milestones, range4h, { planFilter: 'alpha.md', showMerged: false });
+  assert.deepEqual(unmergedPins.map(p => p.kind), ['pr-opened', 'ci-green']);
+
+  // clusterMilestones collapses pins within 2.5% proximity (75% and 76.25%) into a single +2 badge.
+  const clusters = timelinePanel.clusterMilestones(alphaMdPins, { thresholdPct: 2.5 });
+  assert.equal(clusters.length, 3);
+  assert.equal(clusters[0].isCluster, false);
+  assert.equal(clusters[1].isCluster, false);
+  assert.equal(clusters[2].isCluster, true);
+  assert.equal(clusters[2].count, 2);
+  assert.equal(clusters[2].badgeText, '+2');
+  assert.equal(clusters[2].primary.kind, 'plan-finished');
+  assert.deepEqual(clusters[2].items.map(i => i.kind), ['pr-merged', 'plan-finished']);
+
+  // Distinct accessible createElementNS SVG marker glyphs for all 4 milestone kinds.
+  const doc = createMockDoc();
+  const signatures = new Set();
+  for (const kind of ['pr-opened', 'ci-green', 'pr-merged', 'plan-finished']) {
+    const svg = timelinePanel.createMilestoneGlyph(doc, kind);
+    assert.equal(svg.namespaceURI, 'http://www.w3.org/2000/svg');
+    assert.equal(svg.getAttribute('aria-hidden'), 'true');
+    assert.ok(svg.children.length >= 1);
+    signatures.add(svg.children.map(c => `${c.tagName}:${c.getAttribute('points') || c.getAttribute('d') || c.getAttribute('r')}`).join('|'));
+  }
+  assert.equal(signatures.size, 4, 'every milestone kind must have a distinct geometric SVG glyph');
+  assert.ok(observedAt);
+});
+
+test('Color by: Status | Model | Plan switcher, legend, focus/state persistence, milestone pins/clusters, and bottleneck badges in mounted panel', () => {
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const container = doc.createElement('div');
+  const inspectorCalls = [];
+  const host = makeHost();
+  host.shell.setInspector = (node, opts) => inspectorCalls.push({ node, opts });
+  const collectText = node => [node.textContent, ...(node.children ?? []).map(collectText)].join(' ');
+
+  const observedAt = '2026-12-18T12:00:00Z';
+  const project = {
+    id: 'atlas',
+    name: 'Atlas',
+    slices: {
+      plans: [
+        { name: 'alpha.md', title: 'Alpha Plan', state: 'active', startedAt: '2026-12-18T08:00:00Z', completedAt: null },
+        { name: 'beta.md', title: 'Beta Plan', state: 'complete', startedAt: '2026-12-18T08:00:00Z', completedAt: '2026-12-18T10:00:00Z' },
+      ],
+      slices: [
+        {
+          ref: 'alpha/1', plan: 'alpha.md', title: 'Active multi-model slice', state: 'in progress',
+          authorizedAt: '2026-12-18T08:00:00Z', startedAt: '2026-12-18T08:30:00Z', mergedAt: null,
+          mergePr: null, prs: [],
+        },
+        {
+          ref: 'beta/1', plan: 'beta.md', title: 'Merged slice', state: 'merged',
+          authorizedAt: '2026-12-18T08:00:00Z', startedAt: '2026-12-18T08:30:00Z', mergedAt: '2026-12-18T10:00:00Z',
+          mergePr: 55, prs: [{ number: 55, url: 'https://github.com/octadecimal/upshot/pull/55' }],
+        },
+      ],
+    },
+    tasks: [
+      {
+        id: 't-impl', title: 'Build API', sliceRef: 'alpha/1', role: 'Implementation',
+        model: 'gemini-4-neon', status: 'completed', active: false, activityEvidence: 'current',
+        startedAt: '2026-12-18T08:30:00Z', endedAt: '2026-12-18T09:15:00Z',
+      },
+      {
+        id: 't-rev', title: 'Review API', sliceRef: 'alpha/1', role: 'Review',
+        model: 'openai:gpt-5.4', status: 'completed', active: false, activityEvidence: 'current',
+        startedAt: '2026-12-18T09:15:00Z', endedAt: '2026-12-18T09:45:00Z',
+      },
+      {
+        id: 't-sess', kind: 'session', source: 't3', role: 'Session', harness: 'T3',
+        model: 'claude-sonnet-4-6', title: 'T3 · hotfix', status: 'started', active: true, activityEvidence: 'current',
+        startedAt: '2026-12-18T11:30:00Z',
+      },
+    ],
+    milestones: [
+      { kind: 'pr-opened', at: '2026-12-18T09:00:00Z', plan: 'alpha.md', sliceRef: 'alpha/1', prNumber: 61, label: 'PR #61 opened' },
+      { kind: 'ci-green', at: '2026-12-18T09:30:00Z', plan: 'alpha.md', sliceRef: 'alpha/1', prNumber: 61, label: 'CI green · PR #61' },
+      { kind: 'pr-merged', at: '2026-12-18T10:00:00Z', plan: 'beta.md', sliceRef: 'beta/1', prNumber: 55, label: 'PR #55 merged' },
+      { kind: 'plan-finished', at: '2026-12-18T10:02:00Z', plan: 'beta.md', sliceRef: null, prNumber: null, label: 'Beta Plan finished' },
+    ],
+    sources: { plans: 'available', assignments: 'partial', assignmentsObservedAt: observedAt },
+  };
+
+  const baseState = {
+    snapshot: { observedAt, projects: [project], pools: [] },
+    projectId: 'atlas',
+    project,
+    planFilter: 'all',
+    uiPrefs: { refreshIntervalSec: 60, timeZoneMode: 'utc', defaultOpenOnly: true, defaultView: 'timeline' },
+    selectedSliceRef: null,
+    selectedTaskId: null,
+    apiAvailable: false,
+  };
+
+  const handle = timelinePanel.mountPanel(container, baseState, host);
+  const root = container.children[0];
+
+  // Switch to All range (08:00..12:00 -> 4h window) so all bars and milestones render on the axis.
+  findAll(root, n => n.getAttribute('data-range') === 'all')[0].click();
+
+  // Default Color by is Status; legend renders semantic swatches.
+  assert.equal(findAll(root, n => n.getAttribute('data-color-mode') === 'status')[0].getAttribute('aria-pressed'), 'true');
+  const statusLegend = findAll(root, n => n.getAttribute('data-color-legend') === 'status')[0];
+  assert.ok(statusLegend);
+  assert.match(collectText(statusLegend), /Implementation.*Review.*Waiting.*Merged.*Ad-hoc session/);
+
+  // Bottleneck slice alpha/1 displays waiting badge, data-bottleneck, and waiting duration on row and Inspector card.
+  const alphaSliceRow = findAll(root, n => n.getAttribute('data-slice-id') === 'alpha/1')[0];
+  assert.equal(alphaSliceRow.getAttribute('data-bottleneck'), 'true');
+  const rowBadge = findAll(alphaSliceRow, n => n.getAttribute('data-bottleneck-badge') === 'true')[0];
+  assert.ok(rowBadge);
+  assert.match(rowBadge.textContent, /Bottleneck · Wait 2h 15m/);
+  alphaSliceRow.click();
+  const bottleneckInspector = inspectorCalls[inspectorCalls.length - 1].node;
+  const inspBadge = findAll(bottleneckInspector, n => n.getAttribute('data-bottleneck-badge') === 'true')[0];
+  assert.ok(inspBadge);
+  assert.match(inspBadge.textContent, /Bottleneck · Waiting 2h 15m/);
+  assert.match(collectText(bottleneckInspector), /Milestones.*PR #61 opened.*CI green/);
+
+  // Switch Color by -> Model (verifying focus preservation, recolored implementation/review segments, preserved waiting tail & merge cap).
+  const modelBtn = findAll(root, n => n.getAttribute('data-color-mode') === 'model')[0];
+  modelBtn.focus();
+  modelBtn.click();
+  const restoredModelBtn = findAll(root, n => n.getAttribute('data-color-mode') === 'model')[0];
+  assert.equal(restoredModelBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(doc.activeElement, restoredModelBtn, 'focus stays on Model button after click');
+
+  const modelLegend = findAll(root, n => n.getAttribute('data-color-legend') === 'model')[0];
+  assert.ok(modelLegend);
+  assert.match(collectText(modelLegend), /Claude Sonnet 4\.6/);
+  assert.match(collectText(modelLegend), /GPT-5\.4/);
+  assert.match(collectText(modelLegend), /Gemini 4 Neon/);
+  assert.match(collectText(modelLegend), /Waiting/);
+  assert.match(collectText(modelLegend), /Merged cap/);
+
+  const alphaRowInModel = findAll(root, n => n.getAttribute('data-slice-id') === 'alpha/1')[0];
+  const implSegEl = findAll(alphaRowInModel, n => n.getAttribute('data-phase') === 'implementation')[0];
+  const revSegEl = findAll(alphaRowInModel, n => n.getAttribute('data-phase') === 'review')[0];
+  const waitSegEl = findAll(alphaRowInModel, n => n.getAttribute('data-phase') === 'waiting')[0];
+  assert.notEqual(implSegEl.style.getPropertyValue('--c'), revSegEl.style.getPropertyValue('--c'));
+  assert.equal(waitSegEl.style.getPropertyValue('--c'), 'var(--amber)', 'waiting tail must stay --amber in Model mode');
+
+  const betaRowInModel = findAll(root, n => n.getAttribute('data-slice-id') === 'beta/1')[0];
+  assert.equal(findAll(betaRowInModel, n => n.getAttribute('data-merge-cap') === 'true')[0].style.getPropertyValue('--c'), 'var(--merged)');
+  assert.equal(findAll(betaRowInModel, n => n.getAttribute('data-pr') === '55')[0].textContent, 'PR #55');
+
+  // Switch Color by -> Plan: distinct plan colors across plans/slices/tasks, ad-hoc session stays --violet, waiting stays --amber, merge cap stays --merged.
+  findAll(root, n => n.getAttribute('data-color-mode') === 'plan')[0].click();
+  const planLegend = findAll(root, n => n.getAttribute('data-color-legend') === 'plan')[0];
+  assert.ok(planLegend);
+  assert.match(collectText(planLegend), /Alpha Plan.*Beta Plan.*Ad-hoc session/);
+
+  const alphaPlanBar = findAll(
+    findAll(root, n => n.getAttribute('data-plan-id') === 'alpha')[0],
+    n => n.className.includes('tl-seg-plan'),
+  )[0];
+  const betaPlanBar = findAll(
+    findAll(root, n => n.getAttribute('data-plan-id') === 'beta')[0],
+    n => n.className.includes('tl-seg-plan'),
+  )[0];
+  const alphaSliceImplInPlan = findAll(
+    findAll(root, n => n.getAttribute('data-slice-id') === 'alpha/1')[0],
+    n => n.getAttribute('data-phase') === 'implementation',
+  )[0];
+  const alphaSliceWaitInPlan = findAll(
+    findAll(root, n => n.getAttribute('data-slice-id') === 'alpha/1')[0],
+    n => n.getAttribute('data-phase') === 'waiting',
+  )[0];
+  const sessBarInPlan = findAll(
+    findAll(root, n => n.getAttribute('data-task-id') === 't-sess')[0],
+    n => n.className === 'gbar',
+  )[0];
+  assert.notEqual(alphaPlanBar.style.getPropertyValue('--c'), betaPlanBar.style.getPropertyValue('--c'));
+  assert.equal(alphaSliceImplInPlan.style.getPropertyValue('--c'), alphaPlanBar.style.getPropertyValue('--c'));
+  assert.equal(alphaSliceWaitInPlan.style.getPropertyValue('--c'), 'var(--amber)');
+  assert.equal(sessBarInPlan.style.getPropertyValue('--c'), 'var(--violet)', 'ad-hoc session must stay --violet in Plan mode');
+
+  // Live update() preserves Color by: Plan.
+  handle.update({
+    ...baseState,
+    snapshot: { ...baseState.snapshot, observedAt: '2026-12-18T12:01:00Z' },
+  });
+  assert.equal(findAll(root, n => n.getAttribute('data-color-mode') === 'plan')[0].getAttribute('aria-pressed'), 'true');
+
+  // Flat mode recolors linked tasks identically to their plan color while keeping ad-hoc session in --violet.
+  findAll(root, n => n.getAttribute('data-view-mode') === 'flat')[0].click();
+  const flatDetails = findAll(root, n => n.tagName === 'DETAILS')[0];
+  assert.ok(flatDetails);
+  const flatImplBar = findAll(
+    findAll(root, n => n.getAttribute('data-task-id') === 't-impl')[0],
+    n => n.className === 'gbar',
+  )[0];
+  assert.equal(flatImplBar.style.getPropertyValue('--c'), alphaPlanBar.style.getPropertyValue('--c'));
+  const flatSessBar = findAll(
+    findAll(root, n => n.getAttribute('data-task-id') === 't-sess')[0],
+    n => n.className === 'gbar',
+  )[0];
+  assert.equal(flatSessBar.style.getPropertyValue('--c'), 'var(--violet)');
+
+  // Switch back to By Plan and inspect Milestone pin strip: 2 single pins (pr-opened, ci-green) + 1 clustered +2 badge (pr-merged + plan-finished).
+  findAll(root, n => n.getAttribute('data-view-mode') === 'plan')[0].click();
+  const milestoneStrip = findAll(root, n => n.getAttribute('data-milestone-strip') === 'true')[0];
+  assert.ok(milestoneStrip);
+  const pins = findAll(milestoneStrip, n => n.className.includes('tl-pin ') || n.className === 'tl-pin');
+  assert.equal(pins.length, 3);
+  assert.deepEqual(pins.map(p => p.getAttribute('data-pin-kind')), ['pr-opened', 'ci-green', 'cluster']);
+  assert.equal(pins[2].getAttribute('data-cluster-count'), '2');
+  assert.match(collectText(pins[2]), /\+2/);
+
+  // Clicking single pr-opened pin inspects linked slice alpha/1.
+  pins[0].click();
+  assert.match(collectText(inspectorCalls[inspectorCalls.length - 1].node), /alpha\/1.*Active multi-model slice/);
+
+  // Clicking a standalone plan-finished pin inspects the linked plan, and an unlinked milestone opens Milestone details.
+  const standaloneProject = {
+    ...project,
+    milestones: [
+      { kind: 'plan-finished', at: '2026-12-18T10:00:00Z', plan: 'beta.md', sliceRef: null, prNumber: null, label: 'Beta Plan finished' },
+      { kind: 'ci-green', at: '2026-12-18T11:00:00Z', plan: null, sliceRef: null, prNumber: 99, label: 'CI green · PR #99' },
+    ],
+  };
+  handle.update({ ...baseState, project: standaloneProject });
+  const standalonePins = findAll(root, n => n.getAttribute('data-pin-kind') !== null);
+  assert.deepEqual(standalonePins.map(p => p.getAttribute('data-pin-kind')), ['plan-finished', 'ci-green']);
+  standalonePins[0].click();
+  assert.match(collectText(inspectorCalls[inspectorCalls.length - 1].node), /Beta Plan.*Complete/);
+  findAll(root, n => n.getAttribute('data-pin-kind') === 'ci-green')[0].click();
+  assert.equal(inspectorCalls[inspectorCalls.length - 1].node.getAttribute('data-milestone-inspector'), 'ci-green');
+  assert.match(collectText(inspectorCalls[inspectorCalls.length - 1].node), /CI green · PR #99/);
+
+  // Restore full project milestones and verify clustered +2 pin opens Milestone cluster inspector with drill-down links.
+  handle.update(baseState);
+  const clusterPinAfterRender = findAll(root, n => n.getAttribute('data-pin-kind') === 'cluster')[0];
+  clusterPinAfterRender.click();
+  const clusterCard = inspectorCalls[inspectorCalls.length - 1].node;
+  assert.equal(clusterCard.getAttribute('data-milestone-inspector'), 'cluster');
+  assert.match(collectText(clusterCard), /2 milestones.*PR #55 merged.*Beta Plan finished/);
+  const drillSliceBtn = findAll(clusterCard, n => n.getAttribute('data-ms-inspect-slice') === 'beta/1')[0];
+  assert.ok(drillSliceBtn);
+  drillSliceBtn.click();
+  assert.match(collectText(inspectorCalls[inspectorCalls.length - 1].node), /beta\/1.*Merged slice.*PR #55/);
+
+  // Filtering by alpha.md and alpha matches identically on milestone pins; Show merged off hides merged milestones.
+  handle.update({ ...baseState, planFilter: 'alpha.md' });
+  const alphaMdPinKinds = findAll(root, n => n.getAttribute('data-pin-kind') !== null).map(p => p.getAttribute('data-pin-kind'));
+  assert.deepEqual(alphaMdPinKinds, ['pr-opened', 'ci-green']);
+  handle.update({ ...baseState, planFilter: 'alpha' });
+  assert.deepEqual(
+    findAll(root, n => n.getAttribute('data-pin-kind') !== null).map(p => p.getAttribute('data-pin-kind')),
+    alphaMdPinKinds,
+  );
+
+  handle.update({ ...baseState, planFilter: 'all' });
+  findAll(root, n => n.getAttribute('data-show-merged') !== null)[0].click();
+  assert.deepEqual(
+    findAll(root, n => n.getAttribute('data-pin-kind') !== null).map(p => p.getAttribute('data-pin-kind')),
+    ['pr-opened', 'ci-green'],
+    'Show merged off must hide pr-merged and plan-finished pins',
+  );
+
+  // Remount for same project restores Color by: Plan; different project starts with Status.
+  handle.destroy();
+  const handle2 = timelinePanel.mountPanel(container, baseState, host);
+  assert.equal(findAll(container, n => n.getAttribute('data-color-mode') === 'plan')[0].getAttribute('aria-pressed'), 'true');
+  handle2.destroy();
+
+  const handleOther = timelinePanel.mountPanel(container, {
+    ...baseState,
+    projectId: 'grove',
+    project: { ...project, id: 'grove', name: 'Grove' },
+  }, host);
+  assert.equal(findAll(container, n => n.getAttribute('data-color-mode') === 'status')[0].getAttribute('aria-pressed'), 'true');
+  handleOther.destroy();
+});

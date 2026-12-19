@@ -970,6 +970,7 @@ test('static security ban: no dashboard JS file uses DOM HTML sinks, eval, or in
   ];
   const jsFiles = readdirSync(dashboardAssetsDir).filter(name => name.endsWith('.js')).sort();
   assert.ok(jsFiles.length >= 6, `expected dashboard JS files, found: ${jsFiles.join(', ')}`);
+  assert.ok(jsFiles.includes('timeline-overlays.js'), 'timeline-overlays.js must be included in static CSP/DOM-sink scan');
   for (const name of jsFiles) {
     const source = readFileSync(new URL(`../assets/work-dashboard/${name}`, import.meta.url), 'utf8');
     for (const [label, pattern] of forbidden) {
@@ -3089,6 +3090,121 @@ test('Timeline v2 merged palette tokens, sliceToneColor/planToneColor, Shell C s
   assert.equal(findAll(root, '.tl-panel').length, 0);
   assert.equal(findAll(root, '.seg')[0].children.find(b => b.textContent === 'List').getAttribute('aria-pressed'), 'true');
   assert.equal(controller.getState().selectedSliceRef, 'shipped/1');
+
+  controller.destroy();
+});
+
+test('Timeline v2 Slice 3 end-to-end: Color by switcher, milestone pins/clusters, and bottleneck badges from buildDashboardSnapshot()', (t) => {
+  const scratch = mkdtempSync(join(tempRoot(), 'upshot-tl-v2-s3-e2e-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const repo = join(scratch, 'relay');
+  mkdirSync(join(repo, 'docs', 'plans'), { recursive: true });
+  runGit(repo, ['init', '-b', 'main']);
+  writeFileSync(
+    join(repo, 'docs', 'plans.md'),
+    '# Plans\n\n| Document | Read when |\n| --- | --- |\n| [Shipped](plans/shipped.md) | Shipped |\n| [Active](plans/active.md) | Active |\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(repo, 'docs', 'plans', 'shipped.md'),
+    '# Shipped Plan\n\n**Status:** active\n\n### Slice 1: Foundation\n\n- **Status:** in progress\n\nWork.\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(repo, 'docs', 'plans', 'active.md'),
+    '# Active Plan\n\n**Status:** active\n\n### Slice 1: Overlay engine\n\n- **Status:** in progress\n\nActive work.\n',
+    'utf8',
+  );
+  runGit(repo, ['add', '-A']);
+  runGit(repo, ['commit', '-m', 'feat: start plans'], {
+    env: { GIT_AUTHOR_DATE: '2026-12-18T08:00:00Z', GIT_COMMITTER_DATE: '2026-12-18T08:00:00Z' },
+  });
+
+  writeFileSync(
+    join(repo, 'docs', 'plans', 'shipped.md'),
+    '# Shipped Plan\n\n**Status:** complete\n\n### Slice 1: Foundation\n\n- **Status:** merged in #91\n\nShipped.\n',
+    'utf8',
+  );
+  runGit(repo, ['add', '-A']);
+  runGit(repo, ['commit', '-m', 'feat: merge shipped/1'], {
+    env: { GIT_AUTHOR_DATE: '2026-12-18T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-18T10:00:00Z' },
+  });
+
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const snapshot = buildDashboardSnapshot(
+    [{ id: 'relay', name: 'Relay', path: realpathSync.native(repo) }],
+    {
+      version: 1,
+      projects: [{
+        id: 'relay',
+        observedAt: now,
+        assignments: [
+          {
+            id: 'a1',
+            state: 'completed',
+            sliceRef: 'active/1',
+            modelId: 'gemini-4-neon',
+            startedAt: Date.parse('2026-12-18T09:00:00Z'),
+            endedAt: Date.parse('2026-12-18T09:30:00Z'),
+            prOpenedAt: Date.parse('2026-12-18T09:15:00Z'),
+            ciGreenAt: Date.parse('2026-12-18T09:30:00Z'),
+            observedAt: now,
+          },
+          {
+            id: 's1',
+            state: 'started',
+            kind: 'session',
+            source: 't3',
+            modelId: 'claude-sonnet-4-6',
+            title: 'T3 · explore',
+            startedAt: Date.parse('2026-12-18T11:40:00Z'),
+            observedAt: now,
+          },
+        ],
+      }],
+    },
+    'relay',
+    now,
+  );
+
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const collectText = node => [node.textContent, ...node.children.map(collectText)].join(' ');
+  const controller = mountWorkView(root, snapshot, {
+    projectId: 'relay',
+    document: doc,
+    mountSlice: () => ({ update() {}, select() {}, setView() {}, renderInspector() {} }),
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  // Switch to Timeline tab and All range so all milestones (09:15, 09:30, 10:00) appear on the axis.
+  findAll(root, '.seg')[0].children.find(b => b.textContent === 'Timeline').click();
+  findAll(root, 'button').find(b => b.getAttribute('data-range') === 'all').click();
+
+  // Verify Color by switcher & legend work inside Shell C.
+  findAll(root, 'button').find(b => b.getAttribute('data-color-mode') === 'model').click();
+  assert.match(collectText(findAll(root, '.tl-legend')[0]), /Gemini 4 Neon/);
+  findAll(root, 'button').find(b => b.getAttribute('data-color-mode') === 'plan').click();
+  assert.match(collectText(findAll(root, '.tl-legend')[0]), /Active Plan.*Shipped Plan.*Ad-hoc session/);
+
+  // Verify milestone strip rendered from real buildDashboardSnapshot() milestones:
+  // pr-opened (09:15), ci-green (09:30), and clustered +2 (pr-merged + plan-finished at 10:00).
+  const pins = findAll(root, '.tl-pin');
+  assert.equal(pins.length, 3);
+  assert.deepEqual(pins.map(p => p.getAttribute('data-pin-kind')), ['pr-opened', 'ci-green', 'cluster']);
+
+  // Clicking the clustered pin opens Shell C's Inspector (and mobile inspector sheet) with both events.
+  pins[2].click();
+  const sheet = findAll(root, '.inspector-sheet')[0];
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.equal(findAll(root, '.inspector-sheet-title')[0].textContent, 'Milestone cluster');
+  assert.match(collectText(findAll(root, '.inspector')[0]), /PR #91 merged.*Shipped Plan finished/);
+
+  // Bottleneck slice active/1 displays bottleneck badge on row and callout in Inspector on click.
+  const activeSliceBtn = findAll(root, '.tl-slice-btn').find(b => b.getAttribute('data-slice-id') === 'active/1');
+  assert.equal(activeSliceBtn.getAttribute('data-bottleneck'), 'true');
+  activeSliceBtn.click();
+  assert.match(collectText(findAll(root, '.inspector')[0]), /Bottleneck · Waiting 2h 30m/);
 
   controller.destroy();
 });
