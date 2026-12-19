@@ -32,10 +32,11 @@ export function EmptyState({ icon, title, children, action = null }: StateProps 
 }
 
 /** Something that the person has to know about, such as data that is old. Nothing failed, so it does not interrupt. */
-export function Notice({ icon, title, children }: Omit<StateProps, "action"> & { icon: IconName }) {
+export function Notice({ icon, title, level = 3, children }: Omit<StateProps, "action"> & { icon: IconName; /** 2 directly below a screen's title. */ level?: 2 | 3 }) {
+  const Heading = level === 2 ? "h2" : "h3";
   return (
     <section className="w-full rounded-xl border border-amber/40 bg-amber/8 px-3.5 py-3">
-      <h3 className="flex items-center gap-2 font-semibold text-amber phone:text-base"><Icon name={icon} />{title}</h3>
+      <Heading className="flex items-center gap-2 font-semibold text-amber phone:text-base"><Icon name={icon} />{title}</Heading>
       <p className="mt-1 text-ink">{children}</p>
     </section>
   );

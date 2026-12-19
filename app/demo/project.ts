@@ -35,10 +35,12 @@ export interface ProjectOptions {
   /** Plans as linked worktrees have them. */
   worktreePlans?: readonly { plan: DemoPlan; branch: string }[];
   sessions?: readonly DemoTask[];
+  /** What waits for the person in the project's own chat. */
+  decision?: AvailableProject["decision"];
 }
 
 /** One invented project, with everything that follows from its plans. */
-export function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [] }: ProjectOptions, reader: DemoReader): DemoProject {
+export function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [], decision = null }: ProjectOptions, reader: DemoReader): DemoProject {
   const at = timeAt(now);
   const id = idOf(number);
   const index = indexText(plans);
@@ -87,7 +89,7 @@ export function demoProject({ number, name, now, plans, worktreePlans = [], sess
       planVersions: documents.map(({ plan, source, title, state, hash }) => ({ plan, source, title, state, hash })),
       progress: { completed: count("merged"), total: slices.length, inProgress: count("in progress") },
       activeCount: { coverage: "complete", verified: running.length },
-      decision: null,
+      decision,
       sources: {
         plans: "available", assignments: "available", worktrees: "available", assignmentsObservedAt: at(-1),
         noPlans: false, plansRef: null, plansBehindRef: null, plansCheckoutBehind: null, worktreesTotal: worktrees.length,

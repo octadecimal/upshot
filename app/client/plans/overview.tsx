@@ -1,0 +1,150 @@
+import { useState } from "react";
+import { Link } from "react-router";
+
+import { needsYou } from "../../shared/attention.ts";
+import type { AvailableProject, OverviewSection, ProjectSection } from "../../shared/project.ts";
+import { providerOf } from "../../shared/timeline/index.ts";
+import { useInbox, useNow, useOverview, useProject, useProjects, useQuota } from "../data/index.ts";
+import { linkTo, Screen } from "../frame/index.ts";
+import { Choice, clockTime, Meter, Popover, type Provider, ProviderMark } from "../ui/index.ts";
+import { plural, ProgressBar } from "./marks.tsx";
+import { allocation, coverageOf, nameOf, runningTasks, worktreeSummary } from "./work.ts";
+import { Decision, NoProjects, unavailableReason } from "./workspace.tsx";
+
+const box = "rounded-xl border border-edge bg-surface";
+type Filter = "all" | "active" | "waiting";
+type OverviewRow = OverviewSection["projects"][number];
+
+/** All projects on a wide page: what waits for the person, how far each project is, and which models work. */
+export function Overview() {
+  const overview = useOverview()?.data;
+  const projects = useProjects();
+  const inbox = useInbox()?.data ?? null;
+  const [filter, setFilter] = useState<Filter>("all");
+  if (overview === undefined || overview.projects.length === 0) return <Screen title="All projects"><NoProjects /></Screen>;
+  const needsOf = (id: string) => inbox === null ? 0 : needsYou(inbox, projects, id).count;
+  const decisions = projects.flatMap((project) => project.state === "available" && project.decision !== null ? [{ id: project.id, name: project.name, decision: project.decision }] : []);
+  const rows: Record<Filter, OverviewRow[]> = {
+    all: overview.projects,
+    active: overview.projects.filter(({ activeCount }) => activeCount.verified > 0),
+    waiting: overview.projects.filter(({ id }) => needsOf(id) > 0 || decisions.some((one) => one.id === id)),
+  };
+  const least = overview.activeCount.coverage === "incomplete" ? "+" : "";
+  return (
+    <Screen title="All projects">
+      <div className="flex flex-col gap-3">
+        {decisions.map(({ id, name, decision }) => <Decision key={id} decision={decision} name={name} to={linkTo("/list", { project: id })} />)}
+        <section aria-labelledby="projects" className={box}>
+          <header className="flex flex-wrap items-center gap-3 border-b border-hair px-3.5 py-2.5">
+            <h2 className="text-sm font-semibold" id="projects">{plural(overview.projects.length, "project")}</h2>
+            <p className="flex-1 text-sub">{runningWords(overview.activeCount)}</p>
+            <Choice
+              label="Which projects"
+              options={[
+                { value: "all", label: `All ${String(rows.all.length)}` },
+                { value: "active", label: `Active ${String(rows.active.length)}${least}` },
+                { value: "waiting", label: `Waiting ${String(rows.waiting.length)}` },
+              ]}
+              value={filter}
+              onChange={setFilter}
+            />
+          </header>
+          {rows[filter].length === 0
+            ? <p className="px-3.5 py-6 text-center text-sub">{filter === "active" ? "No project has a task that surely runs." : "Nothing waits for you."}</p>
+            : <ul className="divide-y divide-hair">{rows[filter].map((row) => <Row key={row.id} needs={needsOf(row.id)} row={row} />)}</ul>}
+        </section>
+        <Models projects={projects} running={overview.activeCount} />
+      </div>
+    </Screen>
+  );
+}
+
+function runningWords({ coverage, verified }: OverviewSection["activeCount"]): string {
+  if (coverage === "complete") return verified === 0 ? "Nothing running" : `${String(verified)} running`;
+  return verified === 0 ? "Running tasks not known" : `At least ${String(verified)} running`;
+}
+
+function Row({ row: { id, name, progress, activeCount }, needs }: { row: OverviewRow; needs: number }) {
+  const section = useProject(id);
+  const now = useNow();
+  const project = section?.data.state === "available" ? section.data : null;
+  const worktrees = project === null ? null : worktreeSummary(project);
+  return (
+    <li className="grid grid-cols-[minmax(12rem,1.2fr)_minmax(12rem,1fr)_minmax(12rem,1.2fr)_minmax(9rem,0.7fr)] items-center gap-x-5 gap-y-1 px-3.5 py-2.5 max-[900px]:grid-cols-2">
+      <div className="min-w-0">
+        <Link className="text-sm font-semibold underline-offset-2 hover:underline" to={linkTo("/list", { project: id })}>{name}</Link>
+        {worktrees === null ? null : <p className="text-xs text-dim">{`${worktrees.count} linked worktree${worktrees.count === "1" ? "" : "s"}${worktrees.changed === 0 ? "" : ` · ${String(worktrees.changed)} with changes`}`}</p>}
+      </div>
+      <div>
+        {progress === null ? <span className="text-sub">{project === null ? "Progress not known" : "No plans"}</span> : (
+          <>
+            <p className="flex flex-wrap items-center gap-x-2.5"><ProgressBar done={progress.completed} total={progress.total} />{`${String(progress.completed)} of ${String(progress.total)} merged`}</p>
+            {progress.inProgress === 0 ? null : <p className="text-xs text-mint">{plural(progress.inProgress, "slice")} in progress</p>}
+          </>
+        )}
+      </div>
+      <div>
+        <p className={activeCount.verified === 0 ? "text-sub" : "font-medium"}>{runningWords(activeCount)}</p>
+        {project === null ? null : <RunningModels project={project} />}
+      </div>
+      <div className="flex flex-col items-start gap-0.5 text-xs">
+        {needs === 0 ? null : <Link className="font-semibold text-amber underline-offset-2 hover:underline" to={linkTo("/needs-you", { project: id })}>{plural(needs, "thing needs you", "things need you")}</Link>}
+        <Coverage project={section?.data ?? null} />
+        {section === null || section.stale === null ? null : <span className="text-amber">{`Not read since ${clockTime(Date.parse(section.stale.since), now)}`}</span>}
+      </div>
+    </li>
+  );
+}
+
+function RunningModels({ project }: { project: AvailableProject }) {
+  const models = [...new Map(runningTasks([project]).map((task) => [task.model, task])).values()];
+  if (models.length === 0) return null;
+  return (
+    <ul className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-sub">
+      {models.map((task) => <li key={task.model} className="inline-flex items-center gap-1.25" title={task.model ?? undefined}><ProviderMark provider={providerOf(task)} />{nameOf(task.model)}</li>)}
+    </ul>
+  );
+}
+
+/** Whether Upshot knows all that happens in a project. Pressing it says what is missing. */
+function Coverage({ project }: { project: ProjectSection | null }) {
+  if (project === null) return <span className="text-dim">Not read yet</span>;
+  const gaps = project.state === "unavailable" ? [unavailableReason(project)] : coverageOf(project).gaps.map((gap) => `${gap}.`);
+  if (gaps.length === 0) return <span className="text-dim">Everything read</span>;
+  return (
+    <Popover
+      button={<>{project.state === "unavailable" ? "Could not be read" : "Not everything is known"}<span className="sr-only"> about {project.name}</span></>}
+      buttonClass="min-h-6 text-left font-semibold text-amber underline decoration-dotted underline-offset-2"
+      label={`What is not known about ${project.name}`}
+    >
+      {gaps.map((gap) => <p key={gap}>{gap}</p>)}
+    </Popover>
+  );
+}
+
+const COLORS: Readonly<Record<Provider, string>> = { claude: "bg-amber", codex: "bg-sky", antigravity: "bg-violet", other: "bg-sub" };
+
+/** Which models the running tasks use, with what is left for each. */
+function Models({ projects, running }: { projects: readonly ProjectSection[]; running: OverviewSection["activeCount"] }) {
+  const models = allocation(runningTasks(projects), useQuota()?.data.pools ?? []);
+  return (
+    <section aria-labelledby="models" className={`${box} px-3.5 py-2.5`}>
+      <header className="flex flex-wrap items-baseline gap-3"><h2 className="text-sm font-semibold" id="models">Models at work</h2><p className="text-sub">{runningWords(running)}</p></header>
+      {models.length === 0 ? <p className="mt-2 text-sub">No running task has reported its model.</p> : (
+        <>
+          <div aria-hidden="true" className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-full">{models.map(({ model, provider, count }) => <i key={model} className={COLORS[provider]} style={{ flexGrow: count }} />)}</div>
+          <ul className="mt-2.5 grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-x-6 gap-y-1.5">
+            {models.map(({ model, name, provider, count, left, isStale }) => (
+              <li key={model} className="flex items-center gap-2" title={model ?? undefined}>
+                <ProviderMark provider={provider} />
+                <span className="min-w-0 flex-1"><b className="font-semibold">{name}</b> <span className="text-sub">{plural(count, "task")}</span></span>
+                <Meter isStale={isStale} label={`Capacity for ${name}`} left={left} />
+                <span className="w-24 text-right text-xs text-sub">{left === null ? "No reading" : `${String(Math.round(left))}% left${isStale ? ", old" : ""}`}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
