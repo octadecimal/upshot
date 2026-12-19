@@ -665,13 +665,16 @@ Each part below says what the preview does with your data once that part exists.
     browser keeps it in its storage for one day, with its time: the project names, plan and
     slice titles and states, tasks, capacity readings, and the questions with your replies and
     comments. It holds no plan text, also not the words that a comment is about, and no list of
-    your devices. The copy is deleted when you sign out, when the page finds
-    it a day old or damaged, and when the page opens without a sign-in. If you never open the
+    your devices. The page gets the text of a plan when you open it, and forgets it when you leave
+    the plan. A comment that you typed and did not send is kept too, beside IDs for its place,
+    until you send or delete it or sign out. The copy of the data is deleted when you sign out,
+    when the page finds it a day old or damaged, and when the page opens without a sign-in. If you never open the
     page again, it stays until you clear the browser's data for this address.
   - **The address.** Your browser keeps the project, plan and screen that you look at in the
-    page's address, so they are also in the browser's history. While a tab is open it also
-    keeps how far you scrolled on each screen, in that tab's session storage. Closing the tab
-    deletes that, and `Sign out` does not.
+    page's address, so they are also in the browser's history, with the ID of a paragraph whose
+    comments you opened. While a tab is open it also keeps how far you scrolled on each screen
+    and in each plan, in that tab's session storage. Closing the tab deletes that, and `Sign out`
+    does not.
   - **As an app.** The page can be installed as an app. The build also holds a service worker, which
     keeps the app's own files in a browser and never an answer of the server. This PC's server
     does not give it out, so nothing uses it until phone access exists.
