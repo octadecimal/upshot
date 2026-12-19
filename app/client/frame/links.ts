@@ -39,6 +39,10 @@ export interface Params {
   question?: string | null;
   /** The ID of a comment, whose paragraph the plan reader then shows. */
   comment?: string | null;
+  /** `merged` shows merged slices too. */
+  show?: "merged" | null;
+  /** The one state of slices that a list shows. */
+  status?: string | null;
 }
 
 export function linkTo(path: Path, params: Params = {}): string {
@@ -58,6 +62,8 @@ export function useParameters(): Required<Params> {
     of: search.get("of"),
     question: search.get("question"),
     comment: search.get("comment"),
+    show: search.get("show") === "merged" ? "merged" : null,
+    status: search.get("status"),
   };
 }
 

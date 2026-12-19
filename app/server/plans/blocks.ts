@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lexer, type MarkedToken, type Token, type Tokens } from "marked";
 import { z } from "zod";
 
-import { type Block, type Inline, type PlanContent, planSliceSchema, planStateSchema } from "../../shared/plan.ts";
+import { type Block, type Inline, plainText, type PlanContent, planSliceSchema, planStateSchema } from "../../shared/plan.ts";
 import { buildSliceSnapshot } from "../library/index.ts";
 import { linkTarget } from "./links.ts";
 
@@ -268,11 +268,6 @@ function isKnown(token: Token): token is MarkedToken {
 
 function tokensOf(token: Tokens.Paragraph | Tokens.Text | Tokens.Tag): Token[] {
   return "tokens" in token ? token.tokens : [{ type: "text", raw: token.raw, text: token.text, escaped: false }];
-}
-
-/** The words of a text without its form. */
-export function plainText(nodes: readonly Inline[]): string {
-  return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
 }
 
 function readEntities(text: string): string {

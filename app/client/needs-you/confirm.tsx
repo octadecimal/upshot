@@ -2,13 +2,11 @@ import { useRef, useState } from "react";
 import { z } from "zod";
 
 import { closeRequestSchema, dismissRequestSchema, type Question, type Reply } from "../../shared/inbox.ts";
-import { ask, ConnectionProblem } from "../connection/index.ts";
+import { ConnectionProblem } from "../connection/index.ts";
 import { useIsConnected } from "../data/index.ts";
+import { post } from "../sending/index.ts";
 import { Button, Dialog, type SaveState, SaveStatus } from "../ui/index.ts";
 import { agentName, HERE } from "./parts.tsx";
-import type { Post } from "./send.ts";
-
-export const post: Post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
 
 /** Whether no answer came. Nobody knows then whether the request was carried out. */
 export function isLost(error: unknown): boolean {

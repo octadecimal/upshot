@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 
 import { type Question, type Reply, replyBodySchema } from "../../shared/inbox.ts";
+import type { Body } from "../sending/index.ts";
 
 /** Starts with `upshot.`, so that a sign-out deletes every draft. */
 const PREFIX = "upshot.reply-draft.";
@@ -20,7 +21,6 @@ const draftSchema = z.object({
 });
 /** A reply that the person is writing. */
 export type Draft = z.infer<typeof draftSchema>;
-export type Body = Reply["body"];
 
 export function readDraft(text: string | null): Draft | null {
   try {
@@ -35,10 +35,6 @@ export function readDraft(text: string | null): Draft | null {
 export function bodyOf({ option, note }: Pick<Draft, "option" | "note">): Body {
   const text = note.replace(/[^\P{Cc}\t\n\r]/gu, "").trim();
   return { option, note: text === "" ? null : text };
-}
-
-export function isSame(a: Body, b: Body): boolean {
-  return a.option === b.option && a.note === b.note;
 }
 
 /** A draft that changes a saved reply. */
