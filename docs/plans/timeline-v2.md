@@ -1,6 +1,6 @@
 # Timeline v2
 
-**Status:** proposed
+**Status:** complete
 
 Proposed on Dec 18, 2026 to upgrade the Command Center's Timeline tab with unmistakable merged plan/slice coloring, collapsible `Plan -> Slice -> Session/Task` hierarchy, multi-segment slice phase bars, and interactive timeline power features backed by plan/slice lifecycle timestamps. No slices are authorized yet.
 
@@ -23,6 +23,9 @@ Inspecting `assets/work-dashboard/timeline-view.js`, `assets/work-dashboard/work
 2. **Individual slices & hierarchy on the timeline (user, Dec 18, 2026):** Collapsible `Plan -> Slice -> Session/Task` hierarchy (keeping unlinked ad-hoc sessions visible in a pinned group), multi-segment slice bars (`implementation -> review -> waiting/testing -> merged`), and a `By Plan | Flat` view toggle.
 3. **Timeline power features & lifecycle timestamps (user, Dec 18, 2026):** `Color by: Status | Model | Plan` switcher, milestone pins on the time axis (PR opened, CI green, PR merged, plan finished), concurrency/parallelism sparkline, waiting/bottleneck tails, drag-to-zoom + live `Now` line, and richer plan/slice lifecycle timestamps (`authorizedAt`, `startedAt`, `mergedAt`, `mergePr`) in the dashboard snapshot.
 4. **Merge policy (user, Dec 18, 2026):** Merge on green throughout the plan, build, and slices.
+5. **Offline Git history & shared milestone sanitization (PR #221):** Derive plan and slice lifecycle timestamps strictly from verified default-branch commits (`resolved.defaultOid`, or clean `main`/`master` `headOid` in local-only repositories) without fabricating `startedAt`, `mergedAt`, or `completedAt`, and validate optional `prOpenedAt`/`ciGreenAt` and overlay `milestones[]` through the shared sanitizer in `tools/dashboard/observations.mjs` (enforced independently in `stage.mjs` and `buildDashboardSnapshot()`), dropping foreign `plan`/`sliceRef` references. Keep `tools/dashboard/plan-history.mjs` registered in `HELPERS` (`plan tools`) in `tests/out_of_box.py` and keep `assets/work-dashboard/slice-view.js` strictly zero-import and unchanged.
+6. **Canonical plan keys, scoped jumps, and no fabricated plan PRs (PR #225):** Canonicalize plan filenames (`alpha.md`), slugs (`alpha`), and slice references (`alpha/1`) through `normalizePlanKey()` across Timeline filters, hierarchy builders, overlays, and color modes; scope Timeline slice-jump links strictly to slices present in the active project's loaded plans; and never fabricate a plan-level `PR #N` on complete plan rollup bars (pair complete plans with a geometric completion marker and `Complete` / `merged/total` pill).
+7. **Pure zero-DOM overlays, preserved semantic cues, and scoped milestone pins (PR #227):** Keep `assets/work-dashboard/timeline-overlays.js` pure and zero-DOM at import time with zero DOM HTML sinks or inline `style` attributes, creating all milestone marker glyphs via `createElementNS`. Preserve `var(--amber)` waiting tails, `var(--merged)` merge-cap / `PR #N` pills, and `var(--violet)` ad-hoc sessions (under `Color by: Plan`) across all `Color by` modes, keep every milestone pin button tagged with `.tl-pin` inside `.tl-milestone-track` aligned with `.axis-t`, and scope milestone drill-down inspection strictly to the active project's loaded plans and slices.
 
 ## Proposed design conventions
 
