@@ -123,7 +123,9 @@ Rules:
 
 ### Slice 5: Follow-up fixes for Timeline v2 zoom, drag Escape, live update, and pill width
 
-- **Status:** proposed
+- **Status:** superseded by [timeline-redesign/4](timeline-redesign.md#slice-4-timeline-header-live-and-grid-layer)
+
+Replaced on Dec 19, 2026 by the redesign's header slice, which removes the zoom buttons and carries the fixes that still apply.
 
 **Outcome** Fix the post-merge defects reported by the Claude Opus 5.5 cross-provider review of `timeline-v2/4` in PR #226 (`Review: timeline-v2/4`, Dec 18, 2026) so zooming out preserves the viewed window, `Escape` mid-drag suppresses row selection, live `update()` refreshes do not discard active drags, and completed-plan `Complete · M/T merged` pills are not truncated on desktop.
 
