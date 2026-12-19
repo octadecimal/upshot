@@ -1,7 +1,11 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
-import { type Connection, useConnection, useServer } from "../data/index.ts";
-import { LiveDot, Popover, Sheet } from "../ui/index.ts";
+import { sessionSchema } from "../../shared/sign-in.ts";
+import { ask } from "../connection/index.ts";
+import { type Connection, useConnection } from "../data/index.ts";
+import { endSignIn, reportProblem } from "../sign-in/index.tsx";
+import { Button, LiveDot, Popover, Sheet } from "../ui/index.ts";
 import { useSheet } from "./links.ts";
 
 const CONNECTIONS: Readonly<Record<Connection, { name: string; text: string }>> = {
@@ -45,11 +49,31 @@ export function ConnectionSheet() {
 
 function ConnectionText() {
   const { text } = CONNECTIONS[useConnection()];
-  const server = useServer();
+  const [isLeaving, setLeaving] = useState(false);
+  const leave = () => {
+    setLeaving(true);
+    void endSignIn();
+  };
   return (
-    <div className="flex flex-col gap-2 text-sub phone:text-[0.9375rem]">
+    <div className="flex flex-col items-start gap-2 text-sub phone:text-[0.9375rem]">
       <p>{text}</p>
-      {server === null ? null : <p className="text-dim">Version {server.data.version}</p>}
+      <BuildLine />
+      <Button className="mt-1 phone:w-full" pending={isLeaving} onClick={leave}>Sign out</Button>
     </div>
   );
+}
+
+/** Asks the server each time that the panel opens, so it also finds out whether the server still answers. */
+function BuildLine() {
+  const [text, setText] = useState("Reading the version");
+  useEffect(() => {
+    let isShown = true;
+    ask("GET", "/api/session", sessionSchema)
+      .then(({ version, build }) => { if (isShown) setText(`Version ${version}, build ${build}`); })
+      .catch((error: unknown) => {
+        if (isShown && !reportProblem(error)) setText("The version could not be read. Close this and try again.");
+      });
+    return () => { isShown = false; };
+  }, []);
+  return <p className="text-dim">{text}</p>;
 }

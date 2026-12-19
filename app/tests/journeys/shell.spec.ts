@@ -2,10 +2,18 @@ import { expect, mergeTests, type Page } from "@playwright/test";
 
 import { type DemoFile, readDemo } from "../../build/demo.ts";
 import { PARENTS } from "../../client/frame/links.ts";
-import { test as served } from "./built-server.ts";
+import { connection, test as served } from "./built-server.ts";
 import { enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
 
-const test = mergeTests(served, checked);
+/** Each test starts signed in to a server of its own. */
+const test = mergeTests(served, checked).extend({
+  baseURL: async ({ installation }, use) => { await use(new URL(await installation.link()).origin); },
+  page: async ({ page, installation }, use) => {
+    await page.goto(await installation.link());
+    await expect(connection(page)).toBeVisible();
+    await use(page);
+  },
+});
 const LONG_NAME = "Customer identity and access management for every regional storefront";
 const PHONE_TABS = ["Needs you 4", "Running 7", "Plans", "Quota a limit is used up"];
 const VIEWS = ["Plan", "List", "Board", "Graph", "Timeline"];
@@ -144,11 +152,18 @@ test.describe("on a phone", () => {
     const opener = page.getByRole("link", { name: "Connection: Demo" });
     await opener.click();
     await expect(page.getByRole("dialog", { name: "Connection" })).toBeVisible();
+    await expect(page.getByText(/^Version 4\.0\.0\S*, build [0-9a-f]{12}$/)).toBeVisible();
     await expectSound(page, "the connection sheet");
-    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(opener).toBeFocused();
+    await expect(page).toHaveURL("/plans");
+
+    // Going back takes a moment, so a second press can come before the sheet is gone.
+    await opener.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.evaluate("const close = document.querySelector('dialog [aria-label=Close]'); close.click(); close.click();");
+    await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page).toHaveURL("/plans");
   });
 

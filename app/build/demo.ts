@@ -8,7 +8,6 @@ import type { DemoScenario } from "../demo/index.ts";
 import { openDemoCore } from "../server/data/index.ts";
 import type { Section } from "../shared/sections.ts";
 
-const FILE = "demo.json";
 /** The same in every build, so that equal sources give equal files. */
 const RUN = { runId: "00000000-0000-4000-8000-000000000000", build: "000000000000", version: "4.0.0-preview" };
 
@@ -32,17 +31,12 @@ export async function readDemo(scenario: DemoScenario = "busy"): Promise<DemoFil
   }
 }
 
-/** Puts the demo's data beside the page, in a build and on the development page, until the server sends real data. */
+/** Puts the demo's data beside the built page, until the server sends real data. */
 export function demoData(): Plugin {
   return {
     name: "upshot-demo",
-    configureServer: ({ middlewares }) => {
-      middlewares.use(`/${FILE}`, (_request, response, next) => {
-        readDemo().then((demo) => { response.setHeader("content-type", "application/json").end(JSON.stringify(demo)); }, next);
-      });
-    },
     async generateBundle() {
-      this.emitFile({ type: "asset", fileName: FILE, source: JSON.stringify(await readDemo()) });
+      this.emitFile({ type: "asset", fileName: "demo.json", source: JSON.stringify(await readDemo()) });
     },
   };
 }

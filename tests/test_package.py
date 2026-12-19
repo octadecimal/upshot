@@ -722,9 +722,9 @@ def root_package_problems(package: dict) -> list[str]:
     return [f"package.json has {key}" for key in ROOT_PACKAGE_FORBIDDEN_KEYS if key in package]
 
 
-# How many tracked files each folder may hold. Only the user's review raises the whole repository's 512.
-# The cutover slice of the 4.0 plan raises app/ to 165.
-FILE_BUDGET = {"": 512, "app/": 125, "dist/": 40}
+# How many tracked files each folder may hold. Only the user's review raises a limit. On Dec 19, 2026 the user
+# chose 800 for the whole repository and 450 for app/.
+FILE_BUDGET = {"": 800, "app/": 450, "dist/": 40}
 # Files that may pass 256 KiB, which holds a submission for a reviewer and does not block it.
 #   - Decision 43 of the 2.0 plan keeps the hash file in one piece. Git stores it as 300,365 bytes.
 #   - React DOM is one module, which no bundler can split, and minifying it would hide code from a scan.
@@ -1710,6 +1710,18 @@ class PackageTests(unittest.TestCase):
         adding = (skills / "upshot-build/references/adding-slices.md").read_text(encoding="utf-8")
         self.assertIn("](../../../references/guidance-preflight.md", adding)
 
+    def test_build_checks_its_thread_before_it_records_a_pick(self) -> None:
+        build = (PLUGIN_ROOT / "skills/upshot-build/SKILL.md").read_text(encoding="utf-8")
+        before_pick = build.split("\n## 1. Choose the slices\n", 1)[0]
+        self.assertIn("**Check which thread this is.**", before_pick)
+        check = before_pick.split("**Check which thread this is.**", 1)[1].split("**Check the installed guidance.**", 1)[0]
+        self.assertIn("](../upshot-plan/planning-with-plans.md#6-hand-off-to-a-build)", check)
+        # The entry skill is loaded again after every compaction, so its row carries the rule too.
+        start = (PLUGIN_ROOT / "skills/upshot-start/SKILL.md").read_text(encoding="utf-8")
+        rows = [line for line in start.splitlines() if line.startswith("|") and "](../upshot-build/SKILL.md)" in line]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("own top-level thread", rows[0])
+
     def test_guidance_preflight_keeps_its_limits(self) -> None:
         path = PLUGIN_ROOT / "references/guidance-preflight.md"
         text = " ".join(path.read_text(encoding="utf-8").split())
@@ -1823,7 +1835,8 @@ class PackageTests(unittest.TestCase):
 
     def test_tracked_files_fit_the_directory_limits(self) -> None:
         # Anthropic's pre-submission checklist: 512 files or fewer, each file that is not an image
-        # or a font under 256 KiB, and a README of at least 40 words outside code blocks.
+        # or a font under 256 KiB, and a README of at least 40 words outside code blocks. The user chose
+        # on Dec 19, 2026 to go past 512 files, so FILE_BUDGET holds the count to the user's own limit.
         names = tracked_files(PLUGIN_ROOT)
         sizes = {name: (PLUGIN_ROOT / name).stat().st_size for name in names if (PLUGIN_ROOT / name).is_file()}
         self.assertEqual(budget_problems(names, sizes), [])
@@ -1882,10 +1895,10 @@ class PackageTests(unittest.TestCase):
         def files(folder: str, count: int) -> list[str]:
             return [f"{folder}{number}.txt" for number in range(count)]
 
-        self.assertEqual(budget_problems(files("docs/", 512), {}), [])
-        self.assertEqual(budget_problems(files("docs/", 513), {}), ["the repository holds 513 files, and the limit is 512"])
+        self.assertEqual(budget_problems(files("docs/", 800), {}), [])
+        self.assertEqual(budget_problems(files("docs/", 801), {}), ["the repository holds 801 files, and the limit is 800"])
         self.assertEqual(budget_problems(files("dist/", 41), {}), ["dist/ holds 41 files, and the limit is 40"])
-        self.assertEqual(budget_problems(files("app/", 126), {}), ["app/ holds 126 files, and the limit is 125"])
+        self.assertEqual(budget_problems(files("app/", 451), {}), ["app/ holds 451 files, and the limit is 450"])
         limit = 256 * 1024
         self.assertEqual(budget_problems([], {"dist/x.mjs": limit - 1, "assets/x.png": limit, **dict.fromkeys(LARGE_FILES, limit)}), [])
         self.assertEqual(budget_problems([], {"dist/x.mjs": limit}), ["dist/x.mjs is 256 KiB or more"])

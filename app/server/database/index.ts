@@ -4,7 +4,6 @@ import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { privateDirectory } from "../library/index.ts";
 import { activity } from "./migrations/activity.ts";
 import { devices } from "./migrations/devices.ts";
 import { inbox } from "./migrations/inbox.ts";
@@ -48,15 +47,6 @@ export interface Database {
   /** Calls back after each change to an area. A change that another process made is seen within a second. */
   watch(area: string, changed: () => void): () => void;
   close(): void;
-}
-
-/** The private folder for everything that 4.0 adds. 3.x never reads it. */
-export function appFolder(home: string): string {
-  const store = join(home, ".upshot-dashboard");
-  privateDirectory(store, true);
-  const folder = join(store, "app");
-  privateDirectory(folder, true);
-  return folder;
 }
 
 /** Opens the app's one database in `folder`, creating it and bringing every area up to date. */

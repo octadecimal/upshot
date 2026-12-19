@@ -111,8 +111,8 @@ The other rules on this page stay true until the slice that changes them merges:
   [Slice 6](docs/plans/dashboard-4.md#slice-6-quota-collection) allows fixed
   provider commands. Slices 15 and 16 add the login entry and Tailscale.
 - Every tracked file is under 256 KiB, apart from the list in the package test, and
-  there are at most 512. The same test holds a budget for `app/` and `dist/`. Only
-  the user's review raises 512.
+  there are at most 800. The same test holds a budget for `app/` and `dist/`. Only
+  the user's review raises a limit.
 - `dist/` holds built files, and nobody edits them by hand. Only Slices 1, 7, 17, 19
   and 20 and the releases from 4.0.0 on commit a build. A 3.x release leaves `dist/`
   alone, and it ships the last preview build.

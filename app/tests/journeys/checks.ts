@@ -10,8 +10,7 @@ export const test = base.extend<{ problems: string[] }>({
     async ({ page }, use) => {
       const problems: string[] = [];
       page.on("console", (message) => {
-        // Browsers ask for this file by themselves. The app has no icon yet.
-        if (message.type() === "error" && !message.location().url.endsWith("/favicon.ico")) problems.push(message.text());
+        if (message.type() === "error") problems.push(message.text());
       });
       page.on("pageerror", (error) => { problems.push(error.message); });
       await use(problems);

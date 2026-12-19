@@ -26,6 +26,8 @@ export function Popover({ label, button, buttonClass, children }: PopoverProps) 
         onClick={(event) => {
           if (event.target instanceof Element && event.target.closest("a") !== null) event.currentTarget.hidePopover();
         }}
+        // Filled before it shows, so that it is never drawn empty. Emptied after it closed, so that the focus can go back first.
+        onBeforeToggle={({ newState }) => { if (newState === "open") setOpen(true); }}
         onToggle={({ newState }) => { setOpen(newState === "open"); }}
       >
         {isOpen ? children : null}

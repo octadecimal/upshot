@@ -150,10 +150,10 @@ Crossing either limit holds a submission for a reviewer. It does not block it.
   Minifying React DOM would meet the size limit and hide code from the scan, which
   is worse.
 - A package test holds the file budget: `dist/` at most 40, `app/` with its tests at
-  most 125 until the cutover and 165 after it, and 512 in all. There are 344 files
-  today, and Slice 1 removes eight copies of one mockup. The cutover removes about
-  28, which makes room for Slices 19 and 20. A slice that would pass a limit merges
-  or removes files. Raising 512 needs the user's review.
+  most 450, and 800 in all. The user chose 450 and 800 on Dec 19, 2026. A directory
+  submission past 512 files waits for a reviewer and is not blocked. A slice that
+  would pass a limit merges or removes files. Raising a limit needs the user's
+  review.
 - The ZIP for OpenAI's directory leaves out `app/`, because the built files in it are
   readable and run without it. No Markdown page links into `app/`, or the ZIP would
   hold a dead link.
@@ -496,43 +496,46 @@ Rules:
 
 ### Slice 3: Server and PC sign-in
 
-- **Status:** in progress
+- **Status:** merged in #248
 - **Merge:** on green
 - **Depends on:** Slice 1
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`upshot dashboard next` starts this person's one server, makes it prove itself and opens a
+signed-in page. `--no-open` prints the link, and `status`, `stop` and `sign-out` manage the
+server. Every request passes one layer of checks before any route. The server opens the data
+core from Slice 2 when it starts and closes it in its clean stop. No route shows that data yet.
 
-**Outcome** `upshot dashboard next` starts the Fastify server on this PC, proves
-which server it reached, and opens a signed-in page.
+Rules:
 
-The slice covers:
-
-- The PC listener, the route and service structure, typed errors with no internal
-  detail, security headers, body limits, and the checks in
-  [Security model](#security-model) as one layer that runs before any route.
-- Every route declares its audience, PC only or PC and phone. PC only is the default.
-  Slice 16 registers only the second kind on the device listener.
-- The installation key, the proof and its check in the command and the page.
-- PC sign-in with tokens held in memory for at most 30 days, sign-out, and a command
-  that ends every session. A refusal says whether the session ended or the person
-  signed out, because only the second clears drafts.
-- One server per user: a lock with an owner check, the port saved so the address
-  stays the same, the move to another port in the threat table, and recovery from a
-  stale lock. The 3.x server keeps its own folder and port.
-- `next`, `next status` and `next stop`, and the empty modules that the shared files
-  table names.
-- A clean stop: streams close, writes finish, the database closes, within five seconds.
-- A test that the server makes no outbound connection, run against a fresh build.
-
-**Verify** Tests send a wrong `Host`, a wrong, missing and `null` `Origin`, a form
-post, a cross-site request, no token, a reused and an expired ticket, an oversized
-body and a request with Tailscale headers, and expect a refusal from each. Two starts
-at once leave one server. A foreign program on the port is never sent a ticket. A
-browser test in Chromium and Firefox stops the server with a page open, puts another
-program on its port, and shows that the program receives no token and no text. A token
-from before a restart is refused. A page on another local port reads nothing. The
-address holds no ticket after sign-in.
+- An area fills its own `app/server/<area>/index.ts` and `app/cli/<area>/index.ts`. The lists
+  that register them do not change.
+- Make a route with `route` in `app/server/http`. It needs a session and is PC only unless it
+  says `audience: "pc-and-phone"`. Only proving, signing in and Upshot's commands use
+  `routeWithoutSession`. Refuse with a `Problem`, whose message the person may read.
+- The page calls the server only through `ask` in `app/client/connection`, which checks the
+  proof before each request. Save data in the browser under a name that starts with
+  `upshot.`, so that a sign-out deletes it.
+- `SESSION_ENDED` and `SIGNED_OUT` in `app/shared/sign-in.ts` differ: only the second clears drafts.
+- An area gets the open database as `data.database` and the sections as `data.sections` in its
+  `AreaContext`. Only `startServer` opens and closes the core. `run` in a proof is the same ID
+  as `runId` in the server's section and stream.
+- Give the stop each thing to close with `stop.add("streams" | "writes" | "database", close)`,
+  also for a write that begins while the server stops. A whole stop takes less than five seconds.
+- Once a stop begins, every request gets status 503 with the code `SERVER_STOPPING`. A page
+  treats that as unreachable, and a command waits for the next server.
+- A proof holds for one connection. A command sends its key only over the `Loopback` that
+  carried the proof, and never opens a second one for it.
+- A server's process finds the command's home folder through `homedir()`. Start one only with
+  `startServerProcess`, and give a test its own home folder.
+- When a start can fail for a reason that a person can act on, give it a code in `EXIT_CODES`
+  and a message in `app/cli/next`.
+- Files go in `openPrivateFolder`. SQLite holds `server.lock` while a server runs, so a crash
+  leaves no stale lock. Never replace that file.
+- Only `app/cli/loopback` may call a server, and it takes a port and no host. Only
+  `app/server/port` may open a connection from the server, to see whether a port is taken. Log
+  event names, counts and codes only.
+- A process test uses `Installation` in `app/tests/journeys/built-server.ts`, which has a home
+  folder of its own.
 
 ### Slice 4: Live stream and connection state
 
@@ -581,42 +584,39 @@ the server and sees fresh data after the steps that the state asks for.
 
 ### Slice 5: App shell and shared components
 
-- **Status:** in progress
+- **Status:** merged in #251
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+Added the phone and desktop frames, the theme and the shared components, inside Slice 3's
+sign-in gate. Every screen has its own address and a placeholder in its own folder. The
+project, plan, worktree, slice and open sheet live in the address, so Back, a reload and a
+copied link work. The built page shows invented projects from `demo.json`. The browser's own
+`<dialog>` and `popover` took the place of Radix, which is no longer a dependency.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), phone direction A's
-navigation and the desktop bar; [desktop baseline](mockups/dashboard-4/8.html), its
-top bar
+Rules:
 
-**Outcome** The phone and desktop frames, the theme and the shared components
-exist, so screens can be built side by side.
-
-The slice covers:
-
-- Desktop: one bar with the brand and version, the project and plan path, the
-  tabs Plan, List, Board, Graph and Timeline, then "N need you", "N running",
-  capacity, connection, and icon buttons for Insights and Settings. It wraps below
-  about 1250px. Plan and project live in the URL.
-- Phone, at 700px and below: the four tabs with badges, a back stack that the
-  browser's Back button follows, project filters, and sheets that Back and Escape
-  close.
-- Theme tokens from the baseline with the color meanings kept, system fonts, and
-  contrast measured and corrected.
-- One of each shared component: button, field, dialog, sheet, popover, tabs,
-  empty, loading and error states, save feedback, provider and stage marks, the
-  reply state mark with its wording, and the meter.
-- A placeholder for every screen, with a short empty state. Screens receive data
-  through one interface. The demo data satisfies it here, and Slice 4's store next.
-- No inline script or injected style breaks the content policy. Radix's scroll lock
-  adds a style element, so give it the page's nonce or replace it.
-
-**Verify** Browser tests at every width check navigation, deep links, Back, focus
-return, keyboard order, 125% text, no sideways scroll, no content policy error and
-no accessibility violation, with a long project name and no projects.
+- A screen is a component in its own folder under `app/client/`, drawn inside `Screen` from
+  `app/client/frame/`. The shell has the address, the parent for Back and the navigation of
+  every screen already, so a screen's slice fills its folder and edits no shared list.
+- Links come from `linkTo`, and `useParameters` reads what the address names. A selection that a
+  person may share or go back from goes in the address, through `Params`.
+- Screens read data only through the hooks in `app/client/data/index.ts`. Slice 4 puts live data
+  into `store.ts` with `replaceAll`, deletes `data/demo.ts` and `app/build/demo.ts`, and adds its
+  states to `Connection`.
+- A control, mark or state that two screens need goes in `app/client/ui/` and into
+  `app/client/gallery.tsx`, which is checked at every width. `npm run dev` shows it at
+  `/gallery.html`.
+- A modal is `Dialog` or `Sheet`, and a small panel is `Popover`. A sheet that Back closes uses
+  `useSheet`. None of them adds a style element, which the content policy would block.
+- The theme has only colors with a meaning, and a test measures their contrast. Tailwind's own
+  palette is off, so a class such as `bg-slate-900` does nothing.
+- A phone is what `PHONE` in `frame/links.ts` says, and the `phone:` variant has the same words.
+  Below 1400px the `compact:` variant leaves out words in the desktop's bar.
+- Tests use `expectSound` in `app/tests/journeys/checks.ts` for accessibility and sideways scroll.
+  Its `test` fails on anything the page reports, such as a content policy error.
+- `needsYou`, `bindingWindow` and `findVersion` in `app/shared/` decide what counts, which limit
+  binds and which plan version a link means. No screen decides that again.
 
 ### Slice 6: Quota collection
 
@@ -1321,8 +1321,9 @@ These are not slices, and no slice does them:
   Pairing a real phone is still a final step.
 - **A PC shared with someone untrusted** is only partly protected, as the threat table
   says. A stopped server cannot hold its port.
-- **The file limit is close.** The budget leaves about ten files for other work until
-  the cutover. A slice that needs more removes some first.
+- **The repository passes 512 files.** By the user's decision of Dec 19, 2026 the
+  limit is 800 in all and 450 in `app/`. A directory submission past 512 files waits
+  for a reviewer and is not blocked.
 - **The server is one more thing running all day.** Slice 15 reports its memory and
   processor use at rest. Aim for under 150 MB and no measurable load with no page open
   and quota off.

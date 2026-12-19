@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import type { PlanDocument, PlanSource } from "../../shared/plan.ts";
 import { ActivityLog } from "../activity/index.ts";
-import { appFolder, type Database, openDatabase } from "../database/index.ts";
+import { type Database, openDatabase } from "../database/index.ts";
+import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
 import { type FolderWatcher, Snapshots } from "../snapshots/index.ts";
 
@@ -30,7 +31,10 @@ export interface DataCore {
   plan: (projectId: string, plan: string, source: PlanSource) => PlanDocument | null;
   /** Builds every section again, and resolves when that is done. */
   refresh: () => Promise<void>;
-  /** Stops the checks and the worker, then closes the database. It may be called twice. */
+  /**
+   * Stops the checks and closes the database at once, then resolves when the worker ended. The worker waits for
+   * a Git command that runs, so a caller that cannot wait still leaves a closed database. It may be called twice.
+   */
   close: () => Promise<void>;
 }
 
@@ -39,7 +43,7 @@ export interface DataCore {
  * file comes from a newer version. Whoever opens it also closes it.
  */
 export function openDataCore({ home, build, version, runId = randomUUID(), workerFile = WORKER, now = () => Date.now(), watchFolders }: DataCoreOptions): DataCore {
-  const database = openDatabase(appFolder(home));
+  const database = openDatabase(openPrivateFolder(home, { create: true }).path);
   const sections = new SectionStore(now);
   const server = { runId, version, build, startedAt: new Date(now()).toISOString() };
   sections.set({ name: "server", data: { ...server, ready: false } });
@@ -53,7 +57,14 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
     database,
     plan: (projectId, plan, source) => snapshots.plan(projectId, plan, source),
     refresh: () => snapshots.refresh(),
-    close: () => closing ??= snapshots.close().finally(() => { database.close(); }),
+    close: () => {
+      if (closing === null) {
+        closing = snapshots.close();
+        // Nothing writes any more: a run that still waits for the worker ends without an answer.
+        database.close();
+      }
+      return closing;
+    },
   };
 }
 

@@ -56,7 +56,7 @@ function Shell() {
       {isPhone ? null : <DesktopBar />}
       <Content />
       {isPhone ? <><PhoneTabs /><ConnectionSheet /></> : null}
-      <ScrollRestoration />
+      <ScrollRestoration storageKey="upshot.scroll" />
     </div>
   );
 }

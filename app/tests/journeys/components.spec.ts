@@ -7,7 +7,8 @@ import { build } from "vite";
 import { enlargeText, expectSound, test as base, WIDTHS } from "./checks.ts";
 
 const ADDRESS = "http://gallery.invalid/";
-const POLICY = "default-src 'self'; base-uri 'none'; frame-ancestors 'none'";
+/** As strict as the server's, for what a component could break. */
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'";
 
 /** Opens the component gallery under the server's content policy. Nothing leaves the test: each file comes from memory. */
 const test = base.extend<{ gallery: null }, { files: ReadonlyMap<string, string | Uint8Array> }>({
@@ -93,6 +94,16 @@ test("a popover opens below its button and closes with Escape, a press outside a
   await opener.click();
   await link.click();
   await expect(link).toBeHidden();
+});
+
+test("a popover has its content before the browser first draws it", async ({ page }) => {
+  const text = await page.evaluate(`(async () => {
+    const opener = [...document.querySelectorAll("button")].find((one) => one.textContent === "Open the popover");
+    opener.click();
+    await new Promise(queueMicrotask);
+    return document.querySelector(":popover-open").textContent;
+  })()`);
+  expect(text).toBe("A link inside");
 });
 
 test("a form that is being sent is sent once, keeps its focus, and says how it went", async ({ page }) => {
