@@ -118,6 +118,19 @@ body {
   fill: var(--amber);
 }
 
+.brand-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  font: 600 10px/1.3 var(--font-mono);
+  letter-spacing: 0.02em;
+  color: var(--sub);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  white-space: nowrap;
+}
+
 .sel-wrap {
   display: inline-flex;
   align-items: center;

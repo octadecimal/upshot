@@ -2851,3 +2851,28 @@ test('Overview worktree chips and Project-view collapsible Linked Worktrees draw
 
   controller.destroy();
 });
+
+test('dashboard snapshot includes package upshotVersion and topbar renders .brand-version badge', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const snapshot = buildDashboardSnapshot([], null, undefined, now);
+  assert.equal(snapshot.upshotVersion, pkg.version);
+
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const controller = mountWorkView(root, snapshot, { document: doc });
+  const badge = findAll(root, '.brand-version')[0];
+  assert.ok(badge, 'topbar brand should render .brand-version when upshotVersion is present');
+  assert.equal(badge.textContent, `v${pkg.version}`);
+  assert.equal(badge.title, `Upshot v${pkg.version}`);
+  assert.equal(badge.getAttribute('aria-label'), `Upshot version ${pkg.version}`);
+
+  controller.update({ ...snapshot, upshotVersion: '9.9.9-rc.1' });
+  const updatedBadge = findAll(root, '.brand-version')[0];
+  assert.equal(updatedBadge.textContent, 'v9.9.9-rc.1');
+
+  controller.update({ version: 1, observedAt: snapshot.observedAt, projects: [], pools: [] });
+  assert.equal(findAll(root, '.brand-version').length, 0, 'topbar omits .brand-version when upshotVersion is absent');
+
+  controller.destroy();
+});

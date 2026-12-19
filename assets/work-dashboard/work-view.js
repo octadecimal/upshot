@@ -743,7 +743,16 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
 
   function renderTopbar() {
     topbarEl.replaceChildren();
-    const brand = el(doc, 'div', 'brand', createUpshotLogo(doc), el(doc, 'span', '', 'Upshot'));
+    const brandChildren = [createUpshotLogo(doc), el(doc, 'span', '', 'Upshot')];
+    const upshotVersion = cleanDisplayText(state.snapshot?.upshotVersion);
+    if (upshotVersion) {
+      const label = /^v/i.test(upshotVersion) ? upshotVersion : `v${upshotVersion}`;
+      const versionBadge = el(doc, 'span', 'brand-version', label);
+      versionBadge.title = `Upshot ${label}`;
+      versionBadge.setAttribute('aria-label', `Upshot version ${upshotVersion}`);
+      brandChildren.push(versionBadge);
+    }
+    const brand = el(doc, 'div', 'brand', ...brandChildren);
     topbarEl.append(brand);
 
     // Project selector
