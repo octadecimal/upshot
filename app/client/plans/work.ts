@@ -1,40 +1,16 @@
 import type { AvailableProject, ProjectSection, Task } from "../../shared/project.ts";
 import { bindingWindow, type QuotaPool } from "../../shared/quota.ts";
-import type { Provider } from "../ui/index.ts";
+import { isRunning, modelName, type Provider, providerOf, spanOf } from "../../shared/timeline/index.ts";
 
 /** What runs now, as far as Upshot knows: a task whose last report is recent. */
 export function runningTasks(projects: readonly ProjectSection[]): Task[] {
-  return projects.flatMap((project) => project.state === "available" ? project.tasks.filter(({ active, evidence }) => active && evidence === "current") : []);
+  return projects.flatMap((project) => project.state === "available" ? project.tasks.filter(isRunning) : []);
 }
 
-const PROVIDERS: readonly (readonly [Provider, RegExp])[] = [
-  ["codex", /\b(?:codex|openai|chatgpt|astra|terra|luna|sol)\b|gpt[-_ ]?\d/],
-  ["claude", /\b(?:claude|anthropic|opus|sonnet|haiku|fable)\b/],
-  ["antigravity", /\b(?:antigravity|gemini|google|neon|hydrogen|carbon)\b/],
-];
-
-/** Which provider a task runs on, from the most certain thing that its report names. */
-export function providerOf({ poolIds, harness, subscription, model }: Pick<Task, "poolIds" | "harness" | "subscription" | "model">): Provider {
-  for (const text of [...poolIds, harness, subscription, model]) {
-    const found = PROVIDERS.find(([, pattern]) => pattern.test(text?.toLowerCase() ?? ""));
-    if (found !== undefined) return found[0];
-  }
-  return "other";
-}
-
-/** A model's name for people, from an identifier such as `claude-opus-5-5`. */
-export function modelName(raw: string | null): string {
-  const name = raw?.trim().replace(/^(?:openai|anthropic|google|codex|claude|antigravity):/i, "") ?? "";
-  if (name === "") return "Unknown model";
-  // A name with a space is already one for people.
-  if (name.includes(" ")) return name;
-  return name
-    .replace(/[-_]\d{8}$/, "")
-    .replace(/(?<=\d)[-_](?=\d)/g, ".")
-    .split(/[-_]+/)
-    .map((word) => word.toLowerCase() === "gpt" ? "GPT" : word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ")
-    .replace(/^GPT (?=\d)/, "GPT-");
+/** A model's name for people, also when a task did not say which one it uses. */
+export function nameOf(model: string | null): string {
+  const name = modelName(model ?? "");
+  return name === "" ? "Unknown model" : name;
 }
 
 export interface Allocation {
@@ -58,7 +34,7 @@ export function allocation(tasks: readonly Task[], pools: readonly QuotaPool[]):
       .sort((a, b) => (a.remaining ?? 0) - (b.remaining ?? 0))[0];
     const [first] = own;
     return {
-      model, count: own.length, name: modelName(model), provider: first === undefined ? "other" : providerOf(first),
+      model, count: own.length, name: nameOf(model), provider: first === undefined ? "other" : providerOf(first),
       left: tightest?.remaining ?? null, isStale: tightest?.stale ?? false,
     };
   }).sort((a, b) => b.count - a.count);
@@ -98,12 +74,12 @@ export interface Span {
 export function recentWork({ tasks }: AvailableProject, now: number): Span[][] {
   const start = now - RECENT;
   const lanes = new Map<string, Span[]>();
-  for (const { id, sliceRef, role, startedAt, endedAt, evidence, reportedAt } of tasks) {
-    // A task that went silent is drawn up to its last report, because nobody knows whether it still runs.
-    const end = endedAt ?? (evidence === "current" ? now : reportedAt);
-    if (startedAt === null || end === null) continue;
-    const from = Math.max(start, Date.parse(startedAt));
-    const to = Math.min(now, typeof end === "string" ? Date.parse(end) : end);
+  for (const task of tasks) {
+    const { id, sliceRef, role } = task;
+    const span = spanOf(task);
+    if (span === null) continue;
+    const from = Math.max(start, span.from);
+    const to = Math.min(now, span.to);
     if (to <= from) continue;
     const lane = lanes.get(sliceRef ?? id) ?? [];
     lanes.set(sliceRef ?? id, lane);

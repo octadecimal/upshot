@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { allocation, coverageOf, modelName, providerOf, recentWork, runningTasks, worktreeSummary } from "../../client/plans/work.ts";
+import { allocation, coverageOf, nameOf, recentWork, runningTasks, worktreeSummary } from "../../client/plans/work.ts";
 import type { QuotaPool } from "../../shared/quota.ts";
 import { project, task } from "./plans-fixture.ts";
 
-/* The cases about models, providers, coverage and worktrees are ported from `tests/work-dashboard.test.mjs`. */
+/* The cases about coverage and worktrees are ported from `tests/work-dashboard.test.mjs`. */
 
 const NOW = Date.UTC(2026, 11, 19, 14, 32);
 const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
@@ -14,21 +14,9 @@ function pool(id: string, left: number | null, stale = false, unit = "%"): Quota
   return { id, provider: "claude", name: null, subscription: null, windows: [{ window: "weekly", remaining: left, reserved: null, available: null, unit, observedAt: null, resetAt: null, stale }] };
 }
 
-test("a model has a name that people know, whatever form its identifier has", () => {
-  const names = {
-    "gemini-4-neon": "Gemini 4 Neon", "claude-opus-5-5": "Claude Opus 5.5", "anthropic:claude-sonnet-4-6-20260501": "Claude Sonnet 4.6",
-    "openai:gpt-5.4": "GPT-5.4", "gpt-5-4-codex": "GPT-5.4 Codex", "Gemini 4 Neon": "Gemini 4 Neon", "o3-mini": "O3 Mini", sol: "Sol", "": "Unknown model",
-  };
-  for (const [raw, name] of Object.entries(names)) assert.equal(modelName(raw), name, raw);
-  assert.equal(modelName(null), "Unknown model");
-});
-
-test("a task's provider comes from its pools, its program or its model", () => {
-  const cases = [
-    [{ poolIds: ["codex-chatgpt:demo:codex"] }, "codex"], [{ poolIds: ["claude-subscription:acct-a"] }, "claude"], [{ poolIds: ["antigravity:acct-a:gemini"] }, "antigravity"],
-    [{ harness: "Claude Code", model: "custom-model" }, "claude"], [{ model: "gpt-5.4" }, "codex"], [{ model: "gemini-4-hydrogen" }, "antigravity"], [{ model: "local-runner" }, "other"], [{}, "other"],
-  ] as const;
-  for (const [more, provider] of cases) assert.equal(providerOf(task("a", { ...more, poolIds: "poolIds" in more ? [...more.poolIds] : [] })), provider, JSON.stringify(more));
+test("a task that did not name its model has an unknown one", () => {
+  for (const model of [null, "", " ", "openai:"]) assert.equal(nameOf(model), "Unknown model");
+  assert.equal(nameOf("claude-opus-5-5"), "Claude Opus 5.5");
 });
 
 test("only a task with current evidence runs, and a worktree never counts as one", () => {
@@ -89,12 +77,14 @@ test("the recent strip has a lane for each slice that was worked on, cut to the 
       task("f", { sliceRef: "sync/4" }),
       task("g", { sliceRef: "sync/5", startedAt: at(5) }),
       task("h", { sliceRef: "sync/6", startedAt: at(-10), evidence: "unverified" }),
+      task("i", { sliceRef: "sync/7", startedAt: at(-24), reportedAt: at(-18), active: false }),
     ],
   });
   assert.deepEqual(recentWork(one, NOW), [
     [{ role: "Implementation", from: 0, to: 50 }, { role: "Review", from: 50, to: 100 }],
-    // It stops at its last report, because nobody knows whether it still runs.
+    // It stops at its last report, because nobody knows how long it went on.
     [{ role: "Implementation", from: 75, to: 100 * 100 / 120 }],
+    [{ role: "Implementation", from: 80, to: 85 }],
     [{ role: "Session", from: 90, to: 100 }],
   ]);
 });

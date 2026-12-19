@@ -84,6 +84,8 @@ one that does.
 - `npm run build` writes a build to `app/.build/`, which Git ignores.
   `npm run build -- --dist` replaces `dist/`. Only a slice or release that
   [AGENTS.md](../AGENTS.md#application-code) names commits that.
+- The journeys never change this computer's login settings. The one test that does runs
+  only on the Windows CI machine, which is thrown away, and refuses to run anywhere else.
 - `npm run journeys` builds, runs the built command and server in temporary home
   folders, and opens the page in Chromium and Firefox. Windows uses the installed
   Edge and leaves Firefox out, unless `PLAYWRIGHT_BROWSERS_PATH` names a folder that

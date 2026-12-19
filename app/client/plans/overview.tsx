@@ -3,11 +3,12 @@ import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
 import type { AvailableProject, OverviewSection, ProjectSection } from "../../shared/project.ts";
+import { providerOf } from "../../shared/timeline/index.ts";
 import { useInbox, useNow, useOverview, useProject, useProjects, useQuota } from "../data/index.ts";
 import { linkTo, Screen } from "../frame/index.ts";
 import { Choice, clockTime, Meter, Popover, type Provider, ProviderMark } from "../ui/index.ts";
 import { plural, ProgressBar } from "./marks.tsx";
-import { allocation, coverageOf, modelName, providerOf, runningTasks, worktreeSummary } from "./work.ts";
+import { allocation, coverageOf, nameOf, runningTasks, worktreeSummary } from "./work.ts";
 import { Decision, NoProjects, unavailableReason } from "./workspace.tsx";
 
 const box = "rounded-xl border border-edge bg-surface";
@@ -100,7 +101,7 @@ function RunningModels({ project }: { project: AvailableProject }) {
   if (models.length === 0) return null;
   return (
     <ul className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-sub">
-      {models.map((task) => <li key={task.model} className="inline-flex items-center gap-1.25" title={task.model ?? undefined}><ProviderMark provider={providerOf(task)} />{modelName(task.model)}</li>)}
+      {models.map((task) => <li key={task.model} className="inline-flex items-center gap-1.25" title={task.model ?? undefined}><ProviderMark provider={providerOf(task)} />{nameOf(task.model)}</li>)}
     </ul>
   );
 }

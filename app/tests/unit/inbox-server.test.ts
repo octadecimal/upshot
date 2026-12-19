@@ -46,7 +46,7 @@ async function setUp(t: TestContext, before: (home: string, projectId: string) =
     watchFolders: () => ({ follow: () => undefined, close: () => undefined }),
   });
   const stop = new CleanStop();
-  const { routes } = openInbox({ data, log: noLog, stop, now: () => Date.now() });
+  const { routes } = openInbox({ data, log: noLog, stop, now: () => Date.now(), process: { home, built: "", launched: false, stop: () => undefined } });
   t.after(async () => { await data.close(); });
   await data.refresh();
   const agent = openInboxIn(openPrivateFolder(home, { create: true }).path, Date.now());

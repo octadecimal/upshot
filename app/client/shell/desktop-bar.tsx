@@ -17,8 +17,8 @@ const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/gra
 export function DesktopBar() {
   const path = usePath();
   const server = useServer();
-  // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so a tab drops it.
-  const { project, plan, worktree, slice, show, status } = useParameters();
+  // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so another screen's tab drops it.
+  const { project, plan, worktree, slice, show, status, item } = useParameters();
   const place = { project, plan, worktree, slice, show, status };
   return (
     <header className="flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-2">
@@ -35,7 +35,7 @@ export function DesktopBar() {
         <PlanPicker />
       </nav>
       <Tabs label="Views">
-        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, place)}>{name}</Tab>)}
+        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, { ...place, item: to === "/timeline" ? item : null })}>{name}</Tab>)}
       </Tabs>
       <div className="ml-auto flex flex-wrap items-center gap-2 compact:gap-1">
         <NeedsYouLink isCurrent={path === "/needs-you"} />

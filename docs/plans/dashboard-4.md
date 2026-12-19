@@ -614,88 +614,39 @@ Rules:
 
 ### Slice 6: Quota collection
 
-- **Status:** in progress
+- **Status:** merged in #255
 - **Merge:** on green
 - **Depends on:** Slice 2, Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+With an opt-in for each provider, the server reads the remaining quota through `codex app-server`,
+`claude -p /usage` and `agy usage --json`. `upshot quota` and `upshot dashboard next quota` have
+`status`, `enable`, `disable` and `read`, and `read` prints pools, observations and costs for the
+routing selector. A reply in another form gives no reading and a reason. A Claude run that cost
+something turns its reader off.
 
-**Outcome** With a member's opt-in for each provider, the server reads remaining
-quota through the provider's own command about once a minute, and the routing
-selector can use the same readings.
+Rules:
 
-The slice covers:
-
-- Three fixed readers, each off until enabled in the app or with
-  `dashboard next quota enable <provider>`:
-
-  | Provider | Command | Notes |
-  | --- | --- | --- |
-  | Codex | `codex app-server`, with the account and rate-limit reads in today's [dashboard guide](../work-dashboard.md) | Documented fields. About 0.8 seconds |
-  | Claude | `claude -p /usage --output-format json` with `--safe-mode`, `--no-session-persistence` and all hooks off in `--settings` | The result is text. About 5 seconds |
-  | Antigravity | `agy usage --json` | The command is documented. Its fields are not |
-
-- **No phantom sessions.** Tested on Dec 19, 2026 with the installed Claude Code:
-  a plain `claude -p /usage` runs the member's SessionStart, UserPromptSubmit and
-  SessionEnd hooks and saves a session file. Either `--safe-mode` or hooks turned
-  off in `--settings` stops the hooks. Use both, with Upshot's own hook variables
-  set to `0`. If the installed version lacks a flag, the reader stays off and says
-  which version it needs.
-- **No spending.** After each Claude run the envelope must report zero cost, turns
-  and tokens, or the reader turns itself off and says why. Codex credit
-  amounts are dropped in memory, as today, and only whether credits can be spent is
-  kept. No reader logs in, refreshes a token, resets a
-  limit or reads a credential file.
-- **Nothing is guessed.** Text and undocumented fields go through a strict parser
-  with saved, cleaned samples. Any other shape becomes "no reading" with a reason.
-- Timing: every minute while a page is open or work is running, otherwise every
-  five minutes. One run per provider, a 20-second deadline that ends the whole
-  process tree, and pauses that grow to 15 minutes after failures.
-- Windows: find the real program or the script behind an npm `.cmd` file and start
-  it without a shell. Otherwise report the install as unsupported. Node.js cannot end
-  a process tree on Windows, so the deadline uses `taskkill.exe` from the system
-  folder.
-- **Pools keep their 3.x names**, so a collected reading replaces a manual one
-  instead of standing beside it:
-
-  | Pool | Windows |
-  | --- | --- |
-  | `codex-chatgpt:<scope>:<limit>` | Weekly, and the short window when the account has one |
-  | `claude-subscription:<scope>` | Session and weekly |
-  | `claude-subscription:<scope>:<model family>`, new | That model's own weekly limit |
-  | `antigravity:<scope>:gemini` and `antigravity:<scope>:claude_gpt` | Session and weekly |
-
-  Enabling a provider takes the scope that stored readings already use. With none it
-  uses `default`, and with several the member chooses. For each pool and window the
-  newer reading wins. The new Claude pool stays in the app's database, because 3.x
-  does not know its name.
-- A route uses every pool that applies to it. One function gives the pools for a
-  route: a route on the model with its own limit gets two Claude pools, and other
-  Claude routes get one.
-- A pool's state names the window that binds. A pool with session quota but an
-  empty week cannot run. Stale and missing differ from zero.
-- **Cost evidence.** The selector checks cost before capacity, so a reading without it
-  holds a route as `cost-unverified`. Each provider's existing evidence function sets
-  the cost, from what it already accepts: Codex reports whether credits can be spent;
-  for Antigravity, read only the `useG1Credits` key, as its provider page does today;
-  for Claude, ask the member when they enable the reader, and show the answer with its
-  date in Settings. An answer counts for 30 days. With credits known to be off, an
-  empty window gives `capacity-shortfall`. While unknown, it stays unknown and the
-  hold stands. Nothing here approves spending.
-- `upshot quota read --max-age N` prints pools, observations and costs in the
-  selector's existing input format. It uses a fresh stored reading, or runs the
-  enabled readers once if the server is off. The 3.x capacity files and manual
-  readings keep working.
-
-**Verify** Fake provider programs cover each good shape, every malformed one, a
-hang with a child process, a signed-out run, a nonzero cost, an unknown version, a
-path with a space and an npm `.cmd` install. The exact arguments and environment
-are asserted. Tests prove a disabled provider starts nothing, hooks do not fire, and
-a manual reading beside a collected one gives one pool. Selector tests use the
-printed evidence: quota left gives an included route; an empty week gives
-`capacity-shortfall` with credits off and `cost-unverified` when that is unknown; an
-empty model limit holds only that model. No test calls a real provider.
+- Only `runProgram` in `app/server/programs` runs a provider's program: without a shell, with an
+  environment that the caller lists, and with a signal that ends the whole process tree.
+- A reader is off until the person turns it on. Nothing else may start a provider's program, and a
+  demo never does: check `data.isDemo`.
+- Read quota through the section `quota`. `poolState` in `app/shared/quota.ts` names the window that
+  binds, and `describeReaderProblem` puts a reader's problem in words. `readers` is optional there.
+- `GET /api/quota/readers` has each reader's scope and the answer about Claude's credits with its
+  date. `POST /api/quota/enable` refuses with `scope-needed` when the person must choose a scope.
+- Listen to the section store only while a page is open. The collector reads every minute while
+  `sections.isFollowed` is true.
+- A new limit, field or window needs a reader change. Never turn an unknown one into a number, and
+  never turn a missing reading into zero.
+- A pool's cost comes from its provider's 3.x rule. Null means unknown and is never read as included.
+- What is known about credits belongs to one scope and counts only while its reader is on. Turning a
+  reader off keeps only the person's answer about Claude, which counts again once the reader is on.
+- A reading or an answer from after `now` has no age. It is not fresh and proves no cost.
+- Give a new window its length and check its reset with `canReset`. One stored value that cannot be
+  used must never keep the other readings from the section.
+- `findProgram` accepts a `.cmd` file only when the whole file is one that npm writes.
+- Test a reader with `fakeProviders` in `app/tests/unit/provider-fixture.ts`. Commit only invented
+  samples, and never call a real provider.
 
 ### Slice 7: Running work and quota screens
 
@@ -734,38 +685,45 @@ files.
 
 ### Slice 8: Desktop Timeline
 
-- **Status:** in progress
+- **Status:** merged in #259
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+The wide page has the approved Timeline over live data: plans, slices, tasks and ad-hoc sessions
+in rows, with one grid, one header and one meaning per mark. Its rules are a typed model in
+`app/shared/timeline/`, ported from 3.x with the test cases. The browser places the bars from
+times in their styles, so a moment that passes draws no row again. A phone keeps its placeholder,
+and a selection marks its row or milestone until Slice 9 adds the inspector.
 
-Mockup: [Desktop baseline](mockups/dashboard-4/8.html)
+Rules:
 
-**Outcome** The approved Timeline works in the new app: one meaning per mark, one
-header, and live bars.
-
-The slice covers the behavior in the old plan's
-[Slice 1](timeline-redesign.md#slice-1-timeline-model-helpers-for-the-redesign),
-[Slice 2](timeline-redesign.md#slice-2-bars-rows-and-color-encoding),
-[Slice 3](timeline-redesign.md#slice-3-plan-preview-lanes-and-ad-hoc-order) and
-[Slice 4](timeline-redesign.md#slice-4-timeline-header-live-and-grid-layer), read with
-[What carries over](#what-carries-over-from-the-timeline-redesign):
-
-- A typed, pure model in `app/shared/` for segments, stages, lanes, pips,
-  concurrency and ranges. Port the logic and its test cases from
-  `timeline-model.js` instead of rewriting the rules.
-- Rows, fills for each color mode, lifecycle rings, labels, plan preview lanes,
-  the ad-hoc group's order, milestones, the navigator, the axis, the grid layer,
-  panning, `Live` and drag to zoom.
-- The quiet mark: a running bar's cap turns amber and stops pulsing.
-- Time moves without re-rendering every row. A chart with 200 slices stays smooth.
-
-**Verify** The ported model tests pass, with the cases from #239. Component and
-journey tests cover each item in the old slices' verify lists except those about
-removed files. Zoom and selection survive a live update. Color never carries a
-meaning alone: every state also has a shape or a word.
+- `app/shared/timeline/` decides what a project's history means, and a screen only draws it.
+  `timelineOf` gives a project's whole history, `viewOf` what a choice shows of it, and neither
+  knows the time. `summaryOf` has the counts, the attention list and the latest merges for the
+  inspector's overview. An open span ends at `Infinity`.
+- The selection is in the address, and `useSelection` in `app/client/timeline/selection.ts` is the
+  only way to read or change it. A slice is `slice=sync/3`, as on every screen. Anything else is
+  `item=`, with `plan:sync.md`, `task:<id>`, `milestone:<id>` or `sessions`. The first selection
+  adds one entry to the history and a later one replaces it, so one step back leaves them all.
+  A name that the project no longer has stays in the address and marks nothing.
+- `useView` holds the range, an own window, the zone, the order, the color and Merged for each
+  project while the page is open. A window is never in the address. `windowOf` turns the range or
+  own window into times, and `panned` and `zoomedTo` change it. `null` means that it is live again.
+- What changes with time reads the moment through `useMoving` with one plain value, inside
+  `MovingWindow`. `useNow` in a row would draw that row every ten seconds. A journey counts this
+  with 200 slices.
+- A mark stands at a time through `usePlace` and `timeline.css`. A bar without an end stops at
+  `useDataTime`, and its cap rests while the server is away.
+- Stripes mean waiting, a cap means that a bar grows, an outline means that no task was recorded,
+  and a low bar failed. A color never says this alone. A new state needs a shape or a word too.
+- Rows get no callback. One listener on the chart reads `data-select` and `data-toggle`, so a new
+  control in a row names what it does with one of them.
+- Escape closes one thing. The chart takes it only while no popover or dialog is open, the focus
+  is in the chart or nowhere, and a drag or an own window is there to end. It then calls
+  `preventDefault`, and the inspector must look at `defaultPrevented` before it closes.
+- Which rows are open stays in the chart's own state until the page leaves the Timeline. A task that
+  becomes the selection opens its slice's row or the ad-hoc group once. The person can close it
+  again, and the task stays selected.
 
 ### Slice 9: Timeline inspector and phone Timeline
 
@@ -917,41 +875,31 @@ Rules:
 
 ### Slice 13: Needs you, questions and replies
 
-- **Status:** in progress
+- **Status:** merged in #258
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 12
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+A person sees what needs them, answers it, and follows the reply until the agent used it or says
+why not. A phone has a screen for each of Needs you, a question and the replies. A wide page shows
+the same three addresses as tabs of one screen. Drafts are kept in the browser, per question. A
+reply now also keeps the words of the chosen option, because a revision may change them.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Needs you, Question,
-Your replies and the desktop Questions and replies screen
+Rules:
 
-**Outcome** A person sees what needs them, answers it on the PC or a phone, and sees
-whether the agent used the answer.
-
-The slice covers:
-
-- Needs you: questions, changed questions, plans to read, then items waiting in
-  chat. The badge and the desktop count leave out the last group (design choice 4).
-- Plans to read are the versions marked `proposed`, worktree versions included, whose
-  text the person has not marked as read. Each names its branch.
-- Dismissing a question, and closing a pickup without a result, each with a
-  confirmation that says what the agent will see.
-- A question with its options and a note, the slice it blocks, and when the agent
-  will read the answer: at its next checkpoint, or when an idle session next runs.
-- All four reply states, shown by shape and word. An outdated reply shows what
-  changed and keeps the earlier text.
-- Editing until pickup. If the agent was first, the person sees "Claude already
-  picked this up", with that agent's name, and their text is kept to copy.
-- Drafts saved per question on this device. Sending needs a live connection, blocks
-  a double tap and keeps the draft after a failure.
-
-**Verify** Journeys on phone and desktop widths answer, edit, lose the edit race,
-dismiss a question whose agent is gone, meet a changed question, send twice, lose
-the connection while sending, and reload with a draft. Two sessions show the same
-state within two seconds. Markup in question and reply text shows as text. A
-chat-only item offers no answer form and its write is refused.
+- `situationOf` in `app/client/needs-you/situation.ts` decides what a question's screen shows. Add
+  a case there, not in a component.
+- The page makes the ID of a reply with the first letter and keeps it with the draft. Keep what is
+  sent in the draft before it leaves the page, so that a lost answer never leads to a second reply.
+- A draft's name in storage starts with `upshot.`, so that a sign-out deletes it. Nothing else
+  deletes text that was not sent, apart from the person and the end of the question itself.
+- When the agent or another device was first, the text stays to copy. No screen overwrites a reply
+  that the person has not seen.
+- The server sets `optionLabel` when a reply is sent or edited. A reply from before has none, and
+  the page then says that it was an option of the earlier question.
+- A comment is linked as `/plan` with its `project`, `plan`, `worktree` and `comment`, which is the
+  comment's ID. The plan reader shows its paragraph.
+- A 503 means that the server is away only when its code is `stopping`, or when it has no reason
+  that can be read. Any other 503 is a refusal with words for the person.
 
 ### Slice 14: Plan reader and comments
 
@@ -990,60 +938,57 @@ another, and read by keyboard and in screen reader order.
 
 ### Slice 15: Always on
 
-- **Status:** in progress
+- **Status:** merged in #253
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`upshot dashboard next startup enable` starts the server at every login on Windows, from a
+checked copy of the built files. A small launcher starts it again after a crash, switches to a
+newer build at the same address, and goes back once from a build that keeps crashing.
+`disable` removes everything and stops the server. `status` and `GET /api/startup` say what is
+on, the last crash, and what is missing. Other systems say "not supported yet".
 
-**Outcome** A member can turn on starting at login. The server then survives
-crashes, plugin updates and the removal of old plugin folders.
+Turning it off tries every part and names the ones that stayed. The entry can also go another
+way: on the page, or in Windows. The next server that stops cleanly then removes the copies.
 
-The slice covers:
+Windows starts it from one value in the person's `Run` key. A test on the CI machine compared the
+methods. The `Run` key needs no administrator and keeps every letter of a path. A standard user
+was refused a login task from the plain `schtasks` command, and a shortcut in the Startup folder
+that the usual script object wrote did not start from a path with letters of another language.
 
-- **Commands.** `dashboard next startup enable`, `disable` and `status`. `disable`
-  removes the entry and stops the server. Nothing else adds the entry: not installing,
-  updating or opening the dashboard.
-- **Installed copy.** Enabling copies the built files to
-  `app/versions/<version>-<build>/` and checks their hashes before switching one
-  pointer file. Hosts keep plugins in versioned folders that they delete, so a
-  login entry must not point into one. The two newest copies stay.
-- **Launcher.** A small stable file starts the current copy. The server's exit code
-  tells it what happened: asked to stop, so the launcher ends too; handing over, so it
-  starts the copy the pointer names; anything else is a crash, so it restarts with
-  growing pauses.
-- **A build that keeps crashing.** After five crashes in ten minutes the launcher
-  records that build ID as failed, returns to the previous copy once, and then stops
-  and records why. A failed build is never offered or started again. A different
-  build, or `--retry`, is.
-- **Updates.** Only `dashboard next` itself, later `dashboard serve`, and `startup
-  enable` may offer the plugin's build to a running server. `publish`, `status`,
-  `inbox`, `quota` and the hooks never do. The server finishes writes, stops, and the
-  new one takes the same port. This works the same without the launcher: the command
-  starts the new server. A downgrade, or a different build of the same version, needs
-  an explicit flag. Several hosts with different versions settle on the highest.
-- **Login adapter.** Windows uses a per-user method that needs no administrator and
-  shows no window. Compare the Startup folder, the per-user `Run` key and a per-user
-  scheduled task, and choose by test. Start Node.js from `pythonw.exe`, which comes
-  with Python and has no console: in a trial on Dec 19, 2026 it ran a Node.js script
-  with the no-window flag. `conhost --headless` exited without running it, and Windows
-  is retiring VBScript. The pull request names each Windows program used, and the
-  out-of-the-box run allows exactly those, by full path. Other systems report "not
-  supported yet" and can still run the server by hand.
-- **Start menu entry**, added and removed with the login entry. It opens a signed-in
-  page, which matters because a PC sign-in ends with the server process.
-- The service and route that Slice 11's Startup section uses, with the last crash
-  reason.
+At rest, with no page open, the server used 104 MB and 0.4 % of one processor core with three
+projects. The launcher used 65 MB more.
 
-**Verify** On the Windows CI machine, which is thrown away, a test enables the
-entry, starts it the way Windows does, finds a healthy server and no visible window,
-then disables it and finds nothing left. It runs in a path with a space and
-non-English letters. Other tests cover a crash loop followed by a command from the
-same broken plugin, each exit code, a damaged copy, a deleted plugin folder, an update
-during a write, two updates at once, a `publish` from a newer plugin, a refused
-downgrade, and Node.js or Python missing at login. Off CI these tests refuse to touch
-the real login settings.
+Rules:
+
+- `bringUp` in `app/cli/server` is the only way to start a server or to offer a build to one.
+  Only opening the dashboard and `startup enable` call it. Other commands use `findServer`.
+- What is installed is `startup.json`, changed only through `changeState` in
+  `app/server/installed`, which holds `startup.lock`. Its `current` is the one pointer.
+- A link in place of the `versions` folder or of a copy is refused. Nothing behind it is read,
+  written or deleted.
+- Whoever holds `launcher.lock` starts every next server, and records why it gave up before it
+  lets go. No other launcher waits for that lock, and `bringUp` starts one only while it is free.
+- `startup.json` can hold a later version's fields and reasons. Keep them, and show a reason that
+  this version does not know as `unknown`.
+- Delete with `removeFile` or `fs.promises.rm`. On Windows a failing `rmSync` ends the process
+  when the path has letters that the system's code page lacks.
+- `app/server/installed` and `app/server/launcher` are part of the launcher's one file, so they
+  use `zod/mini` and import nothing large.
+- A server ends with a code from `app/server/ending`. Stop it with `process.stop` of the
+  `AreaContext`. It also prints that code for the launcher, because a stuck worker can keep the
+  process alive after everything is closed.
+- A data file that is newer, unreadable or unsafe is never blamed on a build.
+- `LoginEntry` in `app/server/login` is the adapter for another system. It refuses a home folder
+  that is not the account's own, so a test with its own home folder cannot reach the real
+  settings. Give a command or `startServer` a stand-in as `login`, and `windowsLoginEntry` a
+  stand-in for the Windows tools.
+- Only `windows-login-processes.spec.ts` changes real login settings, and only on the Windows CI
+  machine.
+- `WINDOWS_PROGRAMS` in `tests/built_files.py` lists each Windows program that a built module may
+  name.
+- `PUT /api/startup` turns the entry on or off and leaves the server that answers running. `restarts`
+  says whether it starts again after a crash, which needs the launcher.
 
 ### Slice 16: Phone access and pairing
 

@@ -1,3 +1,4 @@
+import { copyFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { join } from "node:path";
 
@@ -40,18 +41,19 @@ const noLogTransports: Plugin = {
   },
 };
 
+const FOR_NODE = { cwd: APP, platform: "node", tsconfig: false } as const;
+
 /** Builds the command, the server and the worker as modules that import only each other and Node.js. */
 export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
   await build({
-    cwd: APP,
+    ...FOR_NODE,
     input: {
       command: "cli/index.ts",
+      open: "cli/open.ts",
       server: "server/index.ts",
       serve: "server/serve.ts",
       worker: "server/worker.ts",
     },
-    platform: "node",
-    tsconfig: false,
     transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
     plugins: [builtIns, noLogTransports, ...plugins],
     output: {
@@ -77,4 +79,12 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
       },
     },
   });
+  // The launcher is copied out of the build and stays in place while the builds change, so it is one file.
+  await build({
+    ...FOR_NODE,
+    input: { launcher: "server/launch.ts" },
+    plugins: [builtIns, ...plugins],
+    output: { dir: out, format: "esm", minify: false, comments: false, entryFileNames: "[name].mjs", codeSplitting: false },
+  });
+  copyFileSync(join(APP, "server", "login", "login.pyw"), join(out, "login.pyw"));
 }

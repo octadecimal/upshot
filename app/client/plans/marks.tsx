@@ -1,4 +1,5 @@
 import type { Slice, Task } from "../../shared/project.ts";
+import { isRunning } from "../../shared/timeline/index.ts";
 import { type Stage, StageMark } from "../ui/index.ts";
 import { type SliceStatus, sliceStatus } from "./slices.ts";
 
@@ -23,7 +24,7 @@ const PHASES: Readonly<Record<Task["role"], { stage: Stage; name: string } | nul
 export function StatusTag({ slice, tasks, isShort = false }: { slice: Slice; tasks: readonly Task[]; /** Leaves the phase's word to the shape, where there is no room for it. */ isShort?: boolean }) {
   const status = sliceStatus(slice);
   const { name, color, stage } = STATUSES[status];
-  const running = status === "in progress" ? tasks.findLast(({ sliceRef, active, evidence }) => sliceRef === slice.ref && active && evidence === "current") : undefined;
+  const running = status === "in progress" ? tasks.findLast((task) => task.sliceRef === slice.ref && isRunning(task)) : undefined;
   const phase = running === undefined ? null : PHASES[running.role];
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold phone:text-compact ${color}`}>
