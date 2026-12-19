@@ -429,8 +429,11 @@ reviewer. Never spend credits.
 
 ### Slice 1: Toolchain and packaging proof
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** The TypeScript project exists, its build is committed, and that build
 runs from Claude Code, Codex, Antigravity and pinned `npx` layouts with only
@@ -490,9 +493,12 @@ distribution path is in force.
 
 ### Slice 2: Contracts, data core and demo data
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** A framework-free data core turns today's dashboard files into typed,
 versioned sections, and invented data drives every screen and test.
@@ -546,9 +552,12 @@ while a slow snapshot runs. The 3.x dashboard tests pass unchanged.
 
 ### Slice 3: Server and PC sign-in
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** `upshot dashboard next` starts the Fastify server on this PC, proves
 which server it reached, and opens a signed-in page.
@@ -583,9 +592,12 @@ address holds no ticket after sign-in.
 
 ### Slice 4: Live stream and connection state
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2, Slice 3, and Slice 5
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the PC unreachable
 states and the connection sheet
@@ -625,9 +637,12 @@ the server and sees fresh data after the steps that the state asks for.
 
 ### Slice 5: App shell and shared components
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), phone direction A's
 navigation and the desktop bar; [desktop baseline](mockups/dashboard-4/8.html), its
@@ -661,9 +676,12 @@ no accessibility violation, with a long project name and no projects.
 
 ### Slice 6: Quota collection
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2, Slice 3
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** With a member's opt-in for each provider, the server reads remaining
 quota through the provider's own command about once a minute, and the routing
@@ -743,9 +761,12 @@ empty model limit holds only that model. No test calls a real provider.
 
 ### Slice 7: Running work and quota screens
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 6
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Running, Quota and
 desktop suggestion 2; [desktop baseline](mockups/dashboard-4/8.html), the running and
@@ -775,9 +796,12 @@ files.
 
 ### Slice 8: Desktop Timeline
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Desktop baseline](mockups/dashboard-4/8.html)
 
@@ -807,9 +831,12 @@ meaning alone: every state also has a shape or a word.
 
 ### Slice 9: Timeline inspector and phone Timeline
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 8
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Desktop baseline](mockups/dashboard-4/8.html), its inspector and overview;
 [phone and desktop study](mockups/dashboard-4/5.html), the phone Timeline and slice
@@ -837,9 +864,12 @@ focus and Back behavior at each phone width.
 
 ### Slice 10: Overview, List, Board and Graph
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Desktop baseline](mockups/dashboard-4/8.html), for the frame and style. The
 content follows the 3.x views.
@@ -868,9 +898,12 @@ text alternative to it.
 
 ### Slice 11: Insights and Settings
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 6, and Slice 15
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the Settings frame on
 the Devices screen. The content follows the 3.x panels.
@@ -903,9 +936,12 @@ of these.
 
 ### Slice 12: Questions, replies and the agent commands
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2, Slice 3
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** An agent in any host can put up a question, pick up the answer exactly
 once, and report what it did, through local commands alone. The server offers the
@@ -952,9 +988,12 @@ process's arguments. The output labels person text as data.
 
 ### Slice 13: Needs you, questions and replies
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 12
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Needs you, Question,
 Your replies and the desktop Questions and replies screen
@@ -987,9 +1026,12 @@ chat-only item offers no answer form and its write is refused.
 
 ### Slice 14: Plan reader and comments
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 12
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the plan reader,
 contents, comment thread and slice screens
@@ -1019,9 +1061,12 @@ another, and read by keyboard and in screen reader order.
 
 ### Slice 15: Always on
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 3
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** A member can turn on starting at login. The server then survives
 crashes, plugin updates and the removal of old plugin folders.
@@ -1073,9 +1118,12 @@ the real login settings.
 
 ### Slice 16: Phone access and pairing
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 11
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Devices, pairing,
 the expired code and removal
@@ -1122,9 +1170,12 @@ Tailscale settings.
 
 ### Slice 17: Cutover to the new dashboard
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 7, Slice 9, Slice 10, Slice 13, Slice 14, and Slice 16
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** `upshot dashboard` opens the new app, the 3.x page and its server code
 are gone, and a member can return to 3.5.
@@ -1178,9 +1229,12 @@ document names a removed file.
 
 ### Slice 18: Agents ask through the dashboard
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 17
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** Brainstorm, Plan, Build, Review and Deliver put their questions on the
 dashboard as well as in chat, and read replies and comments at set points.
@@ -1216,9 +1270,12 @@ as merge or credit approval.
 
 ### Slice 19: Plan and routing tools in TypeScript
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 17
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** The plan and routing tools are strict TypeScript, and every command and
 import that members and pinned projects use still works.
@@ -1243,9 +1300,12 @@ with no added packages, and starts no more than 100 ms slower.
 
 ### Slice 20: Dashboard library in TypeScript
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 19
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
+(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
 
 **Outcome** No application code is left in JavaScript. Only lifecycle hooks and skill
 scripts stay.
