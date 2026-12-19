@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import { t as require_fastify } from "./fastify.mjs";
 import { B as SIGNED_OUT, C as addChecks, D as openLog, E as noLog, F as openIdentity, I as randomText, N as openDatabase, O as Problem, P as Identity, S as routeWithoutSession, T as codeOf, U as proofRequestSchema, X as removeInstalled, a as LoginRefused, at as readRecord, b as noBody, ct as clearDemoHome, d as seedInbox, dt as removeDemoHome, ft as openPrivateFolder, i as turnOn, k as inboxSectionSchema, l as ReaderStore, n as loginEntry, o as addReadings, ot as writeRecord, q as signInRequestSchema, r as readStartup, s as openQuota, st as takeLock, tt as readState, u as openInbox, ut as isDemoHome, v as addRoutes, w as refuseUnreadable, x as route, y as emptyBody, z as SESSION_ENDED } from "./login.mjs";
-import { A as hashSchema, C as isSameSource, I as timeSchema, L as readBuildInfo, S as readPlan, _ as projectSectionSchema, b as versionKey, g as overviewSectionSchema, h as overviewOf, j as lineSchema, n as readPlanSet, u as quotaSectionSchema, v as isRegistered } from "./builder.mjs";
+import { A as planTextQuerySchema, D as planDocumentSchema, M as hashSchema, N as lineSchema, R as timeSchema, S as isSameSource, _ as projectSectionSchema, b as versionKey, g as overviewSectionSchema, h as overviewOf, n as readPlanSet, u as quotaSectionSchema, v as isRegistered, x as readPlan, z as readBuildInfo } from "./builder.mjs";
 import { Worker } from "node:worker_threads";
 import { i as scanSchema, n as messageSchema, t as builtProjectSchema } from "./protocol.mjs";
 import fs, { existsSync, watch } from "node:fs";
@@ -879,6 +879,11 @@ const KEYS = {
 		}
 	]
 };
+const KEY_TEST = {
+	title: "Test key scopes before slice 2 goes on",
+	detail: "Slice 1 is merged and runs in the preview. The overlap window builds on it.",
+	checklist: ["Create a key that can only read.", "Try to write with it. It should be refused."]
+};
 const HOOKS = {
 	name: "hooks",
 	title: "Webhook delivery retries",
@@ -962,7 +967,7 @@ function timeAt(now) {
 function idOf(number) {
 	return number.toString(16).padStart(4, "0").repeat(16);
 }
-function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [] }, reader) {
+function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [], decision = null }, reader) {
 	const at = timeAt(now);
 	const id = idOf(number);
 	const index = indexText(plans);
@@ -1039,7 +1044,7 @@ function demoProject({ number, name, now, plans, worktreePlans = [], sessions = 
 				coverage: "complete",
 				verified: running.length
 			},
-			decision: null,
+			decision,
 			sources: {
 				plans: "available",
 				assignments: "available",
@@ -1786,7 +1791,8 @@ function phoneDemo(quiet, reader) {
 			worktreePlans: [{
 				plan: HOOKS,
 				branch: "plan-hooks"
-			}]
+			}],
+			decision: quiet ? null : KEY_TEST
 		}, reader)
 	];
 	const documents = projects.flatMap((project) => project.documents);
@@ -2132,6 +2138,26 @@ function sender(file, content) {
 	};
 }
 
+// server/plan-text/index.ts
+const openPlanText = ({ data }) => ({ routes: [route({
+	method: "GET",
+	path: "/api/plan-text",
+	audience: "pc-and-phone",
+	body: noBody,
+	handle: ({ request }) => {
+		const query = planTextQuerySchema.safeParse(request.query);
+		if (!query.success) throw new Problem(400, "invalid-request", "The request is not in the form this server accepts.");
+		const { project, plan, worktree } = query.data;
+		const document = data.isRegistered(project) ? data.plan(project, plan, worktree === void 0 ? { kind: "default" } : {
+			kind: "worktree",
+			id: worktree,
+			branch: null
+		}) : null;
+		if (document === null) throw new Problem(404, "plan-gone", "This version of the plan is gone. Its branch may have merged, or its folder was removed.");
+		return planDocumentSchema.parse(document);
+	}
+})] });
+
 // server/port/index.ts
 const HOST = "127.0.0.1";
 const ATTEMPTS = 20;
@@ -2458,6 +2484,7 @@ const REQUEST_DEADLINE = 3e4;
 const AREAS = [
 	openQuota,
 	openInbox,
+	openPlanText,
 	openSettings,
 	openStartup,
 	openDevices

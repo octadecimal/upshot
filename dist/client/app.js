@@ -80,6 +80,9 @@ var planSourceSchema = discriminatedUnion("kind", [object({ kind: literal("defau
 	id: hashSchema,
 	branch: string().nullable()
 })]);
+function isSameSource(a, b) {
+	return a.kind === "worktree" ? b.kind === "worktree" && a.id === b.id : b.kind === "default";
+}
 var planVersionSchema = object({
 	plan: planNameSchema,
 	source: planSourceSchema,
@@ -97,6 +100,14 @@ var paragraphSchema = object({
 	hash: hashSchema,
 	copy: countSchema
 });
+function paragraphKey({ headings, heading, hash, copy }) {
+	return JSON.stringify([
+		headings,
+		heading,
+		hash,
+		copy
+	]);
+}
 var linkTargetSchema = discriminatedUnion("to", [
 	object({
 		to: literal("web"),
@@ -209,11 +220,19 @@ var planContentSchema = object({
 	blocks: array(blockSchema),
 	slices: array(planSliceSchema)
 });
-object({
+var planDocumentSchema = object({
 	...planContentSchema.shape,
 	projectId: hashSchema,
 	source: planSourceSchema
 });
+strictObject({
+	project: hashSchema,
+	plan: planNameSchema,
+	worktree: hashSchema.optional()
+});
+function plainText(nodes) {
+	return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
+}
 var planReadSchema = object({
 	projectId: hashSchema,
 	plan: planNameSchema,
@@ -547,15 +566,15 @@ var quotaWindowSchema = object({
 	resetAt: timeSchema.nullable(),
 	stale: boolean()
 });
-var WINDOWS = {
-	five_hour: "session",
-	"300 min": "session",
-	seven_day: "week",
-	"10080 min": "week",
-	weekly: "week"
-};
+var WINDOWS = new Map([
+	["five_hour", "session"],
+	["300 min", "session"],
+	["seven_day", "week"],
+	["10080 min", "week"],
+	["weekly", "week"]
+]);
 function windowName(window) {
-	return window === null ? "limit" : WINDOWS[window] ?? window;
+	return window === null ? "limit" : WINDOWS.get(window) ?? window;
 }
 var quotaPoolSchema = object({
 	id: string(),
@@ -970,7 +989,7 @@ var SavedData = class {
 	read(now) {
 		const text = this.#storage.getItem(NAME);
 		if (text === null) return null;
-		const copy = this.#isSignedIn() ? parse(text) : null;
+		const copy = this.#isSignedIn() ? parse$1(text) : null;
 		if (copy !== null && isKept(copy.heardAt, now)) return copy;
 		this.delete();
 		return null;
@@ -993,7 +1012,7 @@ var SavedData = class {
 function isKept(heardAt, now) {
 	return Math.abs(now - heardAt) < KEPT_FOR;
 }
-function parse(text) {
+function parse$1(text) {
 	try {
 		const value = JSON.parse(text);
 		return copySchema.parse(value);
@@ -1142,14 +1161,14 @@ function isProject(section) {
 	return section.name.startsWith("project:");
 }
 // client/data/live.ts
-var SECOND = 1e3;
-var SILENCE = 40 * SECOND;
-var FRESH = 20 * SECOND;
-var LONGEST_PAUSE = 30 * SECOND;
-var HIDDEN_FOR = 60 * SECOND;
-var CLOCK_STEP = 10 * SECOND;
-var SAVE_AFTER = 5 * SECOND;
-var SAVE_AGAIN = 60 * SECOND;
+var SECOND$1 = 1e3;
+var SILENCE = 40 * SECOND$1;
+var FRESH = 20 * SECOND$1;
+var LONGEST_PAUSE = 30 * SECOND$1;
+var HIDDEN_FOR = 60 * SECOND$1;
+var CLOCK_STEP = 10 * SECOND$1;
+var SAVE_AFTER = 5 * SECOND$1;
+var SAVE_AGAIN = 60 * SECOND$1;
 var RESTING = new Set(["sign-in-needed", "signed-out"]);
 var LiveData = class {
 	#source;
@@ -1327,7 +1346,7 @@ var LiveData = class {
 			this.#failures = Math.max(this.#failures, 1);
 		}
 		if (reason === "sign-in-needed" || this.#isAsleep) return;
-		const pause = this.#failures === 0 ? 0 : Math.min(LONGEST_PAUSE, SECOND * 2 ** (this.#failures - 1));
+		const pause = this.#failures === 0 ? 0 : Math.min(LONGEST_PAUSE, SECOND$1 * 2 ** (this.#failures - 1));
 		this.#failures += 1;
 		if (pause === 0) this.#open();
 		else this.#retry = setTimeout(() => {
@@ -1527,14 +1546,14 @@ function IconButton({ icon, label, className = "", ...rest }) {
 	});
 }
 // client/ui/field.tsx
-function Field({ label, hint = null, error = null, children }) {
+function Field({ label, isLabelHidden = false, hint = null, error = null, children }) {
 	const id = import_react.useId();
 	const described = [...hint === null ? [] : [`${id}-hint`], ...error === null ? [] : [`${id}-error`]].join(" ");
 	return import_jsx_runtime.jsxs("div", {
 		className: "flex flex-col gap-1.5",
 		children: [
 			import_jsx_runtime.jsx("label", {
-				className: "font-semibold text-sub phone:text-sm",
+				className: isLabelHidden ? "sr-only" : "font-semibold text-sub phone:text-sm",
 				htmlFor: id,
 				children: label
 			}),
@@ -1560,7 +1579,7 @@ function Field({ label, hint = null, error = null, children }) {
 var control = `w-full rounded-lg border border-control bg-bg px-3 py-2 text-ink placeholder:text-dim focus:border-mint
   aria-invalid:border-rose disabled:text-dim phone:min-h-12 phone:rounded-xl phone:px-3.5 phone:text-base`;
 // client/ui/marks.tsx
-var PROVIDERS = {
+var PROVIDERS$2 = {
 	claude: {
 		name: "Claude",
 		color: "text-amber",
@@ -1613,10 +1632,10 @@ var PROVIDERS = {
 	}
 };
 function providerName(provider) {
-	return PROVIDERS[provider].name;
+	return PROVIDERS$2[provider].name;
 }
 function ProviderMark({ provider }) {
-	const { name, color, shape } = PROVIDERS[provider];
+	const { name, color, shape } = PROVIDERS$2[provider];
 	return import_jsx_runtime.jsx("svg", {
 		"aria-label": name,
 		className: `inline-block size-3 flex-none phone:size-[0.9375rem] ${color}`,
@@ -1869,10 +1888,10 @@ function EmptyState({ icon, title, children, action = null }) {
 		]
 	});
 }
-function Notice({ icon, title, children }) {
+function Notice({ icon, title, level = 3, children }) {
 	return import_jsx_runtime.jsxs("section", {
 		className: "w-full rounded-xl border border-amber/40 bg-amber/8 px-3.5 py-3",
-		children: [import_jsx_runtime.jsxs("h3", {
+		children: [import_jsx_runtime.jsxs(level === 2 ? "h2" : "h3", {
 			className: "flex items-center gap-2 font-semibold text-amber phone:text-base",
 			children: [import_jsx_runtime.jsx(Icon, { name: icon }), title]
 		}), import_jsx_runtime.jsx("p", {
@@ -1952,10 +1971,26 @@ function Tab({ to, isCurrent, children }) {
 		children
 	});
 }
+function Choice({ label, options, value, onChange }) {
+	return import_jsx_runtime.jsx("div", {
+		"aria-label": label,
+		className: frame,
+		role: "group",
+		children: options.map((option) => import_jsx_runtime.jsx("button", {
+			"aria-pressed": option.value === value,
+			className: `${tab} aria-pressed:bg-elev aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:inset-ring aria-pressed:inset-ring-edge-strong`,
+			type: "button",
+			onClick: () => {
+				onChange(option.value);
+			},
+			children: option.label
+		}, option.value))
+	});
+}
 // client/ui/time.ts
-var MINUTE$1 = 6e4;
-var HOUR = 60 * MINUTE$1;
-var DAY = 24 * HOUR;
+var MINUTE$2 = 6e4;
+var HOUR$1 = 60 * MINUTE$2;
+var DAY$1 = 24 * HOUR$1;
 function clockTime(time, now) {
 	const clock = new Date(time).toLocaleTimeString("en-GB", {
 		hour: "2-digit",
@@ -1969,15 +2004,15 @@ function clockTime(time, now) {
 	})}, ${clock}`;
 }
 function shortDuration(milliseconds) {
-	if (milliseconds < MINUTE$1) return "less than a minute";
-	if (milliseconds < HOUR) return `${String(Math.floor(milliseconds / MINUTE$1))}m`;
-	if (milliseconds < DAY) return `${String(Math.floor(milliseconds / HOUR))}h`;
-	return `${String(Math.floor(milliseconds / DAY))}d`;
+	if (milliseconds < MINUTE$2) return "less than a minute";
+	if (milliseconds < HOUR$1) return `${String(Math.floor(milliseconds / MINUTE$2))}m`;
+	if (milliseconds < DAY$1) return `${String(Math.floor(milliseconds / HOUR$1))}h`;
+	return `${String(Math.floor(milliseconds / DAY$1))}d`;
 }
 function longDuration(milliseconds) {
-	if (milliseconds < HOUR) return shortDuration(milliseconds);
-	if (milliseconds < DAY) return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % HOUR / MINUTE$1)).padStart(2, "0")}m`;
-	return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % DAY / HOUR))}h`;
+	if (milliseconds < HOUR$1) return shortDuration(milliseconds);
+	if (milliseconds < DAY$1) return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % HOUR$1 / MINUTE$2)).padStart(2, "0")}m`;
+	return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % DAY$1 / HOUR$1))}h`;
 }
 // client/sign-in/index.tsx
 var isLinkRefused = hookstate(false);
@@ -2138,8 +2173,11 @@ function useParameters() {
 		plan: search.get("plan"),
 		worktree: search.get("worktree"),
 		slice: search.get("slice"),
+		item: search.get("item"),
 		question: search.get("question"),
-		comment: search.get("comment")
+		comment: search.get("comment"),
+		show: search.get("show") === "merged" ? "merged" : null,
+		status: search.get("status")
 	};
 }
 function usePath() {
@@ -2165,11 +2203,11 @@ function useGoBack() {
 	const path = usePath();
 	const navigate = useNavigate();
 	return () => {
-		if (key === FIRST) navigate(linkTo((path === null ? null : PARENTS[path]) ?? "/plans", { project }), { replace: true });
+		if (key === FIRST$1) navigate(linkTo((path === null ? null : PARENTS[path]) ?? "/plans", { project }), { replace: true });
 		else navigate(-1);
 	};
 }
-var FIRST = "default";
+var FIRST$1 = "default";
 function useSheet(name) {
 	const location = useLocation();
 	const navigate = useNavigate();
@@ -2180,25 +2218,25 @@ function useSheet(name) {
 	}, [location.key]);
 	const withSheet = (value) => {
 		const next = new URLSearchParams(search);
-		if (value === null) next.delete(SHEET$1);
-		else next.set(SHEET$1, value);
+		if (value === null) next.delete(SHEET$2);
+		else next.set(SHEET$2, value);
 		return `${location.pathname}?${next.toString()}`.replace(/\?$/, "");
 	};
 	return {
-		isOpen: search.get(SHEET$1) === name,
+		isOpen: search.get(SHEET$2) === name,
 		link: withSheet(name),
-		state: OPENED_HERE,
+		state: OPENED_HERE$1,
 		close: () => {
 			if (closing.current) return;
 			closing.current = true;
-			if (wasOpenedHere(location.state)) navigate(-1);
+			if (wasOpenedHere$1(location.state)) navigate(-1);
 			else navigate(withSheet(null), { replace: true });
 		}
 	};
 }
-var SHEET$1 = "sheet";
-var OPENED_HERE = { openedSheet: true };
-function wasOpenedHere(state) {
+var SHEET$2 = "sheet";
+var OPENED_HERE$1 = { openedSheet: true };
+function wasOpenedHere$1(state) {
 	return typeof state === "object" && state !== null && "openedSheet" in state;
 }
 // client/frame/connection.tsx
@@ -2253,7 +2291,7 @@ function ConnectionButton() {
 }
 function ConnectionLink() {
 	const connection = useConnection();
-	const { link, state } = useSheet(SHEET);
+	const { link, state } = useSheet(SHEET$1);
 	return import_jsx_runtime.jsx(Link, {
 		className: "inline-flex min-h-11 flex-none items-center",
 		state,
@@ -2279,12 +2317,12 @@ function Dot({ connection }) {
 	});
 	return import_jsx_runtime.jsx(LiveDot, { isLive: connection === "live" || connection === "demo" });
 }
-var SHEET = "connection";
+var SHEET$1 = "connection";
 function ConnectionBanner() {
 	const connection = useConnection();
 	const server = useServerName();
 	const from = useDataFrom();
-	const { link, state } = useSheet(SHEET);
+	const { link, state } = useSheet(SHEET$1);
 	if (!isTrouble(connection)) return null;
 	return import_jsx_runtime.jsxs(Link, {
 		className: "flex min-h-11 items-center gap-2.5 border-b border-amber/40 bg-amber/12 px-4 py-2 text-sm",
@@ -2332,7 +2370,7 @@ function ConnectionStatus() {
 	});
 }
 function ConnectionSheet() {
-	const { isOpen, close } = useSheet(SHEET);
+	const { isOpen, close } = useSheet(SHEET$1);
 	return isOpen ? import_jsx_runtime.jsx(Sheet, {
 		title: "Connection",
 		onClose: close,
@@ -2583,6 +2621,29 @@ function InsightsScreen() {
 		})
 	});
 }
+// client/sending/index.ts
+var post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
+function isSame(a, b) {
+	return a.option === b.option && a.note === b.note;
+}
+async function sendWords(post, target, { id, version, body, sent }) {
+	let known = version;
+	if (known === null) {
+		const saved = await post("send", replySchema, {
+			id,
+			target,
+			body
+		});
+		if (isSame(saved.body, body)) return;
+		if (!sent.some((one) => isSame(one, saved.body))) throw new ConnectionProblem("refused", "edited", "This was edited somewhere else. Your text was not sent.");
+		known = saved.version;
+	}
+	await post("edit", replySchema, {
+		id,
+		version: known,
+		body
+	});
+}
 // client/needs-you/parts.tsx
 var HERE = PAGE.isPhoneListener ? {
 	server: "your PC",
@@ -2594,7 +2655,7 @@ var HERE = PAGE.isPhoneListener ? {
 function agentName(provider) {
 	return provider === "other" ? "The agent" : providerName(provider);
 }
-function placeOf$2({ projectId, plan, sliceRef }, projects) {
+function placeOf$3({ projectId, plan, sliceRef }, projects) {
 	const project = projects.find(({ id }) => id === projectId);
 	const section = project?.state === "available" ? project : null;
 	const slice = section?.slices.find(({ ref }) => ref === sliceRef) ?? null;
@@ -2644,7 +2705,7 @@ function replyText({ body, optionLabel }) {
 		note: body.note
 	};
 }
-function Tag({ tone, children }) {
+function Tag$1({ tone, children }) {
 	return import_jsx_runtime.jsx("span", {
 		className: `inline-block rounded-md border px-1.5 py-0.5 font-mono text-2xs font-semibold tracking-wider whitespace-nowrap uppercase ${tone === "mint" ? "border-mint/45 bg-mint/8 text-mint" : "border-rose/45 bg-rose/8 text-rose"}`,
 		children
@@ -2666,7 +2727,6 @@ function useFocusKept(target, shown) {
 	}, [shown, target]);
 }
 // client/needs-you/confirm.tsx
-var post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
 function isLost(error) {
 	return !(error instanceof ConnectionProblem && error.reason === "refused");
 }
@@ -2741,8 +2801,8 @@ function ConfirmClose({ reply, onClose }) {
 	});
 }
 // client/needs-you/drafts.ts
-var PREFIX = "upshot.reply-draft.";
-var draftSchema = object({
+var PREFIX$1 = "upshot.reply-draft.";
+var draftSchema$1 = object({
 	id: uuid(),
 	revision: int().positive(),
 	version: int().positive().nullable(),
@@ -2753,20 +2813,17 @@ var draftSchema = object({
 function readDraft(text) {
 	try {
 		const value = JSON.parse(text ?? "null");
-		return draftSchema.safeParse(value).data ?? null;
+		return draftSchema$1.safeParse(value).data ?? null;
 	} catch {
 		return null;
 	}
 }
-function bodyOf({ option, note }) {
+function bodyOf$1({ option, note }) {
 	const text = note.replace(/[^\P{Cc}\t\n\r]/gu, "").trim();
 	return {
 		option,
 		note: text === "" ? null : text
 	};
-}
-function isSame(a, b) {
-	return a.option === b.option && a.note === b.note;
 }
 function draftOf({ id, version, body }, { revision }) {
 	return {
@@ -2806,8 +2863,8 @@ function watch(changed) {
 function save(questionId, draft) {
 	let isSaved = true;
 	try {
-		if (draft === null) localStorage.removeItem(PREFIX + questionId);
-		else localStorage.setItem(PREFIX + questionId, JSON.stringify(draft));
+		if (draft === null) localStorage.removeItem(PREFIX$1 + questionId);
+		else localStorage.setItem(PREFIX$1 + questionId, JSON.stringify(draft));
 	} catch {
 		isSaved = false;
 	}
@@ -2815,7 +2872,7 @@ function save(questionId, draft) {
 	return isSaved;
 }
 function useDraft(questionId) {
-	const text = import_react.useSyncExternalStore(watch, () => localStorage.getItem(PREFIX + questionId));
+	const text = import_react.useSyncExternalStore(watch, () => localStorage.getItem(PREFIX$1 + questionId));
 	const stored = import_react.useMemo(() => readDraft(text), [text]);
 	const [unsaved, setUnsaved] = import_react.useState(null);
 	return {
@@ -2828,7 +2885,7 @@ function useDraft(questionId) {
 }
 function tidyDrafts(isNeeded) {
 	for (const name of Object.keys(localStorage)) {
-		if (!name.startsWith(PREFIX)) continue;
+		if (!name.startsWith(PREFIX$1)) continue;
 		const questionId = name.slice(19);
 		const draft = readDraft(localStorage.getItem(name));
 		if (draft === null || !isNeeded(draft, questionId)) save(questionId, null);
@@ -2836,27 +2893,16 @@ function tidyDrafts(isNeeded) {
 }
 // client/needs-you/send.ts
 async function sendDraft(post, questionId, draft) {
-	const { id, revision, sent } = draft;
-	const body = bodyOf(draft);
-	let { version } = draft;
-	if (version === null) {
-		const saved = await post("send", replySchema, {
-			id,
-			target: {
-				kind: "question",
-				questionId,
-				revision
-			},
-			body
-		});
-		if (isSame(saved.body, body)) return;
-		if (!sent.some((one) => isSame(one, saved.body))) throw new ConnectionProblem("refused", "edited", "This was edited somewhere else. Your text was not sent.");
-		version = saved.version;
-	}
-	await post("edit", replySchema, {
+	const { id, revision, version, sent } = draft;
+	await sendWords(post, {
+		kind: "question",
+		questionId,
+		revision
+	}, {
 		id,
 		version,
-		body
+		body: bodyOf$1(draft),
+		sent
 	});
 }
 // client/needs-you/situation.ts
@@ -2871,7 +2917,7 @@ function situationOf(question, replies, saved) {
 	const isEmpty = draft === null || [{
 		option: null,
 		note: null
-	}, reply?.body].some((body) => body !== void 0 && isSame(bodyOf(draft), body));
+	}, reply?.body].some((body) => body !== void 0 && isSame(bodyOf$1(draft), body));
 	const kept = (because) => draft === null || isEmpty ? {
 		...all,
 		show: reply === null ? "closed" : "reply"
@@ -2922,7 +2968,7 @@ function isSent({ sent }, { body }) {
 	return sent.some((one) => isSame(one, body));
 }
 function isDelivered(draft, replies) {
-	return replies.some((reply) => reply.id === draft.id && isSame(reply.body, bodyOf(draft)) && isSent(draft, reply));
+	return replies.some((reply) => reply.id === draft.id && isSame(reply.body, bodyOf$1(draft)) && isSent(draft, reply));
 }
 function isDraftNeeded(draft, questionId, { questions, replies }) {
 	return questions.some(({ id }) => id === questionId) && !isDelivered(draft, replies);
@@ -2960,7 +3006,7 @@ function useAnswer(question, replies) {
 		if (situation.show !== "form" || !isConnected || isSending.current || !canSend(question, draft)) return;
 		isSending.current = true;
 		const words = nextDraft(question, situation, {}, crypto.randomUUID());
-		const body = bodyOf(words);
+		const body = bodyOf$1(words);
 		const sent = {
 			...words,
 			sent: [...words.sent.filter((one) => !isSame(one, body)), body]
@@ -2968,7 +3014,7 @@ function useAnswer(question, replies) {
 		keep(sent);
 		const tell = (save) => {
 			setAttempt({
-				of: nameOf$1(sent),
+				of: nameOf$3(sent),
 				save
 			});
 		};
@@ -2986,7 +3032,7 @@ function useAnswer(question, replies) {
 	};
 	return {
 		situation,
-		save: attempt !== null && draft !== null && attempt.of === nameOf$1(draft) ? attempt.save : { state: "idle" },
+		save: attempt !== null && draft !== null && attempt.of === nameOf$3(draft) ? attempt.save : { state: "idle" },
 		isOnlyHere,
 		change: (changes) => {
 			if (situation.show === "form") keep(nextDraft(question, situation, changes, crypto.randomUUID()));
@@ -3007,12 +3053,12 @@ function useAnswer(question, replies) {
 }
 function canSend({ options, allowText }, draft) {
 	if (draft === null) return false;
-	const { option, note } = bodyOf(draft);
+	const { option, note } = bodyOf$1(draft);
 	if (note !== null && !allowText) return false;
 	return option === null ? note !== null : options.some(({ id }) => id === option);
 }
-function nameOf$1(draft) {
-	return JSON.stringify([draft.id, bodyOf(draft)]);
+function nameOf$3(draft) {
+	return JSON.stringify([draft.id, bodyOf$1(draft)]);
 }
 function useTidyDrafts(inbox) {
 	const isConnected = useIsConnected();
@@ -3073,14 +3119,14 @@ function unusedText({ outdatedBecause }, provider) {
 		case void 0: return "What it was about changed, so it was not used.";
 	}
 }
-var box = "rounded-xl border px-3.5 py-3 phone:rounded-2xl";
+var box$1 = "rounded-xl border px-3.5 py-3 phone:rounded-2xl";
 function SentReply({ reply }) {
 	const now = useNow();
 	const { title, note } = replyText(reply);
 	const { from, sentAt } = reply;
 	return import_jsx_runtime.jsxs("section", {
 		"aria-label": "Your reply",
-		className: `${box} max-w-130 self-start rounded-br-sm border-edge-strong bg-elev phone:w-full phone:max-w-none`,
+		className: `${box$1} max-w-130 self-start rounded-br-sm border-edge-strong bg-elev phone:w-full phone:max-w-none`,
 		children: [
 			import_jsx_runtime.jsxs("p", {
 				className: "text-xs text-sub phone:text-compact",
@@ -3101,7 +3147,7 @@ function SentReply({ reply }) {
 		]
 	});
 }
-var STEPS = [
+var STEPS$1 = [
 	["Saved", "sentAt"],
 	["Picked up", "pickedUpAt"],
 	["Done", "doneAt"]
@@ -3119,11 +3165,11 @@ function Track({ question, reply, presence }) {
 	}[reply.state];
 	return import_jsx_runtime.jsxs("section", {
 		"aria-label": "What became of it",
-		className: `${box} max-w-130 border-edge bg-bg phone:max-w-none phone:bg-surface`,
+		className: `${box$1} max-w-130 border-edge bg-bg phone:max-w-none phone:bg-surface`,
 		children: [
 			import_jsx_runtime.jsx("ol", {
 				className: "mb-3 grid grid-cols-3",
-				children: STEPS.map(([name, field], index) => {
+				children: STEPS$1.map(([name, field], index) => {
 					const time = reply[field];
 					const look = index < current ? reached : index > current ? "border-edge-strong bg-bg" : reply.state === "waiting" ? "border-amber hatched" : "border-mint bg-conic from-mint from-50% to-transparent to-0%";
 					return import_jsx_runtime.jsxs("li", {
@@ -3216,7 +3262,7 @@ function Result({ question, reply }) {
 	const provider = reply.pickedUpBy ?? question.provider;
 	return import_jsx_runtime.jsxs("section", {
 		"aria-label": "What the agent did",
-		className: `${box} ml-4 max-w-126 border-edge bg-bg phone:max-w-none`,
+		className: `${box$1} ml-4 max-w-126 border-edge bg-bg phone:max-w-none`,
 		children: [import_jsx_runtime.jsxs("p", {
 			className: "flex items-center gap-1.5 text-xs text-sub phone:text-compact",
 			children: [
@@ -3235,7 +3281,7 @@ function Result({ question, reply }) {
 }
 function KeptText({ question, draft, because, reply, onUse, onDiscard }) {
 	const [copied, setCopied] = import_react.useState("no");
-	const { note } = bodyOf(draft);
+	const { note } = bodyOf$1(draft);
 	const label = draft.revision === question.revision ? question.options.find(({ id }) => id === draft.option)?.label : void 0;
 	const text = [draft.option === null ? null : label ?? "An option of the question as it was then", note].filter((part) => part !== null).join("\n\n");
 	const copy = async () => {
@@ -3248,7 +3294,7 @@ function KeptText({ question, draft, because, reply, onUse, onDiscard }) {
 	};
 	return import_jsx_runtime.jsxs("section", {
 		"aria-labelledby": "kept",
-		className: `${box} border-amber/40 bg-amber/8`,
+		className: `${box$1} border-amber/40 bg-amber/8`,
 		children: [
 			import_jsx_runtime.jsxs("h3", {
 				className: "flex items-center gap-2 font-semibold text-amber phone:text-base",
@@ -3366,7 +3412,7 @@ function useNeeds({ questions, plans, chat }, projects, linkOf) {
 			to: linkOf(question),
 			text,
 			time: age < 6e4 ? "now" : shortDuration(age),
-			where: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(ProviderMark, { provider }), import_jsx_runtime.jsx(Where, { place: placeOf$2(question, projects) })] })
+			where: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(ProviderMark, { provider }), import_jsx_runtime.jsx(Where, { place: placeOf$3(question, projects) })] })
 		};
 		if (answerIn === "chat") return {
 			...common,
@@ -3396,7 +3442,7 @@ function useNeeds({ questions, plans, chat }, projects, linkOf) {
 			plan,
 			worktree: source.kind === "worktree" ? source.id : null
 		});
-		const { project } = placeOf$2({
+		const { project } = placeOf$3({
 			projectId,
 			plan: null,
 			sliceRef: null
@@ -3486,7 +3532,7 @@ function NeedCards({ needs: all, projects }) {
 					}),
 					kind === "changed" ? import_jsx_runtime.jsx("span", {
 						className: "mt-1.5 block",
-						children: import_jsx_runtime.jsx(Tag, {
+						children: import_jsx_runtime.jsx(Tag$1, {
 							tone: "rose",
 							children: "Question changed"
 						})
@@ -3571,7 +3617,7 @@ function ReplyRows({ listed, projects, selected = null, linkOf = questionLink })
 			const { title } = replyText(reply);
 			const isStuck = hasNoResult(reply, now);
 			const about = target.kind === "paragraph" ? `On: ${target.excerpt}` : `You: ${title}`;
-			const place = question !== null ? placeOf$2(question, projects) : target.kind === "paragraph" ? placeOf$2({
+			const place = question !== null ? placeOf$3(question, projects) : target.kind === "paragraph" ? placeOf$3({
 				...target,
 				sliceRef: null
 			}, projects) : null;
@@ -3675,7 +3721,7 @@ function ReplyForm({ id, question: { options, allowText }, form: { draft }, answ
 										children: option.label
 									}), import_jsx_runtime.jsx("span", {
 										id: `${about}-tag`,
-										children: option.suggested ? import_jsx_runtime.jsx(Tag, {
+										children: option.suggested ? import_jsx_runtime.jsx(Tag$1, {
 											tone: "mint",
 											children: "Agent suggests"
 										}) : null
@@ -3971,7 +4017,7 @@ function ChatOnly({ question: { provider } }) {
 	});
 }
 // client/needs-you/slice.tsx
-var STATES = {
+var STATES$2 = {
 	proposed: ["planning", "Proposed"],
 	authorized: ["not-started", "Ready to start"],
 	"in progress": ["implementation", "In progress"],
@@ -3995,13 +4041,13 @@ function statusOf(slice, { question, reply, presence }, now) {
 			text: presence === "idle" ? `Waiting on you for ${time}, agent idle` : `Waiting on you for ${time}`
 		};
 	}
-	const [stage, text] = STATES[slice.state];
+	const [stage, text] = STATES$2[slice.state];
 	return {
 		stage,
 		text
 	};
 }
-function SliceCard(props) {
+function SliceCard$2(props) {
 	const now = useNow();
 	const { question: { projectId }, place: { slice } } = props;
 	if (slice === null) return null;
@@ -4154,7 +4200,7 @@ function Desk({ path, inbox, projects }) {
 						projects,
 						selected
 					}),
-					path === "/needs-you" && waiting === 0 ? import_jsx_runtime.jsx(Nothing$1, { children: "No agent waits for you, and you have read every proposed plan." }) : null,
+					path === "/needs-you" && waiting === 0 ? import_jsx_runtime.jsx(Nothing$2, { children: "No agent waits for you, and you have read every proposed plan." }) : null,
 					path !== "/needs-you" && replied.length > 0 ? import_jsx_runtime.jsx(RowGroup, {
 						title: "Replied",
 						children: import_jsx_runtime.jsx(ReplyRows, {
@@ -4164,7 +4210,7 @@ function Desk({ path, inbox, projects }) {
 							selected
 						})
 					}) : null,
-					path === "/replies" && replied.length === 0 ? import_jsx_runtime.jsx(Nothing$1, { children: "What you answer or comment is listed here, with what became of it." }) : null
+					path === "/replies" && replied.length === 0 ? import_jsx_runtime.jsx(Nothing$2, { children: "What you answer or comment is listed here, with what became of it." }) : null
 				]
 			}), question === void 0 ? import_jsx_runtime.jsx("div", {
 				className: "col-span-2 compact:col-span-1",
@@ -4177,7 +4223,7 @@ function Desk({ path, inbox, projects }) {
 					title: "This question is gone",
 					children: "Its project was removed, or it ended more than 30 days ago."
 				})
-			}) : import_jsx_runtime.jsx(Detail, {
+			}) : import_jsx_runtime.jsx(Detail$1, {
 				inbox,
 				projects,
 				question
@@ -4185,7 +4231,7 @@ function Desk({ path, inbox, projects }) {
 		})
 	});
 }
-function Nothing$1({ children }) {
+function Nothing$2({ children }) {
 	return import_jsx_runtime.jsx("p", {
 		className: "border-t border-edge p-3.5 text-sub",
 		children
@@ -4197,10 +4243,10 @@ function Count({ children }) {
 		children
 	});
 }
-function Detail({ question, inbox, projects }) {
+function Detail$1({ question, inbox, projects }) {
 	const formId = import_react.useId();
 	const answer = useAnswer(question, inbox.replies);
-	const place = placeOf$2(question, projects);
+	const place = placeOf$3(question, projects);
 	const presence = agentPresence(question, place.section ?? void 0);
 	const props = {
 		formId,
@@ -4357,7 +4403,7 @@ function QuestionOnPhone({ inbox, projects }) {
 function OneQuestion({ question, replies, projects }) {
 	const formId = import_react.useId();
 	const answer = useAnswer(question, replies);
-	const place = placeOf$2(question, projects);
+	const place = placeOf$3(question, projects);
 	const presence = agentPresence(question, place.section ?? void 0);
 	const props = {
 		formId,
@@ -4372,7 +4418,7 @@ function OneQuestion({ question, replies, projects }) {
 		title: show === "reply" ? "Your reply" : "Question",
 		children: import_jsx_runtime.jsxs("div", {
 			className: "flex flex-col gap-4 pt-2",
-			children: [import_jsx_runtime.jsx(SliceCard, {
+			children: [import_jsx_runtime.jsx(SliceCard$2, {
 				place,
 				presence,
 				question,
@@ -4485,12 +4531,1764 @@ function NoInbox() {
 		children: `They are only on your PC, and show again once ${HERE.server} answers. Your drafts are safe ${HERE.place}.`
 	});
 }
+// client/plan-reader/outline.ts
+function nest(blocks) {
+	let at = 0;
+	const read = (depth, quote) => {
+		const parts = [];
+		for (let block = blocks[at]; block !== void 0 && block.depth >= depth && block.quote >= quote; block = blocks[at]) {
+			if (block.type === "item" && block.depth === depth && block.quote === quote) break;
+			if (block.quote > quote) parts.push({
+				type: "quote",
+				parts: read(depth, quote + 1)
+			});
+			else if (block.type === "item") parts.push(readList(block));
+			else {
+				at += 1;
+				parts.push({
+					type: "block",
+					block
+				});
+			}
+		}
+		return parts;
+	};
+	const readList = (first) => {
+		const items = [];
+		const isNext = (block) => block?.type === "item" && block.depth === first.depth && block.quote === first.quote && (block === first || !block.first);
+		for (let block = blocks[at]; block?.type === "item" && isNext(block); block = blocks[at]) {
+			at += 1;
+			items.push({
+				block,
+				parts: read(block.depth, block.quote)
+			});
+		}
+		return {
+			type: "list",
+			start: first.number,
+			items
+		};
+	};
+	return read(0, 0);
+}
+function paragraphId(paragraph) {
+	let [high, low] = [0x9e3779b9, 0x85ebca6b];
+	for (const character of paragraphKey(paragraph)) {
+		const code = character.codePointAt(0) ?? 0;
+		high = Math.imul(high ^ code, 0x5bd1e995);
+		low = Math.imul(low ^ code, 16777619) ^ high >>> 15;
+	}
+	return (high >>> 0).toString(36) + (low >>> 0).toString(36).padStart(7, "0");
+}
+var FIELDS = [
+	"Status",
+	"Merge",
+	"Depends on"
+];
+function outlineOf(document) {
+	const { blocks } = document;
+	const title = blocks.find((block) => block.type === "heading");
+	const outline = {
+		document,
+		title: title?.level === 1 ? title : null,
+		shown: [],
+		ids: new Map(),
+		entries: [],
+		slices: new Map(),
+		levels: new Map()
+	};
+	const hidden = new Set();
+	let last = 0;
+	for (const [index, block] of blocks.entries()) {
+		if (outline.entries.length === 0 && block.type === "paragraph" && document.state !== null && wordsOf(block).toLowerCase() === `status: ${document.state}`) hidden.add(block);
+		if (block.type !== "heading") continue;
+		const slice = document.slices.find(({ ref }) => ref === block.slice) ?? null;
+		last = Math.min(block === outline.title ? 1 : Math.max(2, block.level), last + 1);
+		outline.levels.set(block, last);
+		if (slice !== null) {
+			const fields = fieldsAfter(blocks, index);
+			for (const field of fields.values()) hidden.add(field.block);
+			outline.slices.set(block, {
+				slice,
+				status: capital(fields.get("Status")?.value ?? slice.state)
+			});
+		}
+		if (block !== outline.title && block.level <= 3) outline.entries.push({
+			id: paragraphId(block.paragraph),
+			anchor: block.anchor,
+			slice,
+			isInside: block.level > 2,
+			title: slice === null ? plainText(block.text) : `${slice.id}. ${slice.title}`
+		});
+	}
+	outline.shown = blocks.filter((block) => block !== outline.title && !hidden.has(block));
+	outline.ids = new Map([...outline.title === null ? [] : [outline.title], ...outline.shown].map((block) => [paragraphId(block.paragraph), block]));
+	return outline;
+}
+function fieldsAfter(blocks, heading) {
+	const found = new Map();
+	for (let at = heading + 1;; at += 1) {
+		const block = blocks[at];
+		if (block === void 0 || block.depth === 0 || block.quote > 0 || block.type === "item" && block.first && at > heading + 1 && block.depth === 1) return found;
+		if (block.type !== "item" || block.depth !== 1 || (blocks[at + 1]?.depth ?? 0) > 1) continue;
+		const [label, ...value] = block.text;
+		const name = FIELDS.find((one) => label?.type === "strong" && plainText(label.children) === `${one}:`);
+		if (name === void 0 || found.has(name)) continue;
+		found.set(name, {
+			block,
+			value: plainText(value)
+		});
+	}
+}
+function capital(text) {
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+function headingFinder({ document, title }) {
+	const places = new Map();
+	for (const block of document.blocks) {
+		if (block.type !== "heading" || block === title) continue;
+		const key = JSON.stringify([...block.paragraph.headings, plainText(block.text)]);
+		places.set(key, [...places.get(key) ?? [], block]);
+	}
+	return ({ headings, heading }) => {
+		for (let length = headings.length; length > 0; length -= 1) {
+			const same = places.get(JSON.stringify(headings.slice(0, length)));
+			const found = length === headings.length ? same?.[heading] ?? same?.at(-1) : same?.[0];
+			if (found !== void 0) return found;
+		}
+		return title;
+	};
+}
+function headingElement(anchor) {
+	return `plan-${anchor}`;
+}
+function anchorLink(anchor) {
+	return `#${encodeURIComponent(anchor)}`;
+}
+var WORDS_A_MINUTE = 220;
+function minutesToRead({ blocks }) {
+	const words = blocks.reduce((sum, block) => sum + wordsOf(block).split(/\s+/).filter((word) => word !== "").length, 0);
+	return Math.max(1, Math.round(words / WORDS_A_MINUTE));
+}
+function wordsOf(block) {
+	switch (block.type) {
+		case "heading":
+		case "paragraph":
+		case "item": return plainText(block.text);
+		case "code":
+		case "html": return block.text;
+		case "table": return [block.header, ...block.rows].map((row) => row.map(plainText).join(" | ")).join("\n");
+		case "rule": return "";
+	}
+}
+// client/plan-reader/view.ts
+function commentsAt({ placed, outline }, id) {
+	if (outline.title !== null && paragraphId(outline.title.paragraph) === id) return placed.whole;
+	return [...placed.beside.get(id) ?? [], ...placed.near.get(id) ?? []];
+}
+function blockOf({ outline }, id) {
+	return outline.ids.get(id ?? "") ?? null;
+}
+function headingLink({ address: { projectId, plan, worktree } }, anchor) {
+	return linkTo("/plan", {
+		project: projectId,
+		plan,
+		worktree
+	}) + anchorLink(anchor);
+}
+function planLink({ project, address: { worktree } }, plan, slice = null) {
+	const versions = project.planVersions.filter((version) => version.plan === plan);
+	if (versions.length === 0) return null;
+	const isInWorktree = versions.some(({ source }) => source.kind === "worktree" && source.id === worktree);
+	return linkTo("/plan", {
+		project: project.id,
+		plan,
+		worktree: isInWorktree ? worktree : null,
+		slice
+	});
+}
+function dependencyLink(view, { slice }, text) {
+	const id = /^Slice (\S+)$/.exec(text)?.[1];
+	const ref = id === void 0 ? text : `${slice.ref.slice(0, slice.ref.lastIndexOf("/"))}/${id}`;
+	const here = view.outline.document.slices.find((one) => one.ref === ref);
+	if (here !== void 0) return headingLink(view, here.anchor);
+	const plan = view.project.slices.find((one) => one.ref === ref)?.plan;
+	return plan === void 0 ? null : planLink(view, plan, ref);
+}
+function stageOf$1({ project, questions }, { ref, state }) {
+	if (state === "merged") return "merged";
+	if (questions.has(ref)) return "waiting";
+	const roles = new Set(project.tasks.filter((task) => task.sliceRef === ref && task.active && task.evidence === "current").map(({ role }) => role));
+	if (roles.has("Review")) return "review";
+	if (roles.has("Implementation") || state === "in progress") return "implementation";
+	return roles.has("Planning") ? "planning" : "not-started";
+}
+function aimOf(view, { hash, slice, isComment }) {
+	if (view === null) return null;
+	if (hash !== "") return headingElement(decoded(hash.slice(1)));
+	const { outline, selection: { open } } = view;
+	const block = blockOf(view, open);
+	if (block !== null && (isComment || slice === null)) return paragraphElement(paragraphId(block.paragraph));
+	const anchor = slice === null ? void 0 : outline.document.slices.find(({ ref }) => ref === slice)?.anchor;
+	return anchor === void 0 ? null : headingElement(anchor);
+}
+function paragraphElement(id) {
+	return `paragraph-${id}`;
+}
+function decoded(text) {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return "";
+	}
+}
+var LONGEST$2 = 60;
+function firstWords(text) {
+	const words = text.replace(/\s+/g, " ").trim();
+	return words.length <= LONGEST$2 ? words : `${words.slice(0, LONGEST$2).replace(/\s\S*$/, "")}…`;
+}
+// client/plan-reader/inline.tsx
+function Words({ nodes, view }) {
+	return nodes.map((node, index) => import_jsx_runtime.jsx(Node$2, {
+		node,
+		view
+	}, index));
+}
+function Node$2({ node, view }) {
+	switch (node.type) {
+		case "text": return node.text;
+		case "code": return import_jsx_runtime.jsx("code", {
+			className: "rounded bg-elev px-1 py-px font-mono text-[0.88em]",
+			children: node.text
+		});
+		case "image": return import_jsx_runtime.jsxs("span", {
+			className: "rounded border border-dashed border-edge-strong px-1 text-sub",
+			children: ["Image: ", node.text === "" ? "no description" : node.text]
+		});
+		case "break": return import_jsx_runtime.jsx("br", {});
+		case "strong": return import_jsx_runtime.jsx("strong", {
+			className: "font-semibold text-ink",
+			children: import_jsx_runtime.jsx(Words, {
+				nodes: node.children,
+				view
+			})
+		});
+		case "emphasis": return import_jsx_runtime.jsx("em", { children: import_jsx_runtime.jsx(Words, {
+			nodes: node.children,
+			view
+		}) });
+		case "deleted": return import_jsx_runtime.jsx("del", {
+			className: "text-sub",
+			children: import_jsx_runtime.jsx(Words, {
+				nodes: node.children,
+				view
+			})
+		});
+		case "link": return import_jsx_runtime.jsx(PlanLink, {
+			target: node.target,
+			view,
+			children: import_jsx_runtime.jsx(Words, {
+				nodes: node.children,
+				view
+			})
+		});
+	}
+}
+var link$1 = "text-mint underline decoration-mint/40 underline-offset-2 hover:decoration-mint";
+function PlanLink({ target, view, children }) {
+	switch (target.to) {
+		case "web": return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			import_jsx_runtime.jsx("a", {
+				className: link$1,
+				href: target.url,
+				rel: "noopener noreferrer",
+				target: "_blank",
+				children: import_jsx_runtime.jsx("bdi", { children })
+			}),
+			" ",
+			import_jsx_runtime.jsxs("span", {
+				className: "text-[0.85em] text-dim",
+				children: [
+					"(",
+					import_jsx_runtime.jsx("bdi", { children: target.host }),
+					")"
+				]
+			})
+		] });
+		case "plan": return import_jsx_runtime.jsx(ToPlan, {
+			target,
+			view,
+			children
+		});
+		case "file": return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			import_jsx_runtime.jsx("bdi", { children }),
+			" ",
+			import_jsx_runtime.jsxs("span", {
+				className: "text-[0.85em] text-dim",
+				children: [
+					"(file ",
+					import_jsx_runtime.jsx("bdi", { children: target.name }),
+					")"
+				]
+			})
+		] });
+		case "nowhere": return import_jsx_runtime.jsx("bdi", { children });
+	}
+}
+function ToPlan({ target: { plan, anchor }, view, children }) {
+	if (plan === view.address.plan && anchor !== null) return import_jsx_runtime.jsx(Link, {
+		preventScrollReset: true,
+		className: link$1,
+		to: headingLink(view, anchor),
+		children
+	});
+	const address = planLink(view, plan);
+	if (address === null) return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsx("bdi", { children }),
+		" ",
+		import_jsx_runtime.jsxs("span", {
+			className: "text-[0.85em] text-dim",
+			children: [
+				"(plan ",
+				import_jsx_runtime.jsx("bdi", { children: plan }),
+				", which is not here)"
+			]
+		})
+	] });
+	return import_jsx_runtime.jsx(Link, {
+		className: link$1,
+		to: anchor === null ? address : address + anchorLink(anchor),
+		children
+	});
+}
+// client/plan-reader/blocks.tsx
+var DEEPEST_INDENT = 6;
+function Parts({ parts, view, level = 1 }) {
+	const isFlat = level > DEEPEST_INDENT;
+	return parts.map((part, index) => {
+		if (part.type === "block") return import_jsx_runtime.jsx(BlockRow, {
+			block: part.block,
+			view
+		}, paragraphId(part.block.paragraph));
+		const key = `${part.type} ${firstId(part) ?? String(index)}`;
+		if (part.type === "quote") return import_jsx_runtime.jsx("blockquote", {
+			className: isFlat ? "text-sub" : "my-2 border-l-2 border-edge-strong pl-4 text-sub",
+			children: import_jsx_runtime.jsx(Parts, {
+				level: level + 1,
+				parts: part.parts,
+				view
+			})
+		}, key);
+		const items = part.items.map(({ block, parts: inside }) => import_jsx_runtime.jsxs("li", {
+			className: "marker:text-dim",
+			children: [import_jsx_runtime.jsxs(Row$4, {
+				block,
+				margin: isFlat ? edge : part.start === null ? bulletEdge : numberEdge,
+				view,
+				children: [block.checked === null ? null : import_jsx_runtime.jsx("span", {
+					className: "mr-1.5 inline-block align-[-0.15em]",
+					children: import_jsx_runtime.jsx(Check, { isDone: block.checked })
+				}), import_jsx_runtime.jsx(Words, {
+					nodes: block.text,
+					view
+				})]
+			}), inside.length === 0 ? null : import_jsx_runtime.jsx(Parts, {
+				level: level + 1,
+				parts: inside,
+				view
+			})]
+		}, paragraphId(block.paragraph)));
+		return part.start === null ? import_jsx_runtime.jsx("ul", {
+			className: isFlat ? "list-inside" : "list-disc pl-5",
+			children: items
+		}, key) : import_jsx_runtime.jsx("ol", {
+			className: isFlat ? "list-inside" : "list-decimal pl-7",
+			start: part.start,
+			children: items
+		}, key);
+	});
+}
+function firstId(part) {
+	if (part.type === "block") return paragraphId(part.block.paragraph);
+	if (part.type === "list") return part.items[0] === void 0 ? null : paragraphId(part.items[0].block.paragraph);
+	return part.parts[0] === void 0 ? null : firstId(part.parts[0]);
+}
+function Check({ isDone }) {
+	return import_jsx_runtime.jsx("span", {
+		"aria-label": isDone ? "Done" : "Not done",
+		className: `grid size-4 place-items-center rounded border ${isDone ? "border-mint text-mint" : "border-control"}`,
+		role: "img",
+		children: isDone ? import_jsx_runtime.jsx(Icon, {
+			className: "size-3",
+			name: "check"
+		}) : null
+	});
+}
+var scroller = "overflow-x-auto rounded-lg border border-edge bg-bg";
+var code = "w-max min-w-full px-3.5 py-2.5 font-mono text-xs/[1.6] phone:text-compact/[1.6]";
+function BlockRow({ block, view }) {
+	switch (block.type) {
+		case "heading": {
+			const header = view.outline.slices.get(block);
+			return header === void 0 ? import_jsx_runtime.jsx(Row$4, {
+				block,
+				className: "mt-5 phone:mt-4",
+				view,
+				children: import_jsx_runtime.jsx(Heading, {
+					block,
+					view,
+					children: import_jsx_runtime.jsx(Words, {
+						nodes: block.text,
+						view
+					})
+				})
+			}) : import_jsx_runtime.jsx(SliceCard$1, {
+				block,
+				header,
+				view
+			});
+		}
+		case "paragraph":
+		case "item": return import_jsx_runtime.jsx(Row$4, {
+			block,
+			view,
+			children: import_jsx_runtime.jsx("p", { children: import_jsx_runtime.jsx(Words, {
+				nodes: block.text,
+				view
+			}) })
+		});
+		case "code": return import_jsx_runtime.jsx(Row$4, {
+			block,
+			view,
+			children: import_jsx_runtime.jsx("div", {
+				"aria-label": block.language === null ? "Code" : `Code, ${block.language}`,
+				className: scroller,
+				role: "group",
+				tabIndex: 0,
+				children: import_jsx_runtime.jsx("pre", {
+					className: code,
+					children: import_jsx_runtime.jsx("code", { children: block.text })
+				})
+			})
+		});
+		case "html": return import_jsx_runtime.jsxs(Row$4, {
+			block,
+			view,
+			children: [import_jsx_runtime.jsx("p", {
+				className: "label mb-1",
+				children: "HTML, shown as text"
+			}), import_jsx_runtime.jsx("div", {
+				"aria-label": "HTML, shown as text",
+				className: scroller,
+				role: "group",
+				tabIndex: 0,
+				children: import_jsx_runtime.jsx("pre", {
+					className: code,
+					children: import_jsx_runtime.jsx("code", { children: block.text })
+				})
+			})]
+		});
+		case "table": return import_jsx_runtime.jsx(Row$4, {
+			block,
+			view,
+			children: import_jsx_runtime.jsx(Table, {
+				block,
+				view
+			})
+		});
+		case "rule": return import_jsx_runtime.jsx("hr", { className: "my-6 border-edge" });
+	}
+}
+var ALIGN = {
+	left: "text-left",
+	center: "text-center",
+	right: "text-right"
+};
+function Table({ block: { align, header, rows }, view }) {
+	const side = (column) => ALIGN[align[column] ?? "left"];
+	return import_jsx_runtime.jsx("div", {
+		"aria-label": "Table",
+		className: scroller,
+		role: "group",
+		tabIndex: 0,
+		children: import_jsx_runtime.jsxs("table", {
+			className: "w-full border-collapse text-compact phone:min-w-max phone:text-[0.9375rem]",
+			children: [import_jsx_runtime.jsx("thead", { children: import_jsx_runtime.jsx("tr", { children: header.map((cell, column) => import_jsx_runtime.jsx("th", {
+				className: `border-b border-edge-strong px-3 py-2 font-semibold ${side(column)}`,
+				scope: "col",
+				children: import_jsx_runtime.jsx(Words, {
+					nodes: cell,
+					view
+				})
+			}, column)) }) }), import_jsx_runtime.jsx("tbody", { children: rows.map((row, line) => import_jsx_runtime.jsx("tr", {
+				className: "not-last:border-b not-last:border-hair",
+				children: row.map((cell, column) => import_jsx_runtime.jsx("td", {
+					className: `max-w-96 px-3 py-2 align-top ${side(column)}`,
+					children: import_jsx_runtime.jsx(Words, {
+						nodes: cell,
+						view
+					})
+				}, column))
+			}, line)) })]
+		})
+	});
+}
+var HEADINGS = {
+	2: "text-[1.0625rem]/[1.35] phone:text-[1.1875rem]/[1.3]",
+	3: "text-[0.9375rem]/[1.4] phone:text-base",
+	4: "text-sm phone:text-[0.9375rem]"
+};
+function Heading({ block, view, children, className }) {
+	const level = view.outline.levels.get(block) ?? 2;
+	const props = {
+		id: headingElement(block.anchor),
+		tabIndex: -1,
+		children,
+		className: `scroll-mt-4 font-bold tracking-tight text-ink outline-none phone:scroll-mt-32 ${className ?? HEADINGS[level <= 2 ? 2 : level === 3 ? 3 : 4]}`
+	};
+	switch (level) {
+		case 1:
+		case 2: return import_jsx_runtime.jsx("h2", { ...props });
+		case 3: return import_jsx_runtime.jsx("h3", { ...props });
+		case 4: return import_jsx_runtime.jsx("h4", { ...props });
+		case 5: return import_jsx_runtime.jsx("h5", { ...props });
+		default: return import_jsx_runtime.jsx("h6", { ...props });
+	}
+}
+function SliceCard$1({ block, header, view }) {
+	const isPhone = useIsPhone();
+	const { slice, status } = header;
+	const question = view.questions.get(slice.ref);
+	const project = view.project.id;
+	return import_jsx_runtime.jsx(Row$4, {
+		block,
+		className: "mt-6 mb-1",
+		view,
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex items-start gap-3 rounded-xl border border-edge bg-bg px-3.5 py-3",
+			children: [import_jsx_runtime.jsx("span", {
+				className: "mt-4 flex-none",
+				children: import_jsx_runtime.jsx(StageMark, { stage: stageOf$1(view, slice) })
+			}), import_jsx_runtime.jsxs("div", {
+				className: "min-w-0 flex-1",
+				children: [
+					import_jsx_runtime.jsxs("div", {
+						className: "flex flex-wrap items-start justify-between gap-x-4",
+						children: [import_jsx_runtime.jsxs(Heading, {
+							block,
+							className: "min-w-0 flex-1 text-[0.9375rem]/[1.4] phone:text-[1.0625rem]/[1.35]",
+							view,
+							children: [import_jsx_runtime.jsxs("span", {
+								className: "label block",
+								children: [
+									"Slice ",
+									slice.id,
+									" "
+								]
+							}), slice.title]
+						}), import_jsx_runtime.jsx("p", {
+							className: "mt-3 text-xs font-semibold text-sub phone:mt-0 phone:w-full phone:text-compact",
+							children: status
+						})]
+					}),
+					import_jsx_runtime.jsxs("dl", {
+						className: "mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs phone:text-compact",
+						children: [import_jsx_runtime.jsxs("div", {
+							className: "flex flex-wrap gap-x-1.5",
+							children: [import_jsx_runtime.jsx("dt", {
+								className: "text-dim",
+								children: "Depends on"
+							}), slice.dependsOn.length === 0 ? import_jsx_runtime.jsx("dd", { children: "Nothing" }) : slice.dependsOn.map((text) => import_jsx_runtime.jsx("dd", { children: import_jsx_runtime.jsx(Dependency, {
+								header,
+								text,
+								view
+							}) }, text))]
+						}), slice.merge === null ? null : import_jsx_runtime.jsxs("div", {
+							className: "flex gap-x-1.5",
+							children: [import_jsx_runtime.jsx("dt", {
+								className: "text-dim",
+								children: "Merge"
+							}), import_jsx_runtime.jsx("dd", { children: slice.merge === "on green" ? "When checks pass" : "After your test" })]
+						})]
+					}),
+					question === void 0 && !isPhone ? null : import_jsx_runtime.jsxs("p", {
+						className: "mt-1.5 flex flex-wrap gap-x-4 text-xs font-semibold phone:mt-1 phone:text-compact",
+						children: [question === void 0 ? null : import_jsx_runtime.jsxs(Link, {
+							className: `${action} text-amber`,
+							to: linkTo("/question", {
+								project,
+								question
+							}),
+							children: [import_jsx_runtime.jsx(Icon, { name: "inbox" }), "Open question"]
+						}), isPhone ? import_jsx_runtime.jsxs(Link, {
+							className: `${action} text-mint`,
+							to: linkTo("/slice", {
+								project,
+								slice: slice.ref
+							}),
+							children: [import_jsx_runtime.jsx(Icon, { name: "pulse" }), "Live status of this slice"]
+						}) : null]
+					})
+				]
+			})]
+		})
+	});
+}
+var action = "inline-flex items-center gap-1.5 hover:underline phone:min-h-11";
+function Dependency({ header, text, view }) {
+	const address = dependencyLink(view, header, text);
+	if (address === null) return text;
+	return import_jsx_runtime.jsx(Link, {
+		className: "text-mint hover:underline",
+		preventScrollReset: address.includes("#"),
+		to: address,
+		children: text
+	});
+}
+var row = "group relative my-0.5 -mr-11 rounded-lg border-l-2 py-1 pr-11 scroll-mt-4 phone:-mr-4 phone:scroll-mt-32 phone:rounded-none phone:border-l-3 phone:py-1.5 phone:pr-4";
+var edge = "-ml-3 pl-2.5 phone:-ml-4 phone:pl-3.25";
+var bulletEdge = "-ml-8 pl-7.5 phone:-ml-9 phone:pl-8.25";
+var numberEdge = "-ml-10 pl-9.5 phone:-ml-11 phone:pl-10.25";
+function Row$4({ block, view, margin = edge, className = "", children }) {
+	const id = paragraphId(block.paragraph);
+	const comments = commentsAt(view, id);
+	const isDraft = view.drafts.some(({ paragraph }) => paragraph === id);
+	const look = view.selection.open === id || view.tapped === id ? "border-mint bg-mint/10" : comments.length > 0 || isDraft ? "border-amber bg-linear-to-r from-amber/7 to-transparent to-70%" : "border-transparent hover:bg-hair phone:hover:bg-transparent";
+	const tap = ({ target }) => {
+		if (!(target instanceof Element && target.closest("a, button, [tabindex='0']") !== null) && getSelection()?.isCollapsed !== false) view.tap?.(id);
+	};
+	return import_jsx_runtime.jsxs("div", {
+		className: `${row} ${margin} ${look} ${className}`,
+		"data-paragraph": id,
+		id: paragraphElement(id),
+		onClick: view.tap === null ? void 0 : tap,
+		children: [
+			children,
+			view.changed?.has(id) === true ? import_jsx_runtime.jsx("p", {
+				className: "label mt-1 w-max rounded border border-edge-strong px-1.5 py-0.5 text-sky",
+				children: "Changed"
+			}) : null,
+			import_jsx_runtime.jsx(CommentLink, {
+				block,
+				comments,
+				isDraft,
+				view
+			})
+		]
+	});
+}
+var STATES$1 = {
+	waiting: "Waiting",
+	"picked-up": "Picked up",
+	outdated: "Outdated",
+	done: "Done"
+};
+function stateOf$1(comments, isDraft) {
+	if (isDraft) return "Not sent";
+	const states = new Set(comments.map(({ state }) => state));
+	return Object.entries(STATES$1).find(([state]) => [...states].some((one) => one === state))?.[1] ?? null;
+}
+function CommentLink({ block, comments, isDraft, view }) {
+	const id = paragraphId(block.paragraph);
+	const state = stateOf$1(comments, isDraft);
+	const isSelected = view.selection.open === id;
+	const count = comments.length === 0 ? "Comment" : comments.length === 1 ? "1 comment" : `${String(comments.length)} comments`;
+	const name = state === null ? "Comment" : `${count} · ${state}`;
+	const isQuiet = state === null;
+	const isOver = state === "Done" || state === "Outdated";
+	return import_jsx_runtime.jsx(Link, {
+		...view.selection.linkTo(id),
+		"aria-current": isSelected ? "true" : void 0,
+		"aria-label": `${name} on “${firstWords(wordsOf(block))}”`,
+		className: `absolute top-1 right-1.5 inline-flex h-7 min-w-8 items-center justify-center gap-1 rounded-md px-1.5 font-mono text-xs font-semibold hover:bg-hover hover:text-ink pointer-coarse:opacity-100
+        ${isSelected ? "text-mint" : isQuiet ? "text-dim opacity-0 group-hover:opacity-100 focus-visible:opacity-100" : isOver ? "text-sub" : "text-amber"}
+        ${isQuiet ? "phone:sr-only phone:min-w-0 phone:focus-visible:not-sr-only phone:focus-visible:absolute phone:focus-visible:bg-elev phone:focus-visible:p-3" : "phone:relative phone:inset-auto phone:mt-0.5 phone:flex phone:h-11 phone:w-max phone:px-0 phone:font-sans phone:text-compact phone:hover:bg-transparent"}`,
+		"data-thread": id,
+		children: import_jsx_runtime.jsxs("span", {
+			className: `inline-flex items-center gap-1 ${isQuiet ? "" : "phone:min-h-7.5 phone:rounded-full phone:border phone:border-edge-strong phone:bg-bg phone:px-2.5"}`,
+			children: [
+				import_jsx_runtime.jsx(Icon, { name: "message" }),
+				comments.length === 0 ? null : import_jsx_runtime.jsx("span", {
+					className: "phone:hidden",
+					children: comments.length
+				}),
+				isQuiet ? null : import_jsx_runtime.jsx("span", {
+					className: "hidden phone:inline",
+					children: name
+				}),
+				isDraft ? import_jsx_runtime.jsx("span", {
+					className: "phone:hidden",
+					children: "…"
+				}) : null
+			]
+		})
+	});
+}
+// client/plan-reader/drafts.ts
+var PREFIX = "upshot.comment-draft.";
+var draftSchema = object({
+	projectId: string(),
+	plan: string(),
+	worktree: string().nullable(),
+	paragraph: string(),
+	id: uuid(),
+	version: int().positive().nullable(),
+	text: string(),
+	sent: array(string())
+});
+var Drafts = class {
+	#storage;
+	#listeners = new Set();
+	constructor(storage) {
+		this.#storage = storage;
+	}
+	find(place) {
+		const text = this.#storage.getItem(nameOf$2(place));
+		return text === null ? null : parse(text);
+	}
+	save(draft) {
+		try {
+			this.#storage.setItem(nameOf$2(draft), JSON.stringify(draft));
+		} catch {
+			return false;
+		}
+		this.#tell();
+		return true;
+	}
+	delete(place, id) {
+		if (this.find(place)?.id !== id) return;
+		this.#storage.removeItem(nameOf$2(place));
+		this.#tell();
+	}
+	listOf({ projectId, plan }) {
+		return Array.from({ length: this.#storage.length }, (_, index) => this.#storage.key(index) ?? "").filter((name) => name.startsWith(PREFIX)).sort().flatMap((name) => {
+			const draft = parse(this.#storage.getItem(name) ?? "");
+			return draft?.version === null && draft.projectId === projectId && draft.plan === plan ? [draft] : [];
+		});
+	}
+	subscribe(changed) {
+		this.#listeners.add(changed);
+		return () => {
+			this.#listeners.delete(changed);
+		};
+	}
+	#tell() {
+		for (const changed of this.#listeners) changed();
+	}
+};
+function nameOf$2({ projectId, plan, worktree, paragraph }) {
+	return PREFIX + JSON.stringify([
+		projectId,
+		plan,
+		worktree,
+		paragraph
+	]);
+}
+function parse(text) {
+	try {
+		const value = JSON.parse(text);
+		return draftSchema.parse(value);
+	} catch {
+		return null;
+	}
+}
+// client/plan-reader/use-drafts.ts
+var drafts = new Drafts(localStorage);
+function worktreeOf(source) {
+	return source.kind === "worktree" ? source.id : null;
+}
+function useDrafts(version, versions, comments) {
+	const sources = versions.filter(({ plan }) => plan === version.plan).map(({ source }) => source);
+	const isFirst = sources[0] !== void 0 && isSameSource(sources[0], version.source);
+	const worktrees = sources.map(worktreeOf);
+	const list = () => drafts.listOf(version).filter(({ id, worktree }) => !comments.some((comment) => comment.id === id) && (worktree === worktreeOf(version.source) || isFirst && !worktrees.includes(worktree)));
+	import_react.useSyncExternalStore((changed) => drafts.subscribe(changed), () => list().map(({ id }) => id).join(" "));
+	return list();
+}
+// client/plan-reader/use-composer.ts
+var LONGEST$1 = 4e3;
+var OVER = new Set([
+	"picked-up",
+	"finished",
+	"outdated"
+]);
+function useComposer({ place, target, comment, comments, onSent }) {
+	const [kept, setKept] = import_react.useState(() => drafts.find(place) ?? begin(place, comment));
+	const [progress, setProgress] = import_react.useState({ state: "idle" });
+	const [isOnlyHere, setOnlyHere] = import_react.useState(false);
+	const isSaved = kept.version === null && comments.some(({ id, body }) => id === kept.id && body.note === kept.text.trim());
+	import_react.useEffect(() => {
+		if (isSaved) drafts.delete(place, kept.id);
+	}, [
+		isSaved,
+		place,
+		kept.id
+	]);
+	const isSending = progress.state === "sending";
+	const text = isSaved && !isSending ? "" : kept.text;
+	const note = text.trim();
+	const isNew = comment === null || kept.version === null || comment.state !== "waiting";
+	const keep = (draft) => {
+		setKept(draft);
+		if (draft.version === null && draft.text.trim() === "") drafts.delete(place, draft.id);
+		else setOnlyHere(!drafts.save(draft));
+	};
+	const send = async () => {
+		if (isSending || note === "") return;
+		const draft = isNew && kept.version !== null ? {
+			...kept,
+			id: crypto.randomUUID(),
+			version: null,
+			sent: []
+		} : kept;
+		keep({
+			...draft,
+			sent: [...new Set([...draft.sent, note])]
+		});
+		setProgress({ state: "sending" });
+		try {
+			await sendWords(post, target, {
+				id: draft.id,
+				version: isNew ? null : comment.version,
+				body: bodyOf(note),
+				sent: draft.sent.map(bodyOf)
+			});
+			drafts.delete(place, draft.id);
+			setKept(begin(place, null));
+			setProgress({ state: "sent" });
+			onSent();
+		} catch (error) {
+			const refusal = error instanceof ConnectionProblem && error.reason === "refused" ? error : null;
+			if (refusal !== null && (OVER.has(refusal.code) || isNew && refusal.code === "edited")) keep({
+				...draft,
+				id: crypto.randomUUID(),
+				version: null,
+				sent: []
+			});
+			setProgress({
+				state: "failed",
+				reason: refusal?.message ?? "This was not sent, or the answer was lost. Your text is still here, and sending it again saves it once."
+			});
+		}
+	};
+	return {
+		text,
+		send,
+		isOnlyHere,
+		drop: () => {
+			drafts.delete(place, kept.id);
+		},
+		progress: isSaved && progress.state === "failed" ? { state: "sent" } : progress,
+		isEmpty: note === "" || !isNew && note === comment.body.note,
+		problem: note.length > LONGEST$1 ? `A comment has room for ${String(LONGEST$1)} characters, and this has ${String(note.length)}.` : null,
+		action: !isNew ? comment.version === kept.version || comment.body.note === note ? "save" : "replace" : comment === null ? "send" : "send-new",
+		write: (typed) => {
+			keep({
+				...isSaved ? begin(place, null) : kept,
+				text: typed.replace(/(?![\t\n\r])\p{Cc}/gu, "")
+			});
+			setProgress({ state: "idle" });
+		}
+	};
+}
+function begin(place, comment) {
+	return {
+		...place,
+		id: comment?.id ?? crypto.randomUUID(),
+		version: comment?.version ?? null,
+		text: comment?.body.note ?? "",
+		sent: []
+	};
+}
+function bodyOf(note) {
+	return {
+		option: null,
+		note
+	};
+}
+// client/plan-reader/comment-form.tsx
+var BUTTONS = {
+	send: "Send",
+	"send-new": "Send as a new comment",
+	save: "Save",
+	replace: "Replace it"
+};
+function CommentForm({ view, place, comment = null, onCancel = null, onSent = () => void 0 }) {
+	const isConnected = useIsConnected();
+	const isPhone = useIsPhone();
+	const { address: { projectId, plan }, source, outline } = view;
+	const block = blockOf(view, place.paragraph) ?? blockOf(view, view.selection.open) ?? outline.title ?? outline.document.blocks[0] ?? null;
+	const paragraph = comment?.state === "waiting" ? comment.target.paragraph : block?.paragraph ?? EMPTY;
+	const composer = useComposer({
+		place,
+		comment,
+		comments: view.comments,
+		onSent,
+		target: {
+			kind: "paragraph",
+			projectId,
+			plan,
+			source,
+			paragraph
+		}
+	});
+	const { action, isEmpty, isOnlyHere, problem, progress, text } = composer;
+	const isWhole = outline.title !== null && block === outline.title;
+	return import_jsx_runtime.jsxs("form", {
+		className: "flex w-full flex-col gap-2",
+		onSubmit: (event) => {
+			event.preventDefault();
+			if (isConnected && !isEmpty && problem === null) composer.send();
+		},
+		children: [
+			action === "replace" && comment !== null ? import_jsx_runtime.jsxs("p", {
+				className: "rounded-lg border border-amber/40 bg-amber/8 px-2.5 py-2",
+				children: ["This was changed somewhere else since. It says now: ", import_jsx_runtime.jsx("q", {
+					className: "whitespace-pre-wrap",
+					children: comment.body.note
+				})]
+			}) : null,
+			import_jsx_runtime.jsx(Field, {
+				error: progress.state === "failed" ? progress.reason : problem,
+				label: comment !== null ? "Change your comment" : isWhole ? "Comment on the whole plan" : "Write a comment",
+				children: (control) => import_jsx_runtime.jsx("textarea", {
+					...control,
+					className: `${control.className} max-h-[40dvh] min-h-19 field-sizing-content`,
+					readOnly: progress.state === "sending",
+					rows: 3,
+					value: text,
+					onChange: ({ target }) => {
+						composer.write(target.value);
+					},
+					onKeyDown: (event) => {
+						if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+						event.preventDefault();
+						event.currentTarget.form?.requestSubmit();
+					}
+				})
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: "flex flex-wrap items-center gap-2",
+				children: [
+					import_jsx_runtime.jsx("p", {
+						className: "min-w-0 flex-1 basis-40 text-xs text-sub phone:text-compact",
+						role: "status",
+						children: isConnected ? hintFor(progress.state, isOnlyHere, isPhone) : `You can't send this until ${PAGE.isPhoneListener ? "your PC" : "the server"} is back. The draft stays ${PAGE.isPhoneListener ? "on this phone" : "in this browser"}.`
+					}),
+					onCancel === null ? null : import_jsx_runtime.jsx(Button, {
+						onClick: () => {
+							composer.drop();
+							onCancel();
+						},
+						children: "Cancel"
+					}),
+					import_jsx_runtime.jsx(Button, {
+						disabled: isEmpty || problem !== null || !isConnected,
+						pending: progress.state === "sending",
+						tone: "primary",
+						type: "submit",
+						children: BUTTONS[action]
+					})
+				]
+			})
+		]
+	});
+}
+var EMPTY = {
+	headings: [],
+	heading: 0,
+	hash: "0".repeat(64),
+	copy: 0
+};
+function hintFor(state, isOnlyHere, isPhone) {
+	if (state === "sending") return "Sending";
+	if (state === "sent") return "Sent. An agent reads it when it next checks for comments.";
+	if (isOnlyHere) return "This browser has no room to keep the draft. It is lost when you leave this page.";
+	return `${isPhone ? "" : "Ctrl+Enter sends it. "}Agents see it when they next check for comments.`;
+}
+function placeOf$2({ address, outline }, id) {
+	const paragraph = id ?? (outline.title === null ? null : paragraphId(outline.title.paragraph));
+	return paragraph === null ? null : {
+		...address,
+		paragraph
+	};
+}
+// client/plan-reader/comment-item.tsx
+function CommentItem({ comment, view, about }) {
+	const now = useNow();
+	const place = {
+		...view.address,
+		paragraph: comment.id
+	};
+	const [isEditing, setEditing] = import_react.useState(() => drafts.find(place) !== null);
+	const { body, from, pickedUpBy, result, sentAt, state } = comment;
+	return import_jsx_runtime.jsxs("li", {
+		className: "flex flex-col gap-1.5 border-b border-edge py-3 last:border-b-0",
+		children: [
+			about,
+			import_jsx_runtime.jsxs("div", {
+				className: "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1",
+				children: [import_jsx_runtime.jsxs("p", {
+					className: "min-w-0",
+					children: [
+						import_jsx_runtime.jsx("b", { children: "You" }),
+						from.kind === "device" ? import_jsx_runtime.jsxs("span", {
+							className: "text-sub",
+							children: [" on ", import_jsx_runtime.jsx("bdi", { children: from.name })]
+						}) : null,
+						" ",
+						import_jsx_runtime.jsx("time", {
+							className: "text-dim",
+							dateTime: sentAt,
+							children: clockTime(Date.parse(sentAt), now)
+						})
+					]
+				}), import_jsx_runtime.jsx(ReplyMark, { state })]
+			}),
+			isEditing ? null : import_jsx_runtime.jsx("p", {
+				className: "whitespace-pre-wrap phone:text-base",
+				children: body.note
+			}),
+			import_jsx_runtime.jsx("p", {
+				className: "text-xs text-sub phone:text-compact",
+				children: stateText(comment, now)
+			}),
+			result === null || result === "Closed by you" ? null : import_jsx_runtime.jsxs("div", {
+				className: "ml-3.5 rounded-lg border border-edge bg-bg px-2.5 py-2",
+				children: [import_jsx_runtime.jsxs("p", {
+					className: "flex items-center gap-1.5 font-semibold",
+					children: [import_jsx_runtime.jsx(ProviderMark, { provider: pickedUpBy ?? "other" }), providerName(pickedUpBy ?? "other")]
+				}), import_jsx_runtime.jsx("p", {
+					className: "mt-0.5 phone:text-[0.9375rem]",
+					children: result
+				})]
+			}),
+			isEditing ? import_jsx_runtime.jsx(CommentForm, {
+				comment,
+				place,
+				view,
+				onCancel: () => {
+					setEditing(false);
+				},
+				onSent: () => {
+					setEditing(false);
+				}
+			}) : state === "waiting" ? import_jsx_runtime.jsx(Button, {
+				className: "self-start",
+				onClick: () => {
+					setEditing(true);
+				},
+				children: "Edit"
+			}) : null
+		]
+	});
+}
+function stateText(comment, now) {
+	const { state, pickedUpAt, pickedUpBy, doneAt, outdatedBecause, result } = comment;
+	const ago = (time) => time === null ? "" : ` ${shortDuration(Math.max(0, now - Date.parse(time)))} ago`;
+	switch (state) {
+		case "waiting": return "Saved. An agent reads it when it next checks for comments. Until then you can edit it.";
+		case "picked-up": return hasNoResult(comment, now) ? `${providerName(pickedUpBy ?? "other")} picked it up${ago(pickedUpAt)} and has not said what it did.` : `${providerName(pickedUpBy ?? "other")} picked it up${ago(pickedUpAt)}.`;
+		case "done": return result === "Closed by you" ? `${CLOSED_BY_PERSON}${ago(doneAt)}. No agent said what it did.` : `Finished${ago(doneAt)}.`;
+		case "outdated": return outdatedBecause === "version-gone" ? "The version of the plan that this was on is gone. No agent read it." : "The text changed before an agent read this.";
+	}
+}
+function Quote({ comment, view, linkTo = null }) {
+	const { excerpt } = comment.target;
+	const text = excerpt === "" ? "A part of the plan without words" : excerpt;
+	const isGone = comment.state === "outdated" && comment.outdatedBecause !== "version-gone";
+	return import_jsx_runtime.jsxs("div", {
+		className: "border-l-2 border-amber pl-2.5 text-sub",
+		children: [isGone ? import_jsx_runtime.jsx("p", {
+			className: "text-xs text-dim",
+			children: "The text was"
+		}) : null, import_jsx_runtime.jsx("p", {
+			className: "line-clamp-4 phone:text-[0.9375rem]",
+			children: linkTo === null ? text : import_jsx_runtime.jsx(Link, {
+				...view.selection.linkTo(linkTo),
+				className: "hover:text-ink hover:underline",
+				children: text
+			})
+		})]
+	});
+}
+// client/plan-reader/comments-panel.tsx
+function CommentsRail({ view }) {
+	const block = blockOf(view, view.selection.open);
+	return import_jsx_runtime.jsx("aside", {
+		"aria-label": "Comments",
+		className: "sticky top-3 flex max-h-[calc(100dvh-1.5rem)] flex-col gap-2 overflow-y-auto rounded-xl border border-edge bg-surface p-3.5",
+		children: block === null || isTitle(view, block) ? import_jsx_runtime.jsx(AllInRail, { view }) : import_jsx_runtime.jsx(ThreadInRail, {
+			block,
+			view
+		}, paragraphId(block.paragraph))
+	});
+}
+function AllInRail({ view }) {
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsx("h2", {
+			className: "text-sm font-bold",
+			children: allTitle(view)
+		}),
+		import_jsx_runtime.jsx(AllComments, { view }),
+		import_jsx_runtime.jsx(WholeForm, { view })
+	] });
+}
+function ThreadInRail({ block, view }) {
+	const panel = import_react.useRef(null);
+	const hasComments = commentsAt(view, paragraphId(block.paragraph)).length > 0;
+	const start = import_react.useRef(hasComments ? "h2" : "textarea");
+	import_react.useEffect(() => {
+		panel.current?.querySelector(start.current)?.focus({ preventScroll: true });
+	}, []);
+	return import_jsx_runtime.jsxs("div", {
+		ref: panel,
+		className: "flex flex-col gap-2",
+		onKeyDown: (event) => {
+			if (event.key === "Escape") view.selection.close();
+		},
+		children: [
+			import_jsx_runtime.jsxs("div", {
+				className: "flex items-center justify-between gap-2",
+				children: [import_jsx_runtime.jsx("h2", {
+					className: "font-semibold text-sub outline-none",
+					tabIndex: -1,
+					children: threadTitle(block)
+				}), import_jsx_runtime.jsx(IconButton, {
+					icon: "close",
+					label: "Close these comments",
+					onClick: view.selection.close
+				})]
+			}),
+			import_jsx_runtime.jsx(Thread, {
+				block,
+				view
+			}),
+			import_jsx_runtime.jsx(ThreadForm, {
+				block,
+				view
+			})
+		]
+	});
+}
+function CommentsSheet({ view }) {
+	const { open, close } = view.selection;
+	if (open === null) return null;
+	const block = blockOf(view, open);
+	if (block === null || isTitle(view, block)) return import_jsx_runtime.jsx(Sheet, {
+		footer: import_jsx_runtime.jsx(WholeForm, { view }),
+		title: allTitle(view),
+		onClose: close,
+		children: import_jsx_runtime.jsx(AllComments, { view })
+	});
+	return import_jsx_runtime.jsx(Sheet, {
+		footer: import_jsx_runtime.jsx(ThreadForm, {
+			block,
+			view
+		}),
+		title: threadTitle(block),
+		onClose: close,
+		children: import_jsx_runtime.jsx(Thread, {
+			block,
+			view
+		})
+	}, open);
+}
+function isTitle({ outline }, block) {
+	return block === outline.title;
+}
+function threadTitle({ type }) {
+	return `Comments on this ${type === "heading" ? "section" : type === "table" || type === "code" ? type : "paragraph"}`;
+}
+function allTitle({ comments }) {
+	return comments.length === 0 ? "Comments on this plan" : `Comments on this plan · ${String(comments.length)}`;
+}
+function Thread({ block, view }) {
+	const id = paragraphId(block.paragraph);
+	const comments = commentsAt(view, id);
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("p", {
+		className: "line-clamp-4 border-l-2 border-mint pl-2.5 text-sub phone:text-[0.9375rem]",
+		children: wordsOf(block)
+	}), comments.length === 0 ? import_jsx_runtime.jsx("p", {
+		className: "text-sub",
+		children: "No comments yet."
+	}) : import_jsx_runtime.jsx("ul", {
+		className: "flex flex-col",
+		children: comments.map((comment) => import_jsx_runtime.jsx(CommentItem, {
+			about: paragraphId(comment.target.paragraph) === id ? null : import_jsx_runtime.jsx(Quote, {
+				comment,
+				view
+			}),
+			comment,
+			view
+		}, comment.id))
+	})] });
+}
+function ThreadForm({ block, view }) {
+	const place = placeOf$2(view, paragraphId(block.paragraph));
+	return place === null ? null : import_jsx_runtime.jsx(CommentForm, {
+		place,
+		view
+	});
+}
+function WholeForm({ view }) {
+	const place = placeOf$2(view, null);
+	return place === null ? null : import_jsx_runtime.jsx(CommentForm, {
+		place,
+		view
+	});
+}
+function AllComments({ view }) {
+	const inText = view.outline.ids;
+	const lost = view.drafts.filter(({ paragraph, worktree }) => !inText.has(paragraph) || worktree !== view.address.worktree);
+	const placed = [...inText.keys()].flatMap((id) => commentsAt(view, id).map((comment) => ({
+		id,
+		comment
+	})));
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [lost.length === 0 ? null : import_jsx_runtime.jsxs("section", {
+		"aria-label": "Not sent",
+		className: "flex flex-col gap-3 rounded-lg border border-amber/40 bg-amber/8 p-2.5",
+		children: [import_jsx_runtime.jsx("p", { children: "The text that you wrote this about changed before you sent it. You can send it about the whole plan." }), lost.map((draft) => import_jsx_runtime.jsxs("div", {
+			className: "flex flex-col items-start gap-2",
+			children: [import_jsx_runtime.jsx(CommentForm, {
+				place: draft,
+				view
+			}), import_jsx_runtime.jsx(Button, {
+				onClick: () => {
+					drafts.delete(draft, draft.id);
+				},
+				children: "Delete this draft"
+			})]
+		}, draft.id))]
+	}), placed.length === 0 ? import_jsx_runtime.jsx("p", {
+		className: "text-sub",
+		children: "Nobody commented yet."
+	}) : import_jsx_runtime.jsx("ul", {
+		className: "flex flex-col",
+		children: placed.map(({ id, comment }) => import_jsx_runtime.jsx(CommentItem, {
+			about: view.placed.whole.includes(comment) && comment.outdatedBecause === void 0 ? import_jsx_runtime.jsx("p", {
+				className: "text-xs text-dim",
+				children: "On the whole plan"
+			}) : import_jsx_runtime.jsx(Quote, {
+				comment,
+				linkTo: id,
+				view
+			}),
+			comment,
+			view
+		}, comment.id))
+	})] });
+}
+// client/plan-reader/comments.ts
+function commentsOn(replies, { projectId, plan, source }, versions) {
+	const sources = versions.filter((version) => version.plan === plan).map((version) => version.source);
+	const isFirst = sources[0] !== void 0 && isSameSource(sources[0], source);
+	return replies.flatMap(({ target, ...reply }) => {
+		if (target.kind !== "paragraph" || target.projectId !== projectId || target.plan !== plan) return [];
+		return isSameSource(target.source, source) || isFirst && !sources.some((one) => isSameSource(one, target.source)) ? [{
+			...reply,
+			target
+		}] : [];
+	});
+}
+function placeComments(comments, outline) {
+	const placed = {
+		beside: new Map(),
+		near: new Map(),
+		whole: []
+	};
+	const add = (map, id, comment) => {
+		map.set(id, [...map.get(id) ?? [], comment]);
+	};
+	const inText = new Set(outline.shown.filter(({ type }) => type !== "heading").map(({ paragraph }) => paragraphId(paragraph)));
+	const title = outline.title === null ? null : paragraphId(outline.title.paragraph);
+	const headingOf = headingFinder(outline);
+	for (const comment of comments) {
+		const id = paragraphId(comment.target.paragraph);
+		const heading = headingOf(comment.target.paragraph);
+		if (id === title) placed.whole.push(comment);
+		else if (inText.has(id)) add(placed.beside, id, comment);
+		else if (heading === null) placed.whole.push(comment);
+		else add(placed.near, paragraphId(heading.paragraph), comment);
+	}
+	return placed;
+}
+// client/plan-reader/contents.tsx
+function Contents({ view, replace = false }) {
+	const counts = openComments(view);
+	return import_jsx_runtime.jsx("ul", {
+		className: "flex flex-col gap-0.5 phone:gap-0 phone:overflow-hidden phone:rounded-xl phone:border phone:border-edge phone:bg-surface",
+		children: view.outline.entries.map(({ id, anchor, slice, title, isInside }) => {
+			const count = counts.get(id) ?? 0;
+			return import_jsx_runtime.jsx("li", {
+				className: "phone:not-last:border-b phone:not-last:border-hair",
+				children: import_jsx_runtime.jsxs(Link, {
+					preventScrollReset: true,
+					className: `flex min-h-8 items-center gap-2 rounded-lg px-2 py-1 text-sub hover:bg-hover hover:text-ink phone:min-h-12 phone:rounded-none phone:px-4 phone:py-2.5 phone:text-[0.9375rem] phone:text-ink ${isInside && slice === null ? "pl-5 phone:pl-8" : ""}`,
+					replace,
+					to: headingLink(view, anchor),
+					children: [
+						slice === null ? null : import_jsx_runtime.jsx(StageMark, { stage: stageOf$1(view, slice) }),
+						import_jsx_runtime.jsxs("span", {
+							className: "min-w-0 flex-1 truncate phone:whitespace-normal",
+							children: [title, slice === null ? null : import_jsx_runtime.jsx("span", {
+								className: "hidden text-compact text-sub phone:block",
+								children: capital(slice.state)
+							})]
+						}),
+						count === 0 ? null : import_jsx_runtime.jsxs("b", {
+							className: "font-mono text-xs text-amber",
+							children: [import_jsx_runtime.jsx("span", {
+								className: "sr-only",
+								children: ", open comments: "
+							}), count]
+						})
+					]
+				})
+			}, id);
+		})
+	});
+}
+function openComments(view) {
+	const counts = new Map();
+	const ids = new Map(view.outline.entries.map(({ anchor, id }) => [anchor, id]));
+	let entry = null;
+	for (const [id, block] of view.outline.ids) {
+		if (block.type === "heading") entry = ids.get(block.anchor) ?? entry;
+		if (entry === null) continue;
+		const open = commentsAt(view, id).filter(({ state }) => state === "waiting" || state === "picked-up").length;
+		counts.set(entry, (counts.get(entry) ?? 0) + open);
+	}
+	return counts;
+}
+// client/plan-reader/plan-header.tsx
+var STATES = {
+	proposed: {
+		name: "Proposed",
+		color: "border-sky/50 text-sky"
+	},
+	active: {
+		name: "Active",
+		color: "border-mint/50 text-mint"
+	},
+	complete: {
+		name: "Complete",
+		color: "border-merged/50 text-merged"
+	},
+	superseded: {
+		name: "Superseded",
+		color: "border-edge-strong text-sub"
+	}
+};
+function PlanHeader({ view, versions, isRead }) {
+	const isPhone = useIsPhone();
+	const { document } = view.outline;
+	const state = document.state === null ? null : STATES[document.state];
+	const merged = document.slices.filter((slice) => slice.state === "merged").length;
+	return import_jsx_runtime.jsxs("header", {
+		className: "flex flex-col gap-2",
+		children: [
+			isPhone ? null : import_jsx_runtime.jsxs("p", {
+				className: "text-xs text-sub",
+				children: [
+					view.project.name,
+					" ",
+					import_jsx_runtime.jsx("span", {
+						"aria-hidden": "true",
+						className: "text-dim",
+						children: "›"
+					}),
+					" ",
+					import_jsx_runtime.jsx(Link, {
+						className: "hover:text-ink hover:underline",
+						to: linkTo("/plans", { project: view.project.id }),
+						children: "Plans"
+					})
+				]
+			}),
+			import_jsx_runtime.jsx("p", {
+				"aria-hidden": "true",
+				className: "text-2xl/[1.25] font-bold tracking-tight phone:text-[1.625rem]/[1.2]",
+				children: document.title
+			}),
+			import_jsx_runtime.jsxs("p", {
+				className: "flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sub phone:text-sm",
+				children: [
+					state === null ? null : import_jsx_runtime.jsx("span", {
+						className: `rounded border px-1.5 py-0.5 font-mono text-2xs font-semibold uppercase ${state.color}`,
+						children: state.name
+					}),
+					document.slices.length === 0 ? null : import_jsx_runtime.jsxs("span", {
+						className: "inline-flex flex-wrap items-center gap-x-2 gap-y-1",
+						children: [
+							import_jsx_runtime.jsx("span", {
+								"aria-hidden": "true",
+								className: "inline-flex flex-wrap gap-1",
+								children: document.slices.map((slice) => import_jsx_runtime.jsx("span", { className: `size-2 rounded-xs border ${slice.state === "merged" ? "border-merged bg-merged" : slice.state === "in progress" ? "border-mint bg-mint/40" : "border-control"}` }, slice.ref))
+							}),
+							merged,
+							" of ",
+							document.slices.length,
+							" ",
+							document.slices.length === 1 ? "slice" : "slices",
+							" merged"
+						]
+					}),
+					import_jsx_runtime.jsxs("span", { children: [
+						"About ",
+						minutesToRead(document),
+						" min"
+					] }),
+					isRead ? import_jsx_runtime.jsxs("span", {
+						className: "inline-flex items-center gap-1 text-mint",
+						children: [import_jsx_runtime.jsx(Icon, { name: "check" }), "Read"]
+					}) : null
+				]
+			}),
+			versions.length > 1 || view.source.kind === "worktree" ? import_jsx_runtime.jsx(Versions, {
+				versions,
+				view
+			}) : null,
+			document.state === "proposed" ? import_jsx_runtime.jsxs("p", {
+				className: "mt-1 rounded-xl border border-edge bg-bg px-3.5 py-3 text-sub phone:bg-surface phone:text-[0.9375rem]",
+				children: [
+					import_jsx_runtime.jsx("b", {
+						className: "text-ink",
+						children: "Read and comment here."
+					}),
+					" The go-ahead to build stays in chat. ",
+					isPhone ? "Tap a paragraph to comment on it." : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+						"Use the ",
+						import_jsx_runtime.jsx(Icon, {
+							className: "inline size-4 align-text-bottom",
+							name: "message"
+						}),
+						" button beside a paragraph to comment on it."
+					] }),
+					" Agents see comments when they next check for them."
+				]
+			}) : null
+		]
+	});
+}
+function versionName(source) {
+	return source.kind === "default" ? "Default branch" : source.branch ?? "A worktree without a branch";
+}
+function VersionLinks({ projectId, versions, current }) {
+	return import_jsx_runtime.jsx("ul", {
+		className: "flex flex-wrap gap-1.5",
+		children: versions.map(({ plan, source }) => {
+			const worktree = worktreeOf(source);
+			const isCurrent = current !== null && worktreeOf(current) === worktree;
+			return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsx(Link, {
+				"aria-current": isCurrent ? "true" : void 0,
+				className: "inline-flex min-h-7.5 items-center rounded-lg border border-edge bg-bg px-2.5 text-sub hover:bg-hover hover:text-ink aria-current:border-mint/40 aria-current:bg-mint/10 aria-current:font-semibold aria-current:text-mint phone:min-h-11 phone:px-3.5 phone:text-sm",
+				to: linkTo("/plan", {
+					project: projectId,
+					plan,
+					worktree
+				}),
+				children: import_jsx_runtime.jsx("bdi", { children: versionName(source) })
+			}) }, worktree ?? "default");
+		})
+	});
+}
+function Versions({ view, versions }) {
+	return import_jsx_runtime.jsxs("nav", {
+		"aria-label": "Versions of this plan",
+		className: "mt-1 flex flex-col gap-1.5",
+		children: [import_jsx_runtime.jsxs("p", {
+			className: "text-sub phone:text-sm",
+			children: [
+				versions.length === 1 ? "This plan is not on the default branch yet. You are reading" : `This plan has ${String(versions.length)} versions. You are reading`,
+				" ",
+				import_jsx_runtime.jsx("b", {
+					className: "text-ink",
+					children: import_jsx_runtime.jsx("bdi", { children: versionName(view.source) })
+				}),
+				"."
+			]
+		}), versions.length === 1 ? null : import_jsx_runtime.jsx(VersionLinks, {
+			current: view.source,
+			projectId: view.project.id,
+			versions
+		})]
+	});
+}
+// client/plan-reader/read-mark.tsx
+function ReadMark({ document: { projectId, plan, hash }, isRead }) {
+	const isConnected = useIsConnected();
+	const [progress, setProgress] = import_react.useState("idle");
+	const [problem, setProblem] = import_react.useState(null);
+	const status = import_react.useRef(null);
+	const isDone = isRead || progress === "sent";
+	const mark = async () => {
+		setProgress("sending");
+		setProblem(null);
+		const request = {
+			projectId,
+			plan,
+			hash
+		};
+		try {
+			await ask("POST", "/api/inbox/read", object({}), request);
+			status.current?.focus({ preventScroll: true });
+			setProgress("sent");
+		} catch (error) {
+			setProgress("idle");
+			setProblem(error instanceof ConnectionProblem && error.reason === "refused" ? error.message : "This was not saved, or the answer was lost. Try again.");
+		}
+	};
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": "The end of the plan",
+		className: "mt-8 flex flex-col items-start gap-2 border-t border-edge pt-5",
+		children: [
+			import_jsx_runtime.jsx("p", {
+				ref: status,
+				className: "flex items-center gap-1.5 outline-none phone:text-base",
+				role: "status",
+				tabIndex: -1,
+				children: isDone ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Icon, {
+					className: "size-4 text-mint",
+					name: "check"
+				}), "You marked this plan as read. The go-ahead to build stays in chat."] }) : "You reached the end of this plan."
+			}),
+			isDone ? null : import_jsx_runtime.jsx(Button, {
+				disabled: !isConnected,
+				pending: progress === "sending",
+				tone: "primary",
+				onClick: () => {
+					mark();
+				},
+				children: "Mark as read"
+			}),
+			isConnected || isDone ? null : import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: "You can mark it once the connection is back."
+			}),
+			problem === null ? null : import_jsx_runtime.jsx("p", {
+				className: "text-rose",
+				role: "alert",
+				children: problem
+			})
+		]
+	});
+}
+// client/plan-reader/reading-line.tsx
+function ReadingLine() {
+	const line = import_react.useRef(null);
+	import_react.useEffect(() => {
+		const draw = () => {
+			const { scrollHeight, clientHeight } = document.documentElement;
+			const part = scrollHeight <= clientHeight ? 1 : Math.min(1, Math.max(0, scrollY / (scrollHeight - clientHeight)));
+			line.current?.style.setProperty("transform", `scaleX(${String(part)})`);
+		};
+		draw();
+		addEventListener("scroll", draw, { passive: true });
+		return () => {
+			removeEventListener("scroll", draw);
+		};
+	}, []);
+	return import_jsx_runtime.jsx("span", {
+		ref: line,
+		"aria-hidden": "true",
+		className: "absolute inset-x-0 -bottom-px h-0.5 origin-left bg-mint"
+	});
+}
+// client/plan-reader/use-arrival.ts
+function useArrival(isReady, aim) {
+	const { key, hash } = useLocation();
+	const type = useNavigationType();
+	const last = import_react.useRef(null);
+	useSavedPlace(isReady, key);
+	import_react.useEffect(() => {
+		const earlier = last.current;
+		if (!isReady || earlier?.key === key) return;
+		last.current = {
+			key,
+			aim
+		};
+		if (type === Action.Pop) {
+			const saved = earlier === null ? savedPlace(key) : null;
+			if (saved !== null) scrollTo({
+				top: saved,
+				behavior: "instant"
+			});
+			if (saved !== null || earlier !== null) return;
+		}
+		if (aim === null || aim === earlier?.aim && hash === "") return;
+		const target = document.getElementById(aim);
+		target?.scrollIntoView({
+			block: "start",
+			behavior: "instant"
+		});
+		if (target?.tabIndex === -1) target.focus({ preventScroll: true });
+	}, [
+		isReady,
+		key,
+		hash,
+		aim,
+		type
+	]);
+}
+var name = (key) => `upshot.reading.${key} ${location.pathname}${location.search}`;
+var [opening] = performance.getEntriesByType("navigation");
+if (opening instanceof PerformanceNavigationTiming && opening.type === "navigate") sessionStorage.removeItem(name("default"));
+function savedPlace(key) {
+	const saved = sessionStorage.getItem(name(key));
+	return saved === null ? null : Number(saved);
+}
+function useSavedPlace(isReady, key) {
+	import_react.useLayoutEffect(() => {
+		if (!isReady) return;
+		const item = name(key);
+		let place = scrollY;
+		const note = () => {
+			place = scrollY;
+		};
+		const save = () => {
+			try {
+				sessionStorage.setItem(item, String(place));
+			} catch {}
+		};
+		addEventListener("scroll", note, { passive: true });
+		addEventListener("pagehide", save);
+		return () => {
+			removeEventListener("scroll", note);
+			removeEventListener("pagehide", save);
+			save();
+		};
+	}, [isReady, key]);
+}
+// client/plan-reader/place.ts
+function placesIn(article) {
+	return new Map([...article?.querySelectorAll("[data-paragraph]") ?? []].map((row) => [row.dataset["paragraph"] ?? "", row.getBoundingClientRect().top]));
+}
+function keepPlace(article, before) {
+	if (scrollY === 0) return;
+	const after = placesIn(article);
+	const line = innerHeight / 3;
+	const [id, top] = [...before].filter(([id]) => after.has(id)).sort(([, a], [, b]) => Math.abs(a - line) - Math.abs(b - line))[0] ?? ["", 0];
+	const now = after.get(id);
+	if (now !== void 0) scrollBy({
+		top: now - top,
+		behavior: "instant"
+	});
+}
+// client/plan-reader/use-document.ts
+function useDocument({ projectId, plan, worktree }, hash, article) {
+	const isConnected = useIsConnected();
+	const [held, setHeld] = import_react.useState(null);
+	const [problem, setProblem] = import_react.useState(null);
+	const [attempt, setAttempt] = import_react.useState(0);
+	const before = import_react.useRef(null);
+	const isNewest = (held?.document ?? null)?.hash === hash;
+	import_react.useEffect(() => {
+		if (!isConnected || isNewest) return;
+		let isLeft = false;
+		ask("GET", `/api/plan-text?${new URLSearchParams({
+			project: projectId,
+			plan,
+			...worktree === null ? {} : { worktree }
+		}).toString()}`, planDocumentSchema).then((next) => {
+			if (isLeft) return;
+			before.current = placesIn(article.current);
+			setProblem(null);
+			setHeld((earlier) => ({
+				document: next,
+				outline: outlineOf(next),
+				changed: earlier === null ? null : changedSince(earlier, next)
+			}));
+		}, (error) => {
+			if (!isLeft) setProblem({ message: error instanceof ConnectionProblem && error.reason === "refused" ? error.message : null });
+		});
+		return () => {
+			isLeft = true;
+		};
+	}, [
+		isConnected,
+		isNewest,
+		projectId,
+		plan,
+		worktree,
+		hash,
+		attempt,
+		article
+	]);
+	import_react.useLayoutEffect(() => {
+		if (article.current !== null && before.current !== null) keepPlace(article.current, before.current);
+		before.current = null;
+	}, [held, article]);
+	return {
+		held,
+		problem,
+		retry: () => {
+			setProblem(null);
+			setAttempt((count) => count + 1);
+		},
+		dismissChange: () => {
+			before.current = placesIn(article.current);
+			setHeld((earlier) => earlier === null ? null : {
+				...earlier,
+				changed: null
+			});
+		}
+	};
+}
+function changedSince({ document, changed }, next) {
+	if (next.hash === document.hash) return changed;
+	const known = new Set(document.blocks.map(({ paragraph }) => paragraphId(paragraph)));
+	const ids = next.blocks.map(({ paragraph }) => paragraphId(paragraph));
+	return new Set(ids.filter((id) => !known.has(id) || changed?.has(id) === true));
+}
+// client/plan-reader/use-selection.ts
+var PARAGRAPH = "paragraph";
+function useSelection$1(hasRail, fromComment) {
+	const location = useLocation();
+	const openedHere = wasOpenedHere(location.state) ? OPENED_HERE : null;
+	const navigate = useNavigate();
+	const [search] = useSearchParams();
+	const closing = import_react.useRef(false);
+	import_react.useEffect(() => {
+		closing.current = false;
+	}, [location.key]);
+	const open = search.get(PARAGRAPH) ?? fromComment;
+	const addressWith = (id) => {
+		const next = new URLSearchParams(search);
+		next.delete("comment");
+		if (id === null) next.delete(PARAGRAPH);
+		else next.set(PARAGRAPH, id);
+		return `${location.pathname}?${next.toString()}`;
+	};
+	return {
+		open,
+		linkTo: (id) => ({
+			to: addressWith(id),
+			preventScrollReset: true,
+			replace: hasRail || open !== null,
+			state: hasRail ? null : open === null ? OPENED_HERE : openedHere
+		}),
+		close: () => {
+			if (closing.current) return;
+			closing.current = true;
+			if (openedHere !== null) navigate(-1);
+			else navigate(addressWith(null), {
+				replace: true,
+				preventScrollReset: true
+			});
+		}
+	};
+}
+var OPENED_HERE = { openedThread: true };
+function wasOpenedHere(state) {
+	return typeof state === "object" && state !== null && "openedThread" in state;
+}
 // client/plan-reader/index.tsx
 function PlanScreen() {
-	const { project: id, plan, worktree } = useParameters();
+	const { project: id, plan, worktree, comment } = useParameters();
 	const project = useProject(id)?.data;
-	const version = project?.state === "available" ? findVersion(project.planVersions, plan, worktree) : void 0;
-	if (version === void 0 || project === void 0) return import_jsx_runtime.jsx(Screen, {
+	const inbox = useInbox();
+	if (id === null || plan === null) return import_jsx_runtime.jsx(Screen, {
 		title: "Plan",
 		children: import_jsx_runtime.jsx(EmptyState, {
 			icon: "document",
@@ -4498,69 +6296,3038 @@ function PlanScreen() {
 			children: "Choose a project, and then one of its plans."
 		})
 	});
+	if (project === void 0) return import_jsx_runtime.jsx(Screen, {
+		title: "Plan",
+		children: import_jsx_runtime.jsx(Loading, { children: "Loading the project" })
+	});
+	if (project.state === "unavailable") return import_jsx_runtime.jsx(Screen, {
+		title: "Plan",
+		children: import_jsx_runtime.jsx(ErrorState, {
+			title: `${project.name} could not be read`,
+			children: "The dashboard tries again by itself, and nothing was changed."
+		})
+	});
+	const versions = project.planVersions.filter((version) => version.plan === plan);
+	const isKnown = inbox?.data.replies.some((reply) => reply.id === comment && reply.target.kind === "paragraph" && reply.target.projectId === id && reply.target.plan === plan) ?? false;
+	const version = findVersion(versions, plan, worktree) ?? (isKnown ? versions[0] : void 0);
+	if (version === void 0) return import_jsx_runtime.jsx(Gone, {
+		project,
+		versions
+	});
+	return import_jsx_runtime.jsx(Reader, {
+		project,
+		version,
+		versions
+	}, JSON.stringify([
+		id,
+		plan,
+		worktreeOf(version.source)
+	]));
+}
+function Gone({ project, versions }) {
+	const all = import_jsx_runtime.jsxs(Link, {
+		className: buttonClass(),
+		to: linkTo("/plans", { project: project.id }),
+		children: ["All plans of ", project.name]
+	});
 	return import_jsx_runtime.jsx(Screen, {
-		place: `${project.name} · Plan`,
-		title: version.title,
-		children: import_jsx_runtime.jsxs(EmptyState, {
+		place: project.name,
+		title: "Plan",
+		children: versions.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
+			action: all,
 			icon: "document",
-			title: "Plans are not here yet",
+			title: "This plan is not here",
+			children: "It may have another name now, or its branch is gone."
+		}) : import_jsx_runtime.jsx(EmptyState, {
+			action: import_jsx_runtime.jsx(VersionLinks, {
+				current: null,
+				projectId: project.id,
+				versions
+			}),
+			icon: "document",
+			title: "This version is gone",
+			children: "Its worktree was removed, or it has the same text as the default branch now. These versions are left:"
+		})
+	});
+}
+var NO_REPLIES = [];
+function Reader({ project, version, versions }) {
+	const article = import_react.useRef(null);
+	const isPhone = useIsPhone();
+	const hasRail = useHasRoom(RAIL) && !isPhone;
+	const inbox = useInbox()?.data;
+	const { hash } = useLocation();
+	const { slice, comment: commentId } = useParameters();
+	const address = {
+		projectId: project.id,
+		plan: version.plan,
+		worktree: worktreeOf(version.source)
+	};
+	const reading = useDocument(address, version.hash, article);
+	const outline = reading.held?.outline ?? null;
+	const place = {
+		projectId: project.id,
+		plan: version.plan,
+		source: version.source
+	};
+	const comments = commentsOn(inbox?.replies ?? NO_REPLIES, place, versions);
+	const placed = outline === null ? null : placeComments(comments, outline);
+	const fromComment = outline === null || placed === null ? null : placeOfComment(commentId, placed, outline.title === null ? "all" : paragraphId(outline.title.paragraph));
+	const selection = useSelection$1(hasRail, fromComment);
+	const drafts = useDrafts(place, versions, comments);
+	const [tapped, setTapped] = import_react.useState(null);
+	const questions = new Map((inbox?.questions ?? []).flatMap(({ id, projectId, sliceRef, state }) => state === "open" && projectId === project.id && sliceRef !== null ? [[sliceRef, id]] : []));
+	const view = outline === null || placed === null ? null : {
+		project,
+		address,
+		source: version.source,
+		outline,
+		comments,
+		placed,
+		drafts,
+		questions,
+		selection,
+		tapped,
+		changed: reading.held?.changed ?? null,
+		tap: isPhone ? setTapped : null
+	};
+	useArrival(view !== null, aimOf(view, {
+		hash,
+		slice,
+		isComment: fromComment !== null
+	}));
+	useFocusAfterClosing(selection.open);
+	const screen = {
+		title: version.title,
+		place: `${project.name} · ${version.source.kind === "default" ? "Plan" : versionName(version.source)}`
+	};
+	if (view === null || reading.held === null) return import_jsx_runtime.jsx(Screen, {
+		...screen,
+		children: import_jsx_runtime.jsx(NoText, {
+			reading,
+			versions
+		})
+	});
+	const isRead = inbox?.readPlans.some((read) => read.projectId === project.id && read.plan === version.plan && read.hash === reading.held?.document.hash) ?? false;
+	const text = import_jsx_runtime.jsxs("article", {
+		ref: article,
+		children: [
+			import_jsx_runtime.jsx(PlanHeader, {
+				isRead,
+				versions,
+				view
+			}),
+			import_jsx_runtime.jsx(Changes, { reading }),
+			import_jsx_runtime.jsx("div", {
+				className: "mt-3 text-[0.9375rem]/[1.65] text-ink/92 phone:text-[1.0625rem]/[1.6]",
+				children: import_jsx_runtime.jsx(Parts, {
+					parts: nest(view.outline.shown),
+					view
+				})
+			}),
+			reading.held.document.state === "proposed" ? import_jsx_runtime.jsx(ReadMark, {
+				document: reading.held.document,
+				isRead
+			}, reading.held.document.hash) : null
+		]
+	});
+	if (isPhone) return import_jsx_runtime.jsxs(Screen, {
+		...screen,
+		actions: import_jsx_runtime.jsx(PhoneActions, { view }),
+		bottom: import_jsx_runtime.jsx(PhoneBar, {
+			view,
+			onClear: () => {
+				setTapped(null);
+			}
+		}),
+		children: [
+			text,
+			import_jsx_runtime.jsx(ContentsSheet, { view }),
+			import_jsx_runtime.jsx(CommentsSheet, { view })
+		]
+	});
+	return import_jsx_runtime.jsxs(Screen, {
+		...screen,
+		children: [import_jsx_runtime.jsxs("div", {
+			className: `grid items-start gap-3.5 ${hasRail ? "grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[14.375rem_minmax(0,1fr)_21.5rem]" : "grid-cols-1"}`,
 			children: [
-				"You will read ",
-				version.title,
-				" here and comment on it."
+				hasRail ? import_jsx_runtime.jsxs("nav", {
+					"aria-label": "Contents",
+					className: "sticky top-3 hidden max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl border border-edge bg-surface p-2 xl:block",
+					children: [import_jsx_runtime.jsx("h2", {
+						className: "label px-2 py-1.5",
+						children: "Contents"
+					}), import_jsx_runtime.jsx(Contents, { view })]
+				}) : null,
+				import_jsx_runtime.jsx("div", {
+					className: "rounded-xl border border-edge bg-surface pt-5 pr-13 pb-10 pl-7",
+					children: import_jsx_runtime.jsxs("div", {
+						className: "mx-auto max-w-176",
+						children: [import_jsx_runtime.jsxs("div", {
+							className: `-mb-6 flex justify-end gap-1.5 ${hasRail ? "xl:hidden" : ""}`,
+							children: [hasRail ? null : import_jsx_runtime.jsxs(Link, {
+								...selection.linkTo("all"),
+								className: toolbar,
+								children: [
+									import_jsx_runtime.jsx(Icon, { name: "message" }),
+									"Comments",
+									comments.length === 0 ? "" : ` · ${String(comments.length)}`
+								]
+							}), import_jsx_runtime.jsx(Popover, {
+								button: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Icon, { name: "list" }), "Contents"] }),
+								buttonClass: toolbar,
+								label: "Contents",
+								children: import_jsx_runtime.jsx("nav", {
+									"aria-label": "Contents",
+									children: import_jsx_runtime.jsx(Contents, { view })
+								})
+							})]
+						}), text]
+					})
+				}),
+				hasRail ? import_jsx_runtime.jsx(CommentsRail, { view }) : null
+			]
+		}), hasRail ? null : import_jsx_runtime.jsx(CommentsSheet, { view })]
+	});
+}
+var toolbar = "relative z-1 inline-flex min-h-7.5 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-xs text-sub hover:bg-hover hover:text-ink";
+function placeOfComment(id, { beside, near, whole }, title) {
+	if (whole.some((comment) => comment.id === id)) return title;
+	return [...beside, ...near].find(([, comments]) => comments.some((comment) => comment.id === id))?.[0] ?? null;
+}
+function NoText({ reading: { problem, retry }, versions }) {
+	if (!useIsConnected()) return import_jsx_runtime.jsx(EmptyState, {
+		icon: "offline",
+		title: "This plan is not open yet",
+		children: PAGE.isPhoneListener ? "The text of a plan is not kept on this phone. It opens by itself when your PC answers again." : "The text of a plan is not kept in this browser. It opens by itself when the server answers again."
+	});
+	if (problem === null) return import_jsx_runtime.jsx(Loading, { children: "Loading the plan" });
+	return import_jsx_runtime.jsxs(ErrorState, {
+		title: "The plan could not be loaded",
+		onRetry: retry,
+		children: [problem.message ?? "The answer did not arrive. Nothing was changed.", versions.length > 1 ? " Another version of it may open." : ""]
+	});
+}
+function Changes({ reading: { held, problem, retry, dismissChange } }) {
+	const isPhone = useIsPhone();
+	const changed = held?.changed ?? null;
+	const name = `pointer-events-auto flex items-center gap-2 rounded-xl border bg-elev py-1.5 pr-1.5 pl-3 shadow-2xl ${problem === null ? "border-sky/50" : "border-rose/50"}`;
+	return import_jsx_runtime.jsx("div", {
+		className: `pointer-events-none sticky z-5 flex h-0 justify-center ${isPhone ? "top-16" : "top-3"}`,
+		role: "status",
+		children: problem !== null ? import_jsx_runtime.jsxs("div", {
+			className: name,
+			children: [import_jsx_runtime.jsx("span", { children: "The newest text could not be loaded." }), import_jsx_runtime.jsx(Button, {
+				onClick: retry,
+				children: "Try again"
+			})]
+		}) : changed === null ? null : import_jsx_runtime.jsxs("div", {
+			className: `${name} h-max`,
+			children: [import_jsx_runtime.jsxs("span", { children: [
+				import_jsx_runtime.jsx("b", {
+					className: "text-sky",
+					children: "This plan changed."
+				}),
+				" ",
+				changed.size === 0 ? "Some of its text is gone." : `${String(changed.size)} ${changed.size === 1 ? "part is" : "parts are"} new and marked.`
+			] }), import_jsx_runtime.jsx(IconButton, {
+				icon: "close",
+				label: "Hide this and the marks",
+				onClick: dismissChange
+			})]
+		})
+	});
+}
+function PhoneActions({ view }) {
+	const { link, state } = useSheet("contents");
+	const count = view.comments.length;
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsxs(Link, {
+			...view.selection.linkTo("all"),
+			"aria-label": count === 0 ? "Comments" : `Comments, ${String(count)}`,
+			className: `${iconButtonClass} relative`,
+			"data-thread": "all",
+			children: [import_jsx_runtime.jsx(Icon, {
+				className: "size-5.5",
+				name: "message"
+			}), count === 0 ? null : import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "absolute top-0.5 right-0 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-mint px-1 font-mono text-2xs font-bold text-on-fill",
+				children: count
+			})]
+		}),
+		import_jsx_runtime.jsx(Link, {
+			preventScrollReset: true,
+			"aria-label": "Contents",
+			className: iconButtonClass,
+			state,
+			to: link,
+			children: import_jsx_runtime.jsx(Icon, {
+				className: "size-5.5",
+				name: "list"
+			})
+		}),
+		import_jsx_runtime.jsx(ReadingLine, {})
+	] });
+}
+function ContentsSheet({ view }) {
+	const { isOpen, close } = useSheet("contents");
+	return isOpen ? import_jsx_runtime.jsx(Sheet, {
+		title: "Contents",
+		onClose: close,
+		children: import_jsx_runtime.jsx(Contents, {
+			replace: true,
+			view
+		})
+	}) : null;
+}
+function PhoneBar({ view, onClear }) {
+	const block = blockOf(view, view.tapped);
+	if (block === null) {
+		const { title } = view.outline;
+		return import_jsx_runtime.jsxs(Link, {
+			...view.selection.linkTo(title === null ? "all" : paragraphId(title.paragraph)),
+			className: "flex min-h-11 items-center gap-2.5 rounded-full border border-control bg-bg px-4 text-sub",
+			children: [import_jsx_runtime.jsx(Icon, {
+				className: "size-5",
+				name: "message"
+			}), "Comment on this plan"]
+		});
+	}
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex items-center gap-2",
+		children: [
+			import_jsx_runtime.jsxs("p", {
+				className: "min-w-0 flex-1 truncate text-sm text-sub",
+				children: [import_jsx_runtime.jsx("span", {
+					className: "sr-only",
+					children: "Chosen: "
+				}), firstWords(wordsOf(block))]
+			}),
+			import_jsx_runtime.jsxs(Link, {
+				...view.selection.linkTo(paragraphId(block.paragraph)),
+				className: buttonClass("primary"),
+				children: [import_jsx_runtime.jsx(Icon, { name: "message" }), "Comment"]
+			}),
+			import_jsx_runtime.jsx(IconButton, {
+				icon: "close",
+				label: "Choose nothing",
+				onClick: onClear
+			})
+		]
+	});
+}
+function useFocusAfterClosing(open) {
+	const last = import_react.useRef(open);
+	import_react.useEffect(() => {
+		const before = last.current;
+		last.current = open;
+		if (before === null || open !== null || document.activeElement !== document.body) return;
+		document.querySelector(`[data-thread="${CSS.escape(before)}"]`)?.focus({ preventScroll: true });
+	}, [open]);
+}
+var RAIL = "(min-width: 1041px)";
+function useHasRoom(query) {
+	return import_react.useSyncExternalStore((changed) => {
+		const media = matchMedia(query);
+		media.addEventListener("change", changed);
+		return () => {
+			media.removeEventListener("change", changed);
+		};
+	}, () => matchMedia(query).matches);
+}
+// shared/timeline/milestones.ts
+var KINDS = [
+	"pr-opened",
+	"ci-green",
+	"pr-merged",
+	"plan-finished"
+];
+var TOO_CLOSE = .025;
+function idOf({ kind, at, plan, sliceRef, prNumber }) {
+	return [
+		kind,
+		Date.parse(at),
+		sliceRef ?? plan ?? "",
+		prNumber ?? ""
+	].join(" ");
+}
+function milestonesIn(milestones, window, plan) {
+	return milestones.filter((milestone) => plan === null || milestone.plan === plan).map((milestone) => ({
+		...milestone,
+		id: idOf(milestone),
+		time: Date.parse(milestone.at)
+	})).filter(({ time }) => time >= window.from && time <= window.to).sort((a, b) => a.time - b.time || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.id.localeCompare(b.id));
+}
+function cluster(pins, { from, to }) {
+	const groups = [];
+	for (const pin of pins) {
+		const group = groups.at(-1);
+		const last = group?.at(-1);
+		if (group !== void 0 && last !== void 0 && pin.time - last.time <= (to - from) * TOO_CLOSE) group.push(pin);
+		else groups.push([pin]);
+	}
+	return groups.flatMap((items) => {
+		const [first] = items;
+		if (first === void 0) return [];
+		return [{
+			items,
+			primary: items.reduce((best, pin) => KINDS.indexOf(pin.kind) >= KINDS.indexOf(best.kind) ? pin : best, first),
+			time: items.reduce((sum, { time }) => sum + time, 0) / items.length
+		}];
+	});
+}
+// shared/timeline/work.ts
+var MINUTE$1 = 6e4;
+var HOUR = 60 * MINUTE$1;
+var DAY = 24 * HOUR;
+function timeOf$1(text) {
+	return text === null || text === void 0 ? null : Date.parse(text);
+}
+function isSession(task) {
+	return task.role === "Session";
+}
+function isRunning(task) {
+	return task.active && task.evidence === "current";
+}
+function spanOf(task) {
+	const from = timeOf$1(task.startedAt);
+	if (from === null) return null;
+	const open = isRunning(task) ? 1e400 : task.evidence === "unverified" ? null : timeOf$1(task.reportedAt);
+	const to = timeOf$1(task.endedAt) ?? open;
+	return to === null || to < from ? null : {
+		from,
+		to
+	};
+}
+function before(span, end) {
+	return span.from >= end ? null : {
+		from: span.from,
+		to: Math.min(span.to, end)
+	};
+}
+var PROVIDERS$1 = [
+	["codex", /\b(?:codex|openai|chatgpt|astra|terra|luna|sol)\b|gpt[-_ ]?\d/i],
+	["claude", /\b(?:claude|anthropic|opus|sonnet|haiku|fable)\b/i],
+	["antigravity", /\b(?:antigravity|gemini|google|neon|hydrogen|carbon)\b/i]
+];
+function providerOf({ poolIds, harness, subscription, model, source }) {
+	for (const text of [
+		...poolIds,
+		harness,
+		subscription,
+		model,
+		source
+	]) {
+		const found = PROVIDERS$1.find(([, pattern]) => text !== null && pattern.test(text));
+		if (found !== void 0) return found[0];
+	}
+	return "other";
+}
+function modelName(raw) {
+	const name = raw.trim().replace(/^(?:openai|anthropic|google|codex|claude|antigravity):/i, "");
+	if (!/[-_]/.test(name)) return name === name.toLowerCase() ? capitalized$1(name) : name;
+	return name.replace(/[-_]\d{8}$/, "").replace(/(?<=\b\d+)[-_](?=\d+(?:[-_]|$))/g, ".").replace(/^gpt[-_](?=\d)/i, "GPT:").split(/[-_]+/).map(capitalized$1).join(" ").replace(/^GPT:/, "GPT-");
+}
+function capitalized$1(word) {
+	return word === "gpt" ? "GPT" : word.charAt(0).toUpperCase() + word.slice(1);
+}
+// shared/timeline/segments.ts
+var RANK = {
+	waiting: 6,
+	review: 5,
+	implementation: 4,
+	planning: 3,
+	failed: 2,
+	"in-progress": 1,
+	merged: 1
+};
+var LONG_WAIT = 15 * MINUTE$1;
+function waitsOf$1(inbox, projectId) {
+	const waits = new Map();
+	const replied = new Set(inbox?.replies.flatMap(({ state, target }) => state !== "outdated" && target.kind === "question" ? [target.questionId] : []));
+	for (const question of inbox?.questions ?? []) {
+		const { sliceRef, state } = question;
+		if (question.projectId !== projectId || sliceRef === null) continue;
+		const isOpen = state === "open";
+		const to = isOpen ? 1e400 : timeOf$1(question.closedAt);
+		if (to === null) continue;
+		const waitsFor = !isOpen ? null : replied.has(question.id) ? "reply" : "you";
+		waits.set(sliceRef, [...waits.get(sliceRef) ?? [], {
+			from: Date.parse(question.askedAt),
+			to,
+			waitsFor
+		}]);
+	}
+	return waits;
+}
+function isClosed({ state }) {
+	return state === "not kept" || state === "superseded";
+}
+function mergeTime(slice) {
+	return slice.state === "merged" ? timeOf$1(slice.mergedAt) : null;
+}
+function phaseOf({ state, role }) {
+	if (state === "failed" || state === "cancelled") return "failed";
+	if (role === "Review") return "review";
+	return role === "Planning" ? "planning" : "implementation";
+}
+function sliceSegments(slice, linked, assignments, waits = []) {
+	const mergedAt = mergeTime(slice);
+	const end = mergedAt ?? 1e400;
+	const isOver = isClosed(slice) || slice.state === "merged";
+	const tasks = linked.filter((task) => !isSession(task));
+	const part = (span, phase, more = {}) => {
+		const inside = span === null ? null : before(span, end);
+		return inside === null ? [] : [{
+			...inside,
+			phase,
+			waitsFor: null,
+			rank: RANK[phase],
+			task: null,
+			...more
+		}];
+	};
+	const work = tasks.flatMap((task) => part(spanOf(task), phaseOf(task), { task }));
+	const asked = waits.flatMap((wait) => wait.to === 1e400 && isOver && mergedAt === null ? [] : part(wait, "waiting", {
+		waitsFor: wait.waitsFor,
+		rank: rankOf(wait)
+	}));
+	const known = work.length > 0 ? part(gapAfter(slice, tasks, assignments), "waiting", { rank: 0 }) : recorded(slice, mergedAt).flatMap(({ phase, ...span }) => part(span, phase));
+	return joined([
+		...work,
+		...asked,
+		...known
+	]);
+}
+function rankOf({ waitsFor }) {
+	return RANK.waiting + (waitsFor === "you" ? 2 : waitsFor === "reply" ? 1 : 0);
+}
+function recorded(slice, mergedAt) {
+	const from = timeOf$1(slice.startedAt);
+	if (from === null) return [];
+	if (mergedAt !== null) return [{
+		phase: "merged",
+		from,
+		to: mergedAt
+	}];
+	return slice.state === "in progress" ? [{
+		phase: "in-progress",
+		from,
+		to: 1e400
+	}] : [];
+}
+function gapAfter(slice, tasks, assignments) {
+	const mergedAt = mergeTime(slice);
+	if (assignments === "stale" || assignments === "unavailable" || slice.state === "proposed" || isClosed(slice)) return null;
+	if (slice.state === "merged" && mergedAt === null) return null;
+	if (tasks.some(({ active }) => active)) return null;
+	const end = mergedAt ?? 1e400;
+	const started = tasks.filter(({ startedAt }) => (timeOf$1(startedAt) ?? -1e400) < end);
+	const finished = started.flatMap((task) => {
+		const span = task.state === "completed" ? spanOf(task) : null;
+		return span === null ? [] : [{
+			task,
+			to: Math.min(span.to, end)
+		}];
+	});
+	if (finished.length === 0) return null;
+	const last = Math.max(...finished.map(({ to }) => to));
+	const isCertain = finished.every(({ task, to }) => to < last || task.endedAt !== null && task.evidence === "current");
+	const isFailed = started.some((task) => phaseOf(task) === "failed" && stopOf(task) >= last);
+	return isCertain && !isFailed && end > last ? {
+		from: last,
+		to: end
+	} : null;
+	function stopOf(task) {
+		const known = [timeOf$1(task.startedAt), timeOf$1(task.endedAt) ?? spanOf(task)?.to ?? null].filter((time) => time !== null);
+		return known.length === 0 ? 1e400 : Math.min(Math.max(...known), end);
+	}
+}
+function joined(parts) {
+	const moments = [...new Set(parts.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a < b ? -1 : 1);
+	const segments = [];
+	for (const [index, from] of moments.entries()) {
+		const to = moments[index + 1];
+		if (to === void 0) break;
+		const here = parts.filter((part) => part.from <= from && part.to >= to);
+		const [first, ...others] = here;
+		if (first === void 0) continue;
+		const shown = others.reduce((best, part) => part.rank > best.rank || part.rank === best.rank && part.from > best.from ? part : best, first);
+		const running = here.flatMap(({ phase, task }) => phase === shown.phase && task !== null && isRunning(task) ? [task] : []);
+		add(segments, {
+			from,
+			to,
+			phase: shown.phase,
+			waitsFor: shown.waitsFor,
+			isGrowing: to === 1e400 && running.length > 0,
+			isQuiet: to === 1e400 && running.length > 0 && running.every(({ quietSince }) => quietSince !== null),
+			runs: shown.task === null ? [] : [{
+				from,
+				to,
+				provider: providerOf(shown.task),
+				model: shown.task.model,
+				taskIds: [shown.task.id]
+			}]
+		});
+	}
+	return segments;
+}
+function add(segments, next) {
+	const last = segments.at(-1);
+	if (last?.to !== next.from || last.phase !== next.phase || last.waitsFor !== next.waitsFor) {
+		segments.push(next);
+		return;
+	}
+	Object.assign(last, {
+		to: next.to,
+		isGrowing: next.isGrowing,
+		isQuiet: next.isQuiet
+	});
+	const run = last.runs.at(-1);
+	for (const later of next.runs) if (run?.provider === later.provider && run.model === later.model) Object.assign(run, {
+		to: later.to,
+		taskIds: [...new Set([...run.taskIds, ...later.taskIds])]
+	});
+	else last.runs.push(later);
+}
+function lasted(segments, at, counts) {
+	return segments.filter(counts).reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to, at) - from), 0);
+}
+function workedFor(segments, at) {
+	return lasted(segments, at, ({ phase }) => phase === "planning" || phase === "implementation" || phase === "review");
+}
+function waitedFor(segments, at) {
+	return lasted(segments.slice(-1), at, ({ phase }) => phase === "waiting");
+}
+function isLongWait(segments, at) {
+	const waited = waitedFor(segments, at);
+	const worked = workedFor(segments, at);
+	return waited >= LONG_WAIT || worked > 0 && waited > worked;
+}
+// shared/timeline/stage.ts
+var ORDER$1 = [
+	"review",
+	"implementation",
+	"planning"
+];
+function stageOf(slice, tasks, segments) {
+	const only = (stage) => ({
+		stage,
+		since: null,
+		waitsFor: null
+	});
+	if (slice.state === "merged") return only("merged");
+	if (isClosed(slice)) return only("closed");
+	const last = segments.at(-1);
+	if (last?.to === 1e400 && last.phase !== "merged") return {
+		stage: last.phase,
+		since: last.from,
+		waitsFor: last.waitsFor
+	};
+	const running = new Set(tasks.filter((task) => isRunning(task) && !isSession(task)).map(phaseOf));
+	const untimed = ORDER$1.find((phase) => running.has(phase));
+	if (untimed !== void 0) return only(untimed);
+	if (slice.state === "proposed") return only("not-started");
+	if (last?.phase === "failed") return only("failed");
+	return only(slice.state === "in progress" || segments.length > 0 ? "in-progress" : "not-started");
+}
+function showsTasks({ title }, tasks) {
+	const own = tasks.filter((task) => !isSession(task));
+	return own.length > 1 || own.some((task) => task.title !== title);
+}
+// shared/timeline/plans.ts
+function timelineOf(project, inbox) {
+	const known = new Set(project.slices.map(({ ref }) => ref));
+	const isLinked = (task) => !isSession(task) && task.sliceRef !== null && known.has(task.sliceRef);
+	const tasks = Map.groupBy(sorted(project.tasks), (task) => isLinked(task) ? task.sliceRef : null);
+	const waits = waitsOf$1(inbox, project.id);
+	const slices = Map.groupBy(project.slices, ({ plan }) => plan);
+	const nodeOf = (slice) => {
+		const own = tasks.get(slice.ref) ?? [];
+		const segments = sliceSegments(slice, own, project.sources.assignments, waits.get(slice.ref));
+		const times = [
+			...own.map(latestOf),
+			timeOf$1(slice.mergedAt),
+			timeOf$1(slice.startedAt),
+			timeOf$1(slice.authorizedAt)
+		];
+		return {
+			slice,
+			tasks: own,
+			segments,
+			mergedAt: mergeTime(slice),
+			isRunning: own.some(isRunning),
+			latest: latest(times),
+			...stageOf(slice, own, segments)
+		};
+	};
+	return {
+		plans: project.plans.map((plan) => {
+			const own = slices.get(plan.name) ?? [];
+			const nodes = own.map(nodeOf);
+			const isComplete = isPlanComplete(plan, own);
+			return {
+				name: plan.name,
+				plan,
+				slices: nodes,
+				isComplete,
+				isRunning: nodes.some((node) => node.isRunning),
+				completedAt: isComplete ? timeOf$1(plan.completedAt) : null,
+				merged: own.filter(({ state }) => state === "merged").length
+			};
+		}),
+		others: othersOf(tasks.get(null) ?? [])
+	};
+}
+function othersOf(tasks) {
+	if (tasks.length === 0) return null;
+	const sessions = tasks.filter(isSession).length;
+	const last = latest(tasks.map((task) => spanOf(task)?.to ?? null).filter((to) => to !== 1e400));
+	return {
+		tasks,
+		sessions,
+		unlinked: tasks.length - sessions,
+		running: tasks.filter(isRunning).length,
+		providers: [...new Set(tasks.map(providerOf))],
+		lastAt: last === -1e400 ? null : last
+	};
+}
+function isPlanComplete({ state }, slices) {
+	if (state === "complete" || state === "superseded") return state === "complete";
+	const wanted = slices.filter((slice) => !isClosed(slice));
+	return wanted.length > 0 && wanted.every((slice) => slice.state === "merged");
+}
+function latest(times) {
+	return Math.max(-1e400, ...times.filter((time) => time !== null));
+}
+function latestOf(task) {
+	const start = timeOf$1(task.startedAt);
+	return (isRunning(task) ? start : timeOf$1(task.endedAt) ?? start) ?? timeOf$1(task.reportedAt) ?? -1e400;
+}
+function by(...values) {
+	return (a, b) => {
+		for (const value of values) {
+			const [first, second] = [value(a), value(b)];
+			if (first !== second) return first < second ? -1 : 1;
+		}
+		return 0;
+	};
+}
+function sorted(tasks) {
+	return tasks.toSorted(by((task) => isRunning(task) ? 0 : 1, (task) => -latestOf(task)));
+}
+function sliceGroup({ slice, isRunning: runs }) {
+	if (runs || slice.state === "in progress") return 0;
+	return slice.state === "merged" || isClosed(slice) ? 2 : 1;
+}
+function planGroup({ plan, isRunning: runs, isComplete, slices }) {
+	if (runs || slices.some(({ slice }) => slice.state === "in progress")) return 0;
+	return isComplete || plan.state === "superseded" ? 2 : 1;
+}
+function planLatest(node) {
+	if (planGroup(node) === 0) return 1e400;
+	return latest([
+		...node.slices.map((slice) => slice.latest),
+		node.completedAt,
+		timeOf$1(node.plan.startedAt)
+	]);
+}
+function viewOf({ plans, others }, { plan, showsMerged, keep }) {
+	const chosen = plans.filter(({ name }) => plan === null || name === plan);
+	const isKept = ({ slice }) => slice.ref === keep?.slice;
+	return {
+		plans: chosen.filter((node) => showsMerged || !node.isComplete || node.name === keep?.plan || node.slices.some(isKept)).toSorted(by(planGroup, (node) => -planLatest(node))).map((node) => ({
+			node,
+			slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest))
+		})),
+		mergedSlices: chosen.reduce((sum, { merged }) => sum + merged, 0),
+		others: plan === null ? others : null
+	};
+}
+var IDLE = new Set([
+	"not-started",
+	"merged",
+	"closed"
+]);
+function activeSlices({ slices }) {
+	return slices.filter(({ stage }) => !IDLE.has(stage)).length;
+}
+function flatSlices({ plans }) {
+	return plans.flatMap(({ slices }) => slices).filter(({ stage, segments }) => stage !== "not-started" && (stage !== "closed" || segments.length > 0)).toSorted(by((node) => node.isRunning ? 0 : 1, (node) => -node.latest));
+}
+function isInside({ from, to }, window, at) {
+	return Math.min(to, at) > Math.max(from, window.from) && from < window.to;
+}
+var MOST_LANES = 6;
+function previewLanes(slices, window, at) {
+	const all = slices.filter(({ stage, segments }) => (stage === "merged" || !IDLE.has(stage)) && segments.some((segment) => isInside(segment, window, at)));
+	return {
+		lanes: all.slice(0, MOST_LANES),
+		left: Math.max(0, all.length - MOST_LANES)
+	};
+}
+function runningNow({ activeCount, slices, tasks }, plan) {
+	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
+	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && task.sliceRef !== null && refs.has(task.sliceRef)).length;
+	return {
+		count: plan === null ? activeCount.verified : inPlan(),
+		isComplete: activeCount.coverage === "complete"
+	};
+}
+function tasksOf({ plans, others }) {
+	return [...plans.flatMap(({ slices }) => slices.flatMap(({ tasks }) => tasks)), ...others?.tasks ?? []];
+}
+function workIn(shown) {
+	return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : spanOf(task) ?? []);
+}
+function earliestIn({ milestones }, shown, { plan }) {
+	const known = (times) => times.flatMap((time) => timeOf$1(time) ?? []);
+	return {
+		tasks: known(tasksOf(shown).map(({ startedAt }) => startedAt)),
+		others: known([...shown.plans.flatMap(({ node, slices }) => [
+			node.plan.startedAt,
+			node.plan.completedAt,
+			...slices.flatMap(({ slice }) => [
+				slice.authorizedAt,
+				slice.startedAt,
+				slice.mergedAt
+			])
+		]), ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at)])
+	};
+}
+// shared/timeline/window.ts
+var LENGTHS = {
+	"30m": 30 * MINUTE$1,
+	"2h": 2 * HOUR,
+	"6h": 6 * HOUR,
+	"24h": DAY
+};
+var LONGEST = 30 * DAY;
+var SHORTEST = MINUTE$1;
+var LEAD = .045;
+function windowOf({ range, custom }, now, starts) {
+	if (custom !== null) return {
+		from: custom.from,
+		to: custom.to,
+		isLive: false,
+		notice: null
+	};
+	const { from, notice } = range === "all" ? wholeTime(now, starts) : {
+		from: now - LENGTHS[range],
+		notice: null
+	};
+	return {
+		from,
+		to: now + (now - from) * LEAD,
+		isLive: true,
+		notice
+	};
+}
+function wholeTime(now, { tasks, others }) {
+	const known = [...tasks, ...others].filter((time) => time <= now);
+	if (known.length === 0) return {
+		from: now - LENGTHS["30m"],
+		notice: "Nothing here has a known time, so this shows the last 30 minutes."
+	};
+	const earliest = known.reduce((a, b) => Math.min(a, b));
+	const from = now - LONGEST;
+	if (earliest >= from) return {
+		from: Math.min(earliest, now - SHORTEST),
+		notice: null
+	};
+	const older = tasks.filter((time) => time < from).length;
+	return {
+		from,
+		notice: `This shows the last 30 days. ${older === 0 ? "Plans and slices" : older === 1 ? "1 older task" : `${String(older)} older tasks`} began before them.`
+	};
+}
+function panned(choice, now, starts, direction) {
+	const window = windowOf(choice, now, starts);
+	const to = window.isLive ? now : window.to;
+	const length = to - window.from;
+	const shift = direction * length / 2;
+	return to + shift >= now - length * .045 ? null : {
+		from: window.from + shift,
+		to: to + shift
+	};
+}
+function zoomedTo(window, start, end, now) {
+	const last = Math.min(window.to, now);
+	const inside = (time) => Math.min(last, Math.max(window.from, time));
+	const [a, b] = [inside(Math.min(start, end)), inside(Math.max(start, end))];
+	const length = Math.min(last - window.from, Math.max(SHORTEST, b - a));
+	const from = Math.max(window.from, Math.min(last - length, Math.round((a + b - length) / 2)));
+	return {
+		from,
+		to: from + length
+	};
+}
+var SECOND = 1e3;
+var STEPS = [
+	10 * SECOND,
+	30 * SECOND,
+	MINUTE$1,
+	2 * MINUTE$1,
+	5 * MINUTE$1,
+	10 * MINUTE$1,
+	15 * MINUTE$1,
+	30 * MINUTE$1,
+	HOUR,
+	3 * HOUR,
+	6 * HOUR,
+	12 * HOUR,
+	DAY,
+	2 * DAY,
+	4 * DAY
+];
+var MOST_TICKS = 8;
+function ticksIn({ from, to }, offsetAt) {
+	const step = STEPS.find((length) => (to - from) / length <= MOST_TICKS * 1.045) ?? 3456e5;
+	const ticks = [];
+	for (let clock = Math.ceil((from + offsetAt(from)) / step) * step;; clock += step) {
+		const time = clock - offsetAt(clock - offsetAt(from));
+		if (time > to) return ticks;
+		if (time >= from) ticks.push({
+			time,
+			isMidnight: clock % DAY === 0
+		});
+	}
+}
+function concurrencyIn(work, window, at, steps = 48) {
+	const end = Math.min(window.to, at);
+	const length = (end - window.from) / steps;
+	if (length <= 0) return {
+		counts: Array(steps).fill(0),
+		peak: 0
+	};
+	const changes = work.map(({ from, to }) => ({
+		from: Math.max(from, window.from),
+		to: Math.min(to, end)
+	})).filter(({ from, to }) => to > from).flatMap(({ from, to }) => [{
+		time: from,
+		change: 1
+	}, {
+		time: to,
+		change: -1
+	}]).sort((a, b) => a.time - b.time || a.change - b.change);
+	let running = 0;
+	let next = 0;
+	const counts = Array.from({ length: steps }, (_, step) => {
+		const start = window.from + step * length;
+		let most = null;
+		for (let item = changes[next]; item !== void 0 && (item.time <= start || item.time < start + length); item = changes[next]) {
+			if (item.time > start) most = Math.max(most ?? 0, running);
+			running += item.change;
+			next += 1;
+		}
+		return Math.max(most ?? 0, running);
+	});
+	return {
+		counts,
+		peak: Math.max(...counts)
+	};
+}
+// client/plans/slices.ts
+function sliceStatus({ state, ready }) {
+	if (state !== "authorized") return state;
+	return ready ? "ready" : "blocked";
+}
+var FILTERS = [
+	"in progress",
+	"authorized",
+	"blocked",
+	"proposed",
+	"merged",
+	"not kept",
+	"superseded"
+];
+function readFilter(text) {
+	return FILTERS.find((filter) => filter === text) ?? null;
+}
+function passes(slice, filter) {
+	return filter === null || (filter === "blocked" ? sliceStatus(slice) === "blocked" : slice.state === filter);
+}
+function planProgress({ plans, slices }) {
+	return plans.map(({ name, title }) => {
+		const own = slices.filter(({ plan }) => plan === name);
+		const count = (status) => own.filter((slice) => sliceStatus(slice) === status).length;
+		const merged = count("merged");
+		return {
+			name,
+			title,
+			total: own.length,
+			merged,
+			inProgress: count("in progress"),
+			blocked: count("blocked"),
+			open: own.length - merged
+		};
+	});
+}
+function searchOf({ plans }, query) {
+	const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
+	const titles = new Map(plans.map(({ name, title }) => [name, title]));
+	return ({ ref, title, summary, plan }) => {
+		const text = [
+			ref,
+			title,
+			summary,
+			titles.get(plan)
+		].join(" ").toLowerCase();
+		return words.every((word) => text.includes(word));
+	};
+}
+function filterSlices(plans, { plan, showsMerged, status: wanted, query }) {
+	const inPlan = slicesOf(plans, plan);
+	const found = inPlan.filter((slice) => showsMerged || slice.state !== "merged").filter(searchOf(plans, query));
+	const status = !showsMerged && wanted === "merged" ? null : wanted;
+	const counts = FILTERS.map((key) => ({
+		key,
+		count: found.filter((slice) => passes(slice, key)).length
+	}));
+	return {
+		slices: found.filter((slice) => passes(slice, status)),
+		status,
+		chips: [{
+			key: null,
+			count: found.length
+		}, ...counts.filter(({ key, count }) => count > 0 || key === status)],
+		mergedCount: inPlan.filter(({ state }) => state === "merged").length
+	};
+}
+function slicesOf({ slices }, plan) {
+	return plan === null ? slices : slices.filter((slice) => slice.plan === plan);
+}
+function boardLanes(plans, { plan, query }) {
+	const inPlan = slicesOf(plans, plan);
+	const found = inPlan.filter(searchOf(plans, query));
+	const lane = (state) => found.filter((slice) => slice.state === state);
+	const [notKept, superseded] = [lane("not kept"), lane("superseded")];
+	const ended = notKept.length === 0 ? "Superseded" : superseded.length === 0 ? "Not kept" : "Not kept or superseded";
+	return {
+		lanes: [
+			{
+				title: "In progress",
+				slices: lane("in progress")
+			},
+			{
+				title: "Authorized",
+				slices: lane("authorized")
+			},
+			{
+				title: "Proposed",
+				slices: lane("proposed")
+			},
+			...notKept.length + superseded.length === 0 ? [] : [{
+				title: ended,
+				slices: [...notKept, ...superseded]
+			}]
+		],
+		merged: lane("merged"),
+		mergedCount: inPlan.filter(({ state }) => state === "merged").length
+	};
+}
+function defaultSlice(slices) {
+	const first = (status) => slices.find((slice) => sliceStatus(slice) === status);
+	return first("in progress") ?? first("blocked") ?? first("ready") ?? slices[0] ?? null;
+}
+// client/plans/marks.tsx
+var STATUSES = {
+	"in progress": {
+		name: "In progress",
+		color: "text-mint",
+		stage: "implementation"
+	},
+	ready: {
+		name: "Ready",
+		color: "text-ink",
+		stage: "not-started"
+	},
+	blocked: {
+		name: "Blocked",
+		color: "text-amber",
+		stage: "waiting"
+	},
+	proposed: {
+		name: "Proposed",
+		color: "text-sub",
+		stage: "not-started"
+	},
+	merged: {
+		name: "Merged",
+		color: "text-merged",
+		stage: "merged"
+	},
+	"not kept": {
+		name: "Not kept",
+		color: "text-dim",
+		stage: "not-started"
+	},
+	superseded: {
+		name: "Superseded",
+		color: "text-dim",
+		stage: "not-started"
+	}
+};
+var PHASES = {
+	Planning: {
+		stage: "planning",
+		name: "planning"
+	},
+	Implementation: {
+		stage: "implementation",
+		name: "implementation"
+	},
+	Review: {
+		stage: "review",
+		name: "review"
+	},
+	Session: null
+};
+function StatusTag({ slice, tasks, isShort = false }) {
+	const status = sliceStatus(slice);
+	const { name, color, stage } = STATUSES[status];
+	const running = status === "in progress" ? tasks.findLast((task) => task.sliceRef === slice.ref && isRunning(task)) : void 0;
+	const phase = running === void 0 ? null : PHASES[running.role];
+	return import_jsx_runtime.jsxs("span", {
+		className: `inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold phone:text-compact ${color}`,
+		children: [import_jsx_runtime.jsx("span", {
+			"aria-hidden": "true",
+			className: "inline-flex",
+			children: import_jsx_runtime.jsx(StageMark, { stage: phase?.stage ?? stage })
+		}), import_jsx_runtime.jsxs("span", { children: [name, phase === null ? null : import_jsx_runtime.jsxs("span", {
+			className: isShort ? "sr-only" : void 0,
+			children: [" · ", phase.name]
+		})] })]
+	});
+}
+function ProgressBar({ done, total, className = "w-24" }) {
+	return import_jsx_runtime.jsx("span", {
+		"aria-hidden": "true",
+		className: `inline-block h-1 flex-none overflow-hidden rounded-full bg-edge-strong ${className}`,
+		children: import_jsx_runtime.jsx("span", {
+			className: "block h-full bg-merged",
+			style: { width: `${String(total === 0 ? 0 : 100 * done / total)}%` }
+		})
+	});
+}
+var PIPS = {
+	merged: "bg-merged",
+	"in progress": "bg-mint",
+	blocked: "hatched inset-ring inset-ring-amber/70",
+	ready: "inset-ring inset-ring-sub",
+	proposed: "inset-ring inset-ring-edge-strong",
+	"not kept": "inset-ring inset-ring-edge",
+	superseded: "inset-ring inset-ring-edge"
+};
+function Pips$1({ slices }) {
+	return import_jsx_runtime.jsx("span", {
+		"aria-hidden": "true",
+		className: "flex flex-none flex-wrap gap-0.75 empty:hidden",
+		children: slices.map((slice) => import_jsx_runtime.jsx("i", { className: `size-2 rounded-xs ${PIPS[sliceStatus(slice)]}` }, slice.ref))
+	});
+}
+function Tag({ tone = "border-edge text-sub", children }) {
+	return import_jsx_runtime.jsx("span", {
+		className: `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${tone}`,
+		children
+	});
+}
+function plural(count, one, many = `${one}s`) {
+	return `${String(count)} ${count === 1 ? one : many}`;
+}
+// client/plans/work.ts
+function runningTasks(projects) {
+	return projects.flatMap((project) => project.state === "available" ? project.tasks.filter(isRunning) : []);
+}
+function nameOf$1(model) {
+	const name = modelName(model ?? "");
+	return name === "" ? "Unknown model" : name;
+}
+function allocation(tasks, pools) {
+	return [...Map.groupBy(tasks, ({ model }) => model)].map(([model, own]) => {
+		const used = new Set(own.flatMap(({ poolIds }) => poolIds));
+		const tightest = pools.filter(({ id }) => used.has(id)).flatMap((pool) => bindingWindow(pool) ?? []).filter(({ unit }) => unit === "%" || unit === "percent").sort((a, b) => (a.remaining ?? 0) - (b.remaining ?? 0))[0];
+		const [first] = own;
+		return {
+			model,
+			count: own.length,
+			name: nameOf$1(model),
+			provider: first === void 0 ? "other" : providerOf(first),
+			left: tightest?.remaining ?? null,
+			isStale: tightest?.stale ?? false
+		};
+	}).sort((a, b) => b.count - a.count);
+}
+function coverageOf({ sources, activeCount }) {
+	const gaps = [];
+	if (sources.plans === "partial") gaps.push("Some plans could not be read");
+	else if (sources.plans === "stale") gaps.push("The plans are from an earlier read");
+	else if (sources.plans === "unavailable" && !sources.noPlans) gaps.push("The plans could not be read");
+	if (sources.assignments === "stale") gaps.push("The last word about its tasks is old");
+	else if (sources.assignments === "unavailable") gaps.push("No task has reported yet");
+	else if (sources.assignments === "partial" || activeCount.coverage === "incomplete") gaps.push("More tasks may be running than Upshot knows of");
+	return {
+		isComplete: gaps.length === 0,
+		gaps
+	};
+}
+function worktreeSummary({ worktrees, sources }) {
+	const { length } = worktrees;
+	if (length === 0) return null;
+	return {
+		count: sources.worktreesTotal !== null && sources.worktreesTotal > length ? `${String(length)} of ${String(sources.worktreesTotal)}` : String(length),
+		changed: worktrees.filter(({ dirty }) => dirty === true).length
+	};
+}
+var RECENT = 72e5;
+function recentWork({ tasks }, now) {
+	const start = now - RECENT;
+	const lanes = new Map();
+	for (const task of tasks) {
+		const { id, sliceRef, role } = task;
+		const span = spanOf(task);
+		if (span === null) continue;
+		const from = Math.max(start, span.from);
+		const to = Math.min(now, span.to);
+		if (to <= from) continue;
+		const lane = lanes.get(sliceRef ?? id) ?? [];
+		lanes.set(sliceRef ?? id, lane);
+		lane.push({
+			role,
+			from: 100 * (from - start) / RECENT,
+			to: 100 * (to - start) / RECENT
+		});
+	}
+	const starts = (lane) => Math.min(...lane.map(({ from }) => from));
+	return [...lanes.values()].sort((a, b) => starts(a) - starts(b));
+}
+// client/plans/place.tsx
+var SHEET = "slice";
+function useLinkHere() {
+	const path = usePath() ?? "/list";
+	const here = useParameters();
+	return (changes) => linkTo(path, {
+		...here,
+		...changes
+	});
+}
+function useChange() {
+	const linkHere = useLinkHere();
+	const navigate = useNavigate();
+	return (changes) => {
+		navigate(linkHere(changes), {
+			replace: true,
+			preventScrollReset: true
+		});
+	};
+}
+var SlicesContext = import_react.createContext({
+	shown: null,
+	linkOf: () => ({ to: "" })
+});
+function SliceLinks({ shown, children }) {
+	const isPhone = useIsPhone();
+	const linkHere = useLinkHere();
+	const { isOpen, link, state } = useSheet(SHEET);
+	const linkOf = (slice) => {
+		if (!isPhone) return {
+			to: linkHere({ slice }),
+			replace: true
+		};
+		const to = new URL(link, location.origin);
+		to.searchParams.set("slice", slice);
+		return {
+			to: `${to.pathname}${to.search}`,
+			state,
+			replace: isOpen
+		};
+	};
+	return import_jsx_runtime.jsx(SlicesContext, {
+		value: {
+			shown,
+			linkOf
+		},
+		children
+	});
+}
+function useSliceSheet() {
+	return useSheet(SHEET);
+}
+function SliceLink({ slice, ...rest }) {
+	const { shown, linkOf } = import_react.use(SlicesContext);
+	return import_jsx_runtime.jsx(Link, {
+		...rest,
+		...linkOf(slice),
+		preventScrollReset: true,
+		"aria-current": slice === shown ? "true" : void 0,
+		"data-slice": slice
+	});
+}
+var search = hookstate({
+	project: null,
+	text: ""
+});
+function useSearch(project) {
+	const { project: of, text } = useHookstate(search).get();
+	return [of === project ? text : "", (next) => {
+		search.set({
+			project,
+			text: next
+		});
+	}];
+}
+// client/plans/graph.ts
+function dependencyGraph(plans, { plan, showsMerged }) {
+	const finished = new Set(plan === null && !showsMerged ? planProgress(plans).filter(({ open }) => open === 0).map(({ name }) => name) : []);
+	const slices = slicesOf(plans, plan).filter((slice) => !finished.has(slice.plan));
+	const after = new Map(slices.map(({ ref }) => [ref, new Set()]));
+	const before = new Map(slices.map(({ ref }) => [ref, new Set()]));
+	const edges = [];
+	const external = new Map();
+	for (const { ref, dependsOn } of slices) for (const { target, resolved } of dependsOn) {
+		if (target === null) continue;
+		const next = after.get(target);
+		if (next === void 0) external.set(ref, [...external.get(ref) ?? [], {
+			ref: target,
+			merged: resolved
+		}]);
+		else if (!next.has(ref)) {
+			next.add(ref);
+			before.get(ref)?.add(target);
+			edges.push({
+				from: target,
+				to: ref,
+				merged: resolved
+			});
+		}
+	}
+	const groups = groupsOf([...after.keys()], after, before);
+	const groupOf = new Map(groups.flatMap((group) => group.map((ref) => [ref, group])));
+	const depths = new Map(groups.map((group) => [group, 0]));
+	for (const group of groups) for (const next of group.flatMap((ref) => [...after.get(ref) ?? []])) {
+		const other = groupOf.get(next);
+		if (other !== void 0 && other !== group) depths.set(other, Math.max(depths.get(other) ?? 0, (depths.get(group) ?? 0) + 1));
+	}
+	const columns = [];
+	const independent = [];
+	for (const { ref } of slices) {
+		const group = groupOf.get(ref);
+		if (group === void 0 || after.get(ref)?.size === 0 && before.get(ref)?.size === 0) independent.push(ref);
+		else (columns[depths.get(group) ?? 0] ??= []).push(ref);
+	}
+	return {
+		columns,
+		independent,
+		edges,
+		external,
+		hiddenPlans: finished.size,
+		cycles: groups.filter((group) => group.length > 1 || group.some((ref) => after.get(ref)?.has(ref)))
+	};
+}
+function groupsOf(refs, after, before) {
+	const seen = new Set();
+	const finished = [];
+	for (const start of refs) {
+		if (seen.has(start)) continue;
+		seen.add(start);
+		const stack = [{
+			ref: start,
+			next: [...after.get(start) ?? []]
+		}];
+		for (let top = stack.at(-1); top !== void 0; top = stack.at(-1)) {
+			const ref = top.next.shift();
+			if (ref === void 0) {
+				finished.push(top.ref);
+				stack.pop();
+			} else if (!seen.has(ref)) {
+				seen.add(ref);
+				stack.push({
+					ref,
+					next: [...after.get(ref) ?? []]
+				});
+			}
+		}
+	}
+	const grouped = new Set();
+	return finished.reverse().flatMap((start) => {
+		if (grouped.has(start)) return [];
+		return [reach([start], before, grouped)];
+	});
+}
+function reach(from, links, seen) {
+	const found = [...from];
+	for (const ref of from) seen.add(ref);
+	for (const ref of found) for (const next of links.get(ref) ?? []) {
+		if (seen.has(next)) continue;
+		seen.add(next);
+		found.push(next);
+	}
+	return found;
+}
+function dependencyChain(edges, ref) {
+	const links = (key, other) => {
+		const map = new Map();
+		for (const edge of edges) map.set(edge[key], (map.get(edge[key]) ?? new Set()).add(edge[other]));
+		return map;
+	};
+	const other = (one) => new Set(reach([ref], one, new Set()).slice(1));
+	return {
+		before: other(links("to", "from")),
+		after: other(links("from", "to"))
+	};
+}
+function nextInGraph({ columns, edges }, ref, key) {
+	const column = columns.findIndex((refs) => refs.includes(ref));
+	const row = columns[column]?.indexOf(ref) ?? 0;
+	const rowOf = (one) => columns.find((refs) => refs.includes(one))?.indexOf(one) ?? 0;
+	const nearest = (refs) => refs.filter((one) => one !== ref).sort((a, b) => Math.abs(rowOf(a) - row) - Math.abs(rowOf(b) - row))[0] ?? null;
+	switch (key) {
+		case "ArrowRight": return nearest(edges.filter(({ from }) => from === ref).map(({ to }) => to));
+		case "ArrowLeft": return nearest(edges.filter(({ to }) => to === ref).map(({ from }) => from));
+		case "ArrowDown": return columns[column]?.[row + 1] ?? null;
+		case "ArrowUp": return columns[column]?.[row - 1] ?? null;
+		case "Home": return columns[0]?.[0] ?? null;
+		case "End": return columns.at(-1)?.at(-1) ?? null;
+		default: return null;
+	}
+}
+// client/plans/slice-card.tsx
+var link = "font-semibold text-mint underline underline-offset-2 phone:inline-flex phone:min-h-11 phone:items-center";
+function SliceCard({ slice, view, isShown }) {
+	const { project } = view;
+	const { ref, title, plan, summary, state, ready, authorizedOn, gates, merge, dependsOn, prs } = slice;
+	const heading = import_react.useRef(null);
+	const isFollowing = import_react.useRef(false);
+	import_react.useEffect(() => {
+		if (isFollowing.current) heading.current?.focus();
+		isFollowing.current = false;
+	}, [ref]);
+	const follow = ({ target }) => {
+		if (target instanceof Element && target.closest("[data-slice]") !== null) isFollowing.current = true;
+	};
+	const titles = new Map(project.slices.map((one) => [one.ref, one.title]));
+	const to = (one) => import_jsx_runtime.jsx(SliceLink, {
+		className: link,
+		slice: one,
+		children: [one, titles.get(one)].filter((part) => part !== void 0).join(" · ")
+	});
+	const cycle = dependencyGraph(project, {
+		plan: null,
+		showsMerged: true
+	}).cycles.find((refs) => refs.includes(ref));
+	const neededBy = project.slices.filter((one) => one.dependsOn.some(({ target }) => target === ref));
+	const section = gitHubLink(slice.url);
+	return import_jsx_runtime.jsxs("article", {
+		className: "flex flex-col gap-2.5",
+		onClickCapture: follow,
+		children: [
+			import_jsx_runtime.jsxs("header", { children: [
+				import_jsx_runtime.jsx("p", {
+					className: "font-mono text-xs text-dim phone:hidden",
+					children: ref
+				}),
+				import_jsx_runtime.jsx("h2", {
+					ref: heading,
+					className: "mt-0.5 text-base/snug font-semibold",
+					tabIndex: -1,
+					children: title
+				}),
+				import_jsx_runtime.jsxs("p", {
+					className: "mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1",
+					children: [import_jsx_runtime.jsx(StatusTag, {
+						slice,
+						tasks: project.tasks
+					}), import_jsx_runtime.jsx("span", {
+						className: "text-sub",
+						children: project.plans.find(({ name }) => name === plan)?.title ?? plan
+					})]
+				})
+			] }),
+			isShown ? null : import_jsx_runtime.jsx(Hidden, {
+				slice,
+				view
+			}),
+			summary === "" ? null : import_jsx_runtime.jsx("p", {
+				className: "whitespace-pre-line",
+				children: summary
+			}),
+			import_jsx_runtime.jsxs("dl", {
+				className: "divide-y divide-hair border-y border-hair",
+				children: [
+					state === "authorized" ? import_jsx_runtime.jsx(Fact, {
+						name: "Readiness",
+						children: ready ? "Ready to build" : "Blocked by what it depends on"
+					}) : null,
+					authorizedOn === null ? null : import_jsx_runtime.jsx(Fact, {
+						name: "Authorized",
+						children: authorizedOn
+					}),
+					gates === null ? null : import_jsx_runtime.jsx(Fact, {
+						name: "Gates",
+						children: gates
+					}),
+					merge === null ? null : import_jsx_runtime.jsx(Fact, {
+						name: "Merge",
+						children: merge === "on green" ? "When its checks pass" : "After you test it"
+					}),
+					prs.length === 0 ? null : import_jsx_runtime.jsx(Fact, {
+						name: "Delivered in",
+						children: import_jsx_runtime.jsx(Lines, { children: prs.map(({ number, url }) => import_jsx_runtime.jsx(PullRequest, {
+							number,
+							url: gitHubLink(url)
+						}, number)) })
+					}),
+					cycle === void 0 ? null : import_jsx_runtime.jsx(Fact, {
+						name: "Cycle",
+						children: import_jsx_runtime.jsx(Lines, { children: cycle.map((one) => import_jsx_runtime.jsx("span", { children: one !== ref ? to(one) : cycle.length === 1 ? "It waits for itself" : "This slice" }, one)) })
+					}),
+					import_jsx_runtime.jsx(Fact, {
+						name: "Depends on",
+						children: dependsOn.length === 0 ? "Nothing" : import_jsx_runtime.jsx(Lines, { children: dependsOn.map(({ text, target, resolved }) => target === null ? import_jsx_runtime.jsxs("span", { children: [
+							text,
+							" ",
+							import_jsx_runtime.jsx("span", {
+								className: "text-amber",
+								children: "Not found"
+							})
+						] }, text) : import_jsx_runtime.jsxs("span", { children: [
+							to(target),
+							" ",
+							import_jsx_runtime.jsx("span", {
+								className: resolved ? "text-merged" : "text-amber",
+								children: resolved ? "Merged" : "Waiting"
+							})
+						] }, target)) })
+					}),
+					import_jsx_runtime.jsx(Fact, {
+						name: "Needed by",
+						children: neededBy.length === 0 ? "Nothing" : import_jsx_runtime.jsx(Lines, { children: neededBy.map((one) => import_jsx_runtime.jsx("span", { children: to(one.ref) }, one.ref)) })
+					})
+				]
+			}),
+			import_jsx_runtime.jsxs("p", {
+				className: "flex flex-wrap gap-x-4 gap-y-1",
+				children: [
+					import_jsx_runtime.jsx(Link, {
+						className: link,
+						to: linkTo("/slice", {
+							project: project.id,
+							slice: ref
+						}),
+						children: "Phases and tasks"
+					}),
+					import_jsx_runtime.jsx(Link, {
+						className: link,
+						to: linkTo("/plan", {
+							project: project.id,
+							plan,
+							slice: ref
+						}),
+						children: "Read it in the plan"
+					}),
+					section === null ? null : import_jsx_runtime.jsx("a", {
+						className: link,
+						href: section,
+						rel: "noopener noreferrer",
+						target: "_blank",
+						children: "On GitHub"
+					})
+				]
+			})
+		]
+	});
+}
+function Fact({ name, children }) {
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-wrap gap-x-3 gap-y-0.5 py-1.5",
+		children: [import_jsx_runtime.jsx("dt", {
+			className: "w-22 flex-none text-sub",
+			children: name
+		}), import_jsx_runtime.jsx("dd", {
+			className: "min-w-32 flex-1",
+			children
+		})]
+	});
+}
+function Lines({ children }) {
+	return import_jsx_runtime.jsx("span", {
+		className: "flex flex-col gap-1",
+		children
+	});
+}
+function PullRequest({ number, url }) {
+	const name = `PR #${String(number)}`;
+	return import_jsx_runtime.jsx("span", { children: url === null ? name : import_jsx_runtime.jsx("a", {
+		className: link,
+		href: url,
+		rel: "noopener noreferrer",
+		target: "_blank",
+		children: name
+	}) });
+}
+function gitHubLink(address) {
+	if (address === null || !URL.canParse(address)) return null;
+	const { origin, username, password, href } = new URL(address);
+	return origin === "https://github.com" && username === "" && password === "" ? href : null;
+}
+function Hidden({ slice, view: { project, plan, showsMerged } }) {
+	const linkHere = useLinkHere();
+	const { show } = useParameters();
+	const [, search] = useSearch(project.id);
+	const isElsewhere = plan !== null && slice.plan !== plan;
+	const isMerged = slice.state === "merged" && !showsMerged;
+	const why = isElsewhere ? "This slice is in another plan" : isMerged ? "Merged slices are hidden" : "The filters hide this slice";
+	const shown = {
+		slice: slice.ref,
+		plan: isElsewhere ? slice.plan : plan,
+		worktree: null,
+		status: null,
+		show: isMerged ? "merged" : show
+	};
+	return import_jsx_runtime.jsxs("p", {
+		className: "rounded-lg border border-edge bg-panel px-2.5 py-1.5 text-sub",
+		children: [
+			why,
+			". ",
+			import_jsx_runtime.jsx(Link, {
+				preventScrollReset: true,
+				replace: true,
+				className: link,
+				to: linkHere(shown),
+				onClick: () => {
+					search("");
+				},
+				children: "Show it"
+			})
+		]
+	});
+}
+// client/plans/worktrees.tsx
+function Worktrees({ project }) {
+	const summary = worktreeSummary(project);
+	if (summary === null) return null;
+	return import_jsx_runtime.jsxs("details", {
+		className: "rounded-xl border border-edge bg-surface",
+		children: [import_jsx_runtime.jsxs("summary", {
+			className: "px-3.5 py-2.5 phone:min-h-11",
+			children: [import_jsx_runtime.jsxs("span", {
+				className: "font-semibold",
+				children: [
+					"Linked worktrees (",
+					summary.count,
+					")"
+				]
+			}), summary.changed === 0 ? null : import_jsx_runtime.jsx("span", {
+				className: "ml-2 text-amber",
+				children: plural(summary.changed, "has changes", "have changes")
+			})]
+		}), import_jsx_runtime.jsxs("div", {
+			className: "border-t border-hair px-3.5 py-2.5",
+			children: [import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: "Other folders on your PC with this project's files. They do not count as running tasks."
+			}), import_jsx_runtime.jsx("ul", {
+				className: "mt-1.5 divide-y divide-hair",
+				children: project.worktrees.map((worktree) => import_jsx_runtime.jsx(Row$3, { worktree }, worktree.id))
+			})]
+		})]
+	});
+}
+function Row$3({ worktree }) {
+	const { label, branch, head, detached, locked, prunable } = worktree;
+	const [state, tone] = stateOf(worktree);
+	return import_jsx_runtime.jsxs("li", {
+		className: "flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5",
+		children: [
+			import_jsx_runtime.jsx("b", {
+				className: "font-semibold",
+				children: label
+			}),
+			import_jsx_runtime.jsxs("span", {
+				className: "font-mono text-xs text-sub",
+				children: [detached || branch === null ? "Detached" : branch, head === null ? null : import_jsx_runtime.jsxs("span", {
+					className: "text-dim",
+					children: [" ", head.slice(0, 8)]
+				})]
+			}),
+			import_jsx_runtime.jsxs("span", {
+				className: "ml-auto flex flex-wrap gap-x-3 text-xs",
+				children: [
+					distance(worktree),
+					import_jsx_runtime.jsx("span", {
+						className: tone,
+						children: state
+					}),
+					locked ? import_jsx_runtime.jsx("span", {
+						className: "text-sub",
+						children: "Locked"
+					}) : null,
+					prunable ? import_jsx_runtime.jsx("span", {
+						className: "text-amber",
+						children: "Folder is gone"
+					}) : null
+				]
+			})
+		]
+	});
+}
+function stateOf({ dirty }) {
+	if (dirty === null) return ["Changes not known", "text-dim"];
+	return dirty ? ["Has changes", "text-amber"] : ["No changes", "text-sub"];
+}
+function distance({ ahead, behind }) {
+	const parts = [...ahead === null || ahead === 0 ? [] : [`${String(ahead)} ahead`], ...behind === null || behind === 0 ? [] : [`${String(behind)} behind`]];
+	return parts.length === 0 ? null : parts.join(", ");
+}
+// client/plans/workspace.tsx
+function Workspace({ title, ...parts }) {
+	const { project: id } = useParameters();
+	const section = useProject(id);
+	return import_jsx_runtime.jsx(Screen, {
+		place: section?.data.name ?? null,
+		title,
+		children: section === null ? id === null ? import_jsx_runtime.jsx(ChooseProject, {}) : import_jsx_runtime.jsx(Loading, { children: "Loading this project" }) : section.data.state === "unavailable" ? import_jsx_runtime.jsx(Unavailable, { project: section.data }) : import_jsx_runtime.jsx(Project$1, {
+			...parts,
+			project: section.data,
+			staleSince: section.stale?.since ?? null
+		})
+	});
+}
+function ChooseProject() {
+	const projects = useOverview()?.data.projects ?? [];
+	const linkHere = useLinkHere();
+	if (projects.length === 0) return import_jsx_runtime.jsx(NoProjects, {});
+	return import_jsx_runtime.jsx(EmptyState, {
+		action: import_jsx_runtime.jsx("div", {
+			className: "flex flex-wrap justify-center gap-2",
+			children: projects.map(({ id, name }) => import_jsx_runtime.jsx(Link, {
+				className: buttonClass(),
+				to: linkHere({ project: id }),
+				children: name
+			}, id))
+		}),
+		icon: "list",
+		title: "Choose a project",
+		children: "Slices belong to the plans of one project."
+	});
+}
+function NoProjects() {
+	return import_jsx_runtime.jsxs(EmptyState, {
+		icon: "document",
+		title: "No projects yet",
+		children: [
+			"Run ",
+			import_jsx_runtime.jsx("code", {
+				className: "font-mono text-ink",
+				children: "upshot dashboard register"
+			}),
+			" with a project's folder on your PC, and it shows here."
+		]
+	});
+}
+var REASONS$1 = {
+	"invalid-data": "Its data could not be understood.",
+	"no-answer": "It did not answer in time."
+};
+function unavailableReason({ reason }) {
+	return `${REASONS$1[reason]} The dashboard tries again by itself.`;
+}
+function Unavailable({ project }) {
+	return import_jsx_runtime.jsx(Notice, {
+		icon: "warning",
+		level: 2,
+		title: `${project.name} could not be read`,
+		children: unavailableReason(project)
+	});
+}
+function Project$1({ project, staleSince, shownIn, filters, children }) {
+	const { plan, show, status, slice: chosen } = useParameters();
+	const isPhone = useIsPhone();
+	const now = useNow();
+	const [query] = useSearch(project.id);
+	const sheet = useSliceSheet();
+	const view = {
+		project,
+		plan,
+		showsMerged: show === "merged",
+		status: readFilter(status),
+		query
+	};
+	const missing = import_jsx_runtime.jsx(MissingPlan, { ...view });
+	const hasSlices = project.slices.length > 0 && (plan === null || project.plans.some(({ name }) => name === plan));
+	const shown = hasSlices ? shownIn(view) : [];
+	const explained = chosen === null ? isPhone ? null : defaultSlice(shown) : project.slices.find(({ ref }) => ref === chosen) ?? null;
+	const card = explained === null ? import_jsx_runtime.jsx("p", {
+		className: "text-sub",
+		children: chosen === null ? "Choose a slice to read about it here." : `${chosen} is not in the plans any more. It was removed, or the link is wrong.`
+	}) : import_jsx_runtime.jsx(SliceCard, {
+		isShown: shown.includes(explained),
+		slice: explained,
+		view
+	});
+	return import_jsx_runtime.jsxs(SliceLinks, {
+		shown: explained?.ref ?? null,
+		children: [import_jsx_runtime.jsxs("div", {
+			className: "flex flex-col gap-3",
+			children: [
+				staleSince === null ? null : import_jsx_runtime.jsx(Notice, {
+					icon: "clock",
+					level: 2,
+					title: "These plans are old",
+					children: `The project could not be read since ${clockTime(Date.parse(staleSince), now)}. This is what it held before.`
+				}),
+				project.decision === null ? null : import_jsx_runtime.jsx(Decision, { decision: project.decision }),
+				import_jsx_runtime.jsx(Problems, { problems: project.problems }),
+				import_jsx_runtime.jsxs("div", {
+					className: "grid grid-cols-[minmax(0,1fr)_clamp(15rem,28%,22rem)] items-start gap-3 phone:block",
+					children: [import_jsx_runtime.jsxs("div", {
+						className: "flex min-w-0 flex-col gap-3",
+						children: [
+							import_jsx_runtime.jsx(OtherVersion, { project }),
+							isPhone ? import_jsx_runtime.jsx(PlanSelect, { project }) : null,
+							hasSlices ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Filters, {
+								view,
+								children: filters?.(view)
+							}), children(view)] }) : missing
+						]
+					}), isPhone ? null : import_jsx_runtime.jsx("aside", {
+						"aria-label": "Slice details",
+						className: "sticky top-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl border border-edge bg-surface p-3.5",
+						children: card
+					})]
+				}),
+				import_jsx_runtime.jsx(Worktrees, { project })
+			]
+		}), isPhone && sheet.isOpen && chosen !== null ? import_jsx_runtime.jsx(Sheet, {
+			title: chosen,
+			onClose: sheet.close,
+			children: card
+		}) : null]
+	});
+}
+function MissingPlan({ project, plan }) {
+	const { sources, planVersions, plans } = project;
+	const version = planVersions.find((one) => one.plan === plan);
+	const toAll = import_jsx_runtime.jsx(Link, {
+		className: buttonClass(),
+		to: linkTo("/list", { project: project.id }),
+		children: "All plans"
+	});
+	if (version?.source.kind === "worktree" && !plans.some(({ name }) => name === plan)) return import_jsx_runtime.jsx(EmptyState, {
+		action: import_jsx_runtime.jsx(Link, {
+			className: buttonClass(),
+			to: linkTo("/plan", {
+				project: project.id,
+				plan,
+				worktree: version.source.id
+			}),
+			children: "Read the plan"
+		}),
+		icon: "document",
+		title: "This plan is still in its worktree",
+		children: `${version.title} is only in ${version.source.branch ?? "another worktree"}. Its slices show here once it reaches the default branch.`
+	});
+	if (plan !== null && !plans.some(({ name }) => name === plan)) return import_jsx_runtime.jsx(EmptyState, {
+		action: toAll,
+		icon: "document",
+		title: "This plan is not in the project",
+		children: "It was removed, or the link is wrong."
+	});
+	if (plans.length > 0) return import_jsx_runtime.jsxs(EmptyState, {
+		icon: "document",
+		title: "No slices yet",
+		children: [
+			"The plans of ",
+			project.name,
+			" have no slices."
+		]
+	});
+	if (sources.plans === "unavailable" && !sources.noPlans) return import_jsx_runtime.jsx(Notice, {
+		icon: "warning",
+		level: 2,
+		title: "The plans could not be read",
+		children: "The dashboard tries again by itself."
+	});
+	return import_jsx_runtime.jsxs(EmptyState, {
+		icon: "document",
+		title: "No plans yet",
+		children: [project.name, " has no plans on its default branch. Its running tasks and worktrees show all the same."]
+	});
+}
+function OtherVersion({ project }) {
+	const { plan, worktree } = useParameters();
+	const version = project.planVersions.find(({ plan: name, source }) => name === plan && source.kind === "worktree" && source.id === worktree);
+	if (version?.source.kind !== "worktree" || !project.plans.some(({ name }) => name === plan)) return null;
+	return import_jsx_runtime.jsxs("p", {
+		className: "text-sub",
+		children: ["These are the slices on the default branch. ", import_jsx_runtime.jsxs(Link, {
+			className: "font-semibold text-mint underline underline-offset-2",
+			to: linkTo("/plan", {
+				project: project.id,
+				plan,
+				worktree
+			}),
+			children: ["Read the version in ", version.source.branch ?? "the worktree"]
+		})]
+	});
+}
+function PlanSelect({ project }) {
+	const { plan } = useParameters();
+	const change = useChange();
+	if (project.plans.length < 2) return null;
+	return import_jsx_runtime.jsx(Field, {
+		isLabelHidden: true,
+		label: "Plan",
+		children: (control) => import_jsx_runtime.jsxs("select", {
+			...control,
+			value: plan ?? "",
+			onChange: ({ target }) => {
+				change({
+					plan: target.value === "" ? null : target.value,
+					worktree: null,
+					slice: null
+				});
+			},
+			children: [import_jsx_runtime.jsx("option", {
+				value: "",
+				children: "All plans"
+			}), planProgress(project).map(({ name, title, merged, total }) => import_jsx_runtime.jsx("option", {
+				value: name,
+				children: `${title} (${String(merged)} of ${String(total)} merged)`
+			}, name))]
+		})
+	});
+}
+function Filters({ view: { project, showsMerged }, children }) {
+	const [query, search] = useSearch(project.id);
+	const change = useChange();
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-wrap items-center gap-2",
+		children: [children, import_jsx_runtime.jsxs("div", {
+			className: "ml-auto flex items-center gap-2 phone:w-full phone:flex-col phone:items-stretch",
+			children: [import_jsx_runtime.jsx("div", {
+				className: "w-40 min-[1401px]:w-56 phone:w-full",
+				children: import_jsx_runtime.jsx(Field, {
+					isLabelHidden: true,
+					label: "Search slices",
+					children: (control) => import_jsx_runtime.jsx("input", {
+						...control,
+						autoCapitalize: "none",
+						autoComplete: "off",
+						enterKeyHint: "search",
+						placeholder: "Search slices",
+						spellCheck: false,
+						type: "search",
+						value: query,
+						onChange: ({ target }) => {
+							search(target.value);
+						}
+					})
+				})
+			}), import_jsx_runtime.jsx(Choice, {
+				label: "Merged slices",
+				options: [{
+					value: "open",
+					label: "Open only"
+				}, {
+					value: "merged",
+					label: "Include merged"
+				}],
+				value: showsMerged ? "merged" : "open",
+				onChange: (value) => {
+					change({ show: value === "merged" ? "merged" : null });
+				}
+			})]
+		})]
+	});
+}
+function Decision({ decision: { title, detail, checklist }, name = null, to = null }) {
+	return import_jsx_runtime.jsxs("section", {
+		className: "rounded-xl border border-amber/40 bg-amber/8 px-3.5 py-3",
+		children: [
+			import_jsx_runtime.jsx("p", {
+				className: "label text-amber",
+				children: name === null ? "Waiting for you" : `${name} waits for you`
+			}),
+			import_jsx_runtime.jsx("h2", {
+				className: "mt-1 text-sm font-semibold phone:text-base",
+				children: title
+			}),
+			detail === null ? null : import_jsx_runtime.jsx("p", {
+				className: "mt-0.5 whitespace-pre-line text-sub",
+				children: detail
+			}),
+			checklist.length === 0 ? null : import_jsx_runtime.jsx("ol", {
+				className: "mt-1.5 list-decimal pl-5",
+				children: checklist.map((step) => import_jsx_runtime.jsx("li", { children: step }, step))
+			}),
+			import_jsx_runtime.jsxs("p", {
+				className: "mt-1.5 text-sub",
+				children: ["Answer in the project's chat.", to === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" ", import_jsx_runtime.jsxs(Link, {
+					className: "inline-flex items-center font-semibold text-mint underline underline-offset-2 phone:min-h-11",
+					to,
+					children: ["Open ", name]
+				})] })]
+			})
+		]
+	});
+}
+function Problems({ problems }) {
+	if (problems.length === 0) return null;
+	return import_jsx_runtime.jsxs("details", {
+		className: "rounded-xl border border-amber/40 bg-amber/8 px-3.5",
+		children: [import_jsx_runtime.jsx("summary", {
+			className: "py-2.5 font-semibold text-amber phone:min-h-11",
+			children: plural(problems.length, "plan issue")
+		}), import_jsx_runtime.jsx("ul", {
+			className: "list-disc pb-3 pl-5",
+			children: problems.map((problem) => import_jsx_runtime.jsx("li", { children: problem }, problem))
+		})]
+	});
+}
+// client/plans/overview.tsx
+var box = "rounded-xl border border-edge bg-surface";
+function Overview() {
+	const overview = useOverview()?.data;
+	const projects = useProjects();
+	const inbox = useInbox()?.data ?? null;
+	const [filter, setFilter] = import_react.useState("all");
+	if (overview === void 0 || overview.projects.length === 0) return import_jsx_runtime.jsx(Screen, {
+		title: "All projects",
+		children: import_jsx_runtime.jsx(NoProjects, {})
+	});
+	const needsOf = (id) => inbox === null ? 0 : needsYou(inbox, projects, id).count;
+	const decisions = projects.flatMap((project) => project.state === "available" && project.decision !== null ? [{
+		id: project.id,
+		name: project.name,
+		decision: project.decision
+	}] : []);
+	const rows = {
+		all: overview.projects,
+		active: overview.projects.filter(({ activeCount }) => activeCount.verified > 0),
+		waiting: overview.projects.filter(({ id }) => needsOf(id) > 0 || decisions.some((one) => one.id === id))
+	};
+	const least = overview.activeCount.coverage === "incomplete" ? "+" : "";
+	return import_jsx_runtime.jsx(Screen, {
+		title: "All projects",
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex flex-col gap-3",
+			children: [
+				decisions.map(({ id, name, decision }) => import_jsx_runtime.jsx(Decision, {
+					decision,
+					name,
+					to: linkTo("/list", { project: id })
+				}, id)),
+				import_jsx_runtime.jsxs("section", {
+					"aria-labelledby": "projects",
+					className: box,
+					children: [import_jsx_runtime.jsxs("header", {
+						className: "flex flex-wrap items-center gap-3 border-b border-hair px-3.5 py-2.5",
+						children: [
+							import_jsx_runtime.jsx("h2", {
+								className: "text-sm font-semibold",
+								id: "projects",
+								children: plural(overview.projects.length, "project")
+							}),
+							import_jsx_runtime.jsx("p", {
+								className: "flex-1 text-sub",
+								children: runningWords(overview.activeCount)
+							}),
+							import_jsx_runtime.jsx(Choice, {
+								label: "Which projects",
+								options: [
+									{
+										value: "all",
+										label: `All ${String(rows.all.length)}`
+									},
+									{
+										value: "active",
+										label: `Active ${String(rows.active.length)}${least}`
+									},
+									{
+										value: "waiting",
+										label: `Waiting ${String(rows.waiting.length)}`
+									}
+								],
+								value: filter,
+								onChange: setFilter
+							})
+						]
+					}), rows[filter].length === 0 ? import_jsx_runtime.jsx("p", {
+						className: "px-3.5 py-6 text-center text-sub",
+						children: filter === "active" ? "No project has a task that surely runs." : "Nothing waits for you."
+					}) : import_jsx_runtime.jsx("ul", {
+						className: "divide-y divide-hair",
+						children: rows[filter].map((row) => import_jsx_runtime.jsx(Row$2, {
+							needs: needsOf(row.id),
+							row
+						}, row.id))
+					})]
+				}),
+				import_jsx_runtime.jsx(Models, {
+					projects,
+					running: overview.activeCount
+				})
 			]
 		})
 	});
 }
-// client/plans/index.tsx
-function PlansScreen() {
+function runningWords({ coverage, verified }) {
+	if (coverage === "complete") return verified === 0 ? "Nothing running" : `${String(verified)} running`;
+	return verified === 0 ? "Running tasks not known" : `At least ${String(verified)} running`;
+}
+function Row$2({ row: { id, name, progress, activeCount }, needs }) {
+	const section = useProject(id);
+	const now = useNow();
+	const project = section?.data.state === "available" ? section.data : null;
+	const worktrees = project === null ? null : worktreeSummary(project);
+	return import_jsx_runtime.jsxs("li", {
+		className: "grid grid-cols-[minmax(12rem,1.2fr)_minmax(12rem,1fr)_minmax(12rem,1.2fr)_minmax(9rem,0.7fr)] items-center gap-x-5 gap-y-1 px-3.5 py-2.5 max-[900px]:grid-cols-2",
+		children: [
+			import_jsx_runtime.jsxs("div", {
+				className: "min-w-0",
+				children: [import_jsx_runtime.jsx(Link, {
+					className: "text-sm font-semibold underline-offset-2 hover:underline",
+					to: linkTo("/list", { project: id }),
+					children: name
+				}), worktrees === null ? null : import_jsx_runtime.jsx("p", {
+					className: "text-xs text-dim",
+					children: `${worktrees.count} linked worktree${worktrees.count === "1" ? "" : "s"}${worktrees.changed === 0 ? "" : ` · ${String(worktrees.changed)} with changes`}`
+				})]
+			}),
+			import_jsx_runtime.jsx("div", { children: progress === null ? import_jsx_runtime.jsx("span", {
+				className: "text-sub",
+				children: project === null ? "Progress not known" : "No plans"
+			}) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsxs("p", {
+				className: "flex flex-wrap items-center gap-x-2.5",
+				children: [import_jsx_runtime.jsx(ProgressBar, {
+					done: progress.completed,
+					total: progress.total
+				}), `${String(progress.completed)} of ${String(progress.total)} merged`]
+			}), progress.inProgress === 0 ? null : import_jsx_runtime.jsxs("p", {
+				className: "text-xs text-mint",
+				children: [plural(progress.inProgress, "slice"), " in progress"]
+			})] }) }),
+			import_jsx_runtime.jsxs("div", { children: [import_jsx_runtime.jsx("p", {
+				className: activeCount.verified === 0 ? "text-sub" : "font-medium",
+				children: runningWords(activeCount)
+			}), project === null ? null : import_jsx_runtime.jsx(RunningModels, { project })] }),
+			import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col items-start gap-0.5 text-xs",
+				children: [
+					needs === 0 ? null : import_jsx_runtime.jsx(Link, {
+						className: "font-semibold text-amber underline-offset-2 hover:underline",
+						to: linkTo("/needs-you", { project: id }),
+						children: plural(needs, "thing needs you", "things need you")
+					}),
+					import_jsx_runtime.jsx(Coverage, { project: section?.data ?? null }),
+					section === null || section.stale === null ? null : import_jsx_runtime.jsx("span", {
+						className: "text-amber",
+						children: `Not read since ${clockTime(Date.parse(section.stale.since), now)}`
+					})
+				]
+			})
+		]
+	});
+}
+function RunningModels({ project }) {
+	const models = [...new Map(runningTasks([project]).map((task) => [task.model, task])).values()];
+	if (models.length === 0) return null;
+	return import_jsx_runtime.jsx("ul", {
+		className: "mt-0.5 flex flex-wrap gap-x-3 text-xs text-sub",
+		children: models.map((task) => import_jsx_runtime.jsxs("li", {
+			className: "inline-flex items-center gap-1.25",
+			title: task.model ?? void 0,
+			children: [import_jsx_runtime.jsx(ProviderMark, { provider: providerOf(task) }), nameOf$1(task.model)]
+		}, task.model))
+	});
+}
+function Coverage({ project }) {
+	if (project === null) return import_jsx_runtime.jsx("span", {
+		className: "text-dim",
+		children: "Not read yet"
+	});
+	const gaps = project.state === "unavailable" ? [unavailableReason(project)] : coverageOf(project).gaps.map((gap) => `${gap}.`);
+	if (gaps.length === 0) return import_jsx_runtime.jsx("span", {
+		className: "text-dim",
+		children: "Everything read"
+	});
+	return import_jsx_runtime.jsx(Popover, {
+		button: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [project.state === "unavailable" ? "Could not be read" : "Not everything is known", import_jsx_runtime.jsxs("span", {
+			className: "sr-only",
+			children: [" about ", project.name]
+		})] }),
+		buttonClass: "min-h-6 text-left font-semibold text-amber underline decoration-dotted underline-offset-2",
+		label: `What is not known about ${project.name}`,
+		children: gaps.map((gap) => import_jsx_runtime.jsx("p", { children: gap }, gap))
+	});
+}
+var COLORS$2 = {
+	claude: "bg-amber",
+	codex: "bg-sky",
+	antigravity: "bg-violet",
+	other: "bg-sub"
+};
+function Models({ projects, running }) {
+	const models = allocation(runningTasks(projects), useQuota()?.data.pools ?? []);
+	return import_jsx_runtime.jsxs("section", {
+		"aria-labelledby": "models",
+		className: `${box} px-3.5 py-2.5`,
+		children: [import_jsx_runtime.jsxs("header", {
+			className: "flex flex-wrap items-baseline gap-3",
+			children: [import_jsx_runtime.jsx("h2", {
+				className: "text-sm font-semibold",
+				id: "models",
+				children: "Models at work"
+			}), import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: runningWords(running)
+			})]
+		}), models.length === 0 ? import_jsx_runtime.jsx("p", {
+			className: "mt-2 text-sub",
+			children: "No running task has reported its model."
+		}) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("div", {
+			"aria-hidden": "true",
+			className: "mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-full",
+			children: models.map(({ model, provider, count }) => import_jsx_runtime.jsx("i", {
+				className: COLORS$2[provider],
+				style: { flexGrow: count }
+			}, model))
+		}), import_jsx_runtime.jsx("ul", {
+			className: "mt-2.5 grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-x-6 gap-y-1.5",
+			children: models.map(({ model, name, provider, count, left, isStale }) => import_jsx_runtime.jsxs("li", {
+				className: "flex items-center gap-2",
+				title: model ?? void 0,
+				children: [
+					import_jsx_runtime.jsx(ProviderMark, { provider }),
+					import_jsx_runtime.jsxs("span", {
+						className: "min-w-0 flex-1",
+						children: [
+							import_jsx_runtime.jsx("b", {
+								className: "font-semibold",
+								children: name
+							}),
+							" ",
+							import_jsx_runtime.jsx("span", {
+								className: "text-sub",
+								children: plural(count, "task")
+							})
+						]
+					}),
+					import_jsx_runtime.jsx(Meter, {
+						isStale,
+						label: `Capacity for ${name}`,
+						left
+					}),
+					import_jsx_runtime.jsx("span", {
+						className: "w-24 text-right text-xs text-sub",
+						children: left === null ? "No reading" : `${String(Math.round(left))}% left${isStale ? ", old" : ""}`
+					})
+				]
+			}, model))
+		})] })]
+	});
+}
+// client/plans/recent.tsx
+var COLORS$1 = {
+	Planning: "bg-sky",
+	Implementation: "bg-mint",
+	Review: "bg-violet",
+	Session: "bg-sub"
+};
+function RecentStrip({ project }) {
+	const lanes = recentWork(project, useDataTime());
+	const hours = `the last ${String(2)} hours`;
+	return import_jsx_runtime.jsxs("div", {
+		className: "rounded-xl border border-edge bg-surface px-3.5 py-2.5",
+		children: [lanes.length === 0 ? null : import_jsx_runtime.jsx("div", {
+			"aria-hidden": "true",
+			className: "mb-1.5 flex flex-col gap-0.75 border-r border-sub",
+			children: lanes.map((lane, index) => import_jsx_runtime.jsx("div", {
+				className: "relative h-1 rounded-full bg-hair",
+				children: lane.map(({ role, from, to }) => import_jsx_runtime.jsx("i", {
+					className: `absolute h-full min-w-0.5 rounded-full ${COLORS$1[role]}`,
+					style: {
+						left: `${String(from)}%`,
+						width: `${String(to - from)}%`
+					}
+				}, `${role} ${String(from)}`))
+			}, index))
+		}), import_jsx_runtime.jsx("p", {
+			className: "text-compact text-sub",
+			children: lanes.length === 0 ? `Nothing ran in ${hours}` : `${plural(lanes.length, "piece")} of work in ${hours}`
+		})]
+	});
+}
+// client/plans/phone-plans.tsx
+function PhonePlans() {
 	const projects = useProjects();
-	const isPhone = useIsPhone();
-	const countOf = (id) => projects.reduce((sum, project) => project.state === "available" && (id === null || id === project.id) ? sum + new Set(project.planVersions.map(({ plan }) => plan)).size : sum, 0);
+	const { project: chosen } = useParameters();
+	const countOf = (id) => projects.reduce((sum, project) => project.state === "available" && (id === null || id === project.id) ? sum + plansOf(project).length : sum, 0);
 	return import_jsx_runtime.jsxs(Screen, {
-		title: isPhone ? "Plans" : "All projects",
-		children: [isPhone ? import_jsx_runtime.jsx(ProjectFilter, {
+		title: "Plans",
+		children: [import_jsx_runtime.jsx(ProjectFilter, {
 			countOf,
 			path: "/plans"
-		}) : null, import_jsx_runtime.jsx("div", {
-			className: "mt-4",
-			children: import_jsx_runtime.jsx(EmptyState, {
-				icon: "document",
-				title: "The overview is not here yet",
-				children: "Your projects and their plans will be listed here, with their progress."
+		}), import_jsx_runtime.jsx("div", {
+			className: "mt-3 flex flex-col gap-6",
+			children: projects.length === 0 ? import_jsx_runtime.jsx(NoProjects, {}) : projects.filter(({ id }) => chosen === null || id === chosen).map((project) => import_jsx_runtime.jsx(Project, { project }, project.id))
+		})]
+	});
+}
+function plansOf({ planVersions }) {
+	return [...Map.groupBy(planVersions, ({ plan }) => plan).values()].flatMap(([first, ...others]) => first === void 0 ? [] : [[first, ...others]]);
+}
+function Project({ project }) {
+	const { id, name } = project;
+	if (project.state === "unavailable") return import_jsx_runtime.jsxs("section", { children: [import_jsx_runtime.jsx("h2", {
+		className: "mb-2 text-lg font-bold",
+		children: name
+	}), import_jsx_runtime.jsx(Notice, {
+		icon: "warning",
+		title: "Could not be read",
+		children: unavailableReason(project)
+	})] });
+	return import_jsx_runtime.jsxs("section", {
+		className: "flex flex-col gap-2.5",
+		children: [
+			import_jsx_runtime.jsxs("header", {
+				className: "flex items-center gap-3",
+				children: [import_jsx_runtime.jsx("h2", {
+					className: "min-w-0 flex-1 text-lg font-bold",
+					children: name
+				}), project.slices.length === 0 ? null : import_jsx_runtime.jsxs(Link, {
+					className: "inline-flex min-h-11 items-center gap-1 font-semibold text-mint",
+					to: linkTo("/list", { project: id }),
+					children: [
+						"Slices",
+						import_jsx_runtime.jsxs("span", {
+							className: "sr-only",
+							children: [" of ", name]
+						}),
+						import_jsx_runtime.jsx(Icon, { name: "forward" })
+					]
+				})]
+			}),
+			project.decision === null ? null : import_jsx_runtime.jsx(Decision, { decision: project.decision }),
+			import_jsx_runtime.jsx(RecentStrip, { project }),
+			coverageOf(project).gaps.map((gap) => import_jsx_runtime.jsxs("p", {
+				className: "text-compact text-amber",
+				children: [gap, "."]
+			}, gap)),
+			import_jsx_runtime.jsx(Plans, { project })
+		]
+	});
+}
+function Plans({ project }) {
+	const inbox = useInbox()?.data;
+	const needs = inbox === void 0 ? null : needsYou(inbox, [project], project.id);
+	const commentsOn = (plan) => inbox?.replies.filter(({ target }) => target.kind === "paragraph" && target.projectId === project.id && target.plan === plan).length ?? 0;
+	const all = plansOf(project);
+	const over = all.filter(([{ state }]) => state === "complete" || state === "superseded");
+	const card = (versions) => import_jsx_runtime.jsx(PlanCard, {
+		comments: commentsOn(versions[0].plan),
+		needs,
+		project,
+		versions
+	}, versions[0].plan);
+	if (all.length === 0) return import_jsx_runtime.jsx("p", {
+		className: "text-sub",
+		children: "No plans yet."
+	});
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [all.filter((versions) => !over.includes(versions)).map(card), over.length === 0 ? null : import_jsx_runtime.jsxs("details", { children: [import_jsx_runtime.jsx("summary", {
+		className: "min-h-11 py-2.5 font-semibold text-sub",
+		children: plural(over.length, "finished plan")
+	}), import_jsx_runtime.jsx("div", {
+		className: "flex flex-col gap-2.5",
+		children: over.map(card)
+	})] })] });
+}
+function PlanCard({ project, versions: [version, ...others], needs, comments }) {
+	const { plan, title, state, source } = version;
+	const slices = source.kind === "default" ? project.slices.filter((slice) => slice.plan === plan) : [];
+	const refs = new Set(slices.map(({ ref }) => ref));
+	const count = (status) => slices.filter((slice) => sliceStatus(slice) === status).length;
+	const active = count("in progress");
+	const progress = state === "proposed" ? "Proposed · not started" : `${String(count("merged"))} of ${String(slices.length)} merged${active === 0 ? "" : ` · ${String(active)} active`}`;
+	const questions = needs?.questions.filter((question) => question.plan === plan).length ?? 0;
+	const isNew = needs?.plans.some((one) => one.plan === plan) ?? false;
+	const isQuiet = project.tasks.some((task) => task.active && task.quietSince !== null && refs.has(task.sliceRef));
+	return import_jsx_runtime.jsxs(Link, {
+		className: "flex flex-col gap-2 rounded-[1.25rem] border border-edge bg-surface px-4 py-3.5",
+		to: linkTo("/plan", {
+			project: project.id,
+			plan,
+			worktree: source.kind === "worktree" ? source.id : null
+		}),
+		children: [
+			import_jsx_runtime.jsx("h3", {
+				className: "font-semibold",
+				children: title
+			}),
+			" ",
+			import_jsx_runtime.jsxs("span", {
+				className: "flex items-center gap-2.5 text-compact text-sub",
+				children: [
+					import_jsx_runtime.jsx(Pips$1, { slices }),
+					import_jsx_runtime.jsx("span", {
+						className: "flex-1",
+						children: progress
+					}),
+					import_jsx_runtime.jsx(Icon, {
+						className: "size-4 text-dim",
+						name: "forward"
+					})
+				]
+			}),
+			" ",
+			import_jsx_runtime.jsxs("span", {
+				className: "flex flex-wrap gap-1.5 empty:hidden",
+				children: [
+					isNew ? import_jsx_runtime.jsx(Tag, {
+						tone: "border-sky/45 text-sky",
+						children: "New plan"
+					}) : null,
+					questions === 0 ? null : import_jsx_runtime.jsx(Tag, {
+						tone: "border-amber/45 text-amber",
+						children: plural(questions, "question")
+					}),
+					isQuiet ? import_jsx_runtime.jsx(Tag, {
+						tone: "border-amber/45 text-amber",
+						children: "Quiet task"
+					}) : null,
+					comments === 0 ? null : import_jsx_runtime.jsx(Tag, { children: plural(comments, "comment") }),
+					source.kind === "worktree" ? import_jsx_runtime.jsx(Tag, { children: `Only in ${branchOf(version)}` }) : others.length === 0 ? null : import_jsx_runtime.jsx(Tag, { children: `Also in ${others.map(branchOf).join(", ")}` })
+				]
+			})
+		]
+	});
+}
+function branchOf({ source }) {
+	return source.kind === "default" ? "the default branch" : source.branch ?? "a worktree";
+}
+// client/plans/board.tsx
+function BoardScreen() {
+	return import_jsx_runtime.jsx(Workspace, {
+		shownIn: shownOnBoard,
+		title: "Board",
+		children: (view) => import_jsx_runtime.jsx(Board, { ...view })
+	});
+}
+function shownOnBoard(view) {
+	const { lanes, merged } = boardLanes(view.project, view);
+	return [...lanes.flatMap(({ slices }) => slices), ...view.showsMerged ? merged : []];
+}
+function Board(view) {
+	const { project, showsMerged, query } = view;
+	const { lanes, merged, mergedCount } = boardLanes(project, view);
+	const change = useChange();
+	const card = (slice) => import_jsx_runtime.jsx(Card, {
+		slice,
+		view
+	}, slice.ref);
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("div", {
+		"aria-label": "Board",
+		className: "overflow-x-auto",
+		role: "region",
+		tabIndex: 0,
+		children: import_jsx_runtime.jsx("div", {
+			className: "grid auto-cols-[minmax(12rem,1fr)] grid-flow-col items-start gap-3 phone:auto-cols-[16rem]",
+			children: lanes.map(({ title, slices }) => import_jsx_runtime.jsx(Lane, {
+				count: String(slices.length),
+				title,
+				children: slices.length === 0 ? import_jsx_runtime.jsx("p", {
+					className: "px-1 py-2 text-dim",
+					children: "None"
+				}) : slices.map(card)
+			}, title))
+		})
+	}), mergedCount === 0 ? null : import_jsx_runtime.jsxs("section", {
+		className: "rounded-xl border border-edge bg-surface p-2.5",
+		children: [import_jsx_runtime.jsxs("div", {
+			className: "flex flex-wrap items-center gap-2 px-1",
+			children: [import_jsx_runtime.jsxs("h2", {
+				className: "flex-1 font-semibold",
+				children: ["Merged ", import_jsx_runtime.jsx("span", {
+					className: "font-mono text-xs text-dim",
+					children: query.trim() === "" ? mergedCount : `${String(merged.length)} of ${String(mergedCount)}`
+				})]
+			}), import_jsx_runtime.jsx("button", {
+				"aria-expanded": showsMerged,
+				className: buttonClass("quiet"),
+				type: "button",
+				onClick: () => {
+					change({ show: showsMerged ? null : "merged" });
+				},
+				children: showsMerged ? "Hide merged" : "Show merged"
+			})]
+		}), showsMerged ? import_jsx_runtime.jsx("div", {
+			className: "mt-2 grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2",
+			children: merged.length === 0 ? import_jsx_runtime.jsx("p", {
+				className: "px-1 text-dim",
+				children: "No merged slice matches."
+			}) : merged.map(card)
+		}) : null]
+	})] });
+}
+function Lane({ title, count, children }) {
+	return import_jsx_runtime.jsxs("section", {
+		className: "rounded-xl border border-edge bg-surface p-2.5",
+		children: [import_jsx_runtime.jsxs("h2", {
+			className: "flex items-center justify-between gap-2 px-1 pb-2 font-semibold",
+			children: [
+				title,
+				" ",
+				import_jsx_runtime.jsx("span", {
+					className: "font-mono text-xs text-dim",
+					children: count
+				})
+			]
+		}), import_jsx_runtime.jsx("div", {
+			className: "flex flex-col gap-2",
+			children
+		})]
+	});
+}
+function Card({ slice, view: { project } }) {
+	return import_jsx_runtime.jsxs(SliceLink, {
+		className: "flex flex-col gap-1 rounded-lg border border-edge bg-panel px-2.5 py-2 -outline-offset-2 hover:border-edge-strong aria-[current=true]:border-mint phone:text-[0.9375rem]",
+		slice: slice.ref,
+		children: [
+			import_jsx_runtime.jsx("span", {
+				className: "font-mono text-xs text-dim",
+				children: slice.ref
+			}),
+			" ",
+			import_jsx_runtime.jsx("span", {
+				className: "font-medium",
+				children: slice.title
+			}),
+			" ",
+			import_jsx_runtime.jsx(StatusTag, {
+				slice,
+				tasks: project.tasks
+			})
+		]
+	});
+}
+// client/plans/graph-screen.tsx
+function GraphScreen() {
+	return import_jsx_runtime.jsx(Workspace, {
+		shownIn: shownInGraph,
+		title: "Graph",
+		children: (view) => import_jsx_runtime.jsx(Graph, { ...view })
+	});
+}
+function shownInGraph(view) {
+	const { columns, independent } = dependencyGraph(view.project, view);
+	const refs = new Set([...columns.flat(), ...independent]);
+	return slicesOf(view.project, view.plan).filter(({ ref }) => refs.has(ref));
+}
+function Graph(view) {
+	const { project, plan, showsMerged, query } = view;
+	const { slice: chosen } = useParameters();
+	const change = useChange();
+	const graph = dependencyGraph(project, view);
+	const { columns, independent, edges, cycles, hiddenPlans } = graph;
+	const slices = new Map(project.slices.map((slice) => [slice.ref, slice]));
+	const refs = [...columns.flat(), ...independent];
+	if (refs.length === 0) return import_jsx_runtime.jsx(EmptyState, {
+		action: import_jsx_runtime.jsx(Button, {
+			onClick: () => {
+				change({ show: "merged" });
+			},
+			children: "Include merged"
+		}),
+		icon: "check",
+		title: "No plan is under way",
+		children: "Every plan of this project is finished."
+	});
+	const isSearching = query.trim() !== "";
+	const found = new Set(project.slices.filter(searchOf(project, query)).map(({ ref }) => ref));
+	const matches = refs.filter((ref) => found.has(ref)).length;
+	const chain = chosen !== null && columns.some((column) => column.includes(chosen)) ? dependencyChain(edges, chosen) : null;
+	const relationOf = (ref) => {
+		if (ref === chosen) return "chosen";
+		if (chain !== null) return chain.before.has(ref) ? "before" : chain.after.has(ref) ? "after" : "apart";
+		if (!isSearching) return null;
+		return found.has(ref) ? "match" : "apart";
+	};
+	const nodeOf = (ref) => slices.get(ref);
+	const scope = plan === null ? showsMerged ? "All plans" : "All open plans" : project.plans.find(({ name }) => name === plan)?.title ?? plan;
+	return import_jsx_runtime.jsxs("section", {
+		className: "flex flex-col gap-3 rounded-xl border border-edge bg-surface p-3.5",
+		children: [
+			import_jsx_runtime.jsxs("div", {
+				className: "flex flex-wrap items-center gap-x-4 gap-y-1",
+				children: [import_jsx_runtime.jsxs("p", {
+					className: "flex-1 text-sub",
+					role: "status",
+					children: [
+						import_jsx_runtime.jsx("b", {
+							className: "text-ink",
+							children: scope
+						}),
+						hiddenPlans === 0 ? null : ` · ${plural(hiddenPlans, "finished plan")} hidden`,
+						isSearching ? ` · ${matches === 0 ? "No slice matches" : plural(matches, "match", "matches")}` : null
+					]
+				}), import_jsx_runtime.jsx(Legend, {})]
+			}),
+			cycles.length === 0 ? null : import_jsx_runtime.jsx(Notice, {
+				icon: "warning",
+				level: 2,
+				title: "Some slices wait on each other",
+				children: `None of them can start until one link is removed: ${cycles.map((cycle) => cycle.join(", ")).join("; ")}.`
+			}),
+			columns.length === 0 ? null : import_jsx_runtime.jsx(Columns, {
+				graph,
+				nodeOf,
+				relationOf,
+				view
+			}),
+			independent.length === 0 ? null : import_jsx_runtime.jsxs("div", { children: [import_jsx_runtime.jsx("h2", {
+				className: "label mb-2",
+				children: columns.length === 0 ? "No slice here waits on another" : "Slices without a link"
+			}), import_jsx_runtime.jsx("div", {
+				className: "grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3",
+				children: independent.map((ref) => {
+					const slice = nodeOf(ref);
+					return slice === void 0 ? null : import_jsx_runtime.jsx(Node$1, {
+						external: graph.external.get(ref),
+						relation: relationOf(ref),
+						slice,
+						view
+					}, ref);
+				})
+			})] }),
+			import_jsx_runtime.jsx(InWords, {
+				graph,
+				nodeOf
+			})
+		]
+	});
+}
+function Legend() {
+	return import_jsx_runtime.jsx("p", {
+		className: "flex items-center gap-4 text-xs text-sub",
+		children: [[
+			"Merged",
+			"stroke-merged",
+			void 0
+		], [
+			"Still waiting",
+			"stroke-amber",
+			"4 3"
+		]].map(([name, color, dashes]) => import_jsx_runtime.jsxs("span", {
+			className: "inline-flex items-center gap-1.5",
+			children: [import_jsx_runtime.jsx("svg", {
+				"aria-hidden": "true",
+				className: `h-2 w-6 stroke-[1.5] ${color}`,
+				viewBox: "0 0 24 8",
+				children: import_jsx_runtime.jsx("path", {
+					d: "M0 4h24",
+					strokeDasharray: dashes
+				})
+			}), name]
+		}, name))
+	});
+}
+var WIDTH = 13;
+var HEIGHT$1 = 7;
+var GAP_X = 3.25;
+var GAP_Y = .75;
+function Columns({ graph, view, nodeOf, relationOf }) {
+	const { columns, edges, external } = graph;
+	const { slice: chosen } = useParameters();
+	const refs = columns.flat();
+	const [last, setLast] = import_react.useState(null);
+	const entry = [last, chosen].find((ref) => ref !== null && refs.includes(ref)) ?? refs[0];
+	const area = import_react.useRef(null);
+	import_react.useEffect(() => {
+		if (chosen !== null && area.current !== null) nodeIn(area.current, chosen)?.scrollIntoView({
+			block: "nearest",
+			inline: "nearest"
+		});
+	}, [chosen]);
+	const move = (event) => {
+		const ref = event.target instanceof HTMLElement ? event.target.dataset["slice"] : void 0;
+		if (ref === void 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		const next = nextInGraph(graph, ref, event.key);
+		if (next !== null || event.key.startsWith("Arrow")) event.preventDefault();
+		const node = next === null ? void 0 : nodeIn(event.currentTarget, next);
+		node?.focus({ preventScroll: true });
+		node?.scrollIntoView({
+			block: "nearest",
+			inline: "nearest"
+		});
+	};
+	return import_jsx_runtime.jsxs("div", {
+		ref: area,
+		className: "max-h-[70dvh] overflow-auto overscroll-x-contain p-1",
+		onKeyDown: move,
+		children: [import_jsx_runtime.jsx("p", {
+			className: "sr-only",
+			id: "graph-keys",
+			children: "Left goes to what a slice waits for, and Right to what waits for it. Up and Down stay in the column. Enter shows the slice."
+		}), import_jsx_runtime.jsxs("div", {
+			"aria-describedby": "graph-keys",
+			"aria-label": "Dependency graph",
+			className: "relative grid w-max",
+			role: "group",
+			style: {
+				gridTemplateColumns: `repeat(${String(columns.length)}, ${String(WIDTH)}rem)`,
+				gridAutoRows: `${String(HEIGHT$1)}rem`,
+				gap: `${String(GAP_Y)}rem ${String(GAP_X)}rem`,
+				paddingRight: `${String(GAP_X)}rem`
+			},
+			children: [import_jsx_runtime.jsx(Links, {
+				columns,
+				edges,
+				relationOf
+			}), columns.flatMap((column, x) => column.map((ref, y) => {
+				const slice = nodeOf(ref);
+				return slice === void 0 ? null : import_jsx_runtime.jsx("div", {
+					className: "flex",
+					style: { gridArea: `${String(y + 1)} / ${String(x + 1)}` },
+					children: import_jsx_runtime.jsx(Node$1, {
+						external: external.get(ref),
+						relation: relationOf(ref),
+						slice,
+						tabIndex: ref === entry ? 0 : -1,
+						view,
+						onFocus: () => {
+							setLast(ref);
+						}
+					})
+				}, ref);
+			}))]
+		})]
+	});
+}
+function nodeIn(area, ref) {
+	return [...area.querySelectorAll("[data-slice]")].find((node) => node.dataset["slice"] === ref);
+}
+function Links({ columns, edges, relationOf }) {
+	const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, {
+		x: x * 16.25,
+		y: y * 7.75 + HEIGHT$1 / 2
+	}])));
+	const width = columns.length * 16.25;
+	const height = Math.max(...columns.map(({ length }) => length)) * 7.75 - GAP_Y;
+	return import_jsx_runtime.jsx("svg", {
+		"aria-hidden": "true",
+		className: "pointer-events-none absolute top-0 left-0",
+		style: {
+			width: `${String(width)}rem`,
+			height: `${String(height)}rem`
+		},
+		viewBox: `0 0 ${String(width)} ${String(height)}`,
+		children: edges.map(({ from, to, merged }) => {
+			const [start, end] = [places.get(from), places.get(to)];
+			if (start === void 0 || end === void 0) return null;
+			const isApart = relationOf(from) === "apart" || relationOf(to) === "apart";
+			return import_jsx_runtime.jsxs("g", {
+				className: isApart ? "stroke-edge-strong text-edge-strong" : merged ? "stroke-merged text-merged" : "stroke-amber text-amber",
+				"data-edge": `${from} ${to}`,
+				children: [import_jsx_runtime.jsx("path", {
+					d: curve(start, end),
+					fill: "none",
+					strokeDasharray: merged ? void 0 : "0.35 0.25",
+					strokeWidth: isApart ? .07 : .12
+				}), import_jsx_runtime.jsx("path", {
+					d: tip(start, end),
+					fill: "currentColor",
+					stroke: "none"
+				})]
+			}, `${from} ${to}`);
+		})
+	});
+}
+function curve(start, end) {
+	const x = start.x + WIDTH;
+	const y = endY(start, end);
+	const isAhead = end.x > start.x;
+	const last = isAhead ? end.x - .5 : end.x + WIDTH + .5;
+	const bends = isAhead ? [(x + end.x) / 2, (x + end.x) / 2] : [x + GAP_X * .7, end.x + WIDTH + GAP_X * .7];
+	return `M${[x, start.y].join(" ")}C${[
+		bends[0],
+		start.y,
+		bends[1],
+		y,
+		last,
+		y
+	].join(" ")}`;
+}
+function tip(start, end) {
+	const y = endY(start, end);
+	return end.x > start.x ? `M${[end.x - .05, y].join(" ")}l-0.55 -0.3v0.6z` : `M${[end.x + WIDTH + .05, y].join(" ")}l0.55 -0.3v0.6z`;
+}
+function endY(start, end) {
+	return start.x === end.x && start.y === end.y ? end.y + 1.25 : end.y;
+}
+var RELATIONS = {
+	chosen: {
+		look: "border-mint bg-mint/8",
+		words: "Chosen"
+	},
+	before: {
+		look: "border-merged/60 bg-panel",
+		words: "Comes before the chosen slice"
+	},
+	after: {
+		look: "border-amber/60 bg-panel",
+		words: "Waits for the chosen slice"
+	},
+	match: {
+		look: "border-sky bg-panel",
+		words: "Matches the search"
+	},
+	apart: {
+		look: "border-hair bg-surface text-dim",
+		words: null
+	}
+};
+function Node$1({ slice, view, relation, external = [], tabIndex = 0, onFocus }) {
+	const { look, words } = relation === null ? {
+		look: "border-edge bg-panel",
+		words: null
+	} : RELATIONS[relation];
+	return import_jsx_runtime.jsxs(SliceLink, {
+		className: `relative flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border px-2.5 py-2 hover:border-edge-strong ${look}`,
+		slice: slice.ref,
+		tabIndex,
+		title: slice.title,
+		onFocus: () => {
+			onFocus?.();
+		},
+		children: [
+			import_jsx_runtime.jsx("span", {
+				className: "truncate font-mono text-xs text-dim",
+				children: slice.ref
+			}),
+			" ",
+			import_jsx_runtime.jsx("span", {
+				className: "line-clamp-2 text-compact/[1.35] font-medium",
+				children: slice.title
+			}),
+			" ",
+			import_jsx_runtime.jsx("span", {
+				className: "mt-auto flex items-center gap-2 overflow-hidden",
+				children: import_jsx_runtime.jsx(StatusTag, {
+					isShort: true,
+					slice,
+					tasks: view.project.tasks
+				})
+			}),
+			external.length === 0 ? null : import_jsx_runtime.jsxs("span", {
+				className: "truncate text-2xs text-sub",
+				children: [
+					" ",
+					"Also waits for ",
+					external.map(({ ref, merged }) => `${ref} (${merged ? "merged" : "waiting"})`).join(", ")
+				]
+			}),
+			words === null ? null : import_jsx_runtime.jsxs("span", {
+				className: "sr-only",
+				children: [". ", words]
+			})
+		]
+	});
+}
+function InWords({ graph: { columns, independent, edges, external }, nodeOf }) {
+	const before = Map.groupBy(edges, ({ to }) => to);
+	return import_jsx_runtime.jsxs("details", {
+		className: "rounded-lg border border-edge",
+		children: [import_jsx_runtime.jsxs("summary", {
+			className: "px-3 py-2 font-semibold phone:min-h-11",
+			children: [import_jsx_runtime.jsx(Icon, {
+				className: "mr-1.5 inline size-3.5 text-dim",
+				name: "list"
+			}), "Dependencies in words"]
+		}), import_jsx_runtime.jsx("ul", {
+			className: "divide-y divide-hair border-t border-hair px-3",
+			children: [...columns.flat(), ...independent].map((ref) => {
+				const all = [...(before.get(ref) ?? []).map(({ from, merged }) => ({
+					ref: from,
+					merged
+				})), ...external.get(ref) ?? []];
+				return import_jsx_runtime.jsxs("li", {
+					className: "py-1.5",
+					children: [
+						import_jsx_runtime.jsxs(SliceLink, {
+							className: "font-semibold underline decoration-edge-strong underline-offset-2 hover:decoration-current phone:inline-flex phone:min-h-11 phone:items-center",
+							slice: ref,
+							children: [
+								ref,
+								" ",
+								nodeOf(ref)?.title
+							]
+						}),
+						" ",
+						import_jsx_runtime.jsx("span", {
+							className: "text-sub",
+							children: all.length === 0 ? "waits for nothing." : `waits for ${all.map((one) => `${one.ref} (${one.merged ? "merged" : "not merged yet"})`).join(", ")}.`
+						})
+					]
+				}, ref);
 			})
 		})]
 	});
 }
+// client/plans/list.tsx
 function ListScreen() {
-	return import_jsx_runtime.jsx(Screen, {
+	return import_jsx_runtime.jsx(Workspace, {
+		filters: (view) => import_jsx_runtime.jsx(StatusChips, { ...view }),
+		shownIn: (view) => filterSlices(view.project, view).slices,
 		title: "List",
-		children: import_jsx_runtime.jsx(EmptyState, {
-			icon: "list",
-			title: "The list is not here yet",
-			children: "The slices of a project will be listed here."
-		})
+		children: (view) => import_jsx_runtime.jsx(List$1, { ...view })
 	});
 }
-function BoardScreen() {
-	return import_jsx_runtime.jsx(Screen, {
-		title: "Board",
-		children: import_jsx_runtime.jsx(EmptyState, {
-			icon: "insights",
-			title: "The board is not here yet",
-			children: "The slices of a project will be in columns here, by state."
-		})
+var CHIPS = {
+	"in progress": "In progress",
+	authorized: "Authorized",
+	blocked: "Blocked",
+	proposed: "Proposed",
+	merged: "Merged",
+	"not kept": "Not kept",
+	superseded: "Superseded"
+};
+function StatusChips(view) {
+	const { chips, status } = filterSlices(view.project, view);
+	const change = useChange();
+	return import_jsx_runtime.jsx("div", {
+		"aria-label": "State",
+		className: "flex flex-wrap gap-1.5 phone:-mx-4 phone:flex-nowrap phone:gap-2 phone:overflow-x-auto phone:px-4 phone:py-1 phone:[scrollbar-width:none]",
+		role: "group",
+		children: chips.map(({ key, count }) => import_jsx_runtime.jsx("button", {
+			"aria-pressed": key === status,
+			className: "group inline-flex flex-none items-center phone:min-h-11",
+			type: "button",
+			onClick: () => {
+				change({ status: key });
+			},
+			children: import_jsx_runtime.jsxs("span", {
+				className: "inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 font-medium text-sub group-hover:text-ink group-aria-pressed:border-edge-strong group-aria-pressed:bg-elev group-aria-pressed:text-ink phone:min-h-9 phone:px-3.5 phone:text-sm",
+				children: [key === null ? "All" : CHIPS[key], import_jsx_runtime.jsx("b", {
+					className: "font-mono text-xs font-semibold text-dim group-aria-pressed:text-ink",
+					children: count
+				})]
+			})
+		}, key))
 	});
 }
-function GraphScreen() {
-	return import_jsx_runtime.jsx(Screen, {
-		title: "Graph",
-		children: import_jsx_runtime.jsx(EmptyState, {
-			icon: "pulse",
-			title: "The graph is not here yet",
-			children: "You will see here which slices wait on others."
-		})
+function List$1(view) {
+	const { slices, mergedCount } = filterSlices(view.project, view);
+	const groups = planProgress(view.project).map((plan) => ({
+		plan,
+		own: slices.filter((slice) => slice.plan === plan.name)
+	})).filter(({ own }) => own.length > 0);
+	if (groups.length === 0) return import_jsx_runtime.jsx(Nothing$1, {
+		mergedCount,
+		view
 	});
+	return import_jsx_runtime.jsx("div", {
+		className: "flex flex-col gap-3",
+		children: groups.map(({ plan, own }) => import_jsx_runtime.jsx(Plan, {
+			plan,
+			slices: own,
+			view
+		}, plan.name))
+	});
+}
+function Plan({ plan: { title, merged, total, inProgress }, slices, view }) {
+	return import_jsx_runtime.jsxs("section", {
+		className: "overflow-hidden rounded-xl border border-edge bg-surface",
+		children: [import_jsx_runtime.jsxs("header", {
+			className: "flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3.5 py-2.5",
+			children: [
+				import_jsx_runtime.jsx("h2", {
+					className: "min-w-0 flex-1 font-semibold phone:basis-full phone:text-base",
+					children: title
+				}),
+				import_jsx_runtime.jsxs("span", {
+					className: "text-xs text-sub phone:text-compact",
+					children: [
+						merged,
+						" of ",
+						total,
+						" merged",
+						inProgress === 0 ? null : import_jsx_runtime.jsxs("span", {
+							className: "text-mint",
+							children: [
+								" · ",
+								inProgress,
+								" in progress"
+							]
+						})
+					]
+				}),
+				import_jsx_runtime.jsx(ProgressBar, {
+					done: merged,
+					total
+				})
+			]
+		}), import_jsx_runtime.jsx("ul", {
+			className: "divide-y divide-hair",
+			children: slices.map((slice) => import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(SliceLink, {
+				className: "flex min-h-9 items-center gap-x-3 px-3.5 py-1.5 -outline-offset-2 hover:bg-hover aria-[current=true]:bg-mint/8 aria-[current=true]:inset-ring aria-[current=true]:inset-ring-mint/40\n                phone:min-h-14 phone:flex-wrap phone:gap-y-1 phone:py-2.5",
+				slice: slice.ref,
+				children: [
+					import_jsx_runtime.jsx("span", {
+						className: "w-28 flex-none font-mono text-xs text-dim phone:w-auto phone:flex-1",
+						children: slice.ref
+					}),
+					" ",
+					import_jsx_runtime.jsx("span", {
+						className: "min-w-0 flex-1 phone:order-last phone:basis-full phone:text-[0.9375rem]",
+						children: slice.title
+					}),
+					" ",
+					import_jsx_runtime.jsx(StatusTag, {
+						slice,
+						tasks: view.project.tasks
+					})
+				]
+			}) }, slice.ref))
+		})]
+	});
+}
+function Nothing$1({ view: { project, showsMerged, query, status, plan }, mergedCount }) {
+	const change = useChange();
+	const [, search] = useSearch(project.id);
+	if (!showsMerged && mergedCount > 0 && query.trim() === "" && status === null) return import_jsx_runtime.jsx(EmptyState, {
+		action: import_jsx_runtime.jsx(Button, {
+			onClick: () => {
+				change({ show: "merged" });
+			},
+			children: "Include merged"
+		}),
+		icon: "check",
+		title: "Everything is merged",
+		children: `All ${String(mergedCount)} slices ${plan === null ? "of this project" : "of this plan"} are merged.`
+	});
+	if (query.trim() === "" && status === null) return import_jsx_runtime.jsx(EmptyState, {
+		icon: "list",
+		title: "No slices yet",
+		children: "This plan has no slices."
+	});
+	return import_jsx_runtime.jsx(EmptyState, {
+		action: import_jsx_runtime.jsx(Button, {
+			onClick: () => {
+				search("");
+				change({ status: null });
+			},
+			children: "Clear the filters"
+		}),
+		icon: "list",
+		title: "No slice matches",
+		children: "Try other words, or another state."
+	});
+}
+// client/plans/index.tsx
+function PlansScreen() {
+	return useIsPhone() ? import_jsx_runtime.jsx(PhonePlans, {}) : import_jsx_runtime.jsx(Overview, {});
 }
 // client/quota/notes.tsx
 function StaleTag() {
@@ -5077,8 +9844,8 @@ function waitsOf(inbox, projects) {
 }
 function workOf(project, waits) {
 	const { id, name, tasks, slices, plans } = project;
-	const running = tasks.filter(({ active, evidence }) => active && evidence === "current");
-	const describe = (key, task, sliceRef, isRunning) => {
+	const running = tasks.filter(isRunning);
+	const describe = (key, task, sliceRef, runs) => {
 		const slice = slices.find(({ ref }) => ref === sliceRef) ?? null;
 		const isShared = sliceRef !== null && running.filter((one) => one.sliceRef === sliceRef).length > 1;
 		return {
@@ -5088,7 +9855,7 @@ function workOf(project, waits) {
 				name
 			},
 			task,
-			isRunning,
+			isRunning: runs,
 			slice,
 			title: (isShared ? task?.title : slice?.title) ?? task?.title ?? "",
 			planTitle: plans.find((plan) => plan.name === slice?.plan)?.title ?? null,
@@ -5099,7 +9866,7 @@ function workOf(project, waits) {
 	const paused = slices.filter(({ ref, state }) => !busy.has(ref) && state !== "merged" && waits.has(placeOf$1(id, ref)));
 	return {
 		work: [...running.map((task) => describe(`task ${task.id}`, task, task.sliceRef, true)), ...paused.map(({ ref }) => describe(`slice ${ref}`, lastTask(tasks, ref), ref, false))],
-		unconfirmed: tasks.filter(({ active, evidence, sliceRef }) => active && evidence !== "current" && !paused.some(({ ref }) => ref === sliceRef)).length
+		unconfirmed: tasks.filter((task) => task.active && !isRunning(task) && !paused.some(({ ref }) => ref === task.sliceRef)).length
 	};
 }
 function lastTask(tasks, sliceRef) {
@@ -5111,15 +9878,8 @@ function placeOf$1(projectId, sliceRef) {
 function timeOf(time) {
 	return time == null ? 0 : Date.parse(time);
 }
-var HARNESSES = [
-	[/claude/i, "claude"],
-	[/codex/i, "codex"],
-	[/antigravity|agy/i, "antigravity"]
-];
-function providerOf({ task, wait }) {
-	if (task === null) return wait?.question.provider ?? "other";
-	const name = task.harness ?? task.source ?? "";
-	return HARNESSES.find(([pattern]) => pattern.test(name))?.[1] ?? "other";
+function providerOfWork({ task, wait }) {
+	return task === null ? wait?.question.provider ?? "other" : providerOf(task);
 }
 // client/running/rows.tsx
 var MINUTE = 6e4;
@@ -5166,7 +9926,7 @@ function useAddress({ project, slice, wait }) {
 		slice: slice.ref
 	});
 }
-function Row({ work, className, children }) {
+function Row$1({ work, className, children }) {
 	const address = useAddress(work);
 	return address === null ? import_jsx_runtime.jsx("div", {
 		className,
@@ -5186,7 +9946,7 @@ function QuietCard({ work }) {
 	const { task, title } = work;
 	if (task?.quietSince == null) return null;
 	const silence = lasting(task.quietSince);
-	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row, {
+	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row$1, {
 		className: "relative block overflow-hidden rounded-2xl border border-edge bg-surface p-3.5 pl-4.75",
 		work,
 		children: [
@@ -5197,7 +9957,7 @@ function QuietCard({ work }) {
 			import_jsx_runtime.jsxs("span", {
 				className: "flex items-center gap-1.5 text-compact text-sub",
 				children: [
-					import_jsx_runtime.jsx(ProviderMark, { provider: providerOf(work) }),
+					import_jsx_runtime.jsx(ProviderMark, { provider: providerOfWork(work) }),
 					import_jsx_runtime.jsxs("span", {
 						className: "min-w-0 flex-1",
 						children: [
@@ -5237,7 +9997,7 @@ function WorkRow({ work }) {
 	const role = task === null ? null : isRunning ? task.role : `${task.role} ended${task.endedAt === null ? "" : ` ${ago(task.endedAt)}`}`;
 	return import_jsx_runtime.jsx("li", {
 		className: "border-hair not-first:border-t",
-		children: import_jsx_runtime.jsxs(Row, {
+		children: import_jsx_runtime.jsxs(Row$1, {
 			className: "flex min-h-14 items-center gap-2.75 py-2.75 pr-3 pl-3.5",
 			work,
 			children: [
@@ -5255,7 +10015,7 @@ function WorkRow({ work }) {
 						import_jsx_runtime.jsxs("span", {
 							className: "text-compact text-sub",
 							children: [
-								import_jsx_runtime.jsx(ProviderMark, { provider: providerOf(work) }),
+								import_jsx_runtime.jsx(ProviderMark, { provider: providerOfWork(work) }),
 								" ",
 								placeOf(work),
 								role === null ? null : ` · ${role}`
@@ -5300,11 +10060,11 @@ function PanelRow({ work }) {
 	const { task, title, wait, project } = work;
 	const since = wait?.question.askedAt ?? task?.quietSince ?? task?.startedAt ?? null;
 	const state = wait !== null ? "waits" : task?.quietSince != null ? "quiet" : null;
-	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row, {
+	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row$1, {
 		className: "flex min-h-7.5 items-center gap-2 rounded-lg border border-edge bg-panel px-2 py-1",
 		work,
 		children: [
-			import_jsx_runtime.jsx(ProviderMark, { provider: providerOf(work) }),
+			import_jsx_runtime.jsx(ProviderMark, { provider: providerOfWork(work) }),
 			import_jsx_runtime.jsxs("span", {
 				className: "min-w-0 flex-1 truncate text-ink",
 				title,
@@ -5504,17 +10264,1905 @@ function SettingsScreen() {
 		})
 	});
 }
+// client/timeline/moving.tsx
+var Moving = class {
+	#origin;
+	#listeners = new Set();
+	#moment;
+	constructor(moment) {
+		this.#moment = moment;
+		this.#origin = Math.floor(moment.now / DAY) * DAY;
+	}
+	get = () => this.#moment;
+	subscribe = (listener) => {
+		this.#listeners.add(listener);
+		return () => {
+			this.#listeners.delete(listener);
+		};
+	};
+	set(moment) {
+		this.#moment = moment;
+		for (const listener of this.#listeners) listener();
+	}
+	minute(time) {
+		return (time - this.#origin) / MINUTE$1;
+	}
+};
+var MovingContext = import_react.createContext(null);
+function useMovingStore() {
+	const moving = import_react.use(MovingContext);
+	if (moving === null) throw new Error("This part of the Timeline is outside its window.");
+	return moving;
+}
+function MovingWindow({ choice, starts, children }) {
+	const now = useNow();
+	const at = useDataTime();
+	const isConnected = useIsConnected();
+	const moment = import_react.useMemo(() => ({
+		window: windowOf(choice, now, starts),
+		now,
+		at
+	}), [
+		choice,
+		starts,
+		now,
+		at
+	]);
+	const [moving] = import_react.useState(() => new Moving(moment));
+	import_react.useLayoutEffect(() => {
+		moving.set(moment);
+	}, [moving, moment]);
+	const { from, to } = moment.window;
+	const style = {
+		"--from": moving.minute(from),
+		"--span": (to - from) / MINUTE$1,
+		"--now": moving.minute(now),
+		"--data": moving.minute(at)
+	};
+	return import_jsx_runtime.jsx(MovingContext, {
+		value: moving,
+		children: import_jsx_runtime.jsx("div", {
+			className: "tl",
+			"data-paused": !isConnected,
+			style,
+			children
+		})
+	});
+}
+function useMoment() {
+	const moving = useMovingStore();
+	return import_react.useSyncExternalStore(moving.subscribe, moving.get);
+}
+function useMomentNow() {
+	const moving = useMovingStore();
+	return import_react.useCallback(() => ({
+		...moving.get(),
+		minute: (time) => moving.minute(time)
+	}), [moving]);
+}
+function useMoving(select) {
+	const moving = useMovingStore();
+	return import_react.useSyncExternalStore(moving.subscribe, () => select(moving.get()));
+}
+function usePlace() {
+	const moving = useMovingStore();
+	return {
+		span: ({ from, to }) => ({
+			"--a": moving.minute(from),
+			...to === 1e400 ? {} : { "--b": moving.minute(to) }
+		}),
+		point: (time) => ({ "--a": moving.minute(time) })
+	};
+}
+// client/timeline/selection.ts
+var ITEM = /^(?:(?:plan|task|milestone):.+|sessions)$/;
+function isSelection(text) {
+	return ITEM.test(text) || /^slice:.+$/.test(text);
+}
+function nameIn(selection, kind) {
+	return selection?.startsWith(`${kind}:`) === true ? selection.slice(kind.length + 1) : null;
+}
+function selectionIn(search) {
+	const slice = search.get("slice");
+	if (slice !== null && slice !== "") return `slice:${slice}`;
+	const item = search.get("item");
+	return item !== null && ITEM.test(item) && isSelection(item) ? item : null;
+}
+function withSelection(search, selection) {
+	const next = new URLSearchParams(search);
+	next.delete("slice");
+	next.delete("item");
+	const slice = nameIn(selection, "slice");
+	if (slice !== null) next.set("slice", slice);
+	else if (selection !== null) next.set("item", selection);
+	return next;
+}
+function useSelection() {
+	const [search] = useSearchParams();
+	const navigate = useNavigate();
+	const selected = selectionIn(search);
+	return [selected, (selection) => {
+		navigate({ search: withSelection(search, selection).toString() }, {
+			replace: selected !== null,
+			preventScrollReset: true
+		});
+	}];
+}
+// client/timeline/words.ts
+function offsetIn(zone) {
+	return zone === "utc" ? () => 0 : (time) => -new Date(time).getTimezoneOffset() * MINUTE$1;
+}
+var DAYS = [
+	"Sun",
+	"Mon",
+	"Tue",
+	"Wed",
+	"Thu",
+	"Fri",
+	"Sat"
+];
+var MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec"
+];
+function onClock(time, zone) {
+	return new Date(time + offsetIn(zone)(time));
+}
+function clock(time, zone, withSeconds = false) {
+	return onClock(time, zone).toISOString().slice(11, withSeconds ? 19 : 16);
+}
+function date(time, zone) {
+	const day = onClock(time, zone);
+	return `${String(day.getUTCDate())} ${MONTHS[day.getUTCMonth()] ?? ""}`;
+}
+function day(time, zone) {
+	return `${DAYS[onClock(time, zone).getUTCDay()] ?? ""} ${date(time, zone)}`;
+}
+function moment(time, zone, withSeconds = false) {
+	return `${day(time, zone)}, ${clock(time, zone, withSeconds)}`;
+}
+function duration(milliseconds) {
+	const minutes = Math.floor(milliseconds / MINUTE$1);
+	if (minutes < 1) return "<1m";
+	const [days, hours, rest] = [
+		Math.floor(minutes / 1440),
+		Math.floor(minutes / 60) % 24,
+		minutes % 60
+	];
+	if (days > 0) return `${String(days)}d ${String(hours)}h`;
+	return hours > 0 ? `${String(hours)}h ${String(rest).padStart(2, "0")}m` : `${String(rest)}m`;
+}
+function windowWords({ from, to, isLive }, now, zone) {
+	const end = isLive ? now : to;
+	const withSeconds = end - from < 5 * MINUTE$1;
+	if (day(from, zone) !== day(end, zone)) return `${moment(from, zone, withSeconds)} – ${moment(end, zone, withSeconds)}`;
+	return `${clock(from, zone, withSeconds)} – ${clock(end, zone, withSeconds)} · ${day(end, zone)}`;
+}
+function axisWords({ time, isMidnight }, step, zone) {
+	return isMidnight ? date(time, zone) : clock(time, zone, step < MINUTE$1);
+}
+function phaseWord(phase, waitsFor) {
+	switch (phase) {
+		case "planning": return "Planning";
+		case "implementation": return "Implementation";
+		case "review": return "Review";
+		case "failed": return "Failed";
+		case "merged": return "Merged";
+		case "in-progress": return "In progress";
+		case "waiting": return waitsFor === "you" ? "Waiting on you" : waitsFor === "reply" ? "Reply not read yet" : "Waiting";
+	}
+}
+function stageWord({ stage, waitsFor, slice }) {
+	if (stage === "not-started") return "Not started";
+	if (stage === "closed") return slice.state === "superseded" ? "Superseded" : "Not kept";
+	return stage === "review" ? "In review" : phaseWord(stage, waitsFor);
+}
+function statusDetail({ stage, segments, mergedAt, slice }, at) {
+	const last = segments.at(-1);
+	if (stage === "merged") return mergedAt === null ? "–" : `${duration(at - mergedAt)} ago`;
+	if ((stage === "failed" || stage === "closed") && last !== void 0) return `${duration(at - last.to)} ago`;
+	const start = segments[0]?.from ?? (slice.startedAt === null ? null : Date.parse(slice.startedAt));
+	return start === null ? "–" : duration(at - start);
+}
+function hintOf(node, window, at) {
+	const { segments, mergedAt, slice } = node;
+	const pr = slice.mergePr === null ? "" : ` · PR #${String(slice.mergePr)}`;
+	if (segments.some((segment) => isInside(segment, window, at))) return null;
+	if (mergedAt !== null && mergedAt >= window.from && mergedAt <= window.to) return null;
+	const last = segments.at(-1);
+	const end = mergedAt ?? last?.to ?? null;
+	if (end === null) return {
+		side: "now",
+		text: slice.state === "merged" ? `Merged${pr}` : stageWord(node)
+	};
+	const isEarlier = Math.min(end, at) <= window.from;
+	if (mergedAt !== null) return isEarlier ? {
+		side: "start",
+		text: `‹ merged ${duration(at - mergedAt)} ago${pr}`
+	} : {
+		side: "end",
+		text: `merged later${pr} ›`
+	};
+	return isEarlier ? {
+		side: "start",
+		text: "‹ Outside this window"
+	} : {
+		side: "end",
+		text: "Outside this window ›"
+	};
+}
+function phasesInWords({ segments }, zone) {
+	return segments.map(({ phase, waitsFor, from, to }) => {
+		const start = `${phaseWord(phase, waitsFor)} ${to === 1e400 ? "since" : "from"} ${moment(from, zone)}`;
+		if (to === 1e400) return `${start}.`;
+		return `${start} to ${day(from, zone) === day(to, zone) ? clock(to, zone) : moment(to, zone)}.`;
+	}).join(" ");
+}
+function pinWords({ kind, prNumber, sliceRef, plan, time }, zone) {
+	const pr = prNumber === null ? "PR" : `PR #${String(prNumber)}`;
+	return [
+		{
+			"pr-opened": `${pr} opened`,
+			"ci-green": `Checks of ${pr} passed`,
+			"pr-merged": `${pr} merged`,
+			"plan-finished": "Plan finished"
+		}[kind],
+		...[sliceRef ?? plan].filter((place) => place !== null),
+		moment(time, zone)
+	].join(", ");
+}
+function milestoneWords({ items }, zone) {
+	const words = items.map((pin) => pinWords(pin, zone));
+	return words.length === 1 ? words.join("") : `${String(words.length)} milestones: ${words.join("; ")}`;
+}
+function taskStatus(task, at) {
+	const span = spanOf(task);
+	const length = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
+	if (task.state === "failed" || task.state === "cancelled") return `${task.state === "failed" ? "Failed" : "Cancelled"}${length === null ? "" : ` · ${length}`}`;
+	if (!task.active || isRunning(task)) return length ?? (task.active ? "Not started" : "–");
+	return task.reportedAt === null || task.evidence === "unverified" ? "Not verified" : `Last seen ${duration(at - Date.parse(task.reportedAt))} ago`;
+}
+function quietWords(tasks, at) {
+	const running = tasks.filter(isRunning);
+	const last = Math.max(...running.map(({ quietSince }) => quietSince === null ? 1e400 : Date.parse(quietSince)));
+	return running.length === 0 || last === 1e400 ? null : `quiet for ${duration(at - last)}`;
+}
+// client/timeline/zoom.ts
+var SLACK = 6;
+function columnOf(panel) {
+	return panel.querySelector("[data-column]")?.getBoundingClientRect() ?? null;
+}
+function timeUnder(x, { left, width }, { window: { from, to } }) {
+	return from + (to - from) * Math.min(1, Math.max(0, (x - left) / width));
+}
+function useDragToZoom(panel, isZoomed, onZoom) {
+	const momentNow = useMomentNow();
+	const zoom = import_react.useEffectEvent(onZoom);
+	const isZoomedNow = import_react.useEffectEvent(() => isZoomed);
+	import_react.useEffect(() => {
+		const root = panel.current;
+		if (root === null) return void 0;
+		const stop = new AbortController();
+		const { signal } = stop;
+		let drag = null;
+		const draw = (span) => {
+			if (span === null) {
+				root.removeAttribute("data-dragging");
+				return;
+			}
+			root.setAttribute("data-dragging", "");
+			for (const mark of root.querySelectorAll(".tl-drag")) {
+				mark.style.setProperty("--drag-a", String(Math.min(span.a, span.b)));
+				mark.style.setProperty("--drag-b", String(Math.max(span.a, span.b)));
+			}
+		};
+		const swallowClick = () => {
+			const guard = new AbortController();
+			root.addEventListener("click", (event) => {
+				if (event.detail === 0) return;
+				event.preventDefault();
+				event.stopPropagation();
+			}, {
+				capture: true,
+				signal: guard.signal
+			});
+			setTimeout(() => {
+				guard.abort();
+			}, 0);
+		};
+		root.addEventListener("pointerdown", (event) => {
+			const column = columnOf(root);
+			const isPlain = event.button === 0 && event.isPrimary && event.pointerType !== "touch";
+			if (drag !== null || column === null || !isPlain || !(event.target instanceof Element)) return;
+			if (event.target.closest("[data-track]") === null || event.target.closest("[data-pin]") !== null) return;
+			const moment = momentNow();
+			const isShortest = moment.window.to - moment.window.from <= MINUTE$1;
+			if (event.clientX < column.left || event.clientX > column.right || isShortest) return;
+			drag = {
+				pointer: event.pointerId,
+				x: event.clientX,
+				start: timeUnder(event.clientX, column, moment),
+				state: "pressed"
+			};
+		}, { signal });
+		window.addEventListener("pointermove", (event) => {
+			const column = columnOf(root);
+			if (drag?.pointer !== event.pointerId || drag.state === "cancelled" || column === null) return;
+			if (drag.state === "pressed" && Math.abs(event.clientX - drag.x) < SLACK) return;
+			drag.state = "dragging";
+			draw({
+				a: momentNow().minute(drag.start),
+				b: momentNow().minute(timeUnder(event.clientX, column, momentNow()))
+			});
+		}, { signal });
+		window.addEventListener("pointerup", (event) => {
+			if (drag?.pointer !== event.pointerId) return;
+			const { state, start } = drag;
+			const column = columnOf(root);
+			drag = null;
+			draw(null);
+			if (state === "pressed") return;
+			swallowClick();
+			if (state === "cancelled" || column === null) return;
+			const moment = momentNow();
+			zoom(zoomedTo(moment.window, start, timeUnder(event.clientX, column, moment), moment.now));
+		}, { signal });
+		window.addEventListener("pointercancel", () => {
+			drag = null;
+			draw(null);
+		}, { signal });
+		root.addEventListener("dblclick", (event) => {
+			if (event.target instanceof Element && event.target.closest("[data-axis]") !== null && event.target.closest("[data-pin]") === null) zoom(null);
+		}, { signal });
+		document.addEventListener("keydown", (event) => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			if (!(event.target === document.body || event.target instanceof Node && root.contains(event.target)) || document.querySelector(":popover-open, dialog[open]") !== null) return;
+			if (drag?.state === "dragging") {
+				drag.state = "cancelled";
+				draw(null);
+			} else if (isZoomedNow()) zoom(null);
+			else return;
+			event.preventDefault();
+		}, { signal });
+		return () => {
+			draw(null);
+			stop.abort();
+		};
+	}, [panel, momentNow]);
+}
+// client/timeline/axis.tsx
+var HEIGHT = 44;
+function Navigator({ work, count, isComplete }) {
+	const { window, at } = useMoment();
+	const { counts, peak } = concurrencyIn(work, window, at);
+	const top = Math.max(peak, 4) + .6;
+	const y = (value) => HEIGHT - value / top * HEIGHT;
+	const known = Math.max(0, Math.min(1, (Math.min(window.to, at) - window.from) / (window.to - window.from)) * 100);
+	const x = (step) => step / counts.length * known;
+	const line = counts.map((value, step) => `${step === 0 ? "M0 " : "V"}${y(value).toFixed(2)}H${x(step + 1).toFixed(3)}`).join("");
+	return import_jsx_runtime.jsxs("div", {
+		className: "tl-grid items-end pt-0.5",
+		children: [import_jsx_runtime.jsxs("p", {
+			className: "flex items-center gap-2 pb-1.5",
+			children: [import_jsx_runtime.jsxs("b", {
+				className: "font-mono text-[1.375rem]/none font-semibold tracking-tight",
+				children: [count, isComplete ? "" : "+"]
+			}), import_jsx_runtime.jsxs("span", {
+				className: "text-2xs/tight text-sub",
+				children: [import_jsx_runtime.jsx("span", {
+					className: "block",
+					children: isComplete ? "running now" : "running now at least, because not everything could be read"
+				}), import_jsx_runtime.jsxs("span", {
+					className: "block font-semibold text-sky",
+					children: [
+						"peak ",
+						peak,
+						" in window"
+					]
+				})]
+			})]
+		}), import_jsx_runtime.jsxs("div", {
+			className: "relative h-11 select-none",
+			"data-track": "",
+			children: [import_jsx_runtime.jsxs("svg", {
+				"aria-label": `Work side by side: up to ${String(peak)} at once in this window`,
+				className: "absolute inset-0 size-full",
+				preserveAspectRatio: "none",
+				role: "img",
+				viewBox: `0 0 100 ${String(HEIGHT)}`,
+				children: [
+					[
+						2,
+						4,
+						6,
+						8
+					].filter((value) => value < top).map((value) => import_jsx_runtime.jsx("line", {
+						className: "tl-level",
+						x1: "0",
+						x2: "100",
+						y1: y(value),
+						y2: y(value)
+					}, value)),
+					import_jsx_runtime.jsx("path", {
+						className: "tl-area",
+						d: `${line}V${String(HEIGHT)}H0Z`
+					}),
+					import_jsx_runtime.jsx("path", {
+						className: "tl-line",
+						d: line
+					})
+				]
+			}), import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "tl-drag"
+			})]
+		})]
+	});
+}
+var ROOM_FOR_NOW = .06;
+function Axis({ milestones, plan, zone, selected, children }) {
+	const { window, now } = useMoment();
+	const place = usePlace();
+	const length = window.to - window.from;
+	const ticks = ticksIn(window, offsetIn(zone));
+	const step = (ticks[1]?.time ?? window.to) - (ticks[0]?.time ?? window.from);
+	const marks = cluster(milestonesIn(milestones, window, plan), window);
+	const isNowInside = now >= window.from && now <= window.to;
+	return import_jsx_runtime.jsxs("div", {
+		className: "tl-grid tl-axis",
+		children: [
+			import_jsx_runtime.jsx("div", {
+				className: "flex items-center gap-1",
+				children
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: "relative h-full select-none",
+				"data-axis": "",
+				"data-column": "",
+				"data-track": "",
+				title: "Drag to zoom",
+				children: [
+					import_jsx_runtime.jsx("div", {
+						"aria-hidden": "true",
+						className: "absolute inset-0 overflow-x-clip font-mono text-2xs text-dim",
+						children: ticks.filter(({ time }) => !isNowInside || Math.abs(time - now) > length * ROOM_FOR_NOW).map((tick) => import_jsx_runtime.jsx("span", {
+							className: "tl-tick",
+							style: place.point(tick.time),
+							children: axisWords(tick, step, zone)
+						}, tick.time))
+					}),
+					isNowInside ? import_jsx_runtime.jsxs("span", {
+						className: "tl-now-mark",
+						children: [import_jsx_runtime.jsx("span", {
+							className: "sr-only",
+							children: "Now: "
+						}), clock(now, zone)]
+					}) : null,
+					marks.length === 0 ? null : import_jsx_runtime.jsx("ul", {
+						"aria-label": "Milestones",
+						children: marks.map((mark) => import_jsx_runtime.jsx("li", {
+							className: "contents",
+							children: import_jsx_runtime.jsx(PinButton, {
+								isSelected: mark.items.some(({ id }) => id === nameIn(selected, "milestone")),
+								mark,
+								zone
+							})
+						}, mark.primary.id))
+					}),
+					import_jsx_runtime.jsx("span", {
+						"aria-hidden": "true",
+						className: "tl-drag"
+					})
+				]
+			}),
+			import_jsx_runtime.jsx("div", {
+				className: "label text-right",
+				children: "Progress"
+			})
+		]
+	});
+}
+var PINS = {
+	"pr-opened": {
+		color: "text-sky",
+		shape: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("circle", {
+			cx: "6",
+			cy: "6",
+			fill: "none",
+			r: "4",
+			stroke: "currentColor",
+			strokeWidth: "1.8"
+		}), import_jsx_runtime.jsx("circle", {
+			cx: "6",
+			cy: "6",
+			fill: "currentColor",
+			r: "1.4"
+		})] })
+	},
+	"ci-green": {
+		color: "text-mint",
+		shape: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("circle", {
+			cx: "6",
+			cy: "6",
+			fill: "currentColor",
+			r: "5"
+		}), import_jsx_runtime.jsx("path", {
+			className: "stroke-bg",
+			d: "M3.5 6.1 5.2 7.8 8.6 4.3",
+			fill: "none",
+			strokeLinecap: "round",
+			strokeLinejoin: "round",
+			strokeWidth: "1.6"
+		})] })
+	},
+	"pr-merged": {
+		color: "text-merged",
+		shape: import_jsx_runtime.jsx("path", {
+			d: "M6 1l5 5-5 5-5-5z",
+			fill: "currentColor"
+		})
+	},
+	"plan-finished": {
+		color: "text-merged",
+		shape: import_jsx_runtime.jsx("path", {
+			d: "M2.8 10.5v-9l7.8 2.6-7.8 2.7",
+			fill: "currentColor",
+			stroke: "currentColor",
+			strokeLinecap: "round",
+			strokeWidth: "1.4"
+		})
+	}
+};
+function PinButton({ mark, zone, isSelected }) {
+	const place = usePlace();
+	const { primary, items, time } = mark;
+	const { color, shape } = PINS[primary.kind];
+	const words = milestoneWords(mark, zone);
+	const item = `milestone:${primary.id}`;
+	return import_jsx_runtime.jsxs("button", {
+		"aria-label": words,
+		"aria-pressed": isSelected,
+		className: `tl-pin ${color}`,
+		"data-pin": "",
+		"data-select": item,
+		style: place.point(time),
+		title: words,
+		type: "button",
+		children: [import_jsx_runtime.jsx("svg", {
+			"aria-hidden": "true",
+			className: "size-3",
+			viewBox: "0 0 12 12",
+			children: shape
+		}), items.length === 1 ? null : import_jsx_runtime.jsx("span", {
+			className: "font-mono text-2xs font-semibold text-ink",
+			children: items.length
+		})]
+	});
+}
+function GridLayer({ zone, panel }) {
+	const { window } = useMoment();
+	const place = usePlace();
+	const ticks = import_react.useMemo(() => ticksIn(window, offsetIn(zone)), [window, zone]);
+	return import_jsx_runtime.jsx("div", {
+		"aria-hidden": "true",
+		className: "tl-grid tl-layer",
+		children: import_jsx_runtime.jsxs("div", {
+			className: "tl-layer-column",
+			children: [
+				ticks.map(({ time }) => import_jsx_runtime.jsx("i", {
+					className: "tl-grid-line",
+					style: place.point(time)
+				}, time)),
+				import_jsx_runtime.jsx("i", { className: "tl-future" }),
+				import_jsx_runtime.jsx("i", { className: "tl-now-line" }),
+				import_jsx_runtime.jsx("span", { className: "tl-drag" }),
+				import_jsx_runtime.jsx(Crosshair, {
+					panel,
+					zone
+				})
+			]
+		})
+	});
+}
+var ROOM_FOR_TIME = .12;
+function hiddenBy(panel) {
+	const [head, rows] = [panel.querySelector(".tl-head"), panel.querySelector("[data-rows]")].map((part) => part?.getBoundingClientRect());
+	return head === void 0 || rows === void 0 ? 0 : Math.max(0, head.bottom - rows.top);
+}
+function Crosshair({ zone, panel }) {
+	const momentNow = useMomentNow();
+	const place = usePlace();
+	const [pointer, setPointer] = import_react.useState(null);
+	import_react.useEffect(() => {
+		const root = panel.current;
+		if (root === null) return void 0;
+		const stop = new AbortController();
+		root.addEventListener("pointermove", ({ clientX, target, pointerType }) => {
+			const column = columnOf(root);
+			const isOver = column !== null && clientX >= column.left && clientX <= column.right && target instanceof Element && target.closest("[data-rows]") !== null;
+			setPointer(isOver && pointerType !== "touch" ? {
+				time: timeUnder(clientX, column, momentNow()),
+				top: hiddenBy(root)
+			} : null);
+		}, { signal: stop.signal });
+		root.addEventListener("pointerleave", () => {
+			setPointer(null);
+		}, { signal: stop.signal });
+		return () => {
+			stop.abort();
+		};
+	}, [panel, momentNow]);
+	if (pointer === null) return null;
+	const { time, top } = pointer;
+	const { from, to } = momentNow().window;
+	return import_jsx_runtime.jsx("i", {
+		className: "tl-cross",
+		"data-side": time > to - (to - from) * ROOM_FOR_TIME ? "end" : "start",
+		style: place.point(time),
+		children: import_jsx_runtime.jsx("b", {
+			style: { marginTop: `${String(top)}px` },
+			children: clock(time, zone, true)
+		})
+	});
+}
+// client/timeline/colors.ts
+var PHASE_COLORS = {
+	planning: "var(--color-sky)",
+	implementation: "var(--color-mint)",
+	review: "var(--color-violet)",
+	failed: "var(--color-rose)",
+	waiting: "var(--color-amber)",
+	merged: "var(--color-merged)",
+	"in-progress": "var(--color-mint)"
+};
+var SESSION_COLOR = "var(--color-violet)";
+var UNKNOWN_COLOR = "var(--color-dim)";
+var PROVIDER_COLORS = {
+	claude: "var(--color-amber)",
+	codex: "var(--color-sky)",
+	antigravity: "var(--color-violet)",
+	other: UNKNOWN_COLOR
+};
+function taskColor(task, mode, planColor) {
+	if (phaseOf(task) === "failed") return PHASE_COLORS.failed;
+	if (mode === "model") return PROVIDER_COLORS[providerOf(task)];
+	if (isSession(task)) return SESSION_COLOR;
+	return mode === "plan" ? planColor : PHASE_COLORS[phaseOf(task)];
+}
+function planColors(names) {
+	const used = new Set();
+	return new Map(names.toSorted().map((name) => {
+		const first = hash(name) % 10;
+		const free = Array.from({ length: 10 }, (_, step) => (first + step) % 10).find((hue) => !used.has(hue)) ?? first;
+		used.add(free);
+		return [name, `var(--tl-plan-${String(free + 1)})`];
+	}));
+}
+function hash(text) {
+	return Array.from(text, (letter) => letter.codePointAt(0) ?? 0).reduce((sum, code) => Math.imul(sum ^ code, 16777619), 0x811c9dc5) >>> 0;
+}
+// client/timeline/legend.ts
+var PROVIDERS = [
+	"claude",
+	"codex",
+	"antigravity"
+];
+function legendOf({ plans, others }, mode, colors, nameOf) {
+	const segments = plans.flatMap(({ slices }) => slices.flatMap((slice) => slice.segments));
+	const phases = new Set(segments.map(({ phase }) => phase));
+	const solid = (name, color) => ({
+		name,
+		color,
+		look: "solid"
+	});
+	const some = (entry, isThere) => isThere ? [entry] : [];
+	const has = (phase) => phases.has(phase);
+	const byMode = () => {
+		if (mode === "status") return [
+			solid("Planning", PHASE_COLORS.planning),
+			solid("Implementation", PHASE_COLORS.implementation),
+			solid("Review", PHASE_COLORS.review)
+		];
+		if (mode === "plan") return plans.map(({ node }) => solid(node.plan.title, colors.get(node.name) ?? "var(--color-dim)"));
+		const used = new Set([...segments.filter(({ phase }) => phase !== "failed").flatMap(({ runs }) => runs.map(({ provider }) => provider)), ...others?.providers ?? []]);
+		return [...PROVIDERS.filter((provider) => used.has(provider)).map((provider) => solid(nameOf(provider), PROVIDER_COLORS[provider])), ...some(solid("Not known", UNKNOWN_COLOR), used.has("other"))];
+	};
+	return [
+		...byMode(),
+		...some({
+			name: "In progress",
+			color: mode === "status" ? PHASE_COLORS["in-progress"] : UNKNOWN_COLOR,
+			look: "outlined"
+		}, has("in-progress")),
+		...some({
+			name: "Failed",
+			color: PHASE_COLORS.failed,
+			look: "low"
+		}, has("failed")),
+		...some(solid("Ad-hoc session", SESSION_COLOR), mode !== "model" && (others?.sessions ?? 0) > 0),
+		...some(solid("No plan", UNKNOWN_COLOR), mode === "plan" && (others?.unlinked ?? 0) > 0),
+		{
+			name: "Waiting",
+			color: PHASE_COLORS.waiting,
+			look: "hatched"
+		},
+		{
+			name: "Merged",
+			color: PHASE_COLORS.merged,
+			look: "diamond"
+		},
+		{
+			name: "Running now",
+			color: PHASE_COLORS.implementation,
+			look: "live"
+		},
+		...some({
+			name: "Quiet for long",
+			color: PHASE_COLORS.waiting,
+			look: "quiet"
+		}, segments.some(({ isQuiet }) => isQuiet))
+	];
+}
+// client/timeline/pieces.ts
+function piecesOf({ slice, segments }, mode, planColor) {
+	const isTinted = slice.state === "merged" && mode === "status";
+	return segments.flatMap((segment, index) => {
+		const { phase, from, to } = segment;
+		const isLast = index === segments.length - 1;
+		const cap = !segment.isGrowing ? null : segment.isQuiet ? "quiet" : "live";
+		const piece = {
+			phase,
+			from,
+			to,
+			since: from,
+			cap,
+			isFirst: index === 0,
+			isLast,
+			look: lookOf(phase, isTinted),
+			color: PHASE_COLORS[phase]
+		};
+		if (phase === "waiting" || phase === "failed") return [piece];
+		if (isTinted) return [{
+			...piece,
+			color: PHASE_COLORS.merged
+		}];
+		if (mode === "plan") return [{
+			...piece,
+			color: planColor
+		}];
+		if (mode === "status" || phase === "merged") return [piece];
+		if (phase === "in-progress") return [{
+			...piece,
+			color: UNKNOWN_COLOR
+		}];
+		const parts = [];
+		for (const run of segment.runs) {
+			const color = PROVIDER_COLORS[run.provider];
+			const last = parts.at(-1);
+			if (last?.color === color) last.to = run.to;
+			else parts.push({
+				...piece,
+				from: run.from,
+				to: run.to,
+				color
+			});
+		}
+		return parts.map((part, place) => {
+			const isEnd = place === parts.length - 1;
+			return {
+				...part,
+				isFirst: piece.isFirst && place === 0,
+				isLast: isLast && isEnd,
+				cap: isEnd ? cap : null
+			};
+		});
+	});
+}
+function lookOf(phase, isTinted) {
+	if (phase === "waiting") return "hatched";
+	if (phase === "failed") return "low";
+	if (phase === "in-progress") return "outlined";
+	return isTinted || phase === "merged" ? "tinted" : "solid";
+}
+function cutOf(span, window, at) {
+	if (!isInside(span, window, at)) return "outside";
+	return [...span.from < window.from ? ["start"] : [], ...Math.min(span.to, at) > window.to ? ["end"] : []].join(" ");
+}
+var ROOM_FOR_LAST = .09;
+var ROOM_FOR_PHASE = .12;
+function labelOf({ slice, segments }, { phase, from, to, since, isLast }, window, at) {
+	if ((Math.min(to, at, window.to) - Math.max(from, window.from)) / (window.to - window.from) < (isLast ? ROOM_FOR_LAST : ROOM_FOR_PHASE)) return "";
+	if (!isLast) return phaseWord(phase, null);
+	if (slice.state === "merged") return `Merged${slice.mergePr === null ? "" : ` · PR #${String(slice.mergePr)}`}`;
+	return `${phaseWord(phase, segments.at(-1)?.waitsFor ?? null)} · ${duration(Math.min(to, at) - since)}`;
+}
+// client/timeline/bars.tsx
+function SliceLane({ node, mode, planColor }) {
+	return import_jsx_runtime.jsxs("div", {
+		"aria-hidden": "true",
+		className: "tl-lane",
+		children: [
+			piecesOf(node, mode, planColor).map((piece) => import_jsx_runtime.jsx(Bar, {
+				node,
+				piece
+			}, piece.from)),
+			node.mergedAt === null ? null : import_jsx_runtime.jsx(Diamond, { time: node.mergedAt }),
+			import_jsx_runtime.jsx(LaneHint, { node })
+		]
+	});
+}
+function Bar({ piece, node = null, size = null, lane }) {
+	const { span } = usePlace();
+	const cut = useMoving(({ window, at }) => cutOf(piece, window, at));
+	if (cut === "outside") return null;
+	const cap = cut.includes("end") ? null : piece.cap;
+	return import_jsx_runtime.jsx("i", {
+		className: `tl-bar tl-${piece.look} ${size === null ? "" : `tl-${size}`}`,
+		"data-cap": cap,
+		"data-cut": cut,
+		"data-ends": `${piece.isFirst ? "first" : ""} ${piece.isLast ? "last" : ""}`,
+		"data-phase": piece.phase,
+		style: {
+			"--c": piece.color,
+			...span(piece),
+			...lane
+		},
+		children: node === null ? null : import_jsx_runtime.jsx(BarLabel, {
+			node,
+			piece
+		})
+	});
+}
+function BarLabel({ node, piece }) {
+	const label = useMoving(({ window, at }) => labelOf(node, piece, window, at));
+	return label === "" ? null : import_jsx_runtime.jsx("b", { children: label });
+}
+function Diamond({ time }) {
+	const { point } = usePlace();
+	return useMoving(({ window }) => time >= window.from && time <= window.to) ? import_jsx_runtime.jsx("i", {
+		className: "tl-diamond",
+		style: point(time)
+	}) : null;
+}
+function LaneHint({ node }) {
+	const side = useMoving(({ window, at }) => hintOf(node, window, at)?.side ?? null);
+	const text = useMoving(({ window, at }) => hintOf(node, window, at)?.text ?? null);
+	return side === null ? null : import_jsx_runtime.jsx("span", {
+		className: "tl-hint",
+		"data-side": side,
+		children: text
+	});
+}
+function PlanPreview({ slices, completedAt, mode, planColor }) {
+	const lanes = useMoving(({ window, at }) => previewLanes(slices, window, at).lanes.map(({ slice }) => slice.ref).join(" ")).split(" ").flatMap((ref) => slices.find(({ slice }) => slice.ref === ref) ?? []);
+	return import_jsx_runtime.jsxs("div", {
+		"aria-hidden": "true",
+		className: "tl-lane",
+		children: [
+			lanes.map((node, index) => piecesOf(node, mode, planColor).map((piece) => import_jsx_runtime.jsx(Bar, {
+				lane: { "--lane": index - (lanes.length - 1) / 2 },
+				piece,
+				size: "mini"
+			}, `${node.slice.ref} ${String(piece.from)}`))),
+			completedAt === null ? null : import_jsx_runtime.jsx(Diamond, { time: completedAt }),
+			lanes.length === 0 && completedAt === null ? import_jsx_runtime.jsx("span", {
+				className: "tl-hint",
+				"data-side": "start",
+				children: "No activity in this window"
+			}) : null
+		]
+	});
+}
+function PlanLine({ slices, completedAt }) {
+	const { span } = usePlace();
+	const segments = slices.flatMap((node) => node.segments);
+	const whole = {
+		from: Math.min(...segments.map(({ from }) => from)),
+		to: Math.max(...segments.map(({ to }) => to))
+	};
+	const isShown = useMoving(({ window, at }) => isInside(whole, window, at));
+	return import_jsx_runtime.jsxs("div", {
+		"aria-hidden": "true",
+		className: "tl-lane",
+		children: [isShown ? import_jsx_runtime.jsx("i", {
+			className: "tl-bar tl-hairline",
+			style: span(whole)
+		}) : null, completedAt === null ? null : import_jsx_runtime.jsx(Diamond, { time: completedAt })]
+	});
+}
+function TaskLane({ task, mode, planColor }) {
+	const span = spanOf(task);
+	const phase = phaseOf(task);
+	const cap = !isRunning(task) ? null : task.quietSince === null ? "live" : "quiet";
+	return import_jsx_runtime.jsx("div", {
+		"aria-hidden": "true",
+		className: "tl-lane",
+		children: span === null ? null : import_jsx_runtime.jsx(Bar, {
+			piece: {
+				...span,
+				phase,
+				cap,
+				color: taskColor(task, mode, planColor),
+				look: phase === "failed" ? "low" : "solid",
+				isFirst: true,
+				isLast: true,
+				since: span.from
+			},
+			size: "thin"
+		})
+	});
+}
+function BlipLane({ tasks, mode }) {
+	return import_jsx_runtime.jsx("div", {
+		"aria-hidden": "true",
+		className: "tl-lane",
+		children: tasks.map((task) => import_jsx_runtime.jsx(Blip, {
+			mode,
+			task
+		}, task.id))
+	});
+}
+function Blip({ task, mode }) {
+	const { span: place } = usePlace();
+	const span = spanOf(task);
+	const isShown = useMoving(({ window, at }) => span !== null && isInside(span, window, at));
+	if (span === null || !isShown) return null;
+	const cap = !isRunning(task) ? null : task.quietSince === null ? "live" : "quiet";
+	return import_jsx_runtime.jsx("i", {
+		className: "tl-bar tl-blip",
+		"data-cap": cap,
+		"data-kind": isSession(task) ? "session" : "task",
+		style: {
+			"--c": taskColor(task, mode, UNKNOWN_COLOR),
+			...place(span)
+		}
+	});
+}
+// client/timeline/rows.tsx
+var Rows = import_react.memo(function Rows({ shown, opened, selected, color, zone, layout, planColors }) {
+	const { others, plans } = shown;
+	const colorOf = (plan) => planColors.get(plan) ?? "var(--color-dim)";
+	const group = others === null ? null : import_jsx_runtime.jsx(OthersGroup, {
+		isOpen: opened["sessions"] ?? others.running > 0,
+		mode: color,
+		others,
+		selected,
+		zone
+	}, "others");
+	const isFirst = others !== null && others.running > 0;
+	const sliceRows = (nodes, isFlat) => nodes.map((node) => import_jsx_runtime.jsx(SliceRow, {
+		isFlat,
+		isOpen: opened[`slice:${node.slice.ref}`] ?? isOpenAtFirst(node),
+		isSelected: nameIn(selected, "slice") === node.slice.ref,
+		mode: color,
+		node,
+		planColor: colorOf(node.slice.plan),
+		selectedTask: node.tasks.find(({ id }) => id === nameIn(selected, "task"))?.id ?? null,
+		zone
+	}, node.slice.ref));
+	return import_jsx_runtime.jsxs("ul", {
+		"aria-label": layout === "flat" ? "Slices" : "Plans",
+		className: "relative",
+		children: [
+			isFirst ? group : null,
+			layout === "flat" ? sliceRows(flatSlices(shown), true) : plans.map((plan) => import_jsx_runtime.jsx(PlanGroup, {
+				isOpen: opened[`plan:${plan.node.name}`] ?? true,
+				isSelected: nameIn(selected, "plan") === plan.node.name,
+				mode: color,
+				plan,
+				planColor: colorOf(plan.node.name),
+				children: sliceRows(plan.slices, false)
+			}, plan.node.name)),
+			isFirst ? null : group
+		]
+	});
+});
+function isOpenAtFirst({ slice, tasks, isRunning: runs }) {
+	return runs && showsTasks(slice, tasks);
+}
+function openable({ plans, others }) {
+	return [...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(({ tasks }) => tasks.length > 0).map(({ slice }) => `slice:${slice.ref}`)]), ...others === null ? [] : ["sessions"]];
+}
+function rowWith(task, { plans, others }) {
+	const isIt = ({ id }) => id === task;
+	if (others?.tasks.some(isIt) === true) return "sessions";
+	const node = plans.flatMap(({ slices }) => slices).find(({ tasks }) => tasks.some(isIt));
+	return node === void 0 ? null : `slice:${node.slice.ref}`;
+}
+function Row({ item, isSelected, title, below, mark = null, depth, look, toggle = null, lane, status, children = null }) {
+	const id = import_react.useId();
+	const isTask = look === "task";
+	return import_jsx_runtime.jsxs("div", {
+		className: "tl-grid tl-row",
+		"data-look": look,
+		"data-selected": isSelected,
+		children: [
+			import_jsx_runtime.jsxs("div", {
+				className: "flex min-w-0 items-center gap-2",
+				style: { paddingLeft: `${String(depth * 1.25)}rem` },
+				children: [
+					toggle === null ? import_jsx_runtime.jsx("span", { className: "w-5 flex-none" }) : import_jsx_runtime.jsx("button", {
+						"aria-controls": toggle.isOpen ? toggle.controls : void 0,
+						"aria-expanded": toggle.isOpen,
+						"aria-label": toggle.name,
+						className: "tl-chevron",
+						"data-toggle": item,
+						type: "button",
+						children: import_jsx_runtime.jsx("svg", {
+							"aria-hidden": "true",
+							viewBox: "0 0 10 10",
+							children: import_jsx_runtime.jsx("path", { d: "M3.5 1.5 7 5 3.5 8.5" })
+						})
+					}),
+					mark,
+					import_jsx_runtime.jsxs("div", {
+						className: isTask ? "flex min-w-0 items-baseline gap-1.5" : "min-w-0 flex-1",
+						children: [import_jsx_runtime.jsx("button", {
+							"aria-describedby": `${id}-status`,
+							"aria-pressed": isSelected,
+							className: "tl-select",
+							"data-select": item,
+							title,
+							type: "button",
+							children: title
+						}), import_jsx_runtime.jsx("div", {
+							className: "truncate text-2xs text-dim",
+							children: below
+						})]
+					})
+				]
+			}),
+			lane,
+			import_jsx_runtime.jsx("div", {
+				className: "flex min-w-0 flex-col items-end gap-0.5 pr-0.5 text-right",
+				id: `${id}-status`,
+				children: status
+			}),
+			children
+		]
+	});
+}
+function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor, children }) {
+	const id = import_react.useId();
+	const { plan, name, isComplete, completedAt, merged } = node;
+	const total = node.slices.length;
+	return import_jsx_runtime.jsxs("li", {
+		className: "tl-group",
+		children: [import_jsx_runtime.jsx(Row, {
+			below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+				activeSlices(node),
+				" active · ",
+				total,
+				" ",
+				total === 1 ? "slice" : "slices",
+				isOpen ? null : import_jsx_runtime.jsx(LeftOut, { slices })
+			] }),
+			depth: 0,
+			isSelected,
+			item: `plan:${name}`,
+			lane: isOpen ? import_jsx_runtime.jsx(PlanLine, {
+				completedAt,
+				slices
+			}) : import_jsx_runtime.jsx(PlanPreview, {
+				completedAt,
+				mode,
+				planColor,
+				slices
+			}),
+			look: "plan",
+			status: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Pips, { slices: node.slices }), import_jsx_runtime.jsxs("span", {
+				className: "text-2xs text-dim",
+				children: [
+					isComplete ? "Complete · " : "",
+					merged,
+					"/",
+					total,
+					" merged"
+				]
+			})] }),
+			title: plan.title,
+			toggle: {
+				name: `Slices of ${plan.title}`,
+				isOpen,
+				controls: id
+			}
+		}), isOpen ? import_jsx_runtime.jsx("ul", {
+			"aria-label": `Slices of ${plan.title}`,
+			id,
+			children
+		}) : null]
+	});
+}
+function LeftOut({ slices }) {
+	const left = useMoving(({ window, at }) => previewLanes(slices, window, at).left);
+	return left === 0 ? null : ` · ${String(left)} more not drawn`;
+}
+var STAGE_COLORS = {
+	...PHASE_COLORS,
+	"not-started": UNKNOWN_COLOR,
+	closed: UNKNOWN_COLOR
+};
+function Pips({ slices }) {
+	return import_jsx_runtime.jsx("span", {
+		"aria-hidden": "true",
+		className: "flex flex-wrap justify-end gap-[2.5px]",
+		children: slices.map((node) => import_jsx_runtime.jsx("i", {
+			className: "tl-pip",
+			"data-stage": node.stage,
+			style: { "--c": STAGE_COLORS[node.stage] },
+			title: `${node.slice.id}: ${stageWord(node)}`
+		}, node.slice.ref))
+	});
+}
+function Ring({ stage }) {
+	return import_jsx_runtime.jsx("span", {
+		"aria-hidden": "true",
+		className: "inline-flex flex-none",
+		"data-ring": stage,
+		children: stage !== "failed" && stage !== "closed" && stage !== "in-progress" ? import_jsx_runtime.jsx(StageMark, { stage }) : import_jsx_runtime.jsx("i", {
+			className: "size-3.25 rounded-full border-[1.5px]",
+			style: { borderColor: STAGE_COLORS[stage] }
+		})
+	});
+}
+var SliceRow = import_react.memo(function SliceRow({ node, isFlat, isOpen, isSelected, selectedTask, mode, planColor, zone }) {
+	const id = import_react.useId();
+	const { slice, stage, tasks } = node;
+	const depth = isFlat ? 0 : 1;
+	const isShown = isOpen && tasks.length > 0;
+	return import_jsx_runtime.jsxs("li", { children: [import_jsx_runtime.jsx(Row, {
+		below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			import_jsx_runtime.jsx("span", {
+				className: "font-mono text-sub",
+				children: isFlat ? slice.ref : `#${slice.id}`
+			}),
+			tasks.length === 0 ? null : ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}`,
+			import_jsx_runtime.jsx(Alarm, { node })
+		] }),
+		depth,
+		isSelected,
+		item: `slice:${slice.ref}`,
+		lane: import_jsx_runtime.jsx(SliceLane, {
+			mode,
+			node,
+			planColor
+		}),
+		look: "slice",
+		mark: import_jsx_runtime.jsx(Ring, { stage }),
+		status: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
+			className: "text-2xs font-semibold",
+			style: { color: STAGE_COLORS[stage] },
+			children: stageWord(node)
+		}), import_jsx_runtime.jsx(Detail, { node })] }),
+		title: slice.title,
+		toggle: tasks.length === 0 ? null : {
+			name: `Tasks of ${slice.title}`,
+			isOpen,
+			controls: id
+		},
+		children: import_jsx_runtime.jsx("span", {
+			className: "sr-only",
+			children: phasesInWords(node, zone)
+		})
+	}), isShown ? import_jsx_runtime.jsx("ul", {
+		"aria-label": `Tasks of ${slice.title}`,
+		id,
+		children: tasks.map((task) => import_jsx_runtime.jsx(TaskRow, {
+			depth: isFlat ? 1 : 2,
+			isSelected: task.id === selectedTask,
+			mode,
+			planColor,
+			sliceTitle: slice.title,
+			task
+		}, task.id))
+	}) : null] });
+});
+function Detail({ node }) {
+	return import_jsx_runtime.jsx("span", {
+		className: "font-mono text-2xs text-dim",
+		children: useMoving(({ at }) => statusDetail(node, at))
+	});
+}
+function Alarm({ node }) {
+	const words = useMoving(({ at }) => quietWords(node.tasks, at) ?? (node.stage === "waiting" && isLongWait(node.segments, at) ? "a long wait" : null));
+	return words === null ? null : import_jsx_runtime.jsxs("span", {
+		className: "font-semibold text-amber",
+		children: [" · ", words]
+	});
+}
+var TaskRow = import_react.memo(function TaskRow({ task, sliceTitle, depth, isSelected, mode, planColor }) {
+	const model = task.model === null ? null : modelName(task.model);
+	const isNamed = task.title !== sliceTitle;
+	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsx(Row, {
+		below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [[model, isNamed ? task.role : null].filter((part) => part !== null).join(" · "), import_jsx_runtime.jsx(TaskAlarm, { task })] }),
+		depth,
+		isSelected,
+		item: `task:${task.id}`,
+		lane: import_jsx_runtime.jsx(TaskLane, {
+			mode,
+			planColor,
+			task
+		}),
+		look: "task",
+		mark: import_jsx_runtime.jsx(ProviderMark, { provider: providerOf(task) }),
+		status: import_jsx_runtime.jsx(TaskDetail, { task }),
+		title: isNamed ? task.title : task.role
+	}) });
+});
+function TaskDetail({ task }) {
+	return import_jsx_runtime.jsx("span", {
+		className: "font-mono text-2xs text-dim",
+		children: useMoving(({ at }) => taskStatus(task, at))
+	});
+}
+function TaskAlarm({ task }) {
+	const words = useMoving(({ at }) => quietWords([task], at));
+	return words === null ? null : import_jsx_runtime.jsxs("span", {
+		className: "font-semibold text-amber",
+		children: [" · ", words]
+	});
+}
+function OthersGroup({ others, isOpen, selected, mode }) {
+	const id = import_react.useId();
+	const { tasks, sessions, unlinked, running } = others;
+	return import_jsx_runtime.jsxs("li", {
+		className: "tl-group",
+		children: [import_jsx_runtime.jsx(Row, {
+			below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+				sessions,
+				" ",
+				sessions === 1 ? "session" : "sessions",
+				unlinked === 0 ? null : ` · ${String(unlinked)} unlinked`
+			] }),
+			depth: 0,
+			isSelected: selected === "sessions",
+			item: "sessions",
+			lane: import_jsx_runtime.jsx(BlipLane, {
+				mode,
+				tasks
+			}),
+			look: "plan",
+			status: running > 0 ? import_jsx_runtime.jsxs("span", {
+				className: "text-2xs font-semibold text-mint",
+				children: ["Active · ", running]
+			}) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
+				className: "text-2xs font-semibold text-dim",
+				children: "Idle"
+			}), import_jsx_runtime.jsx(LastUse, { at: others.lastAt })] }),
+			title: "Ad-hoc sessions",
+			toggle: {
+				name: "Ad-hoc sessions and tasks",
+				isOpen,
+				controls: id
+			}
+		}), isOpen ? import_jsx_runtime.jsx("ul", {
+			"aria-label": "Ad-hoc sessions and tasks",
+			id,
+			children: import_jsx_runtime.jsx(TaskRows, {
+				depth: 1,
+				mode,
+				selected,
+				tasks
+			})
+		}) : null]
+	});
+}
+function LastUse({ at: last }) {
+	const words = useMoving(({ at }) => last === null ? null : `last ${duration(at - last)} ago`);
+	return words === null ? null : import_jsx_runtime.jsx("span", {
+		className: "font-mono text-2xs text-dim",
+		children: words
+	});
+}
+function TaskRows({ tasks, depth, mode, selected }) {
+	return tasks.map((task) => import_jsx_runtime.jsx(TaskRow, {
+		depth,
+		isSelected: nameIn(selected, "task") === task.id,
+		mode,
+		planColor: UNKNOWN_COLOR,
+		sliceTitle: null,
+		task
+	}, task.id));
+}
+var TasksOnly = import_react.memo(function TasksOnly({ tasks, mode, selected }) {
+	const running = tasks.filter(isRunning);
+	const earlier = tasks.filter((task) => !isRunning(task));
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [running.length === 0 ? import_jsx_runtime.jsx("p", {
+		className: "relative px-3 py-3 text-sub",
+		children: "Nothing runs right now."
+	}) : import_jsx_runtime.jsx("ul", {
+		"aria-label": "Running",
+		className: "relative",
+		children: import_jsx_runtime.jsx(TaskRows, {
+			depth: 0,
+			mode,
+			selected,
+			tasks: running
+		})
+	}), earlier.length === 0 ? null : import_jsx_runtime.jsxs("details", {
+		className: "relative border-t border-edge",
+		open: earlier.some(({ id }) => id === nameIn(selected, "task")) || void 0,
+		children: [import_jsx_runtime.jsxs("summary", {
+			className: "px-3 py-2 font-medium text-sub hover:text-ink",
+			children: [
+				"Earlier (",
+				earlier.length,
+				")"
+			]
+		}), import_jsx_runtime.jsx("ul", {
+			"aria-label": "Earlier",
+			children: import_jsx_runtime.jsx(TaskRows, {
+				depth: 0,
+				mode,
+				selected,
+				tasks: earlier
+			})
+		})]
+	})] });
+});
+// client/timeline/toolbar.tsx
+var RANGES = [
+	{
+		value: "30m",
+		label: "30m"
+	},
+	{
+		value: "2h",
+		label: "2h"
+	},
+	{
+		value: "6h",
+		label: "6h"
+	},
+	{
+		value: "24h",
+		label: "24h"
+	},
+	{
+		value: "all",
+		label: "All"
+	}
+];
+var ZONES = [{
+	value: "local",
+	label: "Local"
+}, {
+	value: "utc",
+	label: "UTC"
+}];
+var LAYOUTS = [{
+	value: "plans",
+	label: "By plan"
+}, {
+	value: "flat",
+	label: "Flat"
+}];
+var COLORS = [
+	{
+		value: "status",
+		label: "Status"
+	},
+	{
+		value: "model",
+		label: "Model"
+	},
+	{
+		value: "plan",
+		label: "Plan"
+	}
+];
+function Toolbar({ view, onChange, onPan, merged, legend, notice }) {
+	const { range, custom, zone, layout, color, showsMerged } = view;
+	const isLive = custom === null;
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsxs("div", {
+			className: "flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2",
+			children: [
+				import_jsx_runtime.jsx(Choice, {
+					label: "Range of time",
+					options: RANGES,
+					value: range,
+					onChange: (value) => {
+						onChange({
+							range: value,
+							custom: null
+						});
+					}
+				}),
+				import_jsx_runtime.jsxs("div", {
+					className: "flex items-center gap-0.5",
+					children: [
+						import_jsx_runtime.jsx(IconButton, {
+							icon: "back",
+							label: "Earlier",
+							onClick: () => {
+								onPan(-1);
+							}
+						}),
+						import_jsx_runtime.jsx(Readout, { zone }),
+						import_jsx_runtime.jsx(IconButton, {
+							"aria-disabled": isLive,
+							className: "aria-disabled:opacity-40",
+							icon: "forward",
+							label: "Later",
+							onClick: () => {
+								if (!isLive) onPan(1);
+							}
+						})
+					]
+				}),
+				import_jsx_runtime.jsx(Choice, {
+					label: "Time zone",
+					options: ZONES,
+					value: zone,
+					onChange: (value) => {
+						onChange({ zone: value });
+					}
+				}),
+				import_jsx_runtime.jsx(LivePill, {
+					isLive,
+					onPress: () => {
+						onChange({ custom: null });
+					}
+				}),
+				merged === null ? null : import_jsx_runtime.jsxs("div", {
+					className: "ml-auto flex flex-wrap items-center gap-2",
+					children: [import_jsx_runtime.jsx(Choice, {
+						label: "Order",
+						options: LAYOUTS,
+						value: layout,
+						onChange: (value) => {
+							onChange({ layout: value });
+						}
+					}), import_jsx_runtime.jsxs("button", {
+						"aria-pressed": showsMerged,
+						className: "group inline-flex min-h-7.5 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-sub hover:border-edge-strong hover:text-ink\n                aria-pressed:border-merged/40 aria-pressed:bg-merged/12 aria-pressed:text-merged",
+						type: "button",
+						onClick: () => {
+							onChange({ showsMerged: !showsMerged });
+						},
+						children: [
+							import_jsx_runtime.jsx("span", {
+								"aria-hidden": "true",
+								className: "size-2 rotate-45 rounded-[1.5px] border-[1.5px] border-merged group-aria-pressed:bg-merged"
+							}),
+							"Merged ",
+							import_jsx_runtime.jsx("span", {
+								className: "font-mono text-2xs font-semibold",
+								children: merged
+							})
+						]
+					})]
+				})
+			]
+		}),
+		import_jsx_runtime.jsxs("div", {
+			className: "flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 pb-2 text-2xs text-sub",
+			children: [
+				import_jsx_runtime.jsx("span", {
+					"aria-hidden": "true",
+					className: "label",
+					children: "Color"
+				}),
+				import_jsx_runtime.jsx(Choice, {
+					label: "Color",
+					options: merged === null ? COLORS.slice(0, 2) : COLORS,
+					value: color,
+					onChange: (value) => {
+						onChange({ color: value });
+					}
+				}),
+				import_jsx_runtime.jsx("ul", {
+					"aria-label": "Legend",
+					className: "flex flex-wrap items-center gap-x-3.5 gap-y-1",
+					children: legend.map(({ name, color: fill, look }) => import_jsx_runtime.jsxs("li", {
+						className: "inline-flex items-center gap-1.5",
+						children: [import_jsx_runtime.jsx("i", {
+							"aria-hidden": "true",
+							className: "tl-swatch",
+							"data-look": look,
+							style: { "--c": fill }
+						}), import_jsx_runtime.jsx("span", {
+							className: "max-w-44 truncate",
+							children: name
+						})]
+					}, `${look} ${name}`))
+				})
+			]
+		}),
+		notice === null ? null : import_jsx_runtime.jsx("p", {
+			className: "px-3 pb-2 text-2xs text-sub",
+			children: notice
+		})
+	] });
+}
+function Readout({ zone }) {
+	const words = useMoving(({ window, now }) => windowWords(window, now, zone));
+	const isLive = useMoving(({ window }) => window.isLive);
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
+		className: "px-1 font-mono text-xs",
+		"data-readout": "",
+		children: words
+	}), import_jsx_runtime.jsx("span", {
+		className: "sr-only",
+		role: "status",
+		children: isLive ? "" : words
+	})] });
+}
+function LivePill({ isLive, onPress }) {
+	const isConnected = useIsConnected();
+	return import_jsx_runtime.jsxs("button", {
+		"aria-pressed": isLive,
+		className: `inline-flex min-h-7.5 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${!isConnected ? "border-edge bg-panel text-sub" : isLive ? "border-mint/30 bg-mint/10 text-mint" : "border-edge text-sub hover:text-ink"}`,
+		title: isConnected ? "Follow now" : "The bars stopped at the last update",
+		type: "button",
+		onClick: onPress,
+		children: [import_jsx_runtime.jsx(LiveDot, { isLive: isLive && isConnected }), isConnected ? "Live" : "Paused"]
+	});
+}
+function OpenAll({ onOpen, children }) {
+	const look = "inline-grid size-5.5 place-items-center rounded-md text-sub hover:bg-hover hover:text-ink";
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsx("span", {
+			className: "label",
+			children
+		}),
+		import_jsx_runtime.jsx("button", {
+			"aria-label": "Open all rows",
+			className: look,
+			title: "Open all rows",
+			type: "button",
+			onClick: () => {
+				onOpen(true);
+			},
+			children: import_jsx_runtime.jsx("svg", {
+				"aria-hidden": "true",
+				className: "size-3.5 fill-none stroke-current stroke-[1.6]",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				viewBox: "0 0 14 14",
+				children: import_jsx_runtime.jsx("path", { d: "M4 5.5 7 2.5l3 3M4 8.5l3 3 3-3" })
+			})
+		}),
+		import_jsx_runtime.jsx("button", {
+			"aria-label": "Close all rows",
+			className: look,
+			title: "Close all rows",
+			type: "button",
+			onClick: () => {
+				onOpen(false);
+			},
+			children: import_jsx_runtime.jsx("svg", {
+				"aria-hidden": "true",
+				className: "size-3.5 fill-none stroke-current stroke-[1.6]",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				viewBox: "0 0 14 14",
+				children: import_jsx_runtime.jsx("path", { d: "M4 2.5l3 3 3-3M4 11.5l3-3 3 3" })
+			})
+		})
+	] });
+}
+// client/timeline/view.ts
+var FIRST = {
+	range: "30m",
+	custom: null,
+	zone: "local",
+	layout: "plans",
+	color: "status",
+	showsMerged: false
+};
+var views = hookstate({});
+function useView$1(projectId) {
+	return [useHookstate(views).nested(projectId).get({ noproxy: true }) ?? FIRST, (changes) => {
+		views.merge((all) => ({ [projectId]: {
+			...FIRST,
+			...all[projectId],
+			...changes
+		} }));
+	}];
+}
+// client/timeline/chart.tsx
+function Chart({ project, inbox, plan }) {
+	const [chosen, setView] = useView$1(project.id);
+	const [selected, select] = useSelection();
+	const [opened, setOpened] = import_react.useState({});
+	const panel = import_react.useRef(null);
+	const hasPlans = project.plans.length > 0;
+	const view = hasPlans ? chosen : {
+		...chosen,
+		layout: "plans",
+		color: chosen.color === "plan" ? "status" : chosen.color
+	};
+	const { range, custom, layout, color, zone, showsMerged } = view;
+	const timeline = import_react.useMemo(() => timelineOf(project, inbox), [project, inbox]);
+	const keep = import_react.useMemo(() => keptBy(selected, project), [selected, project]);
+	const shown = import_react.useMemo(() => viewOf(timeline, {
+		plan,
+		showsMerged,
+		keep
+	}), [
+		timeline,
+		plan,
+		showsMerged,
+		keep
+	]);
+	const starts = import_react.useMemo(() => earliestIn(project, shown, { plan }), [
+		project,
+		shown,
+		plan
+	]);
+	const choice = import_react.useMemo(() => ({
+		range,
+		custom
+	}), [range, custom]);
+	const work = import_react.useMemo(() => workIn(shown), [shown]);
+	const colors = import_react.useMemo(() => planColors(project.plans.map(({ name }) => name)), [project]);
+	const legend = import_react.useMemo(() => legendOf(shown, color, colors, providerName), [
+		shown,
+		color,
+		colors
+	]);
+	const [seen, setSeen] = import_react.useState(null);
+	const task = nameIn(selected, "task");
+	const row = import_react.useMemo(() => task === null ? null : rowWith(task, shown), [task, shown]);
+	const found = row === null ? null : task;
+	if (found !== seen) {
+		setSeen(found);
+		if (row !== null) setOpened((all) => ({
+			...all,
+			[row]: true
+		}));
+	}
+	const press = ({ target }) => {
+		if (!(target instanceof Element)) return;
+		const button = target.closest("[data-select], [data-toggle]") ?? target.closest(".tl-row")?.querySelector("[data-select]") ?? null;
+		const item = button?.getAttribute("data-select") ?? null;
+		const row = button?.getAttribute("data-toggle") ?? null;
+		if (row !== null) setOpened((all) => ({
+			...all,
+			[row]: button?.getAttribute("aria-expanded") !== "true"
+		}));
+		if (item !== null && isSelection(item)) select(item === selected ? null : item);
+	};
+	const isEmpty = layout === "flat" ? flatSlices(shown).length === 0 : shown.plans.length === 0;
+	return import_jsx_runtime.jsx(MovingWindow, {
+		choice,
+		starts,
+		children: import_jsx_runtime.jsxs("section", {
+			ref: panel,
+			"aria-label": "Timeline",
+			className: "rounded-xl border border-edge bg-surface",
+			onClick: press,
+			children: [
+				import_jsx_runtime.jsx(DragToZoom, {
+					isZoomed: custom !== null,
+					panel,
+					onZoom: (window) => {
+						setView({ custom: window });
+					}
+				}),
+				import_jsx_runtime.jsxs("div", {
+					className: "tl-head",
+					children: [
+						import_jsx_runtime.jsx(TimeToolbar, {
+							legend,
+							merged: hasPlans ? shown.mergedSlices : null,
+							starts,
+							view,
+							onChange: setView
+						}),
+						import_jsx_runtime.jsx(Navigator, {
+							work,
+							...runningNow(project, plan)
+						}),
+						import_jsx_runtime.jsx(Axis, {
+							milestones: project.milestones,
+							plan,
+							selected,
+							zone,
+							children: hasPlans ? import_jsx_runtime.jsx(OpenAll, {
+								onOpen: (isOpen) => {
+									setOpened(Object.fromEntries(openable(shown).map((name) => [name, isOpen])));
+								},
+								children: "Work"
+							}) : import_jsx_runtime.jsx("span", {
+								className: "label",
+								children: "Tasks"
+							})
+						})
+					]
+				}),
+				import_jsx_runtime.jsxs("div", {
+					className: "relative pb-1.5 select-none",
+					"data-rows": "",
+					"data-track": "",
+					children: [
+						import_jsx_runtime.jsx(GridLayer, {
+							panel,
+							zone
+						}),
+						hasPlans && isEmpty ? import_jsx_runtime.jsx(NothingShown, {
+							mergedSlices: shown.mergedSlices,
+							showsMerged,
+							onShowMerged: () => {
+								setView({ showsMerged: true });
+							}
+						}) : null,
+						hasPlans ? import_jsx_runtime.jsx(Rows, {
+							color,
+							layout,
+							opened,
+							planColors: colors,
+							selected,
+							shown,
+							zone
+						}) : import_jsx_runtime.jsx(TasksOnly, {
+							mode: color,
+							selected,
+							tasks: shown.others?.tasks ?? []
+						})
+					]
+				})
+			]
+		})
+	});
+}
+function keptBy(selected, { slices, tasks }) {
+	const plan = nameIn(selected, "plan");
+	if (plan !== null) return {
+		plan,
+		slice: null
+	};
+	const ref = nameIn(selected, "slice") ?? tasks.find(({ id }) => id === nameIn(selected, "task"))?.sliceRef ?? null;
+	return ref === null ? null : {
+		plan: slices.find((slice) => slice.ref === ref)?.plan ?? null,
+		slice: ref
+	};
+}
+function DragToZoom({ panel, isZoomed, onZoom }) {
+	useDragToZoom(panel, isZoomed, onZoom);
+	return null;
+}
+function TimeToolbar({ starts, ...rest }) {
+	const momentNow = useMomentNow();
+	const notice = useMoving(({ window }) => window.notice);
+	const { view, onChange } = rest;
+	return import_jsx_runtime.jsx(Toolbar, {
+		...rest,
+		notice,
+		onPan: (direction) => {
+			onChange({ custom: panned(view, momentNow().now, starts, direction) });
+		}
+	});
+}
+function NothingShown({ mergedSlices, showsMerged, onShowMerged }) {
+	const isHidden = !showsMerged && mergedSlices > 0;
+	return import_jsx_runtime.jsxs("div", {
+		className: "relative flex flex-col items-center gap-2 px-4 py-8 text-center text-sub select-text",
+		children: [import_jsx_runtime.jsx("p", { children: isHidden ? `Nothing is open here. ${String(mergedSlices)} merged ${mergedSlices === 1 ? "slice is" : "slices are"} hidden.` : "No slice was started yet." }), isHidden ? import_jsx_runtime.jsx(Button, {
+			onClick: onShowMerged,
+			children: "Show what merged"
+		}) : null]
+	});
+}
 // client/timeline/index.tsx
 function TimelineScreen() {
-	const isPhone = useIsPhone();
+	if (!useIsPhone()) return import_jsx_runtime.jsx(Screen, {
+		title: "Timeline",
+		children: import_jsx_runtime.jsx(DesktopTimeline, {})
+	});
 	return import_jsx_runtime.jsx(Screen, {
-		title: isPhone ? "Running" : "Timeline",
-		top: isPhone ? import_jsx_runtime.jsx(RunningTabs, { current: "/timeline" }) : null,
+		title: "Running",
+		top: import_jsx_runtime.jsx(RunningTabs, { current: "/timeline" }),
 		children: import_jsx_runtime.jsx(EmptyState, {
 			icon: "clock",
 			title: "The Timeline is not here yet",
 			children: "You will see here when each slice was planned, built, reviewed and merged."
 		})
+	});
+}
+function DesktopTimeline() {
+	const { project: id, plan } = useParameters();
+	const section = useProject(id);
+	const inbox = useInbox()?.data ?? null;
+	if (id === null) return import_jsx_runtime.jsx(ProjectList, {});
+	if (section === null) return import_jsx_runtime.jsx(Loading, { children: "Loading the Timeline" });
+	const { data: project, stale } = section;
+	if (project.state === "unavailable") return import_jsx_runtime.jsxs(ErrorState, {
+		title: `${project.name} could not be read`,
+		children: [project.reason === "no-answer" ? "Reading it took too long." : "Its files are not in a form that the dashboard knows.", " The dashboard tries again by itself, and nothing was changed."]
+	});
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [stale === null ? null : import_jsx_runtime.jsx(StaleLine, { stale }), import_jsx_runtime.jsx(ProjectTimeline, {
+		inbox,
+		plan,
+		project
+	}, project.id)] });
+}
+function ProjectTimeline({ project, plan, inbox }) {
+	if (plan !== null && !project.plans.some(({ name }) => name === plan)) return import_jsx_runtime.jsx(PlanElsewhere, {
+		plan,
+		project
+	});
+	if (project.plans.length === 0 && project.tasks.length === 0) return import_jsx_runtime.jsx(EmptyState, {
+		icon: "clock",
+		title: "Nothing happened here yet",
+		children: "A slice appears when someone authorizes or starts it, and a task when an agent reports it."
+	});
+	return import_jsx_runtime.jsx(Chart, {
+		inbox,
+		plan,
+		project
+	});
+}
+function PlanElsewhere({ project: { id, planVersions }, plan }) {
+	const version = findVersion(planVersions, plan, null);
+	const action = import_jsx_runtime.jsx(Link, {
+		className: buttonClass(),
+		to: linkTo("/timeline", { project: id }),
+		children: "Show all plans"
+	});
+	return version === void 0 ? import_jsx_runtime.jsx(EmptyState, {
+		action,
+		icon: "warning",
+		title: "This plan is not in the project",
+		children: "It was renamed or removed, or the link is wrong."
+	}) : import_jsx_runtime.jsx(EmptyState, {
+		action,
+		icon: "clock",
+		title: `${version.title} is not on the default branch yet`,
+		children: "Its slices get a Timeline when the plan merges."
+	});
+}
+function ProjectList() {
+	const projects = useOverview()?.data.projects ?? [];
+	if (projects.length === 0) return import_jsx_runtime.jsx(EmptyState, {
+		icon: "clock",
+		title: "No projects yet",
+		children: "A project that you add to the dashboard gets a Timeline here."
+	});
+	return import_jsx_runtime.jsx(EmptyState, {
+		action: import_jsx_runtime.jsx("ul", {
+			"aria-label": "Projects",
+			className: "flex flex-wrap justify-center gap-2",
+			children: projects.map(({ id, name }) => import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsx(Link, {
+				className: buttonClass(),
+				to: linkTo("/timeline", { project: id }),
+				children: name
+			}) }, id))
+		}),
+		icon: "clock",
+		title: "Choose a project",
+		children: "The Timeline shows one project at a time."
+	});
+}
+var REASONS = {
+	timeout: "reading it takes too long",
+	crash: "reading it stopped",
+	error: "reading it failed"
+};
+function StaleLine({ stale }) {
+	const now = useNow();
+	return import_jsx_runtime.jsxs("p", {
+		className: "mb-2 text-xs text-amber",
+		role: "status",
+		children: [
+			"This project has been out of date since ",
+			clockTime(Date.parse(stale.since), now),
+			", because ",
+			REASONS[stale.reason],
+			"."
+		]
 	});
 }
 function SliceScreen() {
@@ -5563,12 +12211,15 @@ var VIEWS = [
 ];
 function DesktopBar() {
 	const path = usePath();
-	const { project, plan, worktree } = useParameters();
 	const server = useServer();
+	const { project, plan, worktree, slice, show, status, item } = useParameters();
 	const place = {
 		project,
 		plan,
-		worktree
+		worktree,
+		slice,
+		show,
+		status
 	};
 	return import_jsx_runtime.jsxs("header", {
 		className: "flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-2",
@@ -5606,7 +12257,10 @@ function DesktopBar() {
 				label: "Views",
 				children: VIEWS.map(([to, name]) => import_jsx_runtime.jsx(Tab, {
 					isCurrent: to === path,
-					to: linkTo(to, place),
+					to: linkTo(to, {
+						...place,
+						item: to === "/timeline" ? item : null
+					}),
 					children: name
 				}, to))
 			}),
@@ -5680,7 +12334,7 @@ function ProjectPicker() {
 }
 function PlanPicker() {
 	const view = useView();
-	const { project: id, plan, worktree } = useParameters();
+	const { project: id, plan, worktree, show } = useParameters();
 	const project = useProject(id)?.data;
 	if (project?.state !== "available" || project.planVersions.length === 0) return import_jsx_runtime.jsx("span", {
 		className: "px-1.5 text-dim",
@@ -5709,7 +12363,10 @@ function PlanPicker() {
 		children: [import_jsx_runtime.jsx(Link, {
 			"aria-current": plan === null ? "true" : void 0,
 			className: choice,
-			to: linkTo(view ?? "/timeline", { project: id }),
+			to: linkTo(view ?? "/timeline", {
+				project: id,
+				show
+			}),
 			children: "All plans"
 		}), project.planVersions.map((version) => {
 			const { source } = version;
@@ -5720,7 +12377,8 @@ function PlanPicker() {
 				to: linkTo(view ?? "/plan", {
 					project: id,
 					plan: version.plan,
-					worktree: worktreeId
+					worktree: worktreeId,
+					show
 				}),
 				children: [import_jsx_runtime.jsx("span", {
 					className: "min-w-0 flex-1",

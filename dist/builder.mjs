@@ -206,6 +206,14 @@ const planDocumentSchema = object({
 	projectId: hashSchema,
 	source: planSourceSchema
 });
+const planTextQuerySchema = strictObject({
+	project: hashSchema,
+	plan: planNameSchema,
+	worktree: hashSchema.optional()
+});
+function plainText(nodes) {
+	return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
+}
 const planReadSchema = object({
 	projectId: hashSchema,
 	plan: planNameSchema,
@@ -573,9 +581,6 @@ function tokensOf(token) {
 		text: token.text,
 		escaped: false
 	}];
-}
-function plainText(nodes) {
-	return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
 }
 function readEntities(text) {
 	return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/g, (whole, decimal, hex, name) => {
@@ -1084,15 +1089,15 @@ const quotaWindowSchema = object({
 	resetAt: timeSchema.nullable(),
 	stale: boolean()
 });
-const WINDOWS = {
-	five_hour: "session",
-	"300 min": "session",
-	seven_day: "week",
-	"10080 min": "week",
-	weekly: "week"
-};
+const WINDOWS = /* @__PURE__ */ new Map([
+	["five_hour", "session"],
+	["300 min", "session"],
+	["seven_day", "week"],
+	["10080 min", "week"],
+	["weekly", "week"]
+]);
 function windowName(window) {
-	return window === null ? "limit" : WINDOWS[window] ?? window;
+	return window === null ? "limit" : WINDOWS.get(window) ?? window;
 }
 const quotaPoolSchema = object({
 	id: string(),
@@ -1494,4 +1499,4 @@ function hasNoPlansFolder(path) {
 	}
 }
 
-export { hashSchema as A, isSameSource as C, planReadSchema as D, planContentSchema as E, textSchema as F, timeSchema as I, readBuildInfo as L, planNameSchema as M, providerSchema as N, planSourceSchema as O, sliceRefSchema as P, describeBuild as R, readPlan as S, paragraphSchema as T, projectSectionSchema as _, describeReaderProblem as a, versionKey as b, quotaPoolSchema as c, readerProblemSchema as d, readerProviderSchema as f, overviewSectionSchema as g, overviewOf as h, READER_PROVIDERS as i, lineSchema as j, countSchema as k, quotaReaderSchema as l, windowName as m, readPlanSet as n, disableReaderSchema as o, scopeSchema as p, pathCleaner as r, enableReaderSchema as s, answer as t, quotaSectionSchema as u, isRegistered as v, paragraphKey as w, plainText as x, loadedPlansSchema as y };
+export { planTextQuerySchema as A, describeBuild as B, paragraphKey as C, planDocumentSchema as D, planContentSchema as E, providerSchema as F, sliceRefSchema as I, textSchema as L, hashSchema as M, lineSchema as N, planReadSchema as O, planNameSchema as P, timeSchema as R, isSameSource as S, plainText as T, projectSectionSchema as _, describeReaderProblem as a, versionKey as b, quotaPoolSchema as c, readerProblemSchema as d, readerProviderSchema as f, overviewSectionSchema as g, overviewOf as h, READER_PROVIDERS as i, countSchema as j, planSourceSchema as k, quotaReaderSchema as l, windowName as m, readPlanSet as n, disableReaderSchema as o, scopeSchema as p, pathCleaner as r, enableReaderSchema as s, answer as t, quotaSectionSchema as u, isRegistered as v, paragraphSchema as w, readPlan as x, loadedPlansSchema as y, readBuildInfo as z };

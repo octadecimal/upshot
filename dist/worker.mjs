@@ -1,6 +1,6 @@
 import "./rolldown-runtime.mjs";
 import { parentPort, workerData } from "node:worker_threads";
-import { L as readBuildInfo, t as answer } from "./builder.mjs";
+import { t as answer, z as readBuildInfo } from "./builder.mjs";
 import { a as workerDataSchema, r as questionSchema } from "./protocol.mjs";
 
 // server/worker.ts
