@@ -61,7 +61,7 @@ test("nobody reads a plan without a session that is open", async () => {
 });
 
 test("the PC and a phone may read plans, and only with a session", () => {
-  const { routes } = openPlanText({ data: demo.data, log: noLog, stop: new CleanStop(), now: demo.data.now });
+  const { routes } = openPlanText({ data: demo.data, log: noLog, stop: new CleanStop(), now: demo.data.now, process: { home: "", built: "", launched: false, stop: () => undefined } });
   assert.deepEqual(routes.map(({ method, path, audience, access }) => [method, path, audience, access]), [["GET", "/api/plan-text", "pc-and-phone", "session"]]);
 });
 

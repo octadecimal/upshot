@@ -28,7 +28,7 @@ test("a server over the demo shows the demo's inbox, and a person can act on it"
   const server = core.sections.get("server");
   assert.ok(server?.name === "server");
   const now = Date.parse(server.data.startedAt);
-  openInbox({ data: core, log: noLog, stop: new CleanStop(), now: () => now });
+  openInbox({ data: core, log: noLog, stop: new CleanStop(), now: () => now, process: { home, built: "", launched: false, stop: () => undefined } });
   assert.deepEqual(byId(shown()), byId(invented));
   const open = invented.questions.find(({ state, answerIn }) => state === "open" && answerIn === "dashboard");
   assert.ok(open !== undefined);

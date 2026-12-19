@@ -8,14 +8,16 @@ import type { Audience } from "../../shared/sections.ts";
 import { proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
 import { readBuildInfo } from "../build-info/index.ts";
 import { type DataCore, openDataCore, openDemoCore } from "../data/index.ts";
-import { isDemoHome, removeDemoHome } from "../demo-home/index.ts";
+import { clearDemoHome, isDemoHome, removeDemoHome } from "../demo-home/index.ts";
 import { openDevices } from "../devices/index.ts";
+import { EXIT_CODES } from "../ending/index.ts";
 import { openEvents } from "../events/index.ts";
-import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession, refuseUnreadable } from "../http/index.ts";
+import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openInbox } from "../inbox/index.ts";
 import { readRecord, takeLock, writeRecord } from "../instance/index.ts";
 import { codeOf, type Log, noLog, openLog } from "../log/index.ts";
+import type { LoginEntry } from "../login/index.ts";
 import { addPages } from "../pages/index.ts";
 import { openPlanText } from "../plan-text/index.ts";
 import { HOST, listenOnFreePort } from "../port/index.ts";
@@ -41,7 +43,6 @@ interface Parts extends AreaContext {
   control: string;
   /** Which page it gives. Only the page of the device listener installs itself and works while the server is away. */
   listener: Audience;
-  stopServer: () => void;
 }
 
 /** The PC listener, with its checks ahead of every route. `startServer` is what a command runs. */
@@ -56,7 +57,7 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): Fas
     log: noLog,
     stop: new CleanStop(),
     now: Date.now,
-    stopServer: () => undefined,
+    process: { home: changes.data.home, built: changes.folder ?? import.meta.dirname, launched: false, stop: () => undefined },
     ...changes,
   };
   const info = readBuildInfo(parts.folder);
@@ -84,7 +85,7 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): Fas
 
 /** Proof, sign-in and sign-out for the page, and what Upshot's commands ask of a running server. */
 function signIn(parts: Parts, address: () => string | null, { build, version, ready }: ReturnType<typeof readBuildInfo>): Area {
-  const { identity, sessions, run, log } = parts;
+  const { identity, sessions, run, log, process: { launched } } = parts;
   return {
     routes: [
       routeWithoutSession({
@@ -113,7 +114,7 @@ function signIn(parts: Parts, address: () => string | null, { build, version, re
       }),
       routeWithoutSession({
         method: "GET", path: "/api/command/status", access: "command", body: noBody,
-        handle: () => ({ build, version, ready }),
+        handle: () => ({ build, version, ready, launched }),
       }),
       routeWithoutSession({
         method: "POST", path: "/api/command/ticket", access: "command", body: emptyBody,
@@ -126,7 +127,7 @@ function signIn(parts: Parts, address: () => string | null, { build, version, re
       routeWithoutSession({
         method: "POST", path: "/api/command/stop", access: "command", body: emptyBody,
         handle: () => {
-          parts.stopServer();
+          parts.process.stop(EXIT_CODES.stopped);
           return {};
         },
       }),
@@ -141,6 +142,9 @@ export interface StartOptions {
   pickPort?: () => number;
   stop?: CleanStop;
   workerFile?: string;
+  /** Whether the launcher started this server and starts the next one. */
+  launched?: boolean;
+  login?: LoginEntry;
 }
 
 export interface RunningServer {
@@ -148,14 +152,14 @@ export interface RunningServer {
   readonly address: string;
   /** Starts a clean stop. Asking again returns the same one. */
   readonly stop: () => Promise<void>;
-  /** Resolves once everything is closed and another server may start. */
-  readonly stopped: Promise<unknown>;
+  /** Resolves once everything is closed and another server may start, with how the process should end. */
+  readonly stopped: Promise<StopCode>;
   readonly log: Log;
 }
 
 /** Starts this person's one server. `null` means that one already runs, or is still stopping. */
 export async function startServer(options: StartOptions = {}): Promise<RunningServer | null> {
-  const { home = homedir(), folder: built = import.meta.dirname, now = Date.now, stop = new CleanStop() } = options;
+  const { home = homedir(), folder: built = import.meta.dirname, now = Date.now, stop = new CleanStop(), launched = false } = options;
   const folder = openPrivateFolder(home, { create: true });
   const log = openLog(folder);
   const release = takeLock(folder);
@@ -169,31 +173,33 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     const [run, control] = [randomUUID(), randomText()];
     const { build, version } = readBuildInfo(built);
     const isDemo = isDemoHome(home);
+    if (isDemo) clearDemoHome(home);
     const about = { home, build, version, runId: run };
     data = isDemo ? openDemoCore(about) : openDataCore({ ...about, workerFile: options.workerFile ?? join(built, "worker.mjs"), now });
     stop.add("database", data.close);
-    const stopped = Promise.withResolvers<undefined>();
+    const stopped = Promise.withResolvers<StopCode>();
     let stopping: Promise<void> | undefined;
     const server = createServer({
       folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now: data.now,
-      stopServer: () => { void stopOnce(); },
+      process: { home, built, launched, login: options.login, stop: (code) => { void stopOnce(code); } },
     });
     const port = await listenOnFreePort((candidate) => server.listen({ host: HOST, port: candidate }), saved, options.pickPort);
-    const finish = async () => {
+    const finish = async (code: StopCode) => {
       try {
         await stop.run(server);
         writeRecord(folder, { port, run: null });
-        log("stopped");
+        log(code === EXIT_CODES.handedOver ? "handed-over" : "stopped");
       } finally {
         release();
-        if (isDemo) removeDemoHome(home);
-        stopped.resolve(undefined);
+        // The server that takes over runs in the same home folder.
+        if (isDemo && code !== EXIT_CODES.handedOver) removeDemoHome(home);
+        stopped.resolve(code);
       }
     };
-    const stopOnce = () => stopping ??= finish();
+    const stopOnce = (code: StopCode = EXIT_CODES.stopped) => stopping ??= finish(code);
     writeRecord(folder, { port, run: { id: run, pid: process.pid, control } });
     log(saved !== null && saved !== port ? "started-on-another-port" : "started");
-    return { server, address: `http://${HOST}:${String(port)}`, stop: stopOnce, stopped: stopped.promise, log };
+    return { server, address: `http://${HOST}:${String(port)}`, stop: () => stopOnce(), stopped: stopped.promise, log };
   } catch (error) {
     log("start-failed", { code: codeOf(error) });
     await data?.close();
