@@ -9,10 +9,10 @@
           {"name": "inbox.md", "title": "Inbox", "state": "complete", "startedAt": "2026-12-15T09:20:00Z", "completedAt": "2026-12-15T10:24:00Z"}
         ],
         "slices": [
-          {"id": 1, "ref": "inbox/1", "plan": "inbox.md", "title": "Message list", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:31:00Z", "mergedAt": "2026-12-15T09:54:00Z", "mergePr": 38, "prs": [38]},
-          {"id": 2, "ref": "inbox/2", "plan": "inbox.md", "title": "Unread counts", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:45:00Z", "mergedAt": "2026-12-15T10:02:00Z", "mergePr": 39, "prs": [39]},
-          {"id": 3, "ref": "inbox/3", "plan": "inbox.md", "title": "Thread view", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:56:00Z", "mergedAt": "2026-12-15T10:12:00Z", "mergePr": 40, "prs": [40]},
-          {"id": 4, "ref": "inbox/4", "plan": "inbox.md", "title": "Refresh", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:10:00Z", "mergedAt": "2026-12-15T10:21:00Z", "mergePr": 41, "prs": [41]}
+          {"id": "1", "ref": "inbox/1", "plan": "inbox.md", "title": "Message list", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:31:00Z", "mergedAt": "2026-12-15T09:54:00Z", "mergePr": 38, "prs": [{"number": 38, "url": null}]},
+          {"id": "2", "ref": "inbox/2", "plan": "inbox.md", "title": "Unread counts", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:45:00Z", "mergedAt": "2026-12-15T10:02:00Z", "mergePr": 39, "prs": [{"number": 39, "url": null}]},
+          {"id": "3", "ref": "inbox/3", "plan": "inbox.md", "title": "Thread view", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:56:00Z", "mergedAt": "2026-12-15T10:12:00Z", "mergePr": 40, "prs": [{"number": 40, "url": null}]},
+          {"id": "4", "ref": "inbox/4", "plan": "inbox.md", "title": "Refresh", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:10:00Z", "mergedAt": "2026-12-15T10:21:00Z", "mergePr": 41, "prs": [{"number": 41, "url": null}]}
         ]
       },
       "milestones": [
@@ -43,11 +43,11 @@
           {"name": "release-24.md", "title": "Release 2.4", "state": "active", "startedAt": "2026-12-15T09:20:00Z", "completedAt": null}
         ],
         "slices": [
-          {"id": 1, "ref": "release-24/1", "plan": "release-24.md", "title": "Index schema", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:42:00Z", "mergedAt": "2026-12-15T10:04:00Z", "mergePr": 31, "prs": [31]},
-          {"id": 2, "ref": "release-24/2", "plan": "release-24.md", "title": "Saved views", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:52:00Z", "mergedAt": "2026-12-15T10:16:00Z", "mergePr": 32, "prs": [32]},
-          {"id": 3, "ref": "release-24/3", "plan": "release-24.md", "title": "Search filters", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:01:12Z", "mergedAt": null, "mergePr": null, "prs": []},
-          {"id": 4, "ref": "release-24/4", "plan": "release-24.md", "title": "CSV export", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:11:24Z", "mergedAt": null, "mergePr": null, "prs": []},
-          {"id": 5, "ref": "release-24/5", "plan": "release-24.md", "title": "Empty states", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:13:00Z", "mergedAt": null, "mergePr": null, "prs": []}
+          {"id": "1", "ref": "release-24/1", "plan": "release-24.md", "title": "Index schema", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:42:00Z", "mergedAt": "2026-12-15T10:04:00Z", "mergePr": 31, "prs": [{"number": 31, "url": null}]},
+          {"id": "2", "ref": "release-24/2", "plan": "release-24.md", "title": "Saved views", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:52:00Z", "mergedAt": "2026-12-15T10:16:00Z", "mergePr": 32, "prs": [{"number": 32, "url": null}]},
+          {"id": "3", "ref": "release-24/3", "plan": "release-24.md", "title": "Search filters", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:01:12Z", "mergedAt": null, "mergePr": null, "prs": []},
+          {"id": "4", "ref": "release-24/4", "plan": "release-24.md", "title": "CSV export", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:11:24Z", "mergedAt": null, "mergePr": null, "prs": []},
+          {"id": "5", "ref": "release-24/5", "plan": "release-24.md", "title": "Empty states", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:13:00Z", "mergedAt": null, "mergePr": null, "prs": []}
         ]
       },
       "milestones": [
@@ -94,11 +94,11 @@
           {"name": "imports.md", "title": "Import tools", "state": "active", "startedAt": "2026-12-15T09:20:00Z", "completedAt": null}
         ],
         "slices": [
-          {"id": 1, "ref": "imports/1", "plan": "imports.md", "title": "File reader", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:31:00Z", "mergedAt": "2026-12-15T10:01:00Z", "mergePr": 14, "prs": [14]},
-          {"id": 2, "ref": "imports/2", "plan": "imports.md", "title": "Preview rows", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:40:00Z", "mergedAt": "2026-12-15T10:05:00Z", "mergePr": 15, "prs": [15]},
-          {"id": 3, "ref": "imports/3", "plan": "imports.md", "title": "Type hints", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:52:00Z", "mergedAt": "2026-12-15T10:12:00Z", "mergePr": 16, "prs": [16]},
-          {"id": 4, "ref": "imports/4", "plan": "imports.md", "title": "Import validation", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:08:00Z", "mergedAt": null, "mergePr": null, "prs": []},
-          {"id": 5, "ref": "imports/5", "plan": "imports.md", "title": "Column mapping", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:18:00Z", "mergedAt": null, "mergePr": null, "prs": []}
+          {"id": "1", "ref": "imports/1", "plan": "imports.md", "title": "File reader", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:31:00Z", "mergedAt": "2026-12-15T10:01:00Z", "mergePr": 14, "prs": [{"number": 14, "url": null}]},
+          {"id": "2", "ref": "imports/2", "plan": "imports.md", "title": "Preview rows", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:40:00Z", "mergedAt": "2026-12-15T10:05:00Z", "mergePr": 15, "prs": [{"number": 15, "url": null}]},
+          {"id": "3", "ref": "imports/3", "plan": "imports.md", "title": "Type hints", "state": "merged", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T09:52:00Z", "mergedAt": "2026-12-15T10:12:00Z", "mergePr": 16, "prs": [{"number": 16, "url": null}]},
+          {"id": "4", "ref": "imports/4", "plan": "imports.md", "title": "Import validation", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:08:00Z", "mergedAt": null, "mergePr": null, "prs": []},
+          {"id": "5", "ref": "imports/5", "plan": "imports.md", "title": "Column mapping", "state": "in progress", "authorizedAt": "2026-12-15T09:30:00Z", "startedAt": "2026-12-15T10:18:00Z", "mergedAt": null, "mergePr": null, "prs": []}
         ]
       },
       "milestones": [

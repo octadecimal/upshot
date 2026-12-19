@@ -3111,7 +3111,7 @@ test('synthetic timeline has verified project-local lifecycle events and concurr
     }
     for (const slice of project.slices.slices.filter(s => s.state === 'merged')) {
       assert.ok(Date.parse(slice.startedAt) <= Date.parse(slice.mergedAt));
-      assert.ok(slice.prs.includes(slice.mergePr));
+      assert.deepEqual(slice.prs, [{ number: slice.mergePr, url: null }]);
     }
   }
   const atlas = fixture.projects.find(p => p.id === 'atlas');
