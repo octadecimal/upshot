@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the server, the sign-in and the stored data of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the questions, replies and comments of the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -631,7 +631,7 @@ agent makes for you are your own work, in your own repository.
 Upshot 4.0 will have a new dashboard, and its built files are already in `dist/`.
 They hold Upshot's code and reviewed open-source packages, which
 `dist/THIRD-PARTY-LICENSES.txt` lists. Nothing is downloaded when they run, and
-only `upshot dashboard next` uses them. `upshot dashboard next --version` reads
+only `upshot dashboard next` and `upshot inbox` use them. `upshot dashboard next --version` reads
 `dist/build.json` and prints the version and build. It starts no server, writes
 no file and reaches no network.
 
@@ -671,7 +671,26 @@ Each part below says what the preview does with your data once that part exists.
   that an unusual silence can be shown. They are deleted once the task has ended or its
   project is no longer registered. Nothing leaves your machine. To delete the file, remove
   the `app` folder while no dashboard runs.
-- **Questions, replies and comments.** Not in the preview yet.
+- **Questions, replies and comments.** With the `upshot inbox` commands, an agent on your
+  PC puts up a question, reads what you replied or commented, and reports what it did.
+  The commands work with the server on or off, make no network connection, and run only
+  read-only Git commands, to find the project and the plan that the agent's folder holds.
+  - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
+    and comment with the plan paragraph it is about, what the agent reported, the times of
+    each step, and a fingerprint of each plan text that you marked as read. It names the
+    provider of the agent that asked. Paths on your machine are taken out of what agents
+    write. The commands refuse text that looks like a password or key, but they cannot
+    know every kind, so put none in a reply.
+  - **The agent's key.** Each agent session that asks gets a random key in a file of its
+    own, `~/.upshot-dashboard/app/inbox-<id>.key`. The database keeps only its hash. Only
+    the path of the file is printed, and the server's log holds no key and no text.
+  - **Who reads it.** What the agent takes becomes part of its conversation, so your
+    agent's provider receives your reply or comment, as it does what you type in chat.
+    Nothing else leaves your machine. Other programs that run as you can read the files.
+  - **How long.** A finished, dismissed or closed item is deleted after 30 days, and so are
+    read marks of a text that is no longer current and keys that nothing uses. What
+    still waits stays until it is handled. When you remove a project from the dashboard,
+    all its items go.
 - **Starting at login.** Not in the preview yet.
 - **Phone access.** Not in the preview yet.
 

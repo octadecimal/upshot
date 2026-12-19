@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { buildDemo, type DemoScenario } from "../../demo/index.ts";
+import { isSameSource } from "../../shared/plan.ts";
 import { readPlanSet } from "../builder/index.ts";
 import { openDatabase } from "../database/index.ts";
+import { seedInbox } from "../inbox/index.ts";
 import { readPlan } from "../plans/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
@@ -28,11 +30,12 @@ export function openDemoCore({ home, build, version, runId = randomUUID(), scena
   for (const name of demo.stale) sections.markStale(name, "timeout");
   sections.set({ name: "server", data: { runId, version, build, ready: true, startedAt: new Date(now).toISOString() } });
   const database = openDatabase(openPrivateFolder(home, { create: true }).path);
+  for (const { name, data } of demo.sections) if (name === "inbox") seedInbox(database, data);
   return {
     sections,
     database,
-    plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan
-      && (one.source.kind === "worktree" ? source.kind === "worktree" && one.source.id === source.id : source.kind === "default")) ?? null,
+    plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan && isSameSource(one.source, source)) ?? null,
+    isRegistered: (projectId) => demo.sections.some(({ name }) => name === `project:${projectId}`),
     refresh: () => Promise.resolve(),
     close: () => {
       database.close();

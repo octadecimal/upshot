@@ -9,6 +9,9 @@ import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
 
+export { pathCleaner } from "./projection.ts";
+export { isRegistered } from "./registrations.ts";
+
 /** The 3.x snapshot names the plugin that built it. The new dashboard has its own build record, so nothing is named here. */
 const BUILD_INFO = { upshotVersion: null, buildHash: null };
 

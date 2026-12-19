@@ -125,20 +125,26 @@ export function quotaOf(snapshot: unknown): QuotaSection {
   return quotaSectionSchema.parse({ coverage: capacitySource, pools: poolsOf(pools) });
 }
 
-/**
- * Takes paths on this computer out of text that an agent wrote: those of the known folders, then anything that
- * starts like one.
- */
+/** Does the same as `pathCleaner` for the named fields. */
 function pathRemover(folders: readonly string[]): (fields: Fields, ...names: string[]) => Fields {
-  const known = folders.flatMap((folder) => [folder, folder.replaceAll("\\", "/")]).sort((a, b) => b.length - a.length)
-    .map((folder) => folder.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
-  const any = String.raw`(?<![\p{L}\p{N}])[A-Za-z]:[\\/]|\\\\|(?<![\p{L}\p{N}:/.~])/(?:home|Users|root|tmp|var|private|mnt|opt|etc|usr)/`;
-  const pattern = new RegExp(`(?:${[...known, any].join("|")})[^\\s"'<>|\`]*`, "giu");
+  const clean = pathCleaner(folders);
   return (fields, ...names) => ({
     ...fields,
     ...Object.fromEntries(names.flatMap((name) => {
       const value = fields[name];
-      return typeof value === "string" ? [[name, value.replace(pattern, "[path]")]] : [];
+      return typeof value === "string" ? [[name, clean(value)]] : [];
     })),
   });
+}
+
+/**
+ * Takes paths on this computer out of text that an agent wrote: those of the known folders, then anything that
+ * starts like one.
+ */
+export function pathCleaner(folders: readonly string[]): (text: string) => string {
+  const known = folders.flatMap((folder) => [folder, folder.replaceAll("\\", "/")]).sort((a, b) => b.length - a.length)
+    .map((folder) => folder.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
+  const any = String.raw`(?<![\p{L}\p{N}])[A-Za-z]:[\\/]|\\\\|(?<![\p{L}\p{N}:/.~])/(?:home|Users|root|tmp|var|private|mnt|opt|etc|usr)/`;
+  const pattern = new RegExp(`(?:${[...known, any].join("|")})[^\\s"'<>|\`]*`, "giu");
+  return (text) => text.replace(pattern, "[path]");
 }
