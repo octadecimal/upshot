@@ -33,6 +33,8 @@ export function openDemoCore({ home, build, version, runId = randomUUID(), scena
     database,
     plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan
       && (one.source.kind === "worktree" ? source.kind === "worktree" && one.source.id === source.id : source.kind === "default")) ?? null,
+    now: () => demo.now,
+    isDemo: true,
     refresh: () => Promise.resolve(),
     close: () => {
       database.close();

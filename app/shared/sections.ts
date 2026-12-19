@@ -39,9 +39,10 @@ export function maySee(audience: Audience, name: SectionName): boolean {
 /**
  * What `GET /api/events` sends. Each connection gets `hello`, every section it may see, then `ready`. There is
  * no replay: after a new `runId`, or a revision that skips, the client starts over from the full set.
+ * `now` is the server's clock, which stands still in the demo.
  */
 export const streamEventSchema = z.discriminatedUnion("event", [
-  z.object({ event: z.literal("hello"), runId: z.uuid() }),
+  z.object({ event: z.literal("hello"), runId: z.uuid(), build: z.string(), now: timeSchema, isDemo: z.boolean() }),
   z.object({ event: z.literal("section"), section: sectionSchema }),
   z.object({ event: z.literal("ready") }),
   z.object({ event: z.literal("heartbeat") }),

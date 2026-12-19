@@ -109,8 +109,8 @@ for (const [what, path, value] of [
 }
 
 test("the event stream sends only its four events", () => {
-  for (const event of [{ event: "hello", runId: RUN }, { event: "section", section: sent(server) }, { event: "ready" }, { event: "heartbeat" }]) assert.deepEqual(streamEventSchema.parse(event), event);
-  for (const event of [{ event: "hello" }, { event: "section", section: { ...sent(server), name: "secrets" } }, { event: "command" }]) assert.equal(streamEventSchema.safeParse(event).success, false);
+  for (const event of [{ event: "hello", runId: RUN, build: "0123456789ab", now: AT, isDemo: false }, { event: "section", section: sent(server) }, { event: "ready" }, { event: "heartbeat" }]) assert.deepEqual(streamEventSchema.parse(event), event);
+  for (const event of [{ event: "hello", runId: RUN }, { event: "section", section: { ...sent(server), name: "secrets" } }, { event: "command" }]) assert.equal(streamEventSchema.safeParse(event).success, false);
 });
 
 test("a phone sees every section but the devices", () => {

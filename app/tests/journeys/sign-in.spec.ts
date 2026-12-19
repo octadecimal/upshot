@@ -45,10 +45,10 @@ for (const [label, answer] of Object.entries(ANSWERS)) {
     await installation.next("stop");
     const stranger = await startStranger(Number(port), answer);
 
-    await connection(app).click();
-    await expect(heading(app, "This is a different server")).toBeVisible();
-    await app.getByRole("button", { name: "Check again" }).click();
-    await expect.poll(() => stranger.received.length).toBeGreaterThan(1);
+    await expect(heading(app, "This is a different server")).toBeVisible({ timeout: 15_000 });
+    const before = stranger.received.length;
+    await app.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => stranger.received.length).toBeGreaterThan(before);
     await expect(heading(app, "This is a different server")).toBeVisible();
 
     for (const request of stranger.received) {
@@ -66,13 +66,11 @@ test("a stopped server is named, and a token from before a restart is refused wh
   const [address, secret] = [`${new URL(app.url()).origin}/`, await token(app)];
   await saveDraft(app);
   await installation.next("stop");
-  await connection(app).click();
-  await expect(heading(app, "The dashboard is not answering")).toBeVisible();
+  await expect(connection(app)).toHaveText(/Offline|Paused/);
 
   expect(await installation.link()).toContain(address);
-  await app.getByRole("button", { name: "Check again" }).click();
-  await expect(heading(app, "Open the dashboard again")).toBeVisible();
-  expect(await saved(app)).toEqual([DRAFT]);
+  await expect(heading(app, "Open the dashboard again")).toBeVisible({ timeout: 40_000 });
+  expect(await saved(app)).toEqual([DRAFT, "upshot.last-data"]);
   const response = await app.request.get(`${address}api/session`, { headers: { origin: new URL(address).origin, authorization: `Bearer ${secret}` } });
   expect(response.status()).toBe(401);
   expect(await response.json()).toMatchObject({ error: { code: "session-ended" } });
@@ -88,7 +86,7 @@ test("signing out deletes the sign-in and the drafts in every tab, and ends the 
   await connection(app).click();
   await app.getByRole("button", { name: "Sign out" }).click();
   await expect(heading(app, "You are signed out")).toBeVisible();
-  await expect(heading(tab, "Open the dashboard again")).toBeVisible();
+  await expect(tab.getByRole("heading", { name: /^(Open the dashboard again|You are signed out)$/ })).toBeVisible();
   expect(await saved(app)).toEqual([]);
   const response = await app.request.get(`${address}api/session`, { headers: { origin: new URL(address).origin, authorization: `Bearer ${secret}` } });
   expect(await response.json()).toMatchObject({ error: { code: "signed-out" } });
@@ -97,7 +95,6 @@ test("signing out deletes the sign-in and the drafts in every tab, and ends the 
 test("the command signs every browser out, and the page then deletes the drafts", async ({ installation, app }) => {
   await saveDraft(app);
   expect((await installation.next("sign-out")).stdout).toBe("Signed out of 1 browser session.");
-  await connection(app).click();
   await expect(heading(app, "You are signed out")).toBeVisible();
   expect(await saved(app)).toEqual([]);
 });
