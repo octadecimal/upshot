@@ -3242,7 +3242,7 @@ test('Timeline v2 Slice 3 end-to-end: Color by switcher, milestone pins/clusters
   findAll(root, 'button').find(b => b.getAttribute('data-color-mode') === 'model').click();
   assert.match(collectText(findAll(root, '.tl-legend')[0]), /Gemini 4 Neon/);
   findAll(root, 'button').find(b => b.getAttribute('data-color-mode') === 'plan').click();
-  assert.match(collectText(findAll(root, '.tl-legend')[0]), /Active Plan.*Shipped Plan.*Ad-hoc session/);
+  assert.equal(findAll(root, '.tl-legend').length, 0);
 
   // Verify milestone strip rendered from real buildDashboardSnapshot() milestones:
   // pr-opened (09:15), ci-green (09:30), and clustered +2 (pr-merged + plan-finished at 10:00).

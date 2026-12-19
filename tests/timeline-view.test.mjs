@@ -1667,11 +1667,9 @@ test('Color by: Status | Model | Plan switcher, legend, focus/state persistence,
   assert.equal(findAll(betaRowInModel, n => n.getAttribute('data-merge-cap') === 'true')[0].style.getPropertyValue('--c'), 'var(--merged)');
   assert.equal(findAll(betaRowInModel, n => n.getAttribute('data-pr') === '55')[0].textContent, 'PR #55');
 
-  // Switch Color by -> Plan: distinct plan colors across plans/slices/tasks, ad-hoc session stays --violet, waiting stays --amber, merge cap stays --merged.
+  // Switch Color by -> Plan: omits the cluttered plan-names legend row while coloring plans/slices/tasks by plan.
   findAll(root, n => n.getAttribute('data-color-mode') === 'plan')[0].click();
-  const planLegend = findAll(root, n => n.getAttribute('data-color-legend') === 'plan')[0];
-  assert.ok(planLegend);
-  assert.match(collectText(planLegend), /Alpha Plan.*Beta Plan.*Ad-hoc session/);
+  assert.equal(findAll(root, n => n.className === 'tl-legend').length, 0);
 
   const alphaPlanBar = findAll(
     findAll(root, n => n.getAttribute('data-plan-id') === 'alpha')[0],
@@ -2371,5 +2369,178 @@ test('collapsible Ad-Hoc group, Expand/Collapse All toolbar buttons, and sticky 
   assert.match(tlCss, /\.tl-sticky-header\s*\{[^}]*position:\s*sticky/s);
 
   remounted.destroy();
+  timelinePanel.resetTimelineStateCache();
+});
+
+test('in-progress slices without linked tasks draw an animated progress bar from startedAt to observedAt', () => {
+  const observedAt = '2026-12-18T12:00:00Z';
+  const currentProject = { sources: { assignments: 'available', assignmentsObservedAt: observedAt } };
+
+  // (a) In progress + startedAt < observedAt + no linked tasks -> in-progress-span [startedAt, observedAt].
+  const activeSpan = timelinePanel.computeSliceSegments(
+    { ref: 'gamma/6', plan: 'gamma.md', state: 'in progress', startedAt: '2026-12-18T11:45:00Z' },
+    [],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(activeSpan.mode, 'in-progress-span');
+  assert.equal(activeSpan.segments.length, 1);
+  assert.equal(activeSpan.segments[0].phase, 'in-progress');
+  assert.equal(activeSpan.segments[0].startMs, Date.parse('2026-12-18T11:45:00Z'));
+  assert.equal(activeSpan.segments[0].endMs, Date.parse(observedAt));
+  assert.equal(activeSpan.segments[0].color, 'var(--mint)');
+  assert.equal(activeSpan.activeWorkMs, 0);
+  assert.equal(activeSpan.startMs, Date.parse('2026-12-18T11:45:00Z'));
+  assert.equal(activeSpan.endMs, Date.parse(observedAt));
+
+  // (b) Missing or non-earlier startedAt, or non-in-progress state -> empty mode.
+  const untimed = timelinePanel.computeSliceSegments(
+    { ref: 'gamma/7', plan: 'gamma.md', state: 'in progress', startedAt: null },
+    [],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(untimed.mode, 'empty');
+  assert.equal(untimed.segments.length, 0);
+
+  const exactNow = timelinePanel.computeSliceSegments(
+    { ref: 'gamma/8', plan: 'gamma.md', state: 'in progress', startedAt: observedAt },
+    [],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(exactNow.mode, 'empty');
+  assert.equal(exactNow.segments.length, 0);
+
+  const authorizedOnly = timelinePanel.computeSliceSegments(
+    { ref: 'gamma/9', plan: 'gamma.md', state: 'authorized', startedAt: '2026-12-18T11:45:00Z' },
+    [],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(authorizedOnly.mode, 'empty');
+  assert.equal(authorizedOnly.segments.length, 0);
+
+  // (c) Linked task segments still take precedence over the fallback in-progress span, and ongoing segments carry ongoing=true.
+  const withTask = timelinePanel.computeSliceSegments(
+    { ref: 'gamma/10', plan: 'gamma.md', state: 'in progress', startedAt: '2026-12-18T11:30:00Z' },
+    [{ id: 't-g10', sliceRef: 'gamma/10', role: 'Implementation', status: 'started', active: true, startedAt: '2026-12-18T11:40:00Z' }],
+    { project: currentProject, observedAt },
+  );
+  assert.equal(withTask.mode, 'segments');
+  assert.deepEqual(withTask.segments.map(s => s.phase), ['implementation']);
+  assert.equal(withTask.segments[0].ongoing, true);
+
+  // (d) Mounted panel renders .tl-seg-in-progress from startedAt to observedAt and updates legend across color modes.
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const root = doc.createElement('div');
+  const host = { shell: { selectTask() {}, selectSlice() {}, setInspector() {} } };
+  const state = {
+    projectId: 'gamma-proj',
+    planFilter: 'all',
+    snapshot: { observedAt },
+    project: {
+      id: 'gamma-proj',
+      sources: { assignments: 'available', assignmentsObservedAt: observedAt },
+      slices: {
+        plans: [{ name: 'gamma.md', title: 'Gamma Plan', state: 'active', startedAt: '2026-12-18T11:30:00Z' }],
+        slices: [
+          { ref: 'gamma/6', plan: 'gamma.md', title: 'Active UI slice', state: 'in progress', startedAt: '2026-12-18T11:45:00Z' },
+          { ref: 'gamma/7', plan: 'gamma.md', title: 'Untimed active slice', state: 'in progress', startedAt: null },
+        ],
+      },
+      tasks: [],
+    },
+  };
+
+  const handle = timelinePanel.mountPanel(root, state, host);
+  const planRow = findAll(root, n => n.getAttribute('data-plan-id') === 'gamma')[0];
+  assert.ok(planRow);
+  const planBar = findAll(planRow, n => n.className.includes('tl-seg-plan'))[0];
+  assert.ok(planBar, 'active plan must render .tl-seg-plan bar');
+  assert.ok(planBar.className.includes('tl-seg-ongoing'), 'active plan bar must animate with .tl-seg-ongoing');
+
+  const row6 = findAll(root, n => n.getAttribute('data-slice-id') === 'gamma/6')[0];
+  assert.ok(row6);
+  const seg6 = findAll(row6, n => n.className.includes('tl-seg-in-progress'))[0];
+  assert.ok(seg6, 'in-progress slice with startedAt must render .tl-seg-in-progress bar');
+  assert.equal(seg6.getAttribute('data-phase'), 'in-progress');
+  assert.equal(seg6.style.getPropertyValue('--x'), '50%');
+  assert.equal(seg6.style.getPropertyValue('--w'), '50%');
+  assert.equal(seg6.style.getPropertyValue('--c'), 'var(--mint)');
+
+  const row7 = findAll(root, n => n.getAttribute('data-slice-id') === 'gamma/7')[0];
+  assert.ok(row7);
+  assert.equal(findAll(row7, n => n.className.includes('tl-seg')).length, 0);
+  assert.equal(findAll(row7, n => n.className.includes('tl-outside'))[0]?.textContent, 'In progress');
+
+  // Status legend includes striped In progress swatch.
+  const statusLegend = findAll(root, n => n.getAttribute('data-color-legend') === 'status')[0];
+  const inProgItem = findAll(statusLegend, n => n.getAttribute('data-legend-key') === 'in-progress')[0];
+  assert.ok(inProgItem);
+  assert.equal(findAll(inProgItem, n => n.className.includes('tl-legend-swatch-striped')).length, 1);
+
+  // Model mode colors in-progress span with var(--dim) and includes Unknown model in legend.
+  findAll(root, n => n.getAttribute('data-color-mode') === 'model')[0].click();
+  const seg6Model = findAll(root, n => n.getAttribute('data-slice-id') === 'gamma/6')[0];
+  const seg6ModelBar = findAll(seg6Model, n => n.className.includes('tl-seg-in-progress'))[0];
+  assert.equal(seg6ModelBar.style.getPropertyValue('--c'), 'var(--dim)');
+  const modelLegend = findAll(root, n => n.getAttribute('data-color-legend') === 'model')[0];
+  assert.equal(findAll(modelLegend, n => n.getAttribute('data-legend-key') === 'unknown').length, 1);
+
+  // Plan mode colors in-progress span with the plan's palette color.
+  findAll(root, n => n.getAttribute('data-color-mode') === 'plan')[0].click();
+  const seg6Plan = findAll(root, n => n.getAttribute('data-slice-id') === 'gamma/6')[0];
+  const seg6PlanBar = findAll(seg6Plan, n => n.className.includes('tl-seg-in-progress'))[0];
+  assert.ok(timelinePanel.PLAN_PALETTE.includes(seg6PlanBar.style.getPropertyValue('--c')));
+
+  // Verify animated diagonal stripe CSS and reduced-motion override.
+  const tlCss = readFileSync(new URL('../assets/work-dashboard/timeline-view.css', import.meta.url), 'utf8');
+  assert.match(tlCss, /@keyframes\s+tl-progress-stripes/);
+  assert.match(tlCss, /\.tl-seg-in-progress,\s*\.upshot-work\s+\.tl-seg-ongoing\s*\{[^}]*linear-gradient\(\s*-45deg[^}]*animation:\s*tl-progress-stripes/s);
+  assert.match(tlCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.tl-seg-in-progress,\s*\.upshot-work\s+\.tl-seg-ongoing\s*\{[^}]*animation:\s*none/s);
+
+  handle.destroy();
+  timelinePanel.resetTimelineStateCache();
+});
+
+test('live apiAvailable clock extends in-progress plan and slice bars all the way to Now', t => {
+  timelinePanel.resetTimelineStateCache();
+  const observedAt = '2026-12-18T12:00:00Z';
+  const liveNow = Date.parse('2026-12-18T12:10:00Z');
+  t.mock.method(Date, 'now', () => liveNow);
+  t.mock.method(globalThis, 'setInterval', () => 1);
+  t.mock.method(globalThis, 'clearInterval', () => {});
+
+  const doc = createMockDoc();
+  const root = doc.createElement('div');
+  const host = { shell: { selectTask() {}, selectSlice() {}, setInspector() {} } };
+  const state = {
+    projectId: 'live-now-proj',
+    planFilter: 'all',
+    apiAvailable: true,
+    snapshot: { observedAt },
+    project: {
+      id: 'live-now-proj',
+      sources: { assignments: 'available', assignmentsObservedAt: observedAt },
+      slices: {
+        plans: [{ name: 'gamma.md', title: 'Gamma Plan', state: 'active', startedAt: '2026-12-18T11:55:00Z' }],
+        slices: [
+          { ref: 'gamma/6', plan: 'gamma.md', title: 'Active slice', state: 'in progress', startedAt: '2026-12-18T11:55:00Z' },
+        ],
+      },
+      tasks: [],
+    },
+  };
+
+  const handle = timelinePanel.mountPanel(root, state, host);
+  const planRow = findAll(root, n => n.getAttribute('data-plan-id') === 'gamma')[0];
+  const planBar = findAll(planRow, n => n.className.includes('tl-seg-plan'))[0];
+  const planRight = Number.parseFloat(planBar.style.getPropertyValue('--x')) + Number.parseFloat(planBar.style.getPropertyValue('--w'));
+  assert.ok(Math.abs(planRight - 100) < 0.01, `expected active plan bar to reach Now (100%), got ${planRight}%`);
+
+  const sliceRow = findAll(root, n => n.getAttribute('data-slice-id') === 'gamma/6')[0];
+  const sliceBar = findAll(sliceRow, n => n.className.includes('tl-seg-in-progress'))[0];
+  const sliceRight = Number.parseFloat(sliceBar.style.getPropertyValue('--x')) + Number.parseFloat(sliceBar.style.getPropertyValue('--w'));
+  assert.ok(Math.abs(sliceRight - 100) < 0.01, `expected in-progress slice bar to reach Now (100%), got ${sliceRight}%`);
+
+  handle.destroy();
   timelinePanel.resetTimelineStateCache();
 });

@@ -427,9 +427,11 @@ function buildLegend(doc, colorMode, swatches) {
       ? 'tl-legend-swatch tl-legend-swatch-diamond'
       : item.dashed
         ? 'tl-legend-swatch tl-legend-swatch-dashed'
-        : item.rollup
-          ? 'tl-legend-swatch tl-legend-swatch-rollup'
-          : 'tl-legend-swatch';
+        : item.striped
+          ? 'tl-legend-swatch tl-legend-swatch-striped'
+          : item.rollup
+            ? 'tl-legend-swatch tl-legend-swatch-rollup'
+            : 'tl-legend-swatch';
     const swatch = make(doc, 'span', swatchClass);
     swatch.setAttribute('aria-hidden', 'true');
     swatch.style.setProperty('--c', item.color);
@@ -950,7 +952,12 @@ function buildPlanRow(doc, planNode, rangeInfo, ctx) {
 
   let renderedTrack = false;
   if (barGeom) {
-    const seg = make(doc, 'span', rollup.complete ? 'tl-seg tl-seg-plan tl-seg-merged' : 'tl-seg tl-seg-plan');
+    const planSegClass = rollup.complete
+      ? 'tl-seg tl-seg-plan tl-seg-merged'
+      : rollup.status === 'active'
+        ? 'tl-seg tl-seg-plan tl-seg-ongoing'
+        : 'tl-seg tl-seg-plan';
+    const seg = make(doc, 'span', planSegClass);
     seg.setAttribute('data-phase', rollup.complete ? 'merged' : rollup.status);
     seg.setAttribute('data-color-mode', colorMode);
     seg.style.setProperty('--x', `${barGeom.left}%`);
@@ -1111,7 +1118,10 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
       ...colorContext,
       planKey: sliceNode.planKey,
     });
-    const segEl = make(doc, 'span', `tl-seg tl-seg-${seg.phase}`);
+    const segClass = seg.ongoing && seg.phase !== 'in-progress'
+      ? `tl-seg tl-seg-${seg.phase} tl-seg-ongoing`
+      : `tl-seg tl-seg-${seg.phase}`;
+    const segEl = make(doc, 'span', segClass);
     segEl.setAttribute('data-phase', seg.phase);
     segEl.setAttribute('data-color-mode', colorMode);
     if (colorMode === 'model' && (seg.phase === 'implementation' || seg.phase === 'review')) {
@@ -1497,10 +1507,15 @@ export function mountPanel(container, initialState, host) {
     const snapshot = currentState?.snapshot;
     const planFilter = currentState?.planFilter ?? 'all';
     const tasks = Array.isArray(project?.tasks) ? project.tasks : [];
+    const liveNowMs = currentState?.apiAvailable === true ? Date.now() : undefined;
+    const obsMs = Date.parse(snapshot?.observedAt);
+    const effectiveObservedAt = Number.isFinite(obsMs) && Number.isFinite(liveNowMs) && liveNowMs > obsMs
+      ? new Date(liveNowMs).toISOString()
+      : snapshot?.observedAt;
     const hierarchy = buildTimelineHierarchy(project, {
       planFilter,
       showMerged,
-      observedAt: snapshot?.observedAt,
+      observedAt: effectiveObservedAt,
     });
     const effectiveViewMode = hierarchy.hasPlans ? (preferredViewMode ?? 'plan') : 'flat';
 
@@ -1550,7 +1565,7 @@ export function mountPanel(container, initialState, host) {
       : filteredMilestoneMs;
     const options = {
       lifecycleTimestamps,
-      nowMs: currentState?.apiAvailable === true ? Date.now() : undefined,
+      nowMs: liveNowMs,
     };
     const preset = computeTimelineRange(flatVisible, snapshot?.observedAt, selectedRange, options);
     const rangeInfo = customRange
@@ -1799,7 +1814,7 @@ export function mountPanel(container, initialState, host) {
       const brushes = [];
 
       if (rangeInfo.validAxis) {
-        const intervals = collectConcurrencyIntervals(project, { planFilter, showMerged, observedAt: snapshot?.observedAt });
+        const intervals = collectConcurrencyIntervals(project, { planFilter, showMerged, observedAt: effectiveObservedAt });
         const series = computeConcurrencySeries(intervals, rangeInfo);
         const peak = make(doc, 'strong', 'tl-peak', `Peak ${series.peak}`);
         if (series.peakAt !== null) peak.title = formatTimestamp(series.peakAt, timeZoneMode);
@@ -1829,7 +1844,7 @@ export function mountPanel(container, initialState, host) {
     }
 
     const rowCtx = {
-      observedAt: snapshot?.observedAt,
+      observedAt: effectiveObservedAt,
       selectedTaskId: currentState?.selectedTaskId,
       selectedInspector,
       timeZoneMode,
@@ -1886,15 +1901,17 @@ export function mountPanel(container, initialState, host) {
         }
       }
       const adHocExpanded = hierarchy.adHocTasks.length > 0 && isPlanExpanded(AD_HOC_PLAN_KEY);
-      const legendSwatches = buildColorLegend(colorMode, {
-        plans: visiblePlansForLegend,
-        adHocRollup: hierarchy.adHocRollup,
-        tasks: [...(adHocExpanded ? hierarchy.adHocTasks : []), ...visibleNestedTasks],
-        rangeInfo,
-        observedAt: snapshot?.observedAt,
-        ...colorContext,
-      });
-      const chart = startChart(buildLegend(doc, colorMode, legendSwatches));
+      const legendSwatches = colorMode === 'plan'
+        ? null
+        : buildColorLegend(colorMode, {
+          plans: visiblePlansForLegend,
+          adHocRollup: hierarchy.adHocRollup,
+          tasks: [...(adHocExpanded ? hierarchy.adHocTasks : []), ...visibleNestedTasks],
+          rangeInfo,
+          observedAt: effectiveObservedAt,
+          ...colorContext,
+        });
+      const chart = startChart(legendSwatches ? buildLegend(doc, colorMode, legendSwatches) : null);
 
       const tree = make(doc, 'div', 'tl-hierarchy');
 
@@ -2039,10 +2056,10 @@ export function mountPanel(container, initialState, host) {
       plans: [],
       tasks: historyOpen ? [...active, ...history] : [...active],
       rangeInfo,
-      observedAt: snapshot?.observedAt,
+      observedAt: effectiveObservedAt,
       ...colorContext,
     });
-    const flatLegendEl = buildLegend(doc, colorMode, computeFlatLegend());
+    const flatLegendEl = colorMode === 'plan' ? null : buildLegend(doc, colorMode, computeFlatLegend());
     const chart = startChart(flatLegendEl);
 
     if (active.length) {
@@ -2062,8 +2079,10 @@ export function mountPanel(container, initialState, host) {
       details.addEventListener('toggle', () => {
         historyOpen = Boolean(details.open);
         persistState();
-        const nextLegend = buildLegend(doc, colorMode, computeFlatLegend());
-        flatLegendEl.replaceChildren(...nextLegend.children);
+        if (flatLegendEl) {
+          const nextLegend = buildLegend(doc, colorMode, computeFlatLegend());
+          flatLegendEl.replaceChildren(...nextLegend.children);
+        }
       });
       const summary = make(doc, 'summary', 'tl-history-summary', `Completed / history (${history.length})`);
       summary.setAttribute('data-history-summary', 'true');
