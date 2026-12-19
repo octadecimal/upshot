@@ -23,6 +23,8 @@ export function Popover({ label, button, buttonClass, children }: PopoverProps) 
         id={id}
         popover="auto"
         role="group"
+        // A long panel scrolls, also for a person who has only the keyboard.
+        tabIndex={0}
         onClick={(event) => {
           if (event.target instanceof Element && event.target.closest("a") !== null) event.currentTarget.hidePopover();
         }}

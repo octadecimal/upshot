@@ -44,7 +44,7 @@ test("the shell opens on the demo data and leads to its screens @smoke", async (
   await expect(page).toHaveURL(/\/plans$/);
   await expect(page.getByRole("link", { name: "4 need you" })).toBeVisible();
   await expect(page.getByRole("button", { name: "7 running" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Capacity left: Claude 12%, Codex 64%, Antigravity 0%$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Capacity left: Claude All models 41%;/ })).toBeVisible();
   for (const name of VIEWS) {
     const tab = page.getByRole("navigation", { name: "Views" }).getByRole("link", { name });
     await tab.click();

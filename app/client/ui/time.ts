@@ -16,3 +16,10 @@ export function shortDuration(milliseconds: number): string {
   if (milliseconds < DAY) return `${String(Math.floor(milliseconds / HOUR))}h`;
   return `${String(Math.floor(milliseconds / DAY))}d`;
 }
+
+/** The same in its two largest units, such as `2h 05m`, where the smaller one matters. */
+export function longDuration(milliseconds: number): string {
+  if (milliseconds < HOUR) return shortDuration(milliseconds);
+  if (milliseconds < DAY) return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % HOUR / MINUTE)).padStart(2, "0")}m`;
+  return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % DAY / HOUR))}h`;
+}

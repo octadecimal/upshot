@@ -1,14 +1,12 @@
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
-import { bindingWindow, type QuotaPool } from "../../shared/quota.ts";
-import { useInbox, useIsConnected, useOverview, useProject, useProjects, useQuota, useServer } from "../data/index.ts";
+import { useInbox, useIsConnected, useOverview, useProject, useProjects, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useParameters, usePath } from "../frame/index.ts";
-import { CapacityPanel } from "../quota/index.tsx";
+import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
-import { Icon, iconButtonClass, LiveDot, Meter, Popover, ProviderMark, providerName, Tab, Tabs } from "../ui/index.ts";
+import { Icon, iconButtonClass, LiveDot, Popover, Tab, Tabs } from "../ui/index.ts";
 import { runningCount } from "./counts.ts";
 
 const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
@@ -48,7 +46,7 @@ export function DesktopBar() {
   );
 }
 
-const bare = "inline-flex min-h-7.5 items-center gap-1.75 whitespace-nowrap rounded-lg border border-transparent px-2.25 text-sub compact:px-1.5 hover:border-edge hover:bg-hover hover:text-ink aria-expanded:border-edge aria-expanded:bg-hover aria-expanded:text-ink";
+const bare = "inline-flex min-h-7.5 items-center gap-1.75 whitespace-nowrap rounded-lg border border-transparent px-2.25 text-sub compact:gap-1 compact:px-1.5 hover:border-edge hover:bg-hover hover:text-ink aria-expanded:border-edge aria-expanded:bg-hover aria-expanded:text-ink";
 const picker = "inline-flex min-h-7.5 min-w-0 items-center gap-1 rounded-lg border border-transparent px-1.5 font-semibold hover:border-edge hover:bg-hover aria-expanded:border-edge aria-expanded:bg-hover";
 const choice = "flex min-h-8 items-center gap-2 rounded-lg px-2 text-compact text-sub hover:bg-hover hover:text-ink aria-[current=true]:bg-mint/10 aria-[current=true]:font-semibold aria-[current=true]:text-mint";
 
@@ -140,46 +138,18 @@ function Running() {
       buttonClass={bare}
       label="Running tasks"
     >
-      <h2 className="label">Running</h2>
+      <h2 className="label">Running now</h2>
       <RunningPanel />
     </Popover>
   );
 }
 
-/** What is left of each provider's emptiest limit. */
+/** What is left of each pool, at the limit that binds. Without any reading the panel says how to get one. */
 function Capacity() {
-  const pools = useQuota()?.data.pools ?? [];
-  const tightest = new Map<QuotaPool["provider"], number | null>();
-  for (const pool of pools) {
-    const left = bindingWindow(pool)?.remaining ?? null;
-    const earlier = tightest.get(pool.provider) ?? null;
-    tightest.set(pool.provider, left === null ? earlier : Math.min(left, earlier ?? 100));
-  }
-  if (tightest.size === 0) return <Bare>No quota readings</Bare>;
-  const readings = [...tightest].map(([provider, left]) => ({ provider, left, text: left === null ? "–" : `${String(Math.round(left))}%` }));
   return (
-    <Popover
-      button={(
-        <>
-          <span className="sr-only">{`Capacity left: ${readings.map(({ provider, left, text }) => `${providerName(provider)} ${left === null ? "not known" : text}`).join(", ")}`}</span>
-          {readings.map(({ provider, left, text }, index) => (
-            <span key={provider} aria-hidden="true" className={`inline-flex items-center gap-1.25 ${index === 0 ? "" : "border-l border-edge pl-2.5"}`}>
-              <ProviderMark provider={provider} />
-              <span className="compact:hidden"><Meter label={providerName(provider)} left={left} /></span>
-              <b className="font-mono text-xs font-semibold text-ink">{text}</b>
-            </span>
-          ))}
-        </>
-      )}
-      buttonClass={bare}
-      label="Capacity"
-    >
-      <h2 className="label">Capacity</h2>
+    <Popover button={<CapacityMeters />} buttonClass={bare} label="Capacity">
+      <h2 className="label">Capacity left</h2>
       <CapacityPanel />
     </Popover>
   );
-}
-
-function Bare({ children }: { children: ReactNode }) {
-  return <span className="px-2.25 text-dim">{children}</span>;
 }

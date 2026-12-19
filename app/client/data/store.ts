@@ -170,6 +170,16 @@ export function useProjects(): ProjectSection[] {
   });
 }
 
+/** The listed projects that could not be read again, each with the time that its data is from. */
+export function useOldProjects(): { id: string; name: string; since: string }[] {
+  const overview = useOverview();
+  const sections = useHookstate(held.sections);
+  return (overview?.data.projects ?? []).flatMap(({ id, name }) => {
+    const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
+    return stale === null ? [] : [{ id, name, since: stale.since }];
+  });
+}
+
 function isProject(section: Section): section is Named<`project:${string}`> {
   return section.name.startsWith("project:");
 }

@@ -2,12 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { test as base } from "@playwright/test";
+import { mergeTests, test as base } from "@playwright/test";
 
 import type { DemoScenario } from "../../demo/index.ts";
 import { sectionSchema } from "../../shared/sections.ts";
 import { type DemoServer, type DemoServerOptions, startDemoServer } from "../unit/demo-server.ts";
 import { BUILD } from "./built-server.ts";
+import { test as checked } from "./checks.ts";
 
 type Start = (options?: Partial<DemoServerOptions>) => Promise<DemoServer>;
 
@@ -26,6 +27,14 @@ export const test = base.extend<{ scenario: DemoScenario; startDemo: Start; demo
     rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 100 });
   },
   demo: async ({ startDemo, scenario }, use) => { await use(await startDemo({ scenario })); },
+});
+
+/** The same, for a test that fails when the page reports an error. The page goes before its server does, or it would report that. */
+export const watched = mergeTests(test, checked).extend({
+  page: async ({ page, demo }, use) => {
+    await page.goto(demo.link());
+    await use(page);
+  },
 });
 
 /** Gives a project another name in every section that has it. */
