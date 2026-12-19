@@ -4,16 +4,33 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { askProgram, parseJson, type ReaderContext } from "./programs.ts";
-import { canReset, type Outcome, poolOf, SESSION, WEEK } from "./reading.ts";
+import { canReset, type NoReading, type Outcome, type PoolReading, poolOf, SESSION, WEEK } from "./reading.ts";
 
 /** The first version with `agy usage`. */
 const OLDEST = "1.5.22";
 const SETTINGS = [".gemini", "antigravity-cli", "settings.json"];
 
-const limitSchema = z.strictObject({ remainingPercent: z.number().min(0).max(100), resetsAt: z.int().positive() });
-const groupSchema = z.partialRecord(z.enum(["five_hour", "weekly"]), limitSchema);
-/** The groups as Upshot's provider page states them. Antigravity documents no fields, so no other form is read. */
-const replySchema = z.strictObject({ groups: z.partialRecord(z.enum(["gemini", "claude_gpt"]), groupSchema) });
+const bucketSchema = z.strictObject({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  description: z.string().optional(),
+  window: z.enum(["weekly", "5h"]),
+  remaining_fraction: z.number().min(0).max(1),
+  reset_time: z.iso.datetime({ offset: true }).transform((time) => Date.parse(time)).optional(),
+  disabled: z.boolean().optional(),
+});
+const groupSchema = z.object({
+  name: z.enum(["Gemini Models", "Claude and GPT models"]),
+  buckets: z.array(bucketSchema),
+});
+/** The undocumented reply form observed in agy 1.6.1. */
+const replySchema = z.object({
+  status: z.literal("SUCCESS"),
+  command: z.object({
+    name: z.literal("usage"),
+    data: z.object({ groups: z.array(groupSchema).min(1) }),
+  }),
+});
 
 /** Reads Antigravity's limits. Its settings say whether credits are spent once a limit is reached. */
 export async function readAntigravity(context: ReaderContext): Promise<Outcome> {
@@ -23,15 +40,32 @@ export async function readAntigravity(context: ReaderContext): Promise<Outcome> 
   if (result.ended === "cut-off") return { problem: "too-slow", credits };
   if (result.code !== 0) return { problem: "failed", credits };
   const { data } = replySchema.safeParse(parseJson(result.output));
+  const unknownReply: NoReading & { credits: boolean | null } = { problem: "unknown-reply", credits };
+  if (data === undefined) return unknownReply;
+
   const observedAt = context.now();
-  const groups = Object.entries(data?.groups ?? {}).map(([group, limits]) => ({ group, limits: Object.entries(limits) }));
-  const isPossible = ([window, { resetsAt }]: [string, { resetsAt: number }]) => canReset(resetsAt * 1000, { observedAt, length: window === "weekly" ? WEEK : SESSION });
-  const isKnown = groups.length > 0 && groups.every(({ limits }) => limits.length > 0 && limits.every(isPossible));
-  const pools = groups.map(({ group, limits }) => poolOf(`antigravity:${context.scope}:${group}`, {
-    canSpendCredits: credits,
-    windows: limits.map(([window, { remainingPercent, resetsAt }]) => ({ window, remaining: remainingPercent, resetAt: resetsAt * 1000 })),
-  }));
-  return isKnown ? { reading: { observedAt, pools }, credits } : { problem: "unknown-reply", credits };
+  const pools: PoolReading[] = [];
+  const seenGroups = new Set<string>();
+  for (const { name, buckets } of data.command.data.groups) {
+    if (seenGroups.has(name)) return unknownReply;
+    seenGroups.add(name);
+    const group = name === "Gemini Models" ? "gemini" : "claude_gpt";
+    const seenWindows = new Set<string>();
+    const windows: PoolReading["windows"] = [];
+    for (const bucket of buckets) {
+      const { disabled, reset_time: resetAt } = bucket;
+      const window = bucket.window === "weekly" ? "weekly" : "five_hour";
+      if (seenWindows.has(window)) return unknownReply;
+      seenWindows.add(window);
+      if (disabled === true) continue;
+      const length = window === "weekly" ? WEEK : SESSION;
+      if (resetAt === undefined || !canReset(resetAt, { observedAt, length })) return unknownReply;
+      windows.push({ window, remaining: bucket.remaining_fraction * 100, resetAt });
+    }
+    if (windows.length === 0) return unknownReply;
+    pools.push(poolOf(`antigravity:${context.scope}:${group}`, { canSpendCredits: credits, windows }));
+  }
+  return { reading: { observedAt, pools }, credits };
 }
 
 /** One key of the settings file, which is off when the file does not have it. Nothing else in the file is kept. */
