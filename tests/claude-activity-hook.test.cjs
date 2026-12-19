@@ -91,6 +91,23 @@ test('default-off fast exit runs in <5ms in-process with zero writes and zero Gi
   assert.equal(res.stderr, '');
   const obsDir = path.join(home, '.upshot-dashboard', 'observations', entry.id);
   assert.equal(fs.existsSync(obsDir), false);
+
+  // Disabled fast-exit must not load scripts/activity-hook-core.cjs.
+  const coreProbe = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      'const hook = require(process.argv[1]); '
+      + 'const enabled = hook.isClaudeActivityEnabled(process.argv[2], process.env); '
+      + 'const loadedCore = Object.keys(require.cache).some(k => k.endsWith("activity-hook-core.cjs")); '
+      + 'process.stdout.write(JSON.stringify({ enabled, loadedCore }));',
+      hookScript,
+      home,
+    ],
+    { cwd: scratch, env, encoding: 'utf8', windowsHide: true },
+  );
+  assert.equal(coreProbe.status, 0, coreProbe.stderr);
+  assert.deepEqual(JSON.parse(coreProbe.stdout), { enabled: false, loadedCore: false });
 });
 
 test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail closed; env precedence applies', (t) => {
@@ -106,6 +123,12 @@ test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail 
   // Wrong version fails closed.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 2, claudeActivity: true }), { mode: 0o600 });
   assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+
+  // Non-boolean harness key in multi-harness hooks.json fails closed; valid multi-harness schema enables cleanly.
+  fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, codexActivity: 'yes' }), { mode: 0o600 });
+  assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+  fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: false, codexActivity: false }), { mode: 0o600 });
+  assert.equal(hook.isClaudeActivityEnabled(home, env), true);
 
   // Hardlinked file fails closed.
   fs.unlinkSync(hooksFile);
@@ -387,11 +410,13 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   assert.equal(taskA.worktreeKey, undefined);
   assert.equal(taskA.sequence, undefined);
 
-  // Seed >7-day-old claude-hook-only, Upshot non-session, and T3 run files before firing SessionEnd.
+  // Seed >7-day-old claude-hook-only, Upshot non-session, T3, antigravity-hook, and codex-hook run files before SessionEnd.
   const eightDaysAgo = t0 - 8 * 24 * 60 * 60 * 1000;
   const oldClaudeFile = path.join(obsDir, '11111111-1111-4111-8111-111111111111.json');
   const oldUpshotFile = path.join(obsDir, '22222222-2222-4222-8222-222222222222.json');
   const oldT3File = path.join(obsDir, '33333333-3333-4333-8333-333333333333.json');
+  const oldAntigravityFile = path.join(obsDir, '44444444-4444-4444-8444-444444444444.json');
+  const oldCodexFile = path.join(obsDir, '55555555-5555-4555-8555-555555555555.json');
   fs.writeFileSync(oldClaudeFile, JSON.stringify({
     version: 1, projectId: entry.id, runId: '11111111-1111-4111-8111-111111111111', observedAt: eightDaysAgo,
     assignments: [{ id: 'claude-old', attemptId: 'claude-old-t000001', state: 'completed', kind: 'session', source: 'claude-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
@@ -403,6 +428,14 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   fs.writeFileSync(oldT3File, JSON.stringify({
     version: 1, projectId: entry.id, runId: '33333333-3333-4333-8333-333333333333', observedAt: eightDaysAgo,
     assignments: [{ id: 't3-old', attemptId: 't3-old-1', state: 'completed', kind: 'session', source: 't3', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
+  }), { mode: 0o600 });
+  fs.writeFileSync(oldAntigravityFile, JSON.stringify({
+    version: 1, projectId: entry.id, runId: '44444444-4444-4444-8444-444444444444', observedAt: eightDaysAgo,
+    assignments: [{ id: 'antigravity-old', attemptId: 'antigravity-old-t000001', state: 'completed', kind: 'session', source: 'antigravity-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
+  }), { mode: 0o600 });
+  fs.writeFileSync(oldCodexFile, JSON.stringify({
+    version: 1, projectId: entry.id, runId: '55555555-5555-4555-8555-555555555555', observedAt: eightDaysAgo,
+    assignments: [{ id: 'codex-old', attemptId: 'codex-old-t000001', state: 'completed', kind: 'session', source: 'codex-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
 
   // SessionEnd settles turn 3 to completed and prunes ONLY oldClaudeFile.
@@ -416,6 +449,8 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   assert.equal(fs.existsSync(oldClaudeFile), false, '>7-day claude-hook-only file must be pruned');
   assert.equal(fs.existsSync(oldUpshotFile), true, 'Upshot run file must never be pruned');
   assert.equal(fs.existsSync(oldT3File), true, 'T3 run file must never be pruned');
+  assert.equal(fs.existsSync(oldAntigravityFile), true, 'antigravity-hook run file must never be pruned by claude-hook');
+  assert.equal(fs.existsSync(oldCodexFile), true, 'codex-hook run file must never be pruned by claude-hook');
 
   // Repeating SessionEnd after turn 3 is already settled is idempotent (preserves endedAt).
   const endA2 = await hook.handleHookPayload(JSON.stringify({

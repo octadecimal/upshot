@@ -1,17 +1,18 @@
 import { strict as assert } from 'node:assert';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
+import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../tools/dashboard/hooks-config.mjs';
 import { publishObservation, readObservations, sanitizeAttempt } from '../tools/dashboard/observations.mjs';
 import { openRegistry } from '../tools/dashboard/registry.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
-import { stageDashboard } from '../tools/dashboard/stage.mjs';
+import { sanitizeOverlayEvidence, stageDashboard } from '../tools/dashboard/stage.mjs';
 import { describeWork } from '../assets/work-dashboard/work-model.js';
 
 const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
@@ -440,6 +441,53 @@ test('ad-hoc session schema validation, per-record timestamps, sequence ordering
   }, now - 1000, now);
   assert.equal(claudeHook.source, 'claude-hook');
   assert.equal(claudeHook.sequence, 0);
+
+  const antigravityHook = sanitizeAttempt({
+    id: 'antigravity-abc',
+    attemptId: 'att-ag-1',
+    state: 'started',
+    kind: 'session',
+    source: 'antigravity-hook',
+    harness: 'antigravity',
+    sessionKey: validSessionKey,
+    worktreeKey: validWorktreeKey,
+    sequence: 1,
+  }, now - 1000, now);
+  assert.equal(antigravityHook.source, 'antigravity-hook');
+  assert.equal(antigravityHook.harness, 'antigravity');
+
+  const codexHook = sanitizeAttempt({
+    id: 'codex-abc',
+    attemptId: 'att-cx-1',
+    state: 'started',
+    kind: 'session',
+    source: 'codex-hook',
+    harness: 'codex',
+    sessionKey: validSessionKey,
+    worktreeKey: validWorktreeKey,
+    sequence: 2,
+  }, now - 1000, now);
+  assert.equal(codexHook.source, 'codex-hook');
+  assert.equal(codexHook.harness, 'codex');
+
+  const overlayClean = sanitizeOverlayEvidence({
+    observedAt: now,
+    projects: [{
+      id: projectId,
+      observedAt: now,
+      assignments: [antigravityHook, codexHook, {
+        id: 'bad-src',
+        attemptId: 'att-bad-src',
+        state: 'started',
+        kind: 'session',
+        source: 'unknown-hook',
+      }],
+    }],
+  }, registry.list(), now);
+  assert.deepEqual(
+    overlayClean.projects[0].assignments.map(a => a.source),
+    ['antigravity-hook', 'codex-hook', undefined],
+  );
 
   const rejected = sanitizeAttempt({
     id: 't3-bad',
@@ -930,11 +978,13 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
   assert.equal(command('t3-publish', join(scratch, 'missing.json')).code, 2);
 });
 
-test('dashboard hooks status, enable, and disable manage hooks.json with env precedence and unsafe-file protection', (t) => {
+test('dashboard hooks status, enable, and disable manage multi-harness hooks.json with script gating, env precedence, and unsafe-file protection', (t) => {
   const { home, scratch } = setup(t);
   const runHooks = (args, extraEnv = {}) => {
     const env = { ...process.env, HOME: home, USERPROFILE: home, ...extraEnv };
-    if (!Object.hasOwn(extraEnv, 'UPSHOT_CLAUDE_ACTIVITY_HOOK')) delete env.UPSHOT_CLAUDE_ACTIVITY_HOOK;
+    for (const key of ['UPSHOT_CLAUDE_ACTIVITY_HOOK', 'UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK', 'UPSHOT_CODEX_ACTIVITY_HOOK']) {
+      if (!Object.hasOwn(extraEnv, key)) delete env[key];
+    }
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', 'hooks', ...args], {
       cwd: scratch, env, encoding: 'utf8', windowsHide: true,
     });
@@ -946,22 +996,72 @@ test('dashboard hooks status, enable, and disable manage hooks.json with env pre
     return JSON.parse(result.stdout);
   };
 
-  // Default state is disabled with no environment override.
-  assert.deepEqual(jsonHooks(['status']), { configured: false, envOverride: null, effective: false });
-
-  // Enable persists ~/.upshot-dashboard/hooks.json.
-  assert.deepEqual(jsonHooks(['enable']), {
-    configured: true, envOverride: null, effective: true, envOverrideActive: false,
+  // Default state is all-disabled with claude script available and antigravity/codex unavailable.
+  const initialStatus = jsonHooks(['status']);
+  assert.equal(initialStatus.envOverrideActive, false);
+  assert.deepEqual(initialStatus.harnesses.claude, {
+    harness: 'claude',
+    configured: false,
+    envVar: 'UPSHOT_CLAUDE_ACTIVITY_HOOK',
+    envOverride: null,
+    effective: false,
+    scriptAvailable: true,
+    envOverrideActive: false,
   });
+  assert.equal(initialStatus.harnesses.antigravity.configured, false);
+  assert.equal(initialStatus.harnesses.antigravity.scriptAvailable, false);
+  assert.equal(initialStatus.harnesses.codex.configured, false);
+  assert.equal(initialStatus.harnesses.codex.scriptAvailable, false);
+  assert.deepEqual(jsonHooks(['status', '--harness', 'all']), initialStatus);
+  assert.deepEqual(jsonHooks(['status', '--harness', 'claude']), initialStatus.harnesses.claude);
+
+  // Explicit --harness for an unavailable script exits 2 with an actionable error and writes nothing.
   const hooksFile = join(home, '.upshot-dashboard', 'hooks.json');
-  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), { version: 1, claudeActivity: true });
-  assert.deepEqual(jsonHooks(['status']), { configured: true, envOverride: null, effective: true });
+  const agFail = runHooks(['enable', '--harness', 'antigravity']);
+  assert.equal(agFail.code, 2);
+  assert.match(agFail.stderr, /antigravity-activity-hook\.cjs/i);
+  const codexFail = runHooks(['enable', '--harness', 'codex']);
+  assert.equal(codexFail.code, 2);
+  assert.match(codexFail.stderr, /codex-activity-hook\.cjs/i);
+  assert.equal(existsSync(hooksFile), false);
 
-  // UPSHOT_CLAUDE_ACTIVITY_HOOK="0" force-disables and enable reports envOverrideActive.
-  assert.deepEqual(jsonHooks(['status'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' }), {
-    configured: true, envOverride: '0', effective: false,
+  // Bare enable enables only available scripts (claude) and reports scriptAvailable: false + note for unavailable ones.
+  const bareEnabled = jsonHooks(['enable']);
+  assert.equal(bareEnabled.envOverrideActive, false);
+  assert.equal(bareEnabled.harnesses.claude.configured, true);
+  assert.equal(bareEnabled.harnesses.claude.effective, true);
+  assert.equal(bareEnabled.harnesses.antigravity.configured, false);
+  assert.equal(bareEnabled.harnesses.antigravity.scriptAvailable, false);
+  assert.equal(bareEnabled.harnesses.antigravity.skipped, true);
+  assert.match(bareEnabled.harnesses.antigravity.note, /not installed/i);
+  assert.equal(bareEnabled.harnesses.codex.configured, false);
+  assert.equal(bareEnabled.harnesses.codex.scriptAvailable, false);
+  assert.equal(bareEnabled.harnesses.codex.skipped, true);
+  assert.match(bareEnabled.harnesses.codex.note, /not installed/i);
+  assert.match(bareEnabled.note, /not installed/i);
+  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+    version: 1,
+    claudeActivity: true,
+    antigravityActivity: false,
+    codexActivity: false,
   });
-  const enabledUnderZero = jsonHooks(['enable'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' });
+
+  // Per-harness env precedence: "0" force-disables over hooks.json: true; "1" enables over hooks.json: false.
+  const statusZero = jsonHooks(['status', '--harness', 'claude'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' });
+  assert.equal(statusZero.configured, true);
+  assert.equal(statusZero.envOverride, '0');
+  assert.equal(statusZero.effective, false);
+  assert.equal(statusZero.envOverrideActive, true);
+  assert.match(statusZero.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
+
+  const statusAgOne = jsonHooks(['status', '--harness', 'antigravity'], { UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK: '1' });
+  assert.equal(statusAgOne.configured, false);
+  assert.equal(statusAgOne.envOverride, '1');
+  assert.equal(statusAgOne.effective, true);
+  assert.equal(statusAgOne.envOverrideActive, true);
+  assert.match(statusAgOne.note, /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1"/);
+
+  const enabledUnderZero = jsonHooks(['enable', '--harness', 'claude'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' });
   assert.equal(enabledUnderZero.configured, true);
   assert.equal(enabledUnderZero.envOverride, '0');
   assert.equal(enabledUnderZero.effective, false);
@@ -969,29 +1069,104 @@ test('dashboard hooks status, enable, and disable manage hooks.json with env pre
   assert.match(enabledUnderZero.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
 
   // Disable under UPSHOT_CLAUDE_ACTIVITY_HOOK="1" persists false and warns explicitly via envOverrideActive + note.
-  const disabledUnderOne = jsonHooks(['disable'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '1' });
+  const disabledUnderOne = jsonHooks(['disable', '--harness', 'claude'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '1' });
   assert.equal(disabledUnderOne.configured, false);
   assert.equal(disabledUnderOne.envOverride, '1');
   assert.equal(disabledUnderOne.effective, true);
   assert.equal(disabledUnderOne.envOverrideActive, true);
   assert.match(disabledUnderOne.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="1"/);
-  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), { version: 1, claudeActivity: false });
+  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+    version: 1,
+    claudeActivity: false,
+    antigravityActivity: false,
+    codexActivity: false,
+  });
+
+  // Legacy Claude-only hooks.json reads cleanly with omitted harness keys defaulting to false.
+  writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true }) + '\n', { mode: 0o600 });
+  const legacyStatus = jsonHooks(['status']);
+  assert.equal(legacyStatus.harnesses.claude.configured, true);
+  assert.equal(legacyStatus.harnesses.antigravity.configured, false);
+  assert.equal(legacyStatus.harnesses.codex.configured, false);
+
+  // Non-boolean harness key fails closed to all-false.
+  writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, codexActivity: 'yes' }) + '\n', { mode: 0o600 });
+  const badTypeStatus = jsonHooks(['status']);
+  assert.equal(badTypeStatus.harnesses.claude.configured, false);
+  assert.equal(badTypeStatus.harnesses.antigravity.configured, false);
+  assert.equal(badTypeStatus.harnesses.codex.configured, false);
+
+  // Unsafe POSIX permissions fail closed on status.
+  writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: true, codexActivity: true }) + '\n', { mode: 0o600 });
+  if (process.platform !== 'win32') {
+    chmodSync(hooksFile, 0o644);
+    const unsafePermStatus = jsonHooks(['status']);
+    assert.equal(unsafePermStatus.harnesses.claude.configured, false);
+    assert.equal(unsafePermStatus.harnesses.antigravity.configured, false);
+    assert.equal(unsafePermStatus.harnesses.codex.configured, false);
+    chmodSync(hooksFile, 0o600);
+  }
 
   // Disable cleanly without override.
-  assert.deepEqual(jsonHooks(['disable']), {
-    configured: false, envOverride: null, effective: false, envOverrideActive: false,
-  });
+  const disabledAll = jsonHooks(['disable']);
+  assert.equal(disabledAll.envOverrideActive, false);
+  assert.equal(disabledAll.harnesses.claude.configured, false);
+  assert.equal(disabledAll.harnesses.antigravity.configured, false);
+  assert.equal(disabledAll.harnesses.codex.configured, false);
 
   // Hardlinked hooks.json fails closed on status and is rejected on write.
   rmSync(hooksFile);
   const external = join(scratch, 'external-hooks.json');
   writeFileSync(external, JSON.stringify({ version: 1, claudeActivity: true }));
   linkSync(external, hooksFile);
-  assert.deepEqual(jsonHooks(['status']), { configured: false, envOverride: null, effective: false });
+  const hardlinkStatus = jsonHooks(['status']);
+  assert.equal(hardlinkStatus.harnesses.claude.configured, false);
   assert.equal(runHooks(['enable']).code, 2);
+  assert.equal(runHooks(['disable']).code, 2);
   rmSync(hooksFile);
 
-  // Invalid subcommand or extra argument fails with code 2.
+  // Simulated full plugin root & hooks-stripped ZIP via hooks-config.mjs API.
+  const store = join(realpathSync.native(home), '.upshot-dashboard');
+  const fullPluginRoot = join(scratch, 'full-plugin');
+  mkdirSync(join(fullPluginRoot, 'scripts'), { recursive: true });
+  for (const file of ['claude-activity-hook.cjs', 'antigravity-activity-hook.cjs', 'codex-activity-hook.cjs']) {
+    writeFileSync(join(fullPluginRoot, 'scripts', file), '// stub\n');
+  }
+  const strippedPluginRoot = join(scratch, 'stripped-plugin');
+  mkdirSync(strippedPluginRoot, { recursive: true });
+
+  // Hooks-stripped ZIP refuses explicit enable and persists no true flags on bare enable.
+  assert.throws(() => setActivityHooks(store, true, { harness: 'claude', env: {}, pluginRoot: strippedPluginRoot }), /not installed/i);
+  const strippedRes = setActivityHooks(store, true, { harness: 'all', env: {}, pluginRoot: strippedPluginRoot });
+  assert.equal(strippedRes.harnesses.claude.scriptAvailable, false);
+  assert.equal(strippedRes.harnesses.antigravity.scriptAvailable, false);
+  assert.equal(strippedRes.harnesses.codex.scriptAvailable, false);
+  assert.equal(existsSync(hooksFile), false);
+
+  // Per-harness enable/disable preserves untouched harness flags, and setClaudeActivityHook stays compatible.
+  setActivityHooks(store, true, { harness: 'antigravity', env: {}, pluginRoot: fullPluginRoot });
+  assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: false, antigravityActivity: true, codexActivity: false });
+  setActivityHooks(store, true, { harness: 'codex', env: {}, pluginRoot: fullPluginRoot });
+  assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: false, antigravityActivity: true, codexActivity: true });
+  const claudeWrap = setClaudeActivityHook(store, true, {}, { pluginRoot: fullPluginRoot });
+  assert.equal(claudeWrap.configured, true);
+  assert.equal(claudeWrap.effective, true);
+  assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: true, antigravityActivity: true, codexActivity: true });
+  setActivityHooks(store, false, { harness: 'antigravity', env: {}, pluginRoot: fullPluginRoot });
+  assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: true, antigravityActivity: false, codexActivity: true });
+  const codexEnvStatus = resolveHooksStatus(store, {
+    harness: 'codex',
+    env: { UPSHOT_CODEX_ACTIVITY_HOOK: '0' },
+    pluginRoot: fullPluginRoot,
+  });
+  assert.equal(codexEnvStatus.configured, true);
+  assert.equal(codexEnvStatus.envOverride, '0');
+  assert.equal(codexEnvStatus.effective, false);
+  assert.equal(codexEnvStatus.envOverrideActive, true);
+
+  // Invalid subcommand, invalid --harness value, or extra argument fails with code 2.
   assert.equal(runHooks(['unknown']).code, 2);
+  assert.equal(runHooks(['status', '--harness', 'other']).code, 2);
+  assert.equal(runHooks(['enable', '--harness', 'other']).code, 2);
   assert.equal(runHooks(['status', 'extra']).code, 2);
 });
