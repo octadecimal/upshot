@@ -185,6 +185,13 @@ const KEYS: DemoPlan = {
   ],
 };
 
+/** A test that only the person can do, so the agent that asked for it waits in its chat. */
+export const KEY_TEST = {
+  title: "Test key scopes before slice 2 goes on",
+  detail: "Slice 1 is merged and runs in the preview. The overlap window builds on it.",
+  checklist: ["Create a key that can only read.", "Try to write with it. It should be refused."],
+};
+
 /** A new plan, which is still only in the worktree where it was written. */
 export const HOOKS: DemoPlan = {
   name: "hooks",

@@ -3,7 +3,7 @@ import { overviewOf, type ProjectSection } from "../shared/project.ts";
 import type { SectionContent, SectionName } from "../shared/sections.ts";
 import { indexText } from "./describe.ts";
 import { busyInbox, quietInbox } from "./inbox.ts";
-import { atlasPlans, CONFLICT_RULES, EARLIER_CONFLICT_RULES, GROVE_PLANS, HOOKS, RELAY_PLANS, syncPlan } from "./phone-plans.ts";
+import { atlasPlans, CONFLICT_RULES, EARLIER_CONFLICT_RULES, GROVE_PLANS, HOOKS, KEY_TEST, RELAY_PLANS, syncPlan } from "./phone-plans.ts";
 import { demoProject, type DemoReader, fileOf } from "./project.ts";
 import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
@@ -62,7 +62,7 @@ function phoneDemo(quiet: boolean, reader: DemoReader): Demo {
   const decided = syncPlan("Defines what happens for each kind of conflict. The later change wins, and an edit brings a deleted record back.");
   const atlas = demoProject({ number: 0xa1, name: "Atlas", now, plans: atlasPlans(quiet), worktreePlans: [{ plan: decided, branch: "sync-3" }] }, reader);
   const grove = demoProject({ number: 0xa2, name: "Grove", now, plans: GROVE_PLANS }, reader);
-  const relay = demoProject({ number: 0xa3, name: "Relay", now, plans: RELAY_PLANS, worktreePlans: [{ plan: HOOKS, branch: "plan-hooks" }] }, reader);
+  const relay = demoProject({ number: 0xa3, name: "Relay", now, plans: RELAY_PLANS, worktreePlans: [{ plan: HOOKS, branch: "plan-hooks" }], decision: quiet ? null : KEY_TEST }, reader);
   const projects = [atlas, grove, relay];
   const documents = projects.flatMap((project) => project.documents);
 

@@ -1,0 +1,270 @@
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+
+import type { Slice } from "../../shared/project.ts";
+import { useParameters } from "../frame/index.ts";
+import { Button, EmptyState, Icon, Notice } from "../ui/index.ts";
+import { type DependencyGraph, dependencyChain, dependencyGraph, type Edge, nextInGraph } from "./graph.ts";
+import { plural, StatusTag } from "./marks.tsx";
+import { SliceLink, useChange } from "./place.tsx";
+import { searchOf, slicesOf } from "./slices.ts";
+import { type View, Workspace } from "./workspace.tsx";
+
+/** Which slices wait on which. */
+export function GraphScreen() {
+  return <Workspace shownIn={shownInGraph} title="Graph">{(view) => <Graph {...view} />}</Workspace>;
+}
+
+function shownInGraph(view: View): Slice[] {
+  const { columns, independent } = dependencyGraph(view.project, view);
+  const refs = new Set([...columns.flat(), ...independent]);
+  return slicesOf(view.project, view.plan).filter(({ ref }) => refs.has(ref));
+}
+
+/** How a slice stands to the one that the person chose, or to the search. */
+type Relation = "chosen" | "before" | "after" | "match" | "apart" | null;
+
+function Graph(view: View) {
+  const { project, plan, showsMerged, query } = view;
+  const { slice: chosen } = useParameters();
+  const change = useChange();
+  const graph = dependencyGraph(project, view);
+  const { columns, independent, edges, cycles, hiddenPlans } = graph;
+  const slices = new Map(project.slices.map((slice) => [slice.ref, slice]));
+  const refs = [...columns.flat(), ...independent];
+  if (refs.length === 0) {
+    return (
+      <EmptyState action={<Button onClick={() => { change({ show: "merged" }); }}>Include merged</Button>} icon="check" title="No plan is under way">
+        Every plan of this project is finished.
+      </EmptyState>
+    );
+  }
+  const isSearching = query.trim() !== "";
+  const found = new Set(project.slices.filter(searchOf(project, query)).map(({ ref }) => ref));
+  const matches = refs.filter((ref) => found.has(ref)).length;
+  // A chosen slice without a link has no chain, so nothing steps back for it.
+  const chain = chosen !== null && columns.some((column) => column.includes(chosen)) ? dependencyChain(edges, chosen) : null;
+  const relationOf = (ref: string): Relation => {
+    if (ref === chosen) return "chosen";
+    if (chain !== null) return chain.before.has(ref) ? "before" : chain.after.has(ref) ? "after" : "apart";
+    if (!isSearching) return null;
+    return found.has(ref) ? "match" : "apart";
+  };
+  const nodeOf = (ref: string) => slices.get(ref);
+  const scope = plan === null ? (showsMerged ? "All plans" : "All open plans") : project.plans.find(({ name }) => name === plan)?.title ?? plan;
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-edge bg-surface p-3.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="flex-1 text-sub" role="status">
+          <b className="text-ink">{scope}</b>
+          {hiddenPlans === 0 ? null : ` · ${plural(hiddenPlans, "finished plan")} hidden`}
+          {isSearching ? ` · ${matches === 0 ? "No slice matches" : plural(matches, "match", "matches")}` : null}
+        </p>
+        <Legend />
+      </div>
+      {cycles.length === 0 ? null : (
+        <Notice icon="warning" level={2} title="Some slices wait on each other">
+          {`None of them can start until one link is removed: ${cycles.map((cycle) => cycle.join(", ")).join("; ")}.`}
+        </Notice>
+      )}
+      {columns.length === 0 ? null : <Columns graph={graph} nodeOf={nodeOf} relationOf={relationOf} view={view} />}
+      {independent.length === 0 ? null : (
+        <div>
+          <h2 className="label mb-2">{columns.length === 0 ? "No slice here waits on another" : "Slices without a link"}</h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+            {independent.map((ref) => {
+              const slice = nodeOf(ref);
+              return slice === undefined ? null : <Node key={ref} external={graph.external.get(ref)} relation={relationOf(ref)} slice={slice} view={view} />;
+            })}
+          </div>
+        </div>
+      )}
+      <InWords graph={graph} nodeOf={nodeOf} />
+    </section>
+  );
+}
+
+function Legend() {
+  return (
+    <p className="flex items-center gap-4 text-xs text-sub">
+      {([["Merged", "stroke-merged", undefined], ["Still waiting", "stroke-amber", "4 3"]] as const).map(([name, color, dashes]) => (
+        <span key={name} className="inline-flex items-center gap-1.5">
+          <svg aria-hidden="true" className={`h-2 w-6 stroke-[1.5] ${color}`} viewBox="0 0 24 8"><path d="M0 4h24" strokeDasharray={dashes} /></svg>{name}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/* The graph's measures, in rem, so that it grows with the text. */
+const WIDTH = 13;
+const HEIGHT = 7;
+const GAP_X = 3.25;
+const GAP_Y = 0.75;
+
+interface ColumnsProps {
+  graph: DependencyGraph;
+  view: View;
+  nodeOf: (ref: string) => Slice | undefined;
+  relationOf: (ref: string) => Relation;
+}
+
+/** The linked slices. One Tab press reaches them, and the arrow keys then move between them. */
+function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
+  const { columns, edges, external } = graph;
+  const { slice: chosen } = useParameters();
+  const refs = columns.flat();
+  const [last, setLast] = useState<string | null>(null);
+  const entry = [last, chosen].find((ref) => ref !== null && refs.includes(ref)) ?? refs[0];
+  const area = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (chosen !== null && area.current !== null) nodeIn(area.current, chosen)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [chosen]);
+  const move = (event: KeyboardEvent<HTMLElement>) => {
+    const ref = event.target instanceof HTMLElement ? event.target.dataset["slice"] : undefined;
+    if (ref === undefined || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const next = nextInGraph(graph, ref, event.key);
+    // An arrow key at an edge must not scroll the page away from the graph.
+    if (next !== null || event.key.startsWith("Arrow")) event.preventDefault();
+    const node = next === null ? undefined : nodeIn(event.currentTarget, next);
+    // A browser's own scroll to the focus can stop while a part is still outside.
+    node?.focus({ preventScroll: true });
+    node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  return (
+    <div ref={area} className="max-h-[70dvh] overflow-auto overscroll-x-contain p-1" onKeyDown={move}>
+      <p className="sr-only" id="graph-keys">Left goes to what a slice waits for, and Right to what waits for it. Up and Down stay in the column. Enter shows the slice.</p>
+      <div
+        aria-describedby="graph-keys"
+        aria-label="Dependency graph"
+        className="relative grid w-max"
+        role="group"
+        style={{
+          gridTemplateColumns: `repeat(${String(columns.length)}, ${String(WIDTH)}rem)`,
+          gridAutoRows: `${String(HEIGHT)}rem`,
+          gap: `${String(GAP_Y)}rem ${String(GAP_X)}rem`,
+          paddingRight: `${String(GAP_X)}rem`,
+        }}
+      >
+        <Links columns={columns} edges={edges} relationOf={relationOf} />
+        {columns.flatMap((column, x) => column.map((ref, y) => {
+          const slice = nodeOf(ref);
+          return slice === undefined ? null : (
+            <div key={ref} className="flex" style={{ gridArea: `${String(y + 1)} / ${String(x + 1)}` }}>
+              <Node external={external.get(ref)} relation={relationOf(ref)} slice={slice} tabIndex={ref === entry ? 0 : -1} view={view} onFocus={() => { setLast(ref); }} />
+            </div>
+          );
+        }))}
+      </div>
+    </div>
+  );
+}
+
+function nodeIn(area: HTMLElement, ref: string): HTMLElement | undefined {
+  return [...area.querySelectorAll<HTMLElement>("[data-slice]")].find((node) => node.dataset["slice"] === ref);
+}
+
+/** The links as lines. The list of words below the graph says the same. */
+function Links({ columns, edges, relationOf }: { columns: readonly string[][]; edges: readonly Edge[]; relationOf: ColumnsProps["relationOf"] }) {
+  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: y * (HEIGHT + GAP_Y) + HEIGHT / 2 }] as const)));
+  const width = columns.length * (WIDTH + GAP_X);
+  const height = Math.max(...columns.map(({ length }) => length)) * (HEIGHT + GAP_Y) - GAP_Y;
+  return (
+    <svg aria-hidden="true" className="pointer-events-none absolute top-0 left-0" style={{ width: `${String(width)}rem`, height: `${String(height)}rem` }} viewBox={`0 0 ${String(width)} ${String(height)}`}>
+      {edges.map(({ from, to, merged }) => {
+        const [start, end] = [places.get(from), places.get(to)];
+        if (start === undefined || end === undefined) return null;
+        const isApart = relationOf(from) === "apart" || relationOf(to) === "apart";
+        const color = isApart ? "stroke-edge-strong text-edge-strong" : merged ? "stroke-merged text-merged" : "stroke-amber text-amber";
+        return (
+          <g key={`${from} ${to}`} className={color} data-edge={`${from} ${to}`}>
+            <path d={curve(start, end)} fill="none" strokeDasharray={merged ? undefined : "0.35 0.25"} strokeWidth={isApart ? 0.07 : 0.12} />
+            <path d={tip(start, end)} fill="currentColor" stroke="none" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+interface Place { x: number; y: number }
+
+function curve(start: Place, end: Place): string {
+  const x = start.x + WIDTH;
+  const y = endY(start, end);
+  // Slices that wait on each other share a column, so their line leaves and comes back on the same side.
+  const isAhead = end.x > start.x;
+  const last = isAhead ? end.x - 0.5 : end.x + WIDTH + 0.5;
+  const bends = isAhead ? [(x + end.x) / 2, (x + end.x) / 2] : [x + GAP_X * 0.7, end.x + WIDTH + GAP_X * 0.7];
+  return `M${[x, start.y].join(" ")}C${[bends[0], start.y, bends[1], y, last, y].join(" ")}`;
+}
+
+function tip(start: Place, end: Place): string {
+  const y = endY(start, end);
+  return end.x > start.x ? `M${[end.x - 0.05, y].join(" ")}l-0.55 -0.3v0.6z` : `M${[end.x + WIDTH + 0.05, y].join(" ")}l0.55 -0.3v0.6z`;
+}
+
+/** A line to the slice itself ends a little lower than it starts. */
+function endY(start: Place, end: Place): number {
+  return start.x === end.x && start.y === end.y ? end.y + 1.25 : end.y;
+}
+
+const RELATIONS: Readonly<Record<NonNullable<Relation>, { look: string; words: string | null }>> = {
+  chosen: { look: "border-mint bg-mint/8", words: "Chosen" },
+  before: { look: "border-merged/60 bg-panel", words: "Comes before the chosen slice" },
+  after: { look: "border-amber/60 bg-panel", words: "Waits for the chosen slice" },
+  match: { look: "border-sky bg-panel", words: "Matches the search" },
+  apart: { look: "border-hair bg-surface text-dim", words: null },
+};
+
+interface NodeProps {
+  slice: Slice;
+  view: View;
+  relation: Relation;
+  external: readonly { ref: string; merged: boolean }[] | undefined;
+  tabIndex?: number;
+  onFocus?: () => void;
+}
+
+function Node({ slice, view, relation, external = [], tabIndex = 0, onFocus }: NodeProps) {
+  const { look, words } = relation === null ? { look: "border-edge bg-panel", words: null } : RELATIONS[relation];
+  return (
+    <SliceLink
+      className={`relative flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border px-2.5 py-2 hover:border-edge-strong ${look}`}
+      slice={slice.ref}
+      tabIndex={tabIndex}
+      title={slice.title}
+      onFocus={() => { onFocus?.(); }}
+    >
+      <span className="truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
+      <span className="line-clamp-2 text-compact/[1.35] font-medium">{slice.title}</span>{" "}
+      <span className="mt-auto flex items-center gap-2 overflow-hidden"><StatusTag slice={slice} tasks={view.project.tasks} /></span>
+      {external.length === 0 ? null : (
+        <span className="truncate text-2xs text-sub">
+          {" "}Also waits for {external.map(({ ref, merged }) => `${ref} (${merged ? "merged" : "waiting"})`).join(", ")}
+        </span>
+      )}
+      {words === null ? null : <span className="sr-only">. {words}</span>}
+    </SliceLink>
+  );
+}
+
+/** The same as the graph, as a list. */
+function InWords({ graph: { columns, independent, edges, external }, nodeOf }: { graph: DependencyGraph; nodeOf: ColumnsProps["nodeOf"] }) {
+  const before = Map.groupBy(edges, ({ to }) => to);
+  return (
+    <details className="rounded-lg border border-edge">
+      <summary className="px-3 py-2 font-semibold phone:min-h-11"><Icon className="mr-1.5 inline size-3.5 text-dim" name="list" />Dependencies in words</summary>
+      <ul className="divide-y divide-hair border-t border-hair px-3">
+        {[...columns.flat(), ...independent].map((ref) => {
+          const all = [...(before.get(ref) ?? []).map(({ from, merged }) => ({ ref: from, merged })), ...external.get(ref) ?? []];
+          return (
+            <li key={ref} className="py-1.5">
+              <SliceLink className="font-semibold underline decoration-edge-strong underline-offset-2 hover:decoration-current phone:inline-flex phone:min-h-11 phone:items-center" slice={ref}>{ref} {nodeOf(ref)?.title}</SliceLink>{" "}
+              <span className="text-sub">{all.length === 0 ? "waits for nothing." : `waits for ${all.map((one) => `${one.ref} (${one.merged ? "merged" : "not merged yet"})`).join(", ")}.`}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
