@@ -347,6 +347,30 @@ test("the address holds the selection, which the keyboard can change and Back un
   await expect(page.locator("[data-selected=true]")).toHaveCount(0);
 });
 
+test("a link to a task opens its row, which can still be closed", async ({ page }) => {
+  const selected = page.locator("[data-selected=true]");
+  for (const [id, name] of [["checkout-7-1", "Implementation"], ["session-1", "Ad-hoc session"]] as const) {
+    const address = `${ADDRESS}&item=task%3A${id}`;
+    await open(page, `&item=task%3A${id}`);
+    await expect(selected, "the task is shown, although its row starts closed").toContainText(name);
+    const group = page.locator("li").filter({ has: selected }).filter({ has: page.locator(".tl-chevron") }).last();
+    const label = await group.locator(".tl-chevron").first().getAttribute("aria-label");
+    const chevron = page.getByRole("button", { name: label ?? "", exact: true });
+
+    await chevron.click();
+    await expect(chevron).toHaveAttribute("aria-expanded", "false");
+    await expect(selected).toHaveCount(0);
+    await expect(page, "the task stays selected").toHaveURL(address);
+    await chevron.click();
+    await expect(selected).toContainText(name);
+
+    await open(page, `&item=task%3A${id}`);
+    await title(page, STORE).click();
+    await expect(row(page, STORE)).toHaveAttribute("data-selected", "true");
+    await expect(chevron, "the row stays open when something else is selected").toHaveAttribute("aria-expanded", "true");
+  }
+});
+
 test("one press of Escape closes one thing", async ({ page }) => {
   await open(page, "&slice=media/2");
   await button(page, "Earlier").click();
@@ -374,6 +398,13 @@ test("the time under the pointer shows, and takes no press from the row", async 
   await expect(title(page, /^Media library/), "a press on a square is one on its row").toHaveAttribute("aria-pressed", "true");
   await page.mouse.move(x - 50, y + height / 2);
   await expect(page.locator(".tl-cross")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1100, height: 600 });
+  await page.evaluate("scrollTo(0, 500)");
+  await page.mouse.move(600, 400);
+  const [head, time] = [await boxOf(page.locator(".tl-head"), "the head"), await boxOf(page.locator(".tl-cross b"), "the time")];
+  expect(time.y, "the time stands below the head, also after scrolling").toBeGreaterThanOrEqual(head.y + head.height);
+  expect(time.y).toBeLessThan(head.y + head.height + 10);
 });
 
 test("text from a project is shown as text", async ({ page, demo }) => {

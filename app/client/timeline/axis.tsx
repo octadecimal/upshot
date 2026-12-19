@@ -123,11 +123,17 @@ export function GridLayer({ zone, panel }: { zone: Zone; panel: RefObject<HTMLEl
 /** Closer to the end of the window than this, as a part of it, the pointer's time stands before its line. */
 const ROOM_FOR_TIME = 0.12;
 
+/** How much of the rows the head covers after scrolling, so that the pointer's time can stand below it. */
+function hiddenBy(panel: HTMLElement): number {
+  const [head, rows] = [panel.querySelector(".tl-head"), panel.querySelector("[data-rows]")].map((part) => part?.getBoundingClientRect());
+  return head === undefined || rows === undefined ? 0 : Math.max(0, head.bottom - rows.top);
+}
+
 /** Follows the pointer over the rows and says its time. It takes no presses, so a row below it can be pressed. */
 function Crosshair({ zone, panel }: { zone: Zone; panel: RefObject<HTMLElement | null> }) {
   const momentNow = useMomentNow();
   const place = usePlace();
-  const [time, setTime] = useState<number | null>(null);
+  const [pointer, setPointer] = useState<{ time: number; top: number } | null>(null);
   useEffect(() => {
     const root = panel.current;
     if (root === null) return undefined;
@@ -135,12 +141,13 @@ function Crosshair({ zone, panel }: { zone: Zone; panel: RefObject<HTMLElement |
     root.addEventListener("pointermove", ({ clientX, target, pointerType }) => {
       const column = columnOf(root);
       const isOver = column !== null && clientX >= column.left && clientX <= column.right && target instanceof Element && target.closest("[data-rows]") !== null;
-      setTime(isOver && pointerType !== "touch" ? timeUnder(clientX, column, momentNow()) : null);
+      setPointer(isOver && pointerType !== "touch" ? { time: timeUnder(clientX, column, momentNow()), top: hiddenBy(root) } : null);
     }, { signal: stop.signal });
-    root.addEventListener("pointerleave", () => { setTime(null); }, { signal: stop.signal });
+    root.addEventListener("pointerleave", () => { setPointer(null); }, { signal: stop.signal });
     return () => { stop.abort(); };
   }, [panel, momentNow]);
-  if (time === null) return null;
+  if (pointer === null) return null;
+  const { time, top } = pointer;
   const { from, to } = momentNow().window;
-  return <i className="tl-cross" data-side={time > to - (to - from) * ROOM_FOR_TIME ? "end" : "start"} style={place.point(time)}><b>{clock(time, zone, true)}</b></i>;
+  return <i className="tl-cross" data-side={time > to - (to - from) * ROOM_FOR_TIME ? "end" : "start"} style={place.point(time)}><b style={{ marginTop: `${String(top)}px` }}>{clock(time, zone, true)}</b></i>;
 }

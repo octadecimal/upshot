@@ -12,7 +12,7 @@ import { nameIn, type Selection } from "./selection.ts";
 import type { ViewChoice } from "./view.ts";
 import { duration, phasesInWords, quietWords, stageWord, statusDetail, taskStatus, type Zone } from "./words.ts";
 
-/** Which rows the person opened or closed, by the same names as a selection. The others are as they come. */
+/** Which rows the person opened or closed, or a selection opened, by the same names as a selection. The others are as they come. */
 export type Opened = Readonly<Partial<Record<string, boolean>>>;
 
 interface RowsProps extends Pick<ViewChoice, "color" | "zone" | "layout"> {
@@ -72,6 +72,14 @@ export function openable({ plans, others }: Shown): string[] {
     ...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(({ tasks }) => tasks.length > 0).map(({ slice }) => `slice:${slice.ref}`)]),
     ...others === null ? [] : ["sessions"],
   ];
+}
+
+/** The name of the row that a task is in, or `null` when no row that can be opened has it. */
+export function rowWith(task: string, { plans, others }: Shown): string | null {
+  const isIt = ({ id }: Task) => id === task;
+  if (others?.tasks.some(isIt) === true) return "sessions";
+  const node = plans.flatMap(({ slices }) => slices).find(({ tasks }) => tasks.some(isIt));
+  return node === undefined ? null : `slice:${node.slice.ref}`;
 }
 
 /**

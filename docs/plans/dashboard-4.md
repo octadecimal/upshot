@@ -721,7 +721,9 @@ Rules:
 - Escape closes one thing. The chart takes it only while no popover or dialog is open, the focus
   is in the chart or nowhere, and a drag or an own window is there to end. It then calls
   `preventDefault`, and the inspector must look at `defaultPrevented` before it closes.
-- Which rows are open stays in the chart's own state until the page leaves the Timeline.
+- Which rows are open stays in the chart's own state until the page leaves the Timeline. A task that
+  becomes the selection opens its slice's row or the ad-hoc group once. The person can close it
+  again, and the task stays selected.
 
 ### Slice 9: Timeline inspector and phone Timeline
 

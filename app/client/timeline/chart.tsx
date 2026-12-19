@@ -8,7 +8,7 @@ import { Axis, GridLayer, Navigator } from "./axis.tsx";
 import { planColors } from "./colors.ts";
 import { legendOf } from "./legend.ts";
 import { MovingWindow, useMomentNow, useMoving } from "./moving.tsx";
-import { openable, type Opened, Rows, TasksOnly } from "./rows.tsx";
+import { openable, type Opened, Rows, rowWith, TasksOnly } from "./rows.tsx";
 import { isSelection, nameIn, type Selection, useSelection } from "./selection.ts";
 import { OpenAll, Toolbar, type ToolbarProps } from "./toolbar.tsx";
 import { useView } from "./view.ts";
@@ -40,6 +40,16 @@ export function Chart({ project, inbox, plan }: ChartProps) {
   const work = useMemo(() => workIn(shown), [shown]);
   const colors = useMemo(() => planColors(project.plans.map(({ name }) => name)), [project]);
   const legend = useMemo(() => legendOf(shown, color, colors, providerName), [shown, color, colors]);
+
+  // A task that becomes the selection opens its row once. After that the row is the person's to close.
+  const [seen, setSeen] = useState<string | null>(null);
+  const task = nameIn(selected, "task");
+  const row = useMemo(() => task === null ? null : rowWith(task, shown), [task, shown]);
+  const found = row === null ? null : task;
+  if (found !== seen) {
+    setSeen(found);
+    if (row !== null) setOpened((all) => ({ ...all, [row]: true }));
+  }
 
   // One listener for every row, so that a row gets nothing new when another is pressed.
   const press = ({ target }: MouseEvent) => {
