@@ -2,7 +2,7 @@ import { expect, mergeTests, type Page } from "@playwright/test";
 
 import { type DemoFile, readDemo } from "../../build/demo.ts";
 import { PARENTS } from "../../client/frame/links.ts";
-import { connection, test as served } from "./built-server.ts";
+import { connection, opened, test as served } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
 
 /** Each test starts signed in to a server of its own. */
@@ -10,7 +10,7 @@ const test = mergeTests(served, checked).extend({
   baseURL: async ({ installation }, use) => { await use(new URL(await installation.link()).origin); },
   page: async ({ page, installation }, use) => {
     await page.goto(await installation.link());
-    await expect(connection(page)).toBeVisible();
+    await opened(page);
     await use(page);
   },
 });
@@ -130,8 +130,10 @@ for (const path of ["/needs-you", "/question"]) {
 
 test("data that cannot be loaded says so, and can be tried again", async ({ page, problems }) => {
   await page.route("**/demo.json", (route) => route.abort());
-  await page.goto("/plans");
+  await page.goto("/");
   await expect(page.getByRole("alert")).toContainText("Your projects could not be loaded");
+  await expect(connection(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back" }), "nothing is behind the first screen").toBeHidden();
   await expectSound(page, "the failed state");
   await page.unroute("**/demo.json");
   await page.getByRole("button", { name: "Try again" }).click();

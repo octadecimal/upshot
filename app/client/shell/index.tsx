@@ -1,5 +1,5 @@
 import { type ComponentType, type ReactNode, useEffect } from "react";
-import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration } from "react-router";
+import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocation } from "react-router";
 
 import { loadData, useOverview, useProgress } from "../data/index.ts";
 import { ConnectionSheet, linkTo, type Path, Screen, useIsPhone, useParameters } from "../frame/index.ts";
@@ -65,6 +65,9 @@ function Content() {
   const progress = useProgress();
   const overview = useOverview();
   const { project } = useParameters();
+  const { pathname } = useLocation();
+  // The first address only leads on to a screen. It does so at once, so that the tabs are there if the projects are not.
+  if (pathname === "/") return <Outlet />;
   if (progress === "loading") {
     // Not a `Screen`: its header would go with it, under the finger of a person who was about to press something there.
     return <main className="flex-1"><h1 className="sr-only" tabIndex={-1}>Upshot</h1><Loading>Loading your projects</Loading></main>;

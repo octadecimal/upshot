@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, type Page } from "@playwright/test";
 
-import { connection, test } from "./built-server.ts";
+import { connection, opened, test } from "./built-server.ts";
 import { startStranger } from "./stranger.ts";
 
 const DRAFT = "upshot.draft";
@@ -17,14 +17,14 @@ async function token(page: Page): Promise<string> {
 test("a link signs one browser in, once, and leaves the address @smoke", async ({ installation, page, browser }) => {
   const link = await installation.link();
   await page.goto(link);
-  await expect(connection(page)).toBeVisible();
+  await opened(page);
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/[a-z-]+$/);
   await page.getByRole("link", { name: "Timeline" }).or(page.getByRole("link", { name: "Quota" })).click();
   await page.goBack();
   expect(page.url()).not.toContain("ticket");
 
   await page.reload();
-  await expect(connection(page)).toBeVisible();
+  await opened(page);
   expect(await page.context().cookies()).toEqual([]);
 
   const other = await browser.newPage();
@@ -83,7 +83,7 @@ test("signing out deletes the sign-in and the drafts in every tab, and ends the 
   await saveDraft(app);
   const tab = await app.context().newPage();
   await tab.goto(address);
-  await expect(connection(tab)).toBeVisible();
+  await opened(tab);
 
   await connection(app).click();
   await app.getByRole("button", { name: "Sign out" }).click();

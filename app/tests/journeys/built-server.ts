@@ -67,6 +67,17 @@ export function connection(page: Page): Locator {
   return page.locator("a, button").filter({ hasText: /^Connection:/ });
 }
 
+/**
+ * Waits until a page that just opened is signed in. On a phone it then has its projects too, or says why not.
+ * A browser's first page can take seconds on a cold machine. The wait is longer than the 10 seconds that the
+ * page gives a request, so one that hangs shows its own message. A failure here says what the page shows.
+ */
+export async function opened(page: Page): Promise<void> {
+  await connection(page).waitFor({ timeout: 15_000 }).catch(async () => {
+    throw new Error(`The page did not open. It shows: ${await page.locator("body").innerText()}`);
+  });
+}
+
 /** A test with its own installation, whose server stops when the test ends. `app` is a page that is signed in to it. */
 export const test = base.extend<{ installation: Installation; app: Page }>({
   installation: async ({}, use) => {
@@ -76,7 +87,7 @@ export const test = base.extend<{ installation: Installation; app: Page }>({
   },
   app: async ({ installation, page }, use) => {
     await page.goto(await installation.link());
-    await expect(connection(page)).toBeVisible();
+    await opened(page);
     await use(page);
   },
 });
