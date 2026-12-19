@@ -586,6 +586,48 @@ your Claude Code sessions already run inside T3 in Git's primary checkout,
 because T3 thread IDs and Claude Code hook session IDs live in separate
 namespaces.
 
+### Opt-in Antigravity activity hook
+
+In Antigravity, plugin-root `hooks.json` declares `upshot-activity` for
+`PreInvocation` and `Stop`, invoking `node scripts/antigravity-activity-hook.cjs`
+with a 10-second timeout. Like the Claude Code hook, it stays off by default and
+enforces `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK` (`"0"` > `"1"` >
+`~/.upshot-dashboard/hooks.json`'s `antigravityActivity`) through a synchronous
+fast-exit gate (`node:fs`, `node:os`, `node:path` only, skipping
+`scripts/activity-hook-core.cjs` when disabled). On every path—disabled,
+invalid/oversized/stalled stdin, unregistered/non-Git/ambiguous/UNC path,
+throttled invocation, handled event, or error—it emits `{}\n` on stdout with
+empty stderr and exits `0` so Antigravity protojson parsing never logs errors.
+
+When enabled, it parses strict camelCase protojson reading only `hookEventName`
+(`PreInvocation` | `Stop`), `conversationId`, `cwd`, `workspacePaths` (bounded
+to 16 local non-UNC paths), optional token-validated `modelName`,
+`invocationNum`, and `terminationReason`—never reading or storing
+`lastUserInput`, `transcriptPath`, `artifactDirectoryPath`, raw `error` strings,
+raw `conversationId`, or raw filesystem paths. Project resolution prefers `cwd`
+and falls back to `workspacePaths` only when those paths resolve unambiguously
+to a single registered project (skipping with zero writes on 0 or multiple
+distinct registered projects).
+
+Each conversation writes to its deterministic per-session run file under
+`~/.upshot-dashboard/observations/<project-id>/` with `kind: "session"`,
+`source: "antigravity-hook"`, `harness: "antigravity"`, `id: "antigravity-<hash16>"`,
+monotonic `attemptId`s (`antigravity-<hash16>-t<nnnnnn>`), opaque SHA-256
+`sessionKey` and linked-worktree-only `worktreeKey` digests, optional
+`modelId`, and a safe synthesized title (`"Antigravity · <safe-branch>"` or
+`"Antigravity session"`). On `PreInvocation`, `invocationNum === 0` (or an
+omitted protojson zero default, or any invocation when no open turn exists)
+settles prior open turns to `cancelled` and starts a new `started` turn;
+subsequent `invocationNum > 0` steps skip disk writes for 5 minutes (allowing a
+one-time `modelId` backfill if missing) and otherwise publish a heartbeat
+advancing `observedAt` while resending the full sanitized attempt record so
+turns longer than an hour stay `current`. On `Stop`, `terminationReason` maps
+`USER_CANCELED` to `cancelled`, failure reasons (`ERROR`, `MAX_INVOCATIONS`,
+`MAX_FORCED_INVOCATIONS`, `MAX_TOKEN_BUDGET_EXCEEDED`, `TERMINAL_CUSTOM_HOOK`)
+to `failed`, and normal/other reasons (`NO_TOOL_CALL`, `TERMINAL_STEP_TYPE`,
+`INJECTED_RESPONSE`, or fallback) to `completed`, then opportunistically prunes
+only `antigravity-hook`-only run files older than 7 days.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing

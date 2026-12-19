@@ -29,7 +29,7 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python tests/baseline_lines.py check
 node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
-node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs
+node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs tests/antigravity-activity-hook.test.cjs
 node --test tests/work-dashboard.test.mjs tests/plan-history.test.mjs tests/slice-view.test.mjs tests/timeline-view.test.mjs tests/insights-settings.test.mjs
 node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
 node --test tests/sample-repo.test.mjs
@@ -114,8 +114,8 @@ holds the Codex manifest to the addresses of that page and of
 [TERMS.md](../TERMS.md) on `main`, and holds both files at the repository's
 root. It also builds [the ZIP for OpenAI's
 directory](install.md#for-openais-directory) with the command the install
-guide prints, and fails when the ZIP holds the Claude manifest, either hook
-script, or anything else that declares a hook, an app, or an MCP server, when
+guide prints, and fails when the ZIP holds the Claude manifest, root `hooks.json`,
+any hook script, or anything else that declares a hook, an app, or an MCP server, when
 a file the Codex manifest names is missing, when a Markdown file in it links a
 path that was left out, or when its file list differs from the tracked files
 without the excluded paths. No ZIP file is tracked.

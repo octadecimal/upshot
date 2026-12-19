@@ -111,7 +111,10 @@ function gitEnv() {
   return env;
 }
 
-function runGit(dir, args) {
+function runGit(dir, args, timeoutMs = GIT_TIMEOUT_MS) {
+  const effectiveTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0
+    ? Math.min(GIT_TIMEOUT_MS, Math.ceil(timeoutMs))
+    : GIT_TIMEOUT_MS;
   return execFileSync('git', [
     '--no-optional-locks',
     '-c', 'core.fsmonitor=false',
@@ -124,12 +127,12 @@ function runGit(dir, args) {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     windowsHide: true,
-    timeout: GIT_TIMEOUT_MS,
+    timeout: effectiveTimeout,
     maxBuffer: GIT_MAX_BUFFER,
   });
 }
 
-function inspectGit(inputDir) {
+function inspectGit(inputDir, timeoutMs = GIT_TIMEOUT_MS) {
   const canonical = safeCanonical(inputDir);
   if (!canonical) return null;
   const stat = fs.lstatSync(canonical, { throwIfNoEntry: false });
@@ -138,7 +141,7 @@ function inspectGit(inputDir) {
   try {
     output = runGit(canonical, [
       'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir',
-    ]);
+    ], timeoutMs);
   } catch {
     return null;
   }
@@ -183,6 +186,57 @@ function resolveRegisteredProject(entries, target) {
     return Boolean(info && info.top === entryCanonical && info.common === target.common);
   });
   return matches.length === 1 ? matches[0] : null;
+}
+
+function createProjectResolver(entries, { deadlineAt = null } = {}) {
+  const byExactTop = new Map();
+  for (const registered of entries) {
+    const entryCanonical = safeCanonical(registered.path);
+    if (entryCanonical && !byExactTop.has(entryCanonical)) {
+      byExactTop.set(entryCanonical, registered);
+    }
+  }
+  let byCommon = null;
+  let timedOut = false;
+
+  const remainingMs = () => (deadlineAt === null ? GIT_TIMEOUT_MS : deadlineAt - Date.now());
+
+  const ensureCommonIndex = () => {
+    if (byCommon !== null || timedOut) return;
+    const index = new Map();
+    for (const [entryCanonical, entry] of byExactTop.entries()) {
+      const rem = remainingMs();
+      if (rem <= 0) {
+        timedOut = true;
+        return;
+      }
+      const info = inspectGit(entryCanonical, Math.min(GIT_TIMEOUT_MS, rem));
+      if (deadlineAt !== null && Date.now() >= deadlineAt) {
+        timedOut = true;
+        return;
+      }
+      if (info && info.top === entryCanonical) {
+        const list = index.get(info.common);
+        if (list) list.push(entry);
+        else index.set(info.common, [entry]);
+      }
+    }
+    byCommon = index;
+  };
+
+  return {
+    remainingMs,
+    resolve(target) {
+      const exact = byExactTop.get(target.top);
+      if (exact) return { status: 'matched', project: exact };
+      ensureCommonIndex();
+      if (timedOut) return { status: 'timeout' };
+      const matches = byCommon.get(target.common) || [];
+      if (matches.length === 1) return { status: 'matched', project: matches[0] };
+      if (matches.length > 1) return { status: 'ambiguous' };
+      return { status: 'unregistered' };
+    },
+  };
 }
 
 async function openRegisteredStore(homeDir) {
@@ -345,6 +399,7 @@ module.exports = {
   sha256,
   formatUuid,
   resolveRegisteredProject,
+  createProjectResolver,
   openRegisteredStore,
   readExistingRun,
   nextTurnSequence,

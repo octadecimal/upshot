@@ -635,13 +635,16 @@ def diagram_program_hits(files: dict[str, str]) -> list[str]:
     return hits
 
 
-# The command docs/install.md gives for a Codex submission ZIP leaves out six paths, and nothing else.
+# The command docs/install.md gives for a Codex submission ZIP leaves out nine paths, and nothing else.
 CODEX_ZIP_LEFT_OUT = (
     ".claude-plugin/",
+    "hooks.json",
     "scripts/claude-session-start.cjs",
     "tests/claude-session-start.test.cjs",
     "scripts/claude-activity-hook.cjs",
     "tests/claude-activity-hook.test.cjs",
+    "scripts/antigravity-activity-hook.cjs",
+    "tests/antigravity-activity-hook.test.cjs",
     "scripts/activity-hook-core.cjs",
 )
 CODEX_ZIP_REQUIRED = (*ROOT_PAGES, "LICENSE", "LICENSE-MIT", "NOTICE", "README.md")
@@ -813,8 +816,25 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(manifest["name"], "upshot")
         self.assertEqual(manifest["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertTrue((PLUGIN_ROOT / manifest["logo"]).is_file())
-        for component in ("agents", "rules", "hooks.json", "mcp_config.json", "sidecars"):
+        for component in ("agents", "rules", "hooks", "mcp_config.json", "sidecars"):
             self.assertFalse((PLUGIN_ROOT / component).exists(), component)
+        hooks_path = PLUGIN_ROOT / "hooks.json"
+        self.assertTrue(hooks_path.is_file(), "hooks.json must exist at the plugin root")
+        hooks_doc = json.loads(hooks_path.read_text(encoding="utf-8"))
+        self.assertEqual(list(hooks_doc), ["upshot-activity"])
+        spec = hooks_doc["upshot-activity"]
+        self.assertEqual(list(spec), ["PreInvocation", "Stop"])
+        for event in ("PreInvocation", "Stop"):
+            handlers = spec[event]
+            self.assertIsInstance(handlers, list, event)
+            self.assertEqual(len(handlers), 1, event)
+            handler = handlers[0]
+            self.assertEqual(handler.get("type"), "command", event)
+            self.assertEqual(handler.get("command"), "node scripts/antigravity-activity-hook.cjs", event)
+            self.assertEqual(handler.get("timeout"), 10, event)
+            self.assertNotIn("matcher", handler, event)
+            self.assertNotIn("hooks", handler, event)
+        self.assertTrue((PLUGIN_ROOT / "scripts" / "antigravity-activity-hook.cjs").is_file())
 
     def test_versions_match_in_all_manifests_and_package_json(self) -> None:
         claude = json.loads(CLAUDE_MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -1800,7 +1820,7 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(text.strip())
                 self.assertTrue(text.startswith("# "), "the page starts with a heading")
 
-    def test_the_codex_zip_holds_no_hook_and_every_tracked_file_but_six(self) -> None:
+    def test_the_codex_zip_holds_no_hook_and_every_tracked_file_but_excluded(self) -> None:
         files = read_codex_zip(codex_zip_command())
         self.assertGreater(len(files), 100)
         self.assertEqual(codex_zip_problems(files, tracked_files(PLUGIN_ROOT)), [])
@@ -1824,9 +1844,10 @@ class PackageTests(unittest.TestCase):
 
         cases: dict[str, tuple[dict[str, bytes], tuple[str, ...]]] = {}
         for name in (
-            "hooks/hooks.json", "skills/x/hooks/run.sh", ".app.json", "mcp.json", ".mcp.json", "plugin.json",
+            "hooks.json", "hooks/hooks.json", "skills/x/hooks/run.sh", ".app.json", "mcp.json", ".mcp.json", "plugin.json",
             "scripts/claude-session-start.cjs", "scripts/claude-activity-hook.cjs",
-            "scripts/activity-hook-core.cjs", "tests/claude-activity-hook.test.cjs",
+            "scripts/antigravity-activity-hook.cjs", "scripts/activity-hook-core.cjs",
+            "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs",
             ".claude-plugin/plugin.json", "docs/hooks.json",
         ):
             cases[f"adds {name}"] = ({**real, name: b"{}"}, (name,))
@@ -1880,6 +1901,18 @@ class PackageTests(unittest.TestCase):
             {**real, "README.md": real["README.md"] + b"\n[at](tests/claude-activity-hook.test.cjs)\n"},
             ("README.md", "tests/claude-activity-hook.test.cjs"),
         )
+        cases["link to root hooks.json"] = (
+            {**real, "README.md": real["README.md"] + b"\n[h](hooks.json)\n"},
+            ("README.md", "hooks.json"),
+        )
+        cases["link to the Antigravity activity hook"] = (
+            {**real, "README.md": real["README.md"] + b"\n[ag](scripts/antigravity-activity-hook.cjs)\n"},
+            ("README.md", "scripts/antigravity-activity-hook.cjs"),
+        )
+        cases["link to the Antigravity activity hook's test"] = (
+            {**real, "README.md": real["README.md"] + b"\n[agt](tests/antigravity-activity-hook.test.cjs)\n"},
+            ("README.md", "tests/antigravity-activity-hook.test.cjs"),
+        )
         # A link inside a fenced block, an address on another site, and an autolink are not local links.
         harmless = (
             b"\n```md\n[hook](scripts/claude-session-start.cjs)\n[h]: .claude-plugin/plugin.json\n```\n"
@@ -1892,9 +1925,14 @@ class PackageTests(unittest.TestCase):
 
         built = {
             "the Claude folder is not left out": ([a for a in command if a != "':!.claude-plugin'" and a != ":!.claude-plugin"], ".claude-plugin"),
+            "hooks.json is not left out": ([a for a in command if a != "':!hooks.json'" and a != ":!hooks.json"], "hooks.json"),
             "the Claude activity hook is not left out": (
                 [a for a in command if a != "':!scripts/claude-activity-hook.cjs'" and a != ":!scripts/claude-activity-hook.cjs"],
                 "scripts/claude-activity-hook.cjs",
+            ),
+            "the Antigravity activity hook is not left out": (
+                [a for a in command if a != "':!scripts/antigravity-activity-hook.cjs'" and a != ":!scripts/antigravity-activity-hook.cjs"],
+                "scripts/antigravity-activity-hook.cjs",
             ),
             "a folder too many is left out": ([*command, ":!docs"], "docs/"),
         }
