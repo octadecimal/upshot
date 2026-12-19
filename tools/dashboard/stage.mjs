@@ -81,7 +81,7 @@ function sanitizeOverlayAssignment(record, now) {
   if (!isObject(record) || !safeToken(record.id) || !STATES.has(record.state)) return null;
   const out = { id: record.id, state: record.state };
   if (safeToken(record.attemptId)) out.attemptId = record.attemptId;
-  if (record.kind === 'review' || record.kind === 'session') out.kind = record.kind;
+  if (record.kind === 'plan' || record.kind === 'review' || record.kind === 'session') out.kind = record.kind;
   if (out.kind === 'session' && typeof record.source === 'string' && SESSION_SOURCES.has(record.source)) {
     out.source = record.source;
   }
