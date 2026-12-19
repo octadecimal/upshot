@@ -15,8 +15,9 @@ import {
   computeZoomWindow,
   renderConcurrencySparkline,
 } from './timeline-zoom.js';
-import { createProviderIcon } from './work-icons.js';
+import { createCollapseAllIcon, createExpandAllIcon, createProviderIcon } from './work-icons.js';
 import {
+  AD_HOC_PLAN_KEY,
   BOTTLENECK_WAIT_MS,
   MAX_ALL_RANGE_DAYS,
   MAX_ALL_RANGE_MS,
@@ -65,6 +66,7 @@ import {
 } from './timeline-overlays.js';
 
 export {
+  AD_HOC_PLAN_KEY,
   BOTTLENECK_WAIT_MS,
   COLOR_MODES,
   DEFAULT_CLUSTER_THRESHOLD_PCT,
@@ -377,6 +379,17 @@ function formatPlanTooltip(planNode, timeZoneMode) {
   return parts.join(' · ');
 }
 
+function formatAdHocTooltip(rollup, timeZoneMode) {
+  const parts = ['Ad-Hoc', rollup.pillLabel];
+  if (rollup.sessionCount > 0) parts.push(`${rollup.sessionCount} ${rollup.sessionCount === 1 ? 'session' : 'sessions'}`);
+  if (rollup.unlinkedCount > 0) parts.push(`${rollup.unlinkedCount} unlinked`);
+  const startStr = formatTimestamp(rollup.startMs, timeZoneMode, { includeDate: true });
+  const endStr = formatTimestamp(rollup.endMs, timeZoneMode, { includeDate: true });
+  if (startStr) parts.push(`Started ${startStr}`);
+  if (endStr && !rollup.hasActiveTasks) parts.push(`Ended ${endStr}`);
+  return parts.join(' · ');
+}
+
 function formatSliceTooltip(sliceNode, timeZoneMode) {
   const { slice, segmentsInfo } = sliceNode;
   const parts = [`${slice.ref}: ${slice.title || slice.ref}`, formatSliceStateLabel(slice.state)];
@@ -635,6 +648,41 @@ function buildPlanInspectorNode(doc, planNode, { timeZoneMode, host, loadedSlice
     make(doc, 'h4', 'insp-title', plan.title || plan.name),
     kv,
   );
+  return card;
+}
+
+function buildAdHocInspectorNode(doc, adHocTasks, rollup, { timeZoneMode }) {
+  const card = make(doc, 'div', 'tl-insp-card');
+  card.setAttribute('data-inspector-title', 'Ad-Hoc details');
+
+  const head = make(doc, 'div', 'insp-head insp-head-session',
+    make(doc, 'span', '', 'Ad-Hoc'),
+    make(doc, 'span', 'sticky-tag', 'Sticky'));
+  head.style.setProperty('--c', rollup.color);
+
+  const kv = make(doc, 'div', 'kv-box');
+  const statusVal = make(doc, 'span', 'kv-val', rollup.pillLabel);
+  statusVal.style.setProperty('--c', rollup.color);
+  kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Status'), statusVal));
+
+  const countParts = [];
+  if (rollup.sessionCount > 0) countParts.push(`${rollup.sessionCount} ${rollup.sessionCount === 1 ? 'session' : 'sessions'}`);
+  if (rollup.unlinkedCount > 0) countParts.push(`${rollup.unlinkedCount} unlinked`);
+  if (rollup.activeCount > 0) countParts.push(`${rollup.activeCount} active`);
+  if (countParts.length > 0) {
+    kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Scope'), make(doc, 'span', 'kv-val', countParts.join(' · '))));
+  }
+
+  const startedLabel = formatTimestamp(rollup.startMs, timeZoneMode, { includeDate: true });
+  if (startedLabel) {
+    kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Started'), make(doc, 'span', 'kv-val', startedLabel)));
+  }
+  const endedLabel = formatTimestamp(rollup.endMs, timeZoneMode, { includeDate: true });
+  if (endedLabel && !rollup.hasActiveTasks) {
+    kv.append(make(doc, 'div', 'kv', make(doc, 'span', 'kv-label', 'Ended'), make(doc, 'span', 'kv-val', endedLabel)));
+  }
+
+  card.append(head, make(doc, 'h4', 'insp-title', `Ad-Hoc (${adHocTasks.length})`), kv);
   return card;
 }
 
@@ -947,6 +995,66 @@ function buildPlanRow(doc, planNode, rangeInfo, ctx) {
   return shell;
 }
 
+function buildAdHocRow(doc, adHocTasks, rollup, rangeInfo, ctx) {
+  const { expanded, onToggle, onInspect, selected, timeZoneMode, colorMode = 'status' } = ctx;
+  const barColor = colorMode === 'model'
+    ? 'var(--dim)'
+    : colorMode === 'plan'
+      ? (rollup.sessionCount > 0 ? 'var(--violet)' : 'var(--dim)')
+      : rollup.barColor;
+
+  const shell = make(doc, 'div', 'tl-row-shell tl-plan-row tl-adhoc-row');
+  shell.setAttribute('data-plan-key', AD_HOC_PLAN_KEY);
+
+  const expander = makeButton(doc, 'tl-expander tl-plan-expander', onToggle, expanded ? '▾' : '▸');
+  expander.setAttribute('data-plan-toggle', AD_HOC_PLAN_KEY);
+  expander.setAttribute('aria-expanded', String(expanded));
+  expander.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} Ad-Hoc tasks`);
+
+  const row = makeButton(doc, 't-row tl-plan-btn tl-adhoc-btn', onInspect);
+  row.setAttribute('data-plan-id', AD_HOC_PLAN_KEY);
+  row.setAttribute('data-row-kind', 'adhoc');
+  row.setAttribute('aria-pressed', String(selected));
+  row.title = formatAdHocTooltip(rollup, timeZoneMode);
+
+  const titleWrap = make(doc, 'span', 'tl-meta');
+  const titleNode = make(doc, 'span', 'stitle tl-plan-title', 'Ad-Hoc');
+  const subParts = [];
+  if (rollup.sessionCount > 0) subParts.push(`${rollup.sessionCount} ${rollup.sessionCount === 1 ? 'session' : 'sessions'}`);
+  if (rollup.unlinkedCount > 0) subParts.push(`${rollup.unlinkedCount} unlinked`);
+  const subNode = make(doc, 'span', 'tl-model', subParts.join(' · ') || `${adHocTasks.length} tasks`);
+  titleWrap.append(titleNode, subNode);
+
+  const track = make(doc, 'span', 'gantt gantt-multi');
+  track.setAttribute('aria-hidden', 'true');
+  const barGeom = rollup.startMs !== null && rollup.endMs !== null && rollup.endMs >= rollup.startMs
+    ? computeSpanGeometry(rollup.startMs, rollup.endMs, rangeInfo)
+    : null;
+  if (barGeom) {
+    const seg = make(doc, 'span', 'tl-seg tl-seg-plan tl-seg-adhoc');
+    seg.setAttribute('data-phase', rollup.status);
+    seg.setAttribute('data-color-mode', colorMode);
+    seg.style.setProperty('--x', `${barGeom.left}%`);
+    seg.style.setProperty('--w', `${barGeom.width}%`);
+    seg.style.setProperty('--c', barColor);
+    track.append(seg);
+  } else {
+    track.append(make(doc, 'span', 'tl-outside', rollup.startMs === null ? 'Untimed' : `Outside ${rangeInfo.label}`));
+  }
+
+  const statusWrap = make(doc, 'span', 'tl-status');
+  const statusText = make(doc, 'span', 'tl-status-text', rollup.pillLabel);
+  statusText.style.setProperty('--c', rollup.color);
+  statusWrap.append(statusText);
+  if (rollup.activeCount > 0) {
+    statusWrap.append(make(doc, 'span', 'tl-evidence', `${rollup.activeCount} active`));
+  }
+
+  row.append(titleWrap, track, statusWrap);
+  shell.append(expander, row);
+  return shell;
+}
+
 function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
   const { slice, segmentsInfo, tasks } = sliceNode;
   const { expanded, onToggle, onInspect, selected, timeZoneMode, colorMode = 'status', colorContext = {} } = ctx;
@@ -1090,16 +1198,6 @@ function formatHiddenNote(hiddenUnlinked, hiddenSessions) {
   return `${hiddenUnlinked} unlinked ${hiddenUnlinked === 1 ? 'task' : 'tasks'} hidden while filtering by plan.`;
 }
 
-function formatHiddenCaption(hiddenUnlinked, hiddenSessions) {
-  if (hiddenSessions === hiddenUnlinked) {
-    return `${hiddenSessions} ad-hoc ${hiddenSessions === 1 ? 'session' : 'sessions'} hidden`;
-  }
-  if (hiddenSessions > 0) {
-    return `${hiddenUnlinked} unlinked tasks hidden (${hiddenSessions} ad-hoc ${hiddenSessions === 1 ? 'session' : 'sessions'})`;
-  }
-  return `${hiddenUnlinked} unlinked ${hiddenUnlinked === 1 ? 'task' : 'tasks'} hidden`;
-}
-
 /**
  * Mount the Interactive Timeline panel inside Shell C's workspace using the
  * frozen panel host contract: mountPanel(container, state, host) -> { update, destroy }.
@@ -1214,6 +1312,15 @@ export function mountPanel(container, initialState, host) {
     else host?.shell?.setInspector?.(node);
   }
 
+  function inspectAdHocNode(hierarchy, { openMobile } = {}) {
+    if (!hierarchy.adHocRollup || !hierarchy.adHocTasks.length) return;
+    selectedInspector = { kind: 'adhoc' };
+    persistState();
+    const node = buildAdHocInspectorNode(doc, hierarchy.adHocTasks, hierarchy.adHocRollup, { timeZoneMode });
+    if (openMobile !== undefined) host?.shell?.setInspector?.(node, { openMobile });
+    else host?.shell?.setInspector?.(node);
+  }
+
   function inspectSliceNode(sliceNode, hierarchy, { pinId = null, openMobile } = {}) {
     selectedInspector = { kind: 'slice', ref: sliceNode.ref, ...(pinId ? { pinId } : {}) };
     persistState();
@@ -1273,7 +1380,15 @@ export function mountPanel(container, initialState, host) {
 
   function syncSelectedInspector(hierarchy, milestoneClusters = []) {
     if (!selectedInspector) return;
-    if (selectedInspector.kind === 'plan') {
+    if (selectedInspector.kind === 'adhoc') {
+      if (hierarchy.adHocRollup && hierarchy.adHocTasks.length > 0) {
+        host?.shell?.setInspector?.(
+          buildAdHocInspectorNode(doc, hierarchy.adHocTasks, hierarchy.adHocRollup, { timeZoneMode }),
+          { openMobile: false },
+        );
+        return;
+      }
+    } else if (selectedInspector.kind === 'plan') {
       const planNode = hierarchy.plans.find(p => p.key === selectedInspector.key);
       if (planNode) {
         host?.shell?.setInspector?.(
@@ -1488,19 +1603,8 @@ export function mountPanel(container, initialState, host) {
     const hiddenUnlinked = effectiveViewMode === 'plan' ? hierarchy.hiddenUnlinked : filteredFlat.hiddenUnlinked;
     const hiddenSessions = effectiveViewMode === 'plan' ? hierarchy.hiddenSessions : filteredFlat.hiddenSessions;
 
-    // Toolbar: left caption + right-side controls
+    // Toolbar controls
     const head = make(doc, 'div', 'tl-head');
-    const tzCaption = timeZoneMode === 'utc' ? 'UTC' : 'Local time';
-    const metaParts = [
-      effectiveViewMode === 'plan'
-        ? `Plan → Slice → Task · ${tzCaption}`
-        : `Active work pinned first · ${tzCaption}`,
-    ];
-    if (hiddenUnlinked > 0) {
-      metaParts.push(formatHiddenCaption(hiddenUnlinked, hiddenSessions));
-    }
-    const headMeta = make(doc, 'div', 'tl-head-meta', make(doc, 'span', 'tl-sub', metaParts.join(' · ')));
-
     const controls = make(doc, 'div', 'tl-controls');
 
     if (hierarchy.hasPlans) {
@@ -1528,6 +1632,57 @@ export function mountPanel(container, initialState, host) {
       mergedBtn.setAttribute('data-show-merged', String(showMerged));
       mergedBtn.setAttribute('aria-pressed', String(showMerged));
       controls.append(viewSeg, mergedBtn);
+    }
+
+    if (effectiveViewMode === 'plan' && (hierarchy.plans.length > 0 || hierarchy.adHocTasks.length > 0)) {
+      const expandGroup = make(doc, 'div', 'seg tl-expand-controls');
+      expandGroup.setAttribute('role', 'group');
+      expandGroup.setAttribute('aria-label', 'Expand or collapse groups');
+
+      const expandAllBtn = makeButton(doc, '', () => {
+        if (hierarchy.adHocTasks.length > 0) {
+          touchedPlans.add(AD_HOC_PLAN_KEY);
+          expandedPlans.add(AD_HOC_PLAN_KEY);
+        }
+        for (const planNode of hierarchy.plans) {
+          touchedPlans.add(planNode.key);
+          expandedPlans.add(planNode.key);
+          for (const sliceNode of planNode.slices) {
+            touchedSlices.add(sliceNode.ref);
+            expandedSlices.add(sliceNode.ref);
+          }
+        }
+        persistState();
+        render();
+      }, createExpandAllIcon(doc));
+      expandAllBtn.setAttribute('data-focus-key', 'expand-all');
+      expandAllBtn.setAttribute('data-expand-all', 'true');
+      expandAllBtn.title = 'Expand all';
+      expandAllBtn.setAttribute('aria-label', 'Expand all');
+
+      const collapseAllBtn = makeButton(doc, '', () => {
+        if (hierarchy.adHocTasks.length > 0) {
+          touchedPlans.add(AD_HOC_PLAN_KEY);
+          expandedPlans.delete(AD_HOC_PLAN_KEY);
+        }
+        for (const planNode of hierarchy.plans) {
+          touchedPlans.add(planNode.key);
+          expandedPlans.delete(planNode.key);
+          for (const sliceNode of planNode.slices) {
+            touchedSlices.add(sliceNode.ref);
+            expandedSlices.delete(sliceNode.ref);
+          }
+        }
+        persistState();
+        render();
+      }, createCollapseAllIcon(doc));
+      collapseAllBtn.setAttribute('data-focus-key', 'collapse-all');
+      collapseAllBtn.setAttribute('data-collapse-all', 'true');
+      collapseAllBtn.title = 'Collapse all';
+      collapseAllBtn.setAttribute('aria-label', 'Collapse all');
+
+      expandGroup.append(expandAllBtn, collapseAllBtn);
+      controls.append(expandGroup);
     }
 
     const colorWrap = make(doc, 'div', 'tl-color-control');
@@ -1608,8 +1763,9 @@ export function mountPanel(container, initialState, host) {
       }
       controls.append(group);
     }
-    head.append(headMeta, controls);
-    root.append(head);
+    head.append(controls);
+    const stickyHeader = make(doc, 'div', 'tl-sticky-header', head);
+    root.append(stickyHeader);
 
     if (hiddenUnlinked > 0) {
       root.append(make(doc, 'p', 'tl-note', formatHiddenNote(hiddenUnlinked, hiddenSessions)));
@@ -1621,8 +1777,27 @@ export function mountPanel(container, initialState, host) {
       ));
     }
 
-    function startChart() {
+    function createAxisOverlayLayer() {
+      const brush = make(doc, 'div', 'tl-brush');
+      brush.hidden = true;
+      const layer = make(doc, 'div', 'tl-overlay', brush);
+      const now = computeNowLinePosition(rangeInfo, rangeInfo.nowMs);
+      if (now !== null) {
+        const line = make(doc, 'div', 'tl-now-line');
+        line.style.setProperty('--now', now + '%');
+        layer.append(line);
+      }
+      const overlay = make(doc, 'div', 'axis tl-layer', layer);
+      overlay.setAttribute('aria-hidden', 'true');
+      return { overlay, brush };
+    }
+
+    function startChart(legendNode = null) {
+      if (legendNode) stickyHeader.append(legendNode);
+      const chartHead = make(doc, 'div', 'tl-chart-head');
       const chart = make(doc, 'div', 'tl-chart');
+      const brushes = [];
+
       if (rangeInfo.validAxis) {
         const intervals = collectConcurrencyIntervals(project, { planFilter, showMerged, observedAt: snapshot?.observedAt });
         const series = computeConcurrencySeries(intervals, rangeInfo);
@@ -1630,22 +1805,14 @@ export function mountPanel(container, initialState, host) {
         if (series.peakAt !== null) peak.title = formatTimestamp(series.peakAt, timeZoneMode);
         const spark = make(doc, 'div', 'axis tl-spark',
           make(doc, 'div', 'tl-concurrency', 'Concurrent', peak), renderConcurrencySparkline(doc, series));
-        const brush = make(doc, 'div', 'tl-brush');
-        brush.hidden = true;
-        const layer = make(doc, 'div', 'tl-overlay', brush);
-        const now = computeNowLinePosition(rangeInfo, rangeInfo.nowMs);
-        if (now !== null) {
-          const line = make(doc, 'div', 'tl-now-line');
-          line.style.setProperty('--now', now + '%');
-          layer.append(line);
-        }
-        const overlay = make(doc, 'div', 'axis tl-layer', layer);
-        overlay.setAttribute('aria-hidden', 'true');
-        chart.append(spark, overlay);
-        zoom.update(rangeInfo, brush);
+        const headOverlay = createAxisOverlayLayer();
+        const bodyOverlay = createAxisOverlayLayer();
+        brushes.push(headOverlay.brush, bodyOverlay.brush);
+        chartHead.append(spark, headOverlay.overlay);
+        chart.append(bodyOverlay.overlay);
       }
       if (milestoneClusters.length > 0) {
-        chart.append(buildMilestoneStrip(doc, milestoneClusters, {
+        chartHead.append(buildMilestoneStrip(doc, milestoneClusters, {
           timeZoneMode,
           selectedInspector,
           onInspectCluster: cluster => {
@@ -1654,7 +1821,9 @@ export function mountPanel(container, initialState, host) {
           },
         }));
       }
-      chart.append(buildAxis(doc, rangeInfo, timeZoneMode));
+      chartHead.append(buildAxis(doc, rangeInfo, timeZoneMode));
+      stickyHeader.append(chartHead);
+      zoom.update(rangeInfo, brushes);
       root.append(chart);
       return chart;
     }
@@ -1716,31 +1885,52 @@ export function mountPanel(container, initialState, host) {
           }
         }
       }
+      const adHocExpanded = hierarchy.adHocTasks.length > 0 && isPlanExpanded(AD_HOC_PLAN_KEY);
       const legendSwatches = buildColorLegend(colorMode, {
         plans: visiblePlansForLegend,
-        tasks: [...hierarchy.sessions, ...hierarchy.unlinkedTasks, ...visibleNestedTasks],
+        adHocRollup: hierarchy.adHocRollup,
+        tasks: [...(adHocExpanded ? hierarchy.adHocTasks : []), ...visibleNestedTasks],
         rangeInfo,
         observedAt: snapshot?.observedAt,
         ...colorContext,
       });
-      root.append(buildLegend(doc, colorMode, legendSwatches));
-      const chart = startChart();
+      const chart = startChart(buildLegend(doc, colorMode, legendSwatches));
 
       const tree = make(doc, 'div', 'tl-hierarchy');
 
-      // Pinned Ad-hoc sessions group under All plans (never nested under plans or slices).
-      if (hierarchy.sessions.length > 0) {
-        const sessGroup = make(doc, 'div', 'tl-group tl-sessions-group');
-        sessGroup.setAttribute('data-group', 'sessions');
-        sessGroup.append(make(doc, 'div', 'tl-group-head tl-sessions-head',
-          make(doc, 'span', 'tl-group-title', 'Ad-hoc sessions'),
-          make(doc, 'span', 'tl-group-count', String(hierarchy.sessions.length))));
-        const sessList = make(doc, 'div', 'tl-group-list');
-        for (const entry of hierarchy.sessions) {
-          sessList.append(buildTaskItem(doc, entry, rangeInfo, rowCtx));
+      // Collapsible Ad-Hoc group (sessions + unlinked tasks) under All plans.
+      if (hierarchy.adHocTasks.length > 0 && hierarchy.adHocRollup) {
+        const adHocGroup = make(doc, 'div', 'tl-plan-group tl-adhoc-group');
+        adHocGroup.setAttribute('data-plan-group', AD_HOC_PLAN_KEY);
+        adHocGroup.setAttribute('data-group', 'adhoc');
+        adHocGroup.append(buildAdHocRow(doc, hierarchy.adHocTasks, hierarchy.adHocRollup, rangeInfo, {
+          expanded: adHocExpanded,
+          selected: selectedInspector?.kind === 'adhoc',
+          timeZoneMode,
+          colorMode,
+          onToggle: () => {
+            touchedPlans.add(AD_HOC_PLAN_KEY);
+            if (adHocExpanded) expandedPlans.delete(AD_HOC_PLAN_KEY);
+            else expandedPlans.add(AD_HOC_PLAN_KEY);
+            persistState();
+            render();
+          },
+          onInspect: () => {
+            inspectAdHocNode(hierarchy);
+            render();
+          },
+        }));
+        if (adHocExpanded) {
+          const adHocChildren = make(doc, 'div', 'tl-plan-children');
+          for (const entry of hierarchy.adHocTasks) {
+            adHocChildren.append(buildTaskItem(doc, entry, rangeInfo, {
+              ...rowCtx,
+              nested: true,
+            }));
+          }
+          adHocGroup.append(adHocChildren);
         }
-        sessGroup.append(sessList);
-        tree.append(sessGroup);
+        tree.append(adHocGroup);
       }
 
       // Collapsible Plan -> Slice -> Task groups.
@@ -1810,21 +2000,6 @@ export function mountPanel(container, initialState, host) {
         tree.append(planGroup);
       }
 
-      // Unlinked non-session tasks group (no cross-project slice jump links).
-      if (hierarchy.unlinkedTasks.length > 0) {
-        const unlinkedGroup = make(doc, 'div', 'tl-group tl-unlinked-group');
-        unlinkedGroup.setAttribute('data-group', 'unlinked');
-        unlinkedGroup.append(make(doc, 'div', 'tl-group-head',
-          make(doc, 'span', 'tl-group-title', 'Unlinked tasks'),
-          make(doc, 'span', 'tl-group-count', String(hierarchy.unlinkedTasks.length))));
-        const unlinkedList = make(doc, 'div', 'tl-group-list');
-        for (const entry of hierarchy.unlinkedTasks) {
-          unlinkedList.append(buildTaskItem(doc, entry, rangeInfo, rowCtx));
-        }
-        unlinkedGroup.append(unlinkedList);
-        tree.append(unlinkedGroup);
-      }
-
       chart.append(tree);
       root.scrollTop = rootScroll;
       container.scrollTop = containerScroll;
@@ -1868,8 +2043,7 @@ export function mountPanel(container, initialState, host) {
       ...colorContext,
     });
     const flatLegendEl = buildLegend(doc, colorMode, computeFlatLegend());
-    root.append(flatLegendEl);
-    const chart = startChart();
+    const chart = startChart(flatLegendEl);
 
     if (active.length) {
       const activeList = make(doc, 'div', 'tl-active-list');

@@ -444,6 +444,7 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
   const mode = resolveColorMode(colorMode);
   const plans = Array.isArray(context?.plans) ? context.plans : [];
   const tasks = Array.isArray(context?.tasks) ? context.tasks : [];
+  const adHocRollup = context?.adHocRollup ?? null;
   const modelColorMap = context?.modelColorMap ?? null;
   const planColorMap = context?.planColorMap ?? null;
   const rangeInfo = context?.rangeInfo?.validAxis ? context.rangeInfo : null;
@@ -464,6 +465,24 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
 
   const visibleModels = new Map();
   const visiblePlanKeys = new Map();
+
+  if (
+    adHocRollup
+    && adHocRollup.startMs !== null
+    && adHocRollup.endMs !== null
+    && adHocRollup.endMs >= adHocRollup.startMs
+    && (!rangeInfo || Boolean(computeSpanGeometry(adHocRollup.startMs, adHocRollup.endMs, rangeInfo)))
+  ) {
+    hasPlanRollup = true;
+    if (adHocRollup.sessionCount > 0) {
+      hasPlanSession = true;
+      hasStatusSession = true;
+    } else {
+      hasUnlinkedTask = true;
+      if (adHocRollup.hasActiveTasks) hasImplementation = true;
+      else hasCompletedTask = true;
+    }
+  }
 
   for (const planNode of plans) {
     const key = planNode?.key || normalizePlanKey(planNode?.plan?.name);
