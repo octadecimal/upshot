@@ -1380,7 +1380,7 @@ class PackageTests(unittest.TestCase):
 
     def test_brainstorm_handoff_is_settled_and_linked(self) -> None:
         threads = (PLUGIN_ROOT / "references" / "threads.md").read_text(encoding="utf-8")
-        self.assertRegex(threads, r"(?m)^\| Brainstorm \| ")
+        self.assertRegex(heading_body(threads, "## Settling"), r"(?m)^\| Brainstorm \| ")
         self.assertTrue(heading_body(threads, "### Handing brainstorming to a planning thread"))
         for skill in ("upshot-brainstorm", "upshot-plan"):
             with self.subTest(skill=skill):
