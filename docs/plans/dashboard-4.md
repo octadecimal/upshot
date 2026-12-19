@@ -681,38 +681,45 @@ Rules:
 
 ### Slice 8: Desktop Timeline
 
-- **Status:** in progress
+- **Status:** merged in #259
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+The wide page has the approved Timeline over live data: plans, slices, tasks and ad-hoc sessions
+in rows, with one grid, one header and one meaning per mark. Its rules are a typed model in
+`app/shared/timeline/`, ported from 3.x with the test cases. The browser places the bars from
+times in their styles, so a moment that passes draws no row again. A phone keeps its placeholder,
+and a selection marks its row or milestone until Slice 9 adds the inspector.
 
-Mockup: [Desktop baseline](mockups/dashboard-4/8.html)
+Rules:
 
-**Outcome** The approved Timeline works in the new app: one meaning per mark, one
-header, and live bars.
-
-The slice covers the behavior in the old plan's
-[Slice 1](timeline-redesign.md#slice-1-timeline-model-helpers-for-the-redesign),
-[Slice 2](timeline-redesign.md#slice-2-bars-rows-and-color-encoding),
-[Slice 3](timeline-redesign.md#slice-3-plan-preview-lanes-and-ad-hoc-order) and
-[Slice 4](timeline-redesign.md#slice-4-timeline-header-live-and-grid-layer), read with
-[What carries over](#what-carries-over-from-the-timeline-redesign):
-
-- A typed, pure model in `app/shared/` for segments, stages, lanes, pips,
-  concurrency and ranges. Port the logic and its test cases from
-  `timeline-model.js` instead of rewriting the rules.
-- Rows, fills for each color mode, lifecycle rings, labels, plan preview lanes,
-  the ad-hoc group's order, milestones, the navigator, the axis, the grid layer,
-  panning, `Live` and drag to zoom.
-- The quiet mark: a running bar's cap turns amber and stops pulsing.
-- Time moves without re-rendering every row. A chart with 200 slices stays smooth.
-
-**Verify** The ported model tests pass, with the cases from #239. Component and
-journey tests cover each item in the old slices' verify lists except those about
-removed files. Zoom and selection survive a live update. Color never carries a
-meaning alone: every state also has a shape or a word.
+- `app/shared/timeline/` decides what a project's history means, and a screen only draws it.
+  `timelineOf` gives a project's whole history, `viewOf` what a choice shows of it, and neither
+  knows the time. `summaryOf` has the counts, the attention list and the latest merges for the
+  inspector's overview. An open span ends at `Infinity`.
+- The selection is in the address, and `useSelection` in `app/client/timeline/selection.ts` is the
+  only way to read or change it. A slice is `slice=sync/3`, as on every screen. Anything else is
+  `item=`, with `plan:sync.md`, `task:<id>`, `milestone:<id>` or `sessions`. The first selection
+  adds one entry to the history and a later one replaces it, so one step back leaves them all.
+  A name that the project no longer has stays in the address and marks nothing.
+- `useView` holds the range, an own window, the zone, the order, the color and Merged for each
+  project while the page is open. A window is never in the address. `windowOf` turns the range or
+  own window into times, and `panned` and `zoomedTo` change it. `null` means that it is live again.
+- What changes with time reads the moment through `useMoving` with one plain value, inside
+  `MovingWindow`. `useNow` in a row would draw that row every ten seconds. A journey counts this
+  with 200 slices.
+- A mark stands at a time through `usePlace` and `timeline.css`. A bar without an end stops at
+  `useDataTime`, and its cap rests while the server is away.
+- Stripes mean waiting, a cap means that a bar grows, an outline means that no task was recorded,
+  and a low bar failed. A color never says this alone. A new state needs a shape or a word too.
+- Rows get no callback. One listener on the chart reads `data-select` and `data-toggle`, so a new
+  control in a row names what it does with one of them.
+- Escape closes one thing. The chart takes it only while no popover or dialog is open, the focus
+  is in the chart or nowhere, and a drag or an own window is there to end. It then calls
+  `preventDefault`, and the inspector must look at `defaultPrevented` before it closes.
+- Which rows are open stays in the chart's own state until the page leaves the Timeline. A task that
+  becomes the selection opens its slice's row or the ad-hoc group once. The person can close it
+  again, and the task stays selected.
 
 ### Slice 9: Timeline inspector and phone Timeline
 

@@ -31,6 +31,8 @@ export interface DemoServerOptions {
   /** The folder of a build. */
   folder: string;
   scenario?: DemoScenario;
+  /** `false` lets the clock run in the page, as it does over real data. */
+  isDemo?: boolean;
   /** `phone` gives the page that the device listener gives. Everything else stays the PC's. */
   listener?: Audience;
   /** Keep these to start the same server again, as a paired phone finds it. */
@@ -42,10 +44,10 @@ export interface DemoServerOptions {
 
 /** A server over invented data in this process, so that a test can change a section and end a session. */
 export async function startDemoServer(options: DemoServerOptions): Promise<DemoServer> {
-  const { home, folder, scenario = "busy", listener = "pc", port = 0, identity = new Identity(), sessions = new PcSessions(), log = noLog } = options;
+  const { home, folder, scenario = "busy", isDemo = true, listener = "pc", port = 0, identity = new Identity(), sessions = new PcSessions(), log = noLog } = options;
   mkdirSync(home, { recursive: true });
   const { build, version } = readBuildInfo(folder);
-  const data = openDemoCore({ home, build, version, scenario });
+  const data = { ...openDemoCore({ home, build, version, scenario }), isDemo };
   const stop = new CleanStop();
   stop.add("database", data.close);
   const server = createServer({ folder, data, identity, sessions, stop, log, listener, run: runOf(data), now: data.now });
