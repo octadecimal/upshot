@@ -33,16 +33,14 @@ export async function openBrowser(address: string, folder: string): Promise<bool
   return opened;
 }
 
-function hasNotFailed(child: ChildProcess): Promise<boolean> {
-  return new Promise((resolve) => {
-    const deadline = setTimeout(() => { resolve(true); }, OPENER_DEADLINE);
-    const settle = (opened: boolean) => {
-      clearTimeout(deadline);
-      resolve(opened);
-    };
-    child.once("error", () => { settle(false); });
-    child.once("exit", (code) => { settle(code === 0); });
-  });
+async function hasNotFailed(child: ChildProcess): Promise<boolean> {
+  const result = Promise.withResolvers<boolean>();
+  const deadline = setTimeout(() => { result.resolve(true); }, OPENER_DEADLINE);
+  child.once("error", () => { result.resolve(false); });
+  child.once("exit", (code) => { result.resolve(code === 0); });
+  const opened = await result.promise;
+  clearTimeout(deadline);
+  return opened;
 }
 
 /** The program that opens the default browser, with the arguments before the address. */

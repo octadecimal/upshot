@@ -51,6 +51,15 @@ test("the lock is held until it is released", () => {
   again();
 });
 
+test("a first start does not replace a lock file that another start just made", () => {
+  const folder = folderOf(newHome());
+  const release = takeLock(folder);
+  assert.ok(release !== null);
+  // This start looked for the file just before the other one made it.
+  assert.equal(takeLock({ ...folder, read: () => null }), null);
+  release();
+});
+
 test("the record of a server that crashed does not stop the next one, which keeps the address", async () => {
   const home = newHome();
   const { address, stop } = await start({ home });

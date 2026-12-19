@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 import { expect } from "@playwright/test";
 import { z } from "zod";
 
+import { takeLock } from "../../server/instance/index.ts";
+import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { BUILD, start, test } from "./built-server.ts";
 import { startStranger } from "./stranger.ts";
 
@@ -30,6 +32,18 @@ test("a server that was killed leaves nothing in the way, and the next one keeps
   process.kill(run.pid, "SIGKILL");
   await expect.poll(async () => (await installation.next("status")).stdout).toBe("The dashboard's server is not running.");
   expect(new URL(await installation.link()).origin).toBe(first.origin);
+});
+
+test("a command that meets a server which is still stopping starts the next one", async ({ installation }) => {
+  const release = takeLock(openPrivateFolder(installation.home, { create: true }));
+  if (release === null) throw new Error("The lock is taken.");
+  const link = installation.link();
+  try {
+    await expect(() => { expect(installation.file("server.log")).toContain("already-running"); }).toPass({ timeout: 10_000 });
+  } finally {
+    release();
+  }
+  expect(await link).toContain("#ticket=");
 });
 
 test("a program that took the port is sent a challenge and no ticket, and the server moves for good @smoke", async ({ installation }) => {

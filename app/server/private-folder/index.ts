@@ -16,6 +16,8 @@ export interface PrivateFolder {
   read(name: string): string | null;
   /** Replaces a file in one step, so that a reader never sees half of it. */
   write(name: string, text: string): void;
+  /** Makes an empty file when there is none, and leaves one that exists alone, also when two processes do this at once. */
+  ensure(name: string): void;
   /** An empty folder to start programs in, so that none of them picks up a file from where a command ran. */
   emptyFolder(): string;
 }
@@ -44,6 +46,13 @@ export function openPrivateFolder(home: string, { create }: { create: boolean })
         rename(pending, file(name));
       } finally {
         fs.rmSync(pending, { force: true });
+      }
+    },
+    ensure(name) {
+      try {
+        fs.writeFileSync(file(name), "", { mode: 0o600, flag: "wx" });
+      } catch (error) {
+        if (!isPrivateFile(file(name))) throw error;
       }
     },
     emptyFolder() {

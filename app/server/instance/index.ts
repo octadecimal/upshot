@@ -40,9 +40,9 @@ export function writeRecord(folder: PrivateFolder, record: ServerRecord): void {
  * process number has to be trusted.
  */
 export function takeLock(folder: PrivateFolder): (() => void) | null {
-  const file = folder.file(LOCK);
-  if (folder.read(LOCK) === null) folder.write(LOCK, "");
-  const database = new DatabaseSync(file);
+  // Never replaced: a second file of this name would be a second lock.
+  folder.ensure(LOCK);
+  const database = new DatabaseSync(folder.file(LOCK));
   try {
     database.exec("BEGIN EXCLUSIVE");
   } catch (error) {

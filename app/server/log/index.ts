@@ -17,7 +17,8 @@ export const noLog: Log = () => undefined;
 /** Adds lines to one private file, which starts again once it is over 1 MB when a server starts. */
 export function openLog(folder: PrivateFolder): Log {
   const file = folder.file(FILE);
-  if ((statSync(file, { throwIfNoEntry: false })?.size ?? LIMIT) >= LIMIT) folder.write(FILE, "");
+  folder.ensure(FILE);
+  if (statSync(file).size >= LIMIT) folder.write(FILE, "");
   return (event, details = {}) => {
     const { code, count } = details;
     const line = { at: new Date().toISOString(), event, code: code === undefined || /^[\w-]{1,60}$/.test(code) ? code : "unnamed", count };

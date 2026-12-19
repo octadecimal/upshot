@@ -16,6 +16,8 @@ import { askLoopback, loopbackAddress, NoAnswer } from "../loopback/index.ts";
 const START_DEADLINE = 15_000;
 const STOP_DEADLINE = 6000;
 const LOOK_AGAIN = 100;
+/** A server that stops keeps the lock for a moment after its port closed, so a refused start is tried again. */
+const START_AGAIN = 1000;
 const LOCK_HELD = 3;
 
 /** This person's server, after it proved itself. Only then may it get the key that commands use. */
@@ -127,13 +129,15 @@ async function findOrStart({ home, folder }: CommandContext): Promise<Server | s
   const found = await findServer(home);
   if (found.state === "running") return found.server;
   const own = openPrivateFolder(home, { create: true });
-  const started = startServerProcess(join(folder, "serve.mjs"), own.emptyFolder());
+  const start = () => ({ at: performance.now(), process: startServerProcess(join(folder, "serve.mjs"), own.emptyFolder()) });
+  let started = start();
   // Another command may start one at the same moment. Whichever gets the lock serves both.
   let last: Found = found;
   const server = await waitFor(START_DEADLINE, async () => {
     last = await findServer(home);
     if (last.state === "running") return last.server;
-    const code = started.exitCode();
+    const code = started.process.exitCode();
+    if (code === LOCK_HELD && last.state === "stopped" && performance.now() - started.at >= START_AGAIN) started = start();
     return code === undefined || code === LOCK_HELD ? null : "failed";
   });
   if (server !== null && server !== "failed") return server;

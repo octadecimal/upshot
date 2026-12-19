@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 import { extname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -35,7 +35,7 @@ export function addPages(server: FastifyInstance, folder: string, info: BuildInf
 }
 
 function sender(file: string, hash: string | undefined): SendPage {
-  const content = readFileSync(file);
+  const content = fs.readFileSync(file);
   if (createHash("sha256").update(content).digest("hex") !== hash) throw new Error("A built file does not match its hash.");
   const compressed = gzipSync(content);
   const type = CONTENT_TYPES.get(extname(file)) ?? "application/octet-stream";
