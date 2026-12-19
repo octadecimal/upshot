@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import tailwindcss from "@tailwindcss/vite";
 import { build } from "vite";
 
-import { enlargeText, expectSound, test as base, WIDTHS } from "./checks.ts";
+import { boxOf, enlargeText, expectSound, test as base, WIDTHS } from "./checks.ts";
 
 const ADDRESS = "http://gallery.invalid/";
 /** As strict as the server's, for what a component could break. */
@@ -80,8 +80,8 @@ test("a popover opens below its button and closes with Escape, a press outside a
   const link = page.getByRole("link", { name: "A link inside" });
   await opener.click();
   await expect(opener).toHaveAttribute("aria-expanded", "true");
-  const [button, panel] = [await opener.boundingBox(), await page.getByRole("group", { name: "The popover" }).boundingBox()];
-  expect(panel?.y).toBeGreaterThanOrEqual((button?.y ?? 0) + (button?.height ?? 0));
+  const [button, panel] = [await boxOf(opener, "the button"), await boxOf(page.getByRole("group", { name: "The popover" }), "the panel")];
+  expect(panel.y).toBeGreaterThanOrEqual(button.y + button.height);
   await expectSound(page, "an open popover");
   await page.keyboard.press("Tab");
   await expect(link).toBeFocused();

@@ -65,7 +65,10 @@ function Content() {
   const progress = useProgress();
   const overview = useOverview();
   const { project } = useParameters();
-  if (progress === "loading") return <Screen title="Upshot"><Loading>Loading your projects</Loading></Screen>;
+  if (progress === "loading") {
+    // Not a `Screen`: its header would go with it, under the finger of a person who was about to press something there.
+    return <main className="flex-1"><h1 className="sr-only" tabIndex={-1}>Upshot</h1><Loading>Loading your projects</Loading></main>;
+  }
   if (progress === "failed") {
     return (
       <Screen title="Upshot">

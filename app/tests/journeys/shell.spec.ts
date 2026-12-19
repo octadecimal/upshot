@@ -3,7 +3,7 @@ import { expect, mergeTests, type Page } from "@playwright/test";
 import { type DemoFile, readDemo } from "../../build/demo.ts";
 import { PARENTS } from "../../client/frame/links.ts";
 import { connection, test as served } from "./built-server.ts";
-import { enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
+import { boxOf, enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
 
 /** Each test starts signed in to a server of its own. */
 const test = mergeTests(served, checked).extend({
@@ -34,6 +34,8 @@ function projectId(name: string): string {
 }
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
+/** Waits until a screen has drawn itself. "Not loading" would also be true of a page that has drawn nothing yet. */
+const settled = (page: Page) => expect(title(page)).toHaveText(/^(?!Upshot$)./);
 const atlas = projectId("Atlas");
 const relay = projectId("Relay");
 
@@ -72,8 +74,7 @@ for (const [label, demo] of Object.entries({ "a long project name": busy, "no pr
     const addresses = demo === empty ? Object.keys(PARENTS) : [...ADDRESSES, `/plan?project=${relay}&plan=hooks.md`];
     for (const address of addresses) {
       await page.goto(address);
-      await expect(page.getByRole("main")).toBeVisible();
-      await expect(page.getByText("Loading your projects")).toBeHidden();
+      await settled(page);
       for (const width of WIDTHS[project.name] ?? []) {
         await page.setViewportSize({ width, height: 800 });
         await expectSound(page, `${address} at ${String(width)}`);
@@ -89,7 +90,7 @@ test("every address opens its own screen, also after a reload", async ({ page })
   const titles = new Map<string, string>();
   for (const path of Object.keys(PARENTS)) {
     await page.goto(`${path}?project=${atlas}`);
-    await expect(title(page)).not.toHaveText("Upshot");
+    await settled(page);
     titles.set(path, await page.title());
     await page.reload();
     await expect(page).toHaveTitle(titles.get(path) ?? "");
@@ -111,6 +112,22 @@ test("a project that is gone and an address that never was lead back to the proj
   }
 });
 
+for (const path of ["/needs-you", "/question"]) {
+  test(`what can be pressed while the projects load is still there afterwards: ${path}`, async ({ page }) => {
+    const answer = Promise.withResolvers<null>();
+    await page.route("**/demo.json", async (route) => {
+      await answer.promise;
+      await route.continue();
+    });
+    await page.goto(path);
+    await expect(page.getByText("Loading your projects")).toBeVisible();
+    await page.evaluate("window.early = [...document.querySelectorAll('a, button')]");
+    answer.resolve(null);
+    await settled(page);
+    expect(await page.evaluate("window.early.filter((one) => !one.isConnected).map((one) => one.textContent || one.ariaLabel)")).toEqual([]);
+  });
+}
+
 test("data that cannot be loaded says so, and can be tried again", async ({ page, problems }) => {
   await page.route("**/demo.json", (route) => route.abort());
   await page.goto("/plans");
@@ -118,6 +135,7 @@ test("data that cannot be loaded says so, and can be tried again", async ({ page
   await expectSound(page, "the failed state");
   await page.unroute("**/demo.json");
   await page.getByRole("button", { name: "Try again" }).click();
+  await settled(page);
   await expect(page.getByRole("alert")).toBeHidden();
   expect(problems.splice(0), "the browser reports the request itself").toHaveLength(1);
 });
@@ -176,6 +194,7 @@ test.describe("on a phone", () => {
 
   test("Back on a screen that was opened by its address leads to the tab that it belongs to", async ({ page }) => {
     await page.goto(`/question?project=${atlas}&question=one`);
+    await settled(page);
     await expect(page.getByRole("navigation", { name: "Main" }), "the tabs make room for the reply").toBeHidden();
     await page.getByRole("button", { name: "Back" }).click();
     await expect(page).toHaveURL(`/needs-you?project=${atlas}`);
@@ -186,10 +205,11 @@ test.describe("on a phone", () => {
   test("every control is big enough for a finger", async ({ page }) => {
     for (const path of ["/needs-you", "/timeline", "/question", "/plans?sheet=connection"]) {
       await page.goto(path);
-      await expect(page.getByText("Loading your projects")).toBeHidden();
+      await settled(page);
       for (const control of await page.locator("a:visible, button:visible").all()) {
-        const { width = 0, height = 0 } = await control.boundingBox() ?? {};
-        expect(Math.min(width, height), `${path}: ${await control.innerText()}`).toBeGreaterThanOrEqual(44);
+        const name = `${path}: ${await control.innerText()}`;
+        const { width, height } = await boxOf(control, name);
+        expect(Math.min(width, height), name).toBeGreaterThanOrEqual(44);
       }
     }
   });
@@ -237,6 +257,7 @@ test.describe("on a wide page", () => {
 
   test("each part of the bar that opens shows its panel under it, and Escape closes it", async ({ page }) => {
     await page.goto(`/list?project=${atlas}`);
+    await settled(page);
     for (const width of WIDTHS["desktop"] ?? []) {
       await page.setViewportSize({ width, height: 800 });
       for (const [button, name] of [[/^Project /, "Choose a project"], [/^Plan /, "Choose a plan"], [/running$/, "Running tasks"], [/^Capacity left/, "Capacity"], [/^Connection/, "Connection"]] as const) {
@@ -254,7 +275,7 @@ test.describe("on a wide page", () => {
   test("the bar is one line where the design shows one, and wraps rather than overflows", async ({ page }) => {
     await page.goto(`/board?project=${relay}&plan=hooks.md`);
     await expect(page.getByRole("button", { name: "7 running" })).toBeVisible();
-    const height = async () => (await page.getByRole("banner").boundingBox())?.height ?? 0;
+    const height = async () => (await boxOf(page.getByRole("banner"), "the bar")).height;
     // Linux has wider system fonts, so the same words need more room there.
     if (process.platform === "win32") {
       for (const width of [1440, 1250, 1100]) {

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test as base } from "@playwright/test";
+import { expect, type Locator, type Page, test as base } from "@playwright/test";
 
 /** The widths of a phone and of a desktop that the design shows. */
 export const WIDTHS: Readonly<Record<string, readonly number[]>> = { phone: [360, 390, 430], desktop: [1100, 1440] };
@@ -27,6 +27,13 @@ export async function expectSound(page: Page, where: string): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]), where).toEqual([]);
   expect(await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth"), `${where} scrolls sideways`).toBeLessThanOrEqual(0);
+}
+
+/** Where a control is. One that is gone or hidden has no place, which is not the same as a size of 0. */
+export async function boxOf(control: Locator, where: string): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await control.boundingBox();
+  if (box === null) throw new Error(`${where}: the control is gone or hidden, so it has no size.`);
+  return box;
 }
 
 /** Text at 125%, as a person sets it in the browser or the phone. */
