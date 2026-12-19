@@ -1,7 +1,7 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the 4.0 preview: its live data, the demo, the quota readings, its
-questions, replies and comments, and starting it at login.
+Last changed: December 19, 2026 (UTC), for the 4.0 preview: its live data, the demo, the quota readings, what
+the Timeline keeps in the page's address, its questions, replies and comments, and starting it at login.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -671,9 +671,10 @@ Each part below says what the preview does with your data once that part exists.
     the page opens without a sign-in. If you never open the page again, it stays until you
     clear the browser's data for this address.
   - **The address.** Your browser keeps the project, plan and screen that you look at in the
-    page's address, so they are also in the browser's history. While a tab is open it also
-    keeps how far you scrolled on each screen, in that tab's session storage. Closing the tab
-    deletes that, and `Sign out` does not.
+    page's address, so they are also in the browser's history. So is what you select on the
+    Timeline: the number of a slice, the file name of a plan, or the ID of a task or milestone.
+    While a tab is open it also keeps how far you scrolled on each screen, in that tab's
+    session storage. Closing the tab deletes that, and `Sign out` does not.
   - **As an app.** The page can be installed as an app. The build also holds a service worker, which
     keeps the app's own files in a browser and never an answer of the server. This PC's server
     does not give it out, so nothing uses it until phone access exists.
