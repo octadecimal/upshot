@@ -69,6 +69,7 @@ HELPERS: dict[str, Helper] = {
     "tools/dashboard/capacity-store.mjs": Helper("plan tools"),
     "tools/dashboard/cli.mjs": Helper("plan tools"),
     "tools/dashboard/codex-capacity.mjs": Helper("plan tools"),
+    "tools/dashboard/codex-hooks.mjs": Helper("plan tools"),
     "tools/dashboard/hooks-config.mjs": Helper("plan tools"),
     "tools/dashboard/launcher.mjs": Helper("plan tools"),
     "tools/dashboard/observations.mjs": Helper("plan tools"),
@@ -89,6 +90,7 @@ HELPERS: dict[str, Helper] = {
     "scripts/claude-session-start.cjs": Helper("hook"),
     "scripts/claude-activity-hook.cjs": Helper("hook"),
     "scripts/antigravity-activity-hook.cjs": Helper("hook"),
+    "scripts/codex-activity-hook.cjs": Helper("hook"),
     "scripts/activity-hook-core.cjs": Helper("hook"),
     "scripts/portable_handoff.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/task_workspace.py": Helper("python helpers"),
@@ -1253,11 +1255,22 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
                     check=lambda output: None if output == "{}\n" else f"disabled Antigravity hook wrote {output!r}, expected '{{}}\\n'",
                 ),
             )
+            codex_activity_env = {**hook_env, "UPSHOT_CODEX_ACTIVITY_HOOK": "0"}
+            settle(
+                problems,
+                run_step(
+                    "hook: codex activity fast-exit",
+                    [node, str(ROOT / "scripts" / "codex-activity-hook.cjs")],
+                    codex_activity_env,
+                    ROOT,
+                    check=lambda output: None if output == "" else "disabled Codex activity hook wrote stdout",
+                ),
+            )
             settle(
                 problems,
                 run_step(
                     "hook: activity tests",
-                    [node, "--test", "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs"],
+                    [node, "--test", "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs", "tests/codex-activity-hook.test.cjs"],
                     hook_env,
                     ROOT,
                 ),

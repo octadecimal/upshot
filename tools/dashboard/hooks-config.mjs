@@ -1,6 +1,13 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  CODEX_TRUST_NOTE,
+  deregisterCodexHooks,
+  inspectCodexHooks,
+  registerCodexHooks,
+} from './codex-hooks.mjs';
 import { privateDirectory, writePrivate } from './registry.mjs';
 
 export const HOOK_HARNESSES = Object.freeze(['claude', 'antigravity', 'codex']);
@@ -132,7 +139,21 @@ export function readHooksConfig(store) {
   }
 }
 
-function buildHarnessStatus(config, harness, env, pluginRoot, { skippedUnavailable = false } = {}) {
+function resolveEffectiveHomeDir(store, homeDir) {
+  if (typeof homeDir === 'string' && homeDir.trim()) return homeDir;
+  if (typeof store === 'string' && basename(store) === '.upshot-dashboard') {
+    return dirname(store);
+  }
+  return homedir();
+}
+
+function buildHarnessStatus(
+  config,
+  harness,
+  env,
+  pluginRoot,
+  { skippedUnavailable = false, codexState = null } = {},
+) {
   const meta = HOOK_HARNESS_CONFIG[harness];
   const configured = config[meta.key] === true;
   const envOverride = readEnvOverride(meta.envVar, env);
@@ -143,6 +164,20 @@ function buildHarnessStatus(config, harness, env, pluginRoot, { skippedUnavailab
   if (skippedUnavailable) {
     const outcome = configured ? 'left unchanged (already enabled in hooks.json)' : 'left disabled';
     notes.push(`${meta.label} activity hook script (${meta.scriptRelPath}) is not installed in this plugin root; ${outcome}.`);
+  } else if (codexState?.skippedCodexHomeAbsent) {
+    const outcome = configured ? 'left unchanged (already enabled in hooks.json)' : 'left disabled';
+    notes.push(
+      `Codex home directory does not exist; skipped Codex hook registration (${outcome}). Run upshot dashboard hooks enable --harness codex to create it explicitly.`,
+    );
+  }
+  if (codexState?.trustRequired && codexState.trustNote) {
+    notes.push(codexState.trustNote);
+  }
+  if (codexState?.registrationError) {
+    notes.push(`Codex hooks.json inspection error: ${codexState.registrationError}`);
+  }
+  if (codexState?.manualCleanupNote) {
+    notes.push(codexState.manualCleanupNote);
   }
   if (envOverride === '1' && !scriptAvailable) {
     notes.push(
@@ -151,6 +186,22 @@ function buildHarnessStatus(config, harness, env, pluginRoot, { skippedUnavailab
   } else if (envOverrideActive) {
     notes.push(envOverrideNote(meta, envOverride, effective));
   }
+  const skipped = skippedUnavailable
+    ? { skipped: true, reason: 'script-unavailable' }
+    : codexState?.skippedCodexHomeAbsent
+      ? { skipped: true, reason: 'codex-home-absent' }
+      : {};
+  const codexFields = harness === 'codex' && codexState
+    ? {
+        registered: codexState.registered,
+        targetExists: codexState.targetExists,
+        commandCurrent: codexState.commandCurrent,
+        trustNote: codexState.trustNote,
+        ...(codexState.trustRequired ? { trustRequired: true } : {}),
+        ...(codexState.registrationError ? { registrationError: codexState.registrationError } : {}),
+        ...(codexState.deregistrationError ? { deregistrationError: codexState.deregistrationError } : {}),
+      }
+    : {};
   return {
     harness,
     configured,
@@ -159,24 +210,32 @@ function buildHarnessStatus(config, harness, env, pluginRoot, { skippedUnavailab
     effective,
     scriptAvailable,
     envOverrideActive,
-    ...(skippedUnavailable ? { skipped: true, reason: 'script-unavailable' } : {}),
+    ...codexFields,
+    ...skipped,
     ...(notes.length > 0 ? { note: notes.join(' ') } : {}),
   };
 }
 
 export function resolveHooksStatus(
   store,
-  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT } = {},
+  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT, homeDir } = {},
 ) {
   const target = normalizeHarnessTarget(harness);
   const config = readHooksConfig(store);
+  const effectiveHomeDir = resolveEffectiveHomeDir(store, homeDir);
   if (target !== 'all') {
-    return buildHarnessStatus(config, target, env, pluginRoot);
+    const codexState = target === 'codex'
+      ? inspectCodexHooks({ homeDir: effectiveHomeDir, env, pluginRoot })
+      : null;
+    return buildHarnessStatus(config, target, env, pluginRoot, { codexState });
   }
+  const codexState = inspectCodexHooks({ homeDir: effectiveHomeDir, env, pluginRoot });
   const harnesses = {};
   const notes = [];
   for (const name of HOOK_HARNESSES) {
-    const entry = buildHarnessStatus(config, name, env, pluginRoot);
+    const entry = buildHarnessStatus(config, name, env, pluginRoot, {
+      codexState: name === 'codex' ? codexState : null,
+    });
     harnesses[name] = entry;
     if (entry.note) notes.push(entry.note);
   }
@@ -190,7 +249,7 @@ export function resolveHooksStatus(
 export function setActivityHooks(
   store,
   enabled,
-  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT } = {},
+  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT, homeDir } = {},
 ) {
   if (typeof enabled !== 'boolean') {
     throw new TypeError('Hook preference must be a boolean.');
@@ -198,41 +257,97 @@ export function setActivityHooks(
   const target = normalizeHarnessTarget(harness);
   assertSafeHooksTarget(store);
   const current = readHooksConfig(store);
+  const effectiveHomeDir = resolveEffectiveHomeDir(store, homeDir);
 
   if (target !== 'all') {
     const meta = HOOK_HARNESS_CONFIG[target];
-    const scriptAvailable = isHookScriptAvailable(target, pluginRoot);
-    if (enabled && !scriptAvailable) {
-      throw new Error(
-        `Cannot enable ${meta.label} activity hook: ${meta.scriptRelPath} is not installed in this plugin root.`,
-      );
+    if (enabled) {
+      let codexState = null;
+      if (target === 'codex') {
+        codexState = registerCodexHooks({
+          homeDir: effectiveHomeDir,
+          env,
+          pluginRoot,
+          createCodexHome: true,
+        });
+      } else if (!isHookScriptAvailable(target, pluginRoot)) {
+        throw new Error(
+          `Cannot enable ${meta.label} activity hook: ${meta.scriptRelPath} is not installed in this plugin root.`,
+        );
+      }
+      const nextConfig = { ...current, [meta.key]: true };
+      const dir = privateDirectory(store, true);
+      writePrivate(hooksConfigPath(dir), JSON.stringify(nextConfig, null, 2) + '\n');
+      return buildHarnessStatus(nextConfig, target, env, pluginRoot, { codexState });
     }
-    const nextConfig = { ...current, [meta.key]: enabled };
+
+    // Always clear ~/.upshot-dashboard/hooks.json first so consent revocation takes effect immediately.
+    const nextConfig = { ...current, [meta.key]: false };
     const dir = privateDirectory(store, true);
     writePrivate(hooksConfigPath(dir), JSON.stringify(nextConfig, null, 2) + '\n');
-    return buildHarnessStatus(nextConfig, target, env, pluginRoot);
+    const codexState = target === 'codex'
+      ? deregisterCodexHooks({ homeDir: effectiveHomeDir, env })
+      : null;
+    return buildHarnessStatus(nextConfig, target, env, pluginRoot, { codexState });
   }
 
   const nextConfig = { ...current };
   const skippedUnavailable = new Set();
+  let codexState = null;
   let shouldWrite = !enabled;
-  for (const name of HOOK_HARNESSES) {
-    const meta = HOOK_HARNESS_CONFIG[name];
-    const scriptAvailable = isHookScriptAvailable(name, pluginRoot);
-    if (enabled) {
-      if (scriptAvailable) {
+
+  if (enabled) {
+    for (const name of HOOK_HARNESSES) {
+      const meta = HOOK_HARNESS_CONFIG[name];
+      const scriptAvailable = isHookScriptAvailable(name, pluginRoot);
+      if (!scriptAvailable) {
+        skippedUnavailable.add(name);
+        if (name === 'codex') {
+          codexState = inspectCodexHooks({ homeDir: effectiveHomeDir, env, pluginRoot });
+        }
+        continue;
+      }
+      if (name === 'codex') {
+        try {
+          const codexReg = registerCodexHooks({
+            homeDir: effectiveHomeDir,
+            env,
+            pluginRoot,
+            createCodexHome: false,
+          });
+          if (codexReg.skipped) {
+            codexState = { ...codexReg, skippedCodexHomeAbsent: true };
+          } else {
+            codexState = codexReg;
+            nextConfig[meta.key] = true;
+            shouldWrite = true;
+          }
+        } catch (error) {
+          codexState = {
+            registered: false,
+            targetExists: false,
+            commandCurrent: false,
+            trustNote: CODEX_TRUST_NOTE,
+            registrationError: error.message,
+          };
+        }
+      } else {
         nextConfig[meta.key] = true;
         shouldWrite = true;
-      } else {
-        skippedUnavailable.add(name);
       }
-    } else {
-      nextConfig[meta.key] = false;
     }
-  }
-  if (shouldWrite) {
+    if (shouldWrite) {
+      const dir = privateDirectory(store, true);
+      writePrivate(hooksConfigPath(dir), JSON.stringify(nextConfig, null, 2) + '\n');
+    }
+  } else {
+    for (const name of HOOK_HARNESSES) {
+      nextConfig[HOOK_HARNESS_CONFIG[name].key] = false;
+    }
+    // Always clear ~/.upshot-dashboard/hooks.json first before touching ~/.codex/hooks.json.
     const dir = privateDirectory(store, true);
     writePrivate(hooksConfigPath(dir), JSON.stringify(nextConfig, null, 2) + '\n');
+    codexState = deregisterCodexHooks({ homeDir: effectiveHomeDir, env });
   }
 
   const harnesses = {};
@@ -240,6 +355,7 @@ export function setActivityHooks(
   for (const name of HOOK_HARNESSES) {
     const entry = buildHarnessStatus(nextConfig, name, env, pluginRoot, {
       skippedUnavailable: skippedUnavailable.has(name),
+      codexState: name === 'codex' ? codexState : null,
     });
     harnesses[name] = entry;
     if (entry.note) notes.push(entry.note);
@@ -247,6 +363,8 @@ export function setActivityHooks(
   return {
     harnesses,
     envOverrideActive: HOOK_HARNESSES.some(name => harnesses[name].envOverrideActive),
+    ...(codexState?.registrationError ? { registrationError: codexState.registrationError } : {}),
+    ...(codexState?.deregistrationError ? { deregistrationError: codexState.deregistrationError } : {}),
     ...(notes.length > 0 ? { note: notes.join(' ') } : {}),
   };
 }

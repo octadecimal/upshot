@@ -94,6 +94,26 @@ standalone marketplace, so do not pass its GitHub URL to `plugin marketplace add
 After source updates, follow Codex's plugin cache/reinstall procedure and start a
 new thread. Editing the source does not prove an existing thread loaded it.
 
+From a local source checkout (not the hooks-stripped OpenAI directory ZIP), you
+can optionally enable silent Codex turn-lifecycle activity tracking for the
+[work dashboard](work-dashboard.md#opt-in-codex-activity-hook):
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard hooks enable --harness codex
+```
+
+That writes Upshot's opt-in `UserPromptSubmit`, `Stop`, `Interrupt`, and
+`SessionEnd` entries into user-global `~/.codex/hooks.json` without disturbing
+unrelated user hooks or `.codex-plugin/plugin.json`. Approve the registered
+hook once via `/hooks` in Codex (and re-approve after plugin refreshes that
+change `<plugin-root>`) and confirm `[features] hooks` is not disabled. Before
+uninstalling Upshot or deleting a local plugin copy, remove Upshot's managed
+entries cleanly with:
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard hooks disable --harness codex
+```
+
 ## Install locally in Antigravity
 
 Install from a clean, complete Upshot checkout at the version you want. Keep
@@ -210,7 +230,7 @@ OpenAI's directory takes a ZIP file, and it refuses one that holds a lifecycle
 hook. Build the ZIP from the tag, at the repository's root:
 
 ```text
-git archive --format=zip --output=upshot-codex-3.5.0.zip <tag> -- . ':!.claude-plugin' ':!hooks.json' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs' ':!scripts/claude-activity-hook.cjs' ':!tests/claude-activity-hook.test.cjs' ':!scripts/antigravity-activity-hook.cjs' ':!tests/antigravity-activity-hook.test.cjs' ':!scripts/activity-hook-core.cjs'
+git archive --format=zip --output=upshot-codex-3.5.0.zip <tag> -- . ':!.claude-plugin' ':!hooks.json' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs' ':!scripts/claude-activity-hook.cjs' ':!tests/claude-activity-hook.test.cjs' ':!scripts/antigravity-activity-hook.cjs' ':!tests/antigravity-activity-hook.test.cjs' ':!scripts/activity-hook-core.cjs' ':!scripts/codex-activity-hook.cjs' ':!tests/codex-activity-hook.test.cjs'
 ```
 
 Type it as one line in PowerShell or a POSIX shell. `cmd.exe` does not read
@@ -219,10 +239,10 @@ single quotes, so use one of those two.
 - `git archive` packs only tracked files, so the ZIP holds no cache, worktree,
   or local state. With no `--prefix`, `.codex-plugin/plugin.json` sits where
   Codex looks for it, and the ZIP has no `plugin.json` at its root.
-- The command leaves out nine paths: `.claude-plugin/`, which holds the
+- The command leaves out eleven paths: `.claude-plugin/`, which holds the
   manifest that declares the Claude hooks and the Claude marketplace file;
   plugin-root `hooks.json`, which declares the Antigravity opt-in activity hook;
-  the Claude and Antigravity hook scripts and shared hook runtime helper; and
+  the Claude, Antigravity, and Codex hook scripts and shared hook runtime helper; and
   the tests of those scripts. The ZIP then holds no hook and nothing that
   declares one.
 - Everything else stays, because skills and references link into the rest of
@@ -234,7 +254,7 @@ single quotes, so use one of those two.
 
 No ZIP is tracked: `.gitignore` lists `*.zip`. A package test builds this ZIP
 with the command above and fails when it holds a hook, lacks a file the Codex
-manifest names, or differs from the tracked files without those nine paths.
+manifest names, or differs from the tracked files without those eleven paths.
 
 What the plugin runs, for a directory's review:
 
@@ -245,7 +265,12 @@ What the plugin runs, for a directory's review:
   through `upshot dashboard hooks enable` or `UPSHOT_CLAUDE_ACTIVITY_HOOK=1`.
   In Antigravity, plugin-root `hooks.json` registers an opt-in activity hook
   (`PreInvocation`, `Stop`) that stays off by default until enabled through
-  `upshot dashboard hooks enable` or `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK=1`. When
+  `upshot dashboard hooks enable` or `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK=1`.
+  Local source checkouts also include an opt-in Codex activity hook script
+  (`scripts/codex-activity-hook.cjs`, excluded from OpenAI's directory ZIP) that
+  remains off and unregistered until a member explicitly runs
+  `upshot dashboard hooks enable --harness codex` (or bare `enable` when
+  `~/.codex` already exists) and approves it in Codex via `/hooks`. When
   enabled, each activity hook inspects local read-only Git metadata for
   registered repositories and publishes sanitized local session observations.
   No hook reaches a network. The Codex manifest declares no hook, app, or MCP

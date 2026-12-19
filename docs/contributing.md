@@ -29,7 +29,7 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python tests/baseline_lines.py check
 node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
-node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs tests/antigravity-activity-hook.test.cjs
+node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs tests/antigravity-activity-hook.test.cjs tests/codex-activity-hook.test.cjs
 node --test tests/work-dashboard.test.mjs tests/plan-history.test.mjs tests/slice-view.test.mjs tests/timeline-view.test.mjs tests/insights-settings.test.mjs
 node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
 node --test tests/sample-repo.test.mjs

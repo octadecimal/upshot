@@ -43,6 +43,7 @@ function setupEnv(t) {
   delete env.UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK;
   delete env.UPSHOT_CLAUDE_ACTIVITY_HOOK;
   delete env.UPSHOT_CODEX_ACTIVITY_HOOK;
+  delete env.CODEX_HOME;
 
   const dashboard = (...args) => {
     const res = spawnSync(process.execPath, [cliScript, 'dashboard', ...args], {

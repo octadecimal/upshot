@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the opt-in Antigravity native lifecycle activity hook (plugin-root `hooks.json` and `scripts/antigravity-activity-hook.cjs`), the first-class active-plugin dashboard launcher (`dashboard serve|status|stop`), deterministic plugin build-hash and directional SemVer drift detection (`tools/dashboard/build-hash.cjs` and `state/staged-meta.json`), single-line `dashboard publish` CLI flags, `kind: "plan"`, attempt metadata carry-forward, `upshot-plan` Tier-1 observation publishing, and the active-plugin `dashboard` vs repo-pinned `plans` CLI boundary, multi-harness activity hook session sources (`claude-hook`, `antigravity-hook`, `codex-hook`), unified `dashboard hooks --harness` configuration and script-presence gating, and the shared hardened hook runtime helper (`scripts/activity-hook-core.cjs`), passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 19, 2026 (UTC), for the opt-in Codex lifecycle activity hook (`scripts/codex-activity-hook.cjs`) and managed `~/.codex/hooks.json` registration/deregistration (`tools/dashboard/codex-hooks.mjs`), the opt-in Antigravity native lifecycle activity hook (plugin-root `hooks.json` and `scripts/antigravity-activity-hook.cjs`), the first-class active-plugin dashboard launcher (`dashboard serve|status|stop`), deterministic plugin build-hash and directional SemVer drift detection (`tools/dashboard/build-hash.cjs` and `state/staged-meta.json`), single-line `dashboard publish` CLI flags, `kind: "plan"`, attempt metadata carry-forward, `upshot-plan` Tier-1 observation publishing, and the active-plugin `dashboard` vs repo-pinned `plans` CLI boundary, multi-harness activity hook session sources (`claude-hook`, `antigravity-hook`, `codex-hook`), unified `dashboard hooks --harness` configuration and script-presence gating, and the shared hardened hook runtime helper (`scripts/activity-hook-core.cjs`), passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -83,6 +83,26 @@ selected provider. See
   `artifactDirectoryPath`, raw `error` strings, raw `conversationId`, or raw
   filesystem paths), and prunes only `antigravity-hook`-only run files older
   than 7 days on `Stop`. It opens no network connection.
+- **Opt-in Codex activity hook (local checkouts only; excluded from the Codex
+  manifest and directory ZIP).** `.codex-plugin/plugin.json` and OpenAI's Codex
+  directory ZIP declare and contain no hooks. From a local plugin checkout that
+  includes `scripts/codex-activity-hook.cjs`, running
+  `upshot dashboard hooks enable --harness codex` (or bare `enable` when
+  `~/.codex` already exists) registers only Upshot's `UserPromptSubmit`, `Stop`,
+  `Interrupt`, and `SessionEnd` entries in `~/.codex/hooks.json` (or
+  `$CODEX_HOME/hooks.json`) before persisting `codexActivity: true`, while
+  rejecting UNC paths, symlinks, hardlinks, group/world-writable permissions,
+  malformed JSON, and unsafe plugin paths; you approve the hook once via
+  `/hooks` in Codex. When disabled, `scripts/codex-activity-hook.cjs` exits
+  immediately with zero Git calls, zero dynamic module loads, and zero writes;
+  when enabled, it delegates to `scripts/activity-hook-core.cjs` with the same
+  64 KiB / 500 ms stdin bounds and 2 s read-only offline Git bounds, reads only
+  `hook_event_name`, `session_id`, `cwd`, and optional token-validated `model`,
+  writes sanitized local `codex-hook` session observations for registered
+  repositories only (never reading or storing `prompt`, `transcript_path`,
+  `last_assistant_message`, raw `session_id`, `turn_id`, or filesystem paths),
+  prunes only `codex-hook`-only run files older than 7 days on `Stop` and
+  `SessionEnd`, and opens no network connection.
 - **The mockup preview**, when design work calls for one. The agent starts
   it for interactive UI design without asking first, because a preview is
   reversible, and it opens the page in your browser unless you said not to.
@@ -496,6 +516,14 @@ Upshot writes these, and the developer never receives them:
   and hardlink rejection; missing, malformed, non-boolean, or unsafe files fail
   closed to all-disabled, and `dashboard hooks enable` never persists `true`
   for a harness whose hook script is absent from the active plugin root).
+- `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`), only when you explicitly
+  opt into the Codex activity hook via `dashboard hooks enable --harness codex`
+  (or bare `enable` when `~/.codex` already exists). Upshot writes only its own
+  anchored `UserPromptSubmit`, `Stop`, `Interrupt`, and `SessionEnd` command
+  entries atomically (`0o600` on POSIX) while preserving unrelated user hooks
+  and top-level keys, and removes only its own entries on
+  `dashboard hooks disable` (always clearing `~/.upshot-dashboard/hooks.json`
+  first and leaving malformed or unsafe `~/.codex/hooks.json` files untouched).
 - `~/.upshot-dashboard/observations/<project-id>/` holds one versioned file
   per Build, Plan, Review, or session observation run, serialized during
   updates with a temporary private `<run-id>.lock` file (`0o600` on POSIX,
@@ -571,9 +599,12 @@ agent makes for you are your own work, in your own repository.
   `node tools/upshot.mjs dashboard hooks status|enable|disable [--harness <claude|antigravity|codex|all>]`,
   or override them per process with `UPSHOT_CLAUDE_ACTIVITY_HOOK`,
   `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK`, or `UPSHOT_CODEX_ACTIVITY_HOOK` set to
-  `"0"` (force-disable, highest precedence) or `"1"`. You can also delete
-  `~/.upshot-dashboard/hooks.json` or any hook run files under
-  `~/.upshot-dashboard/observations/` locally.
+  `"0"` (force-disable, highest precedence) or `"1"`. Running
+  `dashboard hooks disable --harness codex` (or bare `disable`) immediately
+  clears `~/.upshot-dashboard/hooks.json` first and then removes Upshot's
+  managed entries from `~/.codex/hooks.json` (run this before uninstalling a
+  local Codex plugin copy). You can also delete `~/.upshot-dashboard/hooks.json`
+  or any hook run files under `~/.upshot-dashboard/observations/` locally.
 - Delete any of the files above at any time. Stop a preview before deleting
   its session folder.
 - Tell the agent not to open a browser, or not to start a preview, before
