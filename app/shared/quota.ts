@@ -14,11 +14,11 @@ export const quotaWindowSchema = z.object({
   stale: z.boolean(),
 });
 
-const WINDOWS: Readonly<Record<string, string>> = { five_hour: "session", "300 min": "session", seven_day: "week", "10080 min": "week", weekly: "week" };
+const WINDOWS: ReadonlyMap<string, string> = new Map([["five_hour", "session"], ["300 min", "session"], ["seven_day", "week"], ["10080 min", "week"], ["weekly", "week"]]);
 
 /** The name of a limit: `session`, `week`, or what its provider calls it. */
 export function windowName(window: string | null): string {
-  return window === null ? "limit" : WINDOWS[window] ?? window;
+  return window === null ? "limit" : WINDOWS.get(window) ?? window;
 }
 
 /** One allowance that a provider counts by itself. Each of its windows must have something left. */

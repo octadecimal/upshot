@@ -5,7 +5,7 @@ import type { Task } from "../../shared/project.ts";
 import { useConnection, useDataTime, useNow } from "../data/index.ts";
 import { linkTo, useIsPhone } from "../frame/index.ts";
 import { clockTime, LiveDot, longDuration, ProviderMark, type Stage, StageMark } from "../ui/index.ts";
-import { providerOf, type Wait, type Work } from "./tasks.ts";
+import { providerOfWork, type Wait, type Work } from "./tasks.ts";
 
 const MINUTE = 60_000;
 const STAGES: Readonly<Record<Exclude<Task["role"], "Session">, Stage>> = { Planning: "planning", Implementation: "implementation", Review: "review" };
@@ -62,7 +62,7 @@ export function QuietCard({ work }: { work: Work }) {
       <Row className="relative block overflow-hidden rounded-2xl border border-edge bg-surface p-3.5 pl-4.75" work={work}>
         <span aria-hidden="true" className="absolute inset-y-0 left-0 hatched w-1.25 bg-amber/20" />
         <span className="flex items-center gap-1.5 text-compact text-sub">
-          <ProviderMark provider={providerOf(work)} />
+          <ProviderMark provider={providerOfWork(work)} />
           <span className="min-w-0 flex-1">{placeOf(work)} · {task.role}</span>
           {task.startedAt === null ? null : <span className="flex-none font-mono font-semibold text-amber">{lasting(task.startedAt)}</span>}
         </span>
@@ -88,7 +88,7 @@ export function WorkRow({ work }: { work: Work }) {
         <span className="grid w-5 flex-none place-items-center">{wait === null ? <RoleMark role={task?.role ?? "Session"} /> : <StageMark stage="waiting" />}</span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <b className="line-clamp-2 text-sm font-semibold phone:text-[0.9375rem]">{title}</b>
-          <span className="text-compact text-sub"><ProviderMark provider={providerOf(work)} /> {placeOf(work)}{role === null ? null : ` · ${role}`}</span>
+          <span className="text-compact text-sub"><ProviderMark provider={providerOfWork(work)} /> {placeOf(work)}{role === null ? null : ` · ${role}`}</span>
           {isRunning && task !== null ? <Checkpoint ago={ago} task={task} /> : null}
         </span>
         <span className="flex flex-none flex-col items-end gap-0.5 text-right text-compact font-semibold">
@@ -123,7 +123,7 @@ export function PanelRow({ work }: { work: Work }) {
   return (
     <li>
       <Row className="flex min-h-7.5 items-center gap-2 rounded-lg border border-edge bg-panel px-2 py-1" work={work}>
-        <ProviderMark provider={providerOf(work)} />
+        <ProviderMark provider={providerOfWork(work)} />
         <span className="min-w-0 flex-1 truncate text-ink" title={title}><span className="sr-only">{project.name}: </span>{title}</span>
         <span className={`flex-none font-mono text-2xs font-medium ${state === null ? "text-sub" : "text-amber"}`}>{state === null ? null : `${state} `}{since === null ? "–" : lasting(since)}</span>
       </Row>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { providerOf, runningWork, type Work } from "../../client/running/tasks.ts";
+import { providerOfWork, runningWork, type Work } from "../../client/running/tasks.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { AvailableProject, ProjectSection, Task } from "../../shared/project.ts";
 import { readDemo } from "./demo-server.ts";
@@ -89,11 +89,11 @@ test("one project shows only its own work and gaps", () => {
   assert.deepEqual([refs(quiet), refs(running), refs(waiting), gaps], [[], ["keys/2"], [], []]);
 });
 
-test("an agent is known by its harness, then by the hook that saw it, then by its question", () => {
+test("a task goes by the same provider as on the Timeline, and a slice without one by its question", () => {
   const [task] = look().running.map((one) => one.task);
   assert.ok(task);
-  const of = (more: Partial<Task>) => providerOf({ task: { ...task, ...more }, wait: null });
-  assert.deepEqual([of({ harness: "claude-code" }), of({ harness: "codex" }), of({ harness: null, source: "antigravity-hook" }), of({ harness: "T3" }), of({ harness: null })], ["claude", "codex", "antigravity", "other", "other"]);
+  const of = (more: Partial<Task>) => providerOfWork({ task: { ...task, poolIds: [], harness: null, subscription: null, model: null, source: null, ...more }, wait: null });
+  assert.deepEqual([of({ model: "claude-opus-5-5" }), of({ poolIds: ["codex-chatgpt:home:weekly"] }), of({ source: "antigravity-hook" }), of({})], ["claude", "codex", "antigravity", "other"]);
   const [waits] = look().waiting;
-  assert.equal(providerOf({ task: null, wait: waits?.wait ?? null }), "codex");
+  assert.equal(providerOfWork({ task: null, wait: waits?.wait ?? null }), "codex");
 });

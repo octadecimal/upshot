@@ -121,7 +121,7 @@ test("markup and long words in what an agent wrote stay text, at every width", a
   const markup = `<img src=x onerror="document.title='broken'"> **bold** ${"unbroken".repeat(20)}`;
   setProjects(demo, {
     ...atlas, name: `<b>Atlas</b>${"x".repeat(60)}`,
-    tasks: atlas.tasks.map((task) => task.active ? { ...task, title: markup, sliceRef: null, role: "Session" as const, source: "claude-hook" as const, harness: "claude-code", note: markup } : task),
+    tasks: atlas.tasks.map((task) => task.active ? { ...task, title: markup, sliceRef: null, role: "Session" as const, source: "claude-hook" as const, harness: "claude-code", poolIds: [], note: markup } : task),
   });
   await openRunning(page, demo);
   const row = group(page, /^Running/).getByRole("listitem").filter({ hasText: "<b>Atlas</b>" }).first();

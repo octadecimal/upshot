@@ -58,3 +58,7 @@ test("names and amounts read well", () => {
   const minute = 60_000;
   assert.deepEqual([0, 48, 125, 24 * 60 + 60 * 6 + 8].map((minutes) => longDuration(minutes * minute)), ["less than a minute", "48m", "2h 05m", "1d 6h"]);
 });
+
+test("a limit has its provider's own name, also one that every object has", () => {
+  assert.deepEqual(["five_hour", "seven_day", "Opus", "constructor", "toString", "__proto__", null].map(windowName), ["session", "week", "Opus", "constructor", "toString", "__proto__", "limit"]);
+});

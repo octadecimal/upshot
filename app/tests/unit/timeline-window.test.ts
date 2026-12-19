@@ -160,13 +160,17 @@ test("milestones that stand too close become one mark, which names the most impo
 });
 
 test("a task's provider follows from what it says of itself, and a model has one readable name", () => {
-  const provider = (fields: Partial<Parameters<typeof providerOf>[0]>) => providerOf({ poolIds: [], harness: null, subscription: null, model: null, ...fields });
+  const provider = (fields: Partial<Parameters<typeof providerOf>[0]>) => providerOf({ poolIds: [], harness: null, subscription: null, model: null, source: null, ...fields });
   assert.equal(provider({ model: "openai:gpt-5.4" }), "codex");
   assert.equal(provider({ model: "Sol" }), "codex");
   assert.equal(provider({ model: "claude-opus-5-5" }), "claude");
   assert.equal(provider({ model: "gemini-4-neon" }), "antigravity");
   assert.equal(provider({ harness: "claude-code", model: "gpt-5.4" }), "claude", "the program that ran it comes first");
   assert.equal(provider({ poolIds: ["claude-subscription:max"] }), "claude");
+  assert.equal(provider({ source: "antigravity-hook" }), "antigravity", "the hook that saw it, when nothing else is known");
+  assert.equal(provider({ harness: "T3", source: "claude-hook" }), "claude");
+  assert.equal(provider({ model: "gpt-5.4", source: "claude-hook" }), "codex", "the hook comes last");
+  assert.equal(provider({ source: "t3" }), "other");
   assert.equal(provider({ model: "solution" }), "other");
   assert.equal(provider({}), "other");
   const names = ["openai:gpt-5.4", "gpt-5-4-mini", "anthropic:claude-opus-5-5-20260501", "claude-opus-5-5", "gemini-4-neon", "Opus 5.5", "sol"].map(modelName);

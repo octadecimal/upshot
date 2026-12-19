@@ -1,8 +1,7 @@
 import { needsYou } from "../../shared/attention.ts";
 import type { InboxSection, Question } from "../../shared/inbox.ts";
 import type { AvailableProject, ProjectSection, Slice, Task } from "../../shared/project.ts";
-
-export type Provider = Question["provider"];
+import { isRunning, type Provider, providerOf } from "../../shared/timeline/index.ts";
 
 /** An open question that a slice waits on, and who has to act: the person here, the agent that has a reply to read, or the person in chat. */
 export interface Wait {
@@ -83,13 +82,13 @@ function waitsOf(inbox: InboxSection, projects: readonly ProjectSection[]): Map<
 
 function workOf(project: AvailableProject, waits: ReadonlyMap<string, Wait>): { work: Work[]; unconfirmed: number } {
   const { id, name, tasks, slices, plans } = project;
-  const running = tasks.filter(({ active, evidence }) => active && evidence === "current");
-  const describe = (key: string, task: Task | null, sliceRef: string | null, isRunning: boolean): Work => {
+  const running = tasks.filter(isRunning);
+  const describe = (key: string, task: Task | null, sliceRef: string | null, runs: boolean): Work => {
     const slice = slices.find(({ ref }) => ref === sliceRef) ?? null;
     // Several tasks of one slice would all have its title, so each goes by its own.
     const isShared = sliceRef !== null && running.filter((one) => one.sliceRef === sliceRef).length > 1;
     return {
-      key: `${id} ${key}`, project: { id, name }, task, isRunning, slice, title: (isShared ? task?.title : slice?.title) ?? task?.title ?? "",
+      key: `${id} ${key}`, project: { id, name }, task, isRunning: runs, slice, title: (isShared ? task?.title : slice?.title) ?? task?.title ?? "",
       planTitle: plans.find((plan) => plan.name === slice?.plan)?.title ?? null,
       wait: sliceRef === null ? null : waits.get(placeOf(id, sliceRef)) ?? null,
     };
@@ -101,7 +100,7 @@ function workOf(project: AvailableProject, waits: ReadonlyMap<string, Wait>): { 
       ...running.map((task) => describe(`task ${task.id}`, task, task.sliceRef, true)),
       ...paused.map(({ ref }) => describe(`slice ${ref}`, lastTask(tasks, ref), ref, false)),
     ],
-    unconfirmed: tasks.filter(({ active, evidence, sliceRef }) => active && evidence !== "current" && !paused.some(({ ref }) => ref === sliceRef)).length,
+    unconfirmed: tasks.filter((task) => task.active && !isRunning(task) && !paused.some(({ ref }) => ref === task.sliceRef)).length,
   };
 }
 
@@ -117,12 +116,7 @@ function timeOf(time: string | null | undefined): number {
   return time == null ? 0 : Date.parse(time);
 }
 
-/** Tools name a harness in their own way, such as `claude-code`. */
-const HARNESSES: readonly (readonly [RegExp, Provider])[] = [[/claude/i, "claude"], [/codex/i, "codex"], [/antigravity|agy/i, "antigravity"]];
-
 /** Whose agent does the work. A slice without any task has only its question to go by. */
-export function providerOf({ task, wait }: Pick<Work, "task" | "wait">): Provider {
-  if (task === null) return wait?.question.provider ?? "other";
-  const name = task.harness ?? task.source ?? "";
-  return HARNESSES.find(([pattern]) => pattern.test(name))?.[1] ?? "other";
+export function providerOfWork({ task, wait }: Pick<Work, "task" | "wait">): Provider {
+  return task === null ? wait?.question.provider ?? "other" : providerOf(task);
 }
