@@ -925,8 +925,10 @@ Rules:
   an address holds none either.
 - `useDocument` asks for the text again when the plan's `hash` in the live section changes. Each
   change of the text or its marks goes through `keepPlace`, so that the line being read stays.
-- An unsent comment keeps its ID until the server has it, so sending again saves it once. Its
-  text leaves the browser only when the server has it or the person discards it.
+- An unsent comment keeps its ID until the server has it. Its text leaves the browser only when
+  the server has it or the person discards it.
+- Replies and comments are sent with `sendWords` from `app/client/sending/`. After a lost answer
+  it saves them once, and never replaces words that another device wrote since.
 
 ### Slice 15: Always on
 
