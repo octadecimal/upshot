@@ -45,12 +45,14 @@ export interface ProjectFacts {
   id: string;
   name: string;
   planVersions: readonly PlanVersion[];
+  /** Whether the project's own checkout has no plans folder. */
+  noPlansFolder: boolean;
   /** The folders whose paths must not leave the server in something an agent wrote. */
   folders: readonly string[];
 }
 
 /** Turns a 3.x snapshot of one project into its section. It throws when the snapshot does not fit the contracts. */
-export function projectOf(snapshot: unknown, { id, name, planVersions, folders }: ProjectFacts): Projection {
+export function projectOf(snapshot: unknown, { id, name, planVersions, noPlansFolder, folders }: ProjectFacts): Projection {
   const { projects: [project], pools } = snapshotSchema.parse(snapshot);
   const clean = pathRemover(folders);
   const groups = new Map(pools.map((pool) => [pool["id"], z.string().parse(pool["groupId"])]));
@@ -72,7 +74,11 @@ export function projectOf(snapshot: unknown, { id, name, planVersions, folders }
     progress: project.progress ?? null,
     activeCount: project.activeCount,
     decision,
-    sources: pick(sourcesSchema, project.sources),
+    sources: pick(sourcesSchema, {
+      ...project.sources,
+      // Plans that are not there although their branch is named were looked for in that branch itself.
+      noPlans: project.sources["plans"] === "unavailable" && (typeof project.sources["plansRef"] === "string" || noPlansFolder),
+    }),
     planVersions,
     ...planSetOf(project.slices ?? { plans: [], slices: [], problems: [], graph: { columns: [], independent: [], edges: [], cycles: [] } }),
     tasks,
@@ -125,20 +131,26 @@ export function quotaOf(snapshot: unknown): QuotaSection {
   return quotaSectionSchema.parse({ coverage: capacitySource, pools: poolsOf(pools) });
 }
 
-/**
- * Takes paths on this computer out of text that an agent wrote: those of the known folders, then anything that
- * starts like one.
- */
+/** Does the same as `pathCleaner` for the named fields. */
 function pathRemover(folders: readonly string[]): (fields: Fields, ...names: string[]) => Fields {
-  const known = folders.flatMap((folder) => [folder, folder.replaceAll("\\", "/")]).sort((a, b) => b.length - a.length)
-    .map((folder) => folder.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
-  const any = String.raw`(?<![\p{L}\p{N}])[A-Za-z]:[\\/]|\\\\|(?<![\p{L}\p{N}:/.~])/(?:home|Users|root|tmp|var|private|mnt|opt|etc|usr)/`;
-  const pattern = new RegExp(`(?:${[...known, any].join("|")})[^\\s"'<>|\`]*`, "giu");
+  const clean = pathCleaner(folders);
   return (fields, ...names) => ({
     ...fields,
     ...Object.fromEntries(names.flatMap((name) => {
       const value = fields[name];
-      return typeof value === "string" ? [[name, value.replace(pattern, "[path]")]] : [];
+      return typeof value === "string" ? [[name, clean(value)]] : [];
     })),
   });
+}
+
+/**
+ * Takes paths on this computer out of text that an agent wrote: those of the known folders, then anything that
+ * starts like one.
+ */
+export function pathCleaner(folders: readonly string[]): (text: string) => string {
+  const known = folders.flatMap((folder) => [folder, folder.replaceAll("\\", "/")]).sort((a, b) => b.length - a.length)
+    .map((folder) => folder.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
+  const any = String.raw`(?<![\p{L}\p{N}])[A-Za-z]:[\\/]|\\\\|(?<![\p{L}\p{N}:/.~])/(?:home|Users|root|tmp|var|private|mnt|opt|etc|usr)/`;
+  const pattern = new RegExp(`(?:${[...known, any].join("|")})[^\\s"'<>|\`]*`, "giu");
+  return (text) => text.replace(pattern, "[path]");
 }

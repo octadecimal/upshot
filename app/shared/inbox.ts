@@ -38,6 +38,8 @@ export const questionSchema = z.object({
   askedAt: timeSchema,
   answerIn: z.enum(["dashboard", "chat"]),
   state: z.enum(["open", "answered", "withdrawn", "dismissed"]),
+  /** When it stopped being open. */
+  closedAt: timeSchema.optional(),
 });
 export type Question = z.infer<typeof questionSchema>;
 
@@ -58,6 +60,9 @@ export const replyTargetSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+/** Why a reply or comment was never used. The last two are about a comment's paragraph. */
+export const outdatedReasonSchema = z.enum(["question-changed", "answered-in-chat", "withdrawn", "dismissed", "paragraph-changed", "version-gone"]);
+
 /** A reply to a question, or a comment on a plan. Nothing in it is a command. */
 export const replySchema = z.object({
   id: idSchema,
@@ -74,6 +79,7 @@ export const replySchema = z.object({
   pickedUpBy: providerSchema.nullable(),
   doneAt: timeSchema.nullable(),
   outdatedAt: timeSchema.nullable(),
+  outdatedBecause: outdatedReasonSchema.optional(),
   result: lineSchema(400).nullable(),
 });
 export type Reply = z.infer<typeof replySchema>;
@@ -85,3 +91,68 @@ export const inboxSectionSchema = z.object({
   readPlans: z.array(planReadSchema),
 });
 export type InboxSection = z.infer<typeof inboxSectionSchema>;
+
+/** The result of something that the person closed, because its agent never said what it did. */
+export const CLOSED_BY_PERSON = "Closed by you";
+const NO_RESULT_AFTER = 2 * 60 * 60_000;
+
+/** Whether an agent took this more than two hours ago and never finished it. The person may then close it. */
+export function hasNoResult({ state, pickedUpAt }: Pick<Reply, "state" | "pickedUpAt">, now: number): boolean {
+  return state === "picked-up" && pickedUpAt !== null && now - Date.parse(pickedUpAt) > NO_RESULT_AFTER;
+}
+
+const paragraphPlaceSchema = z.strictObject({ kind: z.literal("paragraph"), projectId: hashSchema, plan: planNameSchema, source: planSourceSchema, paragraph: paragraphSchema });
+export type ParagraphPlace = z.infer<typeof paragraphPlaceSchema>;
+
+/*
+ * What a page sends, each with POST to `/api/inbox/<name>`. Every one may be sent again after a failure, and then
+ * changes nothing more. `send` and `edit` answer with the reply as it is now, and the others with nothing.
+ */
+/** `send`: a reply or a comment. The page makes its `id`, so that sending it twice saves it once. */
+export const sendRequestSchema = z.strictObject({
+  id: idSchema,
+  target: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("question"), questionId: idSchema, revision: z.int().positive() }), paragraphPlaceSchema]),
+  body: replyBodySchema,
+});
+export type SendRequest = z.infer<typeof sendRequestSchema>;
+/** `edit`: new words for something that still waits. `version` is the one that the person saw. */
+export const editRequestSchema = z.strictObject({ id: idSchema, version: z.int().positive(), body: replyBodySchema });
+export type EditRequest = z.infer<typeof editRequestSchema>;
+/** `close`: gives up on something that was picked up and has no result. */
+export const closeRequestSchema = z.strictObject({ id: idSchema });
+/** `dismiss`: drops an open question. Its agent hears of it when it next looks. */
+export const dismissRequestSchema = z.strictObject({ questionId: idSchema });
+/** `read`: marks this exact text of a proposed plan as read. */
+export const readRequestSchema = planReadSchema.omit({ readAt: true }).strict();
+export type ReadRequest = z.infer<typeof readRequestSchema>;
+
+/** The codes with which the server refuses one of these requests. Its message says the same to the person. */
+export const inboxRefusalSchema = z.enum([
+  /** An agent was first. `pickedUpBy` in the section says which one. */
+  "picked-up",
+  /** Someone edited it elsewhere since this page read it. */
+  "edited",
+  /** The question has another revision now. */
+  "question-changed",
+  /** The question was answered, withdrawn or dismissed. */
+  "question-closed",
+  /** A reply to this question already waits. It can be edited. */
+  "already-replied",
+  "outdated",
+  "finished",
+  "paragraph-changed",
+  "version-gone",
+  /** The plan is no longer proposed with this text. */
+  "plan-changed",
+  /** The question has to be answered in the agent's chat. */
+  "chat-only",
+  /** The chosen option does not exist, or this takes no note or no option. */
+  "invalid-body",
+  /** It was picked up less than two hours ago, so its agent may still finish it. */
+  "too-early",
+  "not-found",
+  /** The PC could not save it: the disk is full, or the data is in use. */
+  "disk-full",
+  "busy",
+]);
+export type InboxRefusal = z.infer<typeof inboxRefusalSchema>;

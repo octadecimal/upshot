@@ -1,3 +1,6 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+
 import { z } from "zod";
 
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
@@ -8,6 +11,9 @@ import type { BuiltProject, Request, Scan } from "../protocol/index.ts";
 import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
+
+export { pathCleaner } from "./projection.ts";
+export { isRegistered } from "./registrations.ts";
 
 /** The 3.x snapshot names the plugin that built it. The new dashboard has its own build record, so nothing is named here. */
 const BUILD_INFO = { upshotVersion: null, buildHash: null };
@@ -108,7 +114,7 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
   const sent = before?.contents;
   const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees);
   const folders = [path, home, ...facts.worktrees.map((worktree) => worktree.path)];
-  const { section, reports, pools } = projectOf(snapshot, { id, name, planVersions: versions, folders });
+  const { section, reports, pools } = projectOf(snapshot, { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders });
   facts.contents = contents;
   remembered.set(id, facts);
   return {
@@ -118,4 +124,14 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
     contents: [...contents].filter(([key, content]) => !known.includes(key) || sent?.get(key) !== content).map(([, content]) => planContentSchema.parse(content)),
     pools,
   };
+}
+
+/** Tells a project without plans from one whose folder cannot be read now. */
+function hasNoPlansFolder(path: string): boolean {
+  const isThere = (...name: string[]) => lstatSync(join(path, ...name), { throwIfNoEntry: false }) !== undefined;
+  try {
+    return isThere(".git") && !isThere("docs", "plans");
+  } catch {
+    return false;
+  }
 }
