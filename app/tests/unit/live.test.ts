@@ -370,6 +370,20 @@ for (const reason of ["sign-in-needed", "signed-out"] as const) {
   });
 }
 
+test("a page that signed out and is signed in again by another tab has ages that go on", async (context) => {
+  const page = openPage(context);
+  page.live.start();
+  await goLive(page);
+  page.live.forget();
+  await page.pass(MINUTE);
+  assert.deepEqual([stream(), running(), page.attempts.length], ["signed-out", null, 1]);
+  void page.live.connect();
+  await goLive(page);
+  const before = currentData().now;
+  await page.pass(20 * SECOND);
+  assert.ok(currentData().now >= before + 10 * SECOND);
+});
+
 test("a different server is named, and the page goes on looking for its own", async (context) => {
   const page = openPage(context);
   page.live.start();

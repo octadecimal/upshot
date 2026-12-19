@@ -108,7 +108,8 @@ export class LiveData {
     clearInterval(this.#clock);
     clearTimeout(this.#hiding);
     clearTimeout(this.#saving);
-    this.#saving = undefined;
+    this.#clock = this.#saving = undefined;
+    this.#failures = 0;
     this.#heardAt = null;
     clear("signed-out");
     this.#source.saved.delete();
