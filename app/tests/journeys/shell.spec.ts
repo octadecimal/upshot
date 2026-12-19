@@ -213,7 +213,7 @@ test.describe("on a wide page", () => {
   test("the project and plan in the bar keep the tab, and the tabs keep the project and plan", async ({ page }) => {
     await page.goto("/plans");
     await page.getByRole("button", { name: "Project All projects" }).click();
-    await page.getByRole("link", { name: "Atlas" }).click();
+    await page.getByRole("group", { name: "Choose a project" }).getByRole("link", { name: "Atlas" }).click();
     await expect(page).toHaveURL(`/timeline?project=${atlas}`);
     await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Board" }).click();
     await page.getByRole("button", { name: "Plan All plans" }).click();

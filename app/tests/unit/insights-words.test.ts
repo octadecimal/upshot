@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { describeCandidate, groupName } from "../../client/insights/candidates.ts";
-import { hostName, modelName, modelProvider, roleName } from "../../client/insights/names.ts";
+import { hostName, modelProvider, roleName } from "../../client/insights/names.ts";
 import { policyFor } from "../../client/insights/policy.ts";
 import type { Candidate, Layer, LearningGroup, Policy } from "../../shared/insights.ts";
+import { modelName } from "../../shared/timeline/index.ts";
 
 const model = (name: string, accepted: number, samples: number, changes: Partial<Candidate> = {}): Candidate => ({
   model: name, samples, accepted, cancelled: 0, broken: 0, interval: samples === 0 ? null : { lower: 0.2, upper: 0.6 }, ...changes,
@@ -47,10 +48,10 @@ test("a result's numbers are whole percentages, and none are made up without a f
 test("models, programs, roles and kinds of work have the names that 3.x gives them", () => {
   for (const [name, expected, provider] of [
     ["google:gemini-4-neon", "Gemini 4 Neon", "antigravity"], ["anthropic:claude-sonnet-4-6", "Claude Sonnet 4.6", "claude"],
-    ["openai:gpt-6-sol", "GPT-6 Sol", "codex"], ["anthropic:claude-opus-5-5-20261101", "Claude Opus 5.5", "claude"], ["house:mixtral", "house:mixtral", "other"], ["opus", "Opus", "claude"], ["gpt-6", "GPT-6", "codex"],
+    ["openai:gpt-6-sol", "GPT-6 Sol", "codex"], ["anthropic:claude-opus-5-5-20261101", "Claude Opus 5.5", "claude"], ["house:mixtral", "House:mixtral", "other"], ["opus", "Opus", "claude"], ["gpt-6", "GPT-6", "codex"],
   ] as const) assert.deepEqual([modelName(name), modelProvider(name)], [expected, provider]);
-  assert.deepEqual(["claude-code", "codex", "antigravity", "gizmo"].map(hostName), ["Claude Code", "Codex", "Antigravity", "gizmo"]);
-  assert.deepEqual(["planner", "planner.deep", "worker.narrow", "critic"].map(roleName), ["Planner", "Deep planner", "Narrow worker", "critic"]);
+  assert.deepEqual(["claude-code", "codex", "antigravity", "gizmo", "constructor"].map(hostName), ["Claude Code", "Codex", "Antigravity", "gizmo", "constructor"]);
+  assert.deepEqual(["planner", "planner.deep", "worker.narrow", "critic", "toString"].map(roleName), ["Planner", "Deep planner", "Narrow worker", "critic", "toString"]);
   assert.equal(groupName(groupOf("disabled", [])), "Routine worker, implementation");
 });
 

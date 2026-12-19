@@ -1,7 +1,8 @@
 import type { Profile } from "../../shared/insights.ts";
+import { modelName } from "../../shared/timeline/index.ts";
 import { ProviderMark } from "../ui/index.ts";
 import { Card, Tag } from "./card.tsx";
-import { HOST_ORDER, hostName, modelName, ROLE_ORDER, roleName } from "./names.ts";
+import { HOST_ORDER, hostName, ROLE_ORDER, roleName } from "./names.ts";
 
 /** The models that Upshot's routing knows, by the program and the role they are for. */
 export function ModelProfiles({ profiles }: { profiles: readonly Profile[] }) {

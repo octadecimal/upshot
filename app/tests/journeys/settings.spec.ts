@@ -66,10 +66,13 @@ test("a choice counts at once in the whole page, and after a reload @smoke", asy
     await page.getByRole("button", { name: /^Project/ }).click();
     await page.getByRole("link", { name: "Atlas" }).first().click();
     await expect(page).toHaveURL(/\/plan\?project=/);
+    await page.goto("/plans");
+    await page.getByRole("main").getByRole("link", { name: "Atlas", exact: true }).click();
+    await expect(page).toHaveURL(/\/plan\?project=/);
   }
 });
 
-test("the Timeline begins as the settings say, and a choice there goes before them", async ({ page }, { project }) => {
+test("the Timeline and the List begin as the settings say, and a choice there goes before them", async ({ page }, { project }) => {
   test.skip(project.name === "phone", "The phone's Timeline has no such choices.");
   const general = page.getByRole("region", { name: "General" });
   const onTimeline = page.getByRole("group", { name: "Time zone" });
@@ -82,6 +85,12 @@ test("the Timeline begins as the settings say, and a choice there goes before th
   await expect(onTimeline.getByRole("button", { name: "UTC" })).toHaveAttribute("aria-pressed", "true");
   const merged = page.getByRole("button", { name: /^Merged/ });
   await expect(merged).toHaveAttribute("aria-pressed", "true");
+  const slices = page.getByRole("group", { name: /slices/i });
+  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "List" }).click();
+  await expect(slices.getByRole("button", { name: "Include merged" })).toHaveAttribute("aria-pressed", "true");
+  await slices.getByRole("button", { name: "Open only" }).click();
+  await expect(slices.getByRole("button", { name: "Open only" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Timeline" }).click();
   await onTimeline.getByRole("button", { name: "Local" }).click();
   await expect(onTimeline.getByRole("button", { name: "Local" })).toHaveAttribute("aria-pressed", "true");
   await expect(merged).toHaveAttribute("aria-pressed", "true");

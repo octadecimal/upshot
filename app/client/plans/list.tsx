@@ -1,0 +1,83 @@
+import type { Slice } from "../../shared/project.ts";
+import { Button, EmptyState } from "../ui/index.ts";
+import { ProgressBar, StatusTag } from "./marks.tsx";
+import { SliceLink, useChange, useSearch } from "./place.tsx";
+import { filterSlices, planProgress, type PlanProgress, type StatusFilter } from "./slices.ts";
+import { type View, Workspace } from "./workspace.tsx";
+
+/** A project's slices, grouped by plan. This is also a phone's view of slices. */
+export function ListScreen() {
+  return <Workspace filters={(view) => <StatusChips {...view} />} shownIn={(view) => filterSlices(view.project, view).slices} title="List">{(view) => <List {...view} />}</Workspace>;
+}
+
+const CHIPS: Readonly<Record<StatusFilter, string>> = {
+  "in progress": "In progress", authorized: "Authorized", blocked: "Blocked", proposed: "Proposed", merged: "Merged", "not kept": "Not kept", superseded: "Superseded",
+};
+
+function StatusChips(view: View) {
+  const { chips, status } = filterSlices(view.project, view);
+  const change = useChange();
+  return (
+    <div aria-label="State" className="flex flex-wrap gap-1.5 phone:-mx-4 phone:flex-nowrap phone:gap-2 phone:overflow-x-auto phone:px-4 phone:py-1 phone:[scrollbar-width:none]" role="group">
+      {chips.map(({ key, count }) => (
+        <button key={key} aria-pressed={key === status} className="group inline-flex flex-none items-center phone:min-h-11" type="button" onClick={() => { change({ status: key }); }}>
+          <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 font-medium text-sub group-hover:text-ink group-aria-pressed:border-edge-strong group-aria-pressed:bg-elev group-aria-pressed:text-ink phone:min-h-9 phone:px-3.5 phone:text-sm">
+            {key === null ? "All" : CHIPS[key]}<b className="font-mono text-xs font-semibold text-dim group-aria-pressed:text-ink">{count}</b>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function List(view: View) {
+  const { slices, mergedCount } = filterSlices(view.project, view);
+  const groups = planProgress(view.project).map((plan) => ({ plan, own: slices.filter((slice) => slice.plan === plan.name) })).filter(({ own }) => own.length > 0);
+  if (groups.length === 0) return <Nothing mergedCount={mergedCount} view={view} />;
+  return (
+    <div className="flex flex-col gap-3">
+      {groups.map(({ plan, own }) => <Plan key={plan.name} plan={plan} slices={own} view={view} />)}
+    </div>
+  );
+}
+
+function Plan({ plan: { title, merged, total, inProgress }, slices, view }: { plan: PlanProgress; slices: readonly Slice[]; view: View }) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-edge bg-surface">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3.5 py-2.5">
+        <h2 className="min-w-0 flex-1 font-semibold phone:basis-full phone:text-base">{title}</h2>
+        <span className="text-xs text-sub phone:text-compact">{merged} of {total} merged{inProgress === 0 ? null : <span className="text-mint"> · {inProgress} in progress</span>}</span>
+        <ProgressBar done={merged} total={total} />
+      </header>
+      <ul className="divide-y divide-hair">
+        {slices.map((slice) => (
+          <li key={slice.ref}>
+            <SliceLink
+              className="flex min-h-9 items-center gap-x-3 px-3.5 py-1.5 -outline-offset-2 hover:bg-hover aria-[current=true]:bg-mint/8 aria-[current=true]:inset-ring aria-[current=true]:inset-ring-mint/40
+                phone:min-h-14 phone:flex-wrap phone:gap-y-1 phone:py-2.5"
+              slice={slice.ref}
+            >
+              <span className="w-28 flex-none font-mono text-xs text-dim phone:w-auto phone:flex-1">{slice.ref}</span>{" "}
+              <span className="min-w-0 flex-1 phone:order-last phone:basis-full phone:text-[0.9375rem]">{slice.title}</span>{" "}
+              <StatusTag slice={slice} tasks={view.project.tasks} />
+            </SliceLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Nothing({ view: { project, showsMerged, query, status, plan }, mergedCount }: { view: View; mergedCount: number }) {
+  const change = useChange();
+  const [, search] = useSearch(project.id);
+  if (!showsMerged && mergedCount > 0 && query.trim() === "" && status === null) {
+    return (
+      <EmptyState action={<Button onClick={() => { change({ show: "merged" }); }}>Include merged</Button>} icon="check" title="Everything is merged">
+        {`All ${String(mergedCount)} slices ${plan === null ? "of this project" : "of this plan"} are merged.`}
+      </EmptyState>
+    );
+  }
+  if (query.trim() === "" && status === null) return <EmptyState icon="list" title="No slices yet">This plan has no slices.</EmptyState>;
+  return <EmptyState action={<Button onClick={() => { search(""); change({ status: null }); }}>Clear the filters</Button>} icon="list" title="No slice matches">Try other words, or another state.</EmptyState>;
+}

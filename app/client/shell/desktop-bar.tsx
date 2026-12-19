@@ -4,8 +4,8 @@ import { Link } from "react-router";
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
 import { bindingWindow, type QuotaPool } from "../../shared/quota.ts";
-import { useGeneral, useInbox, useIsConnected, useOverview, useProject, useProjects, useQuota, useServer } from "../data/index.ts";
-import { ConnectionButton, linkTo, type Path, useParameters, usePath } from "../frame/index.ts";
+import { useInbox, useIsConnected, useOverview, useProject, useProjects, useQuota, useServer } from "../data/index.ts";
+import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
 import { Icon, iconButtonClass, LiveDot, Meter, Popover, ProviderMark, providerName, Tab, Tabs } from "../ui/index.ts";
@@ -16,9 +16,10 @@ const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/gra
 /** The one bar of a wide page. A narrower one leaves out words, and then it wraps. The connection's panel has the whole version. */
 export function DesktopBar() {
   const path = usePath();
-  const { project, plan, worktree } = useParameters();
   const server = useServer();
-  const place = { project, plan, worktree };
+  // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so another screen's tab drops it.
+  const { project, plan, worktree, slice, show, status, item } = useParameters();
+  const place = { project, plan, worktree, slice, show, status };
   return (
     <header className="flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-2">
       <button className="sr-only focus:not-sr-only focus:rounded-lg focus:bg-mint focus:px-3 focus:py-1.5 focus:font-semibold focus:text-on-fill" type="button" onClick={() => { document.querySelector("h1")?.focus(); }}>
@@ -34,7 +35,7 @@ export function DesktopBar() {
         <PlanPicker />
       </nav>
       <Tabs label="Views">
-        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, place)}>{name}</Tab>)}
+        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, { ...place, item: to === "/timeline" ? item : null })}>{name}</Tab>)}
       </Tabs>
       <div className="ml-auto flex flex-wrap items-center gap-2 compact:gap-1">
         <NeedsYouLink isCurrent={path === "/needs-you"} />
@@ -76,7 +77,7 @@ function ProjectPicker() {
 function PlanPicker() {
   const view = useView();
   const first = useFirstView();
-  const { project: id, plan, worktree } = useParameters();
+  const { project: id, plan, worktree, show } = useParameters();
   const project = useProject(id)?.data;
   if (project?.state !== "available" || project.planVersions.length === 0) return <span className="px-1.5 text-dim">{id === null ? "No project chosen" : "No plans"}</span>;
   const open = findVersion(project.planVersions, plan, worktree);
@@ -87,7 +88,7 @@ function PlanPicker() {
       buttonClass={picker}
       label="Choose a plan"
     >
-      <Link aria-current={plan === null ? "true" : undefined} className={choice} to={linkTo(view ?? first, { project: id })}>All plans</Link>
+      <Link aria-current={plan === null ? "true" : undefined} className={choice} to={linkTo(view ?? first, { project: id, show })}>All plans</Link>
       {project.planVersions.map((version) => {
         const { source } = version;
         const worktreeId = source.kind === "default" ? null : source.id;
@@ -96,7 +97,7 @@ function PlanPicker() {
             key={`${version.plan} ${worktreeId ?? ""}`}
             aria-current={version === open ? "true" : undefined}
             className={choice}
-            to={linkTo(view ?? "/plan", { project: id, plan: version.plan, worktree: worktreeId })}
+            to={linkTo(view ?? "/plan", { project: id, plan: version.plan, worktree: worktreeId, show })}
           >
             <span className="min-w-0 flex-1">{version.title}</span>
             {source.kind === "default" ? null : <span className="max-w-32 truncate font-mono text-2xs font-normal text-dim">{source.branch ?? "another worktree"}</span>}
@@ -111,12 +112,6 @@ function PlanPicker() {
 function useView(): Path | null {
   const path = usePath();
   return VIEWS.find(([view]) => view === path)?.[0] ?? null;
-}
-
-/** The view that the person wants a project to open in. */
-function useFirstView(): Path {
-  const { view } = useGeneral();
-  return `/${view}`;
 }
 
 function NeedsYouLink({ isCurrent }: { isCurrent: boolean }) {

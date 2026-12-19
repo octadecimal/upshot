@@ -760,37 +760,33 @@ focus and Back behavior at each phone width.
 
 ### Slice 10: Overview, List, Board and Graph
 
-- **Status:** in progress
+- **Status:** merged in #257
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+Added the overview of all projects, List, Board and Graph, the card of one slice, and the
+phone's Plans with its strip of recent work. They keep what the 3.x views show, and the pull
+request compares them item by item. The graph has arrow keys and a list that says the same in
+words. The 3.x view tests are ported to `app/tests/unit/plans-*.test.ts`, and
+`app/tests/journeys/plans.spec.ts` covers the screens.
 
-Mockup: [Desktop baseline](mockups/dashboard-4/8.html), for the frame and style. The
-content follows the 3.x views.
+Rules:
 
-**Outcome** Nothing a member can see in the 3.x overview, List, Board or Graph is
-lost in the new app.
-
-The slice covers:
-
-- All projects: waiting decisions, progress, active models, model allocation and
-  each project's coverage.
-- List, Board and Graph for one project, with plan filter, open and merged scope,
-  dependencies, gates, progress and the slice card. Start from the behavior and
-  tests of `slice-view.js`.
-- Phone Plans: projects with their plans, progress and the recent-activity strip
-  (design choice 1), from the [phone study](mockups/dashboard-4/5.html). List is the
-  phone's view of slices. Board and Graph scroll inside their own area and are not
-  in the phone's tabs.
-- Linked Git worktrees, where the 3.x view shows them.
-- A written comparison with the 3.x views in the pull request. Each removed item
-  has a reason.
-
-**Verify** The ported view tests pass. Journeys cover no projects, no plans, an
-unavailable project, a dependency cycle, keyboard movement through the graph and a
-text alternative to it.
+- The address holds the plan, the slice, `show=merged` and the `status` filter, so a tab, a
+  reload and a copied link keep them. What a person searches for is not in the address. List,
+  Board and Graph share it for one project until a reload.
+- What to show is decided by plain functions in `slices.ts`, `graph.ts` and `work.ts`, which
+  have unit tests. The screens only draw it.
+- `Workspace` is the frame of List, Board and Graph. It holds the filters, the card and every
+  state without slices. A new view of slices gives it `shownIn` and draws the rest.
+- A link to a slice inside these views is a `SliceLink`. On a wide page it changes the card
+  beside the view, and on a phone it opens the card in a sheet that Back closes.
+- The graph is laid out in rem, so it grows with the text. Its lines are hidden from a screen
+  reader, so a new kind of link also goes into "Dependencies in words".
+- A slice is blocked when it is authorized and not `ready`. `sliceStatus` decides that.
+- A missing capacity reading is "No reading", never zero. A worktree never counts as a running
+  task.
+- An address from a project's data becomes a link only when it leads to `https://github.com`.
 
 ### Slice 11: Insights and Settings
 
@@ -815,7 +811,9 @@ Rules:
   loading, an error, a PC that does not answer, and a device that may not see it. Send with
   `useSending`. A form that two people can edit uses `useDraft` and `SaveBar`.
 - `useGeneral` has the zone, the default view and whether lists begin without what is merged. A
-  choice on a screen goes before it. Every clock goes through `clockTime`, which knows the zone.
+  choice on a screen goes before it: in the address, `show` is `merged` or `open`, and without it the
+  settings count. A clock goes through `clockTime`, which knows the zone, or takes the zone from
+  `useView` in the Timeline. A link that opens a project goes to `useFirstView`.
 - A new preference goes in the `preferences` table. `ui-prefs.json` never gets a key or value that
   v3.5.0 refuses. A test runs that version's reader.
 - Change a 3.x file only through `app/server/library`, with the revision that the page read. The 3.x

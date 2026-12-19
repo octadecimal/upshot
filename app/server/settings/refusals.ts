@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { Problem } from "../http/index.ts";
 
 /** A setting changed since the page read it. */
@@ -24,7 +26,7 @@ export function refusalOf(error: unknown): unknown {
     return new Problem(409, "read-only", "This PC does not let Upshot write to that file. Nothing was saved.");
   }
   // SQLite and the system name each of their errors with a code. The stores' own checks have none.
-  if (code !== "" || "syscall" in error || error instanceof Problem) return error;
+  if (code !== "" || "syscall" in error || error instanceof Problem || error instanceof z.ZodError) return error;
   return new Problem(400, "not-accepted", plain(error.message) ?? "The server did not accept this. Nothing was saved.");
 }
 
@@ -32,6 +34,7 @@ export function refusalOf(error: unknown): unknown {
 export function reasonOf(error: unknown): string {
   if (!(error instanceof Error)) return UNREADABLE;
   if (isUnsafe(error)) return UNSAFE;
+  if (error instanceof z.ZodError) return UNREADABLE;
   return plain(error.message) ?? UNREADABLE;
 }
 

@@ -1,11 +1,12 @@
 import { Link } from "react-router";
 
 import type { Candidate, Learning, LearningGroup } from "../../shared/insights.ts";
+import { modelName } from "../../shared/timeline/index.ts";
 import { linkTo } from "../frame/index.ts";
 import { buttonClass, EmptyState, Notice, ProviderMark } from "../ui/index.ts";
 import { describeCandidate, groupName } from "./candidates.ts";
 import { Card, Tag } from "./card.tsx";
-import { hostName, modelName, modelProvider } from "./names.ts";
+import { hostName, modelProvider } from "./names.ts";
 
 /** The results that agents recorded on this PC. They are not which model runs now or may run next. */
 export function LearningResults({ learning }: { learning: Learning }) {

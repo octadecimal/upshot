@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { costSchema, filterSchema, type Insights, insightsSchema, learningGroupSchema } from "../../shared/insights.ts";
-import { providerSchema } from "../../shared/values.ts";
+import type { Provider } from "../../shared/timeline/index.ts";
 import { buildDashboardInsights, openLearningStore } from "../library/index.ts";
 import { plain } from "./refusals.ts";
 
@@ -47,7 +47,7 @@ const answerSchema = z.object({
   profiles: z.array(z.object({ host: z.string(), modelProvider: z.string(), family: z.string(), key: z.string(), quality: z.number(), default: z.boolean() })),
 });
 
-const PROVIDERS: Readonly<Record<string, string>> = { anthropic: "claude", openai: "codex", google: "antigravity" };
+const PROVIDERS: ReadonlyMap<string, Provider> = new Map([["anthropic", "claude"], ["openai", "codex"], ["google", "antigravity"]]);
 
 /** How each model did its work, the routing rules that count, and the models that Upshot suggests. It only reads. */
 export async function readInsights(home: string, places: readonly Place[], now: number): Promise<Insights> {
@@ -71,7 +71,7 @@ export async function readInsights(home: string, places: readonly Place[], now: 
       })),
     },
     profiles: profiles.map(({ modelProvider, key, default: isDefault, host, family, quality }) => ({
-      host, family, quality, isDefault, role: key, provider: providerSchema.catch("other").parse(PROVIDERS[modelProvider]),
+      host, family, quality, isDefault, role: key, provider: PROVIDERS.get(modelProvider) ?? "other",
     })),
   });
 }

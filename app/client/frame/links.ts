@@ -39,6 +39,10 @@ export interface Params {
   section?: string | null;
   /** The ID of a comment, whose paragraph the plan reader then shows. */
   comment?: string | null;
+  /** `merged` shows merged slices too, and `open` leaves them out. Without it, the settings say which. */
+  show?: "merged" | "open" | null;
+  /** The one state of slices that a list shows. */
+  status?: string | null;
 }
 
 export function linkTo(path: Path, params: Params = {}): string {
@@ -58,6 +62,8 @@ export function useParameters(): Required<Params> {
     question: search.get("question"),
     comment: search.get("comment"),
     section: search.get("section"),
+    show: (["merged", "open"] as const).find((one) => one === search.get("show")) ?? null,
+    status: search.get("status"),
   };
 }
 
