@@ -1,14 +1,46 @@
 name: Validate package
 
 on:
+  # A branch runs once, through its pull request. Runs on `main` check what merged.
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
+  # Finds a pull request that changes only Markdown, images, or plan mockups under docs/. The jobs
+  # below skip what such a change cannot affect, and run in full when this job gives no answer.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: paths
+        run: |
+          status=0
+          git diff --quiet --no-renames HEAD^1 HEAD -- . \
+            ':(exclude,glob)docs/**/*.md' \
+            ':(exclude,glob)docs/**/*.png' \
+            ':(exclude,glob)docs/**/*.jpg' \
+            ':(exclude,glob)docs/**/*.jpeg' \
+            ':(exclude,glob)docs/**/*.gif' \
+            ':(exclude,glob)docs/**/*.webp' \
+            ':(exclude,glob)docs/**/*.svg' \
+            ':(exclude,glob)docs/plans/mockups/**/*.html' || status=$?
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          if [ "$status" -eq 0 ]; then echo "docs_only=true" >> "$GITHUB_OUTPUT"; fi
+
   test:
+    needs: changes
+    # Branch protection requires this job, and a skipped job counts as passed. So it also runs when
+    # `changes` fails, or is skipped on `main`.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       # Each system reports its own result: a failure on one does not cancel the other.
@@ -39,14 +71,20 @@ jobs:
         working-directory: app
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Dashboard app - lint, types and unit tests
+        if: needs.changes.outputs.docs_only != 'true'
         working-directory: app
         run: npm run check
+      # This app test reads the plans in docs/, so a change to docs/ alone can fail it.
+      - name: Dashboard app - read this repository's plans
+        if: needs.changes.outputs.docs_only == 'true'
+        working-directory: app
+        run: node --test tests/unit/blocks.test.ts
       - name: Dashboard app - every browser journey in Chromium
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.changes.outputs.docs_only != 'true'
         working-directory: app
         run: npx playwright install --with-deps chromium && npm run journeys
       - name: Dashboard app - smoke journey in the installed Edge
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && needs.changes.outputs.docs_only != 'true'
         working-directory: app
         run: npm run journeys -- --grep "@smoke"
       - name: Built files - a pull request that changes dist/ commits exactly what its head builds
@@ -70,6 +108,8 @@ jobs:
   # later, which Node 24 bundles; npm 10 fails with "GitFetcher requires an Arborist constructor".
   npx:
     name: npx (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
