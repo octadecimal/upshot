@@ -623,88 +623,33 @@ no accessibility violation, with a long project name and no projects.
 
 ### Slice 6: Quota collection
 
-- **Status:** in progress
+- **Status:** merged in #255
 - **Merge:** on green
 - **Depends on:** Slice 2, Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+With an opt-in for each provider, the server reads the remaining quota through `codex app-server`,
+`claude -p /usage` and `agy usage --json`. `upshot quota` and `upshot dashboard next quota` have
+`status`, `enable`, `disable` and `read`, and `read` prints pools, observations and costs for the
+routing selector. A reply in another form gives no reading and a reason. A Claude run that cost
+something turns its reader off.
 
-**Outcome** With a member's opt-in for each provider, the server reads remaining
-quota through the provider's own command about once a minute, and the routing
-selector can use the same readings.
+Rules:
 
-The slice covers:
-
-- Three fixed readers, each off until enabled in the app or with
-  `dashboard next quota enable <provider>`:
-
-  | Provider | Command | Notes |
-  | --- | --- | --- |
-  | Codex | `codex app-server`, with the account and rate-limit reads in today's [dashboard guide](../work-dashboard.md) | Documented fields. About 0.8 seconds |
-  | Claude | `claude -p /usage --output-format json` with `--safe-mode`, `--no-session-persistence` and all hooks off in `--settings` | The result is text. About 5 seconds |
-  | Antigravity | `agy usage --json` | The command is documented. Its fields are not |
-
-- **No phantom sessions.** Tested on Dec 19, 2026 with the installed Claude Code:
-  a plain `claude -p /usage` runs the member's SessionStart, UserPromptSubmit and
-  SessionEnd hooks and saves a session file. Either `--safe-mode` or hooks turned
-  off in `--settings` stops the hooks. Use both, with Upshot's own hook variables
-  set to `0`. If the installed version lacks a flag, the reader stays off and says
-  which version it needs.
-- **No spending.** After each Claude run the envelope must report zero cost, turns
-  and tokens, or the reader turns itself off and says why. Codex credit
-  amounts are dropped in memory, as today, and only whether credits can be spent is
-  kept. No reader logs in, refreshes a token, resets a
-  limit or reads a credential file.
-- **Nothing is guessed.** Text and undocumented fields go through a strict parser
-  with saved, cleaned samples. Any other shape becomes "no reading" with a reason.
-- Timing: every minute while a page is open or work is running, otherwise every
-  five minutes. One run per provider, a 20-second deadline that ends the whole
-  process tree, and pauses that grow to 15 minutes after failures.
-- Windows: find the real program or the script behind an npm `.cmd` file and start
-  it without a shell. Otherwise report the install as unsupported. Node.js cannot end
-  a process tree on Windows, so the deadline uses `taskkill.exe` from the system
-  folder.
-- **Pools keep their 3.x names**, so a collected reading replaces a manual one
-  instead of standing beside it:
-
-  | Pool | Windows |
-  | --- | --- |
-  | `codex-chatgpt:<scope>:<limit>` | Weekly, and the short window when the account has one |
-  | `claude-subscription:<scope>` | Session and weekly |
-  | `claude-subscription:<scope>:<model family>`, new | That model's own weekly limit |
-  | `antigravity:<scope>:gemini` and `antigravity:<scope>:claude_gpt` | Session and weekly |
-
-  Enabling a provider takes the scope that stored readings already use. With none it
-  uses `default`, and with several the member chooses. For each pool and window the
-  newer reading wins. The new Claude pool stays in the app's database, because 3.x
-  does not know its name.
-- A route uses every pool that applies to it. One function gives the pools for a
-  route: a route on the model with its own limit gets two Claude pools, and other
-  Claude routes get one.
-- A pool's state names the window that binds. A pool with session quota but an
-  empty week cannot run. Stale and missing differ from zero.
-- **Cost evidence.** The selector checks cost before capacity, so a reading without it
-  holds a route as `cost-unverified`. Each provider's existing evidence function sets
-  the cost, from what it already accepts: Codex reports whether credits can be spent;
-  for Antigravity, read only the `useG1Credits` key, as its provider page does today;
-  for Claude, ask the member when they enable the reader, and show the answer with its
-  date in Settings. An answer counts for 30 days. With credits known to be off, an
-  empty window gives `capacity-shortfall`. While unknown, it stays unknown and the
-  hold stands. Nothing here approves spending.
-- `upshot quota read --max-age N` prints pools, observations and costs in the
-  selector's existing input format. It uses a fresh stored reading, or runs the
-  enabled readers once if the server is off. The 3.x capacity files and manual
-  readings keep working.
-
-**Verify** Fake provider programs cover each good shape, every malformed one, a
-hang with a child process, a signed-out run, a nonzero cost, an unknown version, a
-path with a space and an npm `.cmd` install. The exact arguments and environment
-are asserted. Tests prove a disabled provider starts nothing, hooks do not fire, and
-a manual reading beside a collected one gives one pool. Selector tests use the
-printed evidence: quota left gives an included route; an empty week gives
-`capacity-shortfall` with credits off and `cost-unverified` when that is unknown; an
-empty model limit holds only that model. No test calls a real provider.
+- Only `runProgram` in `app/server/programs` runs a provider's program: without a shell, with an
+  environment that the caller lists, and with a signal that ends the whole process tree.
+- A reader is off until the person turns it on. Nothing else may start a provider's program, and a
+  demo never does: check `data.isDemo`.
+- Read quota through the section `quota`. `poolState` in `app/shared/quota.ts` names the window that
+  binds, and `describeReaderProblem` puts a reader's problem in words. `readers` is optional there.
+- `GET /api/quota/readers` has each reader's scope and the answer about Claude's credits with its
+  date. `POST /api/quota/enable` refuses with `scope-needed` when the person must choose a scope.
+- Listen to the section store only while a page is open. The collector reads every minute while
+  `sections.isFollowed` is true.
+- A new limit, field or window needs a reader change. Never turn an unknown one into a number, and
+  never turn a missing reading into zero.
+- A pool's cost comes from its provider's 3.x rule. Null means unknown and is never read as included.
+- Test a reader with `fakeProviders` in `app/tests/unit/provider-fixture.ts`. Commit only invented
+  samples, and never call a real provider.
 
 ### Slice 7: Running work and quota screens
 

@@ -31,7 +31,7 @@ export function readUsage(text: string, now: number): UsageLimit[] | null {
   const read = limits.split("\n").map((line) => readLimit(line, now));
   const known = read.filter((limit) => limit !== null);
   const names = new Set(known.map(({ window, model }) => `${window} ${model ?? ""}`));
-  const isWhole = known.length === read.length && names.size === read.length && known.some(({ model }) => model === null);
+  const isWhole = names.size === read.length && known.some(({ model }) => model === null);
   return isWhole ? known : null;
 }
 

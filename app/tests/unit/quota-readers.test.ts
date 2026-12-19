@@ -115,8 +115,8 @@ for (const [what, behavior, outcome] of [
 }
 
 for (const [provider, needs, versions] of [
-  ["claude", "2.1.169", ["2.1.168 (Claude Code)", "1.9.999", "2.0.999"]],
-  ["antigravity", "1.5.22", ["1.5.21", "agy 0.9.30"]],
+  ["claude", "2.1.169", ["2.1.168 (Claude Code)", "2.1.99", "1.9.999"]],
+  ["antigravity", "1.5.22", ["1.5.21", "agy 1.5.9"]],
 ] as const) {
   test(`${provider} is not asked when its version lacks what the reader needs`, async () => {
     const fakes = fakeProviders();
@@ -223,6 +223,7 @@ for (const [what, reply] of [
   ["a group without a limit", { groups: { gemini: {} } }],
   ["another limit", { groups: { gemini: { weekly: left(10), monthly: left(10) } } }],
   ["a count", { groups: { gemini: { weekly: { remaining: 12, resetsAt: SOON } } } }],
+  ["a field that is not known", { groups: { gemini: { weekly: { ...left(10), isPaused: true } } } }],
   ["a percentage that is a text", { groups: { gemini: { weekly: left("10") } } }],
   ["a reset that has passed", { groups: { gemini: { weekly: left(10, 5) } } }],
 ] as const) {
