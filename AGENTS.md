@@ -79,6 +79,46 @@ that other projects install.
   gets no privacy, terms, or `network` field until that work has a plan of
   its own.
 
+## Application code
+
+These rules cover the 4.0 dashboard app in `app/`, its tests, and each file in
+`tools/` once a slice of [the 4.0 plan](docs/plans/dashboard-4.md) converts it.
+
+- Write strict TypeScript: `strict`, `noUncheckedIndexedAccess`, and
+  `exactOptionalPropertyTypes`. Only lifecycle hooks and skill scripts stay
+  JavaScript. Until a slice converts a file in `tools/`, fix that file in place.
+- Do not bypass types with `any`, double assertions, unchecked casts, non-null
+  assertions, suppression comments, or disabled lint rules. Take outside input
+  as `unknown` and validate it with Zod. A documented `@ts-expect-error` may
+  prove that an invalid case is rejected.
+- Choose the smallest complete solution. Add complexity only for a constraint
+  you can name. Never cut validation, security, accessibility, or protection
+  against data loss.
+- Clean as you go. Make a small improvement to a file you already touch when it
+  fits the task and you can verify it. Note a larger cleanup in the pull request.
+- An approved mockup is the visual specification at every width it shows. Put
+  captures of the result and the mockup, at the same widths, in the pull
+  request. Fix or explain each difference.
+- Follow [the engineering principles](docs/engineering-principles.md) for
+  components, state, server modules, failure handling, and tests.
+
+The other rules on this page stay true until the slice that changes them merges:
+
+- Every helper imports only the standard library or `node:` built-ins, until
+  [Slice 1](docs/plans/dashboard-4.md#slice-1-toolchain-and-packaging-proof)
+  allows reviewed, bundled packages in `dist/`. Slice 1 also adds the type and
+  lint checks to CI.
+- A helper starts only itself, Git, or the browser opener, until
+  [Slice 6](docs/plans/dashboard-4.md#slice-6-quota-collection) allows fixed
+  provider commands. Slices 15 and 16 add the login entry and Tailscale.
+- Every tracked file is under 256 KiB, apart from the list in the package test, and
+  there are at most 512. Slice 1 adds two named files to that list and a budget for
+  `app/` and `dist/`. Only the user's review raises 512.
+- The preview for a dashboard change is `dashboard serve`, until
+  [Slice 17](docs/plans/dashboard-4.md#slice-17-cutover-to-the-new-dashboard).
+  Work on the 4.0 app previews with `dashboard next --demo` once Slice 4 adds
+  it, never with a member's data.
+
 ## Validation
 
 - Run the checks in [docs/contributing.md](docs/contributing.md#validate)
