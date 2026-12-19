@@ -1098,7 +1098,8 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
 
   // Unsafe POSIX permissions fail closed on status.
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: true, codexActivity: true }) + '\n', { mode: 0o600 });
-  if (process.platform !== 'win32') {
+  const enforcePosixPermissions = process.platform !== 'win32';
+  if (enforcePosixPermissions) {
     chmodSync(hooksFile, 0o644);
     const unsafePermStatus = jsonHooks(['status']);
     assert.equal(unsafePermStatus.harnesses.claude.configured, false);

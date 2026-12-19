@@ -330,7 +330,8 @@ milliseconds), and `assignments`. Each row contains opaque `id` (task ID),
 `attemptId`, and `state` (`reserved`, `pending`, `started`, `completed`,
 `cancelled` or `failed`). Optional fields are `kind` (`"review"` or
 `"session"`, omitted for ordinary implementation slices), closed-allowlist
-`source` (`"t3"` or `"claude-hook"`, allowed only when `kind === "session"`),
+`source` (`"t3"`, `"claude-hook"`, `"antigravity-hook"`, or `"codex-hook"`,
+allowed only when `kind === "session"`),
 opaque 64-character lowercase SHA-256 correlation digests `sessionKey` and
 `worktreeKey` (never raw filesystem paths or raw host thread or session IDs),
 a non-negative safe integer `sequence` for deterministic ordering across
@@ -383,9 +384,10 @@ them, including before registering the same root again if desired.
 When building a snapshot, the dashboard selects the latest attempt per task
 `id` and applies deterministic tier precedence across surviving records:
 Tier 1 Upshot assignments (`kind !== "session"`) outrank Tier 2 T3 ad-hoc
-sessions (`kind: "session"`, `source: "t3"`), which outrank Tier 3 Claude Code
-hook sessions (`kind: "session"`, `source: "claude-hook"`), which outrank any
-other `kind: "session"` record.
+sessions (`kind: "session"`, `source: "t3"`), which outrank Tier 3 runtime
+activity hook sessions (`kind: "session"`, `source: "claude-hook"`,
+`"antigravity-hook"`, or `"codex-hook"`), which outrank any other
+`kind: "session"` record.
 
 - **Exact `sessionKey` suppression:** A lower-tier `kind: "session"` record
   sharing a non-empty SHA-256 `sessionKey` with a surviving higher-tier record
@@ -414,37 +416,52 @@ other `kind: "session"` record.
 
 ## Opt-in Claude Code activity hook
 
-Installing Upshot in Claude Code keeps ad-hoc session hook tracking off by
-default. When disabled, the hook exits `0` immediately after an in-process
-check with zero Git calls, zero dynamic module loads, and zero file writes.
-Manage the local preference with:
+Installing Upshot keeps ad-hoc session activity hook tracking off by default.
+When disabled, the Claude Code hook exits `0` immediately after an in-process
+check with zero Git calls, zero dynamic module loads (including skipping the
+shared hook runtime `scripts/activity-hook-core.cjs`), and zero file writes.
+Manage local opt-in preferences across harnesses or individually with:
 
 ```text
-node <plugin-root>/tools/upshot.mjs dashboard hooks status
-node <plugin-root>/tools/upshot.mjs dashboard hooks enable
-node <plugin-root>/tools/upshot.mjs dashboard hooks disable
+node <plugin-root>/tools/upshot.mjs dashboard hooks status [--harness <claude|antigravity|codex|all>]
+node <plugin-root>/tools/upshot.mjs dashboard hooks enable [--harness <claude|antigravity|codex|all>]
+node <plugin-root>/tools/upshot.mjs dashboard hooks disable [--harness <claude|antigravity|codex|all>]
 ```
 
-The preference lives in private local file `~/.upshot-dashboard/hooks.json`
-(`{ "version": 1, "claudeActivity": true | false }`, mode `0o600` inside
-`0o700` on POSIX, with symlink and hardlink rejection). Missing, malformed, or
-unsafe files fail closed to disabled. Environment override precedence is:
+The preferences live in private local file `~/.upshot-dashboard/hooks.json`
+(`{ "version": 1, "claudeActivity": true | false, "antigravityActivity": true | false, "codexActivity": true | false }`,
+mode `0o600` inside `0o700` on POSIX, with symlink and hardlink rejection).
+Legacy Claude-only `{ "version": 1, "claudeActivity": true | false }` files
+read cleanly with omitted harness keys defaulting to `false`. Missing,
+malformed, non-boolean, or unsafe files fail closed to all-disabled.
+Per-harness environment override precedence (`UPSHOT_CLAUDE_ACTIVITY_HOOK`,
+`UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK`, and `UPSHOT_CODEX_ACTIVITY_HOOK`) is:
 
-1. `UPSHOT_CLAUDE_ACTIVITY_HOOK="0"` force-disables the hook for that process.
-2. `UPSHOT_CLAUDE_ACTIVITY_HOOK="1"` enables the hook for that process.
+1. `"0"` force-disables that harness's hook for that process.
+2. `"1"` enables that harness's hook for that process.
 3. Otherwise `~/.upshot-dashboard/hooks.json` governs.
 
-`dashboard hooks status` prints `{ configured, envOverride, effective }`.
-`dashboard hooks disable` persists `claudeActivity: false` and sets
-`envOverrideActive: true` with an explicit note whenever
-`UPSHOT_CLAUDE_ACTIVITY_HOOK="1"` is currently set in the environment so the
-effective state stays clear.
+Enablement is gated on installed hook script presence
+(`scripts/<harness>-activity-hook.cjs` existing as a regular single-link file
+inside the resolved plugin root). Passing an explicit `--harness <name>` for a
+script that is not installed exits `2` with an actionable error and writes
+nothing; bare `enable` or `--harness all` enables only harnesses whose scripts
+are installed and reports `scriptAvailable: false` with an explicit `note` for
+unavailable ones. Targeting one harness with `--harness <name>` updates only
+that harness's flag while preserving the others.
 
-When enabled, the hook handles `UserPromptSubmit`, `Stop`, and `SessionEnd`
-inside registered Git repositories (exiting `0` with zero writes for non-Git,
-unregistered, ambiguous, or UNC paths, and bounding stdin at 64 KiB / 500 ms
-and every local read-only Git call at 2 seconds). Each Claude Code session
-writes to its own deterministic per-session run file under
+Omitting `--harness` or passing `--harness all` prints
+`{ harnesses: { claude, antigravity, codex }, envOverrideActive, note? }`, while
+targeting one harness prints its individual status object. Whenever an
+environment variable overrides the persisted flag, `envOverrideActive: true`
+and an explicit `note` keep the effective state clear.
+
+When enabled, the Claude Code hook delegates payloads to
+`scripts/activity-hook-core.cjs` and handles `UserPromptSubmit`, `Stop`, and
+`SessionEnd` inside registered Git repositories (exiting `0` with zero writes
+for non-Git, unregistered, ambiguous, or UNC paths, and bounding stdin at
+64 KiB / 500 ms and every local read-only Git call at 2 seconds). Each Claude
+Code session writes to its own deterministic per-session run file under
 `~/.upshot-dashboard/observations/<project-id>/` with `kind: "session"`,
 `source: "claude-hook"`, canonical `harness: "claude-code"`, session-scoped
 `attemptId`s (`claude-<hash16>-t<nnnnnn>`), monotonic `sequence` ordinals,
@@ -454,12 +471,13 @@ token-validated `modelId`, and a safe synthesized title
 transcript paths, tool payloads, raw session IDs, and filesystem paths are
 never read or stored. `UserPromptSubmit` settles any prior open turn in that
 session to `cancelled` before starting the next turn; `Stop` and `SessionEnd`
-settle active turns to `completed`, and `SessionEnd` prunes `claude-hook`-only
-run files older than 7 days without touching Upshot or T3 run files. A crashed
-session's last active attempt ages out to `activityEvidence: "stale"` after one
-hour. Leave this hook disabled if all your Claude Code sessions already run
-inside T3 in Git's primary checkout, because T3 thread IDs and Claude Code hook
-session IDs live in separate namespaces.
+settle active turns to `completed`, and `SessionEnd` prunes only
+`claude-hook`-only run files older than 7 days without touching Upshot, T3, or
+other harness run files. A crashed session's last active attempt ages out to
+`activityEvidence: "stale"` after one hour. Leave this hook disabled if all
+your Claude Code sessions already run inside T3 in Git's primary checkout,
+because T3 thread IDs and Claude Code hook session IDs live in separate
+namespaces.
 
 ## Reconcile T3 assignments
 
