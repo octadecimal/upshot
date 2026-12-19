@@ -62,36 +62,16 @@ Rules:
 
 ### Slice 2: Opt-in Antigravity native lifecycle hook and packaging
 
-- **Status:** in progress
+- **Status:** merged in #228
 - **Merge:** on green
 - **Depends on:** Slice 1
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/219 (f6c921cc61832c76cb5d1c9699ec4904cae98272) on Dec 18, 2026.
+Added plugin-root `hooks.json` (`upshot-activity` on `PreInvocation` and `Stop`) and `scripts/antigravity-activity-hook.cjs` built on `scripts/activity-hook-core.cjs` with a `< 5 ms` zero-dependency fast-exit gate, `{}\n` protojson stdout on every path, `cwd`/unambiguous `workspacePaths` resolution, 5-minute full-record heartbeats, `Stop` termination mapping and 7-day pruning, plus packaging, `out_of_box.py`, CI, and documentation updates.
 
-**Outcome** Members using Antigravity can opt into silent turn-lifecycle activity tracking via `upshot dashboard hooks enable [--harness antigravity]` backed by a native plugin-root `hooks.json` and `scripts/antigravity-activity-hook.cjs`, with zero overhead when disabled and clean protojson stdout on every invocation.
+Rules:
 
-**Changes for members** Installing Upshot in Antigravity registers a default-off activity hook (`PreInvocation`, `Stop`) that stays silent and fast-exiting until enabled through `upshot dashboard hooks enable` or `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK=1`, surfacing active and recent Antigravity turns in the Command Center for registered repositories.
-
-The slice covers:
-
-- Adding plugin-root `hooks.json` (never under `hooks/`, preserving `ad-hoc-activity` Decision 8) declaring `upshot-activity` for `PreInvocation` and `Stop` invoking `node scripts/antigravity-activity-hook.cjs` with `timeout: 10` (Decision 1).
-- Adding `scripts/antigravity-activity-hook.cjs` built on `scripts/activity-hook-core.cjs` (Decision 1):
-  - Synchronous fast-exit gate using only `node:fs`, `node:os`, and `node:path` enforcing `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK` (`"0"` > `"1"` > `hooks.json.antigravityActivity`), always emitting `{}\n` on stdout and exiting `0` with empty stderr on every path (disabled, invalid/oversized/stalled stdin, unregistered/non-Git/UNC path, throttled step, handled event, or error) so Antigravity protojson parsing never logs errors.
-  - Strict camelCase protojson parser reading only `hookEventName` (`PreInvocation` | `Stop`), `conversationId`, `cwd`, `workspacePaths` (bounded to 16 local non-UNC paths), optional token-validated `modelName`, `invocationNum`, and `terminationReason`—never reading or storing `lastUserInput`, `transcriptPath`, `artifactDirectoryPath`, raw `error` strings, raw `conversationId`, or filesystem paths.
-  - Project resolution preferring `cwd` and falling back to `workspacePaths` only when the paths resolve unambiguously to one registered project (skipping with zero writes on 0 or multiple distinct registered projects).
-  - Deterministic per-session run file `formatUuid(sha256('upshot-antigravity-hook-v1:' + project.id + ':' + conversationId))`, `sessionKey: sha256('antigravity-hook:' + conversationId)`, `id: 'antigravity-' + sessionHash16`, monotonic `attemptId: 'antigravity-' + sessionHash16 + '-t<nnnnnn>'`, `kind: 'session'`, `source: 'antigravity-hook'`, `harness: 'antigravity'`, linked-worktree-only `worktreeKey`, and safe synthesized title (`"Antigravity · <safe-branch>"` or `"Antigravity session"`).
-  - `PreInvocation`: on `invocationNum === 0` (or when no open attempt exists), settle any prior open turn to `cancelled` and start a new `started` turn; on `invocationNum > 0` with an open turn, skip disk writes while `now - open.observedAt < 5 * 60_000` (5-minute heartbeat throttle, allowing one-time backfill if `modelId` was missing) and otherwise publish a heartbeat advancing `observedAt: now` on the same `attemptId` while **resending the full sanitized attempt record** (`startedAt`, `firstObservedAt`, `sequence`, `sessionKey`, `worktreeKey`, `title`, `harness`, `source`, `kind`, `modelId`) so >1-hour turns stay `current` without depending on Slice 4's `mergeAttempt()` carry-forward.
-  - `Stop`: map `terminationReason` (`"USER_CANCELED" -> "cancelled"`; `"ERROR"`, `"MAX_INVOCATIONS"`, `"MAX_FORCED_INVOCATIONS"`, `"MAX_TOKEN_BUDGET_EXCEEDED"`, `"TERMINAL_CUSTOM_HOOK" -> "failed"`; `"NO_TOOL_CALL"`, `"TERMINAL_STEP_TYPE"`, `"INJECTED_RESPONSE"`, or fallback -> `"completed"`), settle open turns, and opportunistically prune `antigravity-hook`-only run files older than 7 days.
-- Updating packaging, tests, CI, and documentation together:
-  - Update `test_antigravity_manifest_packages_shared_skills` in `tests/test_package.py` to validate root `hooks.json` schema and script target (while still asserting no `hooks/` folder exists), and add `hooks.json`, `scripts/antigravity-activity-hook.cjs`, and `tests/antigravity-activity-hook.test.cjs` to `CODEX_ZIP_LEFT_OUT` and `docs/install.md`'s `git archive` command.
-  - Register `scripts/antigravity-activity-hook.cjs` under `"hook"` in `tests/out_of_box.py`, verify its fast-exit emits `{}\n` under `UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="0"`, run `tests/antigravity-activity-hook.test.cjs` in both `out_of_box.py` and `.github/workflows/validate.yml`, and update `docs/contributing.md`, `docs/install.md`, `docs/work-dashboard.md`, `references/providers/antigravity.md`, and `PRIVACY.md` (with `Last changed` date).
-
-**Verify** Unit and packaging tests in `tests/antigravity-activity-hook.test.cjs`, `tests/test_package.py`, and `tests/out_of_box.py` verify:
-
-- Disabled fast-exit runs in `< 5 ms` in-process, emits `{}\n` on stdout with empty stderr, executes zero Git calls, and writes zero files.
-- Multi-turn `PreInvocation` (`invocationNum: 0`, throttled `invocationNum > 0`, >5 min heartbeat preserving `startedAt`, `title`, `sessionKey`, `worktreeKey`, `sequence`, `modelId`, `harness`, and `source` in both the stored run file and snapshot, and mid-turn enable), `Stop` termination reason mapping (`completed`, `cancelled`, `failed`), `workspacePaths` fallback and multi-project ambiguity skipping, linked-worktree `worktreeKey` Tier-1 deduplication, 7-day `antigravity-hook`-only pruning, and zero persistence of `lastUserInput`, `transcriptPath`, `artifactDirectoryPath`, raw IDs, or raw paths.
-- `claude plugin validate .` and `agy plugin validate --json .` (where available locally) report zero errors with root `hooks.json` present.
-- All checks in `docs/contributing.md#validate` (including Codex ZIP verification excluding `hooks.json` and the new script/test) pass.
+- Keep Antigravity's native lifecycle hook declaration at plugin-root `hooks.json` (never under `hooks/`), exclude `hooks.json`, `scripts/antigravity-activity-hook.cjs`, and `tests/antigravity-activity-hook.test.cjs` from the OpenAI Codex submission ZIP (`CODEX_ZIP_LEFT_OUT` and `docs/install.md`), and verify `agy plugin validate --json .` and `claude plugin validate .` pass with zero errors.
+- `scripts/antigravity-activity-hook.cjs` must always emit `{}\n` on stdout with empty stderr and exit `0` on every path (skipping `scripts/activity-hook-core.cjs` when disabled), parse only camelCase protojson metadata without storing prompts/paths/raw IDs/errors, prefer `cwd` with unambiguous `workspacePaths` fallback (bounded to 16 local non-UNC paths), and resend the full sanitized attempt record on 5-minute heartbeats so >1-hour turns remain `current`.
 
 ### Slice 3: Opt-in Codex lifecycle hook and managed `~/.codex/hooks.json` registration
 
