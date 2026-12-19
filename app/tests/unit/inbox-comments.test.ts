@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commentOn, copyWith, DEFAULT, inPlace, type OpenInbox, openInboxIn, PC, refusal } from "./inbox-fixture.ts";
+import { commentOn, copyWith, DEFAULT, inPlace, type OpenInbox, openInboxIn, paragraph, PC, refusal } from "./inbox-fixture.ts";
 
 const EDITED = { kind: "worktree", id: "e".repeat(64), branch: "edit-sync" } as const;
 const OTHER = { kind: "worktree", id: "f".repeat(64), branch: "other" } as const;
@@ -30,16 +30,14 @@ test("take hands over a comment from any version whose paragraph the folder has,
   assert.deepEqual(open.inbox.take(second, copyWith(["Three"])).comments.map(({ body }) => body.note), ["About Three"]);
 });
 
-test("take outdates a comment whose own version no longer has the paragraph, and no other", () => {
-  const open = withComments(commentOn("One"), commentOn("Two", EDITED), commentOn("Two", OTHER), commentOn("Three"));
-  const agent = open.session();
-  const versions = [{ source: DEFAULT, texts: ["Three"] }, { source: EDITED, texts: ["Changed"] }];
-  const { comments } = open.inbox.take(agent, copyWith(["Changed"], versions));
-  assert.deepEqual(comments, []);
-  const states = open.inbox.section().replies.map(({ target, state, outdatedBecause }) => [target.kind === "paragraph" && target.source, state, outdatedBecause]);
-  assert.deepEqual(states, [
-    [DEFAULT, "outdated", "paragraph-changed"], [EDITED, "outdated", "paragraph-changed"], [OTHER, "waiting", undefined], [DEFAULT, "waiting", undefined],
-  ]);
+test("take follows what became of a comment in its own version, and leaves one that is not known", () => {
+  const open = withComments(commentOn("Changed", EDITED), commentOn("Gone", EDITED), commentOn("Unknown", OTHER), commentOn("There"));
+  const fates = { Changed: "paragraph-changed", Gone: "version-gone", Unknown: "unknown", There: "there" } as const;
+  const copy = copyWith(Object.keys(fates), ({ paragraph: { hash } }) => Object.entries(fates).find(([text]) => paragraph(text).hash === hash)?.[1] ?? "unknown");
+  assert.deepEqual(open.inbox.take(open.session(), copy).comments.map(({ body }) => body.note), ["About There"]);
+  assert.deepEqual(open.fates(), {
+    "About Changed": "outdated paragraph-changed worktree", "About Gone": "outdated version-gone worktree", "About Unknown": "waiting worktree", "About There": "picked-up default",
+  });
 });
 
 test("of two identical paragraphs, a comment belongs to the one it was written on", () => {

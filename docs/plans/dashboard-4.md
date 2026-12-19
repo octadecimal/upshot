@@ -913,8 +913,15 @@ Rules:
 - A session's key is in `inbox-<id>.key` in the private folder. A command takes and prints only
   the path of that file, never the key.
 - `take --wait` takes seconds, at most 540, and `--folder` names another checkout.
-- A plan version that cannot be read while its worktree still exists counts as gone only after
-  two minutes, so that a rebase or a branch switch outdates nothing.
+- A plan version that is missing while its checkout still exists counts as gone only after two
+  minutes, so that a rebase or a branch switch outdates nothing. The project's own checkout is
+  one too. A version whose worktree is gone counts as gone at once.
+- A comment is given up only when the default version is known. `sources.noPlans` in a project's
+  section tells "there is no plans folder" from "the plans could not be read".
+- `take` looks a comment's own version up, also in another worktree and with the server off. When
+  that version cannot be read, the comment stays waiting: it is not outdated and not handed out.
+- An agent's text is checked again after paths are taken out of it, because `[path]` can be longer.
+  `sliceRefSchema` stays as loose as plan headings are, and the commands check a slice further.
 - A demo server passes the demo's clock to the inbox. With the real clock, the rule that deletes
   ended items after 30 days would empty the demo.
 

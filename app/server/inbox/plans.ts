@@ -6,7 +6,7 @@ import { plainText } from "../plans/index.ts";
 import type { CommentTarget, Fate, Lost } from "./service.ts";
 
 const LONGEST_EXCERPT = 400;
-/** A version must stay away for this long while its worktree is still there. Two full looks of the server fit in it. */
+/** A version must stay away for this long while its checkout is still there. Two full looks of the server fit in it. */
 const BELIEVED_GONE_AFTER = 2 * 60_000;
 
 /** Tells whether a text has a paragraph, given the text's blocks. */
@@ -19,7 +19,7 @@ export function paragraphsIn(blocks: readonly Block[]): (paragraph: Paragraph) =
 export class LivePlans {
   readonly #data: Pick<DataCore, "sections" | "plan">;
   readonly #now: () => number;
-  /** Since when a version is missing although its worktree is still there. */
+  /** Since when a version is missing although its checkout is still there. */
   readonly #missingSince = new Map<string, number>();
 
   constructor(data: Pick<DataCore, "sections" | "plan">, now: () => number) {
@@ -66,7 +66,7 @@ export class LivePlans {
     }
     // The default branch's version is listed first. A worktree that is still there may have its text listed under
     // another one with the same text, but a branch that merged leaves its comments only to the default branch.
-    const places = documents.filter((one) => one.source.kind === "default" || certainty === "unlikely");
+    const places = documents.filter((one) => one.source.kind === "default" || (source.kind === "worktree" && certainty === "unlikely"));
     return places.find(({ document }) => has(document, paragraph))?.source ?? "version-gone";
   }
 
@@ -80,10 +80,14 @@ export class LivePlans {
   }
 }
 
-/** How sure it is that a version which is not listed is gone, and not only unreadable for a moment. */
+/**
+ * How sure it is that a version which is not listed is gone, and not only away for a moment. Git takes files away and
+ * writes them again while it switches branches or rebases, also in the project's own checkout.
+ */
 function howGone({ planVersions, worktrees, sources }: AvailableProject, source: PlanSource): "certain" | "unlikely" | "unknown" {
-  if (!planVersions.some((version) => version.source.kind === "default")) return "unknown";
-  if (source.kind === "default") return "certain";
+  // Where a comment goes depends on the default version, so that has to be known. It may well hold no plan.
+  if (sources.plans === "unavailable" && !sources.noPlans && !planVersions.some((version) => version.source.kind === "default")) return "unknown";
+  if (source.kind === "default") return "unlikely";
   const worktree = worktrees.find(({ id }) => id === source.id);
   if (worktree !== undefined) return worktree.prunable ? "certain" : "unlikely";
   return sources.worktrees === "available" && sources.worktreesTotal === null ? "certain" : "unknown";

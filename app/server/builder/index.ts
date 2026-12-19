@@ -1,3 +1,6 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+
 import { z } from "zod";
 
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
@@ -111,7 +114,7 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
   const sent = before?.contents;
   const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees);
   const folders = [path, home, ...facts.worktrees.map((worktree) => worktree.path)];
-  const { section, reports, pools } = projectOf(snapshot, { id, name, planVersions: versions, folders });
+  const { section, reports, pools } = projectOf(snapshot, { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders });
   facts.contents = contents;
   remembered.set(id, facts);
   return {
@@ -121,4 +124,14 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
     contents: [...contents].filter(([key, content]) => !known.includes(key) || sent?.get(key) !== content).map(([, content]) => planContentSchema.parse(content)),
     pools,
   };
+}
+
+/** Tells a project without plans from one whose folder cannot be read now. */
+function hasNoPlansFolder(path: string): boolean {
+  const isThere = (...name: string[]) => lstatSync(join(path, ...name), { throwIfNoEntry: false }) !== undefined;
+  try {
+    return isThere(".git") && !isThere("docs", "plans");
+  } catch {
+    return false;
+  }
 }

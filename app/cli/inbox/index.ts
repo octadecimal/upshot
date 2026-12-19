@@ -72,8 +72,8 @@ const COMMANDS: Readonly<Record<string, Description>> = {
       return (open) => {
         const own = session(open);
         const look = () => {
-          const hasComments = plan !== null && checkout !== null && open.inbox.hasComments(checkout.projectId, plan);
-          return open.inbox.take(own, hasComments ? readCopy?.() ?? null : null);
+          const sources = plan === null || checkout === null ? [] : open.inbox.sourcesOfComments(checkout.projectId, plan);
+          return open.inbox.take(own, sources.length === 0 ? null : readCopy?.(sources) ?? null);
         };
         return take(open, own, { look, seconds, mayCome: () => plan !== null || open.inbox.hasOpenQuestion(own) });
       };

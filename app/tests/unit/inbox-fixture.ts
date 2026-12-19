@@ -79,13 +79,13 @@ export function commentOn(text: string, source: PlanSource = DEFAULT, copy = 0):
   return { id: randomUUID(), target: { kind: "paragraph", projectId: ATLAS, plan: "sync.md", source, paragraph: paragraph(text, copy) }, body: { option: null, note: `About ${text}` } };
 }
 
-/** The plan of an agent's folder with these paragraphs. Nothing is known about the versions unless the test says so. */
-export function copyWith(texts: readonly string[], versions: readonly { source: PlanSource; texts: readonly string[] }[] = []): PlanCopy {
+/** The plan of an agent's folder with these paragraphs. Every comment still holds in its own version unless the test says otherwise. */
+export function copyWith(texts: readonly string[], fateOf: PlanCopy["fateOf"] = () => "there"): PlanCopy {
   const holds = (own: readonly string[]) => (wanted: Paragraph) => own.some((text, index) => {
     const one = paragraph(text, own.slice(0, index).filter((before) => before === text).length);
     return one.hash === wanted.hash && one.copy === wanted.copy;
   });
-  return { projectId: ATLAS, plan: "sync.md", has: holds(texts), versions: versions.map(({ source, texts: own }) => ({ source, has: holds(own) })) };
+  return { projectId: ATLAS, plan: "sync.md", has: holds(texts), fateOf };
 }
 
 /** What a comment's target becomes when it is where the page says. */

@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
 import { CLOSED_BY_PERSON, type EditRequest, hasNoResult, type InboxSection, type Question, type ReadRequest, type Reply, type SendRequest } from "../../shared/inbox.ts";
-import { isSameSource, type Paragraph, type PlanSource } from "../../shared/plan.ts";
+import type { Paragraph, PlanSource } from "../../shared/plan.ts";
 import { providerSchema } from "../../shared/values.ts";
 import type { Database } from "../database/index.ts";
 import { addQuestion, addReadPlan, addReply, type HeldQuestion, type HeldReply, questionsIn, readPlansIn, repliesIn, saveQuestion, saveReply } from "./records.ts";
@@ -24,12 +24,13 @@ export type NewQuestion = QuestionText & Pick<Question, "projectId" | "plan" | "
 /** The new words of a question. What is left out stays as it was. */
 export type Revision = { [Field in keyof QuestionText]?: QuestionText[Field] | undefined } & { reason: string | null };
 
-/** The plan that an agent has in its folder, and the versions of it whose text is known for certain. */
+/** The plan that an agent has in its folder, and what became of a comment in the version that it was written on. */
 export interface PlanCopy {
   projectId: string;
   plan: string;
   has: (paragraph: Paragraph) => boolean;
-  versions: readonly { source: PlanSource; has: (paragraph: Paragraph) => boolean }[];
+  /** `there` when the comment still holds, and `unknown` when its version cannot be read now. */
+  fateOf: (target: CommentTarget) => "there" | "unknown" | Lost;
 }
 export interface Taken {
   replies: { reply: Reply; question: Question }[];
@@ -92,6 +93,7 @@ export class Inbox {
       };
       if (JSON.stringify(next) === JSON.stringify({ text, detail, options, allowText })) return question;
       const revised = { ...question, ...next, revision: question.revision + 1, previous: { text, reason, changedAt: this.#time() } };
+      checkAnswerable(revised);
       saveQuestion(sql, revised);
       this.#outdateReply(sql, id, "question-changed");
       return revised;
@@ -110,23 +112,23 @@ export class Inbox {
 
   /**
    * Picks up the waiting replies to this session's questions and, given a plan, the waiting comments on it whose
-   * paragraph the agent's copy has. Each is handed out once, to one session.
+   * paragraph is still in their own version and in the agent's copy. Each is handed out once, to one session.
    */
   take(session: AgentSession, copy: PlanCopy | null): Taken {
     const taken = this.#changeIfAny((sql) => {
       const replies = repliesIn(sql, "WHERE state = 'waiting' AND question IN (SELECT id FROM inbox_questions WHERE session = ?)", session.id);
       const dismissed = questionsIn(sql, "WHERE session = ? AND state = 'dismissed' AND told = 0", session.id).map(({ question }) => question);
-      const comments = copy === null ? [] : waitingComments(sql, copy.projectId, copy.plan);
-      const changed = comments.filter(({ target }) => copy?.versions.some(({ source, has }) => isSameSource(source, target.source) && !has(target.paragraph)));
-      const matching = comments.filter((comment) => !changed.includes(comment) && copy?.has(comment.target.paragraph));
-      return replies.length + dismissed.length + changed.length + matching.length === 0 ? null : { replies, dismissed, changed, matching };
-    }, (sql, { replies, dismissed, changed, matching }): Taken => {
+      const comments = copy === null ? [] : waitingComments(sql, copy.projectId, copy.plan).map((comment) => ({ ...comment, fate: copy.fateOf(comment.target) }));
+      const lost = comments.flatMap(({ reply, fate }) => fate === "there" || fate === "unknown" ? [] : [{ reply, fate }]);
+      const matching = comments.filter(({ target, fate }) => fate === "there" && copy?.has(target.paragraph));
+      return replies.length + dismissed.length + lost.length + matching.length === 0 ? null : { replies, dismissed, lost, matching };
+    }, (sql, { replies, dismissed, lost, matching }): Taken => {
       const pickUp = (reply: Reply): Reply => {
         const picked: Reply = { ...reply, state: "picked-up", pickedUpAt: this.#time(), pickedUpBy: session.provider };
         saveReply(sql, picked, session.id);
         return picked;
       };
-      for (const { reply } of changed) this.#outdate(sql, reply, "paragraph-changed");
+      for (const { reply, fate } of lost) this.#outdate(sql, reply, fate);
       const tell = sql.prepare("UPDATE inbox_questions SET told = 1 WHERE id = ?");
       for (const { id } of dismissed) tell.run(id);
       return {
@@ -144,8 +146,9 @@ export class Inbox {
     return taken ?? { replies: [], comments: [], dismissed: [] };
   }
 
-  hasComments(projectId: string, plan: string): boolean {
-    return this.#read((sql) => waitingComments(sql, projectId, plan).length > 0);
+  /** The versions that a plan's waiting comments were written on. `take` needs to know what became of them. */
+  sourcesOfComments(projectId: string, plan: string): PlanSource[] {
+    return this.#read((sql) => waitingComments(sql, projectId, plan)).map(({ target }) => target.source);
   }
 
   /** Whether a reply in the dashboard may still come for this session. */
@@ -390,6 +393,13 @@ function commentTarget(target: Omit<CommentTarget, "excerpt">, body: Reply["body
   if (place === "paragraph-changed") throw new Refused("conflict", place, "This paragraph changed. Read it again before you comment.");
   if (place === "version-gone") throw new Refused("conflict", place, "This version of the plan is gone. Open the plan again.");
   return { ...target, ...place };
+}
+
+/** Refuses a question that takes neither an option nor a note, unless its answer comes in the agent's chat. */
+export function checkAnswerable({ answerIn, allowText, options }: Pick<Question, "answerIn" | "allowText" | "options">): void {
+  if (answerIn === "dashboard" && !allowText && options.length === 0) {
+    throw new Refused("invalid", "wrong-call", "options: give some, or allow text. Otherwise nobody can answer.");
+  }
 }
 
 function checkComment({ option }: Reply["body"]): void {

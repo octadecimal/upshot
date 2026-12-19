@@ -11,7 +11,7 @@ export type RefusalKind = "invalid" | "conflict" | "not-allowed" | "not-found" |
 /** The rules of the inbox do not allow this. The message is for whoever asked, and holds nobody's text. */
 export class Refused extends Error {
   readonly kind: RefusalKind;
-  readonly code: InboxRefusal | "wrong-key" | "too-many-questions" | "not-registered" | "no-plan";
+  readonly code: InboxRefusal | "wrong-key" | "too-many-questions" | "not-registered" | "no-plan" | "wrong-call";
 
   constructor(kind: RefusalKind, code: Refused["code"], message: string) {
     super(message);

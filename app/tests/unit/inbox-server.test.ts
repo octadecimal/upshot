@@ -34,11 +34,12 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 }
 
 /** A server's inbox over a registered project, with a clock that only the test moves, and an agent in another connection. */
-async function setUp(t: TestContext) {
+async function setUp(t: TestContext, before: (home: string, projectId: string) => void = () => undefined) {
   homes += 1;
   const home = join(parent, String(homes));
   const { register } = openStore(home);
   const { id: projectId, root } = register("Atlas");
+  before(home, projectId);
   t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: Date.UTC(2026, 11, 19, 14, 32) });
   const data: DataCore = openDataCore({
     home, build: "0123456789ab", version: "4.0.0", workerFile: join(import.meta.dirname, "fake-worker.ts"),
@@ -233,6 +234,79 @@ test("a version that is missing while its worktree is still there is believed go
   assert.deepEqual(fates(open), ["About Only here. outdated version-gone worktree"]);
 });
 
+/** Comments on the paragraph "Only here." of a plan that only a worktree has, and returns the worktree's folder. */
+async function commentInWorktree(open: SetUp): Promise<string> {
+  const { root, home, data, projectId, post, refresh } = open;
+  const path = join(home, "first-plan");
+  git(root, "worktree", "add", "-q", "-b", "first-plan", path);
+  write(path, { "docs/plans.md": INDEX, "docs/plans/sync.md": syncPlan("Only here.") });
+  await refresh();
+  const project = data.sections.get(`project:${projectId}`)?.data;
+  assert.ok(project !== undefined && "planVersions" in project);
+  const source = project.planVersions.find((version) => version.source.kind === "worktree")?.source;
+  assert.ok(source !== undefined);
+  assert.equal((await post("send", commentOn(open, "Only here.", source))).status, 200);
+  return path;
+}
+
+for (const { name, files } of [
+  { name: "an empty plans folder", files: { "docs/plans.md": "# Plans\n", "docs/plans/.gitkeep": "" } },
+  { name: "no plans folder", files: { "README.md": "Atlas\n" } },
+]) {
+  test(`a comment ends with its worktree when the default branch has ${name}`, async (t) => {
+    const open = await setUp(t);
+    const { root, refresh } = open;
+    git(root, "rm", "-rq", "docs");
+    commit(root, files);
+    const path = await commentInWorktree(open);
+    git(root, "worktree", "remove", "--force", path);
+    await refresh();
+    assert.deepEqual(fates(open), ["About Only here. outdated version-gone worktree"]);
+  });
+}
+
+test("a comment waits while the default branch's plans cannot be read", async (t) => {
+  const open = await setUp(t);
+  const { root, refresh } = open;
+  const path = await commentInWorktree(open);
+  rmSync(join(root, "docs", "plans.md"));
+  git(root, "worktree", "remove", "--force", path);
+  for (let minute = 0; minute < 3; minute += 1) {
+    await refresh();
+    assert.deepEqual(fates(open), ["About Only here. waiting worktree"]);
+    t.mock.timers.tick(MINUTE);
+  }
+  write(root, { "docs/plans.md": INDEX });
+  await refresh();
+  assert.deepEqual(fates(open), ["About Only here. outdated version-gone worktree"]);
+});
+
+for (const { name, others } of [{ name: "the only plan", others: {} }, { name: "one of two plans", others: { "docs/plans/carts.md": plan("Carts", "active") } }]) {
+  test(`a comment on ${name} of the default branch ends once the plan stays away, and not during a switch of branches`, async (t) => {
+    const open = await setUp(t);
+    const { root, post, refresh } = open;
+    commit(root, { "docs/plans/sync.md": syncPlan("Only plan."), ...others });
+    await refresh();
+    assert.equal((await post("send", commentOn(open, "Only plan."))).status, 200);
+    git(root, "rm", "-q", "docs/plans/sync.md");
+    await refresh();
+    assert.deepEqual(fates(open), ["About Only plan. waiting default"]);
+    git(root, "reset", "-q", "--hard");
+    await refresh();
+    t.mock.timers.tick(2 * MINUTE);
+    await refresh();
+    assert.deepEqual(fates(open), ["About Only plan. waiting default"], "it came back");
+
+    git(root, "rm", "-q", "docs/plans/sync.md");
+    git(root, "commit", "-q", "-m", "docs: drop the plan");
+    await refresh();
+    assert.deepEqual(fates(open), ["About Only plan. waiting default"]);
+    t.mock.timers.tick(2 * MINUTE);
+    await refresh();
+    assert.deepEqual(fates(open), ["About Only plan. outdated version-gone default"]);
+  });
+}
+
 test("only the current text of a proposed plan can be marked as read", async (t) => {
   const { root, projectId, post, refresh, document, section } = await setUp(t);
   const read = () => ({ projectId, plan: "sync.md", hash: document("sync.md").hash });
@@ -258,4 +332,17 @@ test("a project that is removed while a question is open takes the question with
   await refresh();
   assert.deepEqual(section().questions, []);
   assert.throws(() => agent.inbox.withdraw(session, question.id, "withdrawn"), /no such question/);
+});
+
+test("what changed while no server ran is right in the section from the start", async (t) => {
+  let asked = 0;
+  const { section, data } = await setUp(t, (home, projectId) => {
+    const { inbox, session } = openInboxIn(openPrivateFolder(home, { create: true }).path, Date.UTC(2026, 11, 19, 14));
+    inbox.ask(session(), { ...QUESTION, projectId });
+    asked = inbox.section().questions.length;
+    rmSync(join(home, ".upshot-dashboard", "projects", `${projectId}.json`));
+  });
+  assert.equal(asked, 1);
+  assert.equal(data.database.read((sql) => sql.prepare("SELECT count(*) AS held FROM inbox_questions").get())?.["held"], 0);
+  assert.deepEqual(section().questions, []);
 });

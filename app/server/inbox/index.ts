@@ -11,7 +11,7 @@ import { Inbox } from "./service.ts";
 export { type Checkout, findCheckout, planReader } from "./checkout.ts";
 export { seedInbox } from "./seed.ts";
 export { Refused, type RefusalKind, storageRefusal } from "./refused.ts";
-export { type AgentSession, Inbox, type NewQuestion, type PlanCopy, type Revision, type Taken } from "./service.ts";
+export { type AgentSession, checkAnswerable, Inbox, type NewQuestion, type PlanCopy, type Revision, type Taken } from "./service.ts";
 
 const STATUSES: Readonly<Record<RefusalKind, number>> = { invalid: 400, "not-allowed": 403, "not-found": 404, conflict: 409, unsaved: 503 };
 const MINUTE = 60_000;
@@ -68,16 +68,16 @@ function keepCurrent(inbox: Inbox, plans: LivePlans, { data, log, stop }: Pick<A
     attempt(() => { inbox.settleComments((target) => plans.fateOf(target)); });
     attempt(() => { inbox.prune((read) => plans.isCurrent(read)); });
   };
-  publish();
-  settle();
   const closers = [
     data.database.watch("inbox", publish),
     data.sections.subscribe(({ name }) => { if (name === "overview" || name.startsWith("project:")) settle(); }),
   ];
-  const timer = setInterval(() => {
+  const settleAndPublish = () => {
     settle();
     publish();
-  }, MINUTE).unref();
+  };
+  settleAndPublish();
+  const timer = setInterval(settleAndPublish, MINUTE).unref();
   stop.add("writes", () => {
     clearInterval(timer);
     for (const close of closers) close();

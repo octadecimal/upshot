@@ -678,7 +678,8 @@ Each part below says what the preview does with your data once that part exists.
 - **Questions, replies and comments.** With the `upshot inbox` commands, an agent on your
   PC puts up a question, reads what you replied or commented, and reports what it did.
   The commands work with the server on or off, make no network connection, and run only
-  read-only Git commands, to find the project and the plan that the agent's folder holds.
+  read-only Git commands. These find the project, the plan in the agent's folder, and the
+  versions of that plan, also in other worktrees, that waiting comments were written on.
   - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
     and comment with the plan paragraph it is about, what the agent reported, the times of
     each step, and a fingerprint of each plan text that you marked as read. It names the
