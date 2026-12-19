@@ -182,10 +182,10 @@ export class Inbox {
         if (isSameTarget(saved.reply.target, target)) return saved.reply;
         throw new Refused("conflict", "edited", "Something else was saved under this ID.");
       }
-      const reply: Reply = {
+      const reply: Reply = withLabel({
         id, target: target.kind === "question" ? this.#openTarget(sql, target, body) : commentTarget(target, body, placeOf), body, version: 1, state: "waiting", from, delivery: "checkpoint",
         sentAt: this.#time(), pickedUpAt: null, pickedUpBy: null, doneAt: null, outdatedAt: null, result: null,
-      };
+      }, this.#optionsOf(sql, target));
       addReply(sql, reply);
       return reply;
     });
@@ -205,7 +205,7 @@ export class Inbox {
       if (reply.version !== version) throw new Refused("conflict", "edited", "This was edited somewhere else. Your text was not sent.");
       if (reply.target.kind === "question") checkBody(this.#heldQuestion(sql, reply.target.questionId).question, body);
       else checkComment(body);
-      const edited = { ...reply, body, from, version: version + 1 };
+      const edited = withLabel({ ...reply, body, from, version: version + 1 }, this.#optionsOf(sql, reply.target));
       saveReply(sql, edited, takenBy);
       return edited;
     });
@@ -320,6 +320,10 @@ export class Inbox {
     return held;
   }
 
+  #optionsOf(sql: DatabaseSync, target: SendRequest["target"] | Reply["target"]): Question["options"] {
+    return target.kind === "question" ? this.#heldQuestion(sql, target.questionId).question.options : [];
+  }
+
   #ownOpenQuestion(sql: DatabaseSync, { id: own }: AgentSession, id: string): Question {
     const { question, session } = this.#heldQuestion(sql, id);
     if (session !== own) throw new Refused("not-allowed", "wrong-key", "Another session asked this question.");
@@ -409,6 +413,15 @@ function checkComment({ option }: Reply["body"]): void {
 function checkBody({ options, allowText }: Question, { option, note }: Reply["body"]): void {
   if (option !== null && !options.some(({ id }) => id === option)) throw new Refused("invalid", "invalid-body", "Choose one of the question's own options.");
   if (note !== null && !allowText) throw new Refused("invalid", "invalid-body", "This question takes one of its options and no note.");
+}
+
+/** Keeps what the chosen option says now with the reply, because a revision may give its ID to another option. */
+function withLabel(reply: Reply, options: Question["options"]): Reply {
+  const labeled = { ...reply };
+  const chosen = options.find(({ id }) => id === reply.body.option);
+  if (chosen === undefined) delete labeled.optionLabel;
+  else labeled.optionLabel = chosen.label;
+  return labeled;
 }
 
 function isSameTarget(saved: Reply["target"], sent: SendRequest["target"]): boolean {

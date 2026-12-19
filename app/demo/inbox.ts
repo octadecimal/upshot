@@ -122,21 +122,27 @@ export function busyInbox({ now, documents, projectOf, conflictRules }: InboxOpt
     sentAt: at(sent), pickedUpAt: null, pickedUpBy: null, doneAt: null, outdatedAt: null, result: null, ...more,
   });
   const toQuestion = (number: number): Reply["target"] => ({ kind: "question", questionId: uuid("question", number), revision: 1 });
+  /** An option of a question, with what it says. */
+  const choice = (number: number, option: string, text: string | null = null): Pick<Reply, "body" | "optionLabel"> => {
+    const label = questions.find(({ id }) => id === uuid("question", number))?.options.find(({ id }) => id === option)?.label;
+    if (label === undefined) throw new Error(`The demo's question ${String(number)} has no option ${option}.`);
+    return { body: { option, note: text }, optionLabel: label };
+  };
   const note = (text: string): Reply["body"] => ({ option: null, note: text });
   return {
     questions,
     replies: [
-      reply(6, -4, { target: toQuestion(6), body: { option: "b", note: null } }),
+      reply(6, -4, { target: toQuestion(6), ...choice(6, "b") }),
       reply(3, -21, {
-        target: toQuestion(3), body: { option: "a", note: "Show the time left on the key list." }, version: 2,
+        target: toQuestion(3), ...choice(3, "a", "Show the time left on the key list."), version: 2,
         state: "picked-up", pickedUpAt: at(-6), pickedUpBy: "codex",
       }),
       reply(4, -90, {
-        target: toQuestion(4), body: { option: "a", note: null }, from: { kind: "pc" },
+        target: toQuestion(4), ...choice(4, "a"), from: { kind: "pc" },
         state: "done", pickedUpAt: at(-78), pickedUpBy: "codex", doneAt: at(-72),
         result: "Used 30 days. Added a nightly cleanup job and a test for it. The slice is ready for you to test.",
       }),
-      reply(5, -27, { target: toQuestion(5), body: note("25 MB"), state: "outdated", outdatedAt: at(-9) }),
+      reply(5, -27, { target: toQuestion(5), body: note("25 MB"), state: "outdated", outdatedAt: at(-9), outdatedBecause: "question-changed" }),
       reply(11, -58, {
         target: paragraphIn(find(documents, "hooks.md"), RETRY_LIMIT), from: { kind: "pc" },
         body: note("A fixed count is hard to explain to customers. Can retries stop after a time limit instead?"),
@@ -153,7 +159,7 @@ export function busyInbox({ now, documents, projectOf, conflictRules }: InboxOpt
       }),
       reply(14, -75, {
         target: paragraphIn(conflictRules.document, conflictRules.text), body: note("Keep it simple here: the later change wins."),
-        state: "outdated", outdatedAt: at(-23),
+        state: "outdated", outdatedAt: at(-23), outdatedBecause: "paragraph-changed",
       }),
     ],
     readPlans: [],
@@ -165,7 +171,7 @@ export function quietInbox(options: InboxOptions): InboxSection {
   const at = timeAt(options.now);
   const { questions, replies } = busyInbox(options);
   const finish = (reply: Reply): Reply => reply.state === "done" ? reply : {
-    ...reply, state: "done", outdatedAt: null, pickedUpAt: reply.pickedUpAt ?? at(-3), pickedUpBy: reply.pickedUpBy ?? "claude", doneAt: at(-2),
+    ...reply, state: "done", outdatedAt: null, outdatedBecause: undefined, pickedUpAt: reply.pickedUpAt ?? at(-3), pickedUpBy: reply.pickedUpBy ?? "claude", doneAt: at(-2),
     result: "Done. The text follows your comment now.",
   };
   const open = questions.filter(({ state }) => state === "open");
@@ -174,7 +180,7 @@ export function quietInbox(options: InboxOptions): InboxSection {
     replies: [
       ...open.filter(({ answerIn }) => answerIn === "dashboard").map((question, index): Reply => ({
         id: uuid("answer", index + 1), target: { kind: "question", questionId: question.id, revision: 1 },
-        body: { option: (question.options.find(({ suggested }) => suggested) ?? question.options[0])?.id ?? null, note: null },
+        ...chosen(question.options.find(({ suggested }) => suggested) ?? question.options[0]),
         version: 1, state: "done", from: { kind: "pc" }, delivery: "checkpoint",
         sentAt: at(-5), pickedUpAt: at(-4), pickedUpBy: question.provider, doneAt: at(-2), outdatedAt: null,
         result: "Used your reply and went on with the slice.",
@@ -183,6 +189,10 @@ export function quietInbox(options: InboxOptions): InboxSection {
     ],
     readPlans: options.documents.filter(({ state }) => state === "proposed").map(({ projectId, plan, hash }) => ({ projectId, plan, hash, readAt: at(-3) })),
   };
+}
+
+function chosen(option: Question["options"][number] | undefined): Pick<Reply, "body" | "optionLabel"> {
+  return option === undefined ? { body: { option: null, note: "Yes" } } : { body: { option: option.id, note: null }, optionLabel: option.label };
 }
 
 function find(documents: readonly PlanDocument[], plan: string): PlanDocument {
