@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { formOf, type RoutingForm, valuesOf } from "../../client/settings/routing-form.ts";
 import { allowancesOf, momentOf, readingOf } from "../../client/settings/reading-form.ts";
-import { clockTime, showTimesIn, timeLeft } from "../../client/ui/time.ts";
+import { clockTime, timeLeft } from "../../client/ui/time.ts";
+import { showTimesIn } from "../../client/zone/index.ts";
 import type { Readings, RoutingValues } from "../../shared/settings.ts";
 
 const EMPTY: RoutingValues = { strategy: null, pin: null, allow: null, prefer: null, allowMetered: null, maxCost: null, override: null };

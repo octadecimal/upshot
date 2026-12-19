@@ -22,8 +22,8 @@ export const test = base.extend<{ problems: string[] }>({
 
 /** Fails on an accessibility violation, and on anything wider than the page. */
 export async function expectSound(page: Page, where: string): Promise<void> {
-  // A part that appears late is half transparent until then, which would count as low contrast.
-  await page.evaluate("Promise.all(document.getAnimations().filter((one) => one.effect.getComputedTiming().iterations === 1).map((one) => one.finished))");
+  // A part that appears late is half transparent until then, which would count as low contrast. One that left cancels its animation.
+  await page.evaluate("Promise.all(document.getAnimations().filter((one) => one.effect.getComputedTiming().iterations === 1).map((one) => one.finished.catch(() => null)))");
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]), where).toEqual([]);
   expect(await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth"), `${where} scrolls sideways`).toBeLessThanOrEqual(0);

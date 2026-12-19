@@ -1,25 +1,20 @@
+import { shownZone } from "../zone/index.ts";
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** The zone of every time on the page. Undefined is the zone of this computer. */
-let timeZone: "UTC" | undefined;
-
-/** Puts every clock into the zone that the person chose. Only the live data calls this, before it draws the page again. */
-export function showTimesIn(zone: "local" | "utc"): void {
-  timeZone = zone === "utc" ? "UTC" : undefined;
-}
-
 /** A time of day on a 24-hour clock, with the day when that is not today. Both are moments of the same clock. */
 export function clockTime(time: number, now: number): string {
   const moment = new Date(time);
+  const timeZone = shownZone();
   const clock = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone });
   if (dayOf(moment) === dayOf(new Date(now))) return clock;
   return `${moment.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone })}, ${clock}`;
 }
 
 function dayOf(moment: Date): string {
-  return moment.toLocaleDateString("en-GB", { timeZone });
+  return moment.toLocaleDateString("en-GB", { timeZone: shownZone() });
 }
 
 /** How long it is until something, in its two largest units, such as `4d 11h`. Null once it has passed. */

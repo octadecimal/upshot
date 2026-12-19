@@ -7,4 +7,4 @@ export { Dialog, Sheet } from "./overlay.tsx";
 export { Popover } from "./popover.tsx";
 export { EmptyState, ErrorState, Loading, Notice, type SaveState, SaveStatus } from "./states.tsx";
 export { Choice, Tab, Tabs } from "./tabs.tsx";
-export { clockTime, shortDuration, showTimesIn, timeLeft } from "./time.ts";
+export { clockTime, shortDuration, timeLeft } from "./time.ts";

@@ -124,6 +124,30 @@ test("deleting asks first, and a cancelled question deletes nothing", async ({ p
   await expect(page.getByRole("heading", { name: "No results yet" })).toBeVisible();
 });
 
+test("recording is turned off and on with one press, and the insights say so", async ({ page, demo }) => {
+  await open(page, demo, "/settings?section=learning");
+  const learning = page.getByRole("region", { name: "Learning" });
+  const recording = learning.getByRole("switch", { name: "Record how models do their work" });
+  await expect(recording).toBeChecked();
+  await recording.click();
+  await expect(recording).not.toBeChecked();
+  await expect(learning).toContainText("Nothing is recorded any more. The results so far stay.");
+  await page.goto(`${demo.address}/insights`);
+  await expect(page.getByRole("region", { name: "Learning results" })).toContainText("Nothing is compared while recording is off.");
+  await expect(page.getByRole("heading", { name: "Routine worker, implementation" })).toBeVisible();
+});
+
+test("a device that may not see them is told where they are", async ({ page, demo, problems }) => {
+  // A listener for phones does not have these routes.
+  const missing = { status: 404, json: { error: { code: "not-found", message: "There is nothing at this address." } } };
+  await page.route(/\/api\/(insights|settings)/, (route) => route.fulfill(missing));
+  await open(page, demo, "/insights");
+  await expect(page.getByRole("heading", { name: "Only on your PC" })).toBeVisible();
+  await page.goto(`${demo.address}/settings`);
+  await expect(page.getByRole("region", { name: "General" }).getByRole("heading", { name: "Only on your PC" })).toBeVisible();
+  forgive(problems, /status of 404/);
+});
+
 test("a reading is typed, shown and removed, and a wrong one is explained", async ({ page, demo }) => {
   await open(page, demo, "/settings?section=providers");
   const form = page.getByRole("region", { name: "Type a reading" });

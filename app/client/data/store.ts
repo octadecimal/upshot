@@ -3,7 +3,7 @@ import { hookstate, useHookstate } from "@hookstate/core";
 import type { ProjectSection } from "../../shared/project.ts";
 import type { Section, SectionName } from "../../shared/sections.ts";
 import { DEFAULT_GENERAL, type General } from "../../shared/settings.ts";
-import { showTimesIn } from "../ui/index.ts";
+import { showTimesIn } from "../zone/index.ts";
 
 /** What the event stream does now. `unreadable` means that its data is in a form that this page does not know. */
 export type StreamState =
