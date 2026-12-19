@@ -227,6 +227,7 @@ test("the window moves earlier and later, and Live leads back to now", async ({ 
   await expect(readout(page), "it stops at now").toHaveText("19:18 – 19:48 · Fri 18 Dec");
   await expect(live(page)).toHaveAttribute("aria-pressed", "true");
   await expect(button(page, "Later"), "the focus stays where it was").toBeFocused();
+  await expect(button(page, "Later"), "a disabled button would lose it").toHaveJSProperty("disabled", false);
   await button(page, "Earlier").click();
   await live(page).click();
   await expect(readout(page)).toHaveText("19:18 – 19:48 · Fri 18 Dec");
@@ -351,10 +352,11 @@ test("one press of Escape closes one thing", async ({ page }) => {
   await button(page, "Earlier").click();
   await page.getByRole("button", { name: "10 running" }).click();
   await expect(page.getByRole("group", { name: "Running tasks" })).toBeVisible();
+  // From the chart, which would take the press for itself.
+  await title(page, STORE).focus();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("group", { name: "Running tasks" })).toBeHidden();
   await expect(live(page), "the window stays").toHaveAttribute("aria-pressed", "false");
-  await title(page, STORE).focus();
   await page.keyboard.press("Escape");
   await expect(live(page)).toHaveAttribute("aria-pressed", "true");
   await expect(title(page, STORE), "the selection stays").toHaveAttribute("aria-pressed", "true");

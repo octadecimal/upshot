@@ -45,8 +45,11 @@ export function useDragToZoom(panel: RefObject<HTMLElement | null>, isZoomed: bo
         return;
       }
       root.setAttribute("data-dragging", "");
-      root.style.setProperty("--drag-a", String(Math.min(span.a, span.b)));
-      root.style.setProperty("--drag-b", String(Math.max(span.a, span.b)));
+      // On the marks themselves: from the chart, a move of the pointer would restyle every row.
+      for (const mark of root.querySelectorAll<HTMLElement>(".tl-drag")) {
+        mark.style.setProperty("--drag-a", String(Math.min(span.a, span.b)));
+        mark.style.setProperty("--drag-b", String(Math.max(span.a, span.b)));
+      }
     };
     /** Releasing over a row would press it. The click comes at once, or not at all. */
     const swallowClick = () => {

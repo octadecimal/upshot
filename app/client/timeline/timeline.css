@@ -114,6 +114,10 @@
 
 .tl-group + .tl-group, .tl-group + li, li + .tl-group { border-top: 1px solid var(--color-edge); }
 .tl-row { position: relative; cursor: pointer; min-height: 2.625rem; align-items: center; border-left: 2px solid transparent; padding-left: calc(0.75rem - 2px); }
+/* The browser leaves out the work for rows that nobody sees. The heights are those that it then assumes. */
+.tl-row { content-visibility: auto; contain-intrinsic-block-size: auto 2.625rem; }
+.tl-row[data-look="plan"] { contain-intrinsic-block-size: auto 3rem; }
+.tl-row[data-look="task"] { contain-intrinsic-block-size: auto 1.875rem; }
 .tl-row[data-look="plan"] { min-height: 3rem; background: rgb(255 255 255 / 0.02); }
 .tl-row[data-look="task"] { min-height: 1.875rem; }
 .tl-row:not([data-look="plan"]) { box-shadow: inset 0 1px 0 var(--color-hair); }
