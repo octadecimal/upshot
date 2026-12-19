@@ -60,12 +60,14 @@ that the receiver reads its own copy:
   selector inputs, wave previews, reservations, and host outcomes.
 
 **The repository's own rules come from its `AGENTS.md`**, read at run time:
-the `plans` commands, which checks are fast, the tests a slice needs, the merge
-command, branch protection, shared files that often conflict, and any opt-out.
-Quote them into prompts. When it names no `plans` command, find the one the
-repository's scripts or CI use, or ask. Read the default branch from the
-remote. Never carry a command, a branch name, or a project rule over from
-another repository.
+the pinned `plans` command, fast checks, slice tests, merge command, branch
+protection, shared files, and any opt-out. Quote them into prompts. Run
+repo-scoped `plans` commands (`plans check`, `plans status`, `plans ready`)
+through that pinned command; always run machine-local `dashboard` commands
+(`resolve`, `publish`, `t3-publish`, `hooks`, `snapshot`, etc.) through the
+active installed plugin's `tools/upshot.mjs`. When `AGENTS.md` names no `plans`
+command, find the one scripts or CI use, or ask. Read the default branch from
+the remote and never carry rules across repositories.
 
 **Ask the user through the harness's question tool** when the live tool schema
 has one, and in plain text otherwise. Every question is one multi-choice
@@ -287,11 +289,11 @@ Write the run's record in the session, and keep it current:
 Record four things for the run as a whole: the cross-provider answer, each
 thread to notify, the guidance preflight's release and result, and accepted
 plan slugs and labels in first-accepted order, as
-[titles](../../references/threads.md#titles) specifies. Also run
-`upshot dashboard resolve` once at build start: record `projectId` and generate
-one `runId` UUID in the run's record when `registered` is `true`, skip
-quietly when `registered` is `false` and `ambiguous` is `false`, and note the
-ambiguity and skip publication when `ambiguous` is `true`.
+[titles](../../references/threads.md#titles) specifies. Run
+`node <plugin-root>/tools/upshot.mjs dashboard resolve` once at build start:
+record `projectId` and one `runId` UUID when `registered` is `true`, skip
+quietly when unregistered, or note ambiguity and skip publication when
+`ambiguous` is `true`.
 
 **A thread to notify.** A thread that waits on this run can ask to hear when
 it finishes: in the handoff, in a later message, or through the user. Record
@@ -451,21 +453,22 @@ worker slot exhaustion is not a missing capability: wait or reuse a worker
 instead of falling back.
 
 For an external launch, take [a fresh reservation](../../references/routed-assignments.md#preview-and-reserve)
-over the eligible routes for that launch form before dispatch. Use the selected
-route's supported host settings and record the actual outcome. Start authorized
-assignments within the run's limits without a second assignment question.
-If work is held for a route or limit, report the reason and continue other
-eligible work. Inline fallback applies only when isolated worktree subagent
-dispatch is absent (or `thread.launch` is absent for an interactive slice).
-Reconcile and release reservations when the host confirms completion,
-cancellation or failure. A pending start stays reserved.
-At each of these points, the coordinator
-[publishes the verified assignment updates](../../references/routed-assignments.md#publish-dashboard-observations)
-for a registered project, including the reservation before dispatch. When a
-dispatched or inline assignment runs inside a linked Git worktree, pass
-`--worktree <path>` to `dashboard publish` (or set an explicit `worktreeKey`
-digest on that assignment) so the dashboard correlates observations for that
-linked checkout without storing its path.
+over eligible routes before dispatch, use supported host settings, and record
+the actual outcome. Start authorized assignments within limits without a second
+question; hold and report route/limit blocks while continuing other eligible
+work. Inline fallback applies only when isolated worktree subagent dispatch is
+absent (or `thread.launch` is absent for an interactive slice). Release
+reservations on confirmed completion, cancellation, or failure (pending starts
+stay reserved). For a registered project, publish verified updates via the
+active plugin's single-line
+[dashboard publish](../../references/routed-assignments.md#publish-dashboard-observations)
+at reservation/start and confirmed terminal completion (pass `--worktree <path>`
+explicitly for linked worktrees; omitted fields carry forward on follow-up
+updates):
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|started> --slice <plan>/<id> --title "<title>" --model <model> --harness <harness> [--worktree <path>]
+```
 
 **In this session, one after another.** Only here—when isolated worktree
 subagent dispatch is absent, or `thread.launch` is absent for an interactive
@@ -476,22 +479,15 @@ own branch with its own pull request, and route edits to workers as
 exists. Finish a slice, or park it at a green, ready pull request that waits
 for the user, before starting the next.
 
-When publishing for a registered project under
-[dashboard observations](../../references/routed-assignments.md#publish-dashboard-observations),
-give the slice one stable opaque task `id` (for example `<plan>-<slice-id>`)
-and a run-scoped, distinct `attemptId` per active coding pass (for example
-`<task-id>-<run-id-prefix>-inline-1`, incrementing per pass within that run so
-later coordinator runs never collide with earlier terminal records). Publish `started` (with
-`sliceRef`, display title, and the coordinator's confirmed harness and model,
-plus `--worktree <path>` when the pass runs in a linked Git worktree)
-when starting the pass, and verified heartbeats only during active coordinator
-work on that pass. Publish `completed` for that `attemptId` when the slice
-finishes or when it is parked at a green, ready pull request waiting for user
-testing, before moving on to another slice or ending the turn. If user
-feedback ("changes needed") or review findings trigger another coding pass on
-that slice, publish a new `attemptId` under the same task `id` (`started` then
-`completed`), and publish `cancelled` or `failed` if an active pass is dropped
-or aborted.
+For a registered project, publish each inline pass with the same one-line
+active-plugin command using one stable opaque task `id` (e.g.
+`<plan>-<slice-id>`) and a run-scoped `attemptId`
+(`<task-id>-<run-id-prefix>-inline-N`, incrementing per pass or rework so runs
+never collide): `--state started` on pass start (with `--slice`, `--title`,
+confirmed `--model`/`--harness`, and `--worktree <path>` when linked), verified
+heartbeats only while actively coding, and `--state completed` (or
+`cancelled`/`failed`) when finished or parked at a ready PR before switching
+slices or ending the turn.
 
 **The prompt.** An isolated worktree subagent and an escalated slice thread get
 the same prompt, and it stands alone. Build it from the plan and `AGENTS.md`
@@ -529,14 +525,11 @@ Record each owner's id, execution form, and branch.
 
 Follow [Monitor, check, and merge slices](references/monitor-slices.md)
 for PR events, checks and review findings, merge policy and order, user
-testing, and ownership changes.
-During progress and wait checks, publish a heartbeat only when a host or
-thread run check verifies the assignment, never from CI or pull request status
-alone, and publish terminal states (`completed`, `cancelled`, `failed`) when
-the host confirms a child run has ended (for example at a ready pull request
-waiting for testing, or on stop or failure) rather than waiting for merge.
-When follow-up fixes resume or relaunch a child for that slice, publish a new
-`attemptId` under the same task `id`.
+testing, and ownership changes. During waits, publish a heartbeat via the active
+plugin's `dashboard publish` only on a verified host/thread run check (never
+from CI/PR status alone), publish `--state completed|cancelled|failed` as soon
+as the host confirms a child run ended (not delayed until merge), and use a new
+`attemptId` under the same task `id` for resumed or relaunched fixes.
 
 ### Recheck immediately before every merge
 

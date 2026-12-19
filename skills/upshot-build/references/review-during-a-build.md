@@ -53,10 +53,17 @@ Send no opinion of the work, and nothing the slice told you about it. Apply the 
 the task's id, the model id that ran, and the head it was given. When
 publishing for a registered project under
 [dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations),
-publish `kind: "review"` when reserving and starting the review, and publish a
-new `attemptId` under the same review task `id` on a qualifying replacement
-attempt. Then go on with the build. Do not poll the task: its report arrives
-when it ends.
+always invoke the active installed plugin's `tools/upshot.mjs` (never the
+repository's pinned `plans` command) with `--kind review` on reservation/start
+(passing `--worktree <path>` only when running inside a linked worktree, and
+using a new `attemptId` under the same review task `id` on a qualifying
+replacement):
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <reviewTaskId> --attempt <attemptId> --kind review --state <reserved|started> --slice <plan>/<id> --title "<title>" --model <model> --harness <harness>
+```
+
+Then go on with the build. Do not poll the task: its report arrives when it ends.
 
 **One review per slice.** A permitted replacement is another attempt at the
 same review, not a second review. Start a second review only when the first answered that
@@ -72,8 +79,13 @@ says, and go on.
 
 Publish `completed`, `failed`, or `cancelled` under
 [dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations)
-for the review's current `attemptId` when its report arrives or its task
-terminates.
+for the review's current `attemptId` via the active installed plugin's
+`tools/upshot.mjs` when its report arrives or its task terminates (omitted
+metadata carries forward automatically):
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <reviewTaskId> --attempt <attemptId> --kind review --state <completed|failed|cancelled>
+```
 
 1. **Classify the arrival first.** A terminal first-turn, model-specific
    availability or quota rejection without substantive output follows the

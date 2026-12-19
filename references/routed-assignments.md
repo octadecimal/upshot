@@ -166,45 +166,74 @@ procedure before replacing its owner or editing.
 
 ## Publish dashboard observations
 
-The Build or Review coordinator is the sole writer for its run. Resolve the
-registered source project with `upshot dashboard resolve` at build start, which
-maps a repository root or linked worktree without mutating registrations. Skip
-publication quietly when unregistered, or note the ambiguity and skip when
-`ambiguous` is `true`. Generate a random UUID once per coordinator run and keep
-it in the private checkpoint so that a resumed owner reuses it. External routed
-launches, inline coordinator slice passes, and build-scoped cross-provider
-reviews all publish under the coordinator's single `runId`. Workers and
-reviewers never publish.
+**CLI boundary.** Run repo-scoped `plans` commands (`plans check`,
+`plans status`, `plans ready`) through the repository's pinned command in
+`AGENTS.md`. Always run machine-local `dashboard` commands (`resolve`,
+`publish`, `t3-publish`, `hooks`, `snapshot`, etc.) through the active
+installed plugin's `tools/upshot.mjs` so newer flags and assets stay in sync.
+
+The Build, Plan, or Review coordinator is the sole writer for its run. Resolve
+the registered source project with
+`node <plugin-root>/tools/upshot.mjs dashboard resolve` once at build or
+planning start, which maps a repository root or linked worktree without
+mutating registrations. Skip publication quietly when unregistered, or note the
+ambiguity and skip when `ambiguous` is `true`. Generate a random UUID once per
+coordinator run and keep it in the private checkpoint so that a resumed owner
+reuses it. External routed launches, inline coordinator slice passes, frontier
+planner authoring (`--kind plan`), and build- or plan-scoped cross-provider
+reviews (`--kind review`) all publish under their coordinator's single `runId`.
+Workers, planners, and reviewers never publish.
 
 Publish after storing reservations, after each reconciled dispatch result
-(including pending startup), and after each confirmed completion, cancellation
-or failure (including inline passes and cross-provider reviews). On every host
-progress or wait check, publish the attempts the check verified, even when their
-states did not change. Use the verification time from that check. A wait
-timeout, cached ledger, or CI or PR status observation alone does not verify an
-assignment or establish a heartbeat. Reconcile resumed attempts through their
-original host before refreshing their timestamps. Publish only the rows
-verified together at that time, and keep attempt IDs stable on every retry of
-the publication. A replacement assignment, follow-up slice pass, or resumed
-child gets a new attempt ID under the same task ID.
+(including pending startup), and after each confirmed completion, cancellation,
+or failure (including inline passes, frontier plan authoring, and cross-provider
+reviews). On every host progress or wait check, publish the attempts the check
+verified, even when their states did not change. Use the verification time from
+that check. A wait timeout, cached ledger, or CI or PR status observation alone
+does not verify an assignment or establish a heartbeat. Reconcile resumed
+attempts through their original host before refreshing their timestamps.
+Publish only the rows verified together at that time, and keep attempt IDs
+stable on every retry of the publication. A replacement assignment, follow-up
+slice or triage pass, or resumed child gets a new attempt ID under the same
+task ID.
 
-Use the [publication format](../docs/work-dashboard.md#publish-assignment-observations)
-to project the ledger into a private input file. Select display-safe fields
-explicitly. When an assignment executes inside a linked Git worktree for that
-registered project, pass `--worktree PATH` to `upshot dashboard publish FILE`
-(or set an explicit 64-character SHA-256 `worktreeKey` digest of the canonical
-linked worktree root on that assignment) so the dashboard attaches the opaque
-linked-worktree digest only for true linked worktrees without persisting any
-filesystem path. Publish the exact canonical `poolIds` returned by the provider's
-evidence helper rather than hand-crafted aliases, and include optional
-display-safe `subscription`, `rationale`, and `learning` summaries when
-available. Preserve opaque task and attempt IDs across repeat observations
-and keep them unique within the project for distinct work. Use the confirmed
-harness and model. Keep host dispatch handles, route payloads, account and
-subscription identifiers, credentials, prompts, and thread content in the
-coordinator's private working context. If publication fails, keep the
-coordinator ledger and retry with the original evidence time. Publication does
-not change assignment authority or the host reservation.
+Prefer the single-line flag mode of `dashboard publish` (no temporary JSON file
+required; mutually exclusive with positional `FILE` mode) from the
+[publication format](../docs/work-dashboard.md#publish-assignment-observations):
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|pending|started|completed|cancelled|failed> [--kind plan|review] [--slice <plan>/<id>] [--title "<title>"] [--model <model>] [--actual-model <model>] [--harness <harness>] [--worktree <path>] [--started-at <ms>] [--ended-at <ms>] [--observed-at <ms>] [--rationale "<text>"] [--subscription "<text>"] [--pool <poolId>]...
+```
+
+Omit `--kind` for implementation slices; use `--kind plan` (`role: "Planning"`)
+for frontier plan authoring and `--kind review` (`role: "Review"`) for
+cross-provider reviews. Single-line mode validates every supplied flag loudly
+before writing (exiting `2` with an error naming the invalid flag), defaults
+`--observed-at` to `now`, `startedAt` to `observedAt` on initial `started`, and
+`endedAt` to `observedAt` on terminal states. Follow-up updates for an existing
+`attemptId` automatically carry forward omitted descriptive and correlation
+fields (`startedAt`, `kind`, `source`, `sessionKey`, `worktreeKey`, `sliceRef`,
+`title`, `modelId`, `actualModelId`, `harness`, `subscription`, `rationale`,
+`learning`, `poolIds`, `sequence`), so concise heartbeat and completion updates
+need not repeat unchanged metadata while explicit values win and terminal states
+remain sticky. When an assignment executes inside a linked Git worktree for
+that registered project, pass `--worktree PATH` explicitly (never relying on
+the coordinator's own working directory, which is never auto-attached as a
+`worktreeKey`) so the dashboard attaches the opaque linked-worktree SHA-256
+digest only for true linked worktrees without persisting any filesystem path.
+Use positional `FILE` mode when batch-publishing multiple assignments or
+supplying structured `learning` summaries.
+
+Select display-safe fields explicitly. Publish the exact canonical `poolIds`
+returned by the provider's evidence helper rather than hand-crafted aliases,
+and include optional display-safe `subscription`, `rationale`, and `learning`
+summaries when available. Preserve opaque task and attempt IDs across repeat
+observations and keep them unique within the project for distinct work. Use the
+confirmed harness and model. Keep host dispatch handles, route payloads,
+account and subscription identifiers, credentials, prompts, private notes, and
+thread content in the coordinator's private working context. If publication
+fails, keep the coordinator ledger and retry with the original evidence time.
+Publication does not change assignment authority or the host reservation.
 
 ## Review scope
 

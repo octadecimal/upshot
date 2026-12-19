@@ -4,6 +4,13 @@ Ask for the dashboard, a registered project, or a refresh in chat. The
 same snapshot supports the browser and a conversational summary of active
 work, waiting decisions, routing, capacity, and project slices.
 
+**CLI boundary.** Keep repo-scoped `plans` commands (`plans check`,
+`plans status`, `plans ready`) on the repository's pinned command in
+`AGENTS.md`. Always run machine-local `dashboard` commands (`register`,
+`list`, `resolve`, `remove`, `publish`, `t3-publish`, `capacity`, `hooks`,
+`snapshot`) through the active installed plugin's `tools/upshot.mjs` so newer
+subcommands, flags, and UI assets are always used.
+
 ## Dashboard views
 
 All screenshots below use synthetic sample data (never live user data).
@@ -337,29 +344,59 @@ when a pool's balance is unknown.
 
 ## Publish assignment observations
 
-Build and Review coordinators publish verified updates from the
+Build, Plan, and Review coordinators publish verified updates from the
 [assignment lifecycle](../references/routed-assignments.md#publish-dashboard-observations)
-across external routed launches, inline coordinator slice passes, and
-build-scoped cross-provider reviews under the coordinator's single `runId`,
-keeping PR and CI status separate from live assignment verification.
-Use a temporary private JSON file and remove it after publication.
+across external routed launches, inline coordinator slice passes, frontier
+planner authoring (`--kind plan`), and build- or plan-scoped cross-provider
+reviews (`--kind review`) under each coordinator's single `runId`, keeping PR
+and CI status separate from live assignment verification. Always run
+`dashboard publish` from the active installed plugin's `tools/upshot.mjs`,
+never through a repository's pinned `plans` command.
 
 ```text
+node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...
 node <plugin-root>/tools/upshot.mjs dashboard publish FILE [--worktree PATH]
 ```
 
-The version 1 input contains `version: 1`, `projectId` (the registered ID),
-`runId` (a locally generated UUID), `observedAt` (verified UTC epoch
-milliseconds), and `assignments`. Each row contains opaque `id` (task ID),
-`attemptId`, and `state` (`reserved`, `pending`, `started`, `completed`,
-`cancelled` or `failed`). Optional fields are `kind` (`"review"` or
-`"session"`, omitted for ordinary implementation slices), closed-allowlist
-`source` (`"t3"`, `"claude-hook"`, `"antigravity-hook"`, or `"codex-hook"`,
-allowed only when `kind === "session"`),
-opaque 64-character lowercase SHA-256 correlation digests `sessionKey` and
-`worktreeKey` (never raw filesystem paths or raw host thread or session IDs),
-a non-negative safe integer `sequence` for deterministic ordering across
-same-millisecond multi-turn transitions, per-assignment `observedAt`
+Single-line flag mode and positional `FILE` mode are mutually exclusive
+(combining both exits `2`). In single-line flag mode, every supplied flag is
+validated strictly before writing and exits `2` naming the invalid flag on any
+failure: `--run` must be a lowercase UUID; `--id`, `--attempt`, `--model`,
+`--actual-model`, `--harness`, and repeatable `--pool` must match the token
+pattern; `--state` must be `reserved`, `pending`, `started`, `completed`,
+`cancelled`, or `failed`; optional `--kind` accepts only `plan` or `review`
+(omit for implementation; unknown kinds including source-less `session` are
+rejected); `--slice` must match `sliceRefPattern`; `--title` (1–160 chars),
+`--subscription` (1–80 chars), and `--rationale` (1–400 chars) must be
+printable and control-character-free; `--observed-at`, `--started-at`, and
+`--ended-at` must be non-negative integer epoch milliseconds within bounds
+(`<= now`, with `--ended-at >= --started-at`); and `--worktree PATH` must be an
+existing local non-UNC Git checkout belonging to the target `projectId` (a
+primary checkout of `projectId` is accepted with no `worktreeKey`, while a
+linked worktree attaches its SHA-256 `worktreeKey`). `--observed-at` defaults
+to `now`, `startedAt` defaults to `observedAt` on initial `started` (without
+overwriting an existing `startedAt` on heartbeats), and `endedAt` defaults to
+`observedAt` on terminal states. When `--project` is omitted, `publish`
+resolves via `registry.resolve(--project-path ?? --worktree ?? process.cwd())`,
+returning `{ "published": false, "skipped": true, "reason": "unregistered" }`
+(exit `0`) when unregistered and exiting `2` on `ambiguous: true` or an
+explicit unregistered `--project`. `--worktree PATH` is always explicit so a
+coordinator never auto-attaches its own `process.cwd()` as `worktreeKey`.
+
+For positional `FILE` mode, use a temporary private JSON file and remove it
+after publication. The version 1 input contains `version: 1`, `projectId` (the
+registered ID), `runId` (a locally generated UUID), `observedAt` (verified UTC
+epoch milliseconds), and `assignments`. Each row contains opaque `id` (task
+ID), `attemptId`, and `state` (`reserved`, `pending`, `started`, `completed`,
+`cancelled` or `failed`). Optional fields are `kind` (`"plan"`, `"review"`, or
+`"session"`, omitted for ordinary implementation slices; `"plan"` projects as
+`role: "Planning"` at Tier 1), closed-allowlist `source` (`"t3"`,
+`"claude-hook"`, `"antigravity-hook"`, or `"codex-hook"`, allowed only when
+`kind === "session"`), opaque 64-character lowercase SHA-256 correlation
+digests `sessionKey` and `worktreeKey` (never raw filesystem paths or raw host
+thread or session IDs), a non-negative safe integer `sequence` for
+deterministic ordering across same-millisecond multi-turn transitions,
+per-assignment `observedAt`
 (`0 <= record.observedAt <= input.observedAt <= now`, defaulting to the
 top-level `observedAt`) and `firstObservedAt`
 (`0 <= record.firstObservedAt <= record.observedAt`, defaulting to the
@@ -378,10 +415,20 @@ already supply one, strictly when `PATH` is a local (non-UNC) linked Git
 worktree (`canonicalPath(gitDir) !== canonicalPath(gitCommonDir)`) belonging to
 `projectId`—never for Git's primary checkout, even when a linked worktree root
 itself is registered. IDs, model and harness fields use letters, digits,
-periods, underscores, colons, and hyphens. Prompts, handles, credentials, and
-unknown fields are stripped. A publication updates just the supplied attempts.
-An empty array adds no assignment evidence. A verified heartbeat advances only
-the supplied attempts' times.
+periods, underscores, colons, and hyphens. Prompts, handles, credentials,
+private notes, and unknown fields are stripped. A publication updates just the
+supplied attempts. An empty array adds no assignment evidence. A verified
+heartbeat advances only the supplied attempts' times.
+
+When a newer non-terminal or terminal update advances an existing `attemptId`,
+`mergeAttempt()` carries forward omitted descriptive and correlation fields
+(`startedAt`, `kind`, `source`, `sessionKey`, `worktreeKey`, `sliceRef`,
+`title`, `modelId`, `actualModelId`, `harness`, `subscription`, `rationale`,
+`learning`, `poolIds`, `sequence`) from the prior record while explicit values
+on the new update win and terminal states remain sticky. This lets follow-up
+heartbeats and terminal completions omit unchanged metadata without losing
+timeline start times, slice links, roles, models, harnesses, or worktree
+deduplication keys.
 
 Each coordinator serializes read-modify-write updates to its own file in
 `~/.upshot-dashboard/observations/<project-id>/<run-id>.json` through a private
