@@ -19,7 +19,7 @@ test("a link signs one browser in, once, and leaves the address @smoke", async (
   await page.goto(link);
   await opened(page);
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/[a-z-]+$/);
-  await page.getByRole("link", { name: "Timeline" }).or(page.getByRole("link", { name: "Quota" })).click();
+  await page.getByRole("navigation").getByRole("link", { name: /^(Timeline|Quota)/ }).click();
   await page.goBack();
   expect(page.url()).not.toContain("ticket");
 
