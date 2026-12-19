@@ -1,4 +1,5 @@
-import type { OpenArea } from "../http/index.ts";
-
-/** Provider quota. Slice 6 fills this area. */
-export const openQuota: OpenArea = () => ({ routes: [] });
+export type { Evidence, Route, RouteEvidence } from "./evidence.ts";
+export { Quota, type QuotaOptions } from "./quota.ts";
+export { openQuota } from "./routes.ts";
+export { addReadings } from "./section.ts";
+export { ReaderStore } from "./store.ts";
