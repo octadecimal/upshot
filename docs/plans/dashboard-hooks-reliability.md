@@ -1,6 +1,6 @@
 # Silent activity hooks and dashboard publishing reliability
 
-**Status:** proposed
+**Status:** complete
 
 Proposed on Dec 19, 2026. No slices are authorized yet.
 
@@ -24,6 +24,7 @@ After `ad-hoc-activity` shipped opt-in Claude Code lifecycle hooks and unbound T
 3. Explicitly specify across `skills/upshot-build/SKILL.md`, `skills/upshot-plan/`, `references/routed-assignments.md`, and `docs/work-dashboard.md` that repo-scoped `plans` commands (`plans check`, `plans status`, `plans ready`) stay on the repository's pinned command, while machine-local `dashboard` commands (`resolve`, `publish`, `t3-publish`, `hooks`, `snapshot`, and the dashboard launch/serve commands) always invoke the active installed plugin's `tools/upshot.mjs` (user, Dec 18, 2026).
 4. Provide a first-class active-plugin dashboard launcher and preflight path (`upshot dashboard serve`, `status`, and `stop`) plus version and build-hash drift detection between a running server, the active installed plugin, and open browser tabs, building on PR #216's `.brand-version` topbar badge so restarting the dashboard never silently serves an outdated checkout or downgrades a newer running server (user, Dec 18, 2026).
 5. Skip `upshot-brainstorm`, run a 1-round local-first cross-provider adversary review, and apply `Merge: on green` across the Plan PR (with standard safety-valve checks), build status/finish PRs, and every slice in this plan (user, Dec 18, 2026).
+6. Keep Antigravity's native lifecycle hook declaration at plugin-root `hooks.json` (never under `hooks/`), exclude `hooks.json` and each hook script/test in `docs/install.md`'s `git archive` command and `CODEX_ZIP_LEFT_OUT` in `tests/test_package.py`, and verify `agy plugin validate --json .` and `claude plugin validate .` pass with zero errors (promoted from PR #228).
 
 ## Parallel start and integration
 
