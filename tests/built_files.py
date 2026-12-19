@@ -34,7 +34,8 @@ DIST = ROOT / "dist"
 RECORD = "build.json"
 # Built modules that may start a program. A slice that adds one names it here and says which program.
 # `library.mjs` holds the libraries in `tools/`, which start Git. `programs.mjs` holds app/server/programs: it
-# starts the dashboard's own server with the same Node.js, and the system's browser opener.
+# starts the dashboard's own server with the same Node.js, the system's browser opener, for a provider whose quota
+# the member turned on `codex app-server`, `claude -p /usage` or `agy usage --json`, and `taskkill.exe` on Windows.
 MAY_START_PROGRAMS: frozenset[str] = frozenset({"library.mjs", "programs.mjs"})
 STARTS_PROGRAMS = {"node:child_process", "node:cluster"}
 

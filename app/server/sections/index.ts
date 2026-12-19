@@ -52,6 +52,11 @@ export class SectionStore {
     return [...this.#held.values()].flatMap(({ section }) => maySee(audience, section.name) ? [section] : []);
   }
 
+  /** Whether anyone listens for changes, as an open page does. */
+  get isFollowed(): boolean {
+    return this.#listeners.size > 0;
+  }
+
   subscribe(changed: (section: Section) => void): () => void {
     this.#listeners.add(changed);
     return () => { this.#listeners.delete(changed); };

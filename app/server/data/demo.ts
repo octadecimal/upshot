@@ -29,6 +29,8 @@ export function openDemoCore({ home, build, version, runId = randomUUID(), scena
   sections.set({ name: "server", data: { runId, version, build, ready: true, startedAt: new Date(now).toISOString() } });
   const database = openDatabase(openPrivateFolder(home, { create: true }).path);
   return {
+    home,
+    isDemo: true,
     sections,
     database,
     plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan

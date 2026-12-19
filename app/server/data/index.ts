@@ -5,6 +5,7 @@ import type { PlanDocument, PlanSource } from "../../shared/plan.ts";
 import { ActivityLog } from "../activity/index.ts";
 import { type Database, openDatabase } from "../database/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
+import { addReadings, ReaderStore } from "../quota/index.ts";
 import { SectionStore } from "../sections/index.ts";
 import { type FolderWatcher, Snapshots } from "../snapshots/index.ts";
 
@@ -23,6 +24,10 @@ export interface DataCoreOptions {
 
 /** Everything that the server knows, apart from who asks. */
 export interface DataCore {
+  /** The folder that holds `.upshot-dashboard`. A demo's is a temporary one. */
+  home: string;
+  /** Whether the data is invented. Nothing may then be read or started for it. */
+  isDemo: boolean;
   /** The current state, and every change to it. */
   sections: SectionStore;
   /** The app's one database, which the areas of later slices share. */
@@ -47,12 +52,19 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
   const sections = new SectionStore(now);
   const server = { runId, version, build, startedAt: new Date(now()).toISOString() };
   sections.set({ name: "server", data: { ...server, ready: false } });
-  const snapshots = new Snapshots({ home, workerFile, sections, activity: new ActivityLog(database), now, watchFolders });
+  const readers = new ReaderStore(database);
+  const snapshots = new Snapshots({
+    home, workerFile, sections, activity: new ActivityLog(database), now, watchFolders,
+    addReadings: (quota) => addReadings(quota, readers.list(), now()),
+  });
+  database.watch("quota", () => { snapshots.publishQuota(); });
   let closing: Promise<void> | null = null;
   void snapshots.refresh().then(() => {
     if (closing === null) sections.set({ name: "server", data: { ...server, ready: true } });
   });
   return {
+    home,
+    isDemo: false,
     sections,
     database,
     plan: (projectId, plan, source) => snapshots.plan(projectId, plan, source),

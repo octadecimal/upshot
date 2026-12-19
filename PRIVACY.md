@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the server, the sign-in and the stored data of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for reading provider quota in the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -658,7 +658,28 @@ Each part below says what the preview does with your data once that part exists.
     preview: while the server is stopped, another user could answer at its address. On
     Linux and macOS, another user may also see the sign-in link in the list of running
     programs while the browser opens. It works once, for 30 seconds.
-- **Quota.** Not in the preview yet.
+- **Quota.** Off for each provider until you turn it on, with
+  `upshot dashboard next quota enable <provider>` or in the dashboard's settings once they
+  exist. Upshot then runs the provider's own program on your PC and reads the limits that it
+  prints: `codex app-server` for Codex, `claude -p /usage` for Claude and
+  `agy usage --json` for Antigravity. While the dashboard's server runs, it does this every
+  minute when a page is open or work is running, and every five minutes otherwise.
+  `upshot quota read` also does it when the last reading is too old.
+  - **What reaches the provider.** The program asks its own provider with the sign-in it
+    already has, as it does when you use it. Upshot sends nothing of its own, and it never
+    reads, refreshes or stores a sign-in or a credential file. It tells Claude Code to run
+    no hooks and to save no session, and it passes on no API key. If a reply from Claude
+    Code shows a cost, a turn or a token, the reader turns itself off and says why.
+  - **What is kept.** `dashboard.sqlite` holds, for each provider, whether you turned it on,
+    the name of the subscription as Upshot stores it, the last reading with each limit's
+    percentage and reset time, when it was last read, why the last try failed, and whether
+    credits can be spent once a limit is reached. For Claude that is your own answer and its
+    date. For Codex it comes from the program, whose amounts are dropped. For Antigravity,
+    Upshot reads the one key `useG1Credits` in its settings file. Your name and address are
+    not kept.
+  - **Your control.** `upshot dashboard next quota disable <provider>` turns a reader off and
+    deletes its reading. Your answer about credits and the subscription's name stay until you
+    delete the file.
 - **Projects, plans and running work.** The server that `upshot dashboard next` starts
   reads the same files as today's dashboard, for as long as it runs: your registered
   projects, reported tasks and capacity readings. No page shows them yet. With read-only

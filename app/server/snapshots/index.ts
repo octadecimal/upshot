@@ -30,6 +30,8 @@ export interface SnapshotOptions {
   sections: SectionStore;
   activity: ActivityLog;
   now: () => number;
+  /** Puts the readings that the server collected beside the stored ones. */
+  addReadings: (quota: QuotaSection) => QuotaSection;
   watchFolders?: ((changed: () => void) => FolderWatcher) | undefined;
 }
 
@@ -47,6 +49,8 @@ export class Snapshots {
   #running: Promise<void> = Promise.resolve();
   /** The run that has not started yet. Every wish until then joins it. */
   #next: Promise<void> | null = null;
+  /** The stored readings of the last scan. */
+  #quota: QuotaSection | null = null;
   #rebuildWanted = true;
   #rebuiltAt = 0;
   #closed = false;
@@ -76,6 +80,17 @@ export class Snapshots {
     const version = section.planVersions.find((one) => one.plan === plan && sameSource(one.source, source));
     const content = version === undefined ? undefined : this.#projects.get(projectId)?.contents.get(versionKey(version));
     return version === undefined || content === undefined ? null : { ...content, projectId, source: version.source };
+  }
+
+  /** Publishes the readings again, with the allowances that only a task names. Before the first scan there is nothing to publish. */
+  publishQuota(): void {
+    const { sections, addReadings } = this.#options;
+    if (this.#quota === null || this.#isClosed()) return;
+    const { coverage, pools } = this.#quota;
+    const all = new Map([...this.#projects.values()].flatMap((held) => held.pools).map((pool) => [pool.id, pool]));
+    for (const pool of pools) all.set(pool.id, pool);
+    const stored = { coverage, pools: [...all.values()].sort((a, b) => a.id < b.id ? -1 : 1) };
+    attempt(() => { sections.set({ name: "quota", data: addReadings(stored) }); });
   }
 
   async close(): Promise<void> {
@@ -116,7 +131,8 @@ export class Snapshots {
     this.#forgetOthers(scan);
     attempt(() => { activity.keepOnly(scan.projects.map(({ id }) => id)); });
     this.#publishOverview(scan);
-    this.#publishQuota(scan.quota);
+    this.#quota = scan.quota;
+    this.publishQuota();
     for (const { id, name, fingerprint } of scan.projects) {
       const held = this.#projects.get(id) ?? { fingerprint: "", contents: new Map<string, PlanContent>(), pools: [] };
       if (!rebuild && held.fingerprint === fingerprint) continue;
@@ -126,7 +142,7 @@ export class Snapshots {
       await this.#build({ id, name, held, at, fresh: rebuild });
       if (this.#isClosed()) return;
       this.#publishOverview(scan);
-      this.#publishQuota(scan.quota);
+      this.publishQuota();
     }
   }
 
@@ -176,13 +192,6 @@ export class Snapshots {
   #publishOverview(scan: Scan): void {
     const projects = scan.projects.flatMap(({ id }) => this.#section(id) ?? []);
     if (projects.length === scan.projects.length) this.#options.sections.set({ name: "overview", data: overviewOf(projects) });
-  }
-
-  /** The readings, with the allowances that only a task names. */
-  #publishQuota({ coverage, pools }: QuotaSection): void {
-    const all = new Map([...this.#projects.values()].flatMap((held) => held.pools).map((pool) => [pool.id, pool]));
-    for (const pool of pools) all.set(pool.id, pool);
-    this.#options.sections.set({ name: "quota", data: { coverage, pools: [...all.values()].sort((a, b) => a.id < b.id ? -1 : 1) } });
   }
 
   #section(id: string): ProjectSection | undefined {
