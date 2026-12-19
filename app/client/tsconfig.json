@@ -9,5 +9,5 @@
     "tsBuildInfoFile": "../node_modules/.cache/types/client.tsbuildinfo"
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "references": [{ "path": "../shared" }]
+  "references": [{ "path": "../shared" }, { "path": "../demo" }]
 }
