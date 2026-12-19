@@ -1,0 +1,248 @@
+import type { InboxSection } from "../inbox.ts";
+import type { AvailableProject, Slice, Task } from "../project.ts";
+import { isClosed, mergeTime, type Segment, sliceSegments, waitsOf } from "./segments.ts";
+import { stageOf, type SliceStage, type StageNow } from "./stage.ts";
+import { isRunning, isSession, type Span, spanOf, timeOf } from "./work.ts";
+
+type Plan = AvailableProject["plans"][number];
+
+export interface SliceNode extends StageNow {
+  slice: Slice;
+  /** Its tasks without sessions. Those that run come first, then the latest. */
+  tasks: Task[];
+  segments: Segment[];
+  mergedAt: number | null;
+  isRunning: boolean;
+  /** When something last began or ended here, or `-Infinity`. */
+  latest: number;
+}
+
+export interface PlanNode {
+  name: string;
+  plan: Plan;
+  /** In the plan's order. */
+  slices: SliceNode[];
+  isRunning: boolean;
+  isComplete: boolean;
+  completedAt: number | null;
+  merged: number;
+}
+
+/** Sessions, and tasks of no known slice. */
+export interface Others {
+  tasks: Task[];
+  sessions: number;
+  unlinked: number;
+  running: number;
+  /** When the last of the finished ones ended. */
+  lastAt: number | null;
+}
+
+/** A project's whole history. Nothing in it changes while time passes. */
+export interface Timeline {
+  plans: PlanNode[];
+  others: Others | null;
+}
+
+/** What the person chose to see. */
+export interface View {
+  /** The name of the only plan to show. */
+  plan: string | null;
+  showsMerged: boolean;
+  /** A plan or slice that stays although it merged, because the person selected it. */
+  keep: { plan: string | null; slice: string | null } | null;
+}
+
+export interface ShownPlan {
+  node: PlanNode;
+  slices: SliceNode[];
+}
+
+/** What a view shows, in its order. */
+export interface Shown {
+  plans: ShownPlan[];
+  /** How many merged slices there are, shown or not. */
+  mergedSlices: number;
+  others: Others | null;
+}
+
+export function timelineOf(project: AvailableProject, inbox: InboxSection | null): Timeline {
+  const known = new Set(project.slices.map(({ ref }) => ref));
+  const isLinked = (task: Task) => !isSession(task) && task.sliceRef !== null && known.has(task.sliceRef);
+  const tasks = Map.groupBy(sorted(project.tasks), (task) => isLinked(task) ? task.sliceRef : null);
+  const waits = waitsOf(inbox, project.id);
+  const slices = Map.groupBy(project.slices, ({ plan }) => plan);
+  const nodeOf = (slice: Slice): SliceNode => {
+    const own = tasks.get(slice.ref) ?? [];
+    const segments = sliceSegments(slice, own, project.sources.assignments, waits.get(slice.ref));
+    const times = [...own.map(latestOf), timeOf(slice.mergedAt), timeOf(slice.startedAt), timeOf(slice.authorizedAt)];
+    return { slice, tasks: own, segments, mergedAt: mergeTime(slice), isRunning: own.some(isRunning), latest: latest(times), ...stageOf(slice, own, segments) };
+  };
+  return {
+    plans: project.plans.map((plan): PlanNode => {
+      const own = slices.get(plan.name) ?? [];
+      const nodes = own.map(nodeOf);
+      const isComplete = isPlanComplete(plan, own);
+      return {
+        name: plan.name, plan, slices: nodes, isComplete,
+        isRunning: nodes.some((node) => node.isRunning),
+        completedAt: isComplete ? timeOf(plan.completedAt) : null,
+        merged: own.filter(({ state }) => state === "merged").length,
+      };
+    }),
+    others: othersOf(tasks.get(null) ?? []),
+  };
+}
+
+function othersOf(tasks: Task[]): Others | null {
+  if (tasks.length === 0) return null;
+  const sessions = tasks.filter(isSession).length;
+  const last = latest(tasks.map((task) => spanOf(task)?.to ?? null).filter((to) => to !== Infinity));
+  return { tasks, sessions, unlinked: tasks.length - sessions, running: tasks.filter(isRunning).length, lastAt: last === -Infinity ? null : last };
+}
+
+/** A plan is complete when it says so, or when every slice that is to be built merged. */
+export function isPlanComplete({ state }: Pick<Plan, "state">, slices: readonly Slice[]): boolean {
+  if (state === "complete" || state === "superseded") return state === "complete";
+  const wanted = slices.filter((slice) => !isClosed(slice));
+  return wanted.length > 0 && wanted.every((slice) => slice.state === "merged");
+}
+
+function latest(times: readonly (number | null)[]): number {
+  return Math.max(-Infinity, ...times.filter((time) => time !== null));
+}
+
+/** When a task last began or ended, or otherwise when it last reported. */
+function latestOf(task: Task): number {
+  const start = timeOf(task.startedAt);
+  return (isRunning(task) ? start : timeOf(task.endedAt) ?? start) ?? timeOf(task.reportedAt) ?? -Infinity;
+}
+
+/** The first list that has an order for two items decides. Equal items keep their places. */
+function by<Item>(...values: readonly ((item: Item) => number)[]): (a: Item, b: Item) => number {
+  return (a, b) => {
+    for (const value of values) {
+      const [first, second] = [value(a), value(b)];
+      if (first !== second) return first < second ? -1 : 1;
+    }
+    return 0;
+  };
+}
+
+function sorted(tasks: readonly Task[]): Task[] {
+  return tasks.toSorted(by((task) => isRunning(task) ? 0 : 1, (task) => -latestOf(task)));
+}
+
+function sliceGroup({ slice, isRunning: runs }: SliceNode): number {
+  if (runs || slice.state === "in progress") return 0;
+  return slice.state === "merged" || isClosed(slice) ? 2 : 1;
+}
+
+function planGroup({ plan, isRunning: runs, isComplete, slices }: PlanNode): number {
+  if (runs || slices.some(({ slice }) => slice.state === "in progress")) return 0;
+  return isComplete || plan.state === "superseded" ? 2 : 1;
+}
+
+/** Plans with work in progress keep the order that they have in the project, so that they do not trade places. */
+function planLatest(node: PlanNode): number {
+  if (planGroup(node) === 0) return Infinity;
+  return latest([...node.slices.map((slice) => slice.latest), node.completedAt, timeOf(node.plan.startedAt)]);
+}
+
+export function viewOf({ plans, others }: Timeline, { plan, showsMerged, keep }: View): Shown {
+  const chosen = plans.filter(({ name }) => plan === null || name === plan);
+  const isKept = ({ slice }: SliceNode) => slice.ref === keep?.slice;
+  return {
+    plans: chosen
+      .filter((node) => showsMerged || !node.isComplete || node.name === keep?.plan || node.slices.some(isKept))
+      .toSorted(by(planGroup, (node) => -planLatest(node)))
+      .map((node) => ({
+        node,
+        slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest)),
+      })),
+    mergedSlices: chosen.reduce((sum, { merged }) => sum + merged, 0),
+    others: plan === null ? others : null,
+  };
+}
+
+const IDLE: ReadonlySet<SliceStage> = new Set(["not-started", "merged", "closed"]);
+
+/** How many of a plan's slices are being worked on, wait, or failed. */
+export function activeSlices({ slices }: Pick<PlanNode, "slices">): number {
+  return slices.filter(({ stage }) => !IDLE.has(stage)).length;
+}
+
+/** The slices without their plans. Those that run come first, then the latest. A slice that never began has nothing to show. */
+export function flatSlices({ plans }: Shown): SliceNode[] {
+  return plans.flatMap(({ slices }) => slices)
+    .filter(({ stage, segments }) => stage !== "not-started" && (stage !== "closed" || segments.length > 0))
+    .toSorted(by((node) => node.isRunning ? 0 : 1, (node) => -node.latest));
+}
+
+/** Whether any of the span is inside the window. `at` is the last moment that is known. */
+export function isInside({ from, to }: Span, window: Span, at: number): boolean {
+  return Math.min(to, at) > Math.max(from, window.from) && from < window.to;
+}
+
+const MOST_LANES = 6;
+
+/** What a closed plan shows of its slices: a lane for each active or merged one inside the window, up to six, and how many more there are. */
+export function previewLanes(slices: readonly SliceNode[], window: Span, at: number): { lanes: SliceNode[]; left: number } {
+  const all = slices.filter(({ stage, segments }) => (stage === "merged" || !IDLE.has(stage)) && segments.some((segment) => isInside(segment, window, at)));
+  return { lanes: all.slice(0, MOST_LANES), left: Math.max(0, all.length - MOST_LANES) };
+}
+
+/** How many tasks run now, in the project or in one plan, as far as anyone can verify. */
+export function runningNow({ activeCount, slices, tasks }: AvailableProject, plan: string | null): { count: number; isComplete: boolean } {
+  const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
+  const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && task.sliceRef !== null && refs.has(task.sliceRef)).length;
+  return { count: plan === null ? activeCount.verified : inPlan(), isComplete: activeCount.coverage === "complete" };
+}
+
+export interface Summary {
+  counts: { waiting: number; inReview: number; merged: number };
+  /** The slices that wait, then those in review, each the longest first. */
+  needsAttention: SliceNode[];
+  latestMerges: SliceNode[];
+}
+
+/** What stands out in a project right now. */
+export function summaryOf({ plans }: Timeline): Summary {
+  const slices = plans.flatMap((plan) => plan.slices);
+  const longest = (stage: SliceStage) => slices.filter((node) => node.stage === stage).toSorted(by(({ since }) => since ?? Infinity));
+  const [waiting, inReview] = [longest("waiting"), longest("review")];
+  return {
+    counts: { waiting: waiting.length, inReview: inReview.length, merged: slices.filter(({ stage }) => stage === "merged").length },
+    needsAttention: [...waiting, ...inReview],
+    latestMerges: slices.filter(({ mergedAt }) => mergedAt !== null).toSorted(by(({ mergedAt }) => -(mergedAt ?? 0))).slice(0, 3),
+  };
+}
+
+function tasksOf({ plans, others }: Shown): Task[] {
+  return [...plans.flatMap(({ slices }) => slices.flatMap(({ tasks }) => tasks)), ...others?.tasks ?? []];
+}
+
+/** When the shown tasks and sessions worked. One that nothing verifies does not count, also when it says that it ended. */
+export function workIn(shown: Shown): Span[] {
+  return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : spanOf(task) ?? []);
+}
+
+/** The moments from which the range `all` chooses its start. */
+export interface Starts {
+  tasks: number[];
+  /** When plans and slices were authorized, started and finished, and the milestones. */
+  others: number[];
+}
+
+export function earliestIn({ milestones }: AvailableProject, shown: Shown, { plan }: Pick<View, "plan">): Starts {
+  const known = (times: readonly (string | null)[]) => times.flatMap((time) => timeOf(time) ?? []);
+  return {
+    tasks: known(tasksOf(shown).map(({ startedAt }) => startedAt)),
+    others: known([
+      ...shown.plans.flatMap(({ node, slices }) => [
+        node.plan.startedAt, node.plan.completedAt, ...slices.flatMap(({ slice }) => [slice.authorizedAt, slice.startedAt, slice.mergedAt]),
+      ]),
+      ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at),
+    ]),
+  };
+}
