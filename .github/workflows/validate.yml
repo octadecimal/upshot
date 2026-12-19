@@ -99,4 +99,7 @@ jobs:
       - name: The built files at the pinned commit run
         shell: bash
         working-directory: ${{ runner.temp }}/sample-repo
-        run: npx --yes "github:$UPSHOT_REPO#$UPSHOT_PIN" dashboard next --version | tee /dev/stderr | grep -q "^Upshot dashboard 4\."
+        run: |
+          version=$(npx --yes "github:$UPSHOT_REPO#$UPSHOT_PIN" dashboard next --version)
+          echo "$version"
+          [[ "$version" == "Upshot dashboard 4."* ]]

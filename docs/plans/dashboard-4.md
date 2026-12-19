@@ -429,67 +429,34 @@ reviewer. Never spend credits.
 
 ### Slice 1: Toolchain and packaging proof
 
-- **Status:** in progress
+- **Status:** merged in #246
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+Added the TypeScript project in `app/` with its lint, type, unit and browser checks, and its
+committed build in `dist/`. `upshot dashboard next --version` runs that build from Claude
+Code, Codex, Antigravity and `npx` layouts with only Node.js, Python and Git present. The
+build is identical on Windows and Ubuntu, so built files stay committed on `main` and the
+fallback is not used.
 
-**Outcome** The TypeScript project exists, its build is committed, and that build
-runs from Claude Code, Codex, Antigravity and pinned `npx` layouts with only
-Node.js, Python and Git present.
+Rules:
 
-The slice covers:
-
-- `app/` with its own `package.json`, npm lockfile with exact versions, and
-  separate strict TypeScript projects for shared, server, client and tests. Use
-  the newest TypeScript that typed ESLint supports; type-aware lint matters more
-  than the newest compiler. Installs use `npm ci --ignore-scripts`.
-- Lint rules that enforce boundaries: the client never imports the server; areas
-  meet through their entry files; only one module may start programs; `fetch`
-  and other outbound calls are banned in the server and commands; `any`,
-  suppressions and unchecked casts fail.
-- One build command, with the form and checks in
-  [How built files reach members](#how-built-files-reach-members). Server, command
-  and worker become ES modules that import only each other and `node:` built-ins. It
-  also writes `build.json` and `dist/THIRD-PARTY-LICENSES.txt`, and moves license
-  comments there. A package that is not on a reviewed list, or whose license is
-  missing, fails the build.
-- The package test's file budget and large-file list, and LF line endings for `app/`
-  and `dist/`.
-- The baseline check. It reports 14 lines of the standard MIT text, and today allows
-  them only in `LICENSE-MIT`. Allow the same lines in the generated license file and
-  nowhere else, and add no other line. `AGENTS.md` asks for the user's review of such
-  an addition: get it before this slice merges.
-- The ZIP command in `docs/install.md` and its test leave out `app/`.
-- `tools/upshot.mjs dashboard next --version`, which loads `dist/` and prints the
-  version and build. Without `dist/`, it exits with a clear message and every
-  other command still works.
-- `dist/` added to the package's `files`. A package test keeps the root
-  `package.json` free of scripts, workspaces and dependencies.
-- CI steps inside the existing `test` jobs, after the out-of-the-box run. Branch
-  protection requires only those job names, and a separate job would not block
-  auto-merge. Browser journeys run on Ubuntu with Chromium and as a short smoke
-  test on Windows with the installed Edge.
-- The out-of-the-box run gains a part for built files: it runs them on the narrow
-  path and fails an import that is not built in.
-- A proof page that uses React, Tailwind, Radix, the router and Hookstate, so the
-  sizes are real.
-- `AGENTS.md` and the contributor guide change where they say a helper imports
-  only the standard library: built files may hold reviewed bundled packages.
-- A 4.0 section in `PRIVACY.md`, and its "Last changed" line cut to a date and a
-  short phrase. The list of changes is already in Git history.
-- `AGENTS.md` says that a 3.x release leaves `dist/` alone.
-- The eight identical mockups of the old Timeline plan go. Their links move to
-  [the same file here](mockups/dashboard-4/8.html).
-
-**Verify** CI rebuilds on Ubuntu and Windows and gets the committed bytes. The
-`npx` job runs the new command at the pull request's commit. Test layouts copied
-the way each host stores a plugin run it too, in a path with a space. An edited
-built file, an unlisted package, a root `build` script, a 513th file and MIT text in
-any other new file each fail. A test changes `app/` after a build and shows that a
-run on `main` stays green. The pull request reports sizes and records which
-distribution path is in force.
+- `npm run build` in `app/` writes to the ignored `app/.build/`. `npm run build -- --dist`
+  replaces `dist/`, and only Slices 7, 17, 19 and 20 and releases from 4.0.0 on commit it.
+- Set the preview number, and later `ready`, in `app/build/release.ts`.
+- `app/` has the layers `shared`, `demo`, `client`, `server` and `cli`. An area is a folder
+  inside one, and others import it only through its `index.ts`. `app/build/boundaries.ts`
+  holds the rule and its table.
+- Only `app/server/programs/index.ts` may start a program. A built module that does is also
+  named in `MAY_START_PROGRAMS` in `tests/built_files.py`.
+- A package whose code is bundled is listed with its license in `app/build/packages.ts`.
+- Every built module sits directly in `dist/`, so `import.meta.dirname` is the build's folder
+  in each of them.
+- `app/client/setup.ts` stays the first import of the client. It turns off Zod's code
+  generation, which the content policy blocks.
+- Unit tests are found in `app/tests/unit/` and browser journeys in `app/tests/journeys/`. A
+  journey marked `@smoke` also runs on Windows.
+- `createServer` in `app/server/index.ts` has no sign-in or request checks. No command may
+  start it until Slice 3 adds them.
 
 ### Slice 2: Contracts, data core and demo data
 
