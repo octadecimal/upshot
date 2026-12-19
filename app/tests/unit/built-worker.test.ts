@@ -42,7 +42,7 @@ test("a worker without a home folder says which build it is, and ends", async ()
   assert.deepEqual(messages, [{ type: "ready", build }]);
 });
 
-test("only the 3.x libraries and the programs area can start a program", () => {
+test("only the 3.x libraries, the programs area and the launcher can start a program", () => {
   const files = readdirSync(built).filter((name) => readFileSync(join(built, name), "utf8").includes('child_process'));
-  assert.deepEqual(files, ["library.mjs", "programs.mjs"]);
+  assert.deepEqual(files, ["launcher.mjs", "library.mjs", "programs.mjs"]);
 });

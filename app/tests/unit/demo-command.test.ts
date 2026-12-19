@@ -12,7 +12,7 @@ import { readPlan } from "../../server/plans/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { build, newHome, start } from "./fixtures.ts";
-import { openStream } from "./stream-fixture.ts";
+import { authorize, openStream } from "./stream-fixture.ts";
 
 const demo = (home: string, ...args: string[]) => run(["dashboard", "next", "--demo", ...args], { folder: build, home });
 
@@ -54,7 +54,11 @@ test("a server in the demo's home streams the invented data, with its own clock,
 
   const ticket = /#ticket=([\w-]{43})$/.exec(stdout)?.[1];
   const signedIn = await fetch(`${address}/api/sign-in`, { method: "POST", headers: { origin: address, "content-type": "application/json" }, body: JSON.stringify({ ticket }) });
-  const stream = await openStream(address, signInSchema.parse(await signedIn.json()).token);
+  const { token } = signInSchema.parse(await signedIn.json());
+  const turnOn = await fetch(`${address}/api/startup`, { method: "PUT", headers: { ...authorize(address, token), "content-type": "application/json" }, body: JSON.stringify({ login: "on" }) });
+  assert.equal(turnOn.status, 409, "the demo never starts at login");
+  assert.ok(!existsSync(join(home, ".upshot-dashboard", "app", "versions")));
+  const stream = await openStream(address, token);
   const hello = await stream.until(({ event }) => event === "hello");
   assert.ok(hello.event === "hello");
   assert.deepEqual([hello.isDemo, hello.now], [true, "2026-12-19T14:32:00.000Z"]);

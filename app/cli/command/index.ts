@@ -1,3 +1,5 @@
+import type { LoginEntry } from "../../server/login/index.ts";
+
 export interface CommandResult {
   stdout: string;
   stderr: string;
@@ -9,6 +11,8 @@ export interface CommandContext {
   folder: string;
   /** The person's home folder. */
   home: string;
+  /** Starting at login on this system. A test gives its own, because the real one belongs to the person. */
+  login?: LoginEntry;
 }
 
 /** Runs one command with the arguments after its name. `null` says that this build does not have it. */

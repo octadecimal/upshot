@@ -17,6 +17,7 @@ This file imports only the Python standard library.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
@@ -35,8 +36,18 @@ RECORD = "build.json"
 # Built modules that may start a program. A slice that adds one names it here and says which program.
 # `library.mjs` holds the libraries in `tools/`, which start Git. `programs.mjs` holds app/server/programs: it
 # starts the dashboard's own server with the same Node.js, the system's browser opener, for a provider whose quota
-# the member turned on `codex app-server`, `claude -p /usage` or `agy usage --json`, and `taskkill.exe` on Windows.
-MAY_START_PROGRAMS: frozenset[str] = frozenset({"library.mjs", "programs.mjs"})
+# the member turned on `codex app-server`, `claude -p /usage` or `agy usage --json`, for starting at login the
+# `pythonw.exe` that `login.mjs` found, and the Windows programs below. `launcher.mjs` starts the installed copy's
+# server with the same Node.js, and nothing else.
+MAY_START_PROGRAMS: frozenset[str] = frozenset({"launcher.mjs", "library.mjs", "programs.mjs"})
+# Each Windows program that a built module may name. Those of `programs.mjs` are started from the system folder by
+# their full path: the browser opener, the registry tool for the login entry, and what ends a provider's program.
+# `login.mjs` looks for Python's `pythonw.exe` on the search path, and it is started by the path where it was found.
+WINDOWS_PROGRAMS: dict[str, frozenset[str]] = {
+    "programs.mjs": frozenset({"rundll32.exe", "reg.exe", "taskkill.exe"}),
+    "login.mjs": frozenset({"pythonw.exe"}),
+}
+WINDOWS_PROGRAM = re.compile(r"""(["'`])(?:[^"'`\n ]*[\\/])?([\w.-]+\.(?:exe|com|cmd|bat))\1""", re.IGNORECASE)
 STARTS_PROGRAMS = {"node:child_process", "node:cluster"}
 
 # The checks below read text, so each pattern leaves out a name that comes right after a quote: that is text
@@ -120,10 +131,18 @@ def import_problems(dist: Path) -> list[str]:
                 report(match.start(), f"loads {name}, which is not built in")
             elif name in STARTS_PROGRAMS and path.name not in MAY_START_PROGRAMS:
                 report(match.start(), f"loads {name}, and the file is not declared to start programs")
+        for match in WINDOWS_PROGRAM.finditer(text):
+            if match[0][1:-1] not in WINDOWS_PROGRAMS.get(path.name, frozenset()):
+                report(match.start(), f"names the program {match[2]}, which the file is not declared to start")
         for match in MADE_LOADER.finditer(text):
             report(match.start(), "makes a module loader in a form that the bundler does not use")
         for match in UNSEEN_LOADER.finditer(text):
             report(match.start(), f"names {match[0]}, which loads a module unseen")
+    for path in sorted(dist.glob("*.py*")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            modules = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or "."] if isinstance(node, ast.ImportFrom) else []
+            problems += [f"{path.name}:{node.lineno}: loads {name}, which is not in the Python standard library"
+                         for name in modules if name.split(".")[0] not in sys.stdlib_module_names]
     return problems
 
 
