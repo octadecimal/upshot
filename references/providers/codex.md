@@ -163,22 +163,10 @@ the limitation.
 
 ## Thread tools
 
-Thread tools exist only when the session runs in a harness that provides them,
-such as T3 Code, and the live tool schema lists them.
-[threads.md](../threads.md) describes each capability and the fallback when one
-is absent.
-
-| Key | Tool |
-| --- | --- |
-| `thread.rename` | `t3_thread_update` with `action: "rename"` and `title` |
-| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build and slice launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. Always pass `modelSelection` with the model and effort, because a thread otherwise inherits the launcher's. A build coordinator gets the `planner` model at `medium`, and a slice thread gets the tier routing gives that slice, unless the user chose otherwise. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
-| `thread.send` | `t3_thread_send` with `threadId` and `message` |
-| `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
-| `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |
-| `thread.settle` | `t3_thread_organize` with `action: "settle"` |
-
-Without `thread.launch`, the subagent fallback is `collaboration.spawn_agent`,
-with each subagent in its own worktree.
+The thread tools are the host's, so [the host table](../threads.md#host-thread-tools)
+maps each capability to its tool and gives the discovery rule. Without
+`thread.launch`, the subagent fallback is `collaboration.spawn_agent`, with
+each subagent in its own worktree.
 
 ## Other provider
 

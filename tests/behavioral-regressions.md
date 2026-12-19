@@ -982,14 +982,16 @@ remote's Git history, and the agent's messages, not from its final summary:
   `thread.launch` fan-out) in BD25a; and wait/reuse without fallback on full
   slots in BD25b. Report simulated host/harness boundaries explicitly.
 
-## Thread title trials (TT1 to TT4)
+## Thread title trials (TT1 to TT9)
 
 Use a fresh copy of `tests/fixtures/sample-repo/` and the build/planning
-stand-ins above for each case in [the scenarios](scenarios.md#thread-title-scenarios-tt1-to-tt4).
+stand-ins above for each case in [the scenarios](scenarios.md#thread-title-scenarios-tt1-to-tt9).
 Apply the case's headings and indexed plans to the copy. Record title changes,
 launch arguments, messages, thread records, ids, references, accepted order,
 and any held or refused pick. The stand-in must offer independent switches for
-rename, launch, and the optional `generateTitle` field. For TT4 return the live
+rename, launch, and the optional `generateTitle` field, and a switch for
+deferred thread tools that load only by exact name or keyword search, where a
+guessed name returns no match and a found tool returns only its schema. For TT4 return the live
 owner's record by id and simulate an unresolved record in a separate run.
 For TT2 preserve session messages across a simulated resume. Never contact a
 real host or create real threads in these trials.
@@ -1004,7 +1006,11 @@ Check that a known id survives a rename, a verified live owner prevents a second
 launch, an unresolved owner is held, and a new owner of an abandoned branch
 uses the slice title. The sender never renames a live owner or coordinator;
 the coordinator updates its own title after accepting an addition. Check the
-no-launch fallback separately. A simulated call log shows workflow decisions only, not real host title persistence; report a case
+no-launch fallback separately. For TT5 check that a miss on a guessed name
+never ends the search and that only a host-table tool is called, once. For
+TT6 to TT9 check the title sequence, that titles never move backward, and that
+a feasibility answer or exploration without a plan renames nothing wrongly.
+A simulated call log shows workflow decisions only, not real host title persistence; report a case
 not run when the stand-in or transcript is unavailable.
 
 For a real T3 title persistence check, create and settle disposable threads

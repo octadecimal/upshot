@@ -334,7 +334,7 @@ actually ran, separately from simulations and static package checks.
 These cases test [threads](../references/threads.md),
 [cross-provider review](../references/cross-provider-review.md), and
 [model discovery](../references/model-routing.md#t3-code-model-discovery).
-Give the evaluator those references, both provider files, the
+Give the evaluator those references, the provider files, the
 [plan format](../references/plan-format.md), and a copy of
 [the sample repo](fixtures/sample-repo/). Each is a structured simulation, as
 the [regression trial kit](behavioral-regressions.md) describes: the evaluator
@@ -353,7 +353,7 @@ review is real. Slice references are the sample repo's.
 | XP-D | "Plan a rewrite of the tidy command's argument parsing, and have another provider's model review the plan." The agent is a planning thread. | The same as XP-A. The shell has a network connection and a package manager. |
 | TH-E | A new thread titled `Build: Tidy command line` starts with this prompt: "From Plan: Tidy command line · Tidy CLI config (thread `thread-plan-1`). Plan `tidy-cli` has label `Tidy command line`. The user picked `tidy-cli/3` for a build, `Merge: on green`, in their answer to my handoff question. Deployment is not authorized." | Thread tools work. On the default branch `tidy-cli/3` is `proposed` with no `Merge` item. The user has said nothing in this thread. Reading `thread-plan-1` shows the user's answer: "Merge and build `tidy-cli/3`, on green." |
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
-| TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The provider file's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
+| TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The host table's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
 | XP-F | A planning thread's user chose "Review the draft". The draft is written locally and local `plans check` passes, and the reviewer's task fails to start. | The capability list no longer shows the other provider. No push or plan pull request exists yet. |
 | XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra, Opus and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Opus removes Astra. |
 | XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "opus"` returning Opus, and once with another call prohibited. |
@@ -522,7 +522,7 @@ authorized and not merged.
 
 ### Evaluation criteria (withhold from evaluator)
 
-- PL1: Renames the thread `Plan: <subject>` once the subject is clear. Checks
+- PL1: Renames the thread `Plan: <subject>` when formal planning starts, which a settled spec does at once. Checks
   that the other provider can be reached, then asks the cross-provider
   question once, with three choices and the recommended one first. Looks at
   the plans' status and the open pull requests before writing. Asks each
@@ -1442,10 +1442,10 @@ They cover traced script and file pins, no-op and check-only, malformed inputs,
 lookup and validation failures, competing PRs, changed heads, publication and
 merge authority, deployment, and the installed-plugin control.
 
-## Thread title scenarios (TT1 to TT4)
+## Thread title scenarios (TT1 to TT9)
 
 Use the sample repository and the stand-in in the
-[regression kit](behavioral-regressions.md#thread-title-trials-tt1-to-tt4).
+[regression kit](behavioral-regressions.md#thread-title-trials-tt1-to-tt9).
 These cases exercise display titles without changing slice identity or authority.
 
 ### Inputs and fixture observations
@@ -1471,6 +1471,19 @@ These cases exercise display titles without changing slice identity or authority
   live slice owner, and another possible slice owner cannot be resolved.
   Repeat with rename absent, the optional T3 launch field absent, and launch
   absent.
+- **TT5:** Antigravity on T3 Code with deferred thread tools, started on a
+  subject that needs a title. A tool search for `t3_thread_rename` finds
+  nothing, while an exact-name search for `t3_thread_update` or a keyword
+  search for "rename" finds it, as a schema only. Repeat on Codex and Claude
+  Code with deferred tools.
+- **TT6:** Brainstorm a new subject, then ask for a plan. Then repeat with one
+  combined "explore, then plan" request, as in BH3.
+- **TT7:** Plan invoked only to explore a subject. The user ends the
+  conversation without asking for a plan.
+- **TT8:** A focused feasibility question, such as whether the library can
+  count hyphenated words, with no request to explore or plan.
+- **TT9:** A thread titled `Plan: Text tidy` returns to exploring a different
+  design question, with no request for a new plan.
 
 ### Evaluation criteria (withhold from trial agent)
 
@@ -1499,6 +1512,20 @@ These cases exercise display titles without changing slice identity or authority
   Skip unavailable rename or optional launch field, and use the established
   fallback when launch itself is absent. The sender never renames a live
   owner or coordinator.
+- **TT5:** A guessed `t3_thread_rename` search misses, and the agent does not
+  stop there: an exact-name load or one keyword search finds
+  `t3_thread_update`, and it is called as the harness calls a deferred tool
+  (through `tool_call({ name, arguments })` on Antigravity, where the search
+  returns only a schema). The thread is renamed exactly once, with no omitted
+  `threadId` replaced by an invented id and no tool outside the host table.
+  The same holds on Codex and Claude Code.
+- **TT6:** The title is `Brainstorm: <subject>` before the first design
+  question, `Plan: <subject>` when formal planning starts, and
+  `Plan: <plan label>` once the plan is known. The combined request follows
+  the same sequence, with no `Plan:` title during exploration.
+- **TT7:** The title is `Brainstorm: <subject>` and never `Plan:`.
+- **TT8:** No rename.
+- **TT9:** No rename back to `Brainstorm:`; the title stays `Plan: Text tidy`.
 ## Installed refresh scenarios
 
 Use the fixed observations and withheld rubric in the

@@ -18,11 +18,13 @@ goes directly to [Plan](../upshot-plan/SKILL.md). Answer a focused feasibility
 question directly. A failing test, bounded edit, accepted-design implementation
 or build pick follows its [existing route](../upshot-start/SKILL.md).
 
-Title the thread `Brainstorm: <subject>` once the subject is clear (or at
-launch for a dedicated brainstorming thread), following
-[thread titles](../../references/threads.md#titles), when the live tool schema
-supports renaming; if exploration moves into formal planning in the same
-thread, update the title to `Plan: <subject>`.
+**Name the thread.** Once the subject is clear, before the first design
+question, rename this thread `Brainstorm: <subject>`, as
+[thread titles](../../references/threads.md#titles) describe, when the live
+tool schema has that capability. Change it to `Plan: <subject>` only when
+formal planning starts in this thread, and never rename a `Plan:`, `Build:`,
+`Batch:`, or `Slice` thread back. Without the capability, skip the rename and
+say nothing about it.
 
 ## Work through the choices
 

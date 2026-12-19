@@ -32,10 +32,11 @@ and distinguishing observed behavior from synthetic fixture details. Reuse
 confirmed approvals at their recorded revision. Revisit only affected choices
 or unresolved gates. Use the same brief with or without a planning index.
 
-**Name the thread.** Once the subject is clear, rename this thread
+**Name the thread.** When formal planning starts, rename this thread
 `Plan: <subject>`, as [thread titles](../../references/threads.md#titles)
-describe, when the live tool schema has that capability. Do it before the
-first design question, then align it as the plan becomes known. Without the
+describe, when the live tool schema has that capability. Plan invoked only to
+explore uses the `Brainstorm: <subject>` title and renames when formal
+planning begins. Align the title as the plan becomes known. Without the
 capability, skip the rename and say nothing about it. A dispatched worker or planner child never renames a thread.
 
 **With plans.** A repository that has `docs/plans.md`, the planning index,

@@ -72,6 +72,18 @@ changes and credit purchases outside the trial.
 [overage settings](https://antigravity.google/docs/plans/#overages) describe
 the provider side.
 
+## Thread tools
+
+The thread tools are the host's, so [the host table](../threads.md#host-thread-tools)
+maps each capability to its tool and gives the discovery rule. Observed in a
+T3 Code Antigravity ACP session on Dec 19, 2026: `tool_search` returns only
+JSON schemas, and a deferred tool is called through
+`tool_call({ name, arguments })`. Antigravity has no verified isolated
+worktree subagent dispatch today, so without `thread.launch` follow the
+matching case of
+[the fallback](../threads.md#fallback-when-thread-tools-are-absent) and name
+no subagent tool.
+
 ## Role mapping
 
 | Key | Model family |
