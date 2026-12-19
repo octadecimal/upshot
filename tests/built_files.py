@@ -33,9 +33,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 RECORD = "build.json"
 # Built modules that may start a program. A slice that adds one names it here and says which program.
-# `programs.mjs` holds app/server/programs: it starts the dashboard's own server with the same Node.js, and
-# the system's browser opener.
-MAY_START_PROGRAMS: frozenset[str] = frozenset({"programs.mjs"})
+# `library.mjs` holds the libraries in `tools/`, which start Git. `programs.mjs` holds app/server/programs: it
+# starts the dashboard's own server with the same Node.js, and the system's browser opener.
+MAY_START_PROGRAMS: frozenset[str] = frozenset({"library.mjs", "programs.mjs"})
 STARTS_PROGRAMS = {"node:child_process", "node:cluster"}
 
 # The checks below read text, so each pattern leaves out a name that comes right after a quote: that is text

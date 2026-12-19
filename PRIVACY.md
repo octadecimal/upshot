@@ -534,8 +534,8 @@ Upshot writes these, and the developer never receives them:
   64-character SHA-256 `sessionKey` and linked-worktree `worktreeKey` digests
   (never persisted as raw paths or host IDs, and omitted from serialized
   snapshot tasks), optional non-negative `sequence` ordinals, display labels,
-  model and harness names, optional display-safe subscription, rationale, and
-  learning summaries, per-assignment verification and lifecycle times
+  model and harness names, optional display-safe subscription, rationale,
+  progress note with its time, and learning summaries, per-assignment verification and lifecycle times
   (including optional `prOpenedAt` and `ciGreenAt`), slice references and
   opaque pool identifiers, carrying forward omitted descriptive and correlation
   fields across updates for the same `attemptId` while keeping terminal states
@@ -657,6 +657,17 @@ Each part below says what the preview does with your data once that part exists.
     Linux and macOS, another user may also see the sign-in link in the list of running
     programs while the browser opens. It works once, for 30 seconds.
 - **Quota.** Not in the preview yet.
+- **Projects, plans and running work.** No command starts this part yet. It reads the
+  same files as today's dashboard: your registered projects, reported tasks and capacity
+  readings. With read-only Git commands it also reads the planning index and the plans of
+  each registered project and of at most 32 of its linked worktrees, now with their whole
+  text. Paths on your machine stay inside the server and are taken out of what agents
+  wrote. It stores one new file, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
+  companions that SQLite keeps beside it. For each running task the file holds the
+  project's and the task's identifiers and the times of at most its last 20 reports, so
+  that an unusual silence can be shown. They are deleted once the task has ended or its
+  project is no longer registered. Nothing leaves your machine. To delete the file, remove
+  the `app` folder while no dashboard runs.
 - **Questions, replies and comments.** Not in the preview yet.
 - **Starting at login.** Not in the preview yet.
 - **Phone access.** Not in the preview yet.

@@ -1,0 +1,79 @@
+import type { Task } from "../shared/project.ts";
+
+/** Minutes after the demo's clock. Everything that happened has a negative one. */
+export type Minutes = number;
+export type Provider = "claude" | "codex" | "antigravity";
+
+export interface DemoTask {
+  model: string;
+  provider: Provider;
+  role: Task["role"];
+  from: Minutes;
+  /** 0 while it runs. */
+  to: Minutes;
+  title?: string;
+  /** Its last checkpoint. Without one, a running task reported a minute ago. */
+  said?: readonly [at: Minutes, note: string];
+  /** It has been silent for much longer than usual. */
+  quiet?: boolean;
+  rationale?: string;
+}
+
+export interface DemoSlice {
+  title: string;
+  state: "merged" | "active" | "authorized" | "proposed";
+  /** When work on it began, and when it merged. */
+  from?: Minutes;
+  to?: Minutes;
+  pr?: number;
+  tasks?: readonly DemoTask[];
+  dependsOn?: readonly number[];
+  merge?: "on green" | "after testing";
+  text?: string;
+  done?: readonly string[];
+}
+
+export interface DemoPlan {
+  /** The name of its file, without `.md`. */
+  name: string;
+  title: string;
+  state: "active" | "proposed";
+  /** The Markdown between the status and the slices. */
+  body: string;
+  slices: readonly DemoSlice[];
+}
+
+export function task(model: string, provider: Provider, role: Task["role"], from: Minutes, to: Minutes = 0, more: Partial<DemoTask> = {}): DemoTask {
+  return { model, provider, role, from, to, ...more };
+}
+
+/** A slice that one implementation and one review finished. */
+export function merged(title: string, pr: number, to: Minutes, length = 70): DemoSlice {
+  return { title, state: "merged", pr, from: to - length, to, tasks: [task("Sol", "codex", "Implementation", to - length, to - 22)] };
+}
+
+/** A plan's file, in the format that Upshot writes. */
+export function planText({ title, state, body, slices }: DemoPlan): string {
+  return [`# ${title}`, `**Status:** ${state}`, body.trim(), "## Slices", ...slices.flatMap(sliceText)].join("\n\n") + "\n";
+}
+
+function sliceText(slice: DemoSlice, index: number): string[] {
+  const { title, merge, dependsOn = [], text = `${title}.`, done = [] } = slice;
+  const fields = [
+    `- **Status:** ${statusOf(slice)}`,
+    ...(merge === undefined ? [] : [`- **Merge:** ${merge}`]),
+    ...(dependsOn.length === 0 ? [] : [`- **Depends on:** ${dependsOn.map((id) => `Slice ${String(id)}`).join(", ")}`]),
+  ];
+  return [
+    `### Slice ${String(index + 1)}: ${title}`, fields.join("\n"), text,
+    ...(done.length === 0 ? [] : ["#### Done when", done.map((item) => `- ${item}`).join("\n")]),
+  ];
+}
+
+function statusOf({ state, pr = 0 }: DemoSlice): string {
+  return { merged: `merged in #${String(pr)}`, active: "in progress", authorized: "authorized on Dec 17, 2026", proposed: "proposed" }[state];
+}
+
+export function indexText(plans: readonly DemoPlan[]): string {
+  return ["# Plans", ["| Plan | Read it when working on |", "| --- | --- |", ...plans.map(({ name, title }) => `| [${title}](plans/${name}.md) | ${title} |`)].join("\n")].join("\n\n") + "\n";
+}

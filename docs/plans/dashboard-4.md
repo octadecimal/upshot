@@ -460,62 +460,39 @@ Rules:
 
 ### Slice 2: Contracts, data core and demo data
 
-- **Status:** in progress
+- **Status:** merged in #249
 - **Merge:** on green
 - **Depends on:** Slice 1
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+Added the contracts in `app/shared/`, a data core in `app/server/` that turns today's dashboard
+files into typed sections, and invented data in `app/demo/` for both studies. A worker runs the
+3.x snapshot library, so Git never holds up the server. The core watches for changes, keeps the
+last good section when a worker fails, reads the whole text of every plan version, and marks
+quiet tasks. `dashboard publish` takes a `--note`, and Upshot 3.5.0 accepts the stored record.
+Nothing starts the core yet.
 
-**Outcome** A framework-free data core turns today's dashboard files into typed,
-versioned sections, and invented data drives every screen and test.
+Rules:
 
-The slice covers:
-
-- The contracts in [Contracts](#contracts), as Zod schemas with inferred types.
-- A worker that calls today's snapshot library and checks its output. Invalid
-  data in one project marks that project unavailable and leaves the others.
-- `snapshot.mjs` takes its build details and its learning store as optional inputs,
-  with today's values as the defaults. It reads them from the plugin folder now, and
-  the bundle and an installed copy have no such folder.
-- The database module: one file with write-ahead logging, a wait for locks, and
-  numbered migrations for each area. A file from a newer version is refused and not
-  changed. The server checks twice a second whether another process committed a
-  change, which SQLite reports cheaply, and rebuilds only the sections it touches.
-- Change detection: file watching as a hint, plus a check every five seconds and a
-  full rebuild every minute, because watching misses events on some file systems.
-  Bursts merge into one rebuild. A worker that crashes or exceeds 30 seconds is
-  replaced, and the last good section stays, marked with its age.
-- Sections are compared by content, so an unchanged one sends nothing.
-- The plan source with whole plan text: a plan becomes numbered blocks with a
-  heading path and the paragraph identity in [Contracts](#contracts). Only Markdown
-  files that the existing plan reader accepts are read.
-- Plan versions in linked worktrees. Today's reader sees only the registered
-  checkout, or the default branch when that checkout is behind. Also read the index
-  and plans of each linked worktree of the same repository, found the way the
-  worktree inventory finds them, at most 32. List a worktree's version only when that
-  branch or its uncommitted files changed the plan since the branch left the default
-  branch. A worktree that is merely behind adds nothing. Two worktrees with the same
-  text show once. Paths never leave the server.
-- Quiet tasks (design choice 5). The server records when each running attempt last
-  reported. A task is quiet when it has at least three earlier gaps and the
-  current one exceeds both 15 minutes and three times its median gap. After an
-  hour without a report the existing rule applies: the task is no longer current,
-  so it is no longer called quiet.
-- An optional `note` of up to 120 characters on `dashboard publish`, shown as the
-  last checkpoint. A 3.5.0 reader must accept the stored record; if it does not,
-  the note goes in the app folder instead.
-- Demo data for every screen and state in both studies, with a fixed clock.
-
-**Verify** Tests cover each contract's accepted and rejected input, no absolute
-path or unknown field in any section, one broken project beside a good one, a
-missed file event, a hung and a crashed worker, the quiet rule at its limits, and
-plan blocks for tables, nested lists, code fences, duplicate headings and repeated
-paragraphs. Worktree tests cover a new plan, an uncommitted edit, a branch that is
-behind, a removed worktree and a link that leads elsewhere. A write from another
-process is seen within a second, and two areas migrate in either order. The worker
-runs from a folder that holds only built files. The main thread stays responsive
-while a slow snapshot runs. The 3.x dashboard tests pass unchanged.
+- `openDataCore` in `app/server/data/index.ts` opens everything, and whoever opens it also
+  closes it. Slice 3 does that when the server starts and stops. `openDemoCore` gives the same
+  interface over a demo scenario whose clock stands still.
+- State reaches a page only through `SectionStore.set`, which checks the contract, drops unknown
+  fields and sends nothing when the content is the same. Set a section again after
+  `database.watch` reports a change to the area it comes from.
+- Each area adds its migrations to its own file in `app/server/database/migrations/`. Add a step
+  at the end of the list, and never edit, move or remove a released one.
+- Write to the database only through `write(area, ...)`, which is what tells other processes.
+  `DatabaseRefused` with the reason `newer` means that the file was left as it is.
+- The 3.x libraries are imported only through `app/server/library/index.ts`. They become the
+  built file `library.mjs`, the one module that may start Git.
+- `app/server/builder/`, `app/server/plans/` and `app/server/library/` run in the worker, apart
+  from pure helpers. An error in the worker answers without its text, which may hold a path.
+- Text that an agent wrote goes through `pathRemover` in `app/server/builder/projection.ts`
+  before it is in a section. A new text field needs it too.
+- A worktree's version of a plan that already reached the default branch, for example by a squash
+  merge, is not listed.
+- The demo's plans are Markdown that the real reader reads, so a new screen's state is added to
+  the plan texts and lists in `app/demo/`, not to a copy of a section.
 
 ### Slice 3: Server and PC sign-in
 

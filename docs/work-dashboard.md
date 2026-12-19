@@ -387,7 +387,7 @@ and CI status separate from live assignment verification. Always run
 never through a repository's pinned `plans` command.
 
 ```text
-node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...
+node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--rationale TEXT] [--note TEXT] [--subscription TEXT] [--pool POOL_ID]...
 node <plugin-root>/tools/upshot.mjs dashboard publish FILE [--worktree PATH]
 ```
 
@@ -400,8 +400,8 @@ pattern; `--state` must be `reserved`, `pending`, `started`, `completed`,
 `cancelled`, or `failed`; optional `--kind` accepts only `plan` or `review`
 (omit for implementation; unknown kinds including source-less `session` are
 rejected); `--slice` must match `sliceRefPattern`; `--title` (1–160 chars),
-`--subscription` (1–80 chars), and `--rationale` (1–400 chars) must be
-printable and control-character-free; `--observed-at`, `--started-at`, and
+`--subscription` (1–80 chars), `--rationale` (1–400 chars), and `--note`
+(1–120 chars) must be printable and control-character-free; `--observed-at`, `--started-at`, and
 `--ended-at` must be non-negative integer epoch milliseconds within bounds
 (`<= now`, with `--ended-at >= --started-at`); and `--worktree PATH` must be an
 existing local non-UNC Git checkout belonging to the target `projectId` (a
@@ -436,7 +436,9 @@ top-level `observedAt`) and `firstObservedAt`
 assignment's `observedAt`), `sliceRef`, a display-safe `title`, `modelId`,
 `actualModelId`, `harness`, `subscription` (printable, control-char-free, at
 most 80 characters), `rationale` (printable, control-char-free, at most 400
-characters), `learning` (`{ summary <= 160, detail? <= 400 }`, printable and
+characters), `note` (what the task last got done, such as "Backfilled 3 of 8
+shards"; printable, control-char-free, at most 120 characters, stored with
+its time as `noteAt`, shown only by the 4.0 dashboard), `learning` (`{ summary <= 160, detail? <= 400 }`, printable and
 control-char-free), `startedAt`, `endedAt`, optional epoch-millisecond
 `prOpenedAt` and `ciGreenAt` (`0 <= ts <= now`, monotonically preserved across
 partial and post-terminal updates), and exact canonical opaque
@@ -457,7 +459,7 @@ When a newer non-terminal or terminal update advances an existing `attemptId`,
 `mergeAttempt()` carries forward omitted descriptive and correlation fields
 (`startedAt`, `kind`, `source`, `sessionKey`, `worktreeKey`, `sliceRef`,
 `title`, `modelId`, `actualModelId`, `harness`, `subscription`, `rationale`,
-`learning`, `poolIds`, `sequence`) from the prior record while explicit values
+`note`, `noteAt`, `learning`, `poolIds`, `sequence`) from the prior record while explicit values
 on the new update win and terminal states remain sticky. This lets follow-up
 heartbeats and terminal completions omit unchanged metadata without losing
 timeline start times, slice links, roles, models, harnesses, or worktree
