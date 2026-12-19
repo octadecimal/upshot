@@ -118,6 +118,20 @@ the brush rules from `timeline-v2/4`, and `slice-view.js` unchanged
   untrue. Slice 10 refreshes the screenshots.
 - Synthetic data only: fixtures, tests and screenshots use generic names such
   as Atlas, Grove and Relay.
+- **Ongoing work ends at the observation time.** Bars, card durations and
+  "now" labels, and concurrency all end ongoing work at the snapshot's
+  `observedAt`, as `resolveTaskInterval` does today, while the axis and Now
+  line keep advancing on the panel clock (`timeline-v2/4`). "Still growing"
+  means an active, current task with no `endedAt`, not a bar that reaches
+  Now. While `data-connection="stopped"` is set, the live cap stops pulsing.
+- **Running counts.** Every running count (Slices 4, 7 and 9) counts verified
+  current tasks. When the project's coverage is incomplete, each display
+  says the number is verified and coverage incomplete, as `activeLabel` does
+  today, including when it is zero.
+- **Escape.** One Escape press closes one thing, in this order: an open bar
+  popover, then the mobile inspector sheet, then a Timeline drag or zoom. A
+  handler that consumes the press calls `preventDefault`, and later handlers
+  skip a press already handled, as `timeline-zoom.js` checks today.
 
 ### What the snapshot does not hold
 
@@ -144,14 +158,13 @@ of the last data.
 
 ## Parallel start and integration
 
-- **Start together:** Slice 1 (model), Slice 4 (Timeline header) and Slice 6
-  (one bar) share no start prerequisite.
-- **After Slice 1:** Slice 2 (bars and rows).
+- **Start together:** Slice 1 (model), Slice 4 (Timeline header), Slice 6
+  (one bar), Slice 7 (running and capacity) and Slice 8 (connection) share no
+  start prerequisite. Slices 7 and 8 work on today's top bar and telemetry
+  renderer.
+- **After Slice 1:** Slice 2 (bars and rows) and Slice 9 (inspector rail).
 - **After Slice 2:** Slice 3 (preview lanes and ad-hoc order) and Slice 5
   (inspector card) can run together.
-- **After Slice 6:** Slice 7 (running and capacity) and Slice 8 (connection)
-  can run together.
-- **After Slices 1 and 6:** Slice 9 (inspector rail).
 - **Last:** Slice 10 (docs and screenshots).
 
 Shared files and merge order:
@@ -163,13 +176,14 @@ Shared files and merge order:
   (`buildPlanRow`/`buildAdHocRow` and the inspector builders).
 - `timeline-model.js`: Slice 1 owns the new helpers. Slice 4 may add an
   optional `leadMs` to `computeTimelineRange` that defaults to zero.
-- `work-view.js` and `work-view.css`: Slice 6 first. Slices 7 and 8 replace
-  different controls (`renderTelemetry`, and the coverage and live parts of
-  `renderTopbar`); the second to merge reconciles the bar's right side.
-  Slice 9 owns `renderInspector` and the rail. It also makes two small edits
-  in `timeline-view.js`'s `mountPanel` (the close listener and honoring
-  `selectedSliceRef`), apart from the row and card builders that Slices 2, 3
-  and 5 change.
+- `work-view.js` and `work-view.css`: Slices 6, 7, 8 and 9 each change
+  `renderTopbar`, in different places: the left side and tabs, the running
+  and capacity controls from `renderTelemetry`, the coverage and live
+  controls, and one hide-rail button. Whichever merges later rebases and
+  reconciles the bar. Slice 9 owns `renderInspector` and the rail. It also
+  makes small edits in `timeline-view.js`'s `mountPanel` (the close
+  listener, the selection order, and honoring `selectedSliceRef`), apart from
+  the row and card builders that Slices 2, 3 and 5 change.
 - Two cross-boundary hooks, each testable on its own side:
   - Slice 8 sets `data-connection` on the dashboard root, and Slice 4's CSS
     dims the Timeline's `Live` pill under `[data-connection="stopped"]`.
@@ -196,9 +210,13 @@ The slice covers:
   `Planning` classifies as planning, with priority between implementation and
   failed, and `phaseDurations.planning`.
 - A slice stage helper returning one of not started, planning,
-  implementation, review, waiting, failed, merged or closed, with the current
-  phase's start, the slice's elapsed time, and whether its last segment is
-  still growing (an active, current task ends at the live Now).
+  implementation, review, waiting, failed, merged, closed (not kept or
+  superseded), or in progress with no current phase, with the current phase's
+  start, the slice's elapsed time, and whether its last segment is still
+  growing, as [Boundaries](#boundaries) defines it. A phase is current only
+  while an active, current task covers it or the waiting tail runs to the
+  observation time. An `in progress` slice whose segments are all historical,
+  or that has none, is in progress with no current phase.
 - A task-row rule for Decision 3: show task rows when a slice has more than
   one non-session task, or one whose title differs from the slice's.
 - Plan preview lanes: for a plan node and a range, up to six lanes, one per
@@ -217,8 +235,8 @@ The slice covers:
 **Verify** New cases in `tests/timeline-view.test.mjs` cover each helper,
 including a planning task with and without a slice, the fold rule for zero,
 one and two tasks, more than six active slices, an idle and a running ad-hoc
-group, and a merged slice without `mergedAt`. Existing model tests pass
-unchanged.
+group, a merged slice without `mergedAt`, and an `in progress` slice with no
+segments and with only historical ones. Existing model tests pass unchanged.
 
 ### Slice 2: Bars, rows and color encoding
 
@@ -233,9 +251,8 @@ growing; a left fade means started earlier; a magenta diamond means merged.
 
 **Changes for members** Running bars are solid instead of striped. Review
 turns violet and planning sky blue. Plans become header rows in one panel
-instead of separate cards. A slice with one task takes one row, with its
-model and role on the second line. Each slice shows a progress ring and its
-elapsed time. `Color by: Model` colors by provider. In Flat, a project with
+instead of separate cards. Each slice shows a progress ring and its elapsed
+time. `Color by: Model` colors by provider. In Flat, a project with
 plans lists slices instead of tasks.
 
 The slice covers:
@@ -251,7 +268,9 @@ The slice covers:
   implementation, `--violet` review, `--rose` failed, and a 30% tint for
   merged slices. `Model` uses one color per provider. `Plan` keeps the plan
   palette. Waiting is the amber hatch in every mode and the only striped
-  fill. Legend entries change to match; Slice 4 moves the legend.
+  fill. `buildColorLegend` owns every legend entry: this slice changes the
+  phase entries to match and adds Running now beside its existing Waiting
+  and Merged entries. Slice 3 changes its plan inputs; Slice 4 only moves it.
 - The live cap on a growing bar's right end, the only animation in the chart,
   static under `prefers-reduced-motion`. A 34px CSS mask fades a bar that
   starts before the window, with no left radius.
@@ -263,14 +282,17 @@ The slice covers:
   "‹ merged 3h 05m ago · PR #181". A slice with no segments shows its state.
 - The lifecycle ring: empty when not started, a quarter for planning, half
   for implementation, three quarters for review, amber hatch when waiting, a
-  solid magenta check when merged. Its meaning is repeated in text.
+  solid magenta check when merged, an empty `--rose` ring when failed, an
+  empty dim ring when not kept or superseded, and an empty `--mint` ring when
+  in progress with no current phase. Its meaning is repeated in the state
+  word.
 - Slice rows: chevron only with task rows, ring, title, and a second line of
-  `#id`, then either "provider · model · role" for a folded single task
-  (Decision 3) or "N tasks". The status cell holds the state word in its
-  color and the elapsed time beneath. A bottleneck keeps its amber word and
-  `data-bottleneck` marker.
-- Task rows (Decision 3): provider glyph, role, dim "model · role", a 6px
-  bar, and the duration. Selecting one still selects the task.
+  `#id`, then "N tasks" when it has any. The status cell holds the state word
+  in its color and the elapsed time beneath. A bottleneck keeps its amber
+  word and `data-bottleneck` marker.
+- Task rows: provider glyph, role, dim "model · role", a 6px bar, and the
+  duration. Selecting one still selects the task. Every task keeps its row
+  here; Slice 5 folds single tasks once the card can select them.
 - Plan rows: chevron, title, "N active · M slices", and in the status cell
   one 8px pip per slice with "N/M merged" ("Complete · N/M merged" for a
   complete plan). The chart cell keeps its current bar until Slice 3.
@@ -285,7 +307,8 @@ The slice covers:
 **Verify** `tests/timeline-view.test.mjs` and `tests/work-dashboard.test.mjs`
 cover each mode's fills, the hatch only on waiting segments, the live cap
 only on growing bars, the left fade on clipped bars, label thresholds, ring
-stages, folding for one and two tasks, the out-of-window hint, a
+stages including failed, closed and no current phase, the legend's Running
+now entry, the out-of-window hint, a
 "Complete · N/M merged" status that is not cut off at 641px and wider, Flat for
 projects with and without plans, and the static DOM-sink and inline-style
 ban. Stage the synthetic dashboard and compare Atlas → Timeline with the
@@ -316,6 +339,8 @@ The slice covers:
 - Expanded plan rows draw a 2px hairline from the earliest start to the
   latest end of their visible slices.
 - A complete plan keeps its completion marker.
+- `buildColorLegend` reads the preview lanes' slices for collapsed plans and
+  drops its rollup-bar entry.
 - The ad-hoc row keeps the plan-row shape with a dimmer title, "N sessions ·
   M unlinked", 8px violet blips per session interval, and "Idle · last Xm
   ago" or "Active · N" in the status cell. Its children are unchanged.
@@ -325,8 +350,9 @@ The slice covers:
   the same group.
 
 **Verify** Tests cover lanes for one, six and eight active slices, the
-expanded hairline, the complete-plan marker, the ad-hoc position when idle
-and when one session runs, and the blips. Check the synthetic dashboard
+expanded hairline, the complete-plan marker, legend entries for a collapsed
+plan's lanes with no rollup entry, the ad-hoc position when idle and when one
+session runs, and the blips. Check the synthetic dashboard
 against the mockup.
 
 ### Slice 4: Timeline header, Live and grid layer
@@ -355,10 +381,11 @@ The slice covers:
   follows now and returns to it when clicked. Escape and a double-click on the
   axis still return to live. Focus moves to a remaining control when a
   focused one disables or disappears.
-- Row 2: `Color` with `Status | Model | Plan`, then the legend inline: the
-  mode's entries from `buildColorLegend`, then Waiting, Merged and Running
-  now. The bordered legend box goes.
-- Navigator: the number of tasks running now in 22px mono, "running now" and
+- Row 2: `Color` with `Status | Model | Plan`, then the legend inline,
+  showing what `buildColorLegend` returns, with no entries added here. The
+  bordered legend box goes.
+- Navigator: the number of tasks running now in 22px mono (counted as
+  [Boundaries](#boundaries) says), "running now" and
   "peak N in window", beside a 44px stepped area chart drawn from the
   existing 48 bucket peaks, with faint gridlines at 2, 4, 6 and 8 below the
   peak.
@@ -381,8 +408,10 @@ The slice covers:
 - The fixes from `timeline-v2/5` that still apply (Decision 7): Escape during
   a drag of six pixels or more arms the click guard, so releasing over a row
   selects nothing, and does not also reset an existing zoom; a live
-  `update()` keeps an active drag instead of discarding it; and the outside
-  label reads "Outside this window". Its zoom-out and `+`/`−` focus fixes
+  `update()` keeps an active drag instead of discarding it; Escape that
+  closes the mobile inspector sheet does not also reset the zoom, following
+  the Escape order in [Boundaries](#boundaries); and the outside label reads
+  "Outside this window". Its zoom-out and `+`/`−` focus fixes
   lapse with those controls. Its completed-plan pill fix is met by Slice 2's
   status cell.
 - `docs/work-dashboard.md` "Explore the Timeline" and scenario `WD15` in
@@ -393,8 +422,9 @@ stop at now, `Live` pressed state and return, Escape and double-click reset,
 focus after a control disappears, ticks matching grid lines, the milestone
 track inside the axis, the crosshair ignoring pointer events, drag-to-zoom
 on the axis and a row with no row selected afterward, Escape mid-drag
-selecting no row, and a live `update()` during a drag keeping the brush. Walk
-`WD15` as rewritten.
+selecting no row, a live `update()` during a drag keeping the brush, and
+Escape with the mobile sheet open closing only the sheet. Walk `WD15` as
+rewritten.
 
 ### Slice 5: Timeline inspector cards
 
@@ -408,9 +438,15 @@ Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/5.html)
 
 **Changes for members** A selected slice shows its plan and number as a
 breadcrumb, its state and total time, a phase breakdown with start, end and
-duration, its tasks, and a button that copies its reference.
+duration, its tasks, and a button that copies its reference. A slice with one
+task takes one row, with its model and role on the second line.
 
 The slice covers:
+
+- Folding (Decision 3): a slice whose task rows Slice 1's rule hides shows
+  "provider · model · role" on its second line and no chevron. The folded
+  task stays selectable from the slice card's task list, which this slice
+  adds in the same pull request.
 
 - Slice card: breadcrumb (plan title and `#id`, with no "Sticky" tag, per
   Decision 6), title clamped to three lines, state line with ring, word
@@ -424,7 +460,8 @@ The slice covers:
   the task. Then `Open slice in List →` (the existing `data-open-slice`) and
   a copy-reference button that writes the slice reference with
   `navigator.clipboard.writeText`. Without the clipboard API the button is
-  left out.
+  left out. When the write rejects, the button reads "Copy failed" for a few
+  seconds and the reference stays visible as selectable text.
 - Plan card: title, the pips, "N of M slices merged · K active", and one row
   per slice with ring, `#id`, title and state; choosing a row inspects that
   slice. The mockup's `Open plan in List →` becomes `Show only this plan`
@@ -434,7 +471,9 @@ The slice covers:
 
 **Verify** Tests cover the card order, line clamps, a merged slice, a
 waiting slice, a slice with no timestamps (no empty rows), the clipboard
-button with and without the API, and plan-row inspection. Check the
+button with the API, without it, and with a rejected write, folding for one
+and two tasks with the folded task selectable from the card, and plan-row
+inspection. Check the
 synthetic dashboard against the mockup.
 
 ### Slice 6: One top bar
@@ -474,42 +513,45 @@ row. Walk `WD2` at desktop and phone widths.
 ### Slice 7: Running and capacity controls
 
 - **Status:** proposed
-- **Depends on:** Slice 6
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/7.html)
 
 **Outcome** Two bar controls replace the telemetry strip: "N running" and a
-compact capacity meter per provider (Decision 5).
+compact capacity meter per pool group (Decision 5).
 
 **Changes for members** The telemetry strip is gone. "N running" opens the
 full list of running tasks instead of cut-off pills. Capacity shows one small
-meter per provider. A stale reading is dimmed and labeled, and a provider
-without a reading says "no reading" instead of drawing an empty bar.
+meter per pool. A stale reading is dimmed and labeled, and a pool without a
+reading says "no reading" instead of drawing an empty bar.
 
 The slice covers:
 
 - "N running" opens a popover listing each running task with provider icon,
   title (prefixed with its project in All projects) and elapsed time.
-  Choosing one selects it as today's pill does. With incomplete coverage the
-  control keeps the "verified" wording.
-- One meter per pool group from `selectTelemetryGauges`: provider icon,
-  percent left, amber when low or stale. Stale is dimmed and labeled. No
-  reading is the text "no reading" with no bar.
-- The capacity popover lists each window with a distinct label, percent
-  left, reset time, the reserve marker, and the reading's age from the pool's
-  `observedAt`.
+  Choosing one selects it as today's pill does. The count follows the
+  running-count rule in [Boundaries](#boundaries).
+- One meter per pool group from `selectTelemetryGauges`, labeled with the
+  gauge's short name so two groups for one provider stay distinct: provider
+  icon, percent left, amber when low or stale. Stale is dimmed and labeled. A
+  reading in another unit shows its value label with no bar. No reading is
+  the text "no reading" with no bar.
+- The capacity popover lists each window with a distinct label, its value,
+  reset time, the reserve marker, and the reading's age. The gauge
+  descriptor in `work-model.js` gains the pool's `observedAt` for this, which
+  it does not carry today.
 - Popovers open and close like today's coverage popover: `aria-expanded`,
-  Escape, and outside clicks.
-- The sticky head holds only the bar.
+  outside clicks, and Escape in the order [Boundaries](#boundaries) gives.
+- The sticky head holds only the top bar and its controls.
 
 **Verify** Tests cover zero, one and many running tasks across projects,
-selection from the list, a fresh, a stale and a missing reading, two windows
-for one provider, the reading age, and Escape and outside-click closing.
+zero verified tasks with incomplete coverage, selection from the list, a
+fresh, a stale, a missing and a non-percentage reading, two pool groups for
+one provider (as in the synthetic fixture), the reading age, and Escape and
+outside-click closing with the mobile sheet open.
 
 ### Slice 8: Connection control
 
 - **Status:** proposed
-- **Depends on:** Slice 6
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/8.html)
 
@@ -523,22 +565,30 @@ popover, so partial coverage no longer colors the bar.
 
 The slice covers:
 
-- States from today's `apiAvailable`, `apiStatus` and `apiErrorStatus`:
-  static snapshot, live, refreshing, refresh failed, session expired, and
-  server stopped. Only stopped, failed and expired take color.
+- States from today's `apiAvailable`, `apiStatus`, `apiErrorStatus` and
+  `refreshIntervalSec`: static snapshot, live, manual (interval Off, healthy,
+  with a refresh-now action), refreshing, refresh failed, session expired,
+  and server stopped. Only stopped, failed and expired take color.
+- Actions follow today's rules. Retry appears only for refresh failed and
+  server stopped. A static or synthetic snapshot has no Retry or refresh
+  action and makes no request, as today's disabled pill ensures. Session
+  expired offers no Retry and keeps today's instruction to reopen the keyed
+  preview URL.
 - The popover: when the data was last updated, the coverage details from
-  `summarizeCoverage`, the interval choices, and Retry when not live.
+  `summarizeCoverage`, the interval choices (not for a static snapshot), and
+  the state's action.
 - `data-connection` on the dashboard root, with the state's name, so the
   Timeline's `Live` pill dims while the server is stopped (Slice 4).
 
-**Verify** Tests cover each state's label and color, Retry calling refresh,
-the interval change rescheduling polls, coverage rows in the popover, and the
-root attribute in each state.
+**Verify** Tests cover each state's label, color and action, Retry calling
+refresh, no request from a static snapshot, the expired-session instruction,
+manual mode with the interval Off, the interval change rescheduling polls,
+coverage rows in the popover, and the root attribute in each state.
 
 ### Slice 9: Inspector rail: close, hide and overview
 
 - **Status:** proposed
-- **Depends on:** Slice 1 and Slice 6
+- **Depends on:** Slice 1
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/9.html)
 
@@ -558,14 +608,22 @@ The slice covers:
   the Timeline listens on the cards it builds and drops its own selection, so
   the next poll does not restore it. List, Board and Graph keep their own
   selection, as `slice-view.js` stays unchanged.
+- One selection order on the Timeline: the latest choice wins. When a panel
+  sets a card through `setInspector`, the shell clears its own
+  `selectedTaskId` and `selectedSliceRef`. Choosing a task in the shell
+  clears the Timeline's card, as today. Close clears all three.
 - With nothing selected in the Timeline, the rail shows Slice 1's attention
-  summary for the open project instead of today's "Select an active or
-  historical task" note: four counts, "Needs attention", and "Recent
-  merges". Choosing a slice selects it in the Timeline through the existing
-  `selectedSliceRef` state key, which the Timeline starts honoring.
-- A hide-rail button in the bar, next to Insights and Settings. The mockup
-  puts it in the Timeline toolbar, but the host gives a panel no way to hide
-  the shell's rail. The choice lasts for the page session.
+  summary for the open project, under the current plan filter, instead of
+  today's fallback to the first active task's card: four counts, "Needs
+  attention", and "Recent merges". Its running count follows
+  [Boundaries](#boundaries). Choosing a slice selects it in the Timeline
+  through the existing `selectedSliceRef` state key, which the Timeline
+  starts honoring. A merged slice chosen while merged rows are hidden turns
+  `Merged` on, so the selected row is shown.
+- A hide-rail button in the shell's top bar, next to Insights and Settings,
+  wherever Slice 6 has left them. The mockup puts it in the Timeline
+  toolbar, but the host gives a panel no way to hide the shell's rail. The
+  choice lasts for the page session.
 - Between 820px and 1100px the rail sits under the content. Below 820px the
   existing bottom sheet stays.
 - The "Sticky" tag goes, with no replacement control (Decision 6): the shell
@@ -574,9 +632,12 @@ The slice covers:
   mockup's pin button is not built.
 
 **Verify** Tests cover close on a slice, plan, ad-hoc and task card, a poll
-after close not restoring the card, the overview's counts and lists against a
-fixture, choosing an overview row, hiding and showing the rail on each tab,
-the rail's placement at 1000px, and no "Sticky" tag or pin on any tab.
+after close not restoring the card, a Timeline card then a shell task and
+the reverse (the latest shows), the overview's counts and lists against a
+fixture with and without a plan filter and with incomplete coverage,
+choosing an overview row, choosing a merged slice with merged rows hidden,
+hiding and showing the rail on each tab, the rail's placement at 1000px, and
+no "Sticky" tag or pin on any tab.
 
 ### Slice 10: Documentation and screenshots
 
