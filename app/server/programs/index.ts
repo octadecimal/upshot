@@ -2,10 +2,16 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+import { type Ending, LAUNCHED, readEnding } from "../ending/index.ts";
+
 export { findProgram, type FoundProgram, type MissingProgram } from "./find.ts";
 
 /** How long the browser opener has to report a failure. It may then live as long as the browser it became. */
 const OPENER_DEADLINE = 2000;
+/** How long a server that has closed everything may take to end, before the launcher ends it. */
+const LINGER_LIMIT = 1000;
+const TOOL_DEADLINE = 10_000;
+const PRINTED_LIMIT = 64 * 1024;
 /** More than any reply that Upshot reads. */
 const OUTPUT_LIMIT = 1024 * 1024;
 /** How long a program may stay after its input closed, and how long its output may stay open after it ended. */
@@ -24,13 +30,72 @@ export interface StartedServer {
  * that uses the person's.
  */
 export function startServerProcess(module: string, { folder, home }: { folder: string; home: string }): StartedServer {
-  const env = { ...process.env, [isWindows ? "USERPROFILE" : "HOME"]: home };
-  const child = spawn(process.execPath, [module], { cwd: folder, env, detached: true, stdio: "ignore", windowsHide: true });
+  const child = spawn(process.execPath, [module], { cwd: folder, env: environment(home), detached: true, stdio: "ignore", windowsHide: true });
   let code: number | null | undefined;
   child.once("exit", (exitCode) => { code = exitCode; });
   child.once("error", () => { code = null; });
   child.unref();
   return { exitCode: () => code };
+}
+
+function environment(home: string): NodeJS.ProcessEnv {
+  return { ...process.env, [isWindows ? "USERPROFILE" : "HOME"]: home };
+}
+
+/**
+ * Runs a server for the launcher until it ends. A server whose worker is stuck behind a program says how it
+ * ended and then stays. Everything in it is closed by then, so it is ended after a moment.
+ */
+export function runServer(module: string, { folder, home }: { folder: string; home: string }): Promise<Ending> {
+  const { promise, resolve } = Promise.withResolvers<Ending>();
+  const child = spawn(process.execPath, [module, LAUNCHED], { cwd: folder, env: environment(home), stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  let printed = "";
+  let lingering: NodeJS.Timeout | undefined;
+  child.stdout.on("data", (part: Buffer) => {
+    printed = (printed + part.toString()).slice(-PRINTED_LIMIT);
+    const ending = readEnding(printed);
+    if (ending === null || lingering !== undefined) return;
+    lingering = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve(ending);
+    }, LINGER_LIMIT);
+  });
+  child.once("error", (error) => { resolve({ code: null, reason: "code" in error && typeof error.code === "string" ? error.code : error.name }); });
+  child.once("exit", (code, signal) => {
+    clearTimeout(lingering);
+    const finish = () => { resolve(readEnding(printed) ?? { code, reason: signal ?? `exit-${String(code)}` }); };
+    // What it printed can still be on its way. A program that it left behind may keep that pipe open.
+    child.once("close", finish);
+    setTimeout(finish, LINGER_LIMIT).unref();
+  });
+  return promise;
+}
+
+/** What a small program printed, and how it ended. `code` is null when it could not start or took too long. */
+export interface ToolResult {
+  readonly code: number | null;
+  readonly printed: string;
+}
+
+/** Runs `reg.exe` from the system folder, which reads and changes this person's login entry. */
+export function runRegistryTool(args: readonly string[], folder: string): Promise<ToolResult> {
+  return runTool(windowsProgram("reg.exe"), args, folder);
+}
+
+/** Runs the Python without a console that the login entry uses, at the full path where it was found. */
+export function runPython(program: string, args: readonly string[], folder: string): Promise<ToolResult> {
+  return runTool(program, ["-I", ...args], folder);
+}
+
+async function runTool(program: string, args: readonly string[], folder: string): Promise<ToolResult> {
+  const { promise, resolve } = Promise.withResolvers<number | null>();
+  const child = spawn(program, args, { cwd: folder, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, signal: AbortSignal.timeout(TOOL_DEADLINE) });
+  let printed = "";
+  child.stdout.on("data", (part: Buffer) => { printed = (printed + part.toString("latin1")).slice(-PRINTED_LIMIT); });
+  child.once("error", () => { resolve(null); });
+  child.once("close", resolve);
+  const code = await promise;
+  return { code, printed };
 }
 
 /** Opens an address in the default browser. False means that this system has no opener, or that it failed. */

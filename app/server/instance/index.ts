@@ -1,15 +1,10 @@
-import { DatabaseSync } from "node:sqlite";
-
 import { z } from "zod";
 
 import type { PrivateFolder } from "../private-folder/index.ts";
 
 const FILE = "server.json";
-const LOCK = "server.lock";
-const SQLITE_BUSY = 5;
 
-/** What a server's process that ended says to the command that started it. The last three come from its database. */
-export const EXIT_CODES = { stopped: 0, failed: 1, alreadyRunning: 3, newer: 4, unreadable: 5, unsafe: 6 } as const;
+export { EXIT_CODES } from "../ending/index.ts";
 
 const recordSchema = z.object({
   /** Kept after a stop, so that the dashboard's address stays the same. */
@@ -35,22 +30,4 @@ export function writeRecord(folder: PrivateFolder, record: ServerRecord): void {
   folder.write(FILE, `${JSON.stringify(record)}\n`);
 }
 
-/**
- * Takes the lock that only one server of this person can hold, and returns what releases it. `null` means
- * that another server has it. The system itself holds the lock, through a transaction that SQLite keeps open,
- * and drops it when the process ends in any way. A crash therefore leaves no stale lock behind, and no
- * process number has to be trusted.
- */
-export function takeLock(folder: PrivateFolder): (() => void) | null {
-  // Never replaced: a second file of this name would be a second lock.
-  folder.ensure(LOCK);
-  const database = new DatabaseSync(folder.file(LOCK));
-  try {
-    database.exec("BEGIN EXCLUSIVE");
-  } catch (error) {
-    database.close();
-    if (error instanceof Error && "errcode" in error && error.errcode === SQLITE_BUSY) return null;
-    throw error;
-  }
-  return () => { database.close(); };
-}
+export { takeLock } from "../lock/index.ts";

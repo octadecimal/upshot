@@ -2,7 +2,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import type { DataCore } from "../data/index.ts";
+import type { EXIT_CODES } from "../ending/index.ts";
 import type { Log } from "../log/index.ts";
+import type { LoginEntry } from "../login/index.ts";
 import type { Session } from "../sessions/index.ts";
 import type { CleanStop } from "../stop/index.ts";
 import { Problem } from "./problem.ts";
@@ -48,6 +50,23 @@ export interface Route {
   readonly handle: (request: FastifyRequest, reply: FastifyReply) => unknown;
 }
 
+/** Asked to stop, or asked to make room for another build. */
+export type StopCode = (typeof EXIT_CODES)["stopped" | "handedOver"];
+
+/** The process that the server is. */
+export interface ServerProcess {
+  /** The person's home folder. */
+  readonly home: string;
+  /** The folder that holds the built files. */
+  readonly built: string;
+  /** Whether the launcher started this server, so that it starts again after a crash. */
+  readonly launched: boolean;
+  /** Starting at login on this system. Only a test gives one, because the real one belongs to the person. */
+  readonly login?: LoginEntry | undefined;
+  /** Begins a clean stop, which finishes what is being written. */
+  readonly stop: (code: StopCode) => void;
+}
+
 /** What an area gets from the server. The stop takes what the area must close. */
 export interface AreaContext {
   /** The database that the areas share, and the sections that pages read. The server opens and closes it. */
@@ -55,6 +74,7 @@ export interface AreaContext {
   readonly log: Log;
   readonly stop: CleanStop;
   readonly now: () => number;
+  readonly process: ServerProcess;
 }
 
 /** One area of the server: its routes over its services. */

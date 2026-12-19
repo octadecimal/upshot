@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
-import { openPrivateFolder } from "../private-folder/index.ts";
+import { openPrivateFolder, removeFile } from "../private-folder/index.ts";
 
 const PREFIX = "upshot-demo-";
 const MARK = "demo";
@@ -23,6 +23,13 @@ export function isDemoHome(home: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Deletes the database that an earlier server left in the demo's home. Each server fills a new one with the invented data. */
+export function clearDemoHome(home: string): void {
+  if (!isDemoHome(home)) return;
+  const folder = openPrivateFolder(home, { create: true });
+  for (const suffix of ["", "-wal", "-shm"]) removeFile(folder.file(`dashboard.sqlite${suffix}`));
 }
 
 /** Deletes the demo's home folder, and no other. */
