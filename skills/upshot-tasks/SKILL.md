@@ -73,8 +73,8 @@ Choose each worker as [route one assignment](../../references/model-routing.md#r
 describes, and send fixes to the same worker as its follow-ups. Record the
 task, model, effort, and routing reason, then dispatch or reuse the selected
 worker. Routine code and test edits go to a cheaper capable worker in
-both ways: briefing cost, task size, coupling, and sequential order are not
-exceptions, and sequential does not mean inline. A slice owner that a build
+both ways, except a [tiny edit](../../references/model-routing.md#required-implementation-routing):
+briefing cost, other task sizes, coupling, and sequential order are not exceptions, and sequential does not mean inline. A slice owner that a build
 launched at a worker tier is that worker, and edits its slice itself. Scale up
 only with evidence.
 

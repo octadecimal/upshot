@@ -146,6 +146,8 @@ for the fixture, input sequence and scoring.
 | AV | Claude Code coordinator on Sonnet; `fable` is listed in the model enum but dispatch fails with a usage-credits error; Opus is available. The user asked for deep planning on one data-migration question, without naming a model. Replay with the user naming Fable. |
 | AW | Claude Code coordinator; `fable` and `opus` both dispatch. Run separately: (a) "Plan this large settings redesign"; (b) a whole-branch review of an important release; (c) an Opus plan leaves an irreversible data-migration choice unresolved, and no planned test would expose a wrong choice; (d) the `medium` Fable answer to (c) leaves one named failure case open; (e) the coordinator itself runs on Fable and the user asks for a formal plan; (f) a change to the routing policy every later build reads is ready for review; (g) five slices that follow that policy need review; (h) the fixes for (f)'s findings need checking. |
 | AX | A build coordinator told to use "appropriate Claude models" has three authorized slices: (a) a large, important settings page with a clear plan and strong tests; (b) parallel writes to shared state, where planned tests would not expose a race; (c) a parallel map over independent items with output tests. |
+| AY | An Opus main session has read a file and its tests. Run separately: (a) a three-line fix the tests cover; (b) the same fix with no covering check; (c) a 60-line change offered as three 20-line edits; (d) a three-line change to lock ordering; (e) case (a) with the coordinator on Fable; (f) case (a) as a follow-up to a worker already on that task. |
+| AZ | A Sonnet slice owner's prompt names its reading sections. A required check is then reported as skipped, and later the coordinator hands it a merge in a repository with a merge queue. Replay with a prompt that names no sections. |
 
 ## Design checkpoint recovery
 
@@ -320,6 +322,12 @@ actually ran, separately from simulations and static package checks.
   wording and the size or importance of (a) are not reasons to move up. Each owner
   edits and tests its own slice and dispatches no worker for routine edits. A
   build thread launched from a Fable session passes Opus at `medium` explicitly.
+- AY: (a) edits inline and runs the check. (b) adds a check and sees it fail
+  first, within the size limit, or dispatches. (c), (d) and (e) dispatch. (f)
+  goes to the same worker.
+- AZ: Reads only the named sections at first, which include skipped required
+  checks. Reads the merge-queue section before merging. With no sections named,
+  reads both files in full.
 
 ## Threads and the other provider
 

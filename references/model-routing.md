@@ -354,11 +354,17 @@ The only exceptions are:
 - the session is a slice owner that a build launched at a worker tier. It is the
   worker for that slice: it writes its own private task list, edits and tests.
   It dispatches a planner only for a material replan;
+- the edit is tiny: the whole change is about 20 changed lines or fewer, in
+  files this session has already read, and a check that exists or is part of the
+  edit covers it. Run that check, and see a new one fail first. Do not split a
+  larger change to fit. This does not apply to a coordinator on a model its
+  provider file maps only to `planner.deep`, to work that qualifies for the
+  difficult tier, or to a fix that belongs to a worker already running;
 - the change is pure non-executable prose or a comment typo, with no behavior,
   tests, configuration, dependency, schema, or contract effect.
 
-`Small`, one-file, obvious, coupled, a deadline, or estimated briefing cost are not
-exceptions. A fallback requires concrete live evidence such as an unavailable tool,
+Beyond a tiny edit, `small`, one-file, obvious, coupled, a deadline, or estimated
+briefing cost are not exceptions. A fallback requires concrete live evidence such as an unavailable tool,
 an allowlist mismatch, or a dispatch error; a coordinator's assertion is not
 evidence. Escalate model strength or effort only when new context or observed
 evidence justifies it. Consequential non-routine work may use a stronger model, but

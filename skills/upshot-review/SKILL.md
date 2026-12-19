@@ -114,7 +114,8 @@ Do not ignore valid Critical or Important findings. If evidence is unavailable, 
 
 Before an accepted finding causes code or test edits, read
 [model routing](../../references/model-routing.md), record the route, and dispatch
-or reuse one edit-only worker for the related fix set. Keep its follow-up fixes with
+or reuse one edit-only worker for the related fix set, unless its tiny-edit
+exception applies to the whole set. Keep its follow-up fixes with
 that same worker; it owns the complete RED/GREEN cycle and does not delegate.
 
 Order multi-item feedback by dependency:

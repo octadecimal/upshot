@@ -11,6 +11,12 @@ before taking task actions, read them, and briefly announce their purpose. Reuse
 skills already read in this conversation. Do not load unrelated skills merely
 because a keyword appears.
 
+A slice owner that a build launched at a worker tier runs the coordinator's
+steps for its slice. Where this or another skill links model routing or CI
+completion as a whole, it reads only the sections its prompt names. It reads
+another section when its work reaches that case. A prompt that names none
+means reading both files in full.
+
 Before any edit, read [model routing](../../references/model-routing.md) and apply
 its required worker routing. This skill explicitly authorizes bounded delegation
 and model selection; the user does not need to mention agents. A dispatched

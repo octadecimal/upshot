@@ -117,8 +117,8 @@ checks from workflows, repository rules, and project guidance. Observe checks fo
 the current PR revision. While they run, follow the runnable testing preparation in
 [CI completion](../../references/ci-completion.md): start the applicable documented
 stack from the feature worktree and prepare a brief user checklist. Diagnose CI
-failures and dispatch or reuse one cheaper capable edit-only worker for each routine
-repair, including its focused RED/GREEN check; send follow-up fixes to that same
+failures and, unless the routing guide's tiny-edit exception applies, dispatch or
+reuse one cheaper capable edit-only worker for each routine repair, including its focused RED/GREEN check; send follow-up fixes to that same
 worker. The coordinator reviews, integrates, validates, pushes, and observes again.
 After a repair changes the revision, rebuild or restart the task-owned stack as
 needed and verify it serves the new head. Pending CI is ongoing work, not a handoff
