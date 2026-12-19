@@ -147,7 +147,7 @@ Rules:
 - **Status:** merged in #223
 - **Merge:** on green
 
-Added `tools/dashboard/build-hash.cjs` for deterministic dashboard build hashing and strict SemVer comparison, exposed `upshot_version`/`build_hash` in `server.cjs` and directional drift inspection with `--restart-if-stale` / `--allow-downgrade` in `start-server.cjs`, tracked private `state/staged-meta.json` across `stage.mjs`/`snapshot.mjs`/`api.mjs`, shipped `tools/dashboard/launcher.mjs` (`dashboard serve`, `status`, and `stop`), and added directional topbar `Restart` and `Reload` indicators beside `.brand-version` with documentation, privacy updates, and scenario `WD18`.
+Added `tools/dashboard/build-hash.cjs` for deterministic dashboard build hashing and strict SemVer comparison, exposed `upshot_version`/`build_hash` in `server.cjs` and directional drift inspection with `--restart-if-stale` / `--allow-downgrade` in `start-server.cjs`, tracked private `state/staged-meta.json` across `stage.mjs`/`snapshot.mjs`/`api.mjs`, shipped `tools/dashboard/launcher.mjs` (`dashboard serve`, `status`, and `stop`), and added directional topbar `Restart` and `Reload` indicators beside `.brand-version` with documentation, privacy updates, and scenario `WD19`.
 
 Rules:
 
