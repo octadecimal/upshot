@@ -121,6 +121,22 @@ Rules:
 - Start a brush only on the axis or a row track after six pixels of horizontal travel. Preserve nested control clicks and suppress the click following a drag.
 - Keep custom windows fixed across polls. Advance the live axis independently of observation evidence, anchor static snapshots to their observation time, and remove the clock and listeners on panel teardown.
 
+### Slice 5: Follow-up fixes for Timeline v2 zoom, drag Escape, live update, and pill width
+
+- **Status:** proposed
+
+**Outcome** Fix the post-merge defects reported by the Claude Opus 5.5 cross-provider review of `timeline-v2/4` in PR #226 (`Review: timeline-v2/4`, Dec 18, 2026) so zooming out preserves the viewed window, `Escape` mid-drag suppresses row selection, live `update()` refreshes do not discard active drags, and completed-plan `Complete · M/T merged` pills are not truncated on desktop.
+
+The slice covers:
+
+- Preserving the zoomed window when zooming out (`-`) after the live preset has moved past the saved custom range (`assets/work-dashboard/timeline-view.js`), instead of clamping to the newer preset window ("Zoom out can jump to a different time", PR #226 review).
+- Arming the one-shot post-drag click guard when `Escape` cancels an active `>= 6px` drag in `assets/work-dashboard/timeline-zoom.js` (and avoiding resetting an existing zoom on the same `Escape` press) so releasing over a row never fires `selectTask` ("Pressing Escape mid-drag still selects the row", PR #226 review).
+- Deferring or preserving an active brush across live `update()` refreshes in `assets/work-dashboard/timeline-view.js` and `assets/work-dashboard/timeline-zoom.js` so a 60-second poll does not discard a drag in progress ("A live refresh discards a drag in progress", PR #226 review).
+- Widening the desktop `.tl-status` column or adjusting `.tl-status` `max-width` in `assets/work-dashboard/timeline-view.css` so `Complete · M/T merged` pills are not truncated on viewports `>= 641px` ("The completed-plan pill is now cut off on desktop", PR #226 review).
+- Restoring keyboard focus cleanly when `+`, `-`, `Reset zoom`, or `Jump to Now ->` disables or disappears, replacing `"Outside Zoomed"` with `"Outside this window"`, and guarding `Escape` handling when closing the mobile inspector sheet.
+
+**Verify** `tests/timeline-view.test.mjs` verifies zoom-out containment after clock advancement, `Escape` mid-drag click suppression, `update()` mid-drag brush preservation, non-truncated `Complete · M/T merged` pill layout at `>= 641px`, and focus retention across zoom controls.
+
 ## Considered and set aside
 
 - **Keeping completed/merged items solely in `--dim` gray under a collapsed history accordion:** Set aside because merged plans and slices became visually indistinguishable from stale or inactive rows and disappeared from the default view.
