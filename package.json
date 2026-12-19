@@ -8,6 +8,7 @@
   },
   "files": [
     "tools/",
+    "dist/",
     "assets/work-dashboard/",
     "LICENSE-MIT",
     "NOTICE"

@@ -648,8 +648,9 @@ def diagram_program_hits(files: dict[str, str]) -> list[str]:
     return hits
 
 
-# The command docs/install.md gives for a Codex submission ZIP leaves out eleven paths, and nothing else.
+# The command docs/install.md gives for a Codex submission ZIP leaves out twelve paths, and nothing else.
 CODEX_ZIP_LEFT_OUT = (
+    "app/",
     ".claude-plugin/",
     "hooks.json",
     "scripts/claude-session-start.cjs",
@@ -709,6 +710,43 @@ def is_left_out(name: str) -> bool:
     return any(name == left or left.endswith("/") and name.startswith(left) for left in CODEX_ZIP_LEFT_OUT)
 
 
+# A Git dependency with any of these makes npm install its development packages first.
+ROOT_PACKAGE_FORBIDDEN_KEYS = (
+    "scripts", "workspaces", "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
+    "bundledDependencies", "bundleDependencies",
+)
+
+
+def root_package_problems(package: dict) -> list[str]:
+    """Each field of the root package.json that would make an install fetch packages or run something."""
+    return [f"package.json has {key}" for key in ROOT_PACKAGE_FORBIDDEN_KEYS if key in package]
+
+
+# How many tracked files each folder may hold. Only the user's review raises the whole repository's 512.
+# The cutover slice of the 4.0 plan raises app/ to 165.
+FILE_BUDGET = {"": 512, "app/": 125, "dist/": 40}
+# Files that may pass 256 KiB, which holds a submission for a reviewer and does not block it.
+#   - Decision 43 of the 2.0 plan keeps the hash file in one piece. Git stores it as 300,365 bytes.
+#   - React DOM is one module, which no bundler can split, and minifying it would hide code from a scan.
+#   - The lockfile grows with the lint and browser test tools.
+LARGE_FILES = ("tests/baseline-line-hashes.txt", "dist/client/react-dom.js", "app/package-lock.json")
+IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
+
+def budget_problems(names: list[str], sizes: dict[str, int]) -> list[str]:
+    """Each folder with too many tracked files, and each large file that is not on the list."""
+    problems = []
+    for folder, limit in FILE_BUDGET.items():
+        count = sum(name.startswith(folder) for name in names)
+        if count > limit:
+            problems.append(f"{folder or 'the repository'} holds {count} files, and the limit is {limit}")
+    problems += [
+        f"{name} is 256 KiB or more" for name, size in sorted(sizes.items())
+        if size >= 256 * 1024 and PurePosixPath(name).suffix.lower() not in IMAGES and name not in LARGE_FILES
+    ]
+    return problems
+
+
 INLINE_DESTINATION = re.compile(r"!?\[[^\]]*\]\(\s*(?:<([^>\n]*)>|([^)\s]+))(?:\s+[^)]*)?\)")
 REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[[^\]]+\]:[ \t]*(?:<([^>\n]*)>|(\S+))(?:[ \t]+.*)?$", re.M)
 
@@ -727,7 +765,7 @@ def codex_zip_problems(files: dict[str, bytes], tracked: Iterable[str]) -> list[
     for name in sorted(files):
         path = PurePosixPath(name)
         if is_left_out(name):
-            problems.append(f"{name}: belongs to the Claude package, which the Codex ZIP leaves out")
+            problems.append(f"{name}: is in a path that the Codex ZIP leaves out")
         if "hooks" in path.parts[:-1]:
             problems.append(f"{name}: is in a hooks folder")
         if path.name in CODEX_ZIP_FORBIDDEN_NAMES:
@@ -768,7 +806,7 @@ def codex_zip_problems(files: dict[str, bytes], tracked: Iterable[str]) -> list[
             if parsed.scheme or target.startswith(("//", "#")) or not parsed.path:
                 continue
             linked = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(parsed.path)))
-            if linked == ".claude-plugin" or is_left_out(linked):
+            if is_left_out(linked) or is_left_out(f"{linked}/"):
                 problems.append(f"{name}: links {target}, which the ZIP leaves out")
 
     for name in CODEX_ZIP_REQUIRED:
@@ -870,17 +908,23 @@ class PackageTests(unittest.TestCase):
     def test_npm_package_holds_the_tools_and_license_notices(self) -> None:
         # A Git install packs the repository, so `files` decides what a pinned `npx` installs.
         package = json.loads((PLUGIN_ROOT / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(package["files"], ["tools/", "assets/work-dashboard/", "LICENSE-MIT", "NOTICE"])
+        self.assertEqual(package["files"], ["tools/", "dist/", "assets/work-dashboard/", "LICENSE-MIT", "NOTICE"])
         self.assertEqual(package["bin"], {"upshot": "tools/upshot.mjs"})
         self.assertTrue((PLUGIN_ROOT / "tools" / "upshot.mjs").is_file())
         # Claude's plugin reference: claude.ai does not install a plugin that has this folder.
         self.assertFalse((PLUGIN_ROOT / "bin").exists(), "the bin folder is back")
-        for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundledDependencies"):
-            self.assertNotIn(key, package)
-        # Git installs run these, so none may exist.
-        for script in ("prepare", "prepack", "install", "preinstall", "postinstall"):
-            self.assertNotIn(script, package.get("scripts", {}))
+        self.assertEqual(root_package_problems(package), [])
         self.assertEqual(package["version"], self.manifest["version"])
+
+    def test_the_root_package_check_fails_on_each_field_that_would_install_the_toolchain(self) -> None:
+        # npm installs every development package of a Git dependency that has one of these, so the
+        # toolchain of the built files stays in app/.
+        for script in ("build", "prepare", "prepack", "install", "test"):
+            with self.subTest(script=script):
+                self.assertEqual(root_package_problems({"scripts": {script: "node x.mjs"}}), ["package.json has scripts"])
+        for key in ("workspaces", "dependencies", "devDependencies", "optionalDependencies", "bundleDependencies"):
+            with self.subTest(key=key):
+                self.assertEqual(root_package_problems({key: {}}), [f"package.json has {key}"])
 
     def test_claude_marketplace_lists_repo_plugin(self) -> None:
         market = json.loads(CLAUDE_MARKETPLACE_PATH.read_text(encoding="utf-8"))
@@ -1781,17 +1825,8 @@ class PackageTests(unittest.TestCase):
         # Anthropic's pre-submission checklist: 512 files or fewer, each file that is not an image
         # or a font under 256 KiB, and a README of at least 40 words outside code blocks.
         names = tracked_files(PLUGIN_ROOT)
-        self.assertLessEqual(len(names), 512)
-        images = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
-        large = sorted(
-            name for name in names
-            if PurePosixPath(name).suffix.lower() not in images and (PLUGIN_ROOT / name).is_file()
-            and (PLUGIN_ROOT / name).stat().st_size >= 256 * 1024
-        )
-        # The hash file is over the limit, which holds a submission for a reviewer and does not block it.
-        # Decision 43 of the 2.0 plan keeps it one file. Git stores it as 300,365 bytes, and a Windows
-        # checkout shows more because each line there ends in two bytes.
-        self.assertEqual(large, ["tests/baseline-line-hashes.txt"])
+        sizes = {name: (PLUGIN_ROOT / name).stat().st_size for name in names if (PLUGIN_ROOT / name).is_file()}
+        self.assertEqual(budget_problems(names, sizes), [])
         self.assertEqual([name for name in names if PurePosixPath(name).suffix.lower() == ".zip"], [])
         self.assertIn("*.zip", (PLUGIN_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
         readme = prose_markdown((PLUGIN_ROOT / "README.md").read_text(encoding="utf-8"))
@@ -1842,6 +1877,24 @@ class PackageTests(unittest.TestCase):
         ):
             with self.subTest(version=version, skills=skills, catalog=catalog):
                 self.assertTrue(readme_catalog_problems(catalog, version, skills))
+
+    def test_the_budget_check_fails_past_each_limit(self) -> None:
+        def files(folder: str, count: int) -> list[str]:
+            return [f"{folder}{number}.txt" for number in range(count)]
+
+        self.assertEqual(budget_problems(files("docs/", 512), {}), [])
+        self.assertEqual(budget_problems(files("docs/", 513), {}), ["the repository holds 513 files, and the limit is 512"])
+        self.assertEqual(budget_problems(files("dist/", 41), {}), ["dist/ holds 41 files, and the limit is 40"])
+        self.assertEqual(budget_problems(files("app/", 126), {}), ["app/ holds 126 files, and the limit is 125"])
+        limit = 256 * 1024
+        self.assertEqual(budget_problems([], {"dist/x.mjs": limit - 1, "assets/x.png": limit, **dict.fromkeys(LARGE_FILES, limit)}), [])
+        self.assertEqual(budget_problems([], {"dist/x.mjs": limit}), ["dist/x.mjs is 256 KiB or more"])
+
+    def test_app_and_dist_have_lf_line_endings(self) -> None:
+        for name in ("app/package.json", "app/client/main.tsx", "dist/command.mjs", "dist/client/index.css", "dist/build.json"):
+            with self.subTest(name=name):
+                shown = subprocess.run(["git", "check-attr", "eol", "--", name], cwd=PLUGIN_ROOT, check=True, capture_output=True, text=True).stdout
+                self.assertEqual(shown.strip(), f"{name}: eol: lf")
 
     def test_install_guide_states_the_package_version_and_skill_count(self) -> None:
         guide = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8")
@@ -1915,6 +1968,10 @@ class PackageTests(unittest.TestCase):
         cases["link to the Claude folder"] = (
             {**real, "docs/install.md": real["docs/install.md"] + b"\n[x](../.claude-plugin)\n"}, ("docs/install.md",),
         )
+        cases["adds a source file of the app"] = ({**real, "app/package.json": b"{}"}, ("app/package.json",))
+        cases["link to the app's source"] = (
+            {**real, "README.md": real["README.md"] + b"\n[x](app/package.json) [y](app)\n"}, ("links app/package.json", "links app,"),
+        )
         cases["link to the Claude hook"] = (
             {**real, "README.md": real["README.md"] + b"\n[x](scripts/claude-session-start.cjs)\n"},
             ("README.md", "scripts/claude-session-start.cjs"),
@@ -1978,6 +2035,7 @@ class PackageTests(unittest.TestCase):
                 must_fail(files, *named)
 
         built = {
+            "the app's source is not left out": ([a for a in command if a != ":!app"], "app/"),
             "the Claude folder is not left out": ([a for a in command if a != "':!.claude-plugin'" and a != ":!.claude-plugin"], ".claude-plugin"),
             "hooks.json is not left out": ([a for a in command if a != "':!hooks.json'" and a != ":!hooks.json"], "hooks.json"),
             "the Claude activity hook is not left out": (

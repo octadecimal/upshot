@@ -230,7 +230,7 @@ OpenAI's directory takes a ZIP file, and it refuses one that holds a lifecycle
 hook. Build the ZIP from the tag, at the repository's root:
 
 ```text
-git archive --format=zip --output=upshot-codex-3.5.0.zip <tag> -- . ':!.claude-plugin' ':!hooks.json' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs' ':!scripts/claude-activity-hook.cjs' ':!tests/claude-activity-hook.test.cjs' ':!scripts/antigravity-activity-hook.cjs' ':!tests/antigravity-activity-hook.test.cjs' ':!scripts/activity-hook-core.cjs' ':!scripts/codex-activity-hook.cjs' ':!tests/codex-activity-hook.test.cjs'
+git archive --format=zip --output=upshot-codex-3.5.0.zip <tag> -- . ':!app' ':!.claude-plugin' ':!hooks.json' ':!scripts/claude-session-start.cjs' ':!tests/claude-session-start.test.cjs' ':!scripts/claude-activity-hook.cjs' ':!tests/claude-activity-hook.test.cjs' ':!scripts/antigravity-activity-hook.cjs' ':!tests/antigravity-activity-hook.test.cjs' ':!scripts/activity-hook-core.cjs' ':!scripts/codex-activity-hook.cjs' ':!tests/codex-activity-hook.test.cjs'
 ```
 
 Type it as one line in PowerShell or a POSIX shell. `cmd.exe` does not read
@@ -239,7 +239,9 @@ single quotes, so use one of those two.
 - `git archive` packs only tracked files, so the ZIP holds no cache, worktree,
   or local state. With no `--prefix`, `.codex-plugin/plugin.json` sits where
   Codex looks for it, and the ZIP has no `plugin.json` at its root.
-- The command leaves out eleven paths: `.claude-plugin/`, which holds the
+- The command leaves out twelve paths: `app/`, the TypeScript source of the
+  built files in `dist/`, which are readable and run without it;
+  `.claude-plugin/`, which holds the
   manifest that declares the Claude hooks and the Claude marketplace file;
   plugin-root `hooks.json`, which declares the Antigravity opt-in activity hook;
   the Claude, Antigravity, and Codex hook scripts and shared hook runtime helper; and
@@ -254,7 +256,7 @@ single quotes, so use one of those two.
 
 No ZIP is tracked: `.gitignore` lists `*.zip`. A package test builds this ZIP
 with the command above and fails when it holds a hook, lacks a file the Codex
-manifest names, or differs from the tracked files without those eleven paths.
+manifest names, or differs from the tracked files without those twelve paths.
 
 What the plugin runs, for a directory's review:
 

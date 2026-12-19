@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"], "tsBuildInfoFile": "../node_modules/.cache/types/server.tsbuildinfo" },
+  "include": ["**/*.ts"],
+  "references": [{ "path": "../shared" }]
+}

@@ -12,6 +12,10 @@ With `--strict`, the run also needs the lowest supported Node.js and Python vers
 interpreter that holds no Python package but the installer. The CI does this before any
 `pip install`. Without it, the run suits a developer's machine, which holds more.
 
+It also checks the built files in `dist/`, which may hold reviewed, bundled packages: each must match
+the build record, load only built-in modules and files beside it, and run from a copy of every host's
+layout.
+
 This file imports only the Python standard library: it runs before any package is installed.
 """
 from __future__ import annotations
@@ -32,6 +36,8 @@ import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+import built_files
 
 ROOT = Path(__file__).resolve().parents[1]
 LOWEST_NODE = 24
@@ -1060,7 +1066,9 @@ def packages_part(strict: bool, problems: list[str]) -> None:
         settle(problems, *package_problems(names))
     else:
         print(f"The interpreter holds {len(names)} package(s). The check needs --strict, so it is skipped.")
-    for folder in (ROOT, ROOT / "tests" / "fixtures" / "sample-repo"):
+    # Strict runs come before the toolchain is installed, so nothing in app/ can be what makes dist/ run.
+    toolchain = (ROOT / "app",) if strict else ()
+    for folder in (ROOT, ROOT / "tests" / "fixtures" / "sample-repo", *toolchain):
         if (folder / "node_modules").exists():
             settle(problems, f"{folder / 'node_modules'} exists: no Node.js package may be installed")
 
@@ -1303,6 +1311,13 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         settle(problems, *unreached_problems(step, node_helpers(step), loaded_scripts(Path(folder))))
 
 
+def built_files_part(narrow: Narrow, problems: list[str]) -> None:
+    """The files in dist/ hold reviewed, bundled packages, so they have checks of their own in built_files.py."""
+    heading("The built files")
+    settle(problems, *built_files.folder_problems(built_files.DIST), *built_files.import_problems(built_files.DIST))
+    settle(problems, *built_files.run_problems(narrow.node, narrow.env))
+
+
 def main(arguments: list[str]) -> int:
     if set(arguments) - {"--strict"}:
         print(__doc__, file=sys.stderr)
@@ -1318,6 +1333,7 @@ def main(arguments: list[str]) -> int:
             reach_part(narrow, problems)
             narrow_proof_part(narrow, strict, problems)
             helpers_part(narrow, problems)
+            built_files_part(narrow, problems)
     print()
     if problems:
         print(f"{len(problems)} problem(s):")

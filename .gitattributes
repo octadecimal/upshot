@@ -6,3 +6,5 @@ skills/upshot-tasks/scripts/* text eol=lf
 LICENSE text eol=lf
 LICENSE-MIT text eol=lf
 tests/fixtures/** text eol=lf
+app/** text=auto eol=lf
+dist/** text eol=lf
