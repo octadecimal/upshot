@@ -134,6 +134,25 @@ class ImportTests(Temporary):
             with self.subTest(text=text):
                 self.assertIn("not declared to start programs", "".join(self.problems(text + "\n")))
 
+    def test_a_windows_program_that_the_module_is_not_declared_to_name_fails(self) -> None:
+        for text in ('const a = systemProgram("schtasks.exe");', "const a = `powershell.exe`;", 'const a = "C:\\\\Windows\\\\System32\\\\reg.exe";'):
+            with self.subTest(text=text):
+                problems = self.problems(text + "\n")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("names the program", problems[0])
+        write(self.root, {"a.mjs": "export {};\n", "programs.mjs": 'const a = [systemProgram("reg.exe"), systemProgram("rundll32.exe")];\n'})
+        self.assertEqual(import_problems(self.root), [])
+
+    def test_the_login_script_uses_only_the_standard_library_and_starts_only_what_the_launcher_needs(self) -> None:
+        write(self.root, {"login.pyw": "import json\nimport subprocess\nimport requests\nfrom numpy import array\n"})
+        self.assertEqual(import_problems(self.root), [
+            "login.pyw:3: loads requests, which is not in the Python standard library",
+            "login.pyw:4: loads numpy, which is not in the Python standard library",
+        ])
+        source = (ROOT / "app" / "server" / "login" / "login.pyw").read_text(encoding="utf-8")
+        write(self.root, {"login.pyw": source})
+        self.assertEqual(import_problems(self.root), [])
+
     def test_text_that_a_validator_would_write_out_is_not_an_import(self) -> None:
         self.assertEqual(self.problems('equal.code = "require(\\"ajv/dist/runtime/equal\\").default";\n'), [])
         self.assertEqual(self.problems("const line = (path) => `const a = require('${path}')`;\n"), [])

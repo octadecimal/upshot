@@ -13,7 +13,7 @@ export const buildInfoSchema = z.object({
 
 export type BuildInfo = z.infer<typeof buildInfoSchema>;
 
-export function describeBuild(info: BuildInfo): string {
+export function describeBuild(info: Pick<BuildInfo, "version" | "build" | "ready">): string {
   const preview = info.ready ? "" : ", a preview";
   return `Upshot dashboard ${info.version} (build ${info.build}${preview})`;
 }

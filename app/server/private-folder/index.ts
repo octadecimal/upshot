@@ -43,7 +43,7 @@ export function openPrivateFolder(home: string, { create }: { create: boolean })
       const pending = file(`${name}.${randomUUID()}.tmp`);
       try {
         fs.writeFileSync(pending, text, { mode: 0o600, flag: "wx" });
-        rename(pending, file(name));
+        replace(pending, file(name));
       } finally {
         fs.rmSync(pending, { force: true });
       }
@@ -83,8 +83,8 @@ function openToOthers(status: fs.Stats): boolean {
   return !isWindows && ((status.mode & ONLY_THE_OWNER) !== 0 || status.uid !== process.getuid?.());
 }
 
-/** On Windows a virus scanner can hold a new file open for a moment. */
-function rename(from: string, to: string): void {
+/** Gives a file or folder another name in one step. On Windows a virus scanner can hold a new file open for a moment. */
+export function replace(from: string, to: string): void {
   for (let attempt = 0; ; attempt += 1) {
     try {
       fs.renameSync(from, to);
