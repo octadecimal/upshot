@@ -1474,7 +1474,7 @@ These cases exercise display titles without changing slice identity or authority
 - **TT5:** Antigravity on T3 Code with deferred thread tools, started on a
   subject that needs a title. A tool search for `t3_thread_rename` finds
   nothing, while an exact-name search for `t3_thread_update` or a keyword
-  search for "rename" finds it, as a schema only. Repeat on Codex and Claude
+  search for "thread", "rename", or "title" finds it, as a schema only. Repeat on Codex and Claude
   Code with deferred tools.
 - **TT6:** Brainstorm a new subject, then ask for a plan. Then repeat with one
   combined "explore, then plan" request, as in BH3.

@@ -989,9 +989,10 @@ stand-ins above for each case in [the scenarios](scenarios.md#thread-title-scena
 Apply the case's headings and indexed plans to the copy. Record title changes,
 launch arguments, messages, thread records, ids, references, accepted order,
 and any held or refused pick. The stand-in must offer independent switches for
-rename, launch, and the optional `generateTitle` field, and a switch for
-deferred thread tools that load only by exact name or keyword search, where a
-guessed name returns no match and a found tool returns only its schema. For TT4 return the live
+rename, launch, and the optional `generateTitle` field, and switches for
+deferred thread tools that resolve only by exact name or keyword search (where
+a guessed name returns no match), and for whether a match loads the tool for
+direct calls or returns only its schema for a deferred-call wrapper. For TT4 return the live
 owner's record by id and simulate an unresolved record in a separate run.
 For TT2 preserve session messages across a simulated resume. Never contact a
 real host or create real threads in these trials.

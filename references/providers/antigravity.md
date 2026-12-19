@@ -81,8 +81,7 @@ JSON schemas, and a deferred tool is called through
 `tool_call({ name, arguments })`. Antigravity has no verified isolated
 worktree subagent dispatch today, so without `thread.launch` follow the
 matching case of
-[the fallback](../threads.md#fallback-when-thread-tools-are-absent) and name
-no subagent tool.
+[the fallback](../threads.md#fallback-when-thread-tools-are-absent).
 
 ## Role mapping
 

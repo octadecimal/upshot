@@ -185,7 +185,7 @@ def thread_tools_problems(text: str) -> list[str]:
     section = re.search(r"^## Thread tools\n(.*?)(?=^## |\Z)", text, re.S | re.M)
     if not section:
         problems.append("has no Thread tools section")
-    elif "../threads.md#host-thread-tools" not in section[1]:
+    elif "(../threads.md#host-thread-tools)" not in section[1]:
         problems.append("Thread tools does not link the host table")
     return problems
 
@@ -1363,8 +1363,11 @@ class PackageTests(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertEqual(thread_tools_problems(path.read_text(encoding="utf-8")), [])
         good = "## Thread tools\n\nSee [the host table](../threads.md#host-thread-tools).\n"
+        self.assertEqual(thread_tools_problems(good), [])
         copied = good + "\n| Key | Tool |\n| --- | --- |\n| `thread.rename` | `t3_thread_update` |\n"
         self.assertEqual(thread_tools_problems(copied), ["defines its own thread-tools table"])
+        elsewhere = good + "\n## Other\n\n| Key | Tool |\n| --- | --- |\n| `thread.send` | `t3_thread_send` |\n"
+        self.assertEqual(thread_tools_problems(elsewhere), ["defines its own thread-tools table"])
         self.assertEqual(thread_tools_problems("## Other\n"), ["has no Thread tools section"])
         self.assertEqual(thread_tools_problems("## Thread tools\n\nNo link.\n"),
                          ["Thread tools does not link the host table"])
