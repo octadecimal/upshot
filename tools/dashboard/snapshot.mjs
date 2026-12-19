@@ -34,6 +34,20 @@ const text = value => typeof value === 'string' && value.trim() ? value : undefi
 const poolIds = value => list(value).filter(text).map(normalizePoolId);
 const iso = value => Number.isFinite(value) && Math.abs(value) <= 8.64e15 ? new Date(value).toISOString() : null;
 
+let cachedUpshotVersion;
+
+function readUpshotVersion() {
+  if (cachedUpshotVersion !== undefined) return cachedUpshotVersion;
+  try {
+    const raw = readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
+    const parsed = JSON.parse(raw);
+    cachedUpshotVersion = text(parsed?.version) ?? null;
+  } catch {
+    cachedUpshotVersion = null;
+  }
+  return cachedUpshotVersion;
+}
+
 function keyed(records, key) {
   return new Map(list(records).filter(record => text(record?.[key])).map(record => [record[key], record]));
 }
@@ -318,7 +332,16 @@ export function buildDashboardSnapshot(entries, evidence, projectId, now = Date.
       ? 'complete' : 'incomplete',
     verified: projects.reduce((sum, project) => sum + project.activeCount.verified, 0),
   };
-  return { version: 1, observedAt: iso(now), projectId, projects, activeCount, ...capacity };
+  const upshotVersion = readUpshotVersion();
+  return {
+    version: 1,
+    ...(upshotVersion ? { upshotVersion } : {}),
+    observedAt: iso(now),
+    projectId,
+    projects,
+    activeCount,
+    ...capacity,
+  };
 }
 
 function wilsonInterval95(successes, samples) {

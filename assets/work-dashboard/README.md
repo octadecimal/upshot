@@ -81,7 +81,7 @@ strings.
 
 | Record | Fields |
 | --- | --- |
-| Snapshot | `observedAt`, `projects`, `pools`, `activeCount`, optional `insights`, `uiPrefs`, `uiPrefsRevision` |
+| Snapshot | `observedAt`, `projects`, `pools`, `activeCount`, optional `upshotVersion`, `insights`, `uiPrefs`, `uiPrefsRevision` |
 | Project | `id`, `name`, `activeCount`, optional `title`, `status`, `progress` (`completed`, `total`, `inProgress`), `tasks`, `poolIds`, `decision`, `sources`, and `slices` |
 | Task | `title`, optional `status`, `active` (defaults to true), `activityEvidence`, `startedAt`, `endedAt`, `harness`, `model`, `subscription`, `poolId`/`poolIds`, `role`, `rationale`, `sliceRef`, `learning` (`summary`, `detail`) |
 | Pool | `id`, optional `groupId`, `provider`, `name`, `window`, `remaining`, `unit` (`%` for percentages), `reserved`, `available`, `observedAt`, `resetAt`, `stale` |
