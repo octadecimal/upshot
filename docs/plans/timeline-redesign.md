@@ -1,9 +1,15 @@
 # Timeline and shell redesign
 
-**Status:** proposed
+**Status:** superseded
+
+Replaced on Dec 19, 2026 by [Upshot 4.0 dashboard](dashboard-4.md), before any
+slice was built. The design approved here stays approved, and that plan carries
+these decisions over. Its Slices 8 and 9 still use the slice text below as their
+behavior specification, with
+[the changes it lists](dashboard-4.md#what-carries-over-from-the-timeline-redesign).
 
 Proposed on Dec 19, 2026 from design study `tl-redesign`, revision 2, which
-the user approved that day. No slices are authorized.
+the user approved that day.
 
 [Planning index](../plans.md)
 
@@ -195,7 +201,7 @@ Shared files and merge order:
 
 ### Slice 1: Timeline model helpers for the redesign
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/8](dashboard-4.md#slice-8-desktop-timeline)
 
 **Outcome** `timeline-model.js` provides every derived value the redesigned
 rows, inspector and overview read, as pure zero-DOM helpers with tests.
@@ -240,7 +246,7 @@ segments and with only historical ones. Existing model tests pass unchanged.
 
 ### Slice 2: Bars, rows and color encoding
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/8](dashboard-4.md#slice-8-desktop-timeline)
 - **Depends on:** Slice 1
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/2.html)
@@ -316,7 +322,7 @@ mockup at 1440px and 390px.
 
 ### Slice 3: Plan preview lanes and ad-hoc order
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/8](dashboard-4.md#slice-8-desktop-timeline)
 - **Depends on:** Slice 2
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/3.html)
@@ -357,7 +363,7 @@ against the mockup.
 
 ### Slice 4: Timeline header, Live and grid layer
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/8](dashboard-4.md#slice-8-desktop-timeline)
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/4.html)
 
@@ -428,7 +434,7 @@ rewritten.
 
 ### Slice 5: Timeline inspector cards
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/9](dashboard-4.md#slice-9-timeline-inspector-and-phone-timeline)
 - **Depends on:** Slice 2
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/5.html)
@@ -478,7 +484,7 @@ synthetic dashboard against the mockup.
 
 ### Slice 6: One top bar
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/5](dashboard-4.md#slice-5-app-shell-and-shared-components)
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/6.html)
 
@@ -512,7 +518,7 @@ row. Walk `WD2` at desktop and phone widths.
 
 ### Slice 7: Running and capacity controls
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/7](dashboard-4.md#slice-7-running-work-and-quota-screens)
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/7.html)
 
@@ -551,7 +557,7 @@ outside-click closing with the mobile sheet open.
 
 ### Slice 8: Connection control
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/4](dashboard-4.md#slice-4-live-stream-and-connection-state)
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/8.html)
 
@@ -587,7 +593,7 @@ coverage rows in the popover, and the root attribute in each state.
 
 ### Slice 9: Inspector rail: close, hide and overview
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/9](dashboard-4.md#slice-9-timeline-inspector-and-phone-timeline)
 - **Depends on:** Slice 1
 
 Mockup: [Study tl-redesign, revision 2](mockups/timeline-redesign/9.html)
@@ -641,7 +647,7 @@ no "Sticky" tag or pin on any tab.
 
 ### Slice 10: Documentation and screenshots
 
-- **Status:** proposed
+- **Status:** superseded by [dashboard-4/17](dashboard-4.md#slice-17-cutover-to-the-new-dashboard)
 - **Depends on:** Slice 2, Slice 3, Slice 4, Slice 5, Slice 7, Slice 8, and
   Slice 9
 
