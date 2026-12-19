@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the live data, the demo, and the questions, replies and comments of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the 4.0 preview: its live data, the demo, the quota readings, its
+questions, replies and comments, and starting it at login.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -663,11 +664,12 @@ Each part below says what the preview does with your data once that part exists.
   before every other request, the server proves that it is yours.
   - **In your browser.** So that the page can show the last data while the server is away, the
     browser keeps it in its storage for one day, with its time: the project names, plan and
-    slice titles and states, tasks, capacity readings, and the questions with your replies and
-    comments. It holds no plan text, also not the words that a comment is about, and no list of
-    your devices. The copy is deleted when you sign out, when the page finds
-    it a day old or damaged, and when the page opens without a sign-in. If you never open the
-    page again, it stays until you clear the browser's data for this address.
+    slice titles and states, tasks, capacity readings, whether each quota reader is on and
+    why its last try failed, and the questions with your replies and comments. It holds no
+    plan text, also not the words that a comment is about, and no list of your devices. The
+    copy is deleted when you sign out, when the page finds it a day old or damaged, and when
+    the page opens without a sign-in. If you never open the page again, it stays until you
+    clear the browser's data for this address.
   - **The address.** Your browser keeps the project, plan and screen that you look at in the
     page's address, so they are also in the browser's history. While a tab is open it also
     keeps how far you scrolled on each screen, in that tab's session storage. Closing the tab
@@ -676,10 +678,34 @@ Each part below says what the preview does with your data once that part exists.
     keeps the app's own files in a browser and never an answer of the server. This PC's server
     does not give it out, so nothing uses it until phone access exists.
 - **The demo.** `upshot dashboard next --demo` starts a second server over invented projects. It
-  reads none of your projects. Its home is a new temporary folder named `upshot-demo-…`, which
-  is deleted when you run `upshot dashboard next --demo stop` or the server ends normally.
+  reads none of your projects and runs no provider's program. Its home is a new temporary
+  folder named `upshot-demo-…`, which is deleted when you run
+  `upshot dashboard next --demo stop` or the server ends normally.
   `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
-- **Quota.** Not in the preview yet.
+- **Quota.** Off for each provider until you turn it on, with
+  `upshot dashboard next quota enable <provider>` or in the dashboard's settings once they
+  exist. Upshot then runs the provider's own program on your PC and reads the limits that it
+  prints: `codex app-server` for Codex, `claude -p /usage` for Claude and
+  `agy usage --json` for Antigravity. While the dashboard's server runs, it does this every
+  minute when a page is open or work is running, and every five minutes otherwise.
+  `upshot quota read` also does it when the last reading is too old.
+  - **What reaches the provider.** The program asks its own provider with the sign-in it
+    already has, as it does when you use it. Upshot sends nothing of its own, and it never
+    reads, refreshes or stores a sign-in or a credential file. It tells Claude Code to run
+    no hooks and to save no session, and it passes on no API key. If a reply from Claude
+    Code shows a cost, a turn or a token, or anything in those fields that is not clearly
+    zero, the reader turns itself off and says why.
+  - **What is kept.** `dashboard.sqlite` holds, for each provider, whether you turned it on,
+    the name of the subscription as Upshot stores it, the last reading with each limit's
+    percentage and reset time, when it was last read, why the last try failed, and whether
+    credits can be spent once a limit is reached. For Claude that is your own answer and its
+    date. For Codex it comes from the program, whose amounts are dropped. For Antigravity,
+    Upshot reads the one key `useG1Credits` in its settings file. Your name and address are
+    not kept.
+  - **Your control.** `upshot dashboard next quota disable <provider>` turns a reader off and
+    deletes its reading and what it learned about credits. The subscription's name and your
+    own answer about Claude's credits stay in the file, and the answer counts only while the
+    reader is on. Choosing another subscription deletes the answer too.
 - **Projects, plans and running work.** The server that `upshot dashboard next` starts
   reads the same files as today's dashboard, for as long as it runs: your registered
   projects, reported tasks and capacity readings. The page shows them. With read-only
@@ -713,7 +739,30 @@ Each part below says what the preview does with your data once that part exists.
     read marks of a text that is no longer current and keys that nothing uses. What
     still waits stays until it is handled. When you remove a project from the dashboard,
     all its items go.
-- **Starting at login.** Not in the preview yet.
+- **Starting at login.** Off until you turn it on, with `upshot dashboard next startup
+  enable`. Installing, updating or opening the dashboard never does. It works on Windows
+  only so far, and needs no administrator.
+  - **What it adds.** One value named `Upshot dashboard` under your account's `Run` key in
+    the Windows registry, which Windows also lists under Settings > Apps > Startup, and a
+    shortcut with that name in your Start menu, which opens the dashboard. In
+    `~/.upshot-dashboard/app/` it keeps at most two copies of the built files, a small
+    launcher, a script that starts it, and `startup.json`. That file holds the versions, the
+    paths of your Node.js and Python, and the time, the build and a short error code of the
+    last crash and of each build that kept crashing.
+  - **What runs.** At login Windows starts your Python without a window, which starts the
+    launcher with your Node.js. The launcher keeps the dashboard's server running and starts
+    it again after a crash. The dashboard also starts Windows' own `reg.exe` to read, add and
+    remove its value, and reads the switch that Windows keeps beside it.
+  - **Updates.** `upshot dashboard next` copies a newer version from your installed plugin
+    and lets it take over. Nothing is downloaded.
+  - **Turning it off.** `upshot dashboard next startup disable` removes the value, the
+    shortcut, the copies, the launcher and the script, and stops the server. `startup.json`
+    stays only when a build kept crashing, so that it is not started again. If a part cannot
+    be removed, the command removes the others and names it. A server that stops while the
+    value is gone removes the copies, the launcher and the script too. A link in place of a
+    copy is left alone, with everything behind it. Run the command before you
+    remove the plugin. Afterwards you can turn the entry off under Settings > Apps > Startup,
+    and delete the shortcut and the folder.
 - **Phone access.** Not in the preview yet.
 
 ## Contact

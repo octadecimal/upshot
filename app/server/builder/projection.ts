@@ -4,6 +4,7 @@ import { type AvailableProject, graphSchema, milestoneSchema, planSchema, type P
 import { type QuotaPool, quotaPoolSchema, type QuotaSection, quotaSectionSchema, quotaWindowSchema } from "../../shared/quota.ts";
 import type { Report } from "../protocol/index.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
+import { timeSchema } from "../../shared/values.ts";
 
 /*
  * The 3.x snapshot leaves a field out where a contract says null, and some fields have another name there.
@@ -120,7 +121,9 @@ function poolsOf(rows: readonly Fields[]): QuotaPool[] {
     const pool = pick(quotaPoolSchema, { ...row, id: row["groupId"], windows: [] });
     const known = pools.get(pool.id) ?? pool;
     pools.set(pool.id, known);
-    known.windows.push(pick(quotaWindowSchema, { ...row, stale: row["stale"] === true }));
+    // 3.x stores a reset in any year. One that cannot be written as a date must not cost the other readings.
+    const resetAt = timeSchema.safeParse(row["resetAt"]).data;
+    known.windows.push(pick(quotaWindowSchema, { ...row, resetAt, stale: row["stale"] === true }));
   }
   return [...pools.values()].sort((a, b) => a.id < b.id ? -1 : 1);
 }

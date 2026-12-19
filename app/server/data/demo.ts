@@ -32,12 +32,13 @@ export function openDemoCore({ home, build, version, runId = randomUUID(), scena
   const database = openDatabase(openPrivateFolder(home, { create: true }).path);
   for (const { name, data } of demo.sections) if (name === "inbox") seedInbox(database, data);
   return {
+    home,
+    isDemo: true,
     sections,
     database,
     plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan && isSameSource(one.source, source)) ?? null,
     isRegistered: (projectId) => demo.sections.some(({ name }) => name === `project:${projectId}`),
     now: () => demo.now,
-    isDemo: true,
     refresh: () => Promise.resolve(),
     close: () => {
       database.close();
