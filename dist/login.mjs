@@ -837,6 +837,7 @@ const replySchema$1 = object({
 	id: idSchema,
 	target: replyTargetSchema,
 	body: replyBodySchema,
+	optionLabel: lineSchema(120).optional(),
 	version: int().positive(),
 	state: _enum([
 		"waiting",
@@ -1415,7 +1416,7 @@ var Inbox = class {
 				if (isSameTarget(saved.reply.target, target)) return saved.reply;
 				throw new Refused("conflict", "edited", "Something else was saved under this ID.");
 			}
-			const reply = {
+			const reply = withLabel({
 				id,
 				target: target.kind === "question" ? this.#openTarget(sql, target, body) : commentTarget(target, body, placeOf),
 				body,
@@ -1429,7 +1430,7 @@ var Inbox = class {
 				doneAt: null,
 				outdatedAt: null,
 				result: null
-			};
+			}, this.#optionsOf(sql, target));
 			addReply(sql, reply);
 			return reply;
 		});
@@ -1446,12 +1447,12 @@ var Inbox = class {
 			if (reply.version !== version) throw new Refused("conflict", "edited", "This was edited somewhere else. Your text was not sent.");
 			if (reply.target.kind === "question") checkBody(this.#heldQuestion(sql, reply.target.questionId).question, body);
 			else checkComment(body);
-			const edited = {
+			const edited = withLabel({
 				...reply,
 				body,
 				from,
 				version: version + 1
-			};
+			}, this.#optionsOf(sql, reply.target));
 			saveReply(sql, edited, takenBy);
 			return edited;
 		});
@@ -1564,6 +1565,9 @@ var Inbox = class {
 		if (held === void 0) throw new Refused("not-found", "not-found", "There is no such reply or comment. Its project may have been removed, or it ended more than 30 days ago.");
 		return held;
 	}
+	#optionsOf(sql, target) {
+		return target.kind === "question" ? this.#heldQuestion(sql, target.questionId).question.options : [];
+	}
 	#ownOpenQuestion(sql, { id: own }, id) {
 		const { question, session } = this.#heldQuestion(sql, id);
 		if (session !== own) throw new Refused("not-allowed", "wrong-key", "Another session asked this question.");
@@ -1646,6 +1650,13 @@ function checkComment({ option }) {
 function checkBody({ options, allowText }, { option, note }) {
 	if (option !== null && !options.some(({ id }) => id === option)) throw new Refused("invalid", "invalid-body", "Choose one of the question's own options.");
 	if (note !== null && !allowText) throw new Refused("invalid", "invalid-body", "This question takes one of its options and no note.");
+}
+function withLabel(reply, options) {
+	const labeled = { ...reply };
+	const chosen = options.find(({ id }) => id === reply.body.option);
+	if (chosen === void 0) delete labeled.optionLabel;
+	else labeled.optionLabel = chosen.label;
+	return labeled;
 }
 function isSameTarget(saved, sent) {
 	if (saved.kind === "question") return sent.kind === "question" && sent.questionId === saved.questionId && sent.revision === saved.revision;

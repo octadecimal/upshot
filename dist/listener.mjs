@@ -1297,6 +1297,17 @@ function busyInbox({ now, documents, projectOf, conflictRules }) {
 		questionId: uuid("question", number),
 		revision: 1
 	});
+	const choice = (number, option, text = null) => {
+		const label = questions.find(({ id }) => id === uuid("question", number))?.options.find(({ id }) => id === option)?.label;
+		if (label === void 0) throw new Error(`The demo's question ${String(number)} has no option ${option}.`);
+		return {
+			body: {
+				option,
+				note: text
+			},
+			optionLabel: label
+		};
+	};
 	const note = (text) => ({
 		option: null,
 		note: text
@@ -1306,17 +1317,11 @@ function busyInbox({ now, documents, projectOf, conflictRules }) {
 		replies: [
 			reply(6, -4, {
 				target: toQuestion(6),
-				body: {
-					option: "b",
-					note: null
-				}
+				...choice(6, "b")
 			}),
 			reply(3, -21, {
 				target: toQuestion(3),
-				body: {
-					option: "a",
-					note: "Show the time left on the key list."
-				},
+				...choice(3, "a", "Show the time left on the key list."),
 				version: 2,
 				state: "picked-up",
 				pickedUpAt: at(-6),
@@ -1324,10 +1329,7 @@ function busyInbox({ now, documents, projectOf, conflictRules }) {
 			}),
 			reply(4, -90, {
 				target: toQuestion(4),
-				body: {
-					option: "a",
-					note: null
-				},
+				...choice(4, "a"),
 				from: { kind: "pc" },
 				state: "done",
 				pickedUpAt: at(-78),
@@ -1339,7 +1341,8 @@ function busyInbox({ now, documents, projectOf, conflictRules }) {
 				target: toQuestion(5),
 				body: note("25 MB"),
 				state: "outdated",
-				outdatedAt: at(-9)
+				outdatedAt: at(-9),
+				outdatedBecause: "question-changed"
 			}),
 			reply(11, -58, {
 				target: paragraphIn(find(documents, "hooks.md"), RETRY_LIMIT),
@@ -1366,7 +1369,8 @@ function busyInbox({ now, documents, projectOf, conflictRules }) {
 				target: paragraphIn(conflictRules.document, conflictRules.text),
 				body: note("Keep it simple here: the later change wins."),
 				state: "outdated",
-				outdatedAt: at(-23)
+				outdatedAt: at(-23),
+				outdatedBecause: "paragraph-changed"
 			})
 		],
 		readPlans: []
@@ -1379,6 +1383,7 @@ function quietInbox(options) {
 		...reply,
 		state: "done",
 		outdatedAt: null,
+		outdatedBecause: void 0,
 		pickedUpAt: reply.pickedUpAt ?? at(-3),
 		pickedUpBy: reply.pickedUpBy ?? "claude",
 		doneAt: at(-2),
@@ -1399,10 +1404,7 @@ function quietInbox(options) {
 				questionId: question.id,
 				revision: 1
 			},
-			body: {
-				option: (question.options.find(({ suggested }) => suggested) ?? question.options[0])?.id ?? null,
-				note: null
-			},
+			...chosen(question.options.find(({ suggested }) => suggested) ?? question.options[0]),
 			version: 1,
 			state: "done",
 			from: { kind: "pc" },
@@ -1420,6 +1422,18 @@ function quietInbox(options) {
 			hash,
 			readAt: at(-3)
 		}))
+	};
+}
+function chosen(option) {
+	return option === void 0 ? { body: {
+		option: null,
+		note: "Yes"
+	} } : {
+		body: {
+			option: option.id,
+			note: null
+		},
+		optionLabel: option.label
 	};
 }
 function find(documents, plan) {
