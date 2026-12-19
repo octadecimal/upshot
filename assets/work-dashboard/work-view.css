@@ -38,6 +38,9 @@ body {
   --violet-bg: rgba(185, 156, 255, 0.14);
   --rose: #f57e8a;
   --rose-bg: rgba(245, 126, 138, 0.14);
+  --merged: #e078f4;
+  --merged-bg: rgba(224, 120, 244, 0.14);
+  --merged-border: rgba(224, 120, 244, 0.38);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   background: var(--bg);

@@ -33,7 +33,17 @@ DOM element builders (`createElement` / `createElementNS`) and CSSOM
 - `slice-view.js` and `slice-view.css` — List, Board, and Graph slice explorer
   (also embedded standalone by `upshot dashboard slices`; must remain
   zero-import, zero-`fetch`, and free of `</script` literals).
-- `timeline-view.js` and `timeline-view.css` — `Timeline` tab panel.
+- `timeline-model.js` — pure zero-DOM Timeline v2 model helpers (canonical
+  plan keys via `normalizePlanKey`, collapsible `Plan -> Slice -> Session/Task`
+  hierarchy builder, full-span plan rollup geometry, deterministic multi-segment
+  slice phase bars with verified waiting/bottleneck tails, shared task interval
+  resolution, verified concurrency interval collection, and extended timeline
+  range computation).
+- `timeline-view.js` and `timeline-view.css` — `Timeline` tab panel with
+  merged `--merged` palette styling, `By Plan | Flat` layout switcher,
+  `Show merged` toggle, collapsible plan/slice rows, multi-segment phase bars,
+  merge-cap/`PR #N` pills, pinned ad-hoc sessions, and inline Plan/Slice
+  right-rail inspection.
 - `insights-view.js`, `settings-view.js`, and `panels-view.css` — `✦ Insights`
   and `⚙ Settings` panels (header buttons appear only when the corresponding
   module exports `ready === true`).

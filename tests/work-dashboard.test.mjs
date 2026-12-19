@@ -25,7 +25,9 @@ import {
   inferProvider,
   isSessionTask,
   patchDashboardState,
+  planToneColor,
   selectTelemetryGauges,
+  sliceToneColor,
   summarizeCoverage,
   summarizeWorktrees,
   taskIdentity,
@@ -2950,4 +2952,143 @@ test('dashboard snapshot exposes plan/slice lifecycle fields and chronologically
       ['plan-finished', '2026-12-17T08:00:00.000Z', 'relay.md', null],
     ],
   );
+});
+
+test('Timeline v2 merged palette tokens, sliceToneColor/planToneColor, Shell C setInspector mobile sheet, and end-to-end snapshot Timeline render', (t) => {
+  // 1. Verify merged tokens in work-view.css and fallbacks in timeline-view.css.
+  const workCss = readFileSync(join(dashboardAssetsDir, 'work-view.css'), 'utf8');
+  assert.match(workCss, /--merged:\s*#e078f4;/);
+  assert.match(workCss, /--merged-bg:\s*rgba\(224,\s*120,\s*244,\s*0\.14\);/);
+  assert.match(workCss, /--merged-border:\s*rgba\(224,\s*120,\s*244,\s*0\.38\);/);
+  const tlCss = readFileSync(join(dashboardAssetsDir, 'timeline-view.css'), 'utf8');
+  assert.match(tlCss, /var\(--merged,\s*#e078f4\)/);
+
+  // 2. Verify sliceToneColor and planToneColor helpers.
+  assert.equal(sliceToneColor({ state: 'merged' }), 'var(--merged)');
+  assert.equal(sliceToneColor({ state: 'in progress' }), 'var(--mint)');
+  assert.equal(sliceToneColor({ state: 'authorized', ready: true }), 'var(--sky)');
+  assert.equal(sliceToneColor({ state: 'authorized', ready: false }), 'var(--amber)');
+  assert.equal(sliceToneColor({ state: 'proposed' }), 'var(--dim)');
+  assert.equal(planToneColor({ state: 'complete' }, []), 'var(--merged)');
+  assert.equal(planToneColor({ state: 'active' }, [{ state: 'merged' }, { state: 'not kept' }]), 'var(--merged)');
+  assert.equal(planToneColor({ state: 'active' }, [{ state: 'in progress' }]), 'var(--mint)');
+  assert.equal(planToneColor({ state: 'proposed' }, [{ state: 'proposed' }]), 'var(--dim)');
+  assert.equal(planToneColor({ state: 'superseded' }, [{ state: 'merged' }]), 'var(--dim)');
+
+  // 3. Build a real Git-backed snapshot with a complete merged plan, an active plan, and an ad-hoc session,
+  //    then mount Shell C on Timeline and verify Plan/Slice row clicks open the mobile inspector sheet via setInspector.
+  const scratch = mkdtempSync(join(tempRoot(), 'upshot-tl-v2-e2e-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const repo = join(scratch, 'grove');
+  mkdirSync(join(repo, 'docs', 'plans'), { recursive: true });
+  runGit(repo, ['init', '-b', 'main']);
+  writeFileSync(
+    join(repo, 'docs', 'plans.md'),
+    '# Plans\n\n| Document | Read when |\n| --- | --- |\n| [Shipped](plans/shipped.md) | Shipped |\n| [Active](plans/active.md) | Active |\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(repo, 'docs', 'plans', 'shipped.md'),
+    '# Shipped Plan\n\n**Status:** active\n\n### Slice 1: Foundation\n\n- **Status:** in progress\n\nWork.\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(repo, 'docs', 'plans', 'active.md'),
+    '# Active Plan\n\n**Status:** active\n\n### Slice 1: Phase bars\n\n- **Status:** in progress\n\nActive work.\n',
+    'utf8',
+  );
+  runGit(repo, ['add', '-A']);
+  runGit(repo, ['commit', '-m', 'feat: start plans'], {
+    env: { GIT_AUTHOR_DATE: '2026-12-18T08:00:00Z', GIT_COMMITTER_DATE: '2026-12-18T08:00:00Z' },
+  });
+
+  writeFileSync(
+    join(repo, 'docs', 'plans', 'shipped.md'),
+    '# Shipped Plan\n\n**Status:** complete\n\n### Slice 1: Foundation\n\n- **Status:** merged in #91\n\nShipped.\n',
+    'utf8',
+  );
+  runGit(repo, ['add', '-A']);
+  runGit(repo, ['commit', '-m', 'feat: merge shipped/1'], {
+    env: { GIT_AUTHOR_DATE: '2026-12-18T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-18T10:00:00Z' },
+  });
+
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const snapshot = buildDashboardSnapshot(
+    [{ id: 'grove', name: 'Grove', path: realpathSync.native(repo) }],
+    {
+      version: 1,
+      projects: [{
+        id: 'grove',
+        observedAt: now,
+        assignments: [
+          { id: 'a1', state: 'completed', sliceRef: 'active/1', startedAt: Date.parse('2026-12-18T11:00:00Z'), endedAt: Date.parse('2026-12-18T11:20:00Z'), observedAt: now },
+          { id: 's1', state: 'started', kind: 'session', source: 't3', title: 'T3 · explore', startedAt: Date.parse('2026-12-18T11:45:00Z'), observedAt: now },
+        ],
+      }],
+    },
+    'grove',
+    now,
+  );
+
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  const collectText = node => [node.textContent, ...node.children.map(collectText)].join(' ');
+  const controller = mountWorkView(root, snapshot, {
+    projectId: 'grove',
+    document: doc,
+    mountSlice: () => ({ update() {}, select() {}, setView() {}, renderInspector() {} }),
+    apiClient: createApiClient({ readCsrf: () => null, fetch: null }),
+  });
+
+  // Switch to Timeline tab -> renders By Plan hierarchy from real buildDashboardSnapshot() output.
+  findAll(root, '.seg')[0].children.find(b => b.textContent === 'Timeline').click();
+  const sheet = findAll(root, '.inspector-sheet')[0];
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+
+  // Clicking the merged Shipped Plan row inspects it in Shell C's right rail AND opens the mobile inspector sheet!
+  const shippedPlanBtn = findAll(root, '.tl-plan-btn').find(b => b.getAttribute('data-plan-id') === 'shipped');
+  assert.ok(shippedPlanBtn);
+  shippedPlanBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.equal(findAll(root, '.inspector-sheet-title')[0].textContent, 'Plan details');
+  assert.match(collectText(findAll(root, '.inspector')[0]), /Shipped Plan.*Complete.*1\/1 merged/);
+  assert.equal(findAll(root, '.tl-panel').length, 1, 'clicking a Plan row stays on Timeline');
+
+  // Clicking the merged slice row updates the inspector to Slice details and Open slice in List -> switches to List.
+  const closeBtn = findAll(root, '.insp-close-btn')[0];
+  closeBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+  const activeSliceBtn = findAll(root, '.tl-slice-btn').find(b => b.getAttribute('data-slice-id') === 'active/1');
+  assert.ok(activeSliceBtn);
+  activeSliceBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.match(collectText(findAll(root, '.inspector')[0]), /active\/1.*In progress/);
+
+  // Close mobile sheet, then deliver a background snapshot refresh where active/1 merged ->
+  // inspector card refreshes to Merged / PR #95 WITHOUT re-opening the mobile sheet!
+  closeBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+  const updatedSnapshot = structuredClone(snapshot);
+  updatedSnapshot.observedAt = '2026-12-18T12:01:00.000Z';
+  const activeSliceObj = updatedSnapshot.projects[0].slices.slices.find(s => s.ref === 'active/1');
+  activeSliceObj.state = 'merged';
+  activeSliceObj.mergedAt = '2026-12-18T12:00:30.000Z';
+  activeSliceObj.mergePr = 95;
+  activeSliceObj.prs = [{ number: 95, url: 'https://github.com/octadecimal/upshot/pull/95' }];
+  controller.update(updatedSnapshot);
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false, 'background refresh must not re-open mobile sheet');
+  assert.match(collectText(findAll(root, '.inspector')[0]), /active\/1.*Merged.*PR #95/);
+
+  const shippedSliceBtn = findAll(root, '.tl-slice-btn').find(b => b.getAttribute('data-slice-id') === 'shipped/1');
+  assert.ok(shippedSliceBtn);
+  shippedSliceBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.equal(findAll(root, '.inspector-sheet-title')[0].textContent, 'Slice details');
+  assert.match(collectText(findAll(root, '.inspector')[0]), /shipped\/1.*PR #91/);
+  findAll(root, '.tl-open-slice-btn')[0].click();
+  assert.equal(findAll(root, '.tl-panel').length, 0);
+  assert.equal(findAll(root, '.seg')[0].children.find(b => b.textContent === 'List').getAttribute('aria-pressed'), 'true');
+  assert.equal(controller.getState().selectedSliceRef, 'shipped/1');
+
+  controller.destroy();
 });

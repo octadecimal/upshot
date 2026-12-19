@@ -42,6 +42,28 @@ export function taskToneColor(task, evidence) {
   return 'var(--mint)';
 }
 
+/** Resolve semantic CSS color variable for a slice state. */
+export function sliceToneColor(slice) {
+  const state = String(slice?.state || '').trim().toLowerCase();
+  if (state === 'merged') return 'var(--merged)';
+  if (state === 'in progress') return 'var(--mint)';
+  if (state === 'authorized') return slice?.ready === false ? 'var(--amber)' : 'var(--sky)';
+  return 'var(--dim)';
+}
+
+/** Resolve semantic CSS color variable for a plan rollup row or bar. */
+export function planToneColor(plan, planSlices = []) {
+  const state = String(plan?.state || '').trim().toLowerCase();
+  if (state === 'complete') return 'var(--merged)';
+  if (state === 'superseded') return 'var(--dim)';
+  const slices = Array.isArray(planSlices) ? planSlices : [];
+  const mergedCount = slices.filter(slice => slice?.state === 'merged').length;
+  const activeOrMerged = slices.filter(slice => slice?.state !== 'not kept' && slice?.state !== 'superseded');
+  if (mergedCount > 0 && activeOrMerged.length === mergedCount) return 'var(--merged)';
+  if (state === 'active' || slices.some(slice => slice?.state === 'in progress')) return 'var(--mint)';
+  return 'var(--dim)';
+}
+
 /** Summarize passive linked Git worktrees for overview, coverage, and drawer headers. */
 export function summarizeWorktrees(project) {
   const list = Array.isArray(project?.worktrees) ? project.worktrees : [];
