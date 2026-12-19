@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { readBuildInfo } from "../server/build-info/index.ts";
 import { describeBuild } from "../shared/build-info.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "./command/index.ts";
+import { demoCommand } from "./demo/index.ts";
 import { devicesCommand } from "./devices/index.ts";
 import { inboxCommand } from "./inbox/index.ts";
 import { nextCommand } from "./next/index.ts";
@@ -17,6 +18,7 @@ const COMMANDS: readonly (readonly [words: string, command: Command])[] = [
   ["dashboard next quota", quotaCommand],
   ["dashboard next startup", startupCommand],
   ["dashboard next phone", devicesCommand],
+  ["dashboard next --demo", demoCommand],
   ["dashboard next", nextCommand],
   ["inbox", inboxCommand],
   ["quota", quotaCommand],

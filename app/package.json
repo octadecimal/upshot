@@ -10,6 +10,7 @@
   "scripts": {
     "build": "node build/main.ts",
     "check": "npm run lint && npm run typecheck && npm test",
+    "demo": "node build/run.ts dashboard next --demo",
     "dev": "vite --config build/client.config.ts",
     "journeys": "node build/main.ts && playwright test --config tests/playwright.config.ts",
     "lint": "eslint . --max-warnings 0",

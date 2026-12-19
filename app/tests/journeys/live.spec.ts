@@ -1,0 +1,220 @@
+import { randomUUID } from "node:crypto";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, mergeTests, type Page } from "@playwright/test";
+import { z } from "zod";
+
+import { Identity } from "../../server/identity/index.ts";
+import { PcSessions } from "../../server/sessions/index.ts";
+import { plan, write } from "../unit/git-fixture.ts";
+import { openStore } from "../unit/store-fixture.ts";
+import { BUILD, connection, opened, start, test as built } from "./built-server.ts";
+import { boxOf, enlargeText, expectSound, WIDTHS } from "./checks.ts";
+import { test as served } from "./demo-site.ts";
+
+/** Without the check for errors on the page: a browser reports each request to a server that is away. */
+const test = mergeTests(built, served);
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const CLOCK = /\b\d{2}:\d{2}\b/;
+const UPSHOT = join(import.meta.dirname, "..", "..", "..", "tools", "upshot.mjs");
+/** A reconnect can wait for the longest pause. */
+const BACK = { timeout: 40_000 };
+
+/** What says that the server is away, and leads to the details: a phone's banner, or the button in the desktop's bar. */
+const lost = (page: Page) => page.getByRole("link", { name: /^Can't reach/ }).or(page.getByRole("button", { name: /^Connection: Paused/ }));
+
+/** Opens a project's plan in a page that is signed in. */
+async function openPlan(page: Page, projectId: string): Promise<void> {
+  await page.goto(new URL(`/plan?project=${projectId}&plan=sync.md`, page.url()).href);
+  await expect(title(page)).toHaveText("Offline sync");
+}
+
+/** Opens the connection's panel or sheet. */
+async function openConnection(page: Page): Promise<void> {
+  await connection(page).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+}
+
+test("a change in a file and one by a command in another process reach the page by themselves @smoke", async ({ installation, page }, { annotations }) => {
+  const { id, root } = openStore(installation.home).register("Atlas");
+  await page.goto(await installation.link());
+  await opened(page);
+  await openPlan(page, id);
+  let before = performance.now();
+  write(root, { "docs/plans/sync.md": plan("Offline sync, again", "active") });
+  await expect(title(page)).toHaveText("Offline sync, again", { timeout: 15_000 });
+  annotations.push({ type: "from a file", description: `${String(Math.round(performance.now() - before))} ms` });
+
+  await page.goto(new URL("/running", page.url()).href);
+  const running = page.getByRole("button", { name: "1 running" }).or(page.getByRole("link", { name: "Running 1" }));
+  await expect(title(page)).toHaveText("Running");
+  await expect(running).toBeHidden();
+  const task = ["--run", randomUUID(), "--id", "backfill", "--attempt", "a1", "--state", "started", "--project", id];
+  before = performance.now();
+  expect(await start([UPSHOT, "dashboard", "publish", ...task], installation.home).done).toMatchObject({ code: 0, stderr: "" });
+  const published = performance.now();
+  await expect(running).toBeVisible({ timeout: 15_000 });
+  annotations.push({ type: "from another process", description: `${String(Math.round(performance.now() - published))} ms after it ended, ${String(Math.round(performance.now() - before))} ms after it started` });
+});
+
+test("on this PC, a server that stops leaves the last data with its time, and the steps that the page names bring it back", async ({ installation, page, context }) => {
+  const { id, root } = openStore(installation.home).register("Atlas");
+  await page.goto(await installation.link());
+  await opened(page);
+  await openPlan(page, id);
+  await page.evaluate("localStorage.setItem('upshot.draft', 'words that I typed')");
+  await installation.next("stop");
+  await expect(title(page)).toHaveText("Offline sync");
+  await lost(page).click();
+  await expect(page.getByText(/^Last contact at \d{2}:\d{2}, less than a minute ago\. Everything shown is from then\.$/)).toBeVisible();
+  await expect(page.getByText("upshot dashboard next", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Tried again just now. Still no answer.")).toBeVisible();
+
+  write(root, { "docs/plans/sync.md": plan("Offline sync, again", "active") });
+  const opener = await context.newPage();
+  await opener.goto(await installation.link());
+  await opened(opener);
+  await expect(title(page)).toHaveText("Offline sync, again", BACK);
+  expect(await page.evaluate("localStorage.getItem('upshot.draft')")).toBe("words that I typed");
+});
+
+test("two tabs get the same change, and one that closes does not end the other", async ({ demo, page, context }) => {
+  const { data: { sections } } = demo;
+  const overview = sections.get("overview");
+  if (overview?.name !== "overview") throw new Error("The demo has no overview.");
+  const set = (verified: number) => { sections.set({ name: "overview", data: { ...overview.data, activeCount: { coverage: "complete", verified } } }); };
+  await page.goto(demo.link());
+  await opened(page);
+  await page.goto(`${demo.address}/running`);
+  const tab = await context.newPage();
+  await tab.goto(`${demo.address}/running`);
+  const running = (one: Page, count: number) => one.getByRole("button", { name: `${String(count)} running` }).or(one.getByRole("link", { name: `Running ${String(count)}` }));
+  set(21);
+  for (const one of [page, tab]) await expect(running(one, 21)).toBeVisible();
+  await tab.close();
+  set(22);
+  await expect(running(page, 22)).toBeVisible();
+});
+
+test("the desktop's bar stays one line while the server is away, and its panel is accessible", async ({ demo, page }, { project }) => {
+  test.skip(project.name !== "desktop", "This is the desktop's bar.");
+  await page.goto(demo.link());
+  await opened(page);
+  await demo.stop();
+  await expect(lost(page)).toBeVisible();
+  for (const width of WIDTHS["desktop"] ?? []) {
+    await page.setViewportSize({ width, height: 800 });
+    // Linux has wider system fonts, so the same words need more room there.
+    if (process.platform === "win32") expect((await boxOf(page.getByRole("banner"), "the bar")).height, String(width)).toBeLessThan(50);
+    await lost(page).click();
+    await expect(page.getByRole("group", { name: "Connection" })).toBeInViewport({ ratio: 1 });
+    await expectSound(page, `the paused bar at ${String(width)}`);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test.describe("the phone app", () => {
+  test.beforeEach(({}, { project }) => { test.skip(project.name !== "phone", "Only a phone has the installed app."); });
+
+  test("it opens while the PC is away with the last data and its time, and is live again when the PC is back", async ({ startDemo, page, context }) => {
+    const known = { listener: "phone", identity: new Identity(), sessions: new PcSessions() } as const;
+    const first = await startDemo(known);
+    const port = Number(new URL(first.address).port);
+    await page.goto(first.link());
+    await opened(page);
+    await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
+    expect(await page.evaluate("caches.keys().then(async (names) => (await Promise.all(names.map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname)))).flat())"))
+      .toEqual(expect.arrayContaining(["/", "/app.js", "/index.css", "/manifest.webmanifest"]));
+    await first.stop();
+    await expect(page.getByRole("link", { name: /^Can't reach your PC\./ })).toBeVisible();
+
+    await page.close();
+    const again = await context.newPage();
+    await again.goto(`${first.address}/needs-you`);
+    await expect(title(again)).toHaveText("4 things need you");
+    await expect(again.getByRole("link", { name: /^Can't reach your PC\. Showing what it sent at \d{2}:\d{2}\. Details$/ })).toBeVisible();
+    for (const width of WIDTHS["phone"] ?? []) {
+      await again.setViewportSize({ width, height: 800 });
+      await expectSound(again, `offline at ${String(width)}`);
+    }
+    await openConnection(again);
+    await expect(again.getByRole("dialog").getByText(CLOCK)).toBeVisible();
+    await expectSound(again, "the connection sheet while the PC is away");
+    for (const control of await again.getByRole("dialog").getByRole("button").all()) {
+      const { width, height } = await boxOf(control, await control.innerText());
+      expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    }
+    await enlargeText(again);
+    await expectSound(again, "the same with larger text");
+
+    const second = await startDemo({ ...known, port });
+    const overview = second.data.sections.get("overview");
+    if (overview?.name !== "overview") throw new Error("The demo has no overview.");
+    second.data.sections.set({ name: "overview", data: { ...overview.data, activeCount: { coverage: "complete", verified: 33 } } });
+    await again.getByRole("button", { name: "Try again" }).click();
+    await expect(again.getByText("These projects are invented", { exact: false })).toBeVisible();
+    await again.getByRole("button", { name: "Close" }).click();
+    await expect(again.getByRole("link", { name: "Running 33" })).toBeVisible();
+    await expect(again.getByRole("link", { name: /^Can't reach/ })).toBeHidden();
+    const keys = await again.evaluate("caches.keys().then(async (names) => (await Promise.all(names.map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname)))).flat())");
+    expect(z.array(z.string()).parse(keys).filter((path) => path.startsWith("/api/")), "no answer of the server is kept").toEqual([]);
+  });
+
+  test("a device that was removed keeps nothing", async ({ startDemo, page }) => {
+    const server = await startDemo({ listener: "phone" });
+    await page.goto(server.link());
+    await opened(page);
+    await page.evaluate("localStorage.setItem('upshot.draft', 'words that I typed')");
+    server.sessions.endAll();
+    await expect(page.getByRole("heading", { name: "You are signed out" })).toBeVisible();
+    expect(await page.evaluate("Object.keys(localStorage)")).toEqual([]);
+  });
+});
+
+for (const listener of ["pc", "phone"] as const) {
+  test(`a server from a new build makes the page offer a reload, which keeps the drafts: ${listener}`, async ({ startDemo, page }) => {
+    const folder = mkdtempSync(join(tmpdir(), "upshot build "));
+    cpSync(BUILD, folder, { recursive: true });
+    const info = z.looseObject({ build: z.string() }).parse(JSON.parse(readFileSync(join(folder, "build.json"), "utf8")));
+    writeFileSync(join(folder, "build.json"), JSON.stringify({ ...info, build: "feedfeedfeed" }));
+    const known = { listener, identity: new Identity(), sessions: new PcSessions() };
+    const first = await startDemo(known);
+    await page.goto(first.link());
+    await opened(page);
+    if (listener === "phone") await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
+    await page.evaluate("localStorage.setItem('upshot.draft', 'words that I typed'); window.isSamePage = true");
+    await first.stop();
+    await startDemo({ ...known, folder, port: Number(new URL(first.address).port) });
+
+    await expect(connection(page)).toContainText("Updated", BACK);
+    await openConnection(page);
+    await expectSound(page, "the offer to reload");
+    expect(await page.evaluate("window.isSamePage"), "the page does not reload by itself").toBe(true);
+    await page.getByRole("button", { name: "Reload the page", exact: true }).click();
+    await expect(connection(page)).toContainText("Demo", BACK);
+    expect(await page.evaluate("document.querySelector('meta[name=upshot-build]').content")).toBe("feedfeedfeed");
+    expect(await page.evaluate("localStorage.getItem('upshot.draft')")).toBe("words that I typed");
+    rmSync(folder, { recursive: true });
+  });
+}
+
+test("the demo command opens invented data beside the person's own server, and leaves nothing behind", async ({ installation, page }) => {
+  const own = new URL(await installation.link());
+  const { stdout } = await installation.next(["--demo", "--no-open"]);
+  const link = /^http:\S+$/m.exec(stdout)?.[0] ?? "";
+  expect(new URL(link).origin).not.toBe(own.origin);
+  await page.goto(link);
+  await opened(page);
+  await expect(connection(page)).toContainText("Demo");
+  const home = installation.file("demo-home");
+  expect(existsSync(home)).toBe(true);
+  expect((await installation.next(["--demo", "stop"])).stdout).toBe("The demo's server stopped, and its data is deleted.");
+  expect(existsSync(home)).toBe(false);
+  expect((await installation.next("status")).stdout).toContain(own.origin);
+  await expect(connection(page)).toHaveText(/Offline|Paused/);
+  await openConnection(page);
+  await expect(page.getByText("upshot dashboard next --demo")).toBeVisible();
+});

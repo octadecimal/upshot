@@ -3,17 +3,18 @@ import fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { readDemo } from "../../build/demo.ts";
 import { linkTo, PHONE } from "../../client/frame/links.ts";
 import { needsYou, type NeedsYou } from "../../shared/attention.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
 import { bindingWindow } from "../../shared/quota.ts";
+import { readDemo } from "./demo-server.ts";
+import { newHome } from "./fixtures.ts";
 
-const demos = new Map(await Promise.all((["busy", "quiet", "empty"] as const).map(async (scenario) => [scenario, await readDemo(scenario)] as const)));
+const demos = new Map(await Promise.all((["busy", "quiet", "empty"] as const).map(async (scenario) => [scenario, await readDemo(newHome(), scenario)] as const)));
 
 function parts(scenario: "busy" | "quiet" | "empty"): { inbox: InboxSection; projects: ProjectSection[] } {
-  const sections = demos.get(scenario)?.sections ?? [];
+  const sections = demos.get(scenario) ?? [];
   const inbox = sections.find((section) => section.name === "inbox");
   assert.ok(inbox);
   return { inbox: inbox.data, projects: sections.flatMap((section) => "state" in section.data ? [section.data] : []) };
@@ -53,7 +54,7 @@ test("a proposed plan that changed after it was read needs the person again", ()
 });
 
 test("the limit that binds a pool is the emptiest one with a reading", () => {
-  const quota = demos.get("busy")?.sections.find((section) => section.name === "quota");
+  const quota = demos.get("busy")?.find((section) => section.name === "quota");
   assert.ok(quota);
   const binding = quota.data.pools.map((pool) => [pool.id, bindingWindow(pool)?.window, bindingWindow(pool)?.remaining]);
   assert.deepEqual(binding, [

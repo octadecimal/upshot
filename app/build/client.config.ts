@@ -3,14 +3,13 @@ import { join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-import { demoData } from "./demo.ts";
 import { groupByPackage } from "./groups.ts";
 
 /** The client build, and the development page that `npm run dev` serves. */
 export default defineConfig({
   root: join(import.meta.dirname, "..", "client"),
   base: "/",
-  plugins: [tailwindcss(), demoData()],
+  plugins: [tailwindcss()],
   build: {
     target: "es2024",
     minify: false,

@@ -5,8 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0f14" />
     <meta name="color-scheme" content="dark" />
-    <!-- Without an icon here, a browser asks whatever answers at the address for one. -->
-    <link rel="icon" href="data:," />
+    <!-- The server fills these in. -->
+    <meta name="upshot-build" content="{{build}}" />
+    <meta name="upshot-listener" content="{{listener}}" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>Upshot</title>
   </head>
   <body>

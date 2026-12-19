@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the page and the questions, replies and comments of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the live data, the demo, and the questions, replies and comments of the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -657,15 +657,32 @@ Each part below says what the preview does with your data once that part exists.
     preview: while the server is stopped, another user could answer at its address. On
     Linux and macOS, another user may also see the sign-in link in the list of running
     programs while the browser opens. It works once, for 30 seconds.
-- **The page.** It shows invented projects from a file in the build, and the version and
-  build. It shows nothing of yours yet. Your browser keeps the project, plan and screen that
-  you look at in the page's address, so they are also in the browser's history. While a tab
-  is open it also keeps how far you scrolled on each screen, in that tab's session storage.
-  Closing the tab deletes that, and `Sign out` does not.
+- **The page.** It shows the names, plans, tasks, questions and capacity readings that the
+  server reads, as described below, and the version and build. It gets each change over one
+  connection to your own server, which stays open while the tab is in view. Before that, and
+  before every other request, the server proves that it is yours.
+  - **In your browser.** So that the page can show the last data while the server is away, the
+    browser keeps it in its storage for one day, with its time: the project names, plan and
+    slice titles and states, tasks, capacity readings, and the questions with your replies and
+    comments. It holds no plan text, also not the words that a comment is about, and no list of
+    your devices. The copy is deleted when you sign out, when the page finds
+    it a day old or damaged, and when the page opens without a sign-in. If you never open the
+    page again, it stays until you clear the browser's data for this address.
+  - **The address.** Your browser keeps the project, plan and screen that you look at in the
+    page's address, so they are also in the browser's history. While a tab is open it also
+    keeps how far you scrolled on each screen, in that tab's session storage. Closing the tab
+    deletes that, and `Sign out` does not.
+  - **As an app.** The page can be installed as an app. The build also holds a service worker, which
+    keeps the app's own files in a browser and never an answer of the server. This PC's server
+    does not give it out, so nothing uses it until phone access exists.
+- **The demo.** `upshot dashboard next --demo` starts a second server over invented projects. It
+  reads none of your projects. Its home is a new temporary folder named `upshot-demo-…`, which
+  is deleted when you run `upshot dashboard next --demo stop` or the server ends normally.
+  `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
 - **Quota.** Not in the preview yet.
 - **Projects, plans and running work.** The server that `upshot dashboard next` starts
   reads the same files as today's dashboard, for as long as it runs: your registered
-  projects, reported tasks and capacity readings. No page shows them yet. With read-only
+  projects, reported tasks and capacity readings. The page shows them. With read-only
   Git commands it also reads the planning index and the plans of
   each registered project and of at most 32 of its linked worktrees, now with their whole
   text. Paths on your machine stay inside the server and are taken out of what agents

@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 
 import {
-  Button, buttonClass, Choice, Dialog, EmptyState, ErrorState, Field, IconButton, LiveDot, Loading, Meter, Popover, type Provider, ProviderMark, ReplyMark,
+  Button, buttonClass, Choice, Dialog, EmptyState, ErrorState, Field, IconButton, LiveDot, Loading, Meter, Notice, Popover, type Provider, ProviderMark, ReplyMark,
   type SaveState, SaveStatus, Sheet, type Stage, StageMark, stageName, Tab, Tabs,
 } from "./ui/index.ts";
 import "./styles.css";
@@ -44,6 +44,7 @@ function Gallery() {
       <Group title="States">
         <EmptyState action={<Button>Do something</Button>} icon="inbox" title="Nothing here">This says what would put something here.</EmptyState>
         <ErrorState title="It failed" onRetry={() => { setRange("day"); }}>Nothing was changed.</ErrorState>
+        <Notice icon="offline" title="Old data">This is from an hour ago.</Notice>
         <Loading>Loading the list</Loading>
       </Group>
       <Group title="Marks">

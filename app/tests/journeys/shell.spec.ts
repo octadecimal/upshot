@@ -1,15 +1,16 @@
 import { expect, mergeTests, type Page } from "@playwright/test";
 
-import { type DemoFile, readDemo } from "../../build/demo.ts";
 import { PARENTS } from "../../client/frame/links.ts";
-import { connection, opened, test as served } from "./built-server.ts";
+import { idOf } from "../../demo/project.ts";
+import { connection, opened } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
+import { rename, setReady, test as served } from "./demo-site.ts";
 
-/** Each test starts signed in to a server of its own. */
+/** Each test starts signed in to a server of its own, over the demo's data. */
 const test = mergeTests(served, checked).extend({
-  baseURL: async ({ installation }, use) => { await use(new URL(await installation.link()).origin); },
-  page: async ({ page, installation }, use) => {
-    await page.goto(await installation.link());
+  baseURL: async ({ demo }, use) => { await use(demo.address); },
+  page: async ({ page, demo }, use) => {
+    await page.goto(demo.link());
     await opened(page);
     await use(page);
   },
@@ -18,26 +19,13 @@ const LONG_NAME = "Customer identity and access management for every regional st
 const PHONE_TABS = ["Needs you 4", "Running 7", "Plans", "Quota a limit is used up"];
 const VIEWS = ["Plan", "List", "Board", "Graph", "Timeline"];
 
-const busy = await readDemo("busy");
-const empty = await readDemo("empty");
-
-async function show(page: Page, demo: DemoFile, name?: string): Promise<void> {
-  const body = JSON.stringify(demo);
-  await page.route("**/demo.json", (route) => route.fulfill({ contentType: "application/json", body: name === undefined ? body : body.replaceAll('"name":"Atlas"', `"name":${JSON.stringify(name)}`) }));
-}
-
-function projectId(name: string): string {
-  const overview = busy.sections.find((section) => section.name === "overview");
-  const id = overview?.data.projects.find((project) => project.name === name)?.id;
-  if (id === undefined) throw new Error(`The demo has no project ${name}.`);
-  return id;
-}
+const atlas = idOf(0xa1);
+const grove = idOf(0xa2);
+const relay = idOf(0xa3);
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** Waits until a screen has drawn itself. "Not loading" would also be true of a page that has drawn nothing yet. */
 const settled = (page: Page) => expect(title(page)).toHaveText(/^(?!Upshot$)./);
-const atlas = projectId("Atlas");
-const relay = projectId("Relay");
 
 test("the shell opens on the demo data and leads to its screens @smoke", async ({ page }, { project }) => {
   await page.goto("/");
@@ -67,22 +55,25 @@ test("the shell opens on the demo data and leads to its screens @smoke", async (
 
 const ADDRESSES = Object.keys(PARENTS).map((path) => `${path}?project=${atlas}`);
 
-for (const [label, demo] of Object.entries({ "a long project name": busy, "no projects": empty })) {
-  test(`every screen is accessible and fits at every width, also with larger text: ${label}`, async ({ page }, { project }) => {
-    test.slow();
-    await show(page, demo, LONG_NAME);
-    const addresses = demo === empty ? Object.keys(PARENTS) : [...ADDRESSES, `/plan?project=${relay}&plan=hooks.md`];
-    for (const address of addresses) {
-      await page.goto(address);
-      await settled(page);
-      for (const width of WIDTHS[project.name] ?? []) {
-        await page.setViewportSize({ width, height: 800 });
-        await expectSound(page, `${address} at ${String(width)}`);
+for (const [label, scenario] of [["a long project name", "busy"], ["no projects", "empty"]] as const) {
+  test.describe(label, () => {
+    test.use({ scenario });
+    test("every screen is accessible and fits at every width, also with larger text", async ({ page, demo }, { project }) => {
+      test.slow();
+      rename(demo, "Atlas", LONG_NAME);
+      const addresses = scenario === "empty" ? Object.keys(PARENTS) : [...ADDRESSES, `/plan?project=${relay}&plan=hooks.md`];
+      for (const address of addresses) {
+        await page.goto(address);
+        await settled(page);
+        for (const width of WIDTHS[project.name] ?? []) {
+          await page.setViewportSize({ width, height: 800 });
+          await expectSound(page, `${address} at ${String(width)}`);
+        }
+        await enlargeText(page);
+        await page.setViewportSize({ width: Math.min(...WIDTHS[project.name] ?? []), height: 800 });
+        await expectSound(page, `${address} with larger text`);
       }
-      await enlargeText(page);
-      await page.setViewportSize({ width: Math.min(...WIDTHS[project.name] ?? []), height: 800 });
-      await expectSound(page, `${address} with larger text`);
-    }
+    });
   });
 }
 
@@ -113,33 +104,32 @@ test("a project that is gone and an address that never was lead back to the proj
 });
 
 for (const path of ["/needs-you", "/question"]) {
-  test(`what can be pressed while the projects load is still there afterwards: ${path}`, async ({ page }) => {
-    const answer = Promise.withResolvers<null>();
-    await page.route("**/demo.json", async (route) => {
-      await answer.promise;
-      await route.continue();
-    });
+  test(`what can be pressed while the projects load is still there afterwards: ${path}`, async ({ page, demo: { data: { sections } }, demo }) => {
+    const overview = sections.get("overview");
+    if (overview === undefined) throw new Error("The demo has no overview.");
+    sections.remove("overview");
+    setReady(demo, false);
     await page.goto(path);
     await expect(page.getByText("Loading your projects")).toBeVisible();
     await page.evaluate("window.early = [...document.querySelectorAll('a, button')]");
-    answer.resolve(null);
+    sections.set(overview);
     await settled(page);
     expect(await page.evaluate("window.early.filter((one) => !one.isConnected).map((one) => one.textContent || one.ariaLabel)")).toEqual([]);
   });
 }
 
-test("data that cannot be loaded says so, and can be tried again", async ({ page, problems }) => {
-  await page.route("**/demo.json", (route) => route.abort());
+test("projects that cannot be read say so, and show as soon as they can be", async ({ page, demo: { data: { sections } } }) => {
+  const overview = sections.get("overview");
+  if (overview === undefined) throw new Error("The demo has no overview.");
+  sections.remove("overview");
   await page.goto("/");
   await expect(page.getByRole("alert")).toContainText("Your projects could not be loaded");
   await expect(connection(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Back" }), "nothing is behind the first screen").toBeHidden();
   await expectSound(page, "the failed state");
-  await page.unroute("**/demo.json");
-  await page.getByRole("button", { name: "Try again" }).click();
+  sections.set(overview);
   await settled(page);
   await expect(page.getByRole("alert")).toBeHidden();
-  expect(problems.splice(0), "the browser reports the request itself").toHaveLength(1);
 });
 
 test.describe("on a phone", () => {
@@ -151,15 +141,15 @@ test.describe("on a phone", () => {
     await main.getByRole("link", { name: /^Running/ }).click();
     await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Grove" }).click();
     await page.getByRole("link", { name: "Timeline" }).click();
-    await expect(page).toHaveURL(`/timeline?project=${projectId("Grove")}`);
+    await expect(page).toHaveURL(`/timeline?project=${grove}`);
     await page.getByRole("link", { name: "Connection: Demo" }).click();
     await expect(page.getByRole("dialog", { name: "Connection" })).toBeVisible();
 
     await page.goBack();
     await expect(page.getByRole("dialog")).toBeHidden();
-    await expect(page).toHaveURL(`/timeline?project=${projectId("Grove")}`);
+    await expect(page).toHaveURL(`/timeline?project=${grove}`);
     await page.goBack();
-    await expect(page).toHaveURL(`/running?project=${projectId("Grove")}`);
+    await expect(page).toHaveURL(`/running?project=${grove}`);
     await page.goBack();
     await expect(page).toHaveURL("/running");
     await page.goBack();

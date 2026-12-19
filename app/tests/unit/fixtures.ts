@@ -8,7 +8,7 @@ import { type RunningServer, startServer, type StartOptions } from "../../server
 import { CleanStop } from "../../server/stop/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "upshot-server-"));
-const running: RunningServer[] = [];
+const running: Pick<RunningServer, "stop">[] = [];
 after(async () => {
   await Promise.all(running.map((server) => server.stop()));
   rmSync(root, { recursive: true });
@@ -53,6 +53,11 @@ export function heldStop(): { stop: CleanStop; release: () => void } {
   const stop = new CleanStop();
   stop.add("streams", () => held.promise);
   return { stop, release: () => { held.resolve(undefined); } };
+}
+
+/** Stops a server when the test file ends, before its home folder is deleted. */
+export function stopAtEnd(server: Pick<RunningServer, "stop">): void {
+  running.push(server);
 }
 
 /** Starts a server in this process for a temporary home folder. It stops when the test file ends. */

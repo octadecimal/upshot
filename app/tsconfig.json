@@ -6,6 +6,7 @@
     { "path": "server" },
     { "path": "cli" },
     { "path": "client" },
+    { "path": "client/service-worker" },
     { "path": "build" },
     { "path": "tests" }
   ]

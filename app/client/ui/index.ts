@@ -5,5 +5,6 @@ export { Icon, type IconName } from "./icon.tsx";
 export { LiveDot, Meter, type Provider, ProviderMark, providerName, ReplyMark, type Stage, StageMark, stageName } from "./marks.tsx";
 export { Dialog, Sheet } from "./overlay.tsx";
 export { Popover } from "./popover.tsx";
-export { EmptyState, ErrorState, Loading, type SaveState, SaveStatus } from "./states.tsx";
+export { EmptyState, ErrorState, Loading, Notice, type SaveState, SaveStatus } from "./states.tsx";
 export { Choice, Tab, Tabs } from "./tabs.tsx";
+export { clockTime, shortDuration } from "./time.ts";

@@ -75,7 +75,7 @@ async function listen(routes: readonly Route[]) {
   const server = Fastify({ logger: false });
   server.decorateRequest("session", null);
   server.addHook("onRequest", (request, _reply, done) => {
-    request.session = { device, mayWrite: () => true, signOut: () => undefined };
+    request.session = { audience: device === null ? "pc" : "phone", device, isOpen: () => true, onEnd: () => () => undefined, mayWrite: () => true, signOut: () => undefined };
     done();
   });
   server.setErrorHandler((error, _request, reply) => error instanceof Problem ? reply.code(error.status).send({ code: error.code }) : reply.send(error));
