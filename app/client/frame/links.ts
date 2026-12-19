@@ -1,0 +1,118 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+
+/** What counts as a phone. `styles.css` has the same words as its `phone` variant. */
+export const PHONE = "(max-width: 700px), (pointer: coarse) and (max-height: 520px)";
+
+/** The address of every screen, with the one that Back leads to when the browser has nothing to go back to. */
+export const PARENTS = {
+  "/needs-you": null,
+  "/question": "/needs-you",
+  "/replies": "/needs-you",
+  "/running": null,
+  "/timeline": null,
+  "/plans": null,
+  "/plan": "/plans",
+  "/slice": "/plans",
+  "/list": "/plans",
+  "/board": "/plans",
+  "/graph": "/plans",
+  "/quota": null,
+  "/insights": "/plans",
+  "/settings": "/plans",
+} as const satisfies Readonly<Record<string, `/${string}` | null>>;
+export type Path = keyof typeof PARENTS;
+
+/** What an address may name besides its screen. A filter or selection that a link should keep goes here. */
+export interface Params {
+  project?: string | null;
+  /** The name of a plan's file. */
+  plan?: string | null;
+  /** The ID of the linked worktree whose version of the plan is meant. */
+  worktree?: string | null;
+  /** A slice's reference, such as `sync/3`. */
+  slice?: string | null;
+  question?: string | null;
+}
+
+export function linkTo(path: Path, params: Params = {}): string {
+  const set = Object.entries(params).flatMap(([name, value]: [string, string | null]) => value === null ? [] : [[name, value]]);
+  return set.length === 0 ? path : `${path}?${new URLSearchParams(set).toString()}`;
+}
+
+/** What the current address names. */
+export function useParameters(): Required<Params> {
+  const [search] = useSearchParams();
+  return { project: search.get("project"), plan: search.get("plan"), worktree: search.get("worktree"), slice: search.get("slice"), question: search.get("question") };
+}
+
+export function usePath(): Path | null {
+  const { pathname } = useLocation();
+  return isPath(pathname) ? pathname : null;
+}
+
+function isPath(text: string): text is Path {
+  return Object.hasOwn(PARENTS, text);
+}
+
+export function useIsPhone(): boolean {
+  return useSyncExternalStore(watchWidth, () => matchMedia(PHONE).matches);
+}
+
+function watchWidth(changed: () => void): () => void {
+  const query = matchMedia(PHONE);
+  query.addEventListener("change", changed);
+  return () => { query.removeEventListener("change", changed); };
+}
+
+/** Goes back as the browser does. A screen that was opened by its address has nothing behind it, so it goes to its parent. */
+export function useGoBack(): () => void {
+  const { key } = useLocation();
+  const { project } = useParameters();
+  const path = usePath();
+  const navigate = useNavigate();
+  return () => {
+    if (key === FIRST) void navigate(linkTo((path === null ? null : PARENTS[path]) ?? "/plans", { project }), { replace: true });
+    else void navigate(-1);
+  };
+}
+
+/** The router's key for the entry that the page was opened with. */
+const FIRST = "default";
+
+/**
+ * A sheet that the address holds, so that the browser's Back button closes it. Only one is open at a time.
+ * Give `link` to a `Link`, together with `state`, which tells `close` that the entry before it is the same screen.
+ */
+export function useSheet(name: string): { isOpen: boolean; link: string; state: object; close: () => void } {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const closing = useRef(false);
+  useEffect(() => { closing.current = false; }, [location.key]);
+  const withSheet = (value: string | null): string => {
+    const next = new URLSearchParams(search);
+    if (value === null) next.delete(SHEET);
+    else next.set(SHEET, value);
+    return `${location.pathname}?${next.toString()}`.replace(/\?$/, "");
+  };
+  return {
+    isOpen: search.get(SHEET) === name,
+    link: withSheet(name),
+    state: OPENED_HERE,
+    close: () => {
+      // Going back takes a moment, and a second Escape press must not leave the screen.
+      if (closing.current) return;
+      closing.current = true;
+      if (wasOpenedHere(location.state)) void navigate(-1);
+      else void navigate(withSheet(null), { replace: true });
+    },
+  };
+}
+
+const SHEET = "sheet";
+const OPENED_HERE = { openedSheet: true };
+
+function wasOpenedHere(state: unknown): boolean {
+  return typeof state === "object" && state !== null && "openedSheet" in state;
+}

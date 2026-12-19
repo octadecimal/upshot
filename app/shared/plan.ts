@@ -22,6 +22,12 @@ export const planVersionSchema = z.object({
 });
 export type PlanVersion = z.infer<typeof planVersionSchema>;
 
+/** The version that a link names. Without a worktree that is the default branch's, or the first when the plan is not there yet. */
+export function findVersion(versions: readonly PlanVersion[], plan: string | null, worktreeId: string | null): PlanVersion | undefined {
+  const ofPlan = versions.filter((version) => version.plan === plan);
+  return worktreeId === null ? ofPlan[0] : ofPlan.find(({ source }) => source.kind === "worktree" && source.id === worktreeId);
+}
+
 /**
  * Which paragraph of a plan is meant. `headings` is the path of headings above it, and `heading` counts the
  * places with that same path. `hash` is the hash of its text, and `copy` counts equal texts in one place.
