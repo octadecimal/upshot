@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, type Page } from "@playwright/test";
 
-import { test } from "./built-server.ts";
+import { connection, opened, test } from "./built-server.ts";
 import { startStranger } from "./stranger.ts";
 
 const DRAFT = "upshot.draft";
@@ -17,14 +17,14 @@ async function token(page: Page): Promise<string> {
 test("a link signs one browser in, once, and leaves the address @smoke", async ({ installation, page, browser }) => {
   const link = await installation.link();
   await page.goto(link);
-  await expect(heading(page, "Upshot 4.0 preview")).toBeVisible();
-  expect(page.url()).toBe(link.replace(/#.*$/, ""));
-  await page.getByRole("link", { name: "Second page" }).click();
+  await opened(page);
+  await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/[a-z-]+$/);
+  await page.getByRole("link", { name: "Timeline" }).or(page.getByRole("link", { name: "Quota" })).click();
   await page.goBack();
   expect(page.url()).not.toContain("ticket");
 
   await page.reload();
-  await expect(heading(page, "Upshot 4.0 preview")).toBeVisible();
+  await opened(page);
   expect(await page.context().cookies()).toEqual([]);
 
   const other = await browser.newPage();
@@ -45,7 +45,7 @@ for (const [label, answer] of Object.entries(ANSWERS)) {
     await installation.next("stop");
     const stranger = await startStranger(Number(port), answer);
 
-    await app.getByRole("button", { name: "Show the build" }).click();
+    await connection(app).click();
     await expect(heading(app, "This is a different server")).toBeVisible();
     await app.getByRole("button", { name: "Check again" }).click();
     await expect.poll(() => stranger.received.length).toBeGreaterThan(1);
@@ -63,10 +63,10 @@ for (const [label, answer] of Object.entries(ANSWERS)) {
 }
 
 test("a stopped server is named, and a token from before a restart is refused while drafts stay", async ({ installation, app }) => {
-  const [address, secret] = [app.url(), await token(app)];
+  const [address, secret] = [`${new URL(app.url()).origin}/`, await token(app)];
   await saveDraft(app);
   await installation.next("stop");
-  await app.getByRole("button", { name: "Show the build" }).click();
+  await connection(app).click();
   await expect(heading(app, "The dashboard is not answering")).toBeVisible();
 
   expect(await installation.link()).toContain(address);
@@ -79,12 +79,13 @@ test("a stopped server is named, and a token from before a restart is refused wh
 });
 
 test("signing out deletes the sign-in and the drafts in every tab, and ends the token", async ({ app }) => {
-  const [address, secret] = [app.url(), await token(app)];
+  const [address, secret] = [`${new URL(app.url()).origin}/`, await token(app)];
   await saveDraft(app);
   const tab = await app.context().newPage();
   await tab.goto(address);
-  await expect(heading(tab, "Upshot 4.0 preview")).toBeVisible();
+  await opened(tab);
 
+  await connection(app).click();
   await app.getByRole("button", { name: "Sign out" }).click();
   await expect(heading(app, "You are signed out")).toBeVisible();
   await expect(heading(tab, "Open the dashboard again")).toBeVisible();
@@ -96,13 +97,13 @@ test("signing out deletes the sign-in and the drafts in every tab, and ends the 
 test("the command signs every browser out, and the page then deletes the drafts", async ({ installation, app }) => {
   await saveDraft(app);
   expect((await installation.next("sign-out")).stdout).toBe("Signed out of 1 browser session.");
-  await app.getByRole("button", { name: "Show the build" }).click();
+  await connection(app).click();
   await expect(heading(app, "You are signed out")).toBeVisible();
   expect(await saved(app)).toEqual([]);
 });
 
 test("a page on another local port reads nothing", async ({ app, context }) => {
-  const target = app.url();
+  const target = `${new URL(app.url()).origin}/`;
   const other = await startStranger(0, { type: "text/html", body: "<!doctype html><title>Other</title>" });
   const page = await context.newPage();
   await page.goto(other.address);

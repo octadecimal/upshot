@@ -1,1 +1,105 @@
 @import "tailwindcss" source("./");
+
+@custom-variant phone {
+  @media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
+    @slot;
+  }
+}
+/* Where the desktop's bar leaves out what its buttons say anyway. */
+@custom-variant compact (@media (max-width: 1400px));
+
+/* Every color has one meaning. There is no other palette, so a one-off color has no class. */
+@theme {
+  --color-*: initial;
+  --color-bg: #0b0f14;
+  --color-surface: #11171f;
+  --color-panel: #161e28;
+  --color-elev: #1c2532;
+  --color-edge: rgb(210 226 245 / 0.11);
+  --color-edge-strong: rgb(210 226 245 / 0.22);
+  --color-hair: rgb(210 226 245 / 0.06);
+  --color-control: #6f7e91;
+  --color-hover: rgb(255 255 255 / 0.06);
+  --color-scrim: rgb(2 5 9 / 0.62);
+  --color-ink: #eef3f8;
+  --color-sub: #a7b4c3;
+  --color-dim: #8f9cad;
+  /* Running, done well, and what the person can press. */
+  --color-mint: #5ce1b0;
+  /* Waiting on someone, low, or old. */
+  --color-amber: #f7b96b;
+  /* Planning, and something new to read. */
+  --color-sky: #7cb6ff;
+  /* Review. */
+  --color-violet: #b99cff;
+  /* Failed, used up, or outdated. */
+  --color-rose: #f57e8a;
+  --color-merged: #e078f4;
+  --color-on-fill: #06120d;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-compact: 0.8125rem;
+  --text-sm: 0.875rem;
+
+  --animate-live: live 2.4s ease-in-out infinite;
+  --animate-rise: rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-late: late 0.15s 0.3s both;
+  @keyframes live {
+    50% { opacity: 0.4; }
+  }
+  @keyframes rise {
+    from { transform: translateY(2.5rem); opacity: 0; }
+  }
+  @keyframes late {
+    from { opacity: 0; }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    color-scheme: dark;
+    font-variant-numeric: tabular-nums;
+    scrollbar-gutter: stable;
+    overflow-wrap: anywhere;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* The page behind an open dialog or sheet stays where it is. */
+  html:has(dialog:modal) { overflow: hidden; }
+  body { font-size: var(--text-compact); line-height: 1.45; }
+  button, a, summary { touch-action: manipulation; }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-mint); outline-offset: 2px; }
+  @media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
+    html { scrollbar-gutter: auto; }
+    body { font-size: 1rem; }
+  }
+}
+
+/* Slanted stripes always mean waiting. */
+@utility hatched {
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--color-amber) 85%, transparent) 0 2px, transparent 2px 4px);
+}
+/* Text in small capitals above a group. */
+@utility label {
+  font: 600 var(--text-2xs) / 1.2 var(--font-mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-dim);
+}
+/* Opens below the button that shows it, on the side that has room. */
+@utility below-button {
+  position: fixed;
+  inset: auto;
+  margin-block: 0.5rem;
+  position-area: bottom span-left;
+  position-try-fallbacks: bottom span-right, bottom;
+  @supports not (position-area: bottom) {
+    top: 3rem;
+    right: 0.875rem;
+  }
+}

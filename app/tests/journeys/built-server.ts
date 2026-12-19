@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { expect, type Page, test as base } from "@playwright/test";
+import { expect, type Locator, type Page, test as base } from "@playwright/test";
 
 export const BUILD = join(import.meta.dirname, "..", "..", ".build");
 const RUN = `const { run } = await import(process.argv[1]);
@@ -62,6 +62,22 @@ export function start(args: readonly string[], home: string, variables: NodeJS.P
   return { done };
 }
 
+/** What opens the connection's panel, which has the build and Sign out. A signed-in page always shows it. */
+export function connection(page: Page): Locator {
+  return page.locator("a, button").filter({ hasText: /^Connection:/ });
+}
+
+/**
+ * Waits until a page that just opened is signed in. On a phone it then has its projects too, or says why not.
+ * A browser's first page can take seconds on a cold machine. The wait is longer than the 10 seconds that the
+ * page gives a request, so one that hangs shows its own message. A failure here says what the page shows.
+ */
+export async function opened(page: Page): Promise<void> {
+  await connection(page).waitFor({ timeout: 15_000 }).catch(async () => {
+    throw new Error(`The page did not open. It shows: ${await page.locator("body").innerText()}`);
+  });
+}
+
 /** A test with its own installation, whose server stops when the test ends. `app` is a page that is signed in to it. */
 export const test = base.extend<{ installation: Installation; app: Page }>({
   installation: async ({}, use) => {
@@ -71,7 +87,7 @@ export const test = base.extend<{ installation: Installation; app: Page }>({
   },
   app: async ({ installation, page }, use) => {
     await page.goto(await installation.link());
-    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await opened(page);
     await use(page);
   },
 });

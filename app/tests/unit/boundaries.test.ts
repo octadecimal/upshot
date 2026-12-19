@@ -71,7 +71,7 @@ const ALLOWED: readonly [string, string, string][] = [
   ["the client imports shared code", "client/main.tsx", 'import "../shared/build-info.ts";'],
   ["an area imports another's entry file", "server/inbox/index.ts", 'import "../quota/index.ts"; import "./store.ts";'],
   ["an area imports a folder inside itself", "server/inbox/index.ts", 'import "./sub/index.ts"; import "./sub/store.ts";'],
-  ["an entry file with components", "client/main.tsx", 'import "./proof/index.tsx";'],
+  ["an entry file with components", "client/main.tsx", 'import "./shell/index.tsx";'],
   ["a command imports the server's own entry", "cli/index.ts", 'import "../server/index.ts";'],
   ["a command imports a server area", "cli/index.ts", 'import "../server/build-info/index.ts";'],
   ["the server imports a 3.x library", "server/snapshots/index.ts", 'import "../../../tools/dashboard/snapshot.mjs";'],
