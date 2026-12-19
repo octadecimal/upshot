@@ -91,7 +91,8 @@ selected provider. See
   Git history pass anchored strictly to the verified default-branch commit
   (`git rev-parse --is-shallow-repository`, `git log -m --first-parent --max-count=500 --raw -z --no-abbrev --no-renames --no-textconv --no-ext-diff`,
   and batched `git cat-file --batch` over regular top-level `docs/plans/*.md`
-  blobs with the same offline flags, `-c diff.external=`, fail-closed filter
+  blobs with the same offline flags, `-c diff.external=`, `-c diff.orderFile=/dev/null`,
+  `-c log.showSignature=false`, `-c log.showRoot=true`, fail-closed filter
   disabling, UNC rejection, bounded timeouts and blob caps, and an in-memory
   LRU cache keyed by canonical root and commit OID), reading only commit OIDs,
   committer ISO timestamps, and regular plan blobs while never reading or

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir as tempRoot } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -920,4 +920,505 @@ test('buildSliceSnapshot remains backwards-compatible without history and omits 
   assert.equal(snap.slices[2].startedAt, null);
   assert.equal(snap.slices[2].mergedAt, null);
   assert.equal(snap.slices[2].mergePr, null);
+});
+
+test('git log disables log.showSignature, enables log.showRoot, and clears diff.orderFile', (t) => {
+  clearPlanHistoryCache();
+  const { scratch, root } = initRepo(t, 'atlas-git-config-hardening');
+
+  const indexMd = [
+    '# Planning index',
+    '',
+    '| Document | Read when |',
+    '| --- | --- |',
+    '| [Atlas](plans/atlas.md) | Hardening plan |',
+    '',
+  ].join('\n');
+
+  const tRoot = '2026-12-01T10:00:00Z';
+  const tMerge = '2026-12-02T14:30:00Z';
+
+  // Root commit adds the plan (tests log.showRoot=true when repo configures log.showRoot=false).
+  writeFiles(root, {
+    'docs/plans.md': indexMd,
+    'docs/plans/atlas.md': [
+      '# Atlas',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: First slice',
+      '',
+      '- **Status:** in progress',
+      '',
+      'Building.',
+      '',
+    ].join('\n'),
+  });
+  commitAt(root, 'docs: root plan commit', tRoot);
+
+  // Second commit merges Slice 1, then rewrite the commit object to include a gpgsig header
+  // so Git would invoke gpg.program if log.showSignature=false were omitted.
+  writeFiles(root, {
+    'docs/plans/atlas.md': [
+      '# Atlas',
+      '',
+      '**Status:** complete',
+      '',
+      '### Slice 1: First slice',
+      '',
+      '- **Status:** merged in #14',
+      '',
+      'Shipped.',
+      '',
+    ].join('\n'),
+  });
+  const unsignedOid = commitAt(root, 'feat: ship slice 1', tMerge);
+  const rawCommit = git(root, ['cat-file', 'commit', unsignedOid]);
+  const splitIdx = rawCommit.indexOf('\n\n');
+  assert.ok(splitIdx > 0);
+  const signedCommit = [
+    rawCommit.slice(0, splitIdx),
+    '\ngpgsig -----BEGIN PGP SIGNATURE-----\n',
+    ' \n',
+    ' iQIzBAABCAAdFiEE000000000000000000000000000000000000000000000000\n',
+    ' -----END PGP SIGNATURE-----',
+    rawCommit.slice(splitIdx),
+  ].join('');
+  const signedOid = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], {
+    cwd: root,
+    input: signedCommit,
+    encoding: 'utf8',
+    windowsHide: true,
+  }).trim();
+  git(root, ['update-ref', 'refs/heads/main', signedOid]);
+
+  // Configure hostile Git settings: log.showSignature=true + fake gpg.program, log.showRoot=false, missing diff.orderFile.
+  const gpgMarker = join(scratch, 'gpg-ran.txt');
+  const gpgNodeScript = join(scratch, 'fake-gpg.mjs');
+  writeFileSync(
+    gpgNodeScript,
+    `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(gpgMarker)}, 'ran');\n`,
+    'utf8',
+  );
+  let gpgProgram;
+  if (process.platform === 'win32') {
+    gpgProgram = join(scratch, 'fake-gpg.cmd');
+    writeFileSync(gpgProgram, `@echo off\r\n"${process.execPath}" "${gpgNodeScript}"\r\n`, 'utf8');
+  } else {
+    gpgProgram = join(scratch, 'fake-gpg.sh');
+    writeFileSync(gpgProgram, `#!/bin/sh\n"${process.execPath}" "${gpgNodeScript}"\n`, 'utf8');
+    chmodSync(gpgProgram, 0o755);
+  }
+
+  git(root, ['config', 'log.showSignature', 'true']);
+  git(root, ['config', 'gpg.program', gpgProgram.replace(/\\/g, '/')]);
+  git(root, ['config', 'log.showRoot', 'false']);
+  git(root, ['config', 'diff.orderFile', join(scratch, 'missing-order-file.txt').replace(/\\/g, '/')]);
+
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const snapshot = buildDashboardSnapshot(
+    [{ id: 'atlas', name: 'Atlas', path: root }],
+    null,
+    'atlas',
+    now,
+  );
+  const project = snapshot.projects[0];
+  const plan = project.slices.plans[0];
+  const slice = project.slices.slices[0];
+
+  assert.equal(existsSync(gpgMarker), false, 'gpg.program must never execute');
+  assert.equal(plan.startedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(plan.completedAt, '2026-12-02T14:30:00.000Z');
+  assert.equal(slice.startedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(slice.mergedAt, '2026-12-02T14:30:00.000Z');
+  assert.equal(slice.mergePr, 14);
+
+  // Confirm the test fixture genuinely triggers gpg.program when log.showSignature is NOT overridden.
+  git(root, ['-c', 'diff.orderFile=/dev/null', 'log', '-n', '1']);
+  assert.equal(existsSync(gpgMarker), true, 'control check: unguarded git log should invoke fake gpg.program');
+});
+
+test('never fabricates completedAt or plan-finished when verified default-branch history is unfinished or reopened', (t) => {
+  clearPlanHistoryCache();
+  const scratch = mkdtempSync(join(tempRoot(), 'upshot-plan-history-anchor-complete-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+
+  const origin = join(scratch, 'origin.git');
+  const seed = join(scratch, 'seed');
+  const clone = join(scratch, 'clone');
+  mkdirSync(origin, { recursive: true });
+  git(origin, ['init', '-q', '--bare']);
+
+  mkdirSync(join(seed, 'docs', 'plans'), { recursive: true });
+  git(seed, ['init', '-q', '-b', 'main']);
+  git(seed, ['config', 'core.autocrlf', 'false']);
+  git(seed, ['config', 'user.name', 'Atlas Maintainer']);
+  git(seed, ['config', 'user.email', 'maintainer@atlas.example']);
+
+  const indexMd = [
+    '# Planning index',
+    '',
+    '| Document | Read when |',
+    '| --- | --- |',
+    '| [Atlas](plans/atlas.md) | Active plan |',
+    '| [Grove](plans/grove.md) | Reopened plan |',
+    '| [Relay](plans/relay.md) | Reopened dropped-only plan |',
+    '',
+  ].join('\n');
+
+  // Commit 1 on main: Atlas has only Slice 1 merged; Grove is complete; Relay (dropped-only) is complete.
+  writeFiles(seed, {
+    'docs/plans.md': indexMd,
+    'docs/plans/atlas.md': [
+      '# Atlas',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Shipped on main',
+      '',
+      '- **Status:** merged in #10',
+      '',
+      'Merged.',
+      '',
+    ].join('\n'),
+    'docs/plans/grove.md': [
+      '# Grove',
+      '',
+      '**Status:** complete',
+      '',
+      '### Slice 1: Shipped on main',
+      '',
+      '- **Status:** merged in #20',
+      '',
+      'Merged.',
+      '',
+    ].join('\n'),
+    'docs/plans/relay.md': [
+      '# Relay',
+      '',
+      '**Status:** complete',
+      '',
+      '### Slice 1: Dropped item',
+      '',
+      '- **Status:** not kept',
+      '',
+      'Dropped.',
+      '',
+    ].join('\n'),
+  });
+  const baseOid = commitAt(seed, 'feat: initial plans', '2026-12-01T10:00:00Z');
+  git(seed, ['branch', 'older-cut', baseOid]);
+
+  // Commit 2 on main: Atlas adds Slice 2 in progress; Grove reopens with Slice 2 proposed; Relay reopens to active.
+  writeFiles(seed, {
+    'docs/plans/atlas.md': [
+      '# Atlas',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Shipped on main',
+      '',
+      '- **Status:** merged in #10',
+      '',
+      'Merged.',
+      '',
+      '### Slice 2: Added on main',
+      '',
+      '- **Status:** in progress',
+      '',
+      'Still running on main.',
+      '',
+    ].join('\n'),
+    'docs/plans/grove.md': [
+      '# Grove',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Shipped on main',
+      '',
+      '- **Status:** merged in #20',
+      '',
+      'Merged.',
+      '',
+      '### Slice 2: Follow-up added on reopen',
+      '',
+      '- **Status:** proposed',
+      '',
+      'Reopened.',
+      '',
+    ].join('\n'),
+    'docs/plans/relay.md': [
+      '# Relay',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Dropped item',
+      '',
+      '- **Status:** not kept',
+      '',
+      'Reopened.',
+      '',
+    ].join('\n'),
+  });
+  commitAt(seed, 'docs: add slice 2 and reopen grove/relay', '2026-12-05T10:00:00Z');
+
+  git(seed, ['remote', 'add', 'origin', origin]);
+  git(seed, ['push', '-q', '-u', 'origin', 'main']);
+  git(seed, ['push', '-q', 'origin', 'older-cut']);
+  git(origin, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+
+  git(scratch, ['clone', '-q', origin, clone]);
+  const cloneRoot = realpathSync.native(clone);
+  git(cloneRoot, ['config', 'core.autocrlf', 'false']);
+  git(cloneRoot, ['config', 'user.name', 'Atlas Maintainer']);
+  git(cloneRoot, ['config', 'user.email', 'maintainer@atlas.example']);
+  const now = Date.parse('2026-12-18T12:00:00Z');
+
+  // Case (a): Uncommitted local edit drops Atlas Slice 2 to not kept while origin/main has Slice 2 in progress.
+  writeFiles(cloneRoot, {
+    'docs/plans/atlas.md': readFileSync(join(cloneRoot, 'docs/plans/atlas.md'), 'utf8')
+      .replace('- **Status:** in progress', '- **Status:** not kept'),
+  });
+  // Case (c): Uncommitted local edit marks reopened Grove and Relay back to complete.
+  writeFiles(cloneRoot, {
+    'docs/plans/grove.md': readFileSync(join(cloneRoot, 'docs/plans/grove.md'), 'utf8')
+      .replace('**Status:** active', '**Status:** complete'),
+    'docs/plans/relay.md': readFileSync(join(cloneRoot, 'docs/plans/relay.md'), 'utf8')
+      .replace('**Status:** active', '**Status:** complete'),
+  });
+  const dirtyProj = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: cloneRoot }], null, 'p', now).projects[0];
+  const dirtyPlans = new Map(dirtyProj.slices.plans.map(p => [p.name, p]));
+  assert.equal(dirtyPlans.get('atlas.md').completedAt, null, 'uncommitted drop of slice 2 must not fabricate completedAt');
+  assert.equal(dirtyPlans.get('grove.md').completedAt, null, 'reopened plan edited locally to complete must not reuse old completedAt');
+  assert.equal(dirtyPlans.get('relay.md').completedAt, null, 'reopened dropped-only plan edited locally to complete must not reuse old completedAt');
+  assert.equal(dirtyProj.milestones.some(m => m.kind === 'plan-finished'), false);
+
+  // Also test Case (a) & (c) committed on a feature branch ahead of origin/main.
+  git(cloneRoot, ['checkout', '-q', '-b', 'local-drop-and-complete']);
+  commitAt(cloneRoot, 'docs: drop slice 2 and mark complete locally', '2026-12-06T10:00:00Z');
+  const featureProj = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: cloneRoot }], null, 'p', now).projects[0];
+  const featurePlans = new Map(featureProj.slices.plans.map(p => [p.name, p]));
+  assert.equal(featurePlans.get('atlas.md').completedAt, null, 'feature-branch drop of slice 2 must not fabricate completedAt');
+  assert.equal(featurePlans.get('grove.md').completedAt, null, 'feature-branch complete on reopened plan must not reuse old completedAt');
+  assert.equal(featurePlans.get('relay.md').completedAt, null, 'feature-branch complete on reopened dropped-only plan must not reuse old completedAt');
+  assert.equal(featureProj.milestones.some(m => m.kind === 'plan-finished'), false);
+
+  // Case (b): Older feature branch cut before origin/main added Atlas Slice 2 and reopened Grove/Relay.
+  git(cloneRoot, ['checkout', '-q', '-b', 'older-feature', 'origin/older-cut']);
+  const olderProj = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: cloneRoot }], null, 'p', now).projects[0];
+  const olderPlans = new Map(olderProj.slices.plans.map(p => [p.name, p]));
+  assert.equal(olderPlans.get('atlas.md').completedAt, null, 'older branch missing slice 2 on main must not report finished');
+  assert.equal(olderPlans.get('grove.md').completedAt, null, 'older branch before main reopened grove must not report finished');
+  assert.equal(olderPlans.get('relay.md').completedAt, null, 'older branch before main reopened relay must not report finished');
+  assert.equal(olderProj.milestones.some(m => m.kind === 'plan-finished'), false);
+  // Verified mergedAt on Slice 1 still survives cleanly.
+  assert.equal(olderProj.slices.slices.find(s => s.ref === 'atlas/1').mergedAt, '2026-12-01T10:00:00.000Z');
+});
+
+test('preserves mergedAt across status typo fixes and same-commit renames, isolates delete/re-add, and picks highest mergePr', (t) => {
+  clearPlanHistoryCache();
+  const { root } = initRepo(t, 'atlas-history-edges');
+
+  const t1 = '2026-12-01T10:00:00Z';
+  const t2 = '2026-12-02T10:00:00Z';
+  const t3 = '2026-12-03T10:00:00Z';
+  const t4 = '2026-12-04T10:00:00Z';
+
+  // Commit 1: Create typo-plan, rename-old, and ephemeral plans.
+  writeFiles(root, {
+    'docs/plans.md': [
+      '# Planning index',
+      '',
+      '| Document | Read when |',
+      '| --- | --- |',
+      '| [Typo Plan](plans/typo-plan.md) | Typo test |',
+      '| [Rename Plan](plans/rename-old.md) | Rename test |',
+      '| [Ephemeral Plan](plans/ephemeral.md) | Delete/re-add test |',
+      '',
+    ].join('\n'),
+    'docs/plans/typo-plan.md': [
+      '# Typo Plan',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Multi-PR slice',
+      '',
+      '- **Status:** merged in #9 and #4',
+      '',
+      'Merged cleanly.',
+      '',
+    ].join('\n'),
+    'docs/plans/rename-old.md': [
+      '# Rename Plan',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Kept across rename',
+      '',
+      '- **Status:** merged in #31',
+      '',
+      'Shipped before rename.',
+      '',
+      '### Slice 2: Running across rename',
+      '',
+      '- **Status:** in progress',
+      '',
+      'Active.',
+      '',
+    ].join('\n'),
+    'docs/plans/ephemeral.md': [
+      '# Ephemeral Plan',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Original incarnation',
+      '',
+      '- **Status:** merged in #1',
+      '',
+      'Original.',
+      '',
+    ].join('\n'),
+  });
+  commitAt(root, 'feat: seed edge-case plans', t1);
+
+  // Commit 2: Introduce trailing-period typo on typo-plan, delete ephemeral.md, and rename rename-old -> rename-new with heading edit.
+  writeFiles(root, {
+    'docs/plans.md': [
+      '# Planning index',
+      '',
+      '| Document | Read when |',
+      '| --- | --- |',
+      '| [Typo Plan](plans/typo-plan.md) | Typo test |',
+      '| [Renamed Plan](plans/rename-new.md) | Rename test |',
+      '',
+    ].join('\n'),
+    'docs/plans/typo-plan.md': [
+      '# Typo Plan',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Multi-PR slice',
+      '',
+      '- **Status:** merged in #9 and #4.',
+      '',
+      'Accidental trailing period.',
+      '',
+    ].join('\n'),
+    'docs/plans/rename-new.md': [
+      '# Renamed Plan',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Kept across rename',
+      '',
+      '- **Status:** merged in #31',
+      '',
+      'Shipped before rename, title updated.',
+      '',
+      '### Slice 2: Running across rename',
+      '',
+      '- **Status:** in progress',
+      '',
+      'Active.',
+      '',
+    ].join('\n'),
+  });
+  unlinkSync(join(root, 'docs/plans/rename-old.md'));
+  unlinkSync(join(root, 'docs/plans/ephemeral.md'));
+  commitAt(root, 'docs: typo, rename, and delete ephemeral', t2);
+
+  // Commit 3: Fix trailing-period typo on typo-plan and re-add a brand-new ephemeral.md with Slice 1 merged in #1.
+  writeFiles(root, {
+    'docs/plans.md': [
+      '# Planning index',
+      '',
+      '| Document | Read when |',
+      '| --- | --- |',
+      '| [Typo Plan](plans/typo-plan.md) | Typo test |',
+      '| [Renamed Plan](plans/rename-new.md) | Rename test |',
+      '| [Ephemeral Plan](plans/ephemeral.md) | Delete/re-add test |',
+      '',
+    ].join('\n'),
+    'docs/plans/typo-plan.md': [
+      '# Typo Plan',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Multi-PR slice',
+      '',
+      '- **Status:** merged in #9 and #4',
+      '',
+      'Fixed typo.',
+      '',
+    ].join('\n'),
+    'docs/plans/ephemeral.md': [
+      '# Ephemeral Plan (New)',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Brand new incarnation',
+      '',
+      '- **Status:** merged in #1',
+      '',
+      'Fresh plan at reused filename.',
+      '',
+    ].join('\n'),
+  });
+  commitAt(root, 'docs: fix typo and re-add ephemeral', t3);
+
+  // Commit 4: Delete an unrelated plan and add a different plan in the same commit to verify non-renames do not carry history.
+  writeFiles(root, {
+    'docs/plans.md': [
+      '# Planning index',
+      '',
+      '| Document | Read when |',
+      '| --- | --- |',
+      '| [Typo Plan](plans/typo-plan.md) | Typo test |',
+      '| [Renamed Plan](plans/rename-new.md) | Rename test |',
+      '| [Fresh Plan](plans/fresh-plan.md) | Unrelated add |',
+      '',
+    ].join('\n'),
+    'docs/plans/fresh-plan.md': [
+      '# Fresh Plan',
+      '',
+      '**Status:** active',
+      '',
+      '### Slice 1: Completely different work',
+      '',
+      '- **Status:** merged in #88',
+      '',
+      'Brand new.',
+      '',
+    ].join('\n'),
+  });
+  unlinkSync(join(root, 'docs/plans/ephemeral.md'));
+  commitAt(root, 'docs: replace ephemeral with unrelated fresh-plan', t4);
+
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const projAtT3 = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: root }], null, 'p', now).projects[0];
+  const plansAtT4 = new Map(projAtT3.slices.plans.map(p => [p.name, p]));
+  const slicesAtT4 = new Map(projAtT3.slices.slices.map(s => [s.ref, s]));
+
+  // Typo fix preserved original T1 mergedAt and highest PR number (#9 over #4).
+  assert.equal(slicesAtT4.get('typo-plan/1').mergedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(slicesAtT4.get('typo-plan/1').mergePr, 9);
+  assert.equal(plansAtT4.get('typo-plan.md').completedAt, '2026-12-01T10:00:00.000Z');
+
+  // Same-commit rename preserved original T1 createdAt, Slice 1 mergedAt, and Slice 2 startedAt.
+  assert.equal(plansAtT4.get('rename-new.md').startedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(slicesAtT4.get('rename-new/1').mergedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(slicesAtT4.get('rename-new/1').mergePr, 31);
+  assert.equal(slicesAtT4.get('rename-new/2').startedAt, '2026-12-01T10:00:00.000Z');
+
+  // Unrelated same-commit D+A started fresh at T4.
+  assert.equal(plansAtT4.get('fresh-plan.md').startedAt, '2026-12-04T10:00:00.000Z');
+  assert.equal(slicesAtT4.get('fresh-plan/1').mergedAt, '2026-12-04T10:00:00.000Z');
+
+  // Verify delete/re-add isolation directly at commit 3's OID: ephemeral.md gets T3 (not stale T1).
+  const t3Oid = git(root, ['rev-parse', 'HEAD~1']).trim();
+  const histAtT3 = readPlanHistory(root, t3Oid);
+  const ephemeralHist = histAtT3.plans.get('ephemeral.md');
+  assert.ok(ephemeralHist);
+  assert.equal(ephemeralHist.createdAt, '2026-12-03T10:00:00.000Z');
+  assert.equal(ephemeralHist.slices.get('1').mergedByPrSet.get('1'), '2026-12-03T10:00:00.000Z');
 });

@@ -86,6 +86,29 @@ function normalizeCommitTimestamp(raw) {
   return new Date(ms).toISOString();
 }
 
+function latestIso(values) {
+  let bestMs = -Infinity;
+  let bestIso = null;
+  for (const value of values) {
+    if (typeof value !== 'string' || !value) continue;
+    const ms = Date.parse(value);
+    if (!Number.isFinite(ms)) continue;
+    if (ms > bestMs) {
+      bestMs = ms;
+      bestIso = new Date(ms).toISOString();
+    }
+  }
+  return bestIso;
+}
+
+function extractH1Title(text) {
+  if (typeof text !== 'string' || !text) return '';
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('# ')) return line.slice(2).trim();
+  }
+  return '';
+}
+
 function topLevelPlanName(path) {
   if (typeof path !== 'string' || !path.startsWith('docs/plans/')) return null;
   const rel = path.slice('docs/plans/'.length);
@@ -213,6 +236,8 @@ function getOrCreatePlanRecord(plansMap, planName) {
     rec = {
       createdAt: null,
       completedAt: null,
+      anchorState: null,
+      anchorAllMergedAt: null,
       slices: new Map(),
     };
     plansMap.set(planName, rec);
@@ -244,6 +269,144 @@ function indexSlicesById(planInfo) {
   return map;
 }
 
+function invalidateAnchorCompletion(plansMap, planName) {
+  const existing = plansMap.get(planName);
+  if (!existing) return;
+  existing.completedAt = null;
+  existing.anchorState = null;
+  existing.anchorAllMergedAt = null;
+}
+
+function computeAnchorAllMergedAt(afterInfo, afterSlices, planRec) {
+  if (!afterInfo || afterInfo.state === 'superseded') return null;
+  const afterSliceList = [...afterSlices.values()];
+  const mergedSlices = afterSliceList.filter(slice => slice.state === 'merged');
+  if (mergedSlices.length === 0) return null;
+  const activeOrMerged = afterSliceList.filter(
+    slice => slice.state !== 'not kept' && slice.state !== 'superseded',
+  );
+  if (activeOrMerged.length !== mergedSlices.length) return null;
+  const mergedTimes = [];
+  for (const slice of mergedSlices) {
+    const validPrs = Array.isArray(slice.prs)
+      ? slice.prs.filter(n => Number.isSafeInteger(n) && n > 0)
+      : [];
+    const key = prSetKey(validPrs);
+    const mergedAt = key ? (planRec.slices.get(slice.id)?.mergedByPrSet?.get(key) ?? null) : null;
+    if (!mergedAt) return null;
+    mergedTimes.push(mergedAt);
+  }
+  return latestIso(mergedTimes);
+}
+
+function slicesOverlapForRename(beforeSlice, afterSlice) {
+  if (beforeSlice.heading === afterSlice.heading) return true;
+  if (beforeSlice.state === 'merged' && afterSlice.state === 'merged'
+    && Array.isArray(beforeSlice.prs) && Array.isArray(afterSlice.prs)) {
+    const beforePrs = new Set(beforeSlice.prs.filter(n => Number.isSafeInteger(n) && n > 0));
+    if (beforePrs.size > 0 && afterSlice.prs.some(n => beforePrs.has(n))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findRenamedSource(addEntry, afterInfo, deletedInCommit, blobs) {
+  for (const candidate of deletedInCommit) {
+    if (candidate.matched) continue;
+    if (candidate.entry.oldOid === addEntry.newOid) {
+      candidate.matched = true;
+      return candidate;
+    }
+  }
+
+  const afterSlices = indexSlicesById(afterInfo);
+  const afterTitle = extractH1Title(blobs.get(addEntry.newOid));
+  let best = null;
+  let bestScore = -1;
+  let bestTitleMatch = false;
+
+  for (const candidate of deletedInCommit) {
+    if (candidate.matched || !candidate.beforeInfo) continue;
+    const beforeSlices = indexSlicesById(candidate.beforeInfo);
+    const beforeTitle = extractH1Title(blobs.get(candidate.entry.oldOid));
+    const sameH1 = Boolean(beforeTitle && afterTitle && beforeTitle === afterTitle);
+
+    let matchedSlices = 0;
+    for (const [sliceId, afterSlice] of afterSlices) {
+      const beforeSlice = beforeSlices.get(sliceId);
+      if (beforeSlice && slicesOverlapForRename(beforeSlice, afterSlice)) {
+        matchedSlices += 1;
+      }
+    }
+
+    const minSlices = Math.min(beforeSlices.size, afterSlices.size);
+    const qualifies = minSlices > 0
+      ? matchedSlices > 0 && matchedSlices >= Math.ceil(minSlices / 2)
+      : beforeSlices.size === 0 && afterSlices.size === 0 && sameH1;
+    if (!qualifies) continue;
+
+    if (matchedSlices > bestScore || (matchedSlices === bestScore && sameH1 && !bestTitleMatch)) {
+      best = candidate;
+      bestScore = matchedSlices;
+      bestTitleMatch = sameH1;
+    }
+  }
+
+  if (best) {
+    best.matched = true;
+  }
+  return best;
+}
+
+function applyPlanTransition(planRec, beforeInfo, afterInfo, commitTimestamp, isAdded) {
+  if (isAdded && planRec.createdAt === null) {
+    planRec.createdAt = commitTimestamp;
+  }
+
+  if (afterInfo.state === 'complete') {
+    if (beforeInfo?.state !== 'complete') {
+      planRec.completedAt = commitTimestamp;
+    }
+  } else {
+    planRec.completedAt = null;
+  }
+  planRec.anchorState = afterInfo.state ?? null;
+
+  const beforeSlices = indexSlicesById(beforeInfo);
+  const afterSlices = indexSlicesById(afterInfo);
+
+  for (const [sliceId, afterSlice] of afterSlices) {
+    const beforeSlice = beforeSlices.get(sliceId) ?? null;
+    const sliceRec = getOrCreateSliceRecord(planRec, sliceId);
+
+    if (beforeSlice?.state !== 'authorized' && afterSlice.state === 'authorized') {
+      if (sliceRec.authorizedAt === null) {
+        sliceRec.authorizedAt = commitTimestamp;
+      }
+    }
+
+    if (beforeSlice?.state !== 'in progress' && afterSlice.state === 'in progress') {
+      if (sliceRec.startedAt === null) {
+        sliceRec.startedAt = commitTimestamp;
+      }
+    }
+
+    if (afterSlice.state === 'merged' && Array.isArray(afterSlice.prs) && afterSlice.prs.length > 0) {
+      const afterKey = prSetKey(afterSlice.prs);
+      const beforeKey = beforeSlice?.state === 'merged' ? prSetKey(beforeSlice.prs) : '';
+      if (afterKey && afterKey !== beforeKey) {
+        // Preserve earlier mergedAt when the same PR set reappears after a malformed/missing parse.
+        if (beforeSlice !== null || !sliceRec.mergedByPrSet.has(afterKey)) {
+          sliceRec.mergedByPrSet.set(afterKey, commitTimestamp);
+        }
+      }
+    }
+  }
+
+  planRec.anchorAllMergedAt = computeAnchorAllMergedAt(afterInfo, afterSlices, planRec);
+}
+
 function buildHistoryFromCommits(commits, blobs, parseOptions) {
   const plansMap = new Map();
   const parsedCache = new Map();
@@ -261,24 +424,69 @@ function buildHistoryFromCommits(commits, blobs, parseOptions) {
   // Process commits chronologically (oldest -> newest) so earliest/latest transitions are deterministic.
   for (let i = commits.length - 1; i >= 0; i -= 1) {
     const commit = commits[i];
+    const deleteEntries = [];
+    const addEntries = [];
+    const otherEntries = [];
+
     for (const entry of commit.entries) {
-      const { planName, status, oldMode, newMode, oldOid, newOid } = entry;
-
+      const { status, oldMode, newMode, newOid } = entry;
       if (status === 'D') {
-        const existing = plansMap.get(planName);
-        if (existing) {
-          existing.createdAt = null;
-          existing.completedAt = null;
-        }
-        continue;
-      }
-
-      const isAddedRegular = status === 'A'
+        deleteEntries.push(entry);
+      } else if (
+        status === 'A'
         && oldMode === ZERO_MODE
         && REGULAR_BLOB_MODES.has(newMode)
         && COMMIT_OID.test(newOid)
-        && !ZERO_OID.test(newOid);
+        && !ZERO_OID.test(newOid)
+      ) {
+        addEntries.push(entry);
+      } else {
+        otherEntries.push(entry);
+      }
+    }
 
+    const deletedInCommit = [];
+    for (const entry of deleteEntries) {
+      const existing = plansMap.get(entry.planName) ?? null;
+      plansMap.delete(entry.planName);
+      if (
+        addEntries.length > 0
+        && entry.newMode === ZERO_MODE
+        && REGULAR_BLOB_MODES.has(entry.oldMode)
+        && COMMIT_OID.test(entry.oldOid)
+        && !ZERO_OID.test(entry.oldOid)
+      ) {
+        deletedInCommit.push({
+          entry,
+          planRec: existing,
+          beforeInfo: parseBlob(entry.planName, entry.oldOid) ?? null,
+          matched: false,
+        });
+      }
+    }
+
+    for (const entry of addEntries) {
+      const afterInfo = parseBlob(entry.planName, entry.newOid);
+      if (!afterInfo) {
+        invalidateAnchorCompletion(plansMap, entry.planName);
+        continue;
+      }
+      const renamed = deletedInCommit.length > 0
+        ? findRenamedSource(entry, afterInfo, deletedInCommit, blobs)
+        : null;
+      if (renamed) {
+        const planRec = renamed.planRec ?? getOrCreatePlanRecord(plansMap, entry.planName);
+        plansMap.set(entry.planName, planRec);
+        const beforeInfo = renamed.beforeInfo ?? afterInfo;
+        applyPlanTransition(planRec, beforeInfo, afterInfo, commit.timestamp, false);
+      } else {
+        const planRec = getOrCreatePlanRecord(plansMap, entry.planName);
+        applyPlanTransition(planRec, null, afterInfo, commit.timestamp, true);
+      }
+    }
+
+    for (const entry of otherEntries) {
+      const { planName, status, oldMode, newMode, oldOid, newOid } = entry;
       const isModifiedRegular = status === 'M'
         && REGULAR_BLOB_MODES.has(oldMode)
         && REGULAR_BLOB_MODES.has(newMode)
@@ -287,61 +495,22 @@ function buildHistoryFromCommits(commits, blobs, parseOptions) {
         && COMMIT_OID.test(newOid)
         && !ZERO_OID.test(newOid);
 
-      if (!isAddedRegular && !isModifiedRegular) {
+      if (!isModifiedRegular) {
         // Refuse symlinks (120000), submodules (160000), type changes, or malformed entries.
+        invalidateAnchorCompletion(plansMap, planName);
         continue;
       }
 
       const afterInfo = parseBlob(planName, newOid);
-      if (!afterInfo) continue;
-
-      let beforeInfo = null;
-      if (isModifiedRegular) {
-        const parsedBefore = parseBlob(planName, oldOid);
-        if (!parsedBefore) {
-          // Missing parent blob (e.g., partial clone or size cap): skip transition to avoid fabrication.
-          continue;
-        }
-        beforeInfo = parsedBefore;
+      const beforeInfo = parseBlob(planName, oldOid);
+      if (!afterInfo || !beforeInfo) {
+        // Missing blob (e.g., partial clone or size cap): invalidate anchor completion to avoid fabrication.
+        invalidateAnchorCompletion(plansMap, planName);
+        continue;
       }
 
       const planRec = getOrCreatePlanRecord(plansMap, planName);
-
-      if (isAddedRegular && planRec.createdAt === null) {
-        planRec.createdAt = commit.timestamp;
-      }
-
-      if (beforeInfo?.state !== 'complete' && afterInfo.state === 'complete') {
-        planRec.completedAt = commit.timestamp;
-      }
-
-      const beforeSlices = indexSlicesById(beforeInfo);
-      const afterSlices = indexSlicesById(afterInfo);
-
-      for (const [sliceId, afterSlice] of afterSlices) {
-        const beforeSlice = beforeSlices.get(sliceId) ?? null;
-        const sliceRec = getOrCreateSliceRecord(planRec, sliceId);
-
-        if (beforeSlice?.state !== 'authorized' && afterSlice.state === 'authorized') {
-          if (sliceRec.authorizedAt === null) {
-            sliceRec.authorizedAt = commit.timestamp;
-          }
-        }
-
-        if (beforeSlice?.state !== 'in progress' && afterSlice.state === 'in progress') {
-          if (sliceRec.startedAt === null) {
-            sliceRec.startedAt = commit.timestamp;
-          }
-        }
-
-        if (afterSlice.state === 'merged' && Array.isArray(afterSlice.prs) && afterSlice.prs.length > 0) {
-          const afterKey = prSetKey(afterSlice.prs);
-          const beforeKey = beforeSlice?.state === 'merged' ? prSetKey(beforeSlice.prs) : '';
-          if (afterKey && afterKey !== beforeKey) {
-            sliceRec.mergedByPrSet.set(afterKey, commit.timestamp);
-          }
-        }
-      }
+      applyPlanTransition(planRec, beforeInfo, afterInfo, commit.timestamp, false);
     }
   }
 
@@ -426,7 +595,13 @@ export function readPlanHistory(root, commitOid, options = {}) {
     if (!filters.ok) {
       return emptyPlanHistory();
     }
-    const extraConfigArgs = ['-c', 'diff.external=', ...filters.args];
+    const extraConfigArgs = [
+      '-c', 'diff.external=',
+      '-c', 'diff.orderFile=/dev/null',
+      '-c', 'log.showSignature=false',
+      '-c', 'log.showRoot=true',
+      ...filters.args,
+    ];
 
     const logBuffer = runBufferImpl(
       canonicalRoot,
@@ -469,11 +644,16 @@ export function readPlanHistory(root, commitOid, options = {}) {
     };
 
     for (const commit of commits) {
+      const hasRegularAdd = commit.entries.some(
+        entry => entry.status === 'A' && entry.oldMode === ZERO_MODE && REGULAR_BLOB_MODES.has(entry.newMode),
+      );
       for (const entry of commit.entries) {
         if (entry.status === 'A' && entry.oldMode === ZERO_MODE) {
           addBlobOid(entry.newMode, entry.newOid);
         } else if (entry.status === 'M' && REGULAR_BLOB_MODES.has(entry.oldMode) && REGULAR_BLOB_MODES.has(entry.newMode)) {
           addBlobOid(entry.newMode, entry.newOid);
+          addBlobOid(entry.oldMode, entry.oldOid);
+        } else if (hasRegularAdd && entry.status === 'D' && entry.newMode === ZERO_MODE && REGULAR_BLOB_MODES.has(entry.oldMode)) {
           addBlobOid(entry.oldMode, entry.oldOid);
         }
       }

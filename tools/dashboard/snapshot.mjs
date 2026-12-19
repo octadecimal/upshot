@@ -367,7 +367,7 @@ function describeProject(entry, source, now) {
         ...planSlices.flatMap(slice => [slice.authorizedAt, slice.startedAt]),
         ...(planAttemptStarts.get(plan.name) ?? []),
       ]);
-      plan.completedAt = computePlanCompletedAt(plan.state, planSlices, planHist?.completedAt ?? null);
+      plan.completedAt = computePlanCompletedAt(plan.state, planSlices, planHist);
       if (plan.completedAt) {
         collectedMilestones.push({
           kind: 'plan-finished',

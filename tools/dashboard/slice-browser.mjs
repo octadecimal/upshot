@@ -38,9 +38,15 @@ export function latestIso(values) {
   return bestIso;
 }
 
-export function computePlanCompletedAt(planState, planSlices, verifiedCompleteCommitAt) {
-  if (planState === "complete" && typeof verifiedCompleteCommitAt === "string" && verifiedCompleteCommitAt) {
-    return verifiedCompleteCommitAt;
+export function computePlanCompletedAt(planState, planSlices, planHist = null) {
+  if (!planHist || typeof planHist !== "object") return null;
+  if (
+    planState === "complete"
+    && planHist.anchorState === "complete"
+    && typeof planHist.completedAt === "string"
+    && planHist.completedAt
+  ) {
+    return planHist.completedAt;
   }
   if (planState === "superseded") return null;
   const mergedSlices = planSlices.filter((slice) => slice.state === "merged");
@@ -50,7 +56,10 @@ export function computePlanCompletedAt(planState, planSlices, verifiedCompleteCo
   if (!mergedSlices.every((slice) => typeof slice.mergedAt === "string" && slice.mergedAt.length > 0)) {
     return null;
   }
-  return latestIso(mergedSlices.map((slice) => slice.mergedAt));
+  if (typeof planHist.anchorAllMergedAt !== "string" || !planHist.anchorAllMergedAt) {
+    return null;
+  }
+  return latestIso([...mergedSlices.map((slice) => slice.mergedAt), planHist.anchorAllMergedAt]);
 }
 
 function describeSlice(lines, line) {
@@ -90,7 +99,10 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, 
     const startedAt = state === "proposed"
       ? null
       : (sliceHist?.startedAt ?? null);
-    const mergePr = state === "merged" && validPrs.length > 0 ? validPrs[validPrs.length - 1] : null;
+    // Use the highest positive integer PR number when a merged slice lists multiple PRs.
+    const mergePr = state === "merged" && validPrs.length > 0
+      ? validPrs.reduce((highest, n) => (n > highest ? n : highest), validPrs[0])
+      : null;
     const mergedAt = state === "merged" && validPrs.length > 0
       ? (sliceHist?.mergedByPrSet?.get(prSetKey(validPrs)) ?? null)
       : null;
@@ -118,7 +130,7 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, 
       planHist?.createdAt ?? null,
       ...planSlices.flatMap((slice) => [slice.authorizedAt, slice.startedAt]),
     ]);
-    const completedAt = computePlanCompletedAt(planState, planSlices, planHist?.completedAt ?? null);
+    const completedAt = computePlanCompletedAt(planState, planSlices, planHist);
     return { name, title, state: planState, startedAt, completedAt };
   });
   return {

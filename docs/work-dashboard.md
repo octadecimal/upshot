@@ -683,16 +683,20 @@ and batched `git cat-file --batch` over regular top-level `docs/plans/*.md`
 blobs (`100644`/`100755`, refusing symlinks and submodules) with offline Git
 flags (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
 `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
-`-c core.pager=cat`, `-c diff.external=`, and fail-closed filter disabling),
-bounded timeouts and byte caps, and an in-memory LRU cache (32 entries keyed by
-canonical root and commit OID). Commit messages, author names, author emails,
-and local filesystem paths are never read or emitted.
+`-c core.pager=cat`, `-c diff.external=`, `-c diff.orderFile=/dev/null`,
+`-c log.showSignature=false`, `-c log.showRoot=true`, and fail-closed filter
+disabling), bounded timeouts and byte caps, and an in-memory LRU cache (32
+entries keyed by canonical root and commit OID). Commit messages, author names,
+author emails, and local filesystem paths are never read or emitted. Plan
+completion (`plan.completedAt` and `plan-finished` milestones) requires both
+the loaded plan and the verified default-branch anchor commit to meet the
+completion condition.
 
 Non-Git directories, shallow clones, partial clones with missing blobs, and
 timed-out Git calls degrade cleanly to empty history without error, preserving
 UTC-midnight `authorizedAt` fallback from `authorizedOn` and integer `mergePr`
-for merged slices without fabricating `startedAt`, `mergedAt`, or
-`completedAt`. Linked non-session observation attempts aggregate their earliest
+(the highest PR number when multiple PRs are listed) for merged slices without
+fabricating `startedAt`, `mergedAt`, or `completedAt`. Linked non-session observation attempts aggregate their earliest
 verified `startedAt` into `slice.startedAt` (when not `proposed`) and
 `plan.startedAt`, and project validated `prOpenedAt` and `ciGreenAt` timestamps
 across retries onto tasks and `project.milestones[]`. Direct `--observations`
