@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import type { Audience } from "../../shared/sections.ts";
 import { SESSION_ENDED, SIGNED_OUT } from "../../shared/sign-in.ts";
 import { randomText } from "../identity/index.ts";
 
@@ -11,12 +12,18 @@ const WRITES_A_MINUTE = 120;
 
 /** One signed-in browser. */
 export interface Session {
+  /** What kind of listener it belongs to, which decides the sections it may see. */
+  readonly audience: Audience;
   /** The name of the paired device, or null for a browser on this PC. */
   readonly device: string | null;
   /** Whether this session may write again now. */
   mayWrite(): boolean;
   /** Ends the session because the person asked for it. */
   signOut(): void;
+  /** Whether it still counts. Nothing calls back when a session runs out, so whatever stays open asks this again. */
+  isOpen(): boolean;
+  /** Calls back once when the session is ended. Returns what stops that. */
+  onEnd(ended: () => void): () => void;
 }
 
 interface Entry {
@@ -24,6 +31,7 @@ interface Entry {
   signedOut: boolean;
   minute: number;
   writes: number;
+  readonly listeners: Set<() => void>;
 }
 
 /**
@@ -54,10 +62,11 @@ export class PcSessions {
     this.#tickets.delete(key);
     if (endsAt === undefined || endsAt <= this.#now()) return null;
     const token = randomText();
-    this.#sessions.set(hash(token), { endsAt: this.#now() + SESSION_LIFE, signedOut: false, minute: 0, writes: 0 });
-    for (const [oldest] of this.#sessions) {
+    this.#sessions.set(hash(token), { endsAt: this.#now() + SESSION_LIFE, signedOut: false, minute: 0, writes: 0, listeners: new Set() });
+    for (const [oldest, entry] of this.#sessions) {
       if (this.#sessions.size <= MOST_SESSIONS) break;
       this.#sessions.delete(oldest);
+      tellEnded(entry);
     }
     return token;
   }
@@ -72,6 +81,7 @@ export class PcSessions {
     }
     if (entry.signedOut) return SIGNED_OUT;
     return {
+      audience: "pc",
       device: null,
       mayWrite: () => {
         const minute = Math.floor(this.#now() / MINUTE);
@@ -79,7 +89,12 @@ export class PcSessions {
         entry.writes += 1;
         return entry.writes <= WRITES_A_MINUTE;
       },
-      signOut: () => { entry.signedOut = true; },
+      signOut: () => { signOut(entry); },
+      isOpen: () => this.#sessions.get(key) === entry && !entry.signedOut && entry.endsAt > this.#now(),
+      onEnd: (ended) => {
+        entry.listeners.add(ended);
+        return () => { entry.listeners.delete(ended); };
+      },
     };
   }
 
@@ -87,9 +102,20 @@ export class PcSessions {
   endAll(): number {
     this.#tickets.clear();
     const open = [...this.#sessions.values()].filter((entry) => !entry.signedOut && entry.endsAt > this.#now());
-    for (const entry of open) entry.signedOut = true;
+    for (const entry of open) signOut(entry);
     return open.length;
   }
+}
+
+function signOut(entry: Entry): void {
+  entry.signedOut = true;
+  tellEnded(entry);
+}
+
+function tellEnded({ listeners }: Entry): void {
+  const ended = [...listeners];
+  listeners.clear();
+  for (const tell of ended) tell();
 }
 
 function hash(secret: string): string {

@@ -1,0 +1,36 @@
+import { events, isSignedIn, onTrouble } from "../connection/index.ts";
+import { PAGE } from "../page/index.ts";
+import { LiveData } from "./live.ts";
+import { SavedData } from "./saved.ts";
+
+const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(localStorage, isSignedIn) });
+let isStarted = false;
+
+/** Shows the last data that this browser kept, and then the server's, for as long as the page is open. */
+export function startLive(): void {
+  if (isStarted) {
+    void live.connect();
+    return;
+  }
+  isStarted = true;
+  onTrouble((reason) => { live.report(reason); });
+  document.addEventListener("visibilitychange", () => { live.setVisible(!document.hidden); });
+  addEventListener("online", () => { live.wake(); });
+  live.start();
+  if (document.hidden) live.setVisible(false);
+}
+
+/** Another tab of this browser signed out, or found out that the server ended the sign-in. */
+export function endData(): void {
+  live.report("sign-in-needed");
+}
+
+/** Asks the server again now. The promise ends when the answer is known, and `useConnection` then has it. */
+export function tryAgain(): Promise<void> {
+  return live.connect();
+}
+
+/** Deletes the data from the page and from the browser, as a sign-out must. */
+export function forgetData(): void {
+  live.forget();
+}

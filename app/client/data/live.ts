@@ -1,0 +1,280 @@
+import type { Section, StreamEvent } from "../../shared/sections.ts";
+import { ConnectionProblem, type Reason } from "../connection/index.ts";
+import { isKept, type SavedData } from "./saved.ts";
+import { clear, currentData, currentSections, replaceAll, replaceOne, show, type StreamState } from "./store.ts";
+
+const SECOND = 1000;
+/** The server sends a heartbeat every 15 seconds. This long without any event means that it is gone. */
+const SILENCE = 40 * SECOND;
+/** A stream that was heard within this time is left alone when somebody looks at the page again. */
+const FRESH = 20 * SECOND;
+const LONGEST_PAUSE = 30 * SECOND;
+/** A browser allows few connections to one server, so a tab that nobody looks at gives its stream back. */
+const HIDDEN_FOR = 60 * SECOND;
+const CLOCK_STEP = 10 * SECOND;
+const SAVE_AFTER = 5 * SECOND;
+const SAVE_AGAIN = 60 * SECOND;
+
+/** States that only the person can end, by signing in again. */
+const RESTING: ReadonlySet<StreamState> = new Set(["sign-in-needed", "signed-out"]);
+
+export interface Source {
+  /** Opens the stream. It throws a `ConnectionProblem`, and ends when the server closes it or `leaving` is aborted. */
+  events: (leaving: AbortSignal) => AsyncIterable<StreamEvent>;
+  /** The build that this page came from, or null when it is not known. */
+  build: string | null;
+  saved: SavedData;
+}
+
+/** Keeps the page's one copy of the server's data current, and knows what to say when it cannot. */
+export class LiveData {
+  readonly #source: Source;
+  /** The stream that is open or being opened. */
+  #attempt: AbortController | null = null;
+  /** Settles what `connect` gave once the attempt is live or lost. */
+  #answered: (value: undefined) => void = () => undefined;
+  #answer: Promise<undefined> = Promise.resolve(undefined);
+  #failures = 0;
+  #isAsleep = false;
+  /** The last revision of each section on this connection, also of one that is gone, because it may come back. */
+  #revisions = new Map<string, number>();
+  /** By this device's clock: when the attempt last gave a sign, when the server was last heard, and when the copy was written. */
+  #signAt = 0;
+  #heardAt: number | null = null;
+  #savedAt = 0;
+  /** How far the server's clock is ahead of this one, or the moment at which the demo's clock stands. */
+  #ahead = 0;
+  #standsAt: number | null = null;
+  #clock: Timer;
+  #retry: Timer;
+  #silence: Timer;
+  #hiding: Timer;
+  #saving: Timer;
+
+  constructor(source: Source) {
+    this.#source = source;
+  }
+
+  /** Shows what this browser kept, then opens the stream. */
+  start(): void {
+    const copy = this.#source.saved.read(Date.now());
+    if (copy !== null) {
+      const { heardAt, contactAt, isDemo, sections } = copy;
+      this.#heardAt = heardAt;
+      this.#setClock(contactAt, heardAt, isDemo);
+      show({ contactAt, isDemo });
+      replaceAll(sections);
+    }
+    this.#tick();
+    void this.connect();
+  }
+
+  /** Opens the stream now, unless it is open. The promise ends when it is live, or when the attempt failed. */
+  connect(): Promise<void> {
+    return this.#attempt === null ? this.#open() : this.#answer;
+  }
+
+  /** Takes over what another request found out about the server. */
+  report(reason: Reason): void {
+    if (reason === "sign-in-needed" || reason === "signed-out") {
+      if (!RESTING.has(currentData().stream)) this.#lose(reason);
+    } else if (reason !== "refused" && currentData().stream === "live") {
+      this.#turn(reason);
+      void this.#open();
+    }
+  }
+
+  /** Says whether somebody can see the page. */
+  setVisible(isVisible: boolean): void {
+    clearTimeout(this.#hiding);
+    if (isVisible) {
+      this.#isAsleep = false;
+      this.#look();
+    } else {
+      // A phone may end a hidden page at any time, so this is the last sure moment to save.
+      this.#save();
+      this.#hiding = setTimeout(() => { this.#sleep(); }, HIDDEN_FOR);
+    }
+  }
+
+  /** The network returned. */
+  wake(): void {
+    if (!this.#isAsleep) this.#look();
+  }
+
+  /** Ends the stream and deletes the data, here and in the browser's storage. */
+  forget(): void {
+    this.#close();
+    clearInterval(this.#clock);
+    clearTimeout(this.#hiding);
+    clearTimeout(this.#saving);
+    this.#clock = this.#saving = undefined;
+    this.#failures = 0;
+    this.#heardAt = null;
+    clear("signed-out");
+    this.#source.saved.delete();
+  }
+
+  #open(): Promise<void> {
+    this.#close();
+    const attempt = new AbortController();
+    this.#attempt = attempt;
+    ({ promise: this.#answer, resolve: this.#answered } = Promise.withResolvers<undefined>());
+    if (RESTING.has(currentData().stream)) show({ stream: "connecting" });
+    this.#clock ??= setInterval(() => { this.#tick(); }, CLOCK_STEP);
+    this.#expectMore();
+    void this.#read(attempt);
+    return this.#answer;
+  }
+
+  #close(): void {
+    const attempt = this.#attempt;
+    this.#attempt = null;
+    clearTimeout(this.#retry);
+    clearTimeout(this.#silence);
+    attempt?.abort();
+    this.#answered(undefined);
+  }
+
+  async #read(attempt: AbortController): Promise<void> {
+    let problem = new ConnectionProblem("unreachable");
+    try {
+      const first: Section[] = [];
+      let hello: Extract<StreamEvent, { event: "hello" }> | null = null;
+      for await (const event of this.#source.events(attempt.signal)) {
+        if (this.#attempt !== attempt) return;
+        this.#hear();
+        if (event.event === "hello") {
+          hello = event;
+          this.#revisions = new Map();
+          this.#setClock(Date.parse(event.now), Date.now(), event.isDemo);
+        } else if (event.event === "section") {
+          if (!this.#isNext(event.section)) break;
+          if (currentData().stream === "live") this.#change(event.section);
+          else first.push(event.section);
+        } else if (event.event === "ready" && hello !== null) {
+          this.#goLive(first, hello.isDemo, hello.build);
+        } else if (event.event === "heartbeat") {
+          this.#failures = 0;
+          if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
+        }
+      }
+    } catch (error) {
+      if (error instanceof ConnectionProblem) problem = error;
+    }
+    if (this.#attempt === attempt) this.#lose(problem.reason, problem);
+  }
+
+  /** Whether nothing was missed since this section's last change. */
+  #isNext({ name, revision }: Section): boolean {
+    const known = this.#revisions.get(name);
+    this.#revisions.set(name, revision);
+    return known === undefined || revision === known + 1;
+  }
+
+  #goLive(sections: readonly Section[], isDemo: boolean, build: string): void {
+    replaceAll(sections);
+    show({ stream: "live", isDemo, isUpdated: this.#source.build !== null && build !== this.#source.build, refusal: null, contactAt: this.#now(), now: this.#now() });
+    this.#saveSoon();
+    this.#answered(undefined);
+  }
+
+  #change(section: Section): void {
+    replaceOne(section);
+    this.#saveSoon();
+  }
+
+  #hear(): void {
+    this.#heardAt = Date.now();
+    this.#expectMore();
+    if (currentData().stream === "live") show({ contactAt: this.#now() });
+  }
+
+  #expectMore(): void {
+    this.#signAt = Date.now();
+    clearTimeout(this.#silence);
+    this.#silence = setTimeout(() => {
+      this.#turn("unreachable");
+      this.#lose("unreachable");
+    }, SILENCE);
+  }
+
+  /** Says that the page is not live any more, and keeps what it has before another tab or a reload needs it. */
+  #turn(stream: StreamState, refusal: string | null = null): void {
+    this.#save();
+    show({ stream, refusal });
+  }
+
+  /** The stream is gone. Says so, and plans the next attempt. */
+  #lose(reason: Reason, { message }: { message?: string } = {}): void {
+    const wasLive = currentData().stream === "live";
+    this.#close();
+    if (reason === "signed-out") {
+      this.forget();
+      return;
+    }
+    if (wasLive && reason === "unreachable") {
+      // A server that closes the stream may well take a new one, so the first attempt is at once.
+      this.#turn("reconnecting");
+    } else {
+      this.#turn(reason === "refused" ? "unreachable" : reason, reason === "refused" ? message ?? null : null);
+      this.#failures = Math.max(this.#failures, 1);
+    }
+    if (reason === "sign-in-needed" || this.#isAsleep) return;
+    const pause = this.#failures === 0 ? 0 : Math.min(LONGEST_PAUSE, SECOND * 2 ** (this.#failures - 1));
+    this.#failures += 1;
+    if (pause === 0) void this.#open();
+    else this.#retry = setTimeout(() => { void this.#open(); }, pause);
+  }
+
+  /** Somebody looks at the page, or the network is back: an old stream may be dead without a sign, and a pause is over. */
+  #look(): void {
+    this.#tick();
+    if (RESTING.has(currentData().stream)) return;
+    if (this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
+    if (currentData().stream === "live") this.#turn("reconnecting");
+    this.#failures = 0;
+    void this.#open();
+  }
+
+  #sleep(): void {
+    this.#isAsleep = true;
+    if (currentData().stream === "live") this.#turn("reconnecting");
+    this.#close();
+  }
+
+  #setClock(serverTime: number, at: number, isDemo: boolean): void {
+    this.#ahead = serverTime - at;
+    this.#standsAt = isDemo ? serverTime : null;
+  }
+
+  #now(): number {
+    return this.#standsAt ?? Date.now() + this.#ahead;
+  }
+
+  /** Lets ages grow, and lets go of data that is a day old. */
+  #tick(): void {
+    show({ now: this.#now() });
+    if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
+    this.#heardAt = null;
+    replaceAll([]);
+    this.#source.saved.delete();
+  }
+
+  #saveSoon(): void {
+    this.#saving ??= setTimeout(() => { this.#save(); }, SAVE_AFTER);
+  }
+
+  #save(): void {
+    clearTimeout(this.#saving);
+    this.#saving = undefined;
+    const { stream, isDemo, contactAt } = currentData();
+    const sections = currentSections();
+    // A server that just started has no overview yet. The copy from before is worth more.
+    if (stream !== "live" || this.#heardAt === null || contactAt === null || !sections.some(({ name }) => name === "overview")) return;
+    this.#savedAt = Date.now();
+    this.#source.saved.write({ heardAt: this.#heardAt, contactAt, isDemo, sections });
+  }
+}
+
+type Timer = ReturnType<typeof setTimeout> | undefined;

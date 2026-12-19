@@ -3,40 +3,123 @@ import { hookstate, useHookstate } from "@hookstate/core";
 import type { ProjectSection } from "../../shared/project.ts";
 import type { Section, SectionName } from "../../shared/sections.ts";
 
-/** Where the sections come from, and whether that still works. */
-export type Connection = "demo";
+/** What the event stream does now. `unreadable` means that its data is in a form that this page does not know. */
+export type StreamState =
+  | "connecting" | "live" | "reconnecting" | "unreachable" | "unreadable" | "different-server" | "sign-in-needed" | "signed-out";
+
+/**
+ * How the page stands with its server. `demo` and `updated` are live too: the first shows invented data, and the
+ * second comes from another build than the page. The last three leave no app to show.
+ */
+export type Connection = "connecting" | "live" | "demo" | "updated" | "reconnecting" | "unreachable" | "different-server" | "sign-in-needed" | "signed-out";
 export type Progress = "loading" | "ready" | "failed";
 
-interface Held {
-  progress: Progress;
-  connection: Connection;
+export interface Held {
+  stream: StreamState;
+  isDemo: boolean;
+  /** Whether the server comes from another build than this page. */
+  isUpdated: boolean;
+  /** Why the server refused the stream, in its own words. */
+  refusal: string | null;
+  /** The server's clock. */
   now: number;
+  /** When the server was last heard, by its clock. */
+  contactAt: number | null;
   sections: Readonly<Partial<Record<string, Section>>>;
 }
 
+/** New each time, because Hookstate changes the object that it was given. */
+const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, contactAt: null, sections: {} });
+
 /** The one copy of the server's data in this page. Only this area changes it. */
-const held = hookstate<Held>({ progress: "loading", connection: "demo", now: 0, sections: {} });
+const held = hookstate<Held>(nothing("connecting"));
+
+export function currentData(): Held {
+  return held.get({ noproxy: true });
+}
+
+export function show(changes: Partial<Omit<Held, "sections">>): void {
+  held.merge(changes);
+}
 
 /** Puts a whole set of sections in place of the earlier one. */
-export function replaceAll(sections: readonly Section[], now: number): void {
-  held.merge({ progress: "ready", now, sections: Object.fromEntries(sections.map((section) => [section.name, section])) });
+export function replaceAll(sections: readonly Section[]): void {
+  held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
 }
 
-export function setProgress(progress: Progress): void {
-  held.progress.set(progress);
+/** Puts one section in place of the earlier one. A project that a new overview does not list is gone. */
+export function replaceOne(section: Section): void {
+  if (section.name !== "overview") {
+    held.sections.merge({ [section.name]: section });
+    return;
+  }
+  const listed = new Set<string>(section.data.projects.map(({ id }) => `project:${id}`));
+  const others = currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name)));
+  replaceAll([...others, section]);
 }
 
-export function useProgress(): Progress {
-  return useHookstate(held.progress).get();
+export function currentSections(): Section[] {
+  return Object.values(currentData().sections).filter((section) => section !== undefined);
+}
+
+/** Forgets everything, as after a sign-out. Only whether it was the demo stays, because the page says how to open it again. */
+export function clear(stream: StreamState): void {
+  held.set({ ...nothing(stream), isDemo: currentData().isDemo });
 }
 
 export function useConnection(): Connection {
-  return useHookstate(held.connection).get();
+  const stream = useHookstate(held.stream).get();
+  const isDemo = useHookstate(held.isDemo).get();
+  const isUpdated = useHookstate(held.isUpdated).get();
+  // Data that the page cannot read comes from another version, so the same step helps.
+  if (stream === "unreadable") return "updated";
+  if (stream !== "live") return stream;
+  if (isUpdated) return "updated";
+  return isDemo ? "demo" : "live";
 }
 
-/** The current time for ages and durations. The demo's clock stands still. */
+/** Whether something can be sent now. While this is false, a screen keeps what the person typed and says so. */
+export function useIsConnected(): boolean {
+  return useHookstate(held.stream).get() === "live";
+}
+
+/** Whether the data is invented, also while the server is away. */
+export function useIsDemo(): boolean {
+  return useHookstate(held.isDemo).get();
+}
+
+export function useRefusal(): string | null {
+  return useHookstate(held.refusal).get();
+}
+
+/** The current time for ages. The demo's clock stands still. */
 export function useNow(): number {
   return useHookstate(held.now).get();
+}
+
+/** When the server was last heard, or null before the first time. */
+export function useLastContact(): number | null {
+  return useHookstate(held.contactAt).get();
+}
+
+/** The moment up to which the data is known: now, or the last contact while the server is away. What runs is drawn up to here. */
+export function useDataTime(): number {
+  const now = useNow();
+  const contact = useLastContact();
+  return useIsConnected() || contact === null ? now : contact;
+}
+
+/** Whether there is any data, live or from the copy that this browser kept. */
+export function useHasData(): boolean {
+  return useHookstate(held.sections).keys.length > 0;
+}
+
+/** The overview arrives once every project was read. A server that tried them all and has no overview could not. */
+export function useProgress(): Progress {
+  const overview = useOverview();
+  const server = useServer();
+  if (overview !== null) return "ready";
+  return server?.data.ready === true ? "failed" : "loading";
 }
 
 type Named<Name> = Extract<Section, { name: Name }>;

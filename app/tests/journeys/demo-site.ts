@@ -1,0 +1,44 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { test as base } from "@playwright/test";
+
+import type { DemoScenario } from "../../demo/index.ts";
+import { sectionSchema } from "../../shared/sections.ts";
+import { type DemoServer, type DemoServerOptions, startDemoServer } from "../unit/demo-server.ts";
+import { BUILD } from "./built-server.ts";
+
+type Start = (options?: Partial<DemoServerOptions>) => Promise<DemoServer>;
+
+/** Gives a test servers over invented data in this process, with the built page. They stop when the test ends. */
+export const test = base.extend<{ scenario: DemoScenario; startDemo: Start; demo: DemoServer }>({
+  scenario: ["busy", { option: true }],
+  startDemo: async ({}, use) => {
+    const root = mkdtempSync(join(tmpdir(), "upshot journey "));
+    const servers: DemoServer[] = [];
+    await use(async (options = {}) => {
+      const server = await startDemoServer({ home: join(root, String(servers.length)), folder: BUILD, ...options });
+      servers.push(server);
+      return server;
+    });
+    await Promise.all(servers.map((server) => server.stop()));
+    rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 100 });
+  },
+  demo: async ({ startDemo, scenario }, use) => { await use(await startDemo({ scenario })); },
+});
+
+/** Gives a project another name in every section that has it. */
+export function rename({ data: { sections } }: DemoServer, from: string, to: string): void {
+  for (const section of sections.list("pc")) {
+    const text = JSON.stringify(section).replaceAll(`"name":${JSON.stringify(from)}`, `"name":${JSON.stringify(to)}`);
+    sections.set(sectionSchema.parse(JSON.parse(text)));
+  }
+}
+
+/** Says whether the server has read every project, as `openDataCore` does. */
+export function setReady({ data: { sections } }: DemoServer, ready: boolean): void {
+  const server = sections.get("server");
+  if (server?.name !== "server") throw new Error("The demo has no server section.");
+  sections.set({ name: "server", data: { ...server.data, ready } });
+}

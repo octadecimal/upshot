@@ -4,10 +4,13 @@ import { join } from "node:path";
 
 import Fastify, { type FastifyInstance } from "fastify";
 
+import type { Audience } from "../../shared/sections.ts";
 import { proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
 import { readBuildInfo } from "../build-info/index.ts";
-import { type DataCore, openDataCore } from "../data/index.ts";
+import { type DataCore, openDataCore, openDemoCore } from "../data/index.ts";
+import { isDemoHome, removeDemoHome } from "../demo-home/index.ts";
 import { openDevices } from "../devices/index.ts";
+import { openEvents } from "../events/index.ts";
 import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession, refuseUnreadable } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openInbox } from "../inbox/index.ts";
@@ -35,6 +38,8 @@ interface Parts extends AreaContext {
   /** Names this run of the server. A page that meets another one starts over. */
   run: string;
   control: string;
+  /** Which page it gives. Only the page of the device listener installs itself and works while the server is away. */
+  listener: Audience;
   stopServer: () => void;
 }
 
@@ -46,6 +51,7 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): Fas
     sessions: new PcSessions(),
     run: randomUUID(),
     control: randomText(),
+    listener: "pc",
     log: noLog,
     stop: new CleanStop(),
     now: Date.now,
@@ -68,10 +74,10 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): Fas
     return503OnClosing: false,
     frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
   });
-  const sendPage = addPages(server, parts.folder, info);
+  const sendPage = addPages(server, parts.folder, info, parts.listener);
   addChecks(server, { address, sessions: parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
   const areas = AREAS.map((open) => open(parts));
-  addRoutes(server, [signIn(parts, address, info), ...areas].flatMap(({ routes }) => routes));
+  addRoutes(server, [signIn(parts, address, info), openEvents({ ...parts, build: info.build }), ...areas].flatMap(({ routes }) => routes));
   return server;
 }
 
@@ -161,12 +167,14 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     const saved = readRecord(folder)?.port ?? null;
     const [run, control] = [randomUUID(), randomText()];
     const { build, version } = readBuildInfo(built);
-    data = openDataCore({ home, build, version, runId: run, workerFile: options.workerFile ?? join(built, "worker.mjs"), now });
+    const isDemo = isDemoHome(home);
+    const about = { home, build, version, runId: run };
+    data = isDemo ? openDemoCore(about) : openDataCore({ ...about, workerFile: options.workerFile ?? join(built, "worker.mjs"), now });
     stop.add("database", data.close);
     const stopped = Promise.withResolvers<undefined>();
     let stopping: Promise<void> | undefined;
     const server = createServer({
-      folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now,
+      folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now: data.now,
       stopServer: () => { void stopOnce(); },
     });
     const port = await listenOnFreePort((candidate) => server.listen({ host: HOST, port: candidate }), saved, options.pickPort);
@@ -177,6 +185,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
         log("stopped");
       } finally {
         release();
+        if (isDemo) removeDemoHome(home);
         stopped.resolve(undefined);
       }
     };
