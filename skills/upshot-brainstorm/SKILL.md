@@ -84,7 +84,10 @@ independent provider during opted-in plan review, so private notes,
 credentials, raw transcripts, and provider-restricted brainstorming material
 outside consent never leak across providers. When Plan is already active,
 continue there after discovery without
-restarting it or replaying a design review.
+restarting it or replaying a design review. After a long brainstorm, hand
+formal planning to a new `Plan: <subject>` thread and settle, as
+[handing brainstorming to a planning thread](../../references/threads.md#handing-brainstorming-to-a-planning-thread)
+says.
 
 Exploration alone grants no authority for a plan PR, index adoption, build,
 implementation, merge or deployment. Preserve auto mode and explicit limits.

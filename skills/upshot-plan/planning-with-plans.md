@@ -103,7 +103,9 @@ Do these in order, once the subject is clear:
    frontier provider is reachable (in which case say so once in one line as
    that page says). Never re-ask this three-choice review question at the
    handoff (this does not waive asking consent if a later planner fallback
-   leaves no consented independent provider; see section 3).
+   leaves no consented independent provider; see section 3). A planning thread
+   launched from a brainstorm asks it here, and the brainstorm thread that
+   hands off does not.
 3. Record the answer in the
    [delivery checkpoint](../../references/delivery-checkpoint.md). When the
    user chose the independent approach, run it now, before you form or write

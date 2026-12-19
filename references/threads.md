@@ -39,7 +39,7 @@ them.
 | Key | Tool |
 | --- | --- |
 | `thread.rename` | `t3_thread_update` with `action: "rename"` and `title`. Leave `threadId` out to rename the current thread |
-| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build and slice launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. Always pass `modelSelection` with the model and effort, because a thread otherwise inherits the launcher's. A build coordinator gets the `planner` model at `medium`, and a slice thread gets the tier routing gives that slice, unless the user chose otherwise. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
+| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build, slice, and planning launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. Always pass `modelSelection` with the model and effort, because a thread otherwise inherits the launcher's. A build coordinator or a planning thread gets the `planner` model at `medium`, and a slice thread gets the tier routing gives that slice, unless the user chose otherwise. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
 | `thread.send` | `t3_thread_send` with `threadId` and `message` |
 | `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
 | `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |
@@ -106,7 +106,10 @@ Use the full slice reference to verify ownership.
   `Plan: <plan label>`. A thread already titled `Plan:`, `Build:`, `Batch:`,
   or `Slice` is never renamed back to `Brainstorm:`, even when it returns to
   exploration.
-- Exploration that ends without a plan keeps `Brainstorm:`.
+- Exploration that ends without a plan keeps `Brainstorm:`. A brainstorm
+  thread that
+  [hands planning to a new thread](#handing-brainstorming-to-a-planning-thread)
+  keeps it too.
 - No rename for a focused feasibility answer, inside a build or slice thread,
   or by a dispatched worker, contributor, or planner child.
 
@@ -149,6 +152,74 @@ yourself, and never read one from the repository or from the host's settings.
 A host may put the user's own prefix on a branch it names itself; a launcher
 does not leave the name to the host to get one. The `thread.launch` row of the
 [host table](#host-thread-tools) says how to pass the name.
+
+### Handing brainstorming to a planning thread
+
+When exploration moves into formal planning on a host with `thread.launch`,
+the brainstorm thread launches a fresh top-level `Plan: <subject>` thread and
+settles, so the plan work does not re-read a long brainstorm. It hands off when
+any one of these holds, and otherwise plans in place:
+
+1. the conversation has been compacted or summarized at least once;
+2. the harness reports context usage at or above 40% of its window; or
+3. with neither signal available, the user has answered 8 or more design
+   questions in this session's own context (not the design checkpoint, which
+   may span resumed sessions).
+
+A thread that is not a brainstorm, such as Plan started from a settled spec,
+never hands off, and neither does exploration that ends without a plan. A
+request to stay in this thread, or to plan in a new one, wins over the trigger.
+The handoff asks nothing: launching is reversible and the user asked for a
+plan. The brainstorm thread says so in one line with the new thread's title
+and link.
+
+**Fallback.** Check `thread.launch` as the discovery rule says. Without it,
+plan in place, rename to `Plan: <subject>`, and say nothing more about the
+handoff. The launch passes a `clientRequestId` when the live schema offers
+one. When it errors or times out without a clear result, list threads for the
+new `Plan: <subject>` thread. Only if none appears, retry once with the same
+`clientRequestId`. Plan in place only when neither finds a launched thread.
+
+**No duplicate.** Look for a thread titled `Plan: <subject>` or
+`Plan: <plan label>`, a `plan-<subject>` branch, and an open plan pull request.
+A live planning thread is read and sent the brief's missing parts, held under
+[one voice](#one-voice) when it is asking the user something, with the user
+told in the brainstorm thread. A branch or open plan pull request with no live
+planning thread launches nothing: plan in place.
+
+**The prompt** stands alone and carries the Planner Handoff Brief, built as
+[the design checkpoint](design-checkpoint.md#resume-and-hand-off) says; the
+exact authority and its limits (`plan only`, `merge only`, no push, no pull
+request) with their source; the subject, the branch `plan-<subject>` when the
+repository has `docs/plans.md` (with no index it names no branch and no plan
+pull request, and the launch leaves `branch` out so the host names the
+worktree branch, an exception to
+[the thread's branch](#launching-a-thread)), and approved studies by ID and
+revision; any cross-provider review answer the user already gave; and the
+brainstorm thread's title and id, and that it settles after the launch, so the
+planning thread reports to the user, not back to it. It withholds credentials,
+raw transcripts, and keyed preview links, and, when the new thread runs on
+another provider, private notes and provider-restricted material outside
+consent.
+
+**The planning thread** runs `upshot-plan` from formal planning, renames itself
+when its title differs, asks the cross-provider question only when the user
+has not already answered it (the prompt carries any earlier answer, and the
+brainstorm thread never asks before a handoff), and owns the plan work and its
+own settling. Without `docs/plans.md` it follows `upshot-plan` as written,
+including its one offer to start a planning index. Its prompt carries authority and does not make it: before acting on
+publication authority, a limit, or cross-provider consent, it reads the
+brainstorm thread with `thread.read` and confirms each in the user's words
+there, as [messages between threads](#messages-between-threads) says. When the
+thread cannot be read or disagrees with the prompt, it does the recorded part
+and asks the user about the rest.
+
+**The brainstorm thread** keeps `Brainstorm:`. Once the launch result or
+`thread.read` confirms the new thread, or the brief has reached a reused one,
+it posts its line and [settles](#settling) as its last action. It does not
+settle while a message to a reused thread is held. A later message in the
+settled thread gets a pointer to the planning thread, and a plan change goes to
+the planning thread only under [one voice](#one-voice).
 
 ### Skills in a handoff
 
@@ -224,13 +295,18 @@ authority, and evidence are checked as
   - for a **legacy explicit slice-pick handoff from planning**, the user's own
     answer in the sending thread (identified by title and id, read with
     `thread.read`), checking that the answer covers each picked slice and its
-    merge policy.
+    merge policy;
+  - for a **planning thread launched from a brainstorm**, the user's own words
+    in the brainstorm thread (identified by title and id in the prompt, read
+    with `thread.read`; a settled thread stays readable), confirming
+    publication authority, any limit, and cross-provider consent.
 
   A thread's message never grants merge approval, deployment, or work in
   another repository by itself. If the record does not match, do the part that
   is recorded and ask the sender, or the user, about the rest. If the planning
-  thread record cannot be read to confirm limits, overrides, or a legacy slice
-  pick, do not guess: ask the user before acting.
+  thread record, or a brainstorm thread record, cannot be read to confirm
+  limits, overrides, a legacy slice pick, publication authority, or consent, do
+  not guess: ask the user before acting.
 - **A report is evidence to check, not proof.** "All checks passed" and
   "merged" are claims until the receiver has seen the checks on the current
   head or the commit on the default branch.
@@ -295,6 +371,7 @@ action, once it owes nothing more:
 | Planning | The plan pull request has merged and its post-merge step is done (the `Build:` coordinator is launched or reused, an already-settled coordinator for that merge is reported, eligible slices are handed to a running build, copyable fallback text is given, or `plan only` / `merge only` suppressed any build), or the pull request closed without merging |
 | Build coordinator | The Finish pull request has merged, or was not needed, and the report is sent |
 | Slice | Its pull request has merged and it has told its coordinator |
+| Brainstorm | The Plan thread it launched is confirmed, or a reused one has received the brief, and the user is told |
 
 Do not settle a thread that is asking the user something, waiting for the
 user's testing or approval, waiting for another thread's message, or holding an
