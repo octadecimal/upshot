@@ -4,7 +4,7 @@ import { delimiter, dirname, join } from "node:path";
 
 import type { PrivateFolder } from "../private-folder/index.ts";
 import { runPython, runRegistryTool } from "../programs/index.ts";
-import type { LoginEntry } from "./entry.ts";
+import { type LoginEntry, LoginRefused } from "./entry.ts";
 
 const NAME = "Upshot dashboard";
 const EXPLORER = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion";
@@ -25,7 +25,7 @@ export function windowsLoginEntry(folder: PrivateFolder, home: string, accountHo
   const has = async (key: string) => (await registry("query", key, "/v", NAME)).code === 0;
   const removeValue = async (key: string) => {
     if (await has(key) && (await registry("delete", key, "/v", NAME, "/f")).code !== 0) {
-      throw new Error("Windows did not remove the dashboard's login entry. Turn it off under Settings > Apps > Startup.");
+      throw new LoginRefused("Windows did not remove the dashboard's login entry. Turn it off under Settings > Apps > Startup.");
     }
   };
   const remove = async () => {
@@ -46,17 +46,17 @@ export function windowsLoginEntry(folder: PrivateFolder, home: string, accountHo
         const { code } = await runPython(program, ["-c", "import sys; sys.exit(sys.version_info < (3, 12))"], folder.emptyFolder());
         if (code === 0) return program;
       }
-      throw new Error("Starting at login needs Python 3.12 or later, with its pythonw.exe, on your search path. Nothing was changed.");
+      throw new LoginRefused("Starting at login needs Python 3.12 or later, with its pythonw.exe, on your search path. Nothing was changed.");
     },
     async add(program, script) {
       const line = `"${program}" -I "${script}"`;
-      if (line.length > LONGEST_LINE) throw new Error("The path to your home folder or to Python is too long for a Windows login entry.");
+      if (line.length > LONGEST_LINE) throw new LoginRefused("The path to your home folder or to Python is too long for a Windows login entry.");
       try {
         const menu = await runPython(program, [script, "--shortcut", shortcut(), "Opens the Upshot dashboard in your browser"], folder.emptyFolder());
-        if (menu.code !== 0) throw new Error("Windows did not accept the Start menu entry.");
+        if (menu.code !== 0) throw new LoginRefused("Windows did not accept the Start menu entry.");
         // The person asks for the entry now, so an earlier "off" in Windows' own settings is over.
         await removeValue(APPROVED);
-        if ((await registry("add", RUN, "/v", NAME, "/t", "REG_SZ", "/d", line, "/f")).code !== 0) throw new Error("Windows did not accept the login entry.");
+        if ((await registry("add", RUN, "/v", NAME, "/t", "REG_SZ", "/d", line, "/f")).code !== 0) throw new LoginRefused("Windows did not accept the login entry.");
       } catch (error) {
         await remove();
         throw error;
@@ -68,7 +68,7 @@ export function windowsLoginEntry(folder: PrivateFolder, home: string, accountHo
 
 function startMenu(): string {
   const roaming = process.env["APPDATA"];
-  if (roaming === undefined) throw new Error("Windows does not say where your Start menu is (APPDATA is not set).");
+  if (roaming === undefined) throw new LoginRefused("Windows does not say where your Start menu is (APPDATA is not set).");
   return join(roaming, "Microsoft", "Windows", "Start Menu", "Programs");
 }
 

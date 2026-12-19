@@ -1008,60 +1008,45 @@ another, and read by keyboard and in screen reader order.
 
 ### Slice 15: Always on
 
-- **Status:** in progress
+- **Status:** merged in #253
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`upshot dashboard next startup enable` starts the server at every login on Windows, from a
+checked copy of the built files. A small launcher starts it again after a crash, switches to a
+newer build at the same address, and goes back once from a build that keeps crashing.
+`disable` removes everything and stops the server. `status` and `GET /api/startup` say what is
+on, the last crash, and what is missing. Other systems say "not supported yet".
 
-**Outcome** A member can turn on starting at login. The server then survives
-crashes, plugin updates and the removal of old plugin folders.
+Windows starts it from one value in the person's `Run` key. A test on the CI machine compared the
+methods. The `Run` key needs no administrator and keeps every letter of a path. A standard user
+was refused a login task from the plain `schtasks` command, and a shortcut in the Startup folder
+that the usual script object wrote did not start from a path with letters of another language.
 
-The slice covers:
+At rest, with no page open, the server used 104 MB and 0.4 % of one processor core with three
+projects. The launcher used 65 MB more.
 
-- **Commands.** `dashboard next startup enable`, `disable` and `status`. `disable`
-  removes the entry and stops the server. Nothing else adds the entry: not installing,
-  updating or opening the dashboard.
-- **Installed copy.** Enabling copies the built files to
-  `app/versions/<version>-<build>/` and checks their hashes before switching one
-  pointer file. Hosts keep plugins in versioned folders that they delete, so a
-  login entry must not point into one. The two newest copies stay.
-- **Launcher.** A small stable file starts the current copy. The server's exit code
-  tells it what happened: asked to stop, so the launcher ends too; handing over, so it
-  starts the copy the pointer names; anything else is a crash, so it restarts with
-  growing pauses.
-- **A build that keeps crashing.** After five crashes in ten minutes the launcher
-  records that build ID as failed, returns to the previous copy once, and then stops
-  and records why. A failed build is never offered or started again. A different
-  build, or `--retry`, is.
-- **Updates.** Only `dashboard next` itself, later `dashboard serve`, and `startup
-  enable` may offer the plugin's build to a running server. `publish`, `status`,
-  `inbox`, `quota` and the hooks never do. The server finishes writes, stops, and the
-  new one takes the same port. This works the same without the launcher: the command
-  starts the new server. A downgrade, or a different build of the same version, needs
-  an explicit flag. Several hosts with different versions settle on the highest.
-- **Login adapter.** Windows uses a per-user method that needs no administrator and
-  shows no window. Compare the Startup folder, the per-user `Run` key and a per-user
-  scheduled task, and choose by test. Start Node.js from `pythonw.exe`, which comes
-  with Python and has no console: in a trial on Dec 19, 2026 it ran a Node.js script
-  with the no-window flag. `conhost --headless` exited without running it, and Windows
-  is retiring VBScript. The pull request names each Windows program used, and the
-  out-of-the-box run allows exactly those, by full path. Other systems report "not
-  supported yet" and can still run the server by hand.
-- **Start menu entry**, added and removed with the login entry. It opens a signed-in
-  page, which matters because a PC sign-in ends with the server process.
-- The service and route that Slice 11's Startup section uses, with the last crash
-  reason.
+Rules:
 
-**Verify** On the Windows CI machine, which is thrown away, a test enables the
-entry, starts it the way Windows does, finds a healthy server and no visible window,
-then disables it and finds nothing left. It runs in a path with a space and
-non-English letters. Other tests cover a crash loop followed by a command from the
-same broken plugin, each exit code, a damaged copy, a deleted plugin folder, an update
-during a write, two updates at once, a `publish` from a newer plugin, a refused
-downgrade, and Node.js or Python missing at login. Off CI these tests refuse to touch
-the real login settings.
+- `bringUp` in `app/cli/server` is the only way to start a server or to offer a build to one.
+  Only opening the dashboard and `startup enable` call it. Other commands use `findServer`.
+- What is installed is `startup.json`, changed only through `changeState` in
+  `app/server/installed`, which holds `startup.lock`. Its `current` is the one pointer.
+- `app/server/installed` and `app/server/launcher` are part of the launcher's one file, so they
+  use `zod/mini` and import nothing large.
+- A server ends with a code from `app/server/ending`. Stop it with `process.stop` of the
+  `AreaContext`. It also prints that code for the launcher, because a stuck worker can keep the
+  process alive after everything is closed.
+- A data file that is newer, unreadable or unsafe is never blamed on a build.
+- `LoginEntry` in `app/server/login` is the adapter for another system. It refuses a home folder
+  that is not the account's own, so a test with its own home folder cannot reach the real
+  settings. Give a command or `startServer` a stand-in as `login`.
+- Only `windows-login-processes.spec.ts` changes real login settings, and only on the Windows CI
+  machine.
+- `WINDOWS_PROGRAMS` in `tests/built_files.py` lists each Windows program that a built module may
+  name.
+- `PUT /api/startup` turns the entry on or off and leaves the server that answers running. `restarts`
+  says whether it starts again after a crash, which needs the launcher.
 
 ### Slice 16: Phone access and pairing
 

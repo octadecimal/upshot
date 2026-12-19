@@ -6,7 +6,7 @@ import type { PrivateFolder } from "../private-folder/index.ts";
 import { type LoginEntry, noLoginEntry } from "./entry.ts";
 import { windowsLoginEntry } from "./windows.ts";
 
-export type { LoginEntry } from "./entry.ts";
+export { type LoginEntry, LoginRefused } from "./entry.ts";
 
 /** The login entry of this system, for a home folder. */
 export function loginEntry(folder: PrivateFolder, home: string): LoginEntry {

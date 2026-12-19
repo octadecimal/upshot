@@ -4,7 +4,7 @@ import { startupChangeSchema } from "../../shared/startup.ts";
 import { EXIT_CODES } from "../ending/index.ts";
 import { emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession } from "../http/index.ts";
 import { removeInstalled } from "../installed/index.ts";
-import { loginEntry, readStartup, turnOn } from "../login/index.ts";
+import { loginEntry, LoginRefused, readStartup, turnOn } from "../login/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 
 /** Starting at login: the switch and the status that the Settings page shows, and making room for another build. */
@@ -37,12 +37,7 @@ export const openStartup: OpenArea = ({ process: { home, built, launched, login,
       log("login-off");
       return;
     }
-    let verdict;
-    try {
-      verdict = await turnOn(folder, entry, built, { replace: false, retry: false });
-    } catch (error) {
-      throw new Problem(409, "startup-refused", error instanceof Error ? error.message : "Windows did not accept the login entry.");
-    }
+    const verdict = await turnOn(folder, entry, built, { replace: false, retry: false });
     if (verdict === "failed") throw new Problem(409, "build-failed", "This version kept crashing before, so it does not start at login.");
     log("login-on");
   };
@@ -53,7 +48,12 @@ export const openStartup: OpenArea = ({ process: { home, built, launched, login,
       route({
         method: "PUT", path: "/api/startup", body: startupChangeSchema,
         handle: async ({ body }) => {
-          await change(body.login);
+          try {
+            await change(body.login);
+          } catch (error) {
+            if (error instanceof LoginRefused) throw new Problem(409, "startup-refused", error.message);
+            throw error;
+          }
           return look();
         },
       }),

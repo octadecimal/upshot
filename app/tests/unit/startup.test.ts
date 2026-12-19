@@ -7,7 +7,7 @@ import { EXIT_CODES, readEnding } from "../../server/ending/index.ts";
 import type { RunningServer } from "../../server/index.ts";
 import { changeState, readState } from "../../server/installed/index.ts";
 import { readRecord } from "../../server/instance/index.ts";
-import { type LoginEntry, readStartup } from "../../server/login/index.ts";
+import { type LoginEntry, LoginRefused, readStartup } from "../../server/login/index.ts";
 import { pythonPrograms, windowsLoginEntry } from "../../server/login/windows.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { runServer } from "../../server/programs/index.ts";
@@ -78,6 +78,21 @@ test("a home folder that is not the Windows account's cannot have an entry", asy
   assert.equal(answer.unavailable, process.platform === "win32" ? "other-home" : "unsupported");
   assert.equal((await page("PUT", { login: "on" })).statusCode, 409);
   assert.equal(windowsLoginEntry(openPrivateFolder(home, { create: true }), home).unavailable, "other-home");
+});
+
+test("a refusal tells the page what to do, and no path on this PC", async () => {
+  const [home, login] = [newHome(), fakeEntry()];
+  const { page } = await asker(await start({ home, login }), home);
+  login.add = () => Promise.reject(new Error(`EPERM: operation not permitted, open '${home}'`));
+  const broken = await page("PUT", { login: "on" });
+  assert.equal(broken.statusCode, 500);
+  assert.doesNotMatch(broken.body, /EPERM|home/);
+  login.add = () => Promise.reject(new LoginRefused("Windows did not accept the login entry."));
+  const refused = await page("PUT", { login: "on" });
+  assert.deepEqual([refused.statusCode, refused.json()], [409, { error: { code: "startup-refused", message: "Windows did not accept the login entry." } }]);
+  login.remove = () => Promise.reject(new LoginRefused("Windows did not remove it."));
+  assert.equal((await page("PUT", { login: "off" })).statusCode, 409);
+  assert.equal(readState(openPrivateFolder(home, { create: true })).current, null);
 });
 
 test("the page learns why starting at login cannot work", async () => {

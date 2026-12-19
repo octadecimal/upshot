@@ -1,6 +1,9 @@
 /** What the system knows about the login entry. `blocked` means that the person turned it off in the system's own settings. */
 export type EntryState = "on" | "off" | "blocked";
 
+/** A refusal whose message the person may read. Any other error can hold a path, so a page never gets its text. */
+export class LoginRefused extends Error {}
+
 /**
  * Starting at login on one system. Windows is the only one so far. Another system gets a module of its own
  * with the same four functions.
