@@ -409,6 +409,13 @@ export async function runDashboard([command, ...args]) {
       output = runCapacity(registry, args, now);
     } else if (command === 'hooks') {
       output = runHooks(registry, args);
+      if (output && typeof output.deregistrationError === 'string' && output.deregistrationError) {
+        return {
+          code: 2,
+          stdout: JSON.stringify(output, null, 2),
+          stderr: output.deregistrationError + '\n',
+        };
+      }
     } else {
       const { values, positionals } = parseArgs({
         args,
