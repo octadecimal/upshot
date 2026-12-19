@@ -209,17 +209,17 @@ test("a reading is typed, shown and removed, and a wrong one is explained", asyn
   await form.getByRole("button", { name: "Save the reading" }).click();
   await expect(form.getByRole("textbox", { name: "Subscription" })).toHaveAccessibleDescription(/Use letters/);
   await form.getByRole("textbox", { name: "Subscription" }).fill("acct-a");
-  const week = form.getByRole("group", { name: "Weekly limit" });
+  const week = form.getByRole("group", { name: "week" });
   await week.getByRole("textbox", { name: "Percent left" }).fill("88");
   await week.getByRole("textbox", { name: "Resets" }).fill("soon");
   await form.getByRole("button", { name: "Save the reading" }).click();
   await expect(week.getByRole("textbox", { name: "Resets" })).toHaveAccessibleDescription(/how long from now/);
   await week.getByRole("textbox", { name: "Resets" }).fill("+2d");
   await form.getByRole("button", { name: "Save the reading" }).click();
-  await expect(stored.getByText("Weekly limit: 88% left")).toBeVisible();
+  await expect(stored.getByText(/^week: 88% left/i)).toBeVisible();
   await stored.getByRole("button", { name: "Remove the reading of codex-chatgpt:acct-a:codex" }).click();
-  await expect(stored.getByText("Weekly limit: 88% left")).toHaveCount(0);
-  await expect(stored.getByText("Weekly limit: 64% left")).toBeVisible();
+  await expect(stored.getByText(/^week: 88% left/i)).toHaveCount(0);
+  await expect(stored.getByText(/^week: 64% left/i)).toBeVisible();
 });
 
 test("without an answer from the PC, what was typed stays, and nothing can be sent", async ({ page, demo, problems }) => {

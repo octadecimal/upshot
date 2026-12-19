@@ -65,6 +65,11 @@ export function ReplyMark({ state }: { state: Reply["state"] }) {
 
 const LOW = 20;
 
+/** Whether little is left of a limit, in percent. One that is used up is worse than low. */
+export function isLow(left: number): boolean {
+  return left > 0 && left <= LOW;
+}
+
 /** How much of a limit is left, in percent. `null` means that nobody knows, which is not the same as none. */
 export function Meter({ label, left, isStale = false, className = "w-8.5" }: { label: string; left: number | null; isStale?: boolean; className?: string }) {
   const size = `block h-1 flex-none overflow-hidden rounded-full phone:h-2 ${className}`;

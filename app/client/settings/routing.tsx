@@ -7,7 +7,7 @@ import { type RoutingAnswer, routingAnswerSchema } from "../../shared/settings.t
 import { ask } from "../connection/index.ts";
 import { type Answer, useAnswer, useIsConnected, useNow, useSettingsVersion } from "../data/index.ts";
 import { Answered, linkTo } from "../frame/index.ts";
-import { Button, Choice, clockTime, Field, Notice, timeLeft } from "../ui/index.ts";
+import { Button, Choice, clockTime, Field, longDuration, Notice } from "../ui/index.ts";
 import { useDraft } from "./draft.ts";
 import { AskedFirst, Line, Part, SaveBar } from "./parts.tsx";
 import { type FormProblem, formOf, type RoutingForm, valuesOf } from "./routing-form.ts";
@@ -128,8 +128,7 @@ function Strategy({ label, value, onChange }: { label: string; value: string | n
 function Until({ text, onChange }: { text: string; onChange: (text: string) => void }) {
   const now = useNow();
   const time = Date.parse(text);
-  const left = Number.isNaN(time) ? null : timeLeft(time - now);
-  const said = Number.isNaN(time) ? null : left === null ? `This ended ${clockTime(time, now)}.` : `They end ${clockTime(time, now)}, in ${left}.`;
+  const said = Number.isNaN(time) ? null : time <= now ? `This ended ${clockTime(time, now)}.` : `They end ${clockTime(time, now)}, in ${longDuration(time - now)}.`;
   return (
     <div className="flex flex-col gap-2">
       <Field hint={said ?? "A time with its zone, such as 2026-12-19T18:00Z."} label="They count until">

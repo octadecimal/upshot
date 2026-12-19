@@ -15,7 +15,7 @@ export function capitalized(text: string): string {
 
 /** Whose model it is, by its name. */
 export function modelProvider(model: string): Provider {
-  return providerOf({ poolIds: [], harness: null, subscription: null, model });
+  return providerOf({ poolIds: [], harness: null, subscription: null, model, source: null });
 }
 
 export function hostName(host: string): string {

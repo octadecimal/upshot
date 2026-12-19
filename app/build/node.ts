@@ -41,6 +41,23 @@ const noLogTransports: Plugin = {
   },
 };
 
+const LOADS_RESULTS = "(await import('../routing/learning.mjs')).openLearningStore";
+
+/**
+ * The server gives the 3.x library the store of results. The library would load it by itself otherwise, and
+ * that load needs a built file of its own, although nothing ever runs it.
+ */
+const noSecondStore: Plugin = {
+  name: "upshot-no-second-store",
+  transform: {
+    filter: { id: /[\\/]tools[\\/]dashboard[\\/]snapshot\.mjs$/ },
+    handler(code) {
+      if (!code.includes(LOADS_RESULTS)) throw new Error("tools/dashboard/snapshot.mjs loads the store of results in another way now.");
+      return { code: code.replace(LOADS_RESULTS, "null"), map: null };
+    },
+  },
+};
+
 const FOR_NODE = { cwd: APP, platform: "node", tsconfig: false } as const;
 
 /** Builds the command, the server and the worker as modules that import only each other and Node.js. */
@@ -55,7 +72,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
       worker: "server/worker.ts",
     },
     transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
-    plugins: [builtIns, noLogTransports, ...plugins],
+    plugins: [builtIns, noLogTransports, noSecondStore, ...plugins],
     output: {
       dir: out,
       format: "esm",

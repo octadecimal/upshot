@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { formOf, type RoutingForm, valuesOf } from "../../client/settings/routing-form.ts";
 import { allowancesOf, momentOf, readingOf } from "../../client/settings/reading-form.ts";
-import { clockTime, timeLeft } from "../../client/ui/time.ts";
+import { clockTime } from "../../client/ui/time.ts";
 import { showTimesIn } from "../../client/zone/index.ts";
 import type { Readings, RoutingValues } from "../../shared/settings.ts";
 
@@ -78,13 +78,6 @@ test("known allowances can be chosen, one time each, and others are left alone",
   const ids = ["codex-chatgpt:demo:codex", "claude-subscription:acct-a", "antigravity:acct-a:claude_gpt"];
   assert.deepEqual(allowancesOf([record(...ids), record(ids[0] ?? "", "manual:else", "antigravity:a:other", "codex-chatgpt::x")]), [
     { id: ids[0], allowance: codex }, { id: ids[1], allowance: { provider: "claude", scope: "acct-a" } }, { id: ids[2], allowance: { provider: "antigravity", scope: "acct-a", group: "claude_gpt" } },
-  ]);
-});
-
-test("how long is left has its two largest units", () => {
-  const minute = 60_000;
-  assert.deepEqual([4 * 1440 + 11 * 60 + 5, 1440, 200, 60, 59, 0.5, 0, -5].map((minutes) => timeLeft(minutes * minute)), [
-    "4d 11h", "1d", "3h 20m", "1h", "59m", "less than a minute", null, null,
   ]);
 });
 

@@ -1,0 +1,308 @@
+import { spawn } from "node:child_process";
+import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
+import { createInterface } from "node:readline";
+import { accessSync, constants, readFileSync, statSync, writeSync } from "node:fs";
+
+// server/ending/index.ts
+const EXIT_CODES = {
+	stopped: 0,
+	failed: 1,
+	alreadyRunning: 3,
+	newer: 4,
+	unreadable: 5,
+	unsafe: 6,
+	handedOver: 7
+};
+const LAUNCHED = "--launched";
+const STANDARD_OUTPUT = 1;
+const REASON = /^[\w.-]{1,60}$/;
+function announceEnding({ code, reason }) {
+	try {
+		writeSync(STANDARD_OUTPUT, `ending ${String(code)} ${REASON.test(reason) ? reason : "unnamed"}\n`);
+	} catch {}
+}
+
+// server/programs/find.ts
+const ENDINGS = [
+	".com",
+	".exe",
+	".bat",
+	".cmd"
+];
+const SHIM_START = [
+	"@ECHO off",
+	"GOTO start",
+	":find_dp0",
+	"SET dp0=%~dp0",
+	"EXIT /b",
+	":start",
+	"SETLOCAL",
+	"CALL :find_dp0",
+	""
+].join("\n");
+const NODE_SHIM = [`${SHIM_START}
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+  SET PATHEXT=%PATHEXT:;.JS;=;%
+)
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\`, "\" %*\n"];
+const PROGRAM_SHIM = [`${SHIM_START}"%dp0%\\`, "\"   %*\n"];
+function findProgram(name, path, platform = process.platform) {
+	for (const folder of (path ?? "").split(delimiter).map((part) => part.replace(/^"(.*)"$/, "$1")).filter(isAbsolute)) {
+		if (platform !== "win32") {
+			const file = join(folder, name);
+			if (mayRun(file)) return {
+				command: [file],
+				file
+			};
+			continue;
+		}
+		const ending = ENDINGS.find((one) => isFile(join(folder, name + one)));
+		if (ending === void 0) continue;
+		const file = join(folder, name + ending);
+		if (ending === ".com" || ending === ".exe") return {
+			command: [file],
+			file
+		};
+		return (ending === ".cmd" ? behind(file) : null) ?? { problem: "unsupported-install" };
+	}
+	return { problem: "not-installed" };
+}
+function behind(shim) {
+	const text = readFileSync(shim, "utf8").replaceAll("\r\n", "\n");
+	const [script, program] = [NODE_SHIM, PROGRAM_SHIM].map(([before, after]) => {
+		const target = text.startsWith(before) && text.endsWith(after) ? text.slice(before.length, -after.length) : "";
+		return /^[^"%\n]+$/.test(target) ? join(dirname(shim), ...target.split("\\")) : void 0;
+	});
+	if (script !== void 0) return isFile(script) ? {
+		command: [process.execPath, script],
+		file: script
+	} : null;
+	if (program === void 0 || !isFile(program)) return null;
+	return [".com", ".exe"].includes(extname(program).toLowerCase()) ? {
+		command: [program],
+		file: program
+	} : null;
+}
+function isFile(path) {
+	return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+}
+function mayRun(path) {
+	try {
+		accessSync(path, constants.X_OK);
+		return isFile(path);
+	} catch {
+		return false;
+	}
+}
+
+// server/programs/index.ts
+const OPENER_DEADLINE = 2e3;
+const TOOL_DEADLINE = 1e4;
+const OUTPUT_LIMIT = 1048576;
+const LEAVE_DEADLINE = 2e3;
+const isWindows = process.platform === "win32";
+function startServerProcess(module, { folder, home }) {
+	const child = spawn(process.execPath, [module], {
+		cwd: folder,
+		env: environment(home),
+		detached: true,
+		stdio: "ignore",
+		windowsHide: true
+	});
+	let code;
+	child.once("exit", (exitCode) => {
+		code = exitCode;
+	});
+	child.once("error", () => {
+		code = null;
+	});
+	child.unref();
+	return { exitCode: () => code };
+}
+function environment(home) {
+	return {
+		...process.env,
+		[isWindows ? "USERPROFILE" : "HOME"]: home
+	};
+}
+function runRegistryTool(args, folder) {
+	return runTool(windowsProgram("reg.exe"), args, folder);
+}
+function runPython(program, args, folder) {
+	return runTool(program, ["-I", ...args], folder);
+}
+async function runTool(program, args, folder) {
+	const { promise, resolve } = Promise.withResolvers();
+	const child = spawn(program, args, {
+		cwd: folder,
+		stdio: [
+			"ignore",
+			"pipe",
+			"ignore"
+		],
+		windowsHide: true,
+		signal: AbortSignal.timeout(TOOL_DEADLINE)
+	});
+	let printed = "";
+	child.stdout.on("data", (part) => {
+		printed = (printed + part.toString("latin1")).slice(-65536);
+	});
+	child.once("error", () => {
+		resolve(null);
+	});
+	child.once("close", resolve);
+	return {
+		code: await promise,
+		printed
+	};
+}
+async function openBrowser(address, folder) {
+	const opener = browserOpener(process.platform, process.env);
+	if (opener === null) return false;
+	const [program, ...args] = opener;
+	const child = spawn(program, [...args, address], {
+		cwd: folder,
+		detached: true,
+		stdio: "ignore",
+		windowsHide: true
+	});
+	const opened = await hasNotFailed(child);
+	child.unref();
+	return opened;
+}
+async function hasNotFailed(child) {
+	const result = Promise.withResolvers();
+	const deadline = setTimeout(() => {
+		result.resolve(true);
+	}, OPENER_DEADLINE);
+	child.once("error", () => {
+		result.resolve(false);
+	});
+	child.once("exit", (code) => {
+		result.resolve(code === 0);
+	});
+	const opened = await result.promise;
+	clearTimeout(deadline);
+	return opened;
+}
+function browserOpener(platform, env) {
+	if (platform === "win32") return [windowsProgram("rundll32.exe", env), "url.dll,FileProtocolHandler"];
+	if (platform === "darwin") return ["/usr/bin/open"];
+	return env["DISPLAY"] === void 0 && env["WAYLAND_DISPLAY"] === void 0 ? null : ["xdg-open"];
+}
+function windowsProgram(name, env = process.env) {
+	return join(env["SystemRoot"] ?? "C:\\Windows", "System32", name);
+}
+async function runProgram({ command: [program, ...args], env, folder, signal, conversation }) {
+	if (signal.aborted) return {
+		ended: "cut-off",
+		code: null,
+		output: ""
+	};
+	const child = spawn(program, args, {
+		cwd: folder,
+		env,
+		detached: !isWindows,
+		stdio: [
+			"pipe",
+			"pipe",
+			"ignore"
+		],
+		windowsHide: true
+	});
+	const { stdin, stdout } = child;
+	const result = Promise.withResolvers();
+	const timers = [];
+	const parts = [];
+	let size = 0;
+	let isCut = false;
+	const cut = () => {
+		if (isCut) return;
+		isCut = true;
+		endTree(child, folder);
+		timers.push(setTimeout(() => {
+			stdout.destroy();
+		}, LEAVE_DEADLINE));
+	};
+	signal.addEventListener("abort", cut, { once: true });
+	stdout.on("data", (part) => {
+		size += part.length;
+		if (size > OUTPUT_LIMIT) cut();
+		else parts.push(part);
+	});
+	child.once("error", () => {
+		if (child.pid === void 0) result.resolve({
+			ended: "not-started",
+			code: null,
+			output: ""
+		});
+	});
+	child.once("exit", () => {
+		timers.push(setTimeout(() => {
+			stdout.destroy();
+		}, LEAVE_DEADLINE));
+	});
+	child.once("close", (code) => {
+		result.resolve({
+			ended: isCut ? "cut-off" : "exited",
+			code,
+			output: Buffer.concat(parts).toString("utf8")
+		});
+	});
+	stdin.on("error", () => void 0);
+	const end = () => {
+		stdin.end();
+		timers.push(setTimeout(cut, LEAVE_DEADLINE));
+	};
+	if (conversation === void 0) stdin.end();
+	else {
+		const input = {
+			send: (text) => {
+				stdin.write(text);
+			},
+			end
+		};
+		createInterface({ input: stdout }).on("line", (line) => {
+			if (!isCut) conversation.hear(line, input);
+		});
+		input.send(conversation.opening);
+	}
+	const ended = await result.promise;
+	signal.removeEventListener("abort", cut);
+	for (const timer of timers) clearTimeout(timer);
+	return ended;
+}
+function endTree(child, folder) {
+	const { pid } = child;
+	if (pid === void 0) return;
+	if (!isWindows) {
+		try {
+			process.kill(-pid, "SIGKILL");
+		} catch {
+			child.kill("SIGKILL");
+		}
+		return;
+	}
+	const killer = spawn(windowsProgram("taskkill.exe"), [
+		"/PID",
+		String(pid),
+		"/T",
+		"/F"
+	], {
+		cwd: folder,
+		stdio: "ignore",
+		windowsHide: true
+	});
+	killer.once("error", () => {
+		child.kill();
+	});
+	killer.once("exit", (code) => {
+		if (code !== 0) child.kill();
+	});
+}
+
+export { startServerProcess as a, LAUNCHED as c, runRegistryTool as i, announceEnding as l, runProgram as n, findProgram as o, runPython as r, EXIT_CODES as s, openBrowser as t };

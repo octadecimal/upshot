@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Policy } from "../../shared/insights.ts";
 import { useNow } from "../data/index.ts";
 import { linkTo, useParameters } from "../frame/index.ts";
-import { Notice, Tab, Tabs, timeLeft } from "../ui/index.ts";
+import { longDuration, Notice, Tab, Tabs } from "../ui/index.ts";
 import { Card, Tag } from "./card.tsx";
 import { type EffectivePolicy, policyFor, type Source } from "./policy.ts";
 
@@ -38,7 +38,7 @@ function Rules({ effective: { strategy, pins, allowed, preferred, timed, paid, m
       <Row name="Strategy"><b className="font-semibold">{strategy.name}</b> <From>{strategy.from}</From></Row>
       <Row name="Timed rules">
         {timed.length === 0 ? "None" : timed.map(({ from, left }) => (
-          <p key={from}>{left === null ? <><Tag tone="plain">Ended</Tag> <From>{from}</From></> : <><Tag tone="waiting">{`${timeLeft(left) ?? ""} left`}</Tag> <From>{from}</From></>}</p>
+          <p key={from}>{left === null ? <><Tag tone="plain">Ended</Tag> <From>{from}</From></> : <><Tag tone="waiting">{`${longDuration(left)} left`}</Tag> <From>{from}</From></>}</p>
         ))}
       </Row>
       <Row name="Must match"><Sources none="Nothing" sources={pins} /></Row>

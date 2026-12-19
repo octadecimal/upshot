@@ -1,12 +1,13 @@
 import { useState } from "react";
 
+import { windowName } from "../../shared/quota.ts";
 import { type Allowance, allowanceSchema, LIMITS, type Readings, readingsSchema } from "../../shared/settings.ts";
 import { ask } from "../connection/index.ts";
 import { type Answer, useAnswer, useIsConnected, useIsDemo, useNow, useSettingsVersion } from "../data/index.ts";
 import { Answered } from "../frame/index.ts";
 import { Button, Choice, clockTime, Field, Notice, ProviderMark, providerName } from "../ui/index.ts";
 import { AskedFirst, Outcome, Part } from "./parts.tsx";
-import { allowanceOf, allowancesOf, readingOf, type ReadingProblem, type Typed } from "./reading-form.ts";
+import { allowancesOf, readingOf, type ReadingProblem, type Typed } from "./reading-form.ts";
 import { type Sending, useSending } from "./sending.ts";
 
 const PATH = "/api/settings/readings";
@@ -106,7 +107,7 @@ function ReadingForm({ answer, readings }: { answer: Answer<Readings>; readings:
         />
       )}
       <div className="grid gap-3 min-[560px]:grid-cols-2">
-        {LIMITS[allowance.provider].map(({ window, name }) => {
+        {LIMITS[allowance.provider].map((window) => {
           const { left, reset } = typed[window] ?? { left: "", reset: "" };
           const change = (changes: Partial<Typed[string]>) => {
             setTyped({ ...typed, [window]: { left, reset, ...changes } });
@@ -114,7 +115,7 @@ function ReadingForm({ answer, readings }: { answer: Answer<Readings>; readings:
           };
           return (
             <fieldset key={window} className="flex min-w-0 flex-col gap-3 rounded-lg border border-edge px-3 pt-1 pb-3">
-              <legend className="px-1 font-semibold">{name}</legend>
+              <legend className="px-1 font-semibold first-letter:uppercase">{windowName(window)}</legend>
               <Field error={errorOf(`left ${window}`)} label="Percent left">
                 {(control) => <input {...control} autoComplete="off" inputMode="decimal" type="text" value={left} onChange={({ target }) => { change({ left: target.value }); }} />}
               </Field>
@@ -200,7 +201,7 @@ function StoredReading({ reading: { source, scope, observedAt, isStale, pools },
           <div key={id}>
             <p className="flex min-w-0 flex-wrap items-center gap-x-2 font-semibold"><ProviderMark provider={provider} /><span className="min-w-0">{own ?? id}</span>{own === null ? null : <span className="font-mono text-xs font-normal text-dim">{id}</span>}</p>
             <ul className="mt-0.5 text-sub">
-              {windows.map(({ window, remaining, resetAt }) => <li key={window}>{windowName(id, window)}: {Math.round(remaining)}% left{resetText(resetAt, now)}</li>)}
+              {windows.map(({ window, remaining, resetAt }) => <li key={window} className="first-letter:uppercase">{windowName(window)}: {Math.round(remaining)}% left{resetText(resetAt, now)}</li>)}
             </ul>
           </div>
         ))}
@@ -222,10 +223,4 @@ function resetText(resetAt: string | null, now: number): string {
   if (resetAt === null) return "";
   const time = Date.parse(resetAt);
   return time <= now ? ", and it has reset since" : `, resets ${clockTime(time, now)}`;
-}
-
-/** The limit's name, or its ID when the provider has no such limit here. */
-function windowName(id: string, window: string): string {
-  const allowance = allowanceOf(id);
-  return (allowance === null ? undefined : LIMITS[allowance.provider].find((one) => one.window === window)?.name) ?? window;
 }

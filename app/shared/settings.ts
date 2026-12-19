@@ -47,11 +47,11 @@ export const learningForgetSchema = z.strictObject({ project: z.string().min(1).
 export const learningResetSchema = z.strictObject({ confirm: z.literal(true) });
 export const deletedSchema = z.object({ deleted: countSchema });
 
-/** The limits that each provider counts, by the names that readings use for them. */
+/** The limits that each provider counts, by the IDs that its readings have for them. `windowName` has the words. */
 export const LIMITS = {
-  codex: [{ window: "300 min", name: "5-hour limit" }, { window: "10080 min", name: "Weekly limit" }],
-  claude: [{ window: "five_hour", name: "5-hour limit" }, { window: "seven_day", name: "Weekly limit" }],
-  antigravity: [{ window: "five_hour", name: "5-hour limit" }, { window: "weekly", name: "Weekly limit" }],
+  codex: ["300 min", "10080 min"],
+  claude: ["five_hour", "seven_day"],
+  antigravity: ["five_hour", "weekly"],
 } as const;
 
 /** The allowance that a reading is about: one that is known by its ID, or a new one. */
