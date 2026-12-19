@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { type Force, judge, readBuild, readState, removeInstalled } from "../../server/installed/index.ts";
 import { describeUnavailable, loginEntry, readStartup, turnOn } from "../../server/login/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
+import { messagesOf, tryEach } from "../../server/steps/index.ts";
 import { describeBuild } from "../../shared/build-info.ts";
 import type { Startup } from "../../shared/startup.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "../command/index.ts";
@@ -57,11 +58,18 @@ async function disable(context: CommandContext): Promise<CommandResult> {
   const own = openPrivateFolder(context.home, { create: true });
   const entry = context.login ?? loginEntry(own, context.home);
   if (entry.unavailable !== null) return failed(describeUnavailable(entry.unavailable));
-  await entry.remove();
-  const stopped = await stopServer(context);
-  if (stopped.code !== 0) return failed(`The dashboard does not start at login any more.\n${stopped.stderr}`);
-  await removeInstalled(own);
-  return succeeded(`The dashboard does not start at login any more, and its installed copy is gone.\n${stopped.stdout}`);
+  let server = "";
+  const failures = await tryEach(
+    () => entry.remove(),
+    async () => {
+      const { code, stdout, stderr } = await stopServer(context);
+      if (code !== 0) throw new Error(stderr);
+      server = stdout;
+    },
+    () => removeInstalled(own),
+  );
+  if (failures.length > 0) return failed(`Not every part of starting at login could be turned off.\n${messagesOf(failures)}\n${server}`.trimEnd());
+  return succeeded(`The dashboard does not start at login any more, and its installed copy is gone.\n${server}`);
 }
 
 async function status(context: CommandContext): Promise<CommandResult> {
@@ -102,4 +110,5 @@ const ENDS: Readonly<Record<NonNullable<Startup["ended"]>["reason"], string>> = 
   "data-newer": "its data was written by a newer version of Upshot.",
   "data-unreadable": "its data file cannot be read.",
   "data-unsafe": "its data file is not a private file of its own.",
+  unknown: "a newer version of Upshot knows the reason.",
 };

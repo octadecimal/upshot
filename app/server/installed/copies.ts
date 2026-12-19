@@ -45,9 +45,23 @@ export function readBuild(folder: string): Build {
   return { version, build };
 }
 
+/**
+ * Refuses a link in place of the copies' folder or of a copy. What is behind one is not this app's, so it must
+ * not read, write or delete it.
+ */
+function refuseLink(path: string): void {
+  if (fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() !== true) return;
+  throw new Error(`${path} is a link. Nothing behind it was changed. Move it somewhere else, then try again.`);
+}
+
+/** Whether a copy's folder is there. A link is none. */
+export function hasCopy(folder: PrivateFolder, name: string): boolean {
+  return [folder.file(VERSIONS), copyFolder(folder, name)].every((path) => fs.lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true);
+}
+
 /** Whether every file of a copy is there and is what its build record says. */
 export function isIntact(folder: PrivateFolder, name: string): boolean {
-  return isIntactIn(copyFolder(folder, name), name);
+  return hasCopy(folder, name) && isIntactIn(copyFolder(folder, name), name);
 }
 
 function isIntactIn(path: string, name: string): boolean {
@@ -64,10 +78,12 @@ function isIntactIn(path: string, name: string): boolean {
  * Copies built files into the private folder, and returns the copy's name. The copy gets its name only after
  * its hashes were checked, so one with that name is whole. A damaged one is replaced.
  */
-export function installCopy(folder: PrivateFolder, source: string): string {
+export async function installCopy(folder: PrivateFolder, source: string): Promise<string> {
   const manifest = readManifest(source);
   const name = nameOf(manifest);
   const target = copyFolder(folder, name);
+  refuseLink(folder.file(VERSIONS));
+  refuseLink(target);
   if (isIntactIn(target, name)) return name;
   const pending = copyFolder(folder, `.${randomUUID()}`);
   try {
@@ -76,22 +92,32 @@ export function installCopy(folder: PrivateFolder, source: string): string {
       fs.copyFileSync(join(source, file), join(pending, file), fs.constants.COPYFILE_EXCL);
     }
     if (!isIntactIn(pending, name)) throw new Error("This plugin's built files are damaged. Install Upshot again.");
-    fs.rmSync(target, { recursive: true, force: true, maxRetries: 5 });
+    await removeFolder(target, 5);
     replace(pending, target);
   } finally {
-    fs.rmSync(pending, { recursive: true, force: true, maxRetries: 5 });
+    await removeFolder(pending, 5);
   }
   return name;
 }
 
-/** Deletes every copy but these, with what an interrupted copy left behind. A file in use stays until next time. */
-export function keepCopies(folder: PrivateFolder, names: readonly (string | null)[]): void {
+/** Not `rmSync`, which would end the whole process when it fails. `removeFile` says when. */
+function removeFolder(path: string, maxRetries: number): Promise<void> {
+  return fs.promises.rm(path, { recursive: true, force: true, maxRetries });
+}
+
+/**
+ * Deletes every copy but these, with what an interrupted copy left behind. A file in use stays until next
+ * time, and a link in place of a copy stays for good.
+ */
+export async function keepCopies(folder: PrivateFolder, names: readonly (string | null)[]): Promise<void> {
   const versions = folder.file(VERSIONS);
+  refuseLink(versions);
   if (!fs.existsSync(versions)) return;
   for (const name of fs.readdirSync(versions)) {
-    if (names.includes(name)) continue;
+    const path = join(versions, name);
+    if (names.includes(name) || fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true) continue;
     try {
-      fs.rmSync(join(versions, name), { recursive: true, force: true, maxRetries: 2 });
+      await removeFolder(path, 2);
     } catch {
       // It takes space and does no harm.
     }

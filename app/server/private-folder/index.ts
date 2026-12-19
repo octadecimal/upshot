@@ -47,7 +47,7 @@ export function openPrivateFolder(home: string, { create }: { create: boolean })
         fs.writeFileSync(pending, text, { mode: 0o600, flag: "wx" });
         replace(pending, file(name));
       } finally {
-        fs.rmSync(pending, { force: true });
+        removeFile(pending);
       }
     },
     ensure(name) {
@@ -88,6 +88,20 @@ function openToOthers(status: fs.Stats): boolean {
 /** Gives a file or folder another name in one step. */
 export function replace(from: string, to: string): void {
   patiently(() => { fs.renameSync(from, to); });
+}
+
+/**
+ * Deletes a file, when it is there. `rmSync` would end the whole process on Windows when it fails on a path
+ * with letters that the system's code page lacks.
+ */
+export function removeFile(path: string): void {
+  patiently(() => {
+    try {
+      fs.unlinkSync(path);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+  });
 }
 
 /**

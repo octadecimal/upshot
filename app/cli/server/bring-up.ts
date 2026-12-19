@@ -4,6 +4,7 @@ import type { z } from "zod";
 
 import { type Build, buildOf, changeState, hasFailed, installBuild, judge, nameOf, readBuild, readState, type StartupState, type Force, type Verdict } from "../../server/installed/index.ts";
 import { EXIT_CODES } from "../../server/instance/index.ts";
+import { takeLock } from "../../server/lock/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../../server/private-folder/index.ts";
 import { type StartedServer, startServerProcess } from "../../server/programs/index.ts";
 import type { CommandContext } from "../command/index.ts";
@@ -14,8 +15,6 @@ const START_DEADLINE = 15_000;
 const LAUNCHER_DEADLINE = 40_000;
 /** A server that stops keeps the lock for a moment after its port closed, so a refused start is tried again. */
 const START_AGAIN = 1000;
-/** How long the launcher has to start the next server before the command starts another launcher. */
-const LAUNCHER_HEAD_START = 6000;
 
 export const NO_FORCE: Force = { replace: false, retry: false };
 
@@ -36,7 +35,6 @@ interface Wishes<Result> {
 
 interface Started {
   at: number;
-  time: number;
   byLauncher: boolean;
   process: StartedServer;
 }
@@ -48,22 +46,26 @@ interface Started {
  * With an installed copy the launcher starts the server, and the pointer says which build that is. Without one
  * the command starts this plugin's build itself. Another command may do the same at the same moment. So each
  * round decides again from what is there then, and whichever server gets the lock serves every command.
+ *
+ * A launcher that is at work starts each next server itself, so the command only waits for it. When it gives
+ * up meanwhile, the command says why and starts no other.
  */
 export async function bringUp<Result>(context: CommandContext, { force, launched = false, use }: Wishes<Result>): Promise<Ready<Result> | { problem: string }> {
   const { home, folder } = context;
   const own = openPrivateFolder(home, { create: true });
   const plugin = readBuild(folder);
+  const begin = Date.now();
   const before = readState(own);
   if (before.current !== null) await installBuild(own, folder, force, { node: process.execPath });
-  else if (force.retry && hasFailed(before, plugin.build)) {
-    await changeState(own, (state) => ({ ...state, failed: state.failed.filter(({ build }) => build !== plugin.build) }));
-  }
 
   let { replace } = force;
   let started: Started | null = null;
-  let launcherHasUntil = 0;
+  const hasGivenUp = ({ ended }: StartupState) => ended !== null && ended.at >= begin;
+  // A build that failed again just now was tried, and the person must learn that it failed.
+  const verdictOn = (info: Build, state: StartupState) =>
+    judge(plugin, info, state, { replace: false, retry: force.retry && !state.failed.some(({ build, at }) => build === plugin.build && at >= begin) });
   const start = (byLauncher: boolean): Started => ({
-    at: performance.now(), time: Date.now(), byLauncher,
+    at: performance.now(), byLauncher,
     process: startServerProcess(byLauncher ? own.file("launcher.mjs") : join(folder, "serve.mjs"), { folder: own.emptyFolder(), home }),
   });
 
@@ -74,12 +76,11 @@ export async function bringUp<Result>(context: CommandContext, { force, launched
       const info = await unlessGone(() => found.server.get("/api/command/status", statusSchema));
       if (info === null) return null;
       const isRight = state.current === null
-        ? judge(plugin, info, state, { replace, retry: false }) !== "newer"
+        ? judge(plugin, info, state, { replace, retry: force.retry }) !== "newer"
         : nameOf(info) === state.current && (info.launched || !launched);
-      if (isRight) return useServer(home, { ...info, address: found.server.address }, judge(plugin, info, state, NO_FORCE), use);
+      if (isRight) return useServer(home, { ...info, address: found.server.address }, verdictOn(info, state), use);
       // Only once, or two commands that both insist would take turns for ever.
       replace = false;
-      if (info.launched) launcherHasUntil = performance.now() + LAUNCHER_HEAD_START;
       started = null;
       await handOver(home);
       return null;
@@ -87,23 +88,33 @@ export async function bringUp<Result>(context: CommandContext, { force, launched
 
     const byLauncher = state.current !== null;
     if (started !== null && started.byLauncher !== byLauncher) started = null;
-    if (started === null) {
-      if (byLauncher && performance.now() < launcherHasUntil) return null;
-      if (!byLauncher && hasFailed(state, plugin.build)) return { problem: describeFailed(plugin, state) };
-      started = start(byLauncher);
-      return null;
+    if (byLauncher && hasGivenUp(state)) return { problem: describeEnd(state, own) };
+    if (started !== null) {
+      const code = started.process.exitCode();
+      if (code === undefined || performance.now() - started.at < START_AGAIN) return null;
+      // Another server has the lock, or had it and made room. A launcher ends with 0 when another one is at work.
+      const isRefused = code === EXIT_CODES.alreadyRunning || code === EXIT_CODES.handedOver || code === EXIT_CODES.stopped;
+      if (!isRefused) return { problem: notStarted(code, own) };
     }
-    if (byLauncher && state.ended !== null && state.ended.at >= started.time) return { problem: describeEnd(state, own) };
-    const code = started.process.exitCode();
-    if (code === undefined || performance.now() - started.at < START_AGAIN) return null;
-    // Another server has the lock, or had it and made room. A launcher ends with 0 when another one is at work.
-    if (code === EXIT_CODES.alreadyRunning || code === EXIT_CODES.handedOver || code === EXIT_CODES.stopped) started = start(byLauncher);
-    else return { problem: notStarted(code, own) };
+    if (byLauncher) {
+      // A launcher says that it gave up before it lets go of its lock, so the state is read after the lock.
+      if (launcherWorks(own) || hasGivenUp(readState(own))) return null;
+    } else if (hasFailed(state, plugin.build)) {
+      if (!force.retry) return { problem: describeFailed(plugin, state) };
+      await changeState(own, (latest) => ({ ...latest, failed: latest.failed.filter(({ build }) => build !== plugin.build) }));
+    }
+    started = start(byLauncher);
     return null;
   });
   if (result !== null) return result;
   const found = await findServer(home);
   return { problem: found.state === "silent" ? noAnswerFrom(found) : notStarted(null, own) };
+}
+
+function launcherWorks(own: PrivateFolder): boolean {
+  const release = takeLock(own, "launcher.lock");
+  release?.();
+  return release === null;
 }
 
 async function useServer<Result>(home: string, running: Ready<Result>["running"], verdict: Verdict, use: Wishes<Result>["use"]): Promise<Ready<Result> | null> {
@@ -143,8 +154,8 @@ function describeEnd(state: StartupState, own: PrivateFolder): string {
     case "data-newer": return notStarted(EXIT_CODES.newer, own);
     case "data-unreadable": return notStarted(EXIT_CODES.unreadable, own);
     case "data-unsafe": return notStarted(EXIT_CODES.unsafe, own);
-    case "other-server":
-    case undefined: return notStarted(null, own);
+    case undefined:
+    default: return notStarted(null, own);
   }
 }
 

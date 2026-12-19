@@ -21,13 +21,25 @@ TITLE = "Upshot dashboard"
 ERROR_ICON = 0x10
 
 
+def inside(part: str) -> str:
+    """The full path of a part of this folder. What is behind a link is not the dashboard's, so it is not run."""
+    path = FOLDER
+    for name in part.split(os.sep):
+        path = os.path.join(path, name)
+        if os.path.islink(path) or os.path.isjunction(path):
+            raise OSError(f"{path} is a link")
+    return path
+
+
 def node(*arguments: str, wait: bool) -> subprocess.CompletedProcess[str] | None:
     """Start the Node.js that `enable` ran on, in an empty folder, with the home folder that holds this file."""
     with open(os.path.join(FOLDER, "startup.json"), encoding="utf-8") as file:
         state = json.load(file)
-    command = [state["node"], *(os.path.join(FOLDER, part.format(current=state["current"])) for part in arguments)]
+    command = [state["node"], *(inside(part.format(current=state["current"])) for part in arguments)]
+    empty = inside("empty")
+    os.makedirs(empty, exist_ok=True)
     settings = {
-        "cwd": os.path.join(FOLDER, "empty"),
+        "cwd": empty,
         "env": {**os.environ, "USERPROFILE": os.path.dirname(os.path.dirname(FOLDER))},
         "stdin": subprocess.DEVNULL,
         "creationflags": subprocess.CREATE_NO_WINDOW,

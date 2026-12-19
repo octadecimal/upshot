@@ -134,3 +134,17 @@ test("a launcher whose copies were removed ends and writes nothing back", async 
   const { starts, state } = await launch([{ ending: crash, change: { current: null, previous: null } }]);
   assert.deepEqual([starts, state.lastCrash], [[TWO], null]);
 });
+
+test("a data error of a build that a command replaced meanwhile does not end the launcher", async () => {
+  const unreadable: Ending = { code: EXIT_CODES.unreadable, reason: "unreadable" };
+  const { starts, state } = await launch([
+    ...times(4, { ending: unreadable }), { ending: unreadable, change: { current: THREE, previous: TWO } }, { ending: stopped },
+  ]);
+  assert.deepEqual([starts.at(-1), state.ended], [THREE, null]);
+});
+
+test("a stop during the last try is not recorded as giving up", async () => {
+  const unreadable: Ending = { code: EXIT_CODES.unreadable, reason: "unreadable" };
+  const { state } = await launch([...times(4, { ending: unreadable }), { ending: unreadable, change: { wanted: false } }]);
+  assert.equal(state.ended, null);
+});

@@ -37,9 +37,13 @@ export async function keepRunning({ read, change, isIntact, run, pause, now, log
   let crashing: string | null = null;
   let refusals = 0;
 
-  const giveUp = async (reason: EndReason) => {
+  /** Records why nothing runs any more. False means that a command chose another copy or a stop meanwhile. */
+  const hasGivenUp = async (copy: string, reason: EndReason) => {
+    const ended = { at: now(), reason };
+    const state = await change((before) => (before.current === copy && before.wanted ? { ...before, ended } : before));
+    if (state.ended !== ended) return false;
     log("gave-up", { code: reason });
-    await change((state) => (state.current === null ? state : { ...state, ended: { at: now(), reason } }));
+    return true;
   };
 
   for (;;) {
@@ -52,8 +56,8 @@ export async function keepRunning({ read, change, isIntact, run, pause, now, log
         log("went-back", { code: problem });
         continue;
       }
-      await giveUp(problem);
-      return;
+      if (await hasGivenUp(current, problem)) return;
+      continue;
     }
 
     log("starting");
@@ -66,8 +70,9 @@ export async function keepRunning({ read, change, isIntact, run, pause, now, log
         await pause(FIRST_PAUSE);
         continue;
       }
-      await giveUp("other-server");
-      return;
+      if (await hasGivenUp(current, "other-server")) return;
+      refusals = 0;
+      continue;
     }
 
     refusals = 0;
@@ -84,8 +89,8 @@ export async function keepRunning({ read, change, isIntact, run, pause, now, log
     }
     const dataReason = DATA_REASONS.get(code);
     if (dataReason !== undefined) {
-      await giveUp(dataReason);
-      return;
+      if (await hasGivenUp(current, dataReason)) return;
+      continue;
     }
     crashes = [];
     log("build-failed", { code: reason });

@@ -20,10 +20,10 @@ export const startupSchema = z.object({
   lastCrash: z.object({ at: timeSchema, build: z.string(), reason: z.string() }).nullable(),
   /** Builds that kept crashing, which do not start again by themselves. */
   failedBuilds: z.array(z.string()),
-  /** Why the launcher gave up, until it starts again. */
-  ended: z.object({ at: timeSchema, reason: z.enum(["crashed", "damaged", "other-server", "data-newer", "data-unreadable", "data-unsafe"]) }).nullable(),
+  /** Why the launcher gave up, until it starts again. `unknown` is a reason of a later version. */
+  ended: z.object({ at: timeSchema, reason: z.enum(["crashed", "damaged", "other-server", "data-newer", "data-unreadable", "data-unsafe", "unknown"]) }).nullable(),
 });
 export type Startup = z.infer<typeof startupSchema>;
 
-/** Turning it off leaves the server that answers running. Its installed copy goes when that server stops. */
+/** Turning it off leaves the server that answers running. Its installed copy goes when a server stops cleanly. */
 export const startupChangeSchema = z.strictObject({ login: z.enum(["on", "off"]) });

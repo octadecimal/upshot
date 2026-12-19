@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
@@ -176,4 +178,96 @@ test("a damaged state file says that nothing is installed, and a field of a late
 test("a copy's name gives its version and build back", () => {
   const build = { version: "4.0.0-preview.15", build: letter("a") };
   assert.deepEqual(buildOf(nameOf(build)), build);
+});
+
+test("a copy in use stays until the next change, also in a folder with letters of another language", async () => {
+  const home = join(root, "Zoë 日本");
+  mkdirSync(home);
+  const folder = openPrivateFolder(home, { create: true });
+  await installBuild(folder, plugin("4.0.0", letter("a")), NO_FORCE, programs);
+  const old = copyFolder(folder, `4.0.0-${letter("a")}`);
+  const user = spawn(process.execPath, ["-e", "console.log(1); setInterval(() => {}, 1000)"], { cwd: old, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  await once(user.stdout, "data");
+  await removeInstalled(folder);
+  if (process.platform === "win32") assert.ok(existsSync(old));
+  user.kill();
+  await once(user, "exit");
+  await removeInstalled(folder);
+  assert.equal(existsSync(old), false);
+});
+
+/** A folder of the person's that has nothing to do with the app. */
+function outside(): { path: string; files: () => string[] } {
+  const path = join(root, `outside ${String(count += 1)}`);
+  mkdirSync(join(path, "photos"), { recursive: true });
+  for (const name of ["letter.txt", "photos/one.jpg"]) writeFileSync(join(path, name), "keep");
+  return { path, files: () => readdirSync(path, { recursive: true, encoding: "utf8" }).map((name) => name.replaceAll("\\", "/")).sort() };
+}
+
+test("nothing behind a link in place of the copies' folder is read, written or deleted", async () => {
+  const folder = newFolder();
+  const theirs = outside();
+  const before = theirs.files();
+  symlinkSync(theirs.path, join(folder.path, "versions"), "junction");
+  await assert.rejects(installBuild(folder, plugin("4.0.0", letter("a")), NO_FORCE, programs), /a link/);
+  assert.deepEqual([theirs.files(), readState(folder).current], [before, null]);
+
+  // Also when the link came later, and turning it off still removes what is the app's own.
+  rmSync(join(folder.path, "versions"));
+  await installBuild(folder, plugin("4.0.0", letter("a")), NO_FORCE, programs);
+  const name = readState(folder).current ?? "none";
+  rmSync(join(folder.path, "versions"), { recursive: true });
+  mkdirSync(join(theirs.path, name));
+  const now = theirs.files();
+  symlinkSync(theirs.path, join(folder.path, "versions"), "junction");
+  await assert.rejects(removeInstalled(folder), /a link/);
+  assert.deepEqual([theirs.files(), readState(folder).current], [now, null]);
+  assert.deepEqual(readdirSync(folder.path).filter((file) => !file.startsWith("startup.")), ["versions"]);
+});
+
+test("a link in place of a copy is no copy, and nothing behind it is written or deleted", async () => {
+  const folder = newFolder();
+  const source = plugin("4.0.0", letter("a"));
+  const name = `4.0.0-${letter("a")}`;
+  mkdirSync(join(folder.path, "versions"));
+  symlinkSync(source, copyFolder(folder, name), "junction");
+  assert.equal(isIntact(folder, name), false);
+  writeFileSync(join(source, "client", "index.html"), "theirs");
+  await assert.rejects(installBuild(folder, plugin("4.0.0", letter("a")), NO_FORCE, programs), /a link/);
+  assert.equal(readFileSync(join(source, "client", "index.html"), "utf8"), "theirs");
+
+  // An old copy's place: the update goes on, and leaves the link and what is behind it.
+  assert.equal(await installBuild(folder, plugin("4.1.0", letter("b")), NO_FORCE, programs), "same");
+  await removeInstalled(folder);
+  assert.ok(lstatSync(copyFolder(folder, name)).isSymbolicLink());
+  assert.ok(existsSync(join(source, "serve.mjs")));
+  assert.equal(existsSync(copyFolder(folder, `4.1.0-${letter("b")}`)), false);
+});
+
+test("a plugin that was damaged after its build was installed does not damage the launcher", async () => {
+  const folder = newFolder();
+  const source = plugin("4.0.0", letter("a"));
+  await installBuild(folder, source, NO_FORCE, programs);
+  const stable = () => ["launcher.mjs", "login.pyw"].map((file) => folder.read(file));
+  const before = stable();
+  for (const file of ["launcher.mjs", "login.pyw"]) writeFileSync(join(source, file), "half of it");
+  assert.equal(await installBuild(folder, source, NO_FORCE, programs), "same");
+  assert.deepEqual(stable(), before);
+  // The copy repairs them, also when the plugin cannot.
+  folder.write("launcher.mjs", "");
+  await installBuild(folder, source, NO_FORCE, programs);
+  assert.deepEqual(stable(), before);
+});
+
+test("a later version's reason for giving up, and its other fields, do not cost the rest of the state", async () => {
+  const folder = newFolder();
+  await installBuild(folder, plugin("4.0.0", letter("a")), NO_FORCE, programs);
+  const state = {
+    ...readState(folder), failed: [{ at: 1, build: letter("b"), reason: "exit-1", later: 2 }], lastCrash: { at: 1, build: letter("b"), reason: "exit-1", later: 3 },
+    ended: { at: 2, reason: "a-later-reason", later: 4 },
+  };
+  folder.write("startup.json", JSON.stringify(state));
+  assert.deepEqual(readState(folder), state);
+  await changeState(folder, (before) => ({ ...before, wanted: false }));
+  assert.deepEqual(JSON.parse(folder.read("startup.json") ?? ""), { ...state, wanted: false });
 });

@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { startupChangeSchema } from "../../shared/startup.ts";
 import { EXIT_CODES } from "../ending/index.ts";
 import { emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession } from "../http/index.ts";
-import { removeInstalled } from "../installed/index.ts";
+import { readState, removeInstalled } from "../installed/index.ts";
 import { loginEntry, LoginRefused, readStartup, turnOn } from "../login/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 
@@ -17,23 +17,20 @@ export const openStartup: OpenArea = ({ process: { home, built, launched, login,
     const { folder, entry } = open();
     return readStartup(folder, entry, launched);
   };
-  let cleans = false;
-  /** Removes the installed copy when this server stops, because the launcher needs it until then. */
-  const cleanAtStop = () => {
-    if (cleans) return;
-    cleans = true;
-    stop.add("database", async () => {
-      const { folder, entry } = open();
-      if (await entry.look() === "off") await removeInstalled(folder);
-    });
-  };
+  // The launcher needs the installed copy until this server stops. Whether anything still starts it is looked
+  // up then, so the server that a crash or an update put in this one's place removes it too.
+  stop.add("database", async () => {
+    const folder = openPrivateFolder(home, { create: false });
+    if (folder === null || readState(folder).current === null) return;
+    const entry = login ?? loginEntry(folder, home);
+    if (entry.unavailable === null) await removeInstalled(folder, async () => await entry.look() === "off");
+  });
 
   const change = async (login: z.infer<typeof startupChangeSchema>["login"]) => {
     const { folder, entry } = open();
     if (entry.unavailable !== null) throw new Problem(409, "startup-unavailable", "Starting at login cannot be turned on here.");
     if (login === "off") {
       await entry.remove();
-      cleanAtStop();
       log("login-off");
       return;
     }

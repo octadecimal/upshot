@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -106,7 +107,8 @@ export class Machine {
 
   async remove(plugin: Plugin): Promise<void> {
     await this.next(plugin, "startup", "disable");
-    await expect(() => { rmSync(this.root, { recursive: true }); }).toPass({ timeout: 20_000 });
+    // `rmSync` would end this process when a file in such a path is still in use.
+    await expect(() => rm(this.root, { recursive: true })).toPass({ timeout: 20_000 });
   }
 }
 

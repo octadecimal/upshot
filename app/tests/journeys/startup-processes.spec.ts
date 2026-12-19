@@ -1,12 +1,14 @@
 import { mkdirSync, rmSync } from "node:fs";
+import { setTimeout as pause } from "node:timers/promises";
 import { join } from "node:path";
 
 import { expect } from "@playwright/test";
 
-import { waitForLock } from "../../server/lock/index.ts";
+import { changeState } from "../../server/installed/index.ts";
+import { takeLock, waitForLock } from "../../server/lock/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { start } from "./built-server.ts";
-import { test } from "./plugins.ts";
+import { type Plugin, test } from "./plugins.ts";
 
 const isAlive = (pid: number) => {
   try {
@@ -148,4 +150,48 @@ test("no other command offers a newer plugin's build @smoke", async ({ machine }
     ["dashboard", "next", "startup", "status"], ["dashboard", "status"], ["inbox", "take"], ["quota"], ["dashboard", "next", "--version"],
   ]) await upshot(...args);
   expect([machine.run?.id, machine.state]).toEqual([run, state]);
+});
+
+test("a launcher that works is not doubled, and nothing follows one that gave up", async ({ machine }) => {
+  test.setTimeout(90_000);
+  const good = machine.plugin("4.0.0");
+  const broken = machine.plugin("4.1.0", 'process.stdout.write("ending 4 newer\\n"); process.exit(4);');
+  await machine.next(good, "startup", "enable");
+  const crashes = () => machine.events.filter((event) => event === "server-crashed").length;
+  const update = machine.next(broken, "--no-open");
+  await expect.poll(crashes, { timeout: 20_000 }).toBeGreaterThan(0);
+  // As the login entry does. It ends at once, while the first one goes on.
+  expect(await start([join(machine.app, "launcher.mjs")], machine.home).done).toMatchObject({ code: 0 });
+  expect(crashes()).toBeLessThan(5);
+
+  expect(await update).toMatchObject({ code: 1, stderr: expect.stringContaining("written by a newer version") });
+  const own = openPrivateFolder(machine.home, { create: true });
+  // Nothing can show that no launcher comes, so this looks for longer than one needs to start.
+  for (let look = 0; look < 30; look += 1) {
+    const release = takeLock(own, "launcher.lock");
+    expect(release, "a launcher is at work").not.toBeNull();
+    release?.();
+    await pause(100);
+  }
+  expect([crashes(), machine.events.filter((event) => event === "gave-up").length]).toEqual([5, 1]);
+});
+
+test("--retry forgets a failure only when that build starts", async ({ machine }) => {
+  const [older, newer] = [machine.plugin("4.0.0"), machine.plugin("4.1.0")];
+  const own = openPrivateFolder(machine.home, { create: true });
+  const failed = (...plugins: Plugin[]) => changeState(own, (state) => ({ ...state, failed: plugins.map(({ build }) => ({ at: 1, build, reason: "exit-9" })) }));
+  const marks = () => machine.state.failed.map(({ build }) => build);
+  await machine.link(newer);
+  await failed(older, newer);
+  const refused = await machine.link(older, "--retry");
+  expect(refused.stdout).toContain("Upshot dashboard 4.1.0");
+  expect(refused.stdout).toContain("This plugin has the older version 4.0.0.");
+  expect(marks()).toEqual([older.build, newer.build]);
+
+  await machine.next(older, "stop");
+  expect((await machine.link(older, "--retry")).stdout).toContain("Upshot dashboard 4.0.0");
+  expect(marks()).toEqual([newer.build]);
+  expect((await machine.link(newer)).stdout).toContain("kept crashing (exit-9)");
+  expect((await machine.link(newer, "--retry")).stdout).toContain("Upshot dashboard 4.1.0");
+  expect(marks()).toEqual([]);
 });
