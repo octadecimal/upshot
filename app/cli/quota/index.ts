@@ -6,7 +6,7 @@ import { openDatabase } from "../../server/database/index.ts";
 import { noLog } from "../../server/log/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { Quota } from "../../server/quota/index.ts";
-import { describeReaderProblem, READER_PROVIDERS, type ReaderProvider, readerProviderSchema, type ReaderSettings, scopeSchema } from "../../shared/quota.ts";
+import { describeReaderProblem, READER_PROVIDERS, type ReaderProvider, readerProviderSchema, type ReaderSettings, scopeSchema, windowName } from "../../shared/quota.ts";
 import { type Command, type CommandResult, failed, succeeded } from "../command/index.ts";
 
 const SECOND = 1000;
@@ -18,7 +18,6 @@ const USAGE = `Usage: upshot quota status
 \`upshot dashboard next quota\` takes the same words. \`--credits\` is for Claude only. \`--max-age\` is at most 3600, and 600
 without it. \`read\` prints JSON for the routing selector.`;
 const NAMES: Readonly<Record<ReaderProvider, string>> = { codex: "Codex", claude: "Claude", antigravity: "Antigravity" };
-const WINDOWS: Readonly<Record<string, string>> = { five_hour: "session", "300 min": "session", seven_day: "week", "10080 min": "week", weekly: "week" };
 const CREDITS_QUESTION = `Does your account spend usage credits once a limit is reached? Claude Code does not tell Upshot. Until you say it, a used-up
 limit holds work because its cost is unknown. Your answer counts for 30 days:
   upshot quota enable claude --credits off
@@ -121,7 +120,7 @@ function describe(quota: Quota, reader: Reader): string {
   const lines = state === "off" ? [] : pools.filter(({ id }) => id.split(":")[1] === scope && ownerOf(id) === provider).map(({ id, name, windows }) => {
     const left = windows.map((window) => {
       const remaining = observations.find((one) => one.poolId === id && one.window === window)?.remaining;
-      return `${WINDOWS[window] ?? window} ${remaining === undefined ? "unknown" : `${String(Math.round(remaining))}% left`}`;
+      return `${windowName(window)} ${remaining === undefined ? "unknown" : `${String(Math.round(remaining))}% left`}`;
     });
     return `${name ?? id}: ${left.join(", ")}`;
   });

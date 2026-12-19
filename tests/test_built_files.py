@@ -143,6 +143,12 @@ class ImportTests(Temporary):
         write(self.root, {"a.mjs": "export {};\n", "programs.mjs": 'const a = [windowsProgram("reg.exe"), windowsProgram("rundll32.exe")];\n'})
         self.assertEqual(import_problems(self.root), [])
 
+    def test_the_text_of_an_npm_command_file_is_no_program_but_a_plain_node_is(self) -> None:
+        write(self.root, {"launcher.mjs": r'''const a = `IF EXIST "%dp0%\\node.exe" (SET "_prog=%dp0%\\node.exe")`;''' + "\n"})
+        self.assertEqual(import_problems(self.root), [])
+        write(self.root, {"launcher.mjs": 'start("node.exe");\n'})
+        self.assertEqual(import_problems(self.root), ["launcher.mjs:1: names the program node.exe, which the file is not declared to start"])
+
     def test_the_login_script_uses_only_the_standard_library_and_starts_only_what_the_launcher_needs(self) -> None:
         write(self.root, {"login.pyw": "import json\nimport subprocess\nimport requests\nfrom numpy import array\n"})
         self.assertEqual(import_problems(self.root), [

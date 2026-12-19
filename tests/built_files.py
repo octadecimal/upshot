@@ -43,8 +43,12 @@ MAY_START_PROGRAMS: frozenset[str] = frozenset({"launcher.mjs", "library.mjs", "
 # Each Windows program that a built module may name. Those of `programs.mjs` are started from the system folder by
 # their full path: the browser opener, the registry tool for the login entry, and what ends a provider's program.
 # `login.mjs` looks for Python's `pythonw.exe` on the search path, and it is started by the path where it was found.
+# `NPM_SHIM` has two parts of the `.cmd` file that npm writes. `programs.mjs` compares an installed file with that text to
+# find the script behind it, and starts nothing by this name. `launcher.mjs` holds a copy of that module.
+NPM_SHIM = frozenset({r"%dp0%\\node.exe", r"_prog=%dp0%\\node.exe"})
 WINDOWS_PROGRAMS: dict[str, frozenset[str]] = {
-    "programs.mjs": frozenset({"rundll32.exe", "reg.exe", "taskkill.exe"}),
+    "programs.mjs": frozenset({"rundll32.exe", "reg.exe", "taskkill.exe"}) | NPM_SHIM,
+    "launcher.mjs": NPM_SHIM,
     "login.mjs": frozenset({"pythonw.exe"}),
 }
 WINDOWS_PROGRAM = re.compile(r"""(["'`])(?:[^"'`\n ]*[\\/])?([\w.-]+\.(?:exe|com|cmd|bat))\1""", re.IGNORECASE)

@@ -40,7 +40,7 @@ export function phoneQuota(now: number): QuotaSection {
   };
 }
 
-/** The Timeline study's readings. Antigravity has none yet. */
+/** The Timeline study's readings. Codex's reader has trouble, and Antigravity's was never turned on. */
 export function timelineQuota(now: number): QuotaSection {
   return {
     coverage: "partial",
@@ -48,6 +48,11 @@ export function timelineQuota(now: number): QuotaSection {
       pool(now, "claude", "claude", "All models", [{ window: "session", left: 62, resets: 2 * HOUR + 22 }, { window: "weekly", left: 81, resets: 4 * DAY }]),
       pool(now, "codex", "codex", "All models", [{ window: "session", left: 36, resets: 3 * HOUR, staleFor: 47 }]),
       pool(now, "antigravity-a", "antigravity", "Group A: Pro models", []),
+    ],
+    readers: [
+      { provider: "codex", state: "on", problem: "too-slow", needs: null, triedAt: timeAt(now)(-1), readAt: timeAt(now)(-47) },
+      { provider: "claude", state: "on", problem: null, needs: null, triedAt: timeAt(now)(-1), readAt: timeAt(now)(-1) },
+      { provider: "antigravity", state: "off", problem: null, needs: null, triedAt: null, readAt: null },
     ],
   };
 }

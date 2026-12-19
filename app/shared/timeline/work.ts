@@ -59,8 +59,8 @@ const PROVIDERS: readonly (readonly [Provider, RegExp])[] = [
 ];
 
 /** Whose agent did the work, from the first of these fields that names one. */
-export function providerOf({ poolIds, harness, subscription, model }: Pick<Task, "poolIds" | "harness" | "subscription" | "model">): Provider {
-  for (const text of [...poolIds, harness, subscription, model]) {
+export function providerOf({ poolIds, harness, subscription, model, source }: Pick<Task, "poolIds" | "harness" | "subscription" | "model" | "source">): Provider {
+  for (const text of [...poolIds, harness, subscription, model, source]) {
     const found = PROVIDERS.find(([, pattern]) => text !== null && pattern.test(text));
     if (found !== undefined) return found[0];
   }

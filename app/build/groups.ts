@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 interface Group {
   name: string;
   test: (id: string) => boolean;
@@ -17,5 +19,18 @@ export function groupByPackage(groups: Readonly<Record<string, readonly string[]
       return inside !== undefined && paths.some((path) => path === "" || inside.startsWith(`${path}/`) || inside === path);
     },
     priority: named.length - index,
+  }));
+}
+
+/**
+ * Splits the app's own code the same way. Each group lists folders or files below `app/`, and the entry file keeps the rest.
+ * A group may import only itself and the groups before it, or two files would wait for each other.
+ */
+export function groupByFolder(groups: Readonly<Record<string, readonly string[]>>): Group[] {
+  const app = `${join(import.meta.dirname, "..").replaceAll("\\", "/")}/`;
+  return Object.entries(groups).map(([name, paths]) => ({
+    name,
+    test: (id) => paths.some((path) => id.replaceAll("\\", "/").startsWith(app + path)),
+    priority: 1,
   }));
 }

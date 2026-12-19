@@ -633,7 +633,7 @@ agent makes for you are your own work, in your own repository.
 Upshot 4.0 will have a new dashboard, and its built files are already in `dist/`.
 They hold Upshot's code and reviewed open-source packages, which
 `dist/THIRD-PARTY-LICENSES.txt` lists. Nothing is downloaded when they run, and
-only `upshot dashboard next` and `upshot inbox` use them. `upshot dashboard next --version` reads
+only `upshot dashboard next`, `upshot inbox` and `upshot quota` use them. `upshot dashboard next --version` reads
 `dist/build.json` and prints the version and build. It starts no server, writes
 no file and reaches no network.
 
