@@ -43,6 +43,12 @@ test("a slice that waits shows its last task, also when that one ended", () => {
   assert.deepEqual([cutover?.task?.role, cutover?.task?.state, cutover?.project.name], ["Planning", "completed", "Grove"]);
 });
 
+test("several tasks that run for one slice go by their own titles", () => {
+  const shared = withTasks("Atlas", (tasks) => tasks.flatMap((task) => task.sliceRef === "sync/4" && task.active ? [task, { ...task, id: "another", title: "Check the badges" }] : [task]));
+  const own = projects.flatMap((project) => project.state === "available" ? project.tasks : []).find((task) => task.sliceRef === "sync/4" && task.active)?.title;
+  assert.deepEqual(look({ projects: shared }).running.filter(({ slice }) => slice?.ref === "sync/4").map(({ title }) => title).sort(), ["Check the badges", own].sort());
+});
+
 test("a task that waits for an answer is not called quiet", () => {
   const silent = withTasks("Atlas", (tasks) => tasks.map((task) => task.sliceRef === "sync/3" && task.active ? { ...task, quietSince: task.reportedAt } : task));
   assert.ok(!refs(look({ projects: silent }).quiet).includes("sync/3"));

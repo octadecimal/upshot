@@ -83,15 +83,17 @@ function waitsOf(inbox: InboxSection, projects: readonly ProjectSection[]): Map<
 
 function workOf(project: AvailableProject, waits: ReadonlyMap<string, Wait>): { work: Work[]; unconfirmed: number } {
   const { id, name, tasks, slices, plans } = project;
+  const running = tasks.filter(({ active, evidence }) => active && evidence === "current");
   const describe = (key: string, task: Task | null, sliceRef: string | null, isRunning: boolean): Work => {
     const slice = slices.find(({ ref }) => ref === sliceRef) ?? null;
+    // Several tasks of one slice would all have its title, so each goes by its own.
+    const isShared = sliceRef !== null && running.filter((one) => one.sliceRef === sliceRef).length > 1;
     return {
-      key: `${id} ${key}`, project: { id, name }, task, isRunning, slice, title: slice?.title ?? task?.title ?? "",
+      key: `${id} ${key}`, project: { id, name }, task, isRunning, slice, title: (isShared ? task?.title : slice?.title) ?? task?.title ?? "",
       planTitle: plans.find((plan) => plan.name === slice?.plan)?.title ?? null,
       wait: sliceRef === null ? null : waits.get(placeOf(id, sliceRef)) ?? null,
     };
   };
-  const running = tasks.filter(({ active, evidence }) => active && evidence === "current");
   const busy = new Set(running.map(({ sliceRef }) => sliceRef));
   const paused = slices.filter(({ ref, state }) => !busy.has(ref) && state !== "merged" && waits.has(placeOf(id, ref)));
   return {

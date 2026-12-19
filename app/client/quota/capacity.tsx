@@ -35,7 +35,7 @@ function PoolMeter({ pool, isTight }: { pool: QuotaPool; isTight: boolean }) {
   return (
     <span className={`inline-flex gap-1.25 ${isTight ? "flex-col-reverse gap-y-0.75" : "items-center compact:flex-col-reverse compact:items-stretch compact:gap-y-0.75"}`}>
       <span className="sr-only">{`${fullPoolName(pool, providerName(pool.provider))} ${left === null ? "not known" : `${text}${isCertain ? "" : " at its last reading"}`};`}</span>
-      {window === null || isShare(window) ? <span aria-hidden="true"><Meter className={isTight ? "w-full" : "w-8.5 compact:w-full"} isStale={!isCertain} label="" left={left} /></span> : null}
+      {window === null || isShare(window) ? <span aria-hidden="true"><Meter className={isTight ? "w-full" : "w-8.5 compact:w-full compact:min-w-5"} isStale={!isCertain} label="" left={left} /></span> : null}
       <b aria-hidden="true" className={`font-mono text-xs font-semibold ${isTight ? "text-center leading-none" : "compact:text-center compact:leading-none"} ${state === "empty" ? "text-rose" : "text-ink"}`}>{text}{isCertain || left === null ? "" : "?"}</b>
     </span>
   );

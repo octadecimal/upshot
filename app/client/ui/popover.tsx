@@ -13,6 +13,7 @@ interface PopoverProps {
 export function Popover({ label, button, buttonClass, children }: PopoverProps) {
   const id = useId();
   const [isOpen, setOpen] = useState(false);
+  const [isText, setText] = useState(false);
   return (
     <>
       <button aria-expanded={isOpen} className={buttonClass} popoverTarget={id} type="button">{button}</button>
@@ -23,14 +24,17 @@ export function Popover({ label, button, buttonClass, children }: PopoverProps) 
         id={id}
         popover="auto"
         role="group"
-        // A long panel scrolls, also for a person who has only the keyboard.
-        tabIndex={0}
+        // A long panel of only text scrolls too for a person who has only the keyboard.
+        tabIndex={isText ? 0 : undefined}
         onClick={(event) => {
           if (event.target instanceof Element && event.target.closest("a") !== null) event.currentTarget.hidePopover();
         }}
         // Filled before it shows, so that it is never drawn empty. Emptied after it closed, so that the focus can go back first.
         onBeforeToggle={({ newState }) => { if (newState === "open") setOpen(true); }}
-        onToggle={({ newState }) => { setOpen(newState === "open"); }}
+        onToggle={({ newState, currentTarget }) => {
+          setOpen(newState === "open");
+          setText(currentTarget.querySelector("a, button") === null);
+        }}
       >
         {isOpen ? children : null}
       </div>
