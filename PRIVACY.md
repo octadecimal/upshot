@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the live data and the demo of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the live data, the demo, and the questions, replies and comments of the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -631,7 +631,7 @@ agent makes for you are your own work, in your own repository.
 Upshot 4.0 will have a new dashboard, and its built files are already in `dist/`.
 They hold Upshot's code and reviewed open-source packages, which
 `dist/THIRD-PARTY-LICENSES.txt` lists. Nothing is downloaded when they run, and
-only `upshot dashboard next` uses them. `upshot dashboard next --version` reads
+only `upshot dashboard next` and `upshot inbox` use them. `upshot dashboard next --version` reads
 `dist/build.json` and prints the version and build. It starts no server, writes
 no file and reaches no network.
 
@@ -663,8 +663,9 @@ Each part below says what the preview does with your data once that part exists.
   before every other request, the server proves that it is yours.
   - **In your browser.** So that the page can show the last data while the server is away, the
     browser keeps it in its storage for one day, with its time: the project names, plan and
-    slice titles and states, tasks, capacity readings, and your own replies. It holds no plan text
-    and no list of your devices. The copy is deleted when you sign out, when the page finds
+    slice titles and states, tasks, capacity readings, and the questions with your replies and
+    comments. It holds no plan text, also not the words that a comment is about, and no list of
+    your devices. The copy is deleted when you sign out, when the page finds
     it a day old or damaged, and when the page opens without a sign-in. If you never open the
     page again, it stays until you clear the browser's data for this address.
   - **The address.** Your browser keeps the project, plan and screen that you look at in the
@@ -691,7 +692,27 @@ Each part below says what the preview does with your data once that part exists.
   that an unusual silence can be shown. They are deleted once the task has ended or its
   project is no longer registered. Nothing leaves your machine. To delete the file, remove
   the `app` folder while no dashboard runs.
-- **Questions, replies and comments.** Not in the preview yet.
+- **Questions, replies and comments.** With the `upshot inbox` commands, an agent on your
+  PC puts up a question, reads what you replied or commented, and reports what it did.
+  The commands work with the server on or off, make no network connection, and run only
+  read-only Git commands. These find the project, the plan in the agent's folder, and the
+  versions of that plan, also in other worktrees, that waiting comments were written on.
+  - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
+    and comment with the plan paragraph it is about, what the agent reported, the times of
+    each step, and a fingerprint of each plan text that you marked as read. It names the
+    provider of the agent that asked. Paths on your machine are taken out of what agents
+    write. The commands refuse text that looks like a password or key, but they cannot
+    know every kind, so put none in a reply.
+  - **The agent's key.** Each agent session that asks gets a random key in a file of its
+    own, `~/.upshot-dashboard/app/inbox-<id>.key`. The database keeps only its hash. Only
+    the path of the file is printed, and the server's log holds no key and no text.
+  - **Who reads it.** What the agent takes becomes part of its conversation, so your
+    agent's provider receives your reply or comment, as it does what you type in chat.
+    Nothing else leaves your machine. Other programs that run as you can read the files.
+  - **How long.** A finished, dismissed or closed item is deleted after 30 days, and so are
+    read marks of a text that is no longer current and keys that nothing uses. What
+    still waits stays until it is handled. When you remove a project from the dashboard,
+    all its items go.
 - **Starting at login.** Not in the preview yet.
 - **Phone access.** Not in the preview yet.
 

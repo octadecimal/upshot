@@ -14,6 +14,8 @@ const WRITES_A_MINUTE = 120;
 export interface Session {
   /** What kind of listener it belongs to, which decides the sections it may see. */
   readonly audience: Audience;
+  /** The name of the paired device, or null for a browser on this PC. */
+  readonly device: string | null;
   /** Whether this session may write again now. */
   mayWrite(): boolean;
   /** Ends the session because the person asked for it. */
@@ -80,6 +82,7 @@ export class PcSessions {
     if (entry.signedOut) return SIGNED_OUT;
     return {
       audience: "pc",
+      device: null,
       mayWrite: () => {
         const minute = Math.floor(this.#now() / MINUTE);
         if (entry.minute !== minute) Object.assign(entry, { minute, writes: 0 });

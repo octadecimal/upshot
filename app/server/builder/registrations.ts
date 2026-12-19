@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { z } from "zod";
@@ -35,4 +35,9 @@ export function readRegistrations(home: string): Registration[] {
     }
     return { id, name: "Unreadable project", path: null };
   });
+}
+
+/** Whether a project is registered at this moment, by its file. It throws when the system cannot say. */
+export function isRegistered(home: string, id: string): boolean {
+  return lstatSync(join(storeFolder(home), "projects", `${id}.json`), { throwIfNoEntry: false }) !== undefined;
 }

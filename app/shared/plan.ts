@@ -12,6 +12,11 @@ export const planSourceSchema = z.discriminatedUnion("kind", [
 ]);
 export type PlanSource = z.infer<typeof planSourceSchema>;
 
+/** Whether two sources are one place. A worktree stays the same place when its branch changes. */
+export function isSameSource(a: PlanSource, b: PlanSource): boolean {
+  return a.kind === "worktree" ? b.kind === "worktree" && a.id === b.id : b.kind === "default";
+}
+
 /** One version of one plan, without its text. `hash` is the hash of that text. */
 export const planVersionSchema = z.object({
   plan: planNameSchema,

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { PlanDocument, PlanSource } from "../../shared/plan.ts";
 import { ActivityLog } from "../activity/index.ts";
+import { isRegistered } from "../builder/index.ts";
 import { type Database, openDatabase } from "../database/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
@@ -32,6 +33,8 @@ export interface DataCore {
   /** The time that the data is about. The demo's clock stands still. */
   now: () => number;
   isDemo: boolean;
+  /** Whether a project is registered now. The last scan may be older than that. It throws when the system cannot say. */
+  isRegistered: (projectId: string) => boolean;
   /** Builds every section again, and resolves when that is done. */
   refresh: () => Promise<void>;
   /**
@@ -61,6 +64,7 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
     plan: (projectId, plan, source) => snapshots.plan(projectId, plan, source),
     now,
     isDemo: false,
+    isRegistered: (projectId) => isRegistered(home, projectId),
     refresh: () => snapshots.refresh(),
     close: () => {
       if (closing === null) {

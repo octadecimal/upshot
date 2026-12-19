@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { run } from "../../cli/index.ts";
+import { buildDemo } from "../../demo/index.ts";
+import { readPlanSet } from "../../server/builder/index.ts";
 import { createDemoHome, isDemoHome, removeDemoHome } from "../../server/demo-home/index.ts";
+import { readPlan } from "../../server/plans/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { build, newHome, start } from "./fixtures.ts";
@@ -55,6 +58,12 @@ test("a server in the demo's home streams the invented data, with its own clock,
   const hello = await stream.until(({ event }) => event === "hello");
   assert.ok(hello.event === "hello");
   assert.deepEqual([hello.isDemo, hello.now], [true, "2026-12-19T14:32:00.000Z"]);
+  await stream.until(({ event }) => event === "ready");
+  const sent = stream.events.flatMap((event) => event.event === "section" && event.section.name === "inbox" ? [event.section.data] : []).at(-1);
+  // With the real clock, what ended is old one day and deleted, and the demo loses its inbox.
+  const [invented] = buildDemo("busy", { content: readPlan, set: readPlanSet }).sections.flatMap((one) => one.name === "inbox" ? [one.data] : []);
+  assert.ok(sent !== undefined && invented !== undefined);
+  assert.deepEqual([sent.questions.length, sent.replies.length], [invented.questions.length, invented.replies.length]);
 
   assert.deepEqual(await demo(person, "stop"), { stdout: "The demo's server stopped, and its data is deleted.", stderr: "", code: 0 });
   await stopped;

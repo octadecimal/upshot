@@ -96,6 +96,8 @@ export const worktreeSchema = z.object({
 const coverage = z.enum(["available", "partial", "stale", "unavailable"]);
 export const sourcesSchema = z.object({
   plans: coverage,
+  /** The default version surely has no plans folder. `plans` is `unavailable` for that, and also when a read failed. */
+  noPlans: z.boolean(),
   assignments: coverage,
   worktrees: coverage,
   assignmentsObservedAt: time,

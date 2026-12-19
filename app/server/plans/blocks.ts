@@ -270,7 +270,8 @@ function tokensOf(token: Tokens.Paragraph | Tokens.Text | Tokens.Tag): Token[] {
   return "tokens" in token ? token.tokens : [{ type: "text", raw: token.raw, text: token.text, escaped: false }];
 }
 
-function plainText(nodes: readonly Inline[]): string {
+/** The words of a text without its form. */
+export function plainText(nodes: readonly Inline[]): string {
   return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
 }
 

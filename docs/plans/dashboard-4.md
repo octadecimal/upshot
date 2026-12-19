@@ -880,55 +880,50 @@ of these.
 
 ### Slice 12: Questions, replies and the agent commands
 
-- **Status:** in progress
+- **Status:** merged in #254
 - **Merge:** on green
 - **Depends on:** Slice 2, Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`upshot inbox ask`, `revise`, `take`, `finish` and `withdraw` let an agent in any host ask a
+question, take the answer once and report what it did, with the server on or off. One service
+in `app/server/inbox/` holds every rule, and the routes under `/api/inbox/` and the live `inbox`
+section offer the same records to the PC and phones. The server outdates or moves waiting
+comments as plan versions change. The demo has an inbox of its own. No screen shows it yet.
 
-**Outcome** An agent in any host can put up a question, pick up the answer exactly
-once, and report what it did, through local commands alone. The server offers the
-same records to the screens.
+Rules:
 
-The slice covers:
-
-- The records, states, session key and five commands in [Contracts](#contracts),
-  with one service that both the commands and the routes call.
-- The routes and the live `inbox` section for questions, replies, comments and read
-  marks, for the PC and phones. Slices 13 and 14 only add screens.
-- **Taking comments.** `take --plan <name>` works in the caller's folder. It finds the
-  project, and the plan version that folder holds. It hands over each waiting comment
-  on that plan, from any version, whose paragraph is unchanged in the caller's copy.
-  Each comment is taken once, and belongs to the key that took it. A comment on
-  another version that does not match stays waiting for an agent that has it.
-- **Outdating.** The server outdates a waiting comment as soon as it sees that the
-  paragraph changed in the version it was written on, so the person need not wait for
-  an agent. `take` applies the same rule when the server is off. When a version goes
-  away because its branch merged, its comments move to the default version where the
-  paragraph matches, and are outdated where it does not.
-- **Answered in chat.** Withdrawing a question whose reply is waiting marks that reply
-  outdated with the reason, so the person sees why it was not used.
-- **A lost agent.** The person can dismiss any open question, which clears it from
-  Needs you and the Timeline and outdates a waiting reply. A reply or comment picked up for more than two hours
-  without a finish shows "picked up, no result", and the person can close it. Nothing
-  is handed out twice: to try again, the person sends a new one. A late `finish` or
-  `take` gets a clear refusal.
-- **Read marks** for a proposed plan, stored for that exact text. A changed plan needs
-  reading again.
-- Keeping records: finished, dismissed and closed items for 30 days. Waiting items
-  stay until handled. Removing a project removes its items.
-- The commands check text for control characters and length, and refuse something
-  that looks like a credential, with a message naming the field and not its value.
-
-**Verify** Tests run the race between an edit and a pickup, between two pickups, and
-between a dismissal and a pickup, across separate processes many times, and exactly
-one wins each time. They cover each state change and each refused one, a wrong key, a
-lost key file, a crash inside a transaction, a full disk error, a locked database, a
-project removed while a question is open, and the commands with the server on and off.
-Comment tests use a plan on the default branch and the same plan edited in a worktree,
-identical paragraphs, and a worktree that merges and goes away. No key appears in a
-process's arguments. The output labels person text as data.
+- Every change to a question, reply, comment or read mark goes through `Inbox` in
+  `app/server/inbox/service.ts`. It decides in one database transaction, so never check a
+  record first and change it in another step. A refusal is a `Refused` with a code from its list.
+- `write` wakes every process that watches the area. Look in a `read` first, and write only when
+  there is something to change.
+- A screen sends the request schemas in `app/shared/inbox.ts` to `POST /api/inbox/send`, `edit`,
+  `close`, `dismiss` and `read`. The client makes the ID of a reply, and sending the same one
+  again saves it once. An edit names the version that the person saw.
+- A refused request answers with a code and a message for the person: 409 for a conflict such as
+  `picked-up`, and 503 when nothing was saved. Keep the person's text on the page for both.
+- `hasNoResult` says when a reply shows "picked up, no result". `outdatedBecause` says why a
+  reply or comment was not used.
+- `Session.device` is null on the PC. Slice 16 sets the phone's name there, and a reply then says
+  which device sent it.
+- The commands print JSON, and exit with 0 done, 1 not saved or failed, 2 wrong call, 3 nothing
+  waiting, 4 conflict or 5 not allowed for this key. Agents rely on these, so only add to them.
+- Words that a person wrote are printed only under `quotedFromPerson` and `quotedFromPlan`, with
+  the limits of a reply beside them. A new field with such words goes there too.
+- A session's key is in `inbox-<id>.key` in the private folder. A command takes and prints only
+  the path of that file, never the key.
+- `take --wait` takes seconds, at most 540, and `--folder` names another checkout.
+- A plan version that is missing while its checkout still exists counts as gone only after two
+  minutes, so that a rebase or a branch switch outdates nothing. The project's own checkout is
+  one too. A version whose worktree is gone counts as gone at once.
+- A comment is given up only when the default version is known. `sources.noPlans` in a project's
+  section tells "there is no plans folder" from "the plans could not be read".
+- `take` looks a comment's own version up, also in another worktree and with the server off. When
+  that version cannot be read, the comment stays waiting: it is not outdated and not handed out.
+- An agent's text is checked again after paths are taken out of it, because `[path]` can be longer.
+  `sliceRefSchema` stays as loose as plan headings are, and the commands check a slice further.
+- A demo server passes the demo's clock to the inbox. With the real clock, the rule that deletes
+  ended items after 30 days would empty the demo.
 
 ### Slice 13: Needs you, questions and replies
 
