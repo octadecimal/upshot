@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import type { InboxSection, Question, Reply } from "../../shared/inbox.ts";
 import { useIsConnected } from "../data/index.ts";
+import { isSame, post } from "../sending/index.ts";
 import type { SaveState } from "../ui/index.ts";
-import { isLost, post, reasonOf } from "./confirm.tsx";
-import { bodyOf, type Draft, draftOf, isSame, nextDraft, tidyDrafts, useDraft } from "./drafts.ts";
+import { isLost, reasonOf } from "./confirm.tsx";
+import { bodyOf, type Draft, draftOf, nextDraft, tidyDrafts, useDraft } from "./drafts.ts";
 import { sendDraft } from "./send.ts";
 import { isDraftNeeded, type Situation, situationOf } from "./situation.ts";
 

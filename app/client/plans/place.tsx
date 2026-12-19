@@ -1,0 +1,62 @@
+import { hookstate, useHookstate } from "@hookstate/core";
+import { type ComponentProps, createContext, type ReactNode, use } from "react";
+import { Link, type LinkProps, useNavigate } from "react-router";
+
+import { linkTo, type Params, useIsPhone, useParameters, usePath, useSheet } from "../frame/index.ts";
+
+const SHEET = "slice";
+
+/** Gives a link to this screen with other filters. What is not named stays as it is. */
+export function useLinkHere(): (changes: Params) => string {
+  const path = usePath() ?? "/list";
+  const here = useParameters();
+  return (changes) => linkTo(path, { ...here, ...changes });
+}
+
+/** Changes a filter. Back leaves the screen rather than going through every filter. */
+export function useChange(): (changes: Params) => void {
+  const linkHere = useLinkHere();
+  const navigate = useNavigate();
+  return (changes) => { void navigate(linkHere(changes), { replace: true, preventScrollReset: true }); };
+}
+
+interface Slices {
+  /** The slice that the card explains. */
+  shown: string | null;
+  linkOf: (ref: string) => Pick<LinkProps, "to" | "state" | "replace">;
+}
+const SlicesContext = createContext<Slices>({ shown: null, linkOf: () => ({ to: "" }) });
+
+/**
+ * Lets everything inside link to a slice. The address holds which one it is. A wide page has the slice's card beside the
+ * list, so a press only changes the card. A phone shows the card in a sheet, which Back closes.
+ */
+export function SliceLinks({ shown, children }: { shown: string | null; children: ReactNode }) {
+  const isPhone = useIsPhone();
+  const linkHere = useLinkHere();
+  const { isOpen, link, state } = useSheet(SHEET);
+  const linkOf = (slice: string) => {
+    if (!isPhone) return { to: linkHere({ slice }), replace: true };
+    const to = new URL(link, location.origin);
+    to.searchParams.set("slice", slice);
+    return { to: `${to.pathname}${to.search}`, state, replace: isOpen };
+  };
+  return <SlicesContext value={{ shown, linkOf }}>{children}</SlicesContext>;
+}
+
+export function useSliceSheet(): { isOpen: boolean; close: () => void } {
+  return useSheet(SHEET);
+}
+
+export function SliceLink({ slice, ...rest }: { slice: string } & Omit<ComponentProps<typeof Link>, "to">) {
+  const { shown, linkOf } = use(SlicesContext);
+  return <Link {...rest} {...linkOf(slice)} preventScrollReset aria-current={slice === shown ? "true" : undefined} data-slice={slice} />;
+}
+
+/** What the person searches for in one project. List, Board and Graph share it, and a reload clears it. */
+const search = hookstate<{ project: string | null; text: string }>({ project: null, text: "" });
+
+export function useSearch(project: string): [text: string, change: (text: string) => void] {
+  const { project: of, text } = useHookstate(search).get();
+  return [of === project ? text : "", (next) => { search.set({ project, text: next }); }];
+}

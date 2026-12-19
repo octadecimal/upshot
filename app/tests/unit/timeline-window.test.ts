@@ -171,8 +171,12 @@ test("a task's provider follows from what it says of itself, and a model has one
   assert.equal(provider({ harness: "T3", source: "claude-hook" }), "claude");
   assert.equal(provider({ model: "gpt-5.4", source: "claude-hook" }), "codex", "the hook comes last");
   assert.equal(provider({ source: "t3" }), "other");
+  assert.equal(provider({ poolIds: ["codex-chatgpt:demo:codex"] }), "codex");
+  assert.equal(provider({ poolIds: ["antigravity:acct-a:gemini"] }), "antigravity");
+  assert.equal(provider({ harness: "Claude Code", model: "custom-model" }), "claude");
   assert.equal(provider({ model: "solution" }), "other");
+  assert.equal(provider({ model: "local-runner" }), "other");
   assert.equal(provider({}), "other");
-  const names = ["openai:gpt-5.4", "gpt-5-4-mini", "anthropic:claude-opus-5-5-20260501", "claude-opus-5-5", "gemini-4-neon", "Opus 5.5", "sol"].map(modelName);
-  assert.deepEqual(names, ["GPT-5.4", "GPT-5.4 Mini", "Claude Opus 5.5", "Claude Opus 5.5", "Gemini 4 Neon", "Opus 5.5", "Sol"]);
+  const names = ["openai:gpt-5.4", "gpt-5-4-mini", "anthropic:claude-opus-5-5-20260501", "claude-opus-5-5", "gemini-4-neon", "Opus 5.5", "sol", "gpt-5-4-codex", "Gemini 4 Neon", "o3-mini"].map(modelName);
+  assert.deepEqual(names, ["GPT-5.4", "GPT-5.4 Mini", "Claude Opus 5.5", "Claude Opus 5.5", "Gemini 4 Neon", "Opus 5.5", "Sol", "GPT-5.4 Codex", "Gemini 4 Neon", "O3 Mini"]);
 });
