@@ -18,7 +18,7 @@ export function RoutingPolicy({ policy }: { policy: Policy }) {
       {policy.projects.length < 2 ? null : (
         <Tabs className="flex-wrap self-start" label="Rules of">
           <Tab isCurrent={project === null} to={linkTo("/insights")}>Only yours</Tab>
-          {policy.projects.map(({ id, name }) => <Tab key={id} isCurrent={id === project?.id} to={linkTo("/insights", { project: id })}>{name}</Tab>)}
+          {policy.projects.map(({ id, name }) => <Tab key={id} isCurrent={id === project?.id} to={linkTo("/insights", { project: id })}><span className="max-w-[min(16rem,60vw)] truncate" title={name}>{name}</span></Tab>)}
         </Tabs>
       )}
       {policy.personal.problem === null ? null : <Notice icon="warning" title="Your rules count for nothing now">{policy.personal.problem}</Notice>}

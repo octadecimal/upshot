@@ -1,15 +1,24 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, mergeTests, type Page } from "@playwright/test";
+import { expect, mergeTests } from "@playwright/test";
 
 import type { ReaderSettings } from "../../shared/quota.ts";
 import type { Startup } from "../../shared/startup.ts";
 import type { DemoServer } from "../unit/demo-server.ts";
+import { opened } from "./built-server.ts";
 import { enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
 import { test as withDemo } from "./demo-site.ts";
 
-const test = mergeTests(checked, withDemo);
+/** Each test starts signed in to a server of its own, which outlives the page. */
+const test = mergeTests(withDemo, checked).extend({
+  baseURL: async ({ demo }, use) => { await use(demo.address); },
+  page: async ({ page, demo }, use) => {
+    await page.goto(demo.link());
+    await opened(page);
+    await use(page);
+  },
+});
 const SECTIONS = ["general", "routing", "learning", "providers", "startup"];
 const rulesFile = ({ data: { home } }: DemoServer) => join(home, ".upshot-routing", "preferences.json");
 
@@ -19,22 +28,16 @@ function forgive(problems: string[], expected: RegExp): void {
   problems.splice(0, problems.length, ...others);
 }
 
-async function open(page: Page, demo: DemoServer, path: string): Promise<void> {
-  await page.goto(demo.link());
-  await expect(page.getByRole("link", { name: "Plans" }).or(page.getByRole("link", { name: "Settings" })).first()).toBeVisible();
-  await page.goto(`${demo.address}${path}`);
-}
-
-test("every section and the insights are sound at each width, also with large text", async ({ page, demo }, { project }) => {
+test("every section and the insights are sound at each width, also with large text", async ({ page }, { project }) => {
   test.slow();
-  await open(page, demo, "/insights");
+  await page.goto("/insights");
   for (const width of WIDTHS[project.name] ?? []) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${demo.address}/insights`);
+    await page.goto("/insights");
     await expect(page.getByRole("heading", { name: "Model profiles" })).toBeVisible();
     await expectSound(page, `the insights at ${String(width)}`);
     for (const section of SECTIONS) {
-      await page.goto(`${demo.address}/settings?section=${section}`);
+      await page.goto(`/settings?section=${section}`);
       await expect(page.getByRole("navigation", { name: "Settings" }).locator("[aria-current=page]")).toHaveText(new RegExp(section, "i"));
       await expect(page.getByText(/^Loading/)).toHaveCount(0);
       await expectSound(page, `${section} at ${String(width)}`);
@@ -46,8 +49,8 @@ test("every section and the insights are sound at each width, also with large te
   }
 });
 
-test("a choice counts at once in the whole page, and after a reload @smoke", async ({ page, demo }, { project }) => {
-  await open(page, demo, "/settings");
+test("a choice counts at once in the whole page, and after a reload @smoke", async ({ page }, { project }) => {
+  await page.goto("/settings");
   const settings = page.getByRole("region", { name: "General" });
   await settings.getByRole("group", { name: "Default view" }).getByRole("button", { name: "Plan" }).click();
   await settings.getByRole("group", { name: "Time zone" }).getByRole("button", { name: "UTC" }).click();
@@ -66,7 +69,7 @@ test("a choice counts at once in the whole page, and after a reload @smoke", asy
 });
 
 test("what was typed survives a change from elsewhere, and the person chooses which one counts @smoke", async ({ page, demo, problems }) => {
-  await open(page, demo, "/settings?section=routing");
+  await page.goto("/settings?section=routing");
   const routing = page.getByRole("region", { name: "Routing" });
   const mustMatch = routing.getByRole("textbox", { name: "Must match", exact: true });
   await mustMatch.fill("host=codex");
@@ -89,8 +92,8 @@ test("what was typed survives a change from elsewhere, and the person chooses wh
   forgive(problems, /status of 409/);
 });
 
-test("a rule that is wrong is explained, and a draft waits while another section is open", async ({ page, demo, problems }) => {
-  await open(page, demo, "/settings?section=routing");
+test("a rule that is wrong is explained, and a draft waits while another section is open", async ({ page, problems }) => {
+  await page.goto("/settings?section=routing");
   const routing = page.getByRole("region", { name: "Routing" });
   const mustMatch = routing.getByRole("textbox", { name: "Must match", exact: true });
   await mustMatch.fill("{broken");
@@ -106,8 +109,8 @@ test("a rule that is wrong is explained, and a draft waits while another section
   forgive(problems, /status of 400/);
 });
 
-test("deleting asks first, and a cancelled question deletes nothing", async ({ page, demo }) => {
-  await open(page, demo, "/settings?section=learning");
+test("deleting asks first, and a cancelled question deletes nothing", async ({ page }) => {
+  await page.goto("/settings?section=learning");
   const learning = page.getByRole("region", { name: "Learning" });
   const remove = learning.getByRole("button", { name: "Delete all results" });
   await remove.click();
@@ -120,36 +123,36 @@ test("deleting asks first, and a cancelled question deletes nothing", async ({ p
   await question.getByRole("button", { name: "Delete all" }).click();
   await expect(learning).toContainText("Deleted 68 results.");
   await expect(remove).toBeDisabled();
-  await page.goto(`${demo.address}/insights`);
+  await page.goto("/insights");
   await expect(page.getByRole("heading", { name: "No results yet" })).toBeVisible();
 });
 
-test("recording is turned off and on with one press, and the insights say so", async ({ page, demo }) => {
-  await open(page, demo, "/settings?section=learning");
+test("recording is turned off and on with one press, and the insights say so", async ({ page }) => {
+  await page.goto("/settings?section=learning");
   const learning = page.getByRole("region", { name: "Learning" });
   const recording = learning.getByRole("switch", { name: "Record how models do their work" });
   await expect(recording).toBeChecked();
   await recording.click();
   await expect(recording).not.toBeChecked();
   await expect(learning).toContainText("Nothing is recorded any more. The results so far stay.");
-  await page.goto(`${demo.address}/insights`);
+  await page.goto("/insights");
   await expect(page.getByRole("region", { name: "Learning results" })).toContainText("Nothing is compared while recording is off.");
   await expect(page.getByRole("heading", { name: "Routine worker, implementation" })).toBeVisible();
 });
 
-test("a device that may not see them is told where they are", async ({ page, demo, problems }) => {
+test("a device that may not see them is told where they are", async ({ page, problems }) => {
   // A listener for phones does not have these routes.
   const missing = { status: 404, json: { error: { code: "not-found", message: "There is nothing at this address." } } };
   await page.route(/\/api\/(insights|settings)/, (route) => route.fulfill(missing));
-  await open(page, demo, "/insights");
+  await page.goto("/insights");
   await expect(page.getByRole("heading", { name: "Only on your PC" })).toBeVisible();
-  await page.goto(`${demo.address}/settings`);
+  await page.goto("/settings");
   await expect(page.getByRole("region", { name: "General" }).getByRole("heading", { name: "Only on your PC" })).toBeVisible();
   forgive(problems, /status of 404/);
 });
 
-test("a reading is typed, shown and removed, and a wrong one is explained", async ({ page, demo }) => {
-  await open(page, demo, "/settings?section=providers");
+test("a reading is typed, shown and removed, and a wrong one is explained", async ({ page }) => {
+  await page.goto("/settings?section=providers");
   const form = page.getByRole("region", { name: "Type a reading" });
   const stored = page.getByRole("region", { name: "Stored readings" });
   await form.getByRole("button", { name: "Save the reading" }).click();
@@ -169,7 +172,7 @@ test("a reading is typed, shown and removed, and a wrong one is explained", asyn
 });
 
 test("without an answer from the PC, what was typed stays, and nothing can be sent", async ({ page, demo, problems }) => {
-  await open(page, demo, "/settings?section=routing");
+  await page.goto("/settings?section=routing");
   const routing = page.getByRole("region", { name: "Routing" });
   const mustMatch = routing.getByRole("textbox", { name: "Must match", exact: true });
   await mustMatch.fill("host=codex");
@@ -185,9 +188,9 @@ test("without an answer from the PC, what was typed stays, and nothing can be se
 test("markup in a rule is text, on both screens", async ({ page, demo }) => {
   const markup = "<img src=x onerror=document.title='broken'>";
   writeFileSync(rulesFile(demo), JSON.stringify({ version: 1, pin: { modelId: markup } }));
-  await open(page, demo, "/insights");
+  await page.goto("/insights");
   await expect(page.getByText(`modelId=${markup}`).first()).toBeVisible();
-  await page.goto(`${demo.address}/settings?section=routing`);
+  await page.goto("/settings?section=routing");
   // It has an equals sign in its value, which the short form keeps.
   await expect(page.getByRole("textbox", { name: "Must match", exact: true })).toHaveValue(`modelId=${markup}`);
   await expect(page.locator("main img")).toHaveCount(0);
@@ -198,7 +201,7 @@ const claude: ReaderSettings["readers"][number] = {
   provider: "claude", state: "on", problem: null, needs: null, triedAt: "2026-12-18T14:30:00.000Z", readAt: "2026-12-18T14:30:00.000Z", scope: "default", scopes: ["default"], credits: null,
 };
 
-test("Claude's question says how long an answer counts and for what, and an old answer counts for nothing", async ({ page, demo }) => {
+test("Claude's question says how long an answer counts and for what, and an old answer counts for nothing", async ({ page }) => {
   let reader = claude;
   const sent: unknown[] = [];
   await page.route("**/api/quota/readers", (route) => route.fulfill({ json: { readers: [reader] } }));
@@ -207,7 +210,7 @@ test("Claude's question says how long an answer counts and for what, and an old 
     reader = { ...claude, credits: { canSpend: false, at: "2026-12-18T14:32:00.000Z", until: "2027-01-17T14:32:00.000Z" } };
     return route.fulfill({ json: { readers: [reader] } });
   });
-  await open(page, demo, "/settings?section=providers");
+  await page.goto("/settings?section=providers");
   const readers = page.getByRole("region", { name: "Read the quota" });
   const question = readers.getByRole("group", { name: /spend usage credits/ });
   await expect(readers).toContainText("Your answer counts for 30 days, and only for the subscription default.");
@@ -227,7 +230,7 @@ test("Claude's question says how long an answer counts and for what, and an old 
   await expect(readers).toContainText("Claude Code did not show that its answer was free.");
 });
 
-test("every state of starting at login has its words, also one that this version does not know", async ({ page, demo }) => {
+test("every state of starting at login has its words, also one that this version does not know", async ({ page }) => {
   const off: Startup = { unavailable: null, login: "off", problem: null, installed: null, restarts: false, lastCrash: null, failedBuilds: [], ended: null };
   let state: Startup = off;
   const sent: unknown[] = [];
@@ -238,7 +241,7 @@ test("every state of starting at login has its words, also one that this version
     }
     return route.fulfill({ json: state });
   });
-  await open(page, demo, "/settings?section=startup");
+  await page.goto("/settings?section=startup");
   const startup = page.getByRole("region", { name: "Startup" });
   const login = startup.getByRole("switch", { name: "Start the dashboard at login" });
   await expect(login).not.toBeChecked();
