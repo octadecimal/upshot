@@ -8,7 +8,7 @@ import { z } from "zod";
 import { readRecord } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { problemSchema, sessionSchema, signInSchema } from "../../shared/sign-in.ts";
-import { newHome, start } from "./fixtures.ts";
+import { heldStop, newHome, start } from "./fixtures.ts";
 
 let time = Date.parse("2026-12-19T12:00:00Z");
 const home = newHome();
@@ -172,4 +172,40 @@ test("a real connection without a Host, or with broken HTTP, gets no detail", as
   assert.match(await send("GET / HTTP/1.0\r\n\r\n"), /^HTTP\/1\.1 421 [^]*\r\n\r\n$/);
   assert.match(await send("GET / HTTP/1.1\r\nConnection: close\r\n\r\n"), /^HTTP\/1\.1 4/);
   assert.doesNotMatch(await send("nonsense\r\n\r\n"), /\bat |node_modules/);
+});
+
+test("a server that stops refuses as carefully as before, and takes no new work", async () => {
+  const { stop, release } = heldStop();
+  const stopping = await start({ stop });
+  const { port, host: own } = new URL(stopping.address);
+  const connection = async () => {
+    const socket = connect(Number(port), "127.0.0.1");
+    await new Promise<void>((resolve, reject) => { socket.once("connect", resolve).once("error", reject); });
+    return (text: string) => new Promise<string>((resolve, reject) => {
+      socket.once("data", (data) => { resolve(data.toString()); }).once("error", reject).write(text);
+    });
+  };
+  const unfinished = await connection();
+  const connections = await Promise.all(Array.from({ length: 6 }, connection));
+  const write = `Origin: ${stopping.address}\r\nContent-Type: application/json\r\n`;
+  // Waits for its body, so that the server is busy for a while after its port closed.
+  await unfinished(`POST /api/proof HTTP/1.1\r\nHost: ${own}\r\n${write}Content-Length: 9\r\nExpect: 100-continue\r\n\r\n`);
+  const done = stopping.stop();
+  for (const step of ["while a stream closes", "while requests finish"]) {
+    const [first, second, third] = connections.splice(0, 3);
+    assert.ok(first !== undefined && second !== undefined && third !== undefined);
+    const wrong = await first("GET /api/session HTTP/1.1\r\nHost: evil.example\r\n\r\n");
+    assert.match(wrong, /^HTTP\/1\.1 421 [^]*\r\n\r\n$/, `${step}: an empty refusal`);
+    assert.match(wrong, /content-security-policy: default-src 'none'/, step);
+    assert.match(await second(`GET /api/session HTTP/1.1\r\nHost: ${own}\r\nOrigin: http://evil.example\r\n\r\n`), /^HTTP\/1\.1 403 /, step);
+    const proof = `{"challenge":"${"a".repeat(43)}"}`;
+    const refused = await third(`POST /api/proof HTTP/1.1\r\nHost: ${own}\r\n${write}Content-Length: ${String(proof.length)}\r\n\r\n${proof}`);
+    assert.match(refused, /^HTTP\/1\.1 503 [^]*x-content-type-options: nosniff/, step);
+    assert.match(refused, /"error":\{"code":"stopping","message":"The dashboard's server is stopping\./, step);
+    release();
+    // Its port closes as soon as the requests have their turn.
+    for (let open = stopping.server.server.listening; open; open = stopping.server.server.listening) await new Promise((resolve) => { setImmediate(resolve); });
+  }
+  void unfinished("{}").catch(() => undefined);
+  await done;
 });

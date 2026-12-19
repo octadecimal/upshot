@@ -130,17 +130,23 @@ def import_problems(dist: Path) -> list[str]:
 
 PROBE = """
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 const folder = pathToFileURL(process.argv[1] + "/");
-const { createServer } = await import(new URL("server.mjs", folder));
-const server = createServer();
-const address = await server.listen({ host: "127.0.0.1", port: 0 });
-for (const path of ["/", "/app.js"]) {
-  const { status } = await fetch(address + path, { headers: { connection: "close" } });
-  if (status !== 200) throw new Error(`${path} answered ${status}`);
+const { createServer, startServer } = await import(new URL("server.mjs", folder));
+// The preview build from before the sign-in slice has only `createServer`. A build after it opens its data too.
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "upshot-built-"));
+const running = startServer === undefined ? null : await startServer({ home });
+const server = running?.server ?? createServer();
+const address = running?.address ?? await server.listen({ host: "127.0.0.1", port: 0 });
+for (const page of ["/", "/app.js"]) {
+  const { status } = await fetch(address + page, { headers: { connection: "close" } });
+  if (status !== 200) throw new Error(`${page} answered ${status}`);
 }
-await server.close();
+await (running === null ? server.close() : running.stop());
+fs.rmSync(home, { recursive: true, maxRetries: 5 });
 const { build } = JSON.parse(fs.readFileSync(new URL("build.json", folder), "utf8"));
 const worker = new Worker(new URL("worker.mjs", folder), { execArgv: [] });
 const started = await new Promise((resolve, reject) => worker.once("message", resolve).once("error", reject));

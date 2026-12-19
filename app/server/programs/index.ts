@@ -12,9 +12,12 @@ export interface StartedServer {
 /**
  * Starts a server with this Node.js that outlives the command. It has no deadline, because it is the one
  * program that is meant to keep running. Its folder is not the plugin's, which a host must be able to delete.
+ * It finds the command's home folder as its own, so a command with a test's home folder never starts a server
+ * that uses the person's.
  */
-export function startServerProcess(module: string, folder: string): StartedServer {
-  const child = spawn(process.execPath, [module], { cwd: folder, detached: true, stdio: "ignore", windowsHide: true });
+export function startServerProcess(module: string, { folder, home }: { folder: string; home: string }): StartedServer {
+  const env = { ...process.env, [process.platform === "win32" ? "USERPROFILE" : "HOME"]: home };
+  const child = spawn(process.execPath, [module], { cwd: folder, env, detached: true, stdio: "ignore", windowsHide: true });
   let code: number | null | undefined;
   child.once("exit", (exitCode) => { code = exitCode; });
   child.once("error", () => { code = null; });

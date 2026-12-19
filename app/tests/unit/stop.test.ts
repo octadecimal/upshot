@@ -41,7 +41,57 @@ test("what hangs does not keep the database open, and a stop takes less than fiv
   await running;
 });
 
-test("something added while the server stops is closed at once", async () => {
+test("a write that begins while the server stops is finished before the database closes", async () => {
+  const order: string[] = [];
+  const write = (name: string) => async () => {
+    for (let turn = 0; turn < 5; turn += 1) await settle();
+    order.push(name);
+  };
+  const server = Fastify();
+  const stop = new CleanStop();
+  stop.add("streams", async () => {
+    stop.add("writes", write("a write during the streams"));
+    await settle();
+  });
+  server.addHook("onClose", () => { stop.add("writes", write("a write during the requests")); });
+  stop.add("writes", async () => {
+    await settle();
+    stop.add("writes", write("a write during the writes"));
+  });
+  stop.add("database", () => { order.push("database"); });
+  await stop.run(server);
+  assert.deepEqual(order.slice(-1), ["database"]);
+  assert.deepEqual(new Set(order.slice(0, -1)), new Set(["a write during the streams", "a write during the requests", "a write during the writes"]));
+});
+
+test("a stream that opens while requests finish is closed, and its end is waited for", async () => {
+  const order: string[] = [];
+  const server = Fastify();
+  const stop = new CleanStop();
+  server.addHook("onClose", () => { stop.add("streams", async () => { await settle(); order.push("late stream"); }); });
+  stop.add("database", () => { order.push("database"); });
+  await stop.run(server);
+  assert.deepEqual(order, ["late stream", "database"]);
+});
+
+test("the database has all the time that the other steps left", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const reached: string[] = [];
+  const stop = new CleanStop();
+  const worker = Promise.withResolvers<undefined>();
+  stop.add("database", () => worker.promise);
+  const running = stop.run(Fastify()).then(() => { reached.push("stopped"); });
+  for (let waited = 0; waited < 4000; waited += 100) {
+    await settle();
+    context.mock.timers.tick(100);
+  }
+  await settle();
+  assert.deepEqual(reached, []);
+  worker.resolve(undefined);
+  await running;
+});
+
+test("something added after the stop is closed at once", async () => {
   const stop = new CleanStop();
   await stop.run(Fastify());
   const closed: string[] = [];

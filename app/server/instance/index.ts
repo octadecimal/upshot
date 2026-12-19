@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
@@ -8,7 +7,10 @@ import type { PrivateFolder } from "../private-folder/index.ts";
 const FILE = "server.json";
 const LOCK = "server.lock";
 const SQLITE_BUSY = 5;
-const PORT_ATTEMPTS = 20;
+
+/** What a server's process that ended says to the command that started it. The last three come from its database. */
+export const EXIT_CODES = { stopped: 0, failed: 1, alreadyRunning: 3, newer: 4, unreadable: 5, unsafe: 6 } as const;
+
 const recordSchema = z.object({
   /** Kept after a stop, so that the dashboard's address stays the same. */
   port: z.int().min(1).max(65535),
@@ -51,31 +53,4 @@ export function takeLock(folder: PrivateFolder): (() => void) | null {
     throw error;
   }
   return () => { database.close(); };
-}
-
-/** Below the ports that Windows and Linux hand out by themselves, so that the saved one is rarely taken. */
-function randomPort(): number {
-  return randomInt(20_000, 30_000);
-}
-
-/**
- * Listens on the saved port when it is free, and otherwise on a new one. This server holds the lock, so
- * whatever is on the saved port is not this person's server. It is not asked to prove anything, and no sign-in
- * survives, because the ones for the old address ended with the server that made them.
- */
-export async function listenOnFreePort(
-  listen: (port: number) => Promise<unknown>,
-  saved: number | null,
-  pickPort: () => number = randomPort,
-): Promise<number> {
-  for (let attempt = 1, port = saved ?? pickPort(); ; attempt += 1, port = pickPort()) {
-    try {
-      await listen(port);
-      return port;
-    } catch (error) {
-      // Windows answers EACCES for a port that it keeps for itself.
-      const taken = error instanceof Error && "code" in error && (error.code === "EADDRINUSE" || error.code === "EACCES");
-      if (!taken || attempt === PORT_ATTEMPTS) throw error;
-    }
-  }
 }

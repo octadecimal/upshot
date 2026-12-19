@@ -333,3 +333,18 @@ test("a core that closed asks nothing more", async (t) => {
   assert.equal(asked().length, 2);
   await core.close();
 });
+
+test("a core that closes while the worker waits for a program leaves a closed database at once", async (t) => {
+  const { home, register, open, behave } = setUp(t);
+  const { id } = register("Atlas");
+  behave(id, "program");
+  const core = open();
+  await until(() => existsSync(join(home, "started")), "the program runs");
+  let isClosed = false;
+  const closing = core.close().then(() => { isClosed = true; });
+  assert.throws(() => core.database.read(() => undefined), /not open/);
+  for (let wait = 0; wait < 50; wait += 1) await turn();
+  assert.equal(isClosed, false, "it still waits for the worker");
+  writeFileSync(join(home, "go"), "");
+  await closing;
+});

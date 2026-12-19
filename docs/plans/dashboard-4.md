@@ -502,7 +502,8 @@ Rules:
 
 `upshot dashboard next` starts this person's one server, makes it prove itself and opens a
 signed-in page. `--no-open` prints the link, and `status`, `stop` and `sign-out` manage the
-server. Every request passes one layer of checks before any route.
+server. Every request passes one layer of checks before any route. The server opens the data
+core from Slice 2 when it starts and closes it in its clean stop. No route shows that data yet.
 
 Rules:
 
@@ -515,11 +516,24 @@ Rules:
   proof before each request. Save data in the browser under a name that starts with
   `upshot.`, so that a sign-out deletes it.
 - `SESSION_ENDED` and `SIGNED_OUT` in `app/shared/sign-in.ts` differ: only the second clears drafts.
-- Give the stop each thing to close with `stop.add("streams" | "writes" | "database", close)`.
+- An area gets the open database as `data.database` and the sections as `data.sections` in its
+  `AreaContext`. Only `startServer` opens and closes the core. `run` in a proof is the same ID
+  as `runId` in the server's section and stream.
+- Give the stop each thing to close with `stop.add("streams" | "writes" | "database", close)`,
+  also for a write that begins while the server stops. A whole stop takes less than five seconds.
+- Once a stop begins, every request gets status 503 with the code `SERVER_STOPPING`. A page
+  treats that as unreachable, and a command waits for the next server.
+- A proof holds for one connection. A command sends its key only over the `Loopback` that
+  carried the proof, and never opens a second one for it.
+- A server's process finds the command's home folder through `homedir()`. Start one only with
+  `startServerProcess`, and give a test its own home folder.
+- When a start can fail for a reason that a person can act on, give it a code in `EXIT_CODES`
+  and a message in `app/cli/next`.
 - Files go in `openPrivateFolder`. SQLite holds `server.lock` while a server runs, so a crash
   leaves no stale lock. Never replace that file.
-- Only `app/cli/loopback` may call a server, and it takes a port and no host. Log event
-  names, counts and codes only.
+- Only `app/cli/loopback` may call a server, and it takes a port and no host. Only
+  `app/server/port` may open a connection from the server, to see whether a port is taken. Log
+  event names, counts and codes only.
 - A process test uses `Installation` in `app/tests/journeys/built-server.ts`, which has a home
   folder of its own.
 

@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
-import { SESSION_ENDED, SIGNED_OUT } from "../../shared/sign-in.ts";
+import { SERVER_STOPPING, SESSION_ENDED, SIGNED_OUT } from "../../shared/sign-in.ts";
 import { codeOf, type Log } from "../log/index.ts";
 import type { PcSessions } from "../sessions/index.ts";
 import { Problem } from "./problem.ts";
@@ -11,6 +11,8 @@ export interface Checks {
   /** The one address this listener answers to, such as `http://127.0.0.1:4000`, or null before it listens. */
   address: () => string | null;
   sessions: Pick<PcSessions, "find">;
+  /** Whether a stop began. From then on the server takes no new work. */
+  stopping: () => boolean;
   /** The key that a command reads from the private folder. */
   control: string;
   /** Sends the app's page, for an address that only the client knows. */
@@ -45,6 +47,7 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
     const address = checks.address();
     if (address === null || !isOwnHost(request, address)) return reply.code(421).send();
     checkOrigin(request, address);
+    if (checks.stopping()) throw new Problem(503, SERVER_STOPPING, "The dashboard's server is stopping. Open the dashboard again in a moment.");
     if (!READS.has(request.method) && !isJson(request)) throw new Problem(415, "json-only", "This server accepts only JSON.");
     if (!isPage(request)) checkAccess(request, checks);
     return undefined;
@@ -70,7 +73,7 @@ export function refuseUnreadable(error: unknown, request: FastifyRequest, reply:
 /** Answers an error. One that this app did not write itself gets a general message, and its code goes to the log. */
 function sendProblem(reply: FastifyReply, error: unknown, log: Log): FastifyReply {
   const problem = error instanceof Problem ? error : frameworkProblem(error);
-  if (problem.status >= 500) log("request-failed", { code: codeOf(error) });
+  if (problem.status >= 500 && problem.code !== SERVER_STOPPING) log("request-failed", { code: codeOf(error) });
   return reply.code(problem.status).headers(SECURITY_HEADERS).send({ error: { code: problem.code, message: problem.message } });
 }
 

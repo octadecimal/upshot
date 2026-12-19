@@ -1,4 +1,5 @@
-import { request } from "node:http";
+import { Agent, type ClientRequestArgs, request } from "node:http";
+import { Duplex } from "node:stream";
 
 const HOST = "127.0.0.1";
 const DEADLINE = 3000;
@@ -10,13 +11,18 @@ export interface Answer {
   body: unknown;
 }
 
-/** Why there is no answer: nothing listens there, or something does and stays silent. */
-export class NoAnswer extends Error {
-  readonly listening: boolean;
+interface Question {
+  body?: object;
+  authorization?: string;
+}
 
-  constructor(listening: boolean) {
+/** Why there is no answer: nothing listens there, the connection closed first, or the program there stays silent. */
+export class NoAnswer extends Error {
+  readonly reason: "refused" | "closed" | "silent";
+
+  constructor(reason: NoAnswer["reason"]) {
     super("The dashboard's server did not answer.");
-    this.listening = listening;
+    this.reason = reason;
   }
 }
 
@@ -24,22 +30,54 @@ export function loopbackAddress(port: number): string {
   return `http://${HOST}:${String(port)}`;
 }
 
+/** Opens one connection and never another, so every request reaches the program that answered the first one. */
+class OneConnection extends Agent {
+  #opened = false;
+
+  constructor() {
+    super({ keepAlive: true, maxSockets: 1 });
+  }
+
+  override createConnection(options: ClientRequestArgs, callback?: (error: Error | null, stream: Duplex) => void): Duplex | null | undefined {
+    if (this.#opened) {
+      callback?.(new Error("The connection is gone."), new Duplex());
+      return undefined;
+    }
+    this.#opened = true;
+    return super.createConnection(options, callback);
+  }
+}
+
 /**
- * Asks a server on this machine. This is the only call that a command can make, and it takes a port and no
- * host, so it cannot leave the machine. It follows no redirect.
+ * One connection to a server on this machine. This is the only way for a command to make a call, and it takes
+ * a port and no host, so it cannot leave the machine. What a server proved holds for this connection only:
+ * once it is gone, another program may have the port, and every further question gets no answer.
  */
-export function askLoopback(port: number, method: "GET" | "POST", path: `/api/${string}`, options: { body?: object; authorization?: string } = {}): Promise<Answer> {
-  return new Promise((resolve, reject) => {
-    const payload = options.body === undefined ? undefined : JSON.stringify(options.body);
+export class Loopback {
+  readonly #port: number;
+  readonly #agent = new OneConnection();
+
+  constructor(port: number) {
+    this.#port = port;
+  }
+
+  close(): void {
+    this.#agent.destroy();
+  }
+
+  /** Asks one question and waits for its answer. It follows no redirect. */
+  ask(method: "GET" | "POST", path: `/api/${string}`, { body, authorization }: Question = {}): Promise<Answer> {
+    const { promise, resolve, reject } = Promise.withResolvers<Answer>();
+    const payload = body === undefined ? undefined : JSON.stringify(body);
     const call = request({
-      host: HOST, port, method, path, agent: false, signal: AbortSignal.timeout(DEADLINE),
+      host: HOST, port: this.#port, method, path, agent: this.#agent, signal: AbortSignal.timeout(DEADLINE),
       headers: {
-        origin: loopbackAddress(port),
+        origin: loopbackAddress(this.#port),
         ...(payload === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }),
-        ...(options.authorization === undefined ? {} : { authorization: options.authorization }),
+        ...(authorization === undefined ? {} : { authorization }),
       },
     });
-    call.once("error", (error) => { reject(new NoAnswer(!("code" in error && error.code === "ECONNREFUSED"))); });
+    call.once("error", (error) => { reject(new NoAnswer(reasonOf(error))); });
     call.once("response", (response) => {
       const parts: Buffer[] = [];
       let size = 0;
@@ -48,11 +86,18 @@ export function askLoopback(port: number, method: "GET" | "POST", path: `/api/${
         if (size > ANSWER_LIMIT) call.destroy(new Error("The answer is too long."));
         else parts.push(part);
       });
-      response.once("error", () => { reject(new NoAnswer(true)); });
+      response.once("error", (error) => { reject(new NoAnswer(reasonOf(error))); });
       response.once("end", () => { resolve({ status: response.statusCode ?? 0, body: parse(Buffer.concat(parts).toString("utf8")) }); });
     });
     call.end(payload);
-  });
+    return promise;
+  }
+}
+
+function reasonOf(error: Error): NoAnswer["reason"] {
+  const code = "code" in error ? error.code : null;
+  if (code === "ECONNREFUSED") return "refused";
+  return code === "ECONNRESET" || code === "EPIPE" ? "closed" : "silent";
 }
 
 function parse(text: string): unknown {

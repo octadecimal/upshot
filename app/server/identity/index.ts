@@ -7,7 +7,7 @@ const FILE = "installation-key.pem";
 /** The signature form that browsers use. P-256 is the curve that every supported browser has. */
 const FORM = { dsaEncoding: "ieee-p1363" } as const;
 
-/** 32 random bytes as text, for a ticket, a token, a challenge or a run ID. */
+/** 32 random bytes as text, for a ticket, a token or a challenge. */
 export function randomText(): string {
   return randomBytes(32).toString("base64url");
 }

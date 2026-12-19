@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after } from "node:test";
 
 import { type RunningServer, startServer, type StartOptions } from "../../server/index.ts";
+import { CleanStop } from "../../server/stop/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "upshot-server-"));
 const running: RunningServer[] = [];
@@ -26,6 +27,8 @@ export const BUILD_INFO = {
   files: Object.fromEntries(Object.entries(FILES).map(([name, text]) => [name, createHash("sha256").update(text).digest("hex")])),
 };
 writeFileSync(join(build, "build.json"), JSON.stringify(BUILD_INFO));
+const WORKER = new URL("fake-worker.ts", import.meta.url);
+writeFileSync(join(build, "worker.mjs"), `await import(${JSON.stringify(WORKER.href)});`);
 
 let homes = 0;
 export function newHome(): string {
@@ -33,6 +36,23 @@ export function newHome(): string {
   const home = join(root, `home ${String(homes)}`);
   mkdirSync(home);
   return home;
+}
+
+/** A folder that looks like another build. `serve` is the text of the module that runs as the server's process. */
+export function buildWith(changes: Readonly<Record<string, unknown>>, serve = ""): string {
+  const folder = join(newHome(), "build");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "build.json"), JSON.stringify({ ...BUILD_INFO, ...changes }));
+  writeFileSync(join(folder, "serve.mjs"), serve);
+  return folder;
+}
+
+/** A stop that waits for one stream, until the test lets it go on. */
+export function heldStop(): { stop: CleanStop; release: () => void } {
+  const held = Promise.withResolvers<undefined>();
+  const stop = new CleanStop();
+  stop.add("streams", () => held.promise);
+  return { stop, release: () => { held.resolve(undefined); } };
 }
 
 /** Starts a server in this process for a temporary home folder. It stops when the test file ends. */

@@ -95,8 +95,6 @@ function deleteSaved(): void {
 async function prove({ publicKey }: SignIn): Promise<void> {
   const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
   const response = await send("POST", "/api/proof", { challenge });
-  // The server answers this while it stops.
-  if (response.status === 503) throw new ConnectionProblem("unreachable");
   const answer = proofSchema.safeParse(await response.json().catch(() => null));
   if (!answer.success) throw new ConnectionProblem("different-server");
   const text = new TextEncoder().encode(proofText(location.origin, answer.data.run, challenge));
@@ -108,8 +106,9 @@ async function prove({ publicKey }: SignIn): Promise<void> {
 }
 
 async function send(method: "GET" | "POST", path: string, body?: object, token?: string): Promise<Response> {
+  let response: Response;
   try {
-    return await fetch(path, {
+    response = await fetch(path, {
       method,
       headers: {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
@@ -121,6 +120,9 @@ async function send(method: "GET" | "POST", path: string, body?: object, token?:
   } catch {
     throw new ConnectionProblem("unreachable");
   }
+  // A server that is stopping refuses everything with this.
+  if (response.status === 503) throw new ConnectionProblem("unreachable");
+  return response;
 }
 
 /** The body of an answer, or the server's reason for refusing. */

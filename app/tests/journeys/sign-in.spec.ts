@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, type Page } from "@playwright/test";
 
 import { test } from "./built-server.ts";
@@ -33,7 +35,7 @@ test("a link signs one browser in, once, and leaves the address @smoke", async (
 
 const ANSWERS = {
   "a page of its own": { type: "text/html", body: "<!doctype html><title>Other</title>" },
-  "a made-up proof": { type: "application/json", body: JSON.stringify({ run: "a".repeat(43), signature: "b".repeat(86), error: { code: "signed-out", message: "" } }) },
+  "a made-up proof": { type: "application/json", body: JSON.stringify({ run: randomUUID(), signature: "b".repeat(86), error: { code: "signed-out", message: "" } }) },
 };
 for (const [label, answer] of Object.entries(ANSWERS)) {
   test(`a program that takes the port and answers with ${label} gets no token and no text`, async ({ installation, app }) => {

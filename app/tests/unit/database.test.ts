@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { type AreaMigrations, AREAS, appFolder, type Database, DatabaseRefused, openDatabase } from "../../server/database/index.ts";
+import { type AreaMigrations, AREAS, type Database, DatabaseRefused, openDatabase } from "../../server/database/index.ts";
+import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { temporaryFolder } from "./git-fixture.ts";
 
 const home = temporaryFolder();
@@ -165,7 +166,7 @@ test("many processes may open a new file at once", async () => {
 });
 
 test("the app's own areas open in the app's private folder, with a write-ahead log", async () => {
-  const folder = appFolder(newFolder());
+  const folder = openPrivateFolder(newFolder(), { create: true }).path;
   assert.match(folder, /\.upshot-dashboard[\\/]app$/);
   const database = openDatabase(folder);
   assert.equal(new Set(AREAS.map(({ area }) => area)).size, AREAS.length);

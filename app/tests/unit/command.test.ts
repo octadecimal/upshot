@@ -1,23 +1,21 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { connect, createServer as createSocketServer } from "node:net";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 
 import { run } from "../../cli/index.ts";
-import { readRecord } from "../../server/instance/index.ts";
+import { randomText, readIdentity } from "../../server/identity/index.ts";
+import { EXIT_CODES, readRecord, takeLock } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
-import { build, BUILD_INFO, newHome, start } from "./fixtures.ts";
+import { proofRequestSchema } from "../../shared/sign-in.ts";
+import { build, buildWith, heldStop, newHome, start } from "./fixtures.ts";
 
 const ABOUT = "Upshot dashboard 4.0.0-preview.3 (build 0123456789ab, a preview)";
-
-function buildWith(changes: Readonly<Record<string, unknown>>): string {
-  const folder = join(newHome(), "build");
-  mkdirSync(folder);
-  writeFileSync(join(folder, "build.json"), JSON.stringify({ ...BUILD_INFO, ...changes }));
-  return folder;
-}
 
 test("dashboard next --version names the version, the build and that it is a preview", async () => {
   const home = newHome();
@@ -29,6 +27,37 @@ test("a ready build is not called a preview", async () => {
   const folder = buildWith({ version: "4.0.0", ready: true });
   assert.equal((await run(["dashboard", "next", "--version"], { folder })).stdout, "Upshot dashboard 4.0.0 (build 0123456789ab)");
 });
+
+const others: (Server | ReturnType<typeof createSocketServer>)[] = [];
+after(() => { for (const server of others) server.close(); });
+
+/** Another program on a port. It answers each request, and gives a list of what it was asked. */
+async function otherProgram(port: number, answer: (path: string, body: string, port: number) => unknown): Promise<{ port: number; received: string[] }> {
+  const received: string[] = [];
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (part: Buffer) => { body += part.toString(); }).on("end", () => {
+      received.push(`${request.url ?? ""} ${request.headers.authorization ?? "-"}`);
+      response.setHeader("content-type", "application/json").end(JSON.stringify(answer(request.url ?? "", body, portOf(server))));
+    });
+  });
+  others.push(server);
+  await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
+  return { port: portOf(server), received };
+}
+
+function portOf(server: Server): number {
+  const listening = server.address();
+  return typeof listening === "object" && listening !== null ? listening.port : 0;
+}
+
+async function until(done: () => boolean, what: string): Promise<void> {
+  const end = performance.now() + 10_000;
+  while (!done()) {
+    if (performance.now() > end) throw new Error(`Waited in vain until ${what}.`);
+    await pause(10);
+  }
+}
 
 const ABSENT = [
   ["dashboard", "next", "--version", "more"], ["dashboard", "next", "other"], ["dashboard", "next", "stop", "more"], ["dashboard", "next", "startup", "enable"],
@@ -92,7 +121,7 @@ test("stop waits until the server closed everything, not only its port", async (
 /** What a program on the port can answer. The last one passes the question on to the real server and repeats its proof. */
 const ANSWERS: readonly [string, (real: string, body: string) => Promise<string>][] = [
   ["nothing useful", () => Promise.resolve("{}")],
-  ["a made-up proof", () => Promise.resolve(JSON.stringify({ run: "a".repeat(43), signature: "b".repeat(86) }))],
+  ["a made-up proof", () => Promise.resolve(JSON.stringify({ run: randomUUID(), signature: "b".repeat(86) }))],
   ["the real server's proof", async (real, body) => {
     const response = await fetch(`${real}/api/proof`, { method: "POST", headers: { origin: real, "content-type": "application/json" }, body });
     return response.text();
@@ -144,3 +173,135 @@ test("a program that accepts a connection and stays silent is reported within se
   assert.equal(result.code, 1);
   assert.match(result.stderr, /does not answer\. The dashboard's server was process \d+/);
 });
+
+test("a program that takes the port right after the proof gets no key, because the command opens no second connection", async () => {
+  const home = newHome();
+  const { server, address } = await start({ home });
+  const port = Number(new URL(address).port);
+  const stranger = Promise.withResolvers<{ received: string[] }>();
+  server.server.on("request", (request, response) => {
+    response.once("finish", () => {
+      if (request.url !== "/api/proof") return;
+      server.server.close(() => { void otherProgram(port, () => ({ ended: 1 })).then(stranger.resolve, stranger.reject); });
+      server.server.closeAllConnections();
+    });
+  });
+  const result = await run(["dashboard", "next", "sign-out"], { folder: build, home });
+  assert.deepEqual(result, { stdout: "", stderr: "The dashboard's server did not answer.", code: 1 });
+  assert.deepEqual((await stranger.promise).received, []);
+});
+
+test("a server that closes the connection before it answers is looked for once more", async () => {
+  const home = newHome();
+  const { server } = await start({ home });
+  server.server.once("request", (request) => { request.socket.destroy(); });
+  assert.match((await run(["dashboard", "next", "status"], { folder: build, home })).stdout, /runs at/);
+});
+
+test("a ticket in another form goes into no link", async () => {
+  const home = newHome();
+  const { stop } = await start({ home });
+  await stop();
+  const folder = openPrivateFolder(home, { create: true });
+  const [key, id] = [readIdentity(folder), readRecord(folder)?.port];
+  assert.ok(key !== null && id !== undefined);
+  const runId = randomUUID();
+  const { port } = await otherProgram(0, (path, body, at) => {
+    if (path !== "/api/proof") return { ticket: "INJECTED&foo=bar" };
+    const { challenge } = proofRequestSchema.parse(JSON.parse(body));
+    return { run: runId, signature: key.prove(`http://127.0.0.1:${String(at)}`, runId, challenge) };
+  });
+  folder.write("server.json", JSON.stringify({ port, run: { id: runId, pid: process.pid, control: randomText() } }));
+  const { stdout, stderr, code } = await run(["dashboard", "next", "--no-open"], { folder: build, home });
+  assert.equal(code, 1);
+  assert.equal(stdout, "");
+  assert.equal(stderr, "The dashboard's server gave an answer that this version of Upshot cannot read.");
+});
+
+/** A server's process that only notes that it ran, and ends as one that found the lock held. */
+const FINDS_THE_LOCK = `import { appendFileSync } from "node:fs";
+appendFileSync(new URL("starts", import.meta.url), "started ");
+process.exitCode = 3;`;
+const startsOf = (folder: string) => (existsSync(join(folder, "starts")) ? readFileSync(join(folder, "starts"), "utf8").split(" ").length - 1 : 0);
+
+test("a server that is stopping gives out no link, and the command waits for the next one", async () => {
+  const home = newHome();
+  const folder = buildWith({}, FINDS_THE_LOCK);
+  const { stop, release } = heldStop();
+  const first = await start({ home, stop });
+  const stopping = first.stop();
+  const link = run(["dashboard", "next", "--no-open"], { folder, home });
+  await Promise.race([link, until(() => startsOf(folder) > 0, "the command started a server")]);
+  for (const command of ["status", "sign-out"]) {
+    assert.match((await run(["dashboard", "next", command], { folder, home })).stdout, /^The dashboard's server is stopping\./);
+  }
+  const asked = once(first.server.server, "request");
+  const stopped = run(["dashboard", "next", "stop"], { folder, home });
+  await asked;
+  release();
+  await stopping;
+  assert.match((await stopped).stdout, /^The dashboard's server stopped\./);
+  const { server, address } = await start({ home });
+  const { stdout } = await link;
+  const ticket = /#ticket=([\w-]{43})$/.exec(stdout)?.[1];
+  const headers = { host: new URL(address).host, origin: address };
+  assert.equal((await server.inject({ method: "POST", url: "/api/sign-in", headers, payload: { ticket } })).statusCode, 200);
+});
+
+const ON_THE_PORT: readonly [string, (port: number) => Promise<unknown>][] = [
+  ["answers something else", (port) => otherProgram(port, () => ({}))],
+  ["does not answer", async (port) => {
+    const silent = createSocketServer((socket) => { socket.on("error", () => undefined); });
+    others.push(silent);
+    await new Promise<void>((resolve) => { silent.listen(port, "127.0.0.1", resolve); });
+  }],
+];
+for (const [label, take] of ON_THE_PORT) {
+  test(`a start that found the lock held is tried again while the program on the old port ${label}`, async () => {
+    const home = newHome();
+    const build3 = buildWith({}, FINDS_THE_LOCK);
+    const crashed = await start({ home });
+    const own = openPrivateFolder(home, { create: true });
+    const record = JSON.stringify(readRecord(own));
+    await crashed.stop();
+    own.write("server.json", record);
+    await take(Number(new URL(crashed.address).port));
+    const release = takeLock(own);
+    assert.ok(release !== null);
+    const link = run(["dashboard", "next", "--no-open"], { folder: build3, home });
+    try {
+      await until(() => startsOf(build3) > 1, "the command tried again");
+    } finally {
+      release();
+    }
+    const { address } = await start({ home });
+    assert.ok((await link).stdout.includes(`${address}/#ticket=`));
+  });
+}
+
+test("the server that a command starts uses the command's home folder", async () => {
+  const home = newHome();
+  const folder = buildWith({}, `import { writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+writeFileSync(new URL("home", import.meta.url), homedir());
+process.exitCode = 1;`);
+  const result = await run(["dashboard", "next", "--no-open"], { folder, home });
+  assert.match(result.stderr, /did not start/);
+  assert.equal(realpathSync.native(readFileSync(join(folder, "home"), "utf8")), realpathSync.native(home));
+});
+
+const FAILED_STARTS: readonly [number, RegExp][] = [
+  [EXIT_CODES.failed, /^The dashboard's server did not start\. Its log is .*server\.log$/],
+  [EXIT_CODES.newer, /^The dashboard's data was written by a newer version of Upshot, so this version left it as it is\. Update Upshot, then try again\.$/],
+  [EXIT_CODES.unreadable, /^The dashboard's data file cannot be read: .*dashboard\.sqlite\n.*The dashboard then starts with an empty one\.$/],
+  [EXIT_CODES.unsafe, /^The dashboard's data file is not a private file of its own: .*dashboard\.sqlite\nMove it /],
+];
+for (const [code, message] of FAILED_STARTS) {
+  test(`a server that ends with ${String(code)} makes the command say why`, async () => {
+    const folder = buildWith({}, `process.exitCode = ${String(code)};`);
+    const result = await run(["dashboard", "next", "--no-open"], { folder, home: newHome() });
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, message);
+  });
+}

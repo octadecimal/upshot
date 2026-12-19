@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import type { DataCore } from "../data/index.ts";
 import type { Log } from "../log/index.ts";
 import type { Session } from "../sessions/index.ts";
 import type { CleanStop } from "../stop/index.ts";
@@ -49,6 +50,8 @@ export interface Route {
 
 /** What an area gets from the server. The stop takes what the area must close. */
 export interface AreaContext {
+  /** The database that the areas share, and the sections that pages read. The server opens and closes it. */
+  readonly data: Omit<DataCore, "close">;
   readonly log: Log;
   readonly stop: CleanStop;
   readonly now: () => number;

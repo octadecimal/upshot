@@ -1,16 +1,20 @@
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 import Fastify, { type FastifyInstance } from "fastify";
 
 import { proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
 import { readBuildInfo } from "../build-info/index.ts";
+import { type DataCore, openDataCore } from "../data/index.ts";
 import { openDevices } from "../devices/index.ts";
 import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, route, routeWithoutSession, refuseUnreadable } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openInbox } from "../inbox/index.ts";
-import { listenOnFreePort, readRecord, takeLock, writeRecord } from "../instance/index.ts";
+import { readRecord, takeLock, writeRecord } from "../instance/index.ts";
 import { codeOf, type Log, noLog, openLog } from "../log/index.ts";
 import { addPages } from "../pages/index.ts";
+import { HOST, listenOnFreePort } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { openQuota } from "../quota/index.ts";
 import { PcSessions } from "../sessions/index.ts";
@@ -18,7 +22,6 @@ import { openSettings } from "../settings/index.ts";
 import { openStartup } from "../startup/index.ts";
 import { CleanStop } from "../stop/index.ts";
 
-const HOST = "127.0.0.1";
 const BODY_LIMIT = 64 * 1024;
 const REQUEST_DEADLINE = 30_000;
 /** Each later slice fills the module of its own area, and none of them edits this list. */
@@ -36,12 +39,12 @@ interface Parts extends AreaContext {
 }
 
 /** The PC listener, with its checks ahead of every route. `startServer` is what a command runs. */
-export function createServer(changes: Partial<Parts> = {}): FastifyInstance {
+export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): FastifyInstance {
   const parts: Parts = {
     folder: import.meta.dirname,
     identity: new Identity(),
     sessions: new PcSessions(),
-    run: randomText(),
+    run: randomUUID(),
     control: randomText(),
     log: noLog,
     stop: new CleanStop(),
@@ -50,19 +53,23 @@ export function createServer(changes: Partial<Parts> = {}): FastifyInstance {
     ...changes,
   };
   const info = readBuildInfo(parts.folder);
+  let known: string | null = null;
+  // Kept, because requests still arrive on open connections after the port closed.
   const address = (): string | null => {
     const [listening] = server.addresses();
-    return typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
+    return known ??= typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
   };
   const server: FastifyInstance = Fastify({
     logger: false,
     bodyLimit: BODY_LIMIT,
     requestTimeout: REQUEST_DEADLINE,
     exposeHeadRoutes: false,
+    // Fastify's own answer during a stop would skip the checks.
+    return503OnClosing: false,
     frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
   });
   const sendPage = addPages(server, parts.folder, info);
-  addChecks(server, { address, sessions: parts.sessions, control: parts.control, sendPage, log: parts.log });
+  addChecks(server, { address, sessions: parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
   const areas = AREAS.map((open) => open(parts));
   addRoutes(server, [signIn(parts, address, info), ...areas].flatMap(({ routes }) => routes));
   return server;
@@ -125,6 +132,8 @@ export interface StartOptions {
   folder?: string;
   now?: () => number;
   pickPort?: () => number;
+  stop?: CleanStop;
+  workerFile?: string;
 }
 
 export interface RunningServer {
@@ -139,22 +148,25 @@ export interface RunningServer {
 
 /** Starts this person's one server. `null` means that one already runs, or is still stopping. */
 export async function startServer(options: StartOptions = {}): Promise<RunningServer | null> {
-  const folder = openPrivateFolder(options.home ?? homedir(), { create: true });
+  const { home = homedir(), folder: built = import.meta.dirname, now = Date.now, stop = new CleanStop() } = options;
+  const folder = openPrivateFolder(home, { create: true });
   const log = openLog(folder);
   const release = takeLock(folder);
   if (release === null) {
     log("already-running");
     return null;
   }
+  let data: DataCore | undefined;
   try {
     const saved = readRecord(folder)?.port ?? null;
-    const now = options.now ?? Date.now;
-    const [run, control, stop] = [randomText(), randomText(), new CleanStop()];
+    const [run, control] = [randomUUID(), randomText()];
+    const { build, version } = readBuildInfo(built);
+    data = openDataCore({ home, build, version, runId: run, workerFile: options.workerFile ?? join(built, "worker.mjs"), now });
+    stop.add("database", data.close);
     const stopped = Promise.withResolvers<undefined>();
     let stopping: Promise<void> | undefined;
     const server = createServer({
-      ...(options.folder === undefined ? {} : { folder: options.folder }),
-      identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now,
+      folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now,
       stopServer: () => { void stopOnce(); },
     });
     const port = await listenOnFreePort((candidate) => server.listen({ host: HOST, port: candidate }), saved, options.pickPort);
@@ -174,6 +186,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     return { server, address: `http://${HOST}:${String(port)}`, stop: stopOnce, stopped: stopped.promise, log };
   } catch (error) {
     log("start-failed", { code: codeOf(error) });
+    await data?.close();
     release();
     throw error;
   }

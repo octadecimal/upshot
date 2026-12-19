@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the server and sign-in of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the server, the sign-in and the stored data of the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -640,8 +640,10 @@ Each part below says what the preview does with your data once that part exists.
 - **Server and sign-in.** `upshot dashboard next` starts a server on your PC and
   opens its page in your default browser. With `--no-open` it prints a link instead.
   The server runs until you run `upshot dashboard next stop` or the PC shuts down.
-  It answers only at `127.0.0.1`, which other machines cannot reach, and it makes no
-  request of its own. The page shows only the version and build so far.
+  It answers only at `127.0.0.1`, which other machines cannot reach. Before it takes a
+  port, it opens one connection to that port on your own PC to see whether another
+  program is there. It sends nothing over it, and it makes no other connection. The page
+  shows only the version and build so far.
   - **On disk.** `~/.upshot-dashboard/app/` holds a private key that proves the server
     is yours, the port, process number and command key of the running server, a lock
     file, an empty folder that programs start in, and a log. The log holds times, event
@@ -657,9 +659,10 @@ Each part below says what the preview does with your data once that part exists.
     Linux and macOS, another user may also see the sign-in link in the list of running
     programs while the browser opens. It works once, for 30 seconds.
 - **Quota.** Not in the preview yet.
-- **Projects, plans and running work.** No command starts this part yet. It reads the
-  same files as today's dashboard: your registered projects, reported tasks and capacity
-  readings. With read-only Git commands it also reads the planning index and the plans of
+- **Projects, plans and running work.** The server that `upshot dashboard next` starts
+  reads the same files as today's dashboard, for as long as it runs: your registered
+  projects, reported tasks and capacity readings. No page shows them yet. With read-only
+  Git commands it also reads the planning index and the plans of
   each registered project and of at most 32 of its linked worktrees, now with their whole
   text. Paths on your machine stay inside the server and are taken out of what agents
   wrote. It stores one new file, `~/.upshot-dashboard/app/dashboard.sqlite`, with the

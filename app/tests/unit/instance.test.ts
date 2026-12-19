@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 
 import { z } from "zod";
 
+import { DatabaseRefused } from "../../server/database/index.ts";
 import { Identity, openIdentity, readIdentity } from "../../server/identity/index.ts";
 import { startServer } from "../../server/index.ts";
-import { listenOnFreePort, readRecord, takeLock } from "../../server/instance/index.ts";
+import { readRecord, takeLock } from "../../server/instance/index.ts";
+import { listenOnFreePort } from "../../server/port/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../../server/private-folder/index.ts";
 import { proofSchema } from "../../shared/sign-in.ts";
 import { build, newHome, start } from "./fixtures.ts";
@@ -17,10 +20,10 @@ const foreign: Server[] = [];
 after(() => { for (const server of foreign) server.close(); });
 
 /** Another program that listens on a port, and remembers what it was sent. */
-async function foreignProgram(port: number): Promise<string[]> {
+async function foreignProgram(port: number, host = "127.0.0.1"): Promise<string[]> {
   const received: string[] = [];
   const server = createServer((request, response) => { received.push(request.url ?? ""); response.end("{}"); });
-  await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
+  await new Promise<void>((resolve) => { server.listen(port, host, resolve); });
   foreign.push(server);
   return received;
 }
@@ -76,16 +79,29 @@ test("a damaged record does not stop the server", async () => {
   assert.equal(typeof readRecord(folderOf(home))?.port, "number");
 });
 
-test("a server whose port another program holds moves, keeps the new port and sends that program nothing", async () => {
-  const home = newHome();
-  const first = await start({ home });
-  await first.stop();
-  const received = await foreignProgram(Number(new URL(first.address).port));
-  const second = await start({ home });
-  assert.notEqual(second.address, first.address);
+for (const host of ["127.0.0.1", "0.0.0.0"]) {
+  test(`a server whose port another program holds on ${host} moves, keeps the new port and sends that program nothing`, async () => {
+    const home = newHome();
+    const first = await start({ home });
+    await first.stop();
+    const received = await foreignProgram(Number(new URL(first.address).port), host);
+    const second = await start({ home });
+    assert.notEqual(second.address, first.address);
+    assert.deepEqual(received, []);
+    await second.stop();
+    assert.equal((await start({ home })).address, second.address);
+  });
+}
+
+test("a first port that something already answers at is passed over, also where the system would give it", async () => {
+  const [held, free] = [20_000 + (process.pid % 9000), 19_999];
+  const received = await foreignProgram(held);
+  const ports = [held, free];
+  const listened: number[] = [];
+  const listen = (port: number) => { listened.push(port); return Promise.resolve(); };
+  assert.equal(await listenOnFreePort(listen, null, () => ports.shift() ?? 0), free);
+  assert.deepEqual(listened, [free]);
   assert.deepEqual(received, []);
-  await second.stop();
-  assert.equal((await start({ home })).address, second.address);
 });
 
 test("a new port is tried again while it is taken, and any other failure is not hidden", async () => {
@@ -98,7 +114,7 @@ test("a new port is tried again while it is taken, and any other failure is not 
   assert.equal(await listenOnFreePort(listen, 25_000, () => (next += 1)), 20_003);
   assert.deepEqual(tried, [25_000, 20_001, 20_002, 20_003]);
   await assert.rejects(listenOnFreePort(() => Promise.reject(new Error("broken")), null), /broken/);
-  await assert.rejects(listenOnFreePort(() => Promise.reject(Object.assign(new Error("all taken"), { code: "EADDRINUSE" })), null), /all taken/);
+  await assert.rejects(listenOnFreePort(() => Promise.reject(Object.assign(new Error("all taken"), { code: "EADDRINUSE" })), null), /is taken/);
 });
 
 test("a server proves its address and its run with the installation's key, also after a restart", async () => {
@@ -173,4 +189,40 @@ test("the log holds events and no address, key or ticket", async () => {
   writeFileSync(folder.file("server.log"), "x".repeat(1024 * 1024));
   await (await start({ home })).stop();
   assert.ok(statSync(folder.file("server.log")).size < 1000, "a long log starts again");
+});
+
+test("the server opens the data with its own run, and a stop closes the database", async () => {
+  const home = newHome();
+  const folder = folderOf(home);
+  const { server, address, stop } = await start({ home });
+  const headers = { host: new URL(address).host, origin: address };
+  const proof = proofSchema.parse((await server.inject({ method: "POST", url: "/api/proof", headers, payload: { challenge: "c".repeat(43) } })).json());
+  assert.equal(proof.run, readRecord(folder)?.run?.id);
+  // SQLite removes this companion when the last connection to the database closes.
+  assert.ok(existsSync(folder.file("dashboard.sqlite-wal")));
+  await stop();
+  assert.ok(existsSync(folder.file("dashboard.sqlite")) && !existsSync(folder.file("dashboard.sqlite-wal")));
+});
+
+test("a start that fails after the database opened closes it", async () => {
+  const home = newHome();
+  const pickPort = () => { throw new Error("no port"); };
+  await assert.rejects(startServer({ home, folder: build, pickPort }), /no port/);
+  const folder = folderOf(home);
+  assert.ok(existsSync(folder.file("dashboard.sqlite")) && !existsSync(folder.file("dashboard.sqlite-wal")));
+  await start({ home });
+});
+
+test("data from a newer version is left alone, and the lock is free again", async () => {
+  const home = newHome();
+  await (await start({ home })).stop();
+  const file = folderOf(home).file("dashboard.sqlite");
+  const sql = new DatabaseSync(file);
+  sql.exec("INSERT INTO areas (area, version) VALUES ('activity', 99) ON CONFLICT (area) DO UPDATE SET version = 99");
+  sql.close();
+  const before = readFileSync(file);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await assert.rejects(startServer({ home, folder: build }), (error) => error instanceof DatabaseRefused && error.reason === "newer");
+  }
+  assert.deepEqual(readFileSync(file), before);
 });

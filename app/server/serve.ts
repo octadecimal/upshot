@@ -1,8 +1,7 @@
+import { DatabaseRefused } from "./database/index.ts";
+import { EXIT_CODES } from "./instance/index.ts";
 import { startServer } from "./listener/index.ts";
 import { codeOf } from "./log/index.ts";
-
-/** What a process that ended says to the program that started it. */
-const EXIT_CODES = { stopped: 0, failed: 1, alreadyRunning: 3 };
 
 // The file that runs as the server's own process. It always says how it ended.
 try {
@@ -18,6 +17,6 @@ try {
     await running.stopped;
     process.exit(EXIT_CODES.stopped);
   }
-} catch {
-  process.exit(EXIT_CODES.failed);
+} catch (error) {
+  process.exit(error instanceof DatabaseRefused ? EXIT_CODES[error.reason] : EXIT_CODES.failed);
 }

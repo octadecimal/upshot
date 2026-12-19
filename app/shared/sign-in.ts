@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** 32 random bytes in base64url: a ticket, a token, a challenge or a run ID. */
+/** 32 random bytes in base64url: a ticket, a token or a challenge. */
 export const randomTextSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const base64url = z.string().regex(/^[A-Za-z0-9_-]{1,512}$/);
 
@@ -8,7 +8,8 @@ const base64url = z.string().regex(/^[A-Za-z0-9_-]{1,512}$/);
 export const TICKET_NAME = "ticket";
 
 export const proofRequestSchema = z.strictObject({ challenge: randomTextSchema });
-export const proofSchema = z.object({ run: randomTextSchema, signature: base64url });
+/** `run` is the same ID that the server's section and its stream give, and each start has a new one. */
+export const proofSchema = z.object({ run: z.uuid(), signature: base64url });
 
 /**
  * What a server signs to prove which installation it belongs to. It names the address, so a program on
@@ -32,3 +33,6 @@ export const problemSchema = z.object({ error: z.object({ code: z.string(), mess
  */
 export const SESSION_ENDED = "session-ended";
 export const SIGNED_OUT = "signed-out";
+
+/** The code of every refusal once a stop began. A page shows the server as unreachable, and a command waits. */
+export const SERVER_STOPPING = "stopping";
