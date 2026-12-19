@@ -146,7 +146,7 @@ sanitized `application/json` (`400`, `403`, `404`, `405`, `409`, `413`, `415`,
 or `503`) without stack traces or local filesystem paths. Tracked repository
 files remain strictly read-only: the server runs only local read-only Git
 commands (with lazy fetch and optional index locks disabled) to inspect local
-plan refs and linked Git worktrees, starts no other external CLI, writes nothing to tracked
+plan refs, verified default-branch plan history, and linked Git worktrees, starts no other external CLI, writes nothing to tracked
 repositories, and makes no outbound network requests.
 
 ## Insights and Settings panels
@@ -342,7 +342,9 @@ assignment's `observedAt`), `sliceRef`, a display-safe `title`, `modelId`,
 `actualModelId`, `harness`, `subscription` (printable, control-char-free, at
 most 80 characters), `rationale` (printable, control-char-free, at most 400
 characters), `learning` (`{ summary <= 160, detail? <= 400 }`, printable and
-control-char-free), `startedAt`, `endedAt`, and exact canonical opaque
+control-char-free), `startedAt`, `endedAt`, optional epoch-millisecond
+`prOpenedAt` and `ciGreenAt` (`0 <= ts <= now`, monotonically preserved across
+partial and post-terminal updates), and exact canonical opaque
 `poolIds` from the provider evidence helper. Passing `--worktree PATH` inspects
 local read-only Git metadata (`--show-toplevel --git-dir --git-common-dir` with
 optional index locks and lazy fetch disabled) and attaches `worktreeKey` (the
@@ -585,10 +587,14 @@ assignment rows carry pool references without publishing capacity readings.
   array only for a verified ledger with no records. Assignment evidence at
   least one hour old appears as stale.
 - Optional `tasks` join by assignment `id`. Include display-safe `title`,
-  the canonical plan-tool `sliceRef`, epoch-millisecond `startedAt` and
-  `endedAt`, a display `subscription`, readable `rationale`, and opt-in
+  the canonical plan-tool `sliceRef`, epoch-millisecond `startedAt`,
+  `endedAt`, `prOpenedAt`, and `ciGreenAt`, a display `subscription`, readable `rationale`, and opt-in
   `learning` with `summary` and `detail`. Optional project fields include
-  `poolIds`, `decision` with `title`, `detail`, and `checklist`, and
+  `poolIds`, `milestones` (validated array of `{ kind, at, plan?, sliceRef?, prNumber?, label? }`
+  with `kind` in `pr-opened`, `ci-green`, `pr-merged`, or `plan-finished`,
+  timestamp `<= now`, references matching loaded plans/slices, positive integer
+  `prNumber`, and display-safe `label <= 120` chars without control chars),
+  `decision` with `title`, `detail`, and `checklist`, and
   `githubRepo` as `OWNER/REPO` for plan and PR links.
 - Supply `capacity` as the [capacity helper's input evidence](../references/routing-capacity.md#evidence-and-reservations),
   including `maxAgeMs`, pool definitions, and balance observations. The
@@ -655,3 +661,45 @@ Raw absolute paths, worktree paths, and `.git` paths are never emitted. Passive
 worktrees represent local checkouts only and never increment
 `project.activeCount.verified`, `snapshot.activeCount.verified`, reservations,
 or pool aggregation.
+
+## Plan and slice lifecycle timestamps and milestones
+
+Dashboard snapshots include passive, offline-derived lifecycle timestamps on
+`project.slices.plans[]` (`state`, `startedAt`, `completedAt`) and
+`project.slices.slices[]` (`authorizedAt`, `startedAt`, `mergedAt`, `mergePr`),
+alongside a deduplicated, chronologically sorted `project.milestones[]` array
+(`pr-opened`, `ci-green`, `pr-merged`, `plan-finished`, with `plan`
+standardized to the canonical plan filename such as `alpha.md`).
+
+Historical transitions come from a bounded, read-only local Git pass anchored
+strictly to a verified default-branch commit (`resolved.defaultOid` whenever a
+remote-tracking default ref exists, or `headOid` in a local-only repository
+only when `HEAD` is on `main`/`master` and `docs/plans*` is clean; feature
+branches ahead of the default branch and dirty working-tree edits are never
+scanned as verified merge evidence). The helper (`tools/dashboard/plan-history.mjs`)
+runs `git rev-parse --is-shallow-repository`,
+`git log -m --first-parent --max-count=500 --raw -z --no-abbrev --no-renames --no-textconv --no-ext-diff`,
+and batched `git cat-file --batch` over regular top-level `docs/plans/*.md`
+blobs (`100644`/`100755`, refusing symlinks and submodules) with offline Git
+flags (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
+`--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
+`-c core.pager=cat`, `-c diff.external=`, `-c diff.orderFile=/dev/null`,
+`-c log.showSignature=false`, `-c log.showRoot=true`, and fail-closed filter
+disabling), bounded timeouts and byte caps, and an in-memory LRU cache (32
+entries keyed by canonical root and commit OID). Commit messages, author names,
+author emails, and local filesystem paths are never read or emitted. Plan
+completion (`plan.completedAt` and `plan-finished` milestones) requires both
+the loaded plan and the verified default-branch anchor commit to meet the
+completion condition.
+
+Non-Git directories, shallow clones, partial clones with missing blobs, and
+timed-out Git calls degrade cleanly to empty history without error, preserving
+UTC-midnight `authorizedAt` fallback from `authorizedOn` and integer `mergePr`
+(the highest PR number when multiple PRs are listed) for merged slices without
+fabricating `startedAt`, `mergedAt`, or `completedAt`. Linked non-session observation attempts aggregate their earliest
+verified `startedAt` into `slice.startedAt` (when not `proposed`) and
+`plan.startedAt`, and project validated `prOpenedAt` and `ciGreenAt` timestamps
+across retries onto tasks and `project.milestones[]`. Direct `--observations`
+inputs and `buildDashboardSnapshot()` independently enforce the same milestone
+sanitizer, stripping unsafe labels and dropping invalid/future timestamps,
+unknown kinds, and foreign plan or slice references.

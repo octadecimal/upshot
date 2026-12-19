@@ -82,8 +82,11 @@ strings.
 | Record | Fields |
 | --- | --- |
 | Snapshot | `observedAt`, `projects`, `pools`, `activeCount`, optional `upshotVersion`, `insights`, `uiPrefs`, `uiPrefsRevision` |
-| Project | `id`, `name`, `activeCount`, optional `title`, `status`, `progress` (`completed`, `total`, `inProgress`), `tasks`, `poolIds`, `decision`, `sources`, and `slices` |
-| Task | `title`, optional `status`, `active` (defaults to true), `activityEvidence`, `startedAt`, `endedAt`, `harness`, `model`, `subscription`, `poolId`/`poolIds`, `role`, `rationale`, `sliceRef`, `learning` (`summary`, `detail`) |
+| Project | `id`, `name`, `activeCount`, optional `title`, `status`, `progress` (`completed`, `total`, `inProgress`), `tasks`, `poolIds`, `decision`, `sources`, `worktrees`, `slices`, and `milestones` |
+| Plan (in `slices.plans[]`) | `name`, `title`, `state`, `startedAt`, `completedAt` |
+| Slice (in `slices.slices[]`) | `id`, `ref`, `plan`, `title`, `state`, `authorizedOn`, `authorizedAt`, `startedAt`, `mergedAt`, `mergePr`, `prs`, `gates`, `merge`, `dependsOn`, `ready`, `path`, `anchor`, `planUrl`, `summary` |
+| Milestone (in `project.milestones[]`) | `kind` (`pr-opened` \| `ci-green` \| `pr-merged` \| `plan-finished`), `at`, `plan` (canonical filename or `null`), `sliceRef` (or `null`), `prNumber` (positive integer or `null`), `label` |
+| Task | `title`, optional `status`, `active` (defaults to true), `activityEvidence`, `startedAt`, `endedAt`, `prOpenedAt`, `ciGreenAt`, `harness`, `model`, `subscription`, `poolId`/`poolIds`, `role`, `rationale`, `sliceRef`, `learning` (`summary`, `detail`) |
 | Pool | `id`, optional `groupId`, `provider`, `name`, `window`, `remaining`, `unit` (`%` for percentages), `reserved`, `available`, `observedAt`, `resetAt`, `stale` |
 | Decision | `title`, optional `detail` and `checklist` (array of strings) |
 

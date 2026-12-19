@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { sliceFields } from '../plans/plan-status.mjs';
 import { capacityEvidence } from '../routing/capacity.mjs';
 import {
   mergeRoutingPreferences,
@@ -15,10 +16,17 @@ import {
   mergeCapacityEvidence,
   normalizePoolId,
 } from './capacity-store.mjs';
-import { sliceRefPattern } from './observations.mjs';
+import {
+  MILESTONE_KINDS,
+  sanitizeMilestone,
+  sanitizeMilestoneLabel,
+  sanitizeOptionalEpochMs,
+  sliceRefPattern,
+} from './observations.mjs';
+import { readPlanHistory } from './plan-history.mjs';
 import { inspectLocalGitRoot, loadProjectPlans } from './plan-source.mjs';
 import { canonicalPath } from './registry.mjs';
-import { buildSliceSnapshot } from './slice-browser.mjs';
+import { buildSliceSnapshot, computePlanCompletedAt, earliestIso } from './slice-browser.mjs';
 import { inspectProjectWorktrees } from './worktrees.mjs';
 
 const activeStates = new Set(['reserved', 'pending', 'started']);
@@ -52,17 +60,97 @@ function keyed(records, key) {
   return new Map(list(records).filter(record => text(record?.[key])).map(record => [record[key], record]));
 }
 
+const MILESTONE_ORDER = new Map(MILESTONE_KINDS.map((kind, index) => [kind, index]));
+const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/g;
+
+function earliestEpochMs(a, b) {
+  if (a !== undefined && b !== undefined) return Math.min(a, b);
+  return a !== undefined ? a : b;
+}
+
+function defaultMilestoneLabel(kind, { prNumber = null, sliceRef = null, planTitle = null, planName = null } = {}) {
+  let candidate;
+  if (kind === 'pr-opened') {
+    candidate = prNumber ? `PR #${prNumber} opened` : sliceRef ? `PR opened · ${sliceRef}` : 'PR opened';
+  } else if (kind === 'ci-green') {
+    candidate = prNumber ? `CI green · PR #${prNumber}` : sliceRef ? `CI green · ${sliceRef}` : 'CI green';
+  } else if (kind === 'pr-merged') {
+    candidate = prNumber ? `PR #${prNumber} merged` : sliceRef ? `${sliceRef} merged` : 'PR merged';
+  } else {
+    const cleanTitle = typeof planTitle === 'string'
+      ? planTitle.replace(CONTROL_CHARS, '').trim().slice(0, 100)
+      : '';
+    const cleanName = typeof planName === 'string'
+      ? planName.replace(CONTROL_CHARS, '').trim().slice(0, 100)
+      : '';
+    candidate = cleanTitle ? `${cleanTitle} finished` : cleanName ? `${cleanName} finished` : 'Plan finished';
+  }
+  const safe = sanitizeMilestoneLabel(candidate);
+  if (safe !== undefined) return safe;
+  return candidate.replace(CONTROL_CHARS, '').trim().slice(0, 120) || kind;
+}
+
+function deduplicateAndSortMilestones(rawMilestones) {
+  const byExactKey = new Map();
+  for (const milestone of rawMilestones) {
+    const baseKey = JSON.stringify([
+      milestone.kind,
+      milestone.at,
+      milestone.plan ?? '',
+      milestone.sliceRef ?? '',
+    ]);
+    const exactKey = JSON.stringify([baseKey, milestone.prNumber ?? '']);
+    if (byExactKey.has(exactKey)) continue;
+    // If an identical event already exists without a prNumber and the new one has a prNumber, upgrade it.
+    if (milestone.prNumber !== null) {
+      const noPrKey = JSON.stringify([baseKey, '']);
+      if (byExactKey.has(noPrKey)) {
+        byExactKey.delete(noPrKey);
+      }
+    } else {
+      // If an identical event with a prNumber already exists, skip the prNumber-less duplicate.
+      const hasWithPr = [...byExactKey.values()].some(
+        existing => existing.kind === milestone.kind
+          && existing.at === milestone.at
+          && existing.plan === milestone.plan
+          && existing.sliceRef === milestone.sliceRef
+          && existing.prNumber !== null,
+      );
+      if (hasWithPr) continue;
+    }
+    byExactKey.set(exactKey, milestone);
+  }
+  return [...byExactKey.values()].sort((a, b) => {
+    const msDiff = Date.parse(a.at) - Date.parse(b.at);
+    if (msDiff !== 0) return msDiff;
+    const kindDiff = (MILESTONE_ORDER.get(a.kind) ?? 99) - (MILESTONE_ORDER.get(b.kind) ?? 99);
+    if (kindDiff !== 0) return kindDiff;
+    const planDiff = String(a.plan ?? '').localeCompare(String(b.plan ?? ''));
+    if (planDiff !== 0) return planDiff;
+    const sliceDiff = String(a.sliceRef ?? '').localeCompare(String(b.sliceRef ?? ''));
+    if (sliceDiff !== 0) return sliceDiff;
+    const prDiff = (a.prNumber ?? 0) - (b.prNumber ?? 0);
+    if (prDiff !== 0) return prDiff;
+    return String(a.label ?? '').localeCompare(String(b.label ?? ''));
+  });
+}
+
 function projectPlans(entry, githubRepo, gitRoot) {
   try {
-    const { loaded, sources } = loadProjectPlans(entry.path, { gitRoot });
+    const { loaded, sources, historyAnchor } = loadProjectPlans(entry.path, { gitRoot });
     if (!loaded) return { slices: null, sources };
+    const declaredFields = sliceFields(loaded.indexText).fields;
+    const history = historyAnchor?.commitOid
+      ? readPlanHistory(entry.path, historyAnchor.commitOid, { fields: declaredFields })
+      : null;
     const slices = buildSliceSnapshot(loaded, {
       project: entry.name,
       githubRepo: /^[\w-]+\/[\w.-]+$/.test(text(githubRepo) ?? '') ? githubRepo : undefined,
+      history,
     });
-    return { slices, sources };
+    return { slices, sources, history };
   } catch {
-    return { slices: null, sources: {} };
+    return { slices: null, sources: {}, history: null };
   }
 }
 
@@ -164,13 +252,177 @@ function deduplicateRecords(latest, details, projectObservedAt, now) {
 
 function describeProject(entry, source, now) {
   const gitRoot = inspectLocalGitRoot(entry?.path);
-  const { slices, sources: planSources } = projectPlans(entry, source?.githubRepo, gitRoot);
+  const { slices, sources: planSources, history } = projectPlans(entry, source?.githubRepo, gitRoot);
   const { worktrees, sources: worktreeSources } = projectWorktrees(entry, gitRoot);
   const byRef = keyed(slices?.slices, 'ref');
+  const planByName = new Map(list(slices?.plans).map(plan => [plan.name, plan]));
+  const planBySlug = new Map(list(slices?.plans).map(plan => [plan.name.replace(/\.md$/, ''), plan]));
   const details = keyed(source?.tasks, 'id');
   const candidates = keyed(source?.candidates, 'routeId');
   const reasons = keyed(source?.decisions, 'id');
   const records = list(source?.assignments);
+  const validRecords = records.filter(
+    record => record && typeof record === 'object' && !Array.isArray(record)
+      && text(record.id) && assignmentStates.has(record.state),
+  );
+
+  // Aggregate earliest verified startedAt and all validated prOpenedAt/ciGreenAt across ALL valid
+  // attempts (including earlier failed/retried attempts for the same task ID).
+  const taskTimestamps = new Map();
+  const planAttemptStarts = new Map();
+  const collectedMilestones = [];
+
+  for (const record of validRecords) {
+    const taskDetail = details.get(record.id);
+    const prOpenedAt = earliestEpochMs(
+      sanitizeOptionalEpochMs(record.prOpenedAt, now),
+      sanitizeOptionalEpochMs(taskDetail?.prOpenedAt, now),
+    );
+    const ciGreenAt = earliestEpochMs(
+      sanitizeOptionalEpochMs(record.ciGreenAt, now),
+      sanitizeOptionalEpochMs(taskDetail?.ciGreenAt, now),
+    );
+    const existingMeta = taskTimestamps.get(record.id) ?? { prOpenedAt: undefined, ciGreenAt: undefined };
+    existingMeta.prOpenedAt = earliestEpochMs(existingMeta.prOpenedAt, prOpenedAt);
+    existingMeta.ciGreenAt = earliestEpochMs(existingMeta.ciGreenAt, ciGreenAt);
+    taskTimestamps.set(record.id, existingMeta);
+
+    if (record.kind === 'session') continue;
+
+    const rawSliceRef = taskDetail?.sliceRef !== undefined ? taskDetail.sliceRef : record.sliceRef;
+    const slice = byRef.get(rawSliceRef);
+    const hasForeignSliceRef = rawSliceRef !== undefined && rawSliceRef !== null && !slice;
+
+    const attemptStartedAt = earliestEpochMs(
+      sanitizeOptionalEpochMs(record.startedAt, now),
+      sanitizeOptionalEpochMs(taskDetail?.startedAt, now),
+    );
+    if (slice && attemptStartedAt !== undefined) {
+      const startedIso = iso(attemptStartedAt);
+      if (slice.state !== 'proposed') {
+        slice.startedAt = earliestIso([slice.startedAt, startedIso]);
+      }
+      let starts = planAttemptStarts.get(slice.plan);
+      if (!starts) {
+        starts = [];
+        planAttemptStarts.set(slice.plan, starts);
+      }
+      starts.push(startedIso);
+    }
+
+    if (!hasForeignSliceRef) {
+      for (const candidatePrOpen of [
+        sanitizeOptionalEpochMs(record.prOpenedAt, now),
+        sanitizeOptionalEpochMs(taskDetail?.prOpenedAt, now),
+      ]) {
+        if (candidatePrOpen !== undefined) {
+          collectedMilestones.push({
+            kind: 'pr-opened',
+            at: iso(candidatePrOpen),
+            plan: slice?.plan ?? null,
+            sliceRef: slice?.ref ?? null,
+            prNumber: null,
+            label: defaultMilestoneLabel('pr-opened', { sliceRef: slice?.ref ?? null }),
+          });
+        }
+      }
+      for (const candidateCiGreen of [
+        sanitizeOptionalEpochMs(record.ciGreenAt, now),
+        sanitizeOptionalEpochMs(taskDetail?.ciGreenAt, now),
+      ]) {
+        if (candidateCiGreen !== undefined) {
+          collectedMilestones.push({
+            kind: 'ci-green',
+            at: iso(candidateCiGreen),
+            plan: slice?.plan ?? null,
+            sliceRef: slice?.ref ?? null,
+            prNumber: null,
+            label: defaultMilestoneLabel('ci-green', { sliceRef: slice?.ref ?? null }),
+          });
+        }
+      }
+    }
+  }
+
+  // Recompute plan startedAt and completedAt rollups after aggregating linked attempt starts,
+  // and project verified pr-merged and plan-finished milestones.
+  if (slices) {
+    for (const slice of slices.slices) {
+      if (slice.state === 'merged' && slice.mergedAt) {
+        collectedMilestones.push({
+          kind: 'pr-merged',
+          at: slice.mergedAt,
+          plan: slice.plan,
+          sliceRef: slice.ref,
+          prNumber: slice.mergePr ?? null,
+          label: defaultMilestoneLabel('pr-merged', { prNumber: slice.mergePr, sliceRef: slice.ref }),
+        });
+      }
+    }
+    for (const plan of slices.plans) {
+      const planSlices = slices.slices.filter(slice => slice.plan === plan.name);
+      const planHist = history?.plans?.get(plan.name) ?? null;
+      plan.startedAt = earliestIso([
+        plan.startedAt,
+        ...planSlices.flatMap(slice => [slice.authorizedAt, slice.startedAt]),
+        ...(planAttemptStarts.get(plan.name) ?? []),
+      ]);
+      plan.completedAt = computePlanCompletedAt(plan.state, planSlices, planHist);
+      if (plan.completedAt) {
+        collectedMilestones.push({
+          kind: 'plan-finished',
+          at: plan.completedAt,
+          plan: plan.name,
+          sliceRef: null,
+          prNumber: null,
+          label: defaultMilestoneLabel('plan-finished', { planTitle: plan.title, planName: plan.name }),
+        });
+      }
+    }
+  }
+
+  // Independently sanitize optional overlay milestones and drop foreign plan/slice references.
+  for (const rawMilestone of list(source?.milestones)) {
+    const clean = sanitizeMilestone(rawMilestone, now);
+    if (!clean) continue;
+    let resolvedPlan = null;
+    let resolvedSliceRef = null;
+    if (clean.sliceRef !== undefined) {
+      const slice = byRef.get(clean.sliceRef);
+      if (!slice) continue;
+      if (clean.plan !== undefined) {
+        const matchedPlan = planByName.get(clean.plan) ?? planBySlug.get(clean.plan);
+        if (!matchedPlan || matchedPlan.name !== slice.plan) continue;
+      }
+      resolvedPlan = slice.plan;
+      resolvedSliceRef = slice.ref;
+    } else if (clean.plan !== undefined) {
+      const matchedPlan = planByName.get(clean.plan) ?? planBySlug.get(clean.plan);
+      if (!matchedPlan) continue;
+      resolvedPlan = matchedPlan.name;
+    } else if (clean.kind === 'plan-finished') {
+      continue;
+    }
+    const prNumber = clean.prNumber ?? null;
+    const planMeta = resolvedPlan ? planByName.get(resolvedPlan) : null;
+    const label = clean.label ?? defaultMilestoneLabel(clean.kind, {
+      prNumber,
+      sliceRef: resolvedSliceRef,
+      planTitle: planMeta?.title ?? null,
+      planName: resolvedPlan,
+    });
+    collectedMilestones.push({
+      kind: clean.kind,
+      at: clean.at,
+      plan: resolvedPlan,
+      sliceRef: resolvedSliceRef,
+      prNumber,
+      label,
+    });
+  }
+
+  const milestones = deduplicateAndSortMilestones(collectedMilestones);
+
   // The ledger is in attempt order. An old failed attempt no longer owns the task.
   const latest = [...keyed(records, 'id').values()].filter(record => assignmentStates.has(record.state));
   const current = deduplicateRecords(latest, details, source?.observedAt, now);
@@ -194,6 +446,9 @@ function describeProject(entry, source, now) {
     const isSession = record.kind === 'session';
     const sessionSource = isSession && typeof record.source === 'string' && sessionSources.has(record.source)
       ? record.source : undefined;
+    const preserved = taskTimestamps.get(record.id);
+    const prOpenedAt = preserved?.prOpenedAt !== undefined ? iso(preserved.prOpenedAt) : undefined;
+    const ciGreenAt = preserved?.ciGreenAt !== undefined ? iso(preserved.ciGreenAt) : undefined;
     return {
       ...(isSession ? { id: record.id, kind: 'session' } : {}),
       title: slice?.title ?? text(task?.title) ?? 'Assignment',
@@ -204,6 +459,8 @@ function describeProject(entry, source, now) {
       assignmentObservedAt: iso(record.observedAt) ?? undefined,
       startedAt: iso(task?.startedAt),
       endedAt: iso(task?.endedAt),
+      ...(prOpenedAt ? { prOpenedAt } : {}),
+      ...(ciGreenAt ? { ciGreenAt } : {}),
       harness: text(candidate?.harness) ?? text(record.harness),
       model: text(record.actualModelId) ?? text(record.modelId),
       subscription: text(task?.subscription) ?? text(record.subscription),
@@ -236,6 +493,7 @@ function describeProject(entry, source, now) {
       },
       worktrees,
       slices,
+      milestones,
     },
     reservations: current.filter(record => activeStates.has(record.state)
       && evidenceAt(record.observedAt ?? source.observedAt, now) === 'current')

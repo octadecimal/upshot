@@ -15,6 +15,84 @@ const terminal = state => states.indexOf(state) >= 3;
 const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
 const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
 
+export const MILESTONE_KINDS = Object.freeze(['pr-opened', 'ci-green', 'pr-merged', 'plan-finished']);
+const milestoneKinds = new Set(MILESTONE_KINDS);
+const planNamePattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+const strictIsoPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
+
+export function sanitizeOptionalEpochMs(value, now) {
+  return isTime(value, now) ? value : undefined;
+}
+
+export function sanitizeMilestoneTimestamp(value, now) {
+  if (typeof value === 'number') {
+    return isTime(value, now) ? new Date(value).toISOString() : null;
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const match = strictIsoPattern.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (calendarCheck.getUTCFullYear() !== year
+    || calendarCheck.getUTCMonth() !== month - 1
+    || calendarCheck.getUTCDate() !== day) {
+    return null;
+  }
+  if (match[8] !== 'Z') {
+    const tzHour = Number(match[8].slice(1, 3));
+    const tzMinute = Number(match[8].slice(4, 6));
+    if (tzHour > 23 || tzMinute > 59) return null;
+  }
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms) || ms < 0 || ms > now) return null;
+  return new Date(ms).toISOString();
+}
+
+export function sanitizeMilestoneLabel(value) {
+  return printableField(value, 120);
+}
+
+/** Validate one optional overlay milestone entry against closed allowlists and clock bounds. */
+export function sanitizeMilestone(record, now) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+  if (typeof record.kind !== 'string' || !milestoneKinds.has(record.kind)) return null;
+  const at = sanitizeMilestoneTimestamp(record.at, now);
+  if (at === null) return null;
+  const out = { kind: record.kind, at };
+  if (record.plan !== undefined && record.plan !== null) {
+    if (typeof record.plan !== 'string' || !planNamePattern.test(record.plan) || record.plan.includes('..')) {
+      return null;
+    }
+    out.plan = record.plan;
+  }
+  if (record.sliceRef !== undefined && record.sliceRef !== null) {
+    if (!matches(record.sliceRef, sliceRefPattern)) return null;
+    out.sliceRef = record.sliceRef;
+  }
+  if (Number.isSafeInteger(record.prNumber) && record.prNumber > 0) {
+    out.prNumber = record.prNumber;
+  }
+  const label = sanitizeMilestoneLabel(record.label);
+  if (label !== undefined) {
+    out.label = label;
+  }
+  return out;
+}
+
+export function sanitizeMilestones(records, now) {
+  if (!Array.isArray(records)) return [];
+  return records.map(record => sanitizeMilestone(record, now)).filter(Boolean);
+}
+
 const STALE_LOCK_MS = 30_000;
 const LOCK_TIMEOUT_MS = 10_000;
 const SESSION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -76,8 +154,9 @@ export function sanitizeAttempt(record, observedAt, now) {
       attempt.learning = detail !== undefined ? { summary, detail } : { summary };
     }
   }
-  for (const field of ['startedAt', 'endedAt']) {
-    if (isTime(record[field], now)) attempt[field] = record[field];
+  for (const field of ['startedAt', 'endedAt', 'prOpenedAt', 'ciGreenAt']) {
+    const ts = sanitizeOptionalEpochMs(record[field], now);
+    if (ts !== undefined) attempt[field] = ts;
   }
   if (Array.isArray(record.poolIds)) attempt.poolIds = record.poolIds.filter(id => matches(id, token));
   return attempt;
@@ -103,6 +182,15 @@ function readRun(path, projectId, runId, now) {
   return { observedAt: input.observedAt, assignments };
 }
 
+function earliestEpochMs(a, b) {
+  const aOk = Number.isSafeInteger(a) && a >= 0;
+  const bOk = Number.isSafeInteger(b) && b >= 0;
+  if (aOk && bOk) return Math.min(a, b);
+  if (aOk) return a;
+  if (bOk) return b;
+  return undefined;
+}
+
 export function mergeAttempt(attempts, next) {
   const previous = attempts.get(next.attemptId);
   if (!previous) {
@@ -112,9 +200,15 @@ export function mergeAttempt(attempts, next) {
   if (previous.id !== next.id) throw new Error('Dashboard attempt ID was reused for another task.');
   const advances = next.observedAt >= previous.observedAt && states.indexOf(next.state) >= states.indexOf(previous.state);
   const selected = terminal(previous.state) ? previous : terminal(next.state) || advances ? next : previous;
-  attempts.set(next.attemptId, {
-    ...selected, firstObservedAt: Math.min(previous.firstObservedAt, next.firstObservedAt),
-  });
+  const merged = {
+    ...selected,
+    firstObservedAt: Math.min(previous.firstObservedAt, next.firstObservedAt),
+  };
+  for (const field of ['startedAt', 'prOpenedAt', 'ciGreenAt']) {
+    const preserved = earliestEpochMs(previous[field], next[field]);
+    if (preserved !== undefined) merged[field] = preserved;
+  }
+  attempts.set(next.attemptId, merged);
 }
 
 function withRunLock(lockPath, fn) {

@@ -2,6 +2,7 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeCapacityEvidence, normalizePoolId } from './capacity-store.mjs';
+import { sanitizeMilestones, sanitizeOptionalEpochMs } from './observations.mjs';
 import { privateDirectory, writePrivate } from './registry.mjs';
 
 const DEFAULT_ASSETS_DIR = fileURLToPath(new URL('../../assets/work-dashboard/', import.meta.url));
@@ -106,8 +107,9 @@ function sanitizeOverlayAssignment(record, now) {
   if (rationale !== undefined) out.rationale = rationale;
   const learning = sanitizeLearning(record.learning);
   if (learning !== undefined) out.learning = learning;
-  for (const field of ['startedAt', 'endedAt', 'observedAt', 'firstObservedAt']) {
-    if (isTime(record[field], now)) out[field] = record[field];
+  for (const field of ['startedAt', 'endedAt', 'prOpenedAt', 'ciGreenAt', 'observedAt', 'firstObservedAt']) {
+    const ts = sanitizeOptionalEpochMs(record[field], now);
+    if (ts !== undefined) out[field] = ts;
   }
   if (Array.isArray(record.poolIds)) {
     out.poolIds = record.poolIds.filter(id => safeToken(id)).map(normalizePoolId);
@@ -150,8 +152,9 @@ function sanitizeOverlayProject(project, registeredIds, now) {
       const title = printable(task.title, 160);
       if (title !== undefined) clean.title = title;
       if (typeof task.sliceRef === 'string' && SLICE_REF.test(task.sliceRef)) clean.sliceRef = task.sliceRef;
-      for (const field of ['startedAt', 'endedAt']) {
-        if (isTime(task[field], now)) clean[field] = task[field];
+      for (const field of ['startedAt', 'endedAt', 'prOpenedAt', 'ciGreenAt']) {
+        const ts = sanitizeOptionalEpochMs(task[field], now);
+        if (ts !== undefined) clean[field] = ts;
       }
       const subscription = printable(task.subscription, 80);
       if (subscription !== undefined) clean.subscription = subscription;
@@ -179,6 +182,10 @@ function sanitizeOverlayProject(project, registeredIds, now) {
         return clean;
       });
     if (decisions.length > 0) out.decisions = decisions;
+  }
+  if (Array.isArray(project.milestones)) {
+    const milestones = sanitizeMilestones(project.milestones, now);
+    if (milestones.length > 0) out.milestones = milestones;
   }
   return out;
 }

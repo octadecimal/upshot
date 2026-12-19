@@ -70,6 +70,7 @@ HELPERS: dict[str, Helper] = {
     "tools/dashboard/codex-capacity.mjs": Helper("plan tools"),
     "tools/dashboard/hooks-config.mjs": Helper("plan tools"),
     "tools/dashboard/observations.mjs": Helper("plan tools"),
+    "tools/dashboard/plan-history.mjs": Helper("plan tools"),
     "tools/dashboard/plan-source.mjs": Helper("plan tools"),
     "tools/dashboard/registry.mjs": Helper("plan tools"),
     "tools/dashboard/snapshot.mjs": Helper("plan tools"),
@@ -1199,7 +1200,7 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
                                   check=lambda view: None if 'id="slice-snapshot"' in view else "missing slice browser"))
         command = [
             node, "--test", "tests/dashboard-api.test.mjs", "tests/dashboard-capacity-store.test.mjs",
-            "tests/dashboard-integration.test.mjs", "tests/t3-dashboard.test.mjs",
+            "tests/dashboard-integration.test.mjs", "tests/plan-history.test.mjs", "tests/t3-dashboard.test.mjs",
         ]
         settle(problems, run_step("plan tools: dashboard integration", command, env, ROOT))
         command = [

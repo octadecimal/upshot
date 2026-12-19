@@ -404,34 +404,52 @@ function loadWorkingTreePlans(root) {
   }
 }
 
+function resolveLocalHistoryAnchor(root, headOid) {
+  const hasRemoteRef = readOptionalGitLine(
+    root,
+    ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes'],
+  ).length > 0;
+  if (hasRemoteRef) return null;
+  const currentBranch = readOptionalGitLine(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  if (!DEFAULT_BRANCH_NAMES.has(currentBranch)) return null;
+  if (!isPlansTreeClean(root)) return null;
+  return { commitOid: headOid, source: currentBranch };
+}
+
 /**
  * Load plans for a registered project root. When the root is a verified Git repository cleanly
  * behind its local remote-tracking default branch, read plans from that local Git ref without
- * network access or repository writes.
+ * network access or repository writes. Also returns a verified default-branch `historyAnchor`
+ * for passive Git plan-history inspection, or `null` when no verified default-branch commit exists.
  */
 export function loadProjectPlans(root, { gitRoot } = {}) {
-  if (!isLocalPath(root)) return { loaded: null, sources: {} };
+  if (!isLocalPath(root)) return { loaded: null, sources: {}, historyAnchor: null };
   try {
-    if (canonicalPath(root) !== root) return { loaded: null, sources: {} };
+    if (canonicalPath(root) !== root) return { loaded: null, sources: {}, historyAnchor: null };
   } catch {
-    return { loaded: null, sources: {} };
+    return { loaded: null, sources: {}, historyAnchor: null };
   }
 
   const headOid = gitRoot !== undefined
     ? (gitRoot && gitRoot.top === root ? gitRoot.headOid : null)
     : verifyRootAndHead(root);
   if (!headOid) {
-    return { loaded: loadWorkingTreePlans(root), sources: {} };
+    return { loaded: loadWorkingTreePlans(root), sources: {}, historyAnchor: null };
   }
 
   const resolved = resolveDefaultRef(root, headOid);
   if (!resolved) {
-    return { loaded: loadWorkingTreePlans(root), sources: {} };
+    return {
+      loaded: loadWorkingTreePlans(root),
+      sources: {},
+      historyAnchor: resolveLocalHistoryAnchor(root, headOid),
+    };
   }
 
+  const remoteHistoryAnchor = { commitOid: resolved.defaultOid, source: resolved.shortRef };
   const counts = revListCounts(root, resolved.headOid, resolved.defaultOid);
   if (!counts || counts.right === 0) {
-    return { loaded: loadWorkingTreePlans(root), sources: {} };
+    return { loaded: loadWorkingTreePlans(root), sources: {}, historyAnchor: remoteHistoryAnchor };
   }
 
   const ahead = counts.left;
@@ -441,6 +459,7 @@ export function loadProjectPlans(root, { gitRoot } = {}) {
     return {
       loaded: loadWorkingTreePlans(root),
       sources: { plansCheckoutBehind: behind, plansBehindRef: resolved.shortRef },
+      historyAnchor: remoteHistoryAnchor,
     };
   }
 
@@ -449,20 +468,23 @@ export function loadProjectPlans(root, { gitRoot } = {}) {
     return {
       loaded: remote.loaded,
       sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },
+      historyAnchor: remoteHistoryAnchor,
     };
   }
   if (remote.status === 'refused') {
-    return { loaded: null, sources: {} };
+    return { loaded: null, sources: {}, historyAnchor: null };
   }
   if (remote.status === 'missing') {
     return {
       loaded: null,
       sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },
+      historyAnchor: remoteHistoryAnchor,
     };
   }
 
   return {
     loaded: loadWorkingTreePlans(root),
     sources: { plansCheckoutBehind: behind, plansBehindRef: resolved.shortRef },
+    historyAnchor: remoteHistoryAnchor,
   };
 }
