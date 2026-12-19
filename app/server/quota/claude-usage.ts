@@ -1,3 +1,5 @@
+import { canReset, SESSION, WEEK } from "./reading.ts";
+
 /** One limit, as the text of `/usage` gives it. `model` names the model family that has a limit of its own. */
 export interface UsageLimit {
   window: "five_hour" | "seven_day";
@@ -16,10 +18,7 @@ const FAMILY = /^([A-Za-z]{2,20})(?: only)?$/;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-/** The longest time until each window resets, with a moment for a clock that differs. */
-const LONGEST = { five_hour: 5 * HOUR + 5 * MINUTE, seven_day: 7 * DAY + 5 * MINUTE };
+const LENGTHS = { five_hour: SESSION, seven_day: WEEK };
 
 /**
  * Reads the limits from the text that `/usage` prints, or gives null when anything in them is not in the known
@@ -49,7 +48,7 @@ function readLimit(line: string, now: number): UsageLimit | null {
   if (used > 100 || others.length > 0) return null;
   // A window that nothing was used of has not begun, so it has no end either.
   if (reset === undefined) return used === 0 ? { window, model, used, resetAt: null } : null;
-  const resetAt = readReset(reset, now, LONGEST[window]);
+  const resetAt = readReset(reset, now, LENGTHS[window]);
   return resetAt === null ? null : { window, model, used, resetAt };
 }
 
@@ -57,7 +56,7 @@ function readLimit(line: string, now: number): UsageLimit | null {
  * The next moment that the text can mean, or null when that is further away than the window is long. Claude Code
  * leaves out the date of a reset within a day, and the year when it is this one.
  */
-function readReset(text: string, now: number, longest: number): number | null {
+function readReset(text: string, now: number, length: number): number | null {
   const [, month, day, year, hours, minutes = "0", half, zone = ""] = RESET.exec(text) ?? [];
   if (hours === undefined || Number(hours) < 1 || Number(hours) > 12 || Number(minutes) > 59) return null;
   const hour = Number(hours) % 12 + (half === "pm" ? 12 : 0);
@@ -72,7 +71,7 @@ function readReset(text: string, now: number, longest: number): number | null {
     if (month !== undefined && (monthIndex < 0 || wallClock(at, zone)?.day !== Number(day))) return null;
     // Just after a reset, its time would be taken for tomorrow's.
     if (month === undefined && at <= now && now - at < 2 * MINUTE) return null;
-    if (at > now) return at - now <= longest ? at : null;
+    if (at > now) return canReset(at, { observedAt: now, length }) ? at : null;
   }
   return null;
 }

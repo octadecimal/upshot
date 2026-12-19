@@ -13,9 +13,15 @@ const FAKE = new URL("fake-provider.ts", import.meta.url).href;
 const isWindows = process.platform === "win32";
 export const PROGRAMS = { codex: "codex", claude: "claude", antigravity: "agy" } as const;
 
-/** The `.cmd` file that npm writes for a package's command on Windows. */
+const SHIM_START = "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n";
+/** The `.cmd` file that npm writes on Windows for a package's command that Node.js runs. */
 export function npmShim(target: string): string {
-  return `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*\r\n`;
+  return `${SHIM_START}\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*\r\n`;
+}
+
+/** The one that it writes for a command that names no program to run it with. */
+export function npmProgramShim(target: string): string {
+  return `${SHIM_START}"%dp0%\\${target}"   %*\r\n`;
 }
 
 const entrySchema = z.object({ args: z.array(z.string()), env: z.record(z.string(), z.string()), cwd: z.string() });

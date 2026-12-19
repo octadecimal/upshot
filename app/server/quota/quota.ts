@@ -75,7 +75,7 @@ export class Quota {
     const asked = now();
     const hasReading = () => {
       const at = this.#store.get(provider).reading?.observedAt ?? -Infinity;
-      return at >= asked || (at <= now() && now() - at <= maxAge);
+      return at <= now() && (at >= asked || now() - at <= maxAge);
     };
     while (!hasReading()) {
       const record = this.#store.get(provider);
@@ -126,11 +126,15 @@ export class Quota {
     return evidenceOf(this.#store.list(), this.#stored().capacity, now);
   }
 
-  /** The pools and the cost of a route. Without a reader, the one subscription that has stored readings is meant. */
+  /**
+   * The pools and the cost of a route. The reader's subscription is meant while the reader is on or has readings
+   * of it, and otherwise the one that has stored readings.
+   */
   route(route: Route, evidence: Evidence): RouteEvidence {
-    const { scope } = this.#store.get(route.provider);
-    const [stored, ...others] = scope === null ? this.#stored().scopes[route.provider] : [];
-    return routeOf(route, evidence, scope ?? (others.length === 0 ? stored : null) ?? null);
+    const { state, scope, reading } = this.#store.get(route.provider);
+    const stored = this.#stored().scopes[route.provider];
+    const isMeant = scope !== null && (state === "on" || reading !== null || stored.includes(scope));
+    return routeOf(route, evidence, isMeant ? scope : stored.length === 1 ? stored[0] ?? null : null);
   }
 
   #stored(): ReturnType<typeof readStored> {

@@ -10,6 +10,8 @@ const ARGUMENTS = ["-p", "/usage", "--output-format", "json", "--safe-mode", "--
 const SIGNED_OUT = /\/login|not logged in/i;
 
 const envelopeSchema = z.looseObject({ type: z.literal("result") });
+/** The fields of `usage` that have a word and no count. */
+const DESCRIPTIONS = new Set(["service_tier", "inference_geo", "speed"]);
 const usedNothingSchema = z.object({ total_cost_usd: z.number(), num_turns: z.number(), usage: z.looseObject({ input_tokens: z.number(), output_tokens: z.number() }) });
 
 /** Reads Claude's limits from `/usage`, which Claude Code answers by itself, without the model. */
@@ -30,16 +32,20 @@ export async function readClaude(context: ReaderContext): Promise<Outcome> {
 /** Why the reader must not run again, or null when the envelope shows that the run used nothing. */
 function costOf(envelope: z.infer<typeof envelopeSchema>): NoReading | null {
   const { total_cost_usd: cost, num_turns: turns, usage, modelUsage } = envelope;
-  const models = z.record(z.string(), z.unknown()).safeParse(modelUsage).data ?? {};
-  const used = [cost, turns, ...tokensIn(usage), Object.keys(models).length];
-  if (used.some((value) => typeof value === "number" && value !== 0)) return { problem: "spent", stop: true };
-  return usedNothingSchema.safeParse(envelope).success ? null : { problem: "unproven", stop: true };
+  // Each model that was used has an entry here, whatever the entry says.
+  const models = typeof modelUsage === "object" && modelUsage !== null ? Object.keys(modelUsage).length : modelUsage;
+  const signs = signsOf([cost, turns, usage, models]);
+  if (signs.includes("spent")) return { problem: "spent", stop: true };
+  return signs.length === 0 && usedNothingSchema.safeParse(envelope).success ? null : { problem: "unproven", stop: true };
 }
 
-/** Every count of tokens, at any depth, because a later version may add one. */
-function tokensIn(value: unknown): unknown[] {
-  const fields = z.record(z.string(), z.unknown()).safeParse(value).data ?? {};
-  return Object.entries(fields).flatMap(([name, field]) => /tokens/i.test(name) && typeof field === "number" ? [field] : tokensIn(field));
+/** What speaks against a free run, at any depth. A later version may add a count, so all that is not zero or empty does. */
+function signsOf(value: unknown, name = ""): ("spent" | "unproven")[] {
+  if (value === undefined || value === null || value === 0 || value === "" || value === false) return [];
+  if (typeof value === "number") return ["spent"];
+  if (typeof value === "string" && DESCRIPTIONS.has(name)) return [];
+  if (typeof value !== "object") return ["unproven"];
+  return Object.entries(value).flatMap(([field, inner]) => signsOf(inner, field));
 }
 
 function poolsOf(limits: readonly UsageLimit[], scope: string) {

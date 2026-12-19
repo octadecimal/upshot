@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { quotaReaderSchema, READER_PROVIDERS, readerProblemSchema, type ReaderProvider, readerProviderSchema } from "../../shared/quota.ts";
 import type { Database } from "../database/index.ts";
-import { type Outcome, type Reading, readingSchema } from "./reading.ts";
+import { parseJson } from "./programs.ts";
+import { momentSchema, type Outcome, type Reading, readingSchema } from "./reading.ts";
 
 const MINUTE = 60_000;
 /** A run ends after 20 seconds. The rest is for what it takes to end it. */
@@ -33,13 +34,14 @@ export interface ReaderRecord {
   claimedUntil: number | null;
 }
 
-const time = z.int().nullable();
+/** A moment that no date has is left out, and the reader then runs again soon. */
+const time = momentSchema.nullable().catch(null);
 const rowSchema = z.object({
   provider: readerProviderSchema, state: quotaReaderSchema.shape.state, scope: z.string(),
   credits: z.int().nullable(), credits_at: time, problem: readerProblemSchema.nullable(), needs: z.string().nullable(),
   failures: z.int(), tried_at: time, run_until: time,
   // A reading that another version wrote in another form is read again soon.
-  reading: z.string().transform((text): unknown => JSON.parse(text)).pipe(readingSchema).nullable().catch(null),
+  reading: z.string().transform(parseJson).pipe(readingSchema).nullable().catch(null),
 });
 
 /** The readers' settings and their last readings, which the server and the commands share. */
@@ -51,9 +53,9 @@ export class ReaderStore {
     this.#database = database;
   }
 
-  /** Every provider, also one that nobody has turned on yet. */
+  /** Every provider, also one that nobody has turned on yet. A row that cannot be read counts as one, so that it stops no other. */
   list(): ReaderRecord[] {
-    const rows = this.#database === null ? [] : this.#database.read((sql) => z.array(rowSchema).parse(sql.prepare("SELECT * FROM quota_readers").all()));
+    const rows = this.#database === null ? [] : this.#database.read((sql) => sql.prepare("SELECT * FROM quota_readers").all()).flatMap((row) => rowSchema.safeParse(row).data ?? []);
     return READER_PROVIDERS.map((provider) => {
       const row = rows.find((one) => one.provider === provider);
       if (row === undefined) {
@@ -70,11 +72,11 @@ export class ReaderStore {
     return record;
   }
 
-  /** Turns a reader on, or lets one that stopped start over. A reading from another scope is dropped. */
+  /** Turns a reader on, or lets one that stopped start over. The reading and the answer about credits are of one scope. */
   enable(provider: ReaderProvider, { scope, canSpendCredits }: { scope: string; canSpendCredits: boolean | undefined }, now: number): void {
     this.#write((sql) => {
       sql.prepare(`INSERT INTO quota_readers (provider, state, scope) VALUES (?1, 'on', ?2) ON CONFLICT (provider) DO UPDATE SET
-        state = 'on', reading = CASE WHEN scope = ?2 THEN reading END, scope = ?2,
+        state = 'on', reading = CASE WHEN scope = ?2 THEN reading END, credits = CASE WHEN scope = ?2 THEN credits END, scope = ?2,
         problem = NULL, needs = NULL, failures = 0, unproven = 0, tried_at = NULL, run = NULL, run_until = NULL`).run(provider, scope);
       if (canSpendCredits !== undefined) {
         sql.prepare("UPDATE quota_readers SET credits = ?, credits_at = ? WHERE provider = ?").run(canSpendCredits ? 1 : 0, now, provider);
@@ -82,10 +84,10 @@ export class ReaderStore {
     });
   }
 
-  /** Turns a reader off and drops its reading. The scope and the answer about credits stay for the next time. */
+  /** Turns a reader off and drops what it read. The scope and the person's answer about Claude's credits stay for the next time. */
   disable(provider: ReaderProvider): void {
     this.#write((sql) => {
-      sql.prepare(`UPDATE quota_readers SET state = 'off', reading = NULL, problem = NULL, needs = NULL, failures = 0, unproven = 0,
+      sql.prepare(`UPDATE quota_readers SET state = 'off', reading = NULL, credits = CASE provider WHEN 'claude' THEN credits END, problem = NULL, needs = NULL, failures = 0, unproven = 0,
         tried_at = NULL, run = NULL, run_until = NULL WHERE provider = ?`).run(provider);
     });
   }
@@ -145,7 +147,7 @@ export function isDue(record: ReaderRecord, now: number, interval: number): bool
   return triedAt === null || triedAt > now || now - triedAt >= Math.max(interval, pause);
 }
 
-/** Whether credits can be spent, or null when nothing says it or it was said too long ago. */
-export function creditsOf({ credits }: ReaderRecord, now: number): boolean | null {
-  return credits !== null && now < credits.until ? credits.canSpend : null;
+/** Whether credits can be spent, or null when nothing says it now. What was learned or said counts only while the reader is on. */
+export function creditsOf({ state, credits }: ReaderRecord, now: number): boolean | null {
+  return state === "on" && credits !== null && credits.at <= now && now < credits.until ? credits.canSpend : null;
 }

@@ -11,9 +11,21 @@ export interface MissingProgram {
 }
 
 const ENDINGS = [".com", ".exe", ".bat", ".cmd"];
-/** The last line of the file that npm writes: the script, or the program, beside it. */
-const NPM_TARGET = /"%(?:dp0%|~dp0)\\([^"%]+)"\s+%\*\s*$/;
-const NPM_ARGUMENTS = /"%_prog%"\s+[^"\s]/;
+const SHIM_START = ["@ECHO off", "GOTO start", ":find_dp0", "SET dp0=%~dp0", "EXIT /b", ":start", "SETLOCAL", "CALL :find_dp0", ""].join("\n");
+/**
+ * The two files that npm writes, as the text before and after the path of what they start. The first one runs a
+ * script with Node.js, and the second one runs a program. Any other word in them could change what they do.
+ */
+const NODE_SHIM = [`${SHIM_START}
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+  SET PATHEXT=%PATHEXT:;.JS;=;%
+)
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\`, '" %*\n'] as const;
+const PROGRAM_SHIM = [`${SHIM_START}"%dp0%\\`, '"   %*\n'] as const;
 
 /**
  * Finds a program on the search path. Windows can start a `.cmd` file only through a shell, which changes some
@@ -37,13 +49,14 @@ export function findProgram(name: string, path: string | undefined, platform: No
 }
 
 function behind(shim: string): FoundProgram | null {
-  const text = readFileSync(shim, "utf8");
-  const [, target] = NPM_TARGET.exec(text) ?? [];
-  if (target === undefined || NPM_ARGUMENTS.test(text)) return null;
-  const file = join(dirname(shim), ...target.split("\\"));
-  if (!isFile(file)) return null;
-  if (extname(file) === ".exe") return { command: [file], file };
-  return [".js", ".cjs", ".mjs"].includes(extname(file)) ? { command: [process.execPath, file], file } : null;
+  const text = readFileSync(shim, "utf8").replaceAll("\r\n", "\n");
+  const [script, program] = [NODE_SHIM, PROGRAM_SHIM].map(([before, after]) => {
+    const target = text.startsWith(before) && text.endsWith(after) ? text.slice(before.length, -after.length) : "";
+    return /^[^"%\n]+$/.test(target) ? join(dirname(shim), ...target.split("\\")) : undefined;
+  });
+  if (script !== undefined) return isFile(script) ? { command: [process.execPath, script], file: script } : null;
+  if (program === undefined || !isFile(program)) return null;
+  return [".com", ".exe"].includes(extname(program).toLowerCase()) ? { command: [program], file: program } : null;
 }
 
 function isFile(path: string): boolean {

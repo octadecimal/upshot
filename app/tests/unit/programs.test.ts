@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { findProgram, runProgram } from "../../server/programs/index.ts";
 import { newHome } from "./fixtures.ts";
-import { isRunning, npmShim, until } from "./provider-fixture.ts";
+import { isRunning, npmProgramShim, npmShim, until } from "./provider-fixture.ts";
 
 const NODE = process.execPath;
 process.env["NOT_FOR_PROGRAMS"] = "of this process";
@@ -37,9 +37,18 @@ test("on Windows an npm command is started through the script behind it, with th
   assert.deepEqual(find("win32", folder), { command: [NODE, script], file: script });
 });
 
+for (const name of ["codex", "codex.JS", "codex.cjs"]) {
+  test(`on Windows an npm command whose script is called ${name} is started with this Node.js`, () => {
+    const script = join(folderWith({ [`pkg/${name}`]: "" }), "pkg", name);
+    const folder = join(script, "..", "..", "bin");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "codex.cmd"), npmShim(`..\\pkg\\${name}`));
+    assert.deepEqual(find("win32", folder), { command: [NODE, script], file: script });
+  });
+}
+
 test("on Windows an npm command that starts a program leads to that program", () => {
-  const shim = '@ECHO off\r\nSETLOCAL\r\nCALL :find_dp0\r\n"%dp0%\\node_modules\\pkg\\codex.exe"   %*\r\n';
-  const folder = folderWith({ "codex.cmd": shim, "node_modules/pkg/codex.exe": "" });
+  const folder = folderWith({ "codex.cmd": npmProgramShim("node_modules\\pkg\\codex.exe"), "node_modules/pkg/codex.exe": "" });
   const program = join(folder, "node_modules", "pkg", "codex.exe");
   assert.deepEqual(find("win32", folder), { command: [program], file: program });
 });
@@ -48,6 +57,14 @@ for (const [what, files] of [
   ["a batch file of another kind", { "codex.cmd": "@echo off\r\ncall other.bat %*\r\n" }],
   ["an npm command whose script is gone", { "codex.cmd": npmShim("node_modules\\gone.js") }],
   ["a .bat file", { "codex.bat": "" }],
+  ["an npm command that starts a script without Node.js", { "codex.cmd": npmProgramShim("helper.js"), "helper.js": "" }],
+  ["an npm command that starts another batch file", { "codex.cmd": npmProgramShim("other.cmd"), "other.cmd": "" }],
+  ["a file that runs another program", { "codex.cmd": '"C:\\Python\\python.exe" "%~dp0\\helper.js" %*\r\n', "helper.js": "" }],
+  ["an npm command with a quoted argument for Node.js", { "codex.cmd": npmShim("cli.js").replace('"%_prog%"  ', '"%_prog%" "--no-deprecation" '), "cli.js": "" }],
+  ["an npm command with an argument for Node.js", { "codex.cmd": npmShim("cli.js").replace('"%_prog%"  ', '"%_prog%" --no-deprecation '), "cli.js": "" }],
+  ["an npm command for another interpreter", { "codex.cmd": npmShim("cli.js").replaceAll("node", "python"), "cli.js": "" }],
+  ["an npm command that sets a variable", { "codex.cmd": npmShim("cli.js").replace("CALL :find_dp0\r\n", "CALL :find_dp0\r\n@SET MODE=1\r\n"), "cli.js": "" }],
+  ["an npm command that somebody added to", { "codex.cmd": `${npmShim("cli.js")}call other.bat\r\n`, "cli.js": "" }],
 ] as const) {
   test(`on Windows ${what} is not supported, because it needs a shell`, () => {
     assert.deepEqual(find("win32", folderWith(files), folderWith({ "codex.exe": "" })), { problem: "unsupported-install" });

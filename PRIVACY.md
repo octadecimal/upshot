@@ -673,7 +673,8 @@ Each part below says what the preview does with your data once that part exists.
     already has, as it does when you use it. Upshot sends nothing of its own, and it never
     reads, refreshes or stores a sign-in or a credential file. It tells Claude Code to run
     no hooks and to save no session, and it passes on no API key. If a reply from Claude
-    Code shows a cost, a turn or a token, the reader turns itself off and says why.
+    Code shows a cost, a turn or a token, or anything in those fields that is not clearly
+    zero, the reader turns itself off and says why.
   - **What is kept.** `dashboard.sqlite` holds, for each provider, whether you turned it on,
     the name of the subscription as Upshot stores it, the last reading with each limit's
     percentage and reset time, when it was last read, why the last try failed, and whether
@@ -682,8 +683,9 @@ Each part below says what the preview does with your data once that part exists.
     Upshot reads the one key `useG1Credits` in its settings file. Your name and address are
     not kept.
   - **Your control.** `upshot dashboard next quota disable <provider>` turns a reader off and
-    deletes its reading. Your answer about credits and the subscription's name stay until you
-    delete the file.
+    deletes its reading and what it learned about credits. The subscription's name and your
+    own answer about Claude's credits stay in the file, and the answer counts only while the
+    reader is on. Choosing another subscription deletes the answer too.
 - **Projects, plans and running work.** The server that `upshot dashboard next` starts
   reads the same files as today's dashboard, for as long as it runs: your registered
   projects, reported tasks and capacity readings. No page shows them yet. With read-only

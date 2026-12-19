@@ -3,7 +3,7 @@ import { z } from "zod";
 import { scopeSchema } from "../../shared/quota.ts";
 import { codexRoutingEvidence } from "../library/index.ts";
 import { askProgram, parseJson, type ReaderContext } from "./programs.ts";
-import { type NoReading, type Outcome, poolOf, type Reading } from "./reading.ts";
+import { canReset, type NoReading, type Outcome, poolOf, type Reading } from "./reading.ts";
 
 const ACCOUNT = 2;
 const LIMITS = 3;
@@ -15,8 +15,10 @@ const ASK_LIMITS = lineOf({ id: LIMITS, method: "account/rateLimits/read" });
 /** An answer to a question. A message with a method is the server's own. */
 const answerSchema = z.object({ id: z.int(), method: z.undefined().optional(), result: z.unknown().optional(), error: z.unknown().optional() });
 const accountSchema = z.object({ account: z.looseObject({ type: z.string() }).nullable() });
+const MINUTE = 60_000;
+const LONGEST = 366 * 24 * 60;
 const windowSchema = z.object({
-  usedPercent: z.number().min(0).max(100), windowDurationMins: z.int().positive(), resetsAt: z.int().positive().nullish(),
+  usedPercent: z.number().min(0).max(100), windowDurationMins: z.int().positive().max(LONGEST), resetsAt: z.int().positive().nullish(),
 });
 /** Only whether credits can be spent is taken from them. The amounts are left where they came from. */
 const creditsSchema = z.object({ hasCredits: z.boolean(), unlimited: z.boolean() }).transform(({ hasCredits, unlimited }) => hasCredits || unlimited);
@@ -75,10 +77,13 @@ function refusalOf(given: unknown): NoReading | null {
 function limitsOf({ given, observedAt }: { given: unknown; observedAt: number }, scope: string): Outcome {
   const { data: limits } = limitsSchema.safeParse(given);
   if (limits === undefined) return { problem: "unknown-reply" };
-  const { pools, observations } = evidenceSchema.parse(codexRoutingEvidence({ version: 1, subscription: scope, observedAt, result: limits }, observedAt));
-  // The 3.x function leaves out a window that it does not accept, such as one whose reset has passed.
-  if (observations.length !== pools.flatMap(({ windows }) => windows).length) return { problem: "unknown-reply" };
   const buckets = [limits.rateLimits, ...Object.values(limits.rateLimitsByLimitId ?? {})];
+  const windows = buckets.flatMap(({ primary, secondary }) => [primary ?? [], secondary ?? []].flat());
+  const isKnown = windows.every(({ resetsAt, windowDurationMins }) => !resetsAt || canReset(resetsAt * 1000, { observedAt, length: windowDurationMins * MINUTE }));
+  if (!isKnown) return { problem: "unknown-reply" };
+  const { pools, observations } = evidenceSchema.parse(codexRoutingEvidence({ version: 1, subscription: scope, observedAt, result: limits }, observedAt));
+  // The 3.x function leaves out a window that it does not accept.
+  if (observations.length !== pools.flatMap((pool) => pool.windows).length) return { problem: "unknown-reply" };
   const read: Reading["pools"] = pools.filter(({ windows }) => windows.length > 0).map(({ id }) => poolOf(id, {
     canSpendCredits: buckets.findLast(({ limitId }) => id === `codex-chatgpt:${scope}:${limitId ?? ""}`)?.creditsSpendable ?? null,
     windows: observations.filter(({ poolId }) => poolId === id).map(({ window, remaining, resetAt }) => ({ window, remaining, resetAt: resetAt ?? null })),

@@ -26,9 +26,12 @@ export interface RouteEvidence extends Route {
   cost: Cost;
 }
 
-/** Whether what 3.x stored about a window counts beside a collected reading of its pool: only when it is newer. */
-export function storedCounts(storedAt: number | null, collectedAt: number): boolean {
-  return storedAt !== null && storedAt > collectedAt;
+/**
+ * Whether what 3.x stored about a window counts beside a collected reading of its pool: only when it is newer, or
+ * when the collected one is from before the clock was set back and so has no age.
+ */
+export function storedCounts(storedAt: number | null, collectedAt: number, now: number): boolean {
+  return storedAt !== null && (storedAt > collectedAt || collectedAt > now);
 }
 
 /** Joins the stored and the collected readings, so that each window of a pool has the newer one. */
@@ -37,8 +40,8 @@ export function evidenceOf(records: readonly ReaderRecord[], stored: Capacity, n
   let observations: Observation[] = stored.observations;
   for (const { observedAt, pools: collected } of records.flatMap(({ reading }) => reading ?? [])) {
     for (const { id, name, subscription, windows } of collected) {
-      const newer = observations.filter((one) => one.poolId === id && storedCounts(one.observedAt, observedAt));
-      const read = windows.filter(({ window }) => !newer.some((one) => one.window === window)).map(({ window, remaining, resetAt }) => ({
+      const newer = observations.filter((one) => one.poolId === id && storedCounts(one.observedAt, observedAt, now));
+      const read = observedAt > now ? [] : windows.filter(({ window }) => !newer.some((one) => one.window === window)).map(({ window, remaining, resetAt }) => ({
         poolId: id, window, source: "telemetry", observedAt, remaining, unit: "%", ...(resetAt === null ? {} : { resetAt }),
       }));
       observations = [...observations.filter(({ poolId }) => poolId !== id), ...newer, ...read];
@@ -63,8 +66,9 @@ function costOf(pool: Capacity["pools"][number], { records, observations, now }:
     return z.object({ cost: costSchema }).parse(antigravityRoutingEvidence({ version: 1, account: scope, observedAt: now, groups: {}, creditOveragesOff: isOff }, now)).cost;
   }
   if (provider === "other") return null;
-  const isFresh = record?.reading !== null && record?.reading !== undefined && now - record.reading.observedAt < MAX_AGE;
-  const reported = isFresh ? record.reading?.pools.find(({ id }) => id === pool.id)?.canSpendCredits : null;
+  const reading = record?.state === "on" ? record.reading : null;
+  const isFresh = reading !== null && reading.observedAt <= now && now - reading.observedAt < MAX_AGE;
+  const reported = isFresh ? reading.pools.find(({ id }) => id === pool.id)?.canSpendCredits : null;
   const spendable = provider === "claude" && record !== undefined ? creditsOf(record, now) : reported;
   return costSchema.parse(allowanceCost({ pool, observations, spendable: spendable ?? undefined, now, maxAgeMs: MAX_AGE }));
 }

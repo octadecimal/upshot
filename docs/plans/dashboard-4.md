@@ -645,6 +645,12 @@ Rules:
 - A new limit, field or window needs a reader change. Never turn an unknown one into a number, and
   never turn a missing reading into zero.
 - A pool's cost comes from its provider's 3.x rule. Null means unknown and is never read as included.
+- What is known about credits belongs to one scope and counts only while its reader is on. Turning a
+  reader off keeps only the person's answer about Claude, which counts again once the reader is on.
+- A reading or an answer from after `now` has no age. It is not fresh and proves no cost.
+- Give a new window its length and check its reset with `canReset`. One stored value that cannot be
+  used must never keep the other readings from the section.
+- `findProgram` accepts a `.cmd` file only when the whole file is one that npm writes.
 - Test a reader with `fakeProviders` in `app/tests/unit/provider-fixture.ts`. Commit only invented
   samples, and never call a real provider.
 

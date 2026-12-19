@@ -278,6 +278,22 @@ test("a clock that was set back does not keep the reader waiting", async (t) => 
   await collector.close();
 });
 
+test("a reading from before the clock was set back is not fresh", async (t) => {
+  const { quota, runs, reader } = setUp(t);
+  quota.enable({ provider: "codex" });
+  const first = quota.readNow("codex", 0);
+  await turn();
+  await runs[0]?.end(readingOf("codex"));
+  await first;
+  t.mock.timers.setTime(START - 120 * MINUTE);
+  const second = quota.readNow("codex", 60 * MINUTE);
+  await turn();
+  assert.equal(runs.length, 2);
+  await runs[1]?.end(readingOf("codex"));
+  assert.equal(await second, true);
+  assert.equal(reader("codex").readAt, new Date(START - 120 * MINUTE).toISOString());
+});
+
 const manual = (home: string, scope: string) => {
   saveCapacity(`${home}/.upshot-dashboard`, "manual", { version: 1, observedAt: Date.now(), scope, pools: [{ targetProvider: "claude", windows: [{ window: "seven_day", remaining: 70 }] }] }, Date.now());
 };
@@ -313,5 +329,12 @@ test("the answer about Claude's credits counts for 30 days from its date", async
   await pass(5 * SECOND);
   quota.enable({ provider: "claude" });
   assert.equal(reader("claude").credits?.at, at, "turning it on again without an answer keeps the old one");
+  quota.disable("claude");
+  quota.enable({ provider: "claude" });
+  assert.equal(reader("claude").credits?.at, at, "and so does turning it off and on");
+  quota.enable({ provider: "claude", scope: "work" });
+  assert.equal(reader("claude").credits, null, "the answer was about another subscription");
+  quota.enable({ provider: "claude", scope: "home", canSpendCredits: true });
+  assert.equal(reader("claude").credits?.canSpend, true);
   assert.throws(() => quota.enable({ provider: "codex", canSpendCredits: true }), /only.*Claude/i);
 });

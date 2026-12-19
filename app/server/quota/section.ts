@@ -23,7 +23,7 @@ export function addReadings({ coverage, pools }: QuotaSection, records: readonly
 }
 
 function windowsOf({ windows }: Reading["pools"][number], observedAt: number, stored: readonly QuotaWindow[], now: number): QuotaWindow[] {
-  const newer = stored.filter((one) => storedCounts(one.observedAt === null ? null : Date.parse(one.observedAt), observedAt));
+  const newer = stored.filter((one) => storedCounts(one.observedAt === null ? null : Date.parse(one.observedAt), observedAt, now));
   const current = windows.map(({ window, remaining, resetAt }): QuotaWindow => {
     const saved = newer.find((one) => one.window === window);
     if (saved !== undefined) return saved;

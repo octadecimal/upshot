@@ -75,6 +75,25 @@ test("turning Claude on reads it once, asks about credits, and the answer is sho
   assert.deepEqual(routes.map(({ model, poolIds }) => [model, poolIds.length]), [["claude-fable-5-2", 2], ["claude-opus-5-5", 1]]);
 });
 
+test("an answer about credits is asked for again when another subscription is read", async () => {
+  const fakes = fakeProviders();
+  fakes.set("claude", usage(0));
+  const costs = async () => printed((await quota(fakes, "read", "--route", "claude:claude-opus-5-5")).stdout).routes.map(({ poolIds, cost }) => [poolIds, cost]);
+  assert.doesNotMatch((await quota(fakes, "enable", "claude", "--scope", "personal", "--credits", "off")).stdout, /Does your account/);
+  assert.deepEqual(await costs(), [[["claude-subscription:personal"], { kind: "included" }]]);
+  assert.match((await quota(fakes, "enable", "claude", "--scope", "work")).stdout, /Does your account/);
+  assert.deepEqual(await costs(), [[["claude-subscription:work"], null]]);
+});
+
+test("an answer from before the clock was set back does not count, and is asked for again", async (t) => {
+  const fakes = fakeProviders();
+  fakes.set("claude", usage(40));
+  await quota(fakes, "enable", "claude", "--credits", "off");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 3_600_000 });
+  assert.match((await quota(fakes, "status")).stdout, /Credits: off, as you said on [\d-]+, which this PC's clock has not reached, so it does not count/);
+  assert.match((await quota(fakes, "enable", "claude")).stdout, /Does your account/);
+});
+
 test("a reading that is too old is read again, and a failure keeps it and says why", async () => {
   const fakes = fakeProviders();
   fakes.set("claude", usage(40));

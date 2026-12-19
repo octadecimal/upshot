@@ -51,6 +51,15 @@ test("Claude's limits are read, with one pool for a model that has its own", asy
   assert.equal(outcome.reading.observedAt, NOW);
 });
 
+test("a reply that counts nothing, in every field that Claude Code has, gives a reading", async () => {
+  const fakes = fakeProviders();
+  const usage = { ...USAGE, cache_creation: { ephemeral_1h_input_tokens: 0 }, service_tier: "standard", inference_geo: "", speed: "standard", iterations: [], fallback_credit: null };
+  for (const change of [{ usage }, { usage, modelUsage: undefined }]) {
+    fakes.set("claude", { ...CLAUDE, reply: { ...ENVELOPE, ...change } });
+    assert.ok("reading" in await read("claude", fakes));
+  }
+});
+
 test("a subscription without a session limit has no session window", async () => {
   const fakes = fakeProviders();
   fakes.set("claude", { ...CLAUDE, reply: { ...ENVELOPE, result: TEXT.replace(/Current session.*\n/, "") } });
@@ -90,6 +99,12 @@ for (const [what, change, problem] of [
   ["no word about its cost", { total_cost_usd: null }, "unproven"],
   ["no word about its tokens", { usage: {} }, "unproven"],
   ["turns that are not a number", { num_turns: "0" }, "unproven"],
+  ["a token in a list", { usage: { ...USAGE, iterations: [{ input_tokens: 500, output_tokens: 200 }] } }, "spent"],
+  ["a token whose name is not known", { usage: { ...USAGE, server_tool_use: { web_search_requests: 1 } } }, "spent"],
+  ["tokens that are a text", { usage: { ...USAGE, cache_read_input_tokens: "500" } }, "unproven"],
+  ["a list that says nothing known", { usage: { ...USAGE, iterations: ["other"] } }, "unproven"],
+  ["a list of models", { modelUsage: [{ inputTokens: 500 }] }, "spent"],
+  ["models that are a text", { modelUsage: "opus" }, "unproven"],
 ] as const) {
   test(`Claude's reader turns itself off after a reply with ${what}`, async () => {
     const fakes = fakeProviders();
@@ -182,6 +197,9 @@ for (const [what, behavior, outcome] of [
   ["a percentage is over 100", limitsWith({ primary: { usedPercent: 101, windowDurationMins: 300, resetsAt: SOON } }), { problem: "unknown-reply" }],
   ["a window has no length", limitsWith({ primary: { usedPercent: 10, resetsAt: SOON } }), { problem: "unknown-reply" }],
   ["a reset has passed", limitsWith({ primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: NOW / 1000 - 60 } }), { problem: "unknown-reply" }],
+  ["a reset is further away than its window is long", limitsWith({ primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: NOW / 1000 + 5 * 3600 + 301 } }), { problem: "unknown-reply" }],
+  ["a reset is in milliseconds", limitsWith({ secondary: { usedPercent: 10, windowDurationMins: 10_080, resetsAt: LATER * 1000 } }), { problem: "unknown-reply" }],
+  ["a window is longer than any can be", limitsWith({ primary: { usedPercent: 10, windowDurationMins: 9_000_000_000_000, resetsAt: 9_000_000_000_000 } }), { problem: "unknown-reply" }],
   ["a limit has an unsafe name", limitsWith({ limitId: "<b>" }), { problem: "unknown-reply" }],
 ] as const) {
   test(`Codex gives no reading when ${what}`, async () => {
@@ -226,6 +244,10 @@ for (const [what, reply] of [
   ["a field that is not known", { groups: { gemini: { weekly: { ...left(10), isPaused: true } } } }],
   ["a percentage that is a text", { groups: { gemini: { weekly: left("10") } } }],
   ["a reset that has passed", { groups: { gemini: { weekly: left(10, 5) } } }],
+  ["a reset in milliseconds", { groups: { gemini: { weekly: left(10, LATER * 1000) } } }],
+  ["a reset that no date has", { groups: { gemini: { weekly: left(10, 9_000_000_000_000) } } }],
+  ["a session that ends after days", { groups: { gemini: { five_hour: left(10, LATER) } } }],
+  ["a week that ends after eight days", { groups: { gemini: { weekly: left(10, NOW / 1000 + 8 * 86_400) } } }],
 ] as const) {
   test(`Antigravity gives no reading when it answers with ${what}`, async () => {
     const fakes = fakeProviders();

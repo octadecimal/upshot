@@ -36,7 +36,7 @@ function setUp(t: TestContext) {
       assert.ok(run !== null);
       store.finish(provider, run, outcome, time);
     },
-    saveManual: (pools: unknown[], at = time) => { saveCapacity(`${home}/.upshot-dashboard`, "manual", { version: 1, observedAt: at, scope: "default", pools }, at); },
+    saveManual: (pools: unknown[], at = time, scope = "default") => { saveCapacity(`${home}/.upshot-dashboard`, "manual", { version: 1, observedAt: at, scope, pools }, at); },
   };
 }
 
@@ -107,6 +107,84 @@ test("an answer about credits that is 30 days old no longer counts", (t) => {
   assert.deepEqual(select(quota, OPUS), { [OPUS.model]: "capacity-shortfall" });
   setTime(NOW + 30 * DAY);
   assert.deepEqual(select(quota, OPUS), { [OPUS.model]: "cost-unverified" });
+});
+
+const costOf = (quota: Quota, id: string) => quota.evidence().costs[id];
+
+test("what is known about credits counts only while the reader is on", (t) => {
+  const { quota, collect, saveManual } = setUp(t);
+  const [agy, main] = ["antigravity:default:gemini", "claude-subscription:default"];
+  collect("antigravity", { ...readingOf(pool(agy, { weekly: 55 })), credits: false });
+  collect("claude", claude({ seven_day: 0 }), false);
+  saveManual([{ poolId: agy, windows: [{ window: "weekly", remaining: 0 }] }, { poolId: main, windows: [{ window: "seven_day", remaining: 0 }] }]);
+  const costs = () => [costOf(quota, agy), costOf(quota, main)];
+  assert.deepEqual(costs(), [{ kind: "included" }, { kind: "included" }]);
+  quota.disable("antigravity");
+  quota.disable("claude");
+  assert.deepEqual(costs(), [null, null]);
+  const creditsThere = () => quota.settings().readers.map(({ credits }) => credits?.canSpend ?? null);
+  assert.deepEqual(creditsThere(), [null, false, null], "only the person's answer stays");
+  quota.enable({ provider: "antigravity" });
+  quota.enable({ provider: "claude" });
+  assert.deepEqual(costs(), [null, { kind: "included" }], "Antigravity's settings are read again first");
+});
+
+test("a reader that turned itself off proves nothing about credits either", (t) => {
+  const { quota, collect } = setUp(t);
+  collect("claude", claude({ seven_day: 0 }), false);
+  collect("codex", readingOf(pool("codex-chatgpt:default:codex", { "300 min": 0 }, false)));
+  for (const provider of ["claude", "codex"] as const) collect(provider, { problem: "unproven", stop: true });
+  assert.deepEqual(quota.settings().readers.map(({ state }) => state), ["stopped", "stopped", "off"]);
+  assert.deepEqual(quota.evidence().costs, { "claude-subscription:default": null, "codex-chatgpt:default:codex": null });
+});
+
+test("a clock that was set back leaves a reading without a proof, and a newer manual one counts", async (t) => {
+  const { core, quota, collect, setTime, saveManual } = setUp(t);
+  collect("claude", claude({ seven_day: 0 }), false);
+  collect("codex", readingOf(pool("codex-chatgpt:default:codex", { "300 min": 50 })));
+  collect("antigravity", { ...readingOf(pool("antigravity:default:gemini", { weekly: 55 })), credits: false });
+  const earlier = NOW - 2 * HOUR;
+  setTime(earlier);
+  assert.deepEqual(quota.evidence().observations, []);
+  assert.deepEqual(select(quota, OPUS, CODEX, GEMINI), { [OPUS.model]: "cost-unverified", [CODEX.model]: "cost-unverified", [GEMINI.model]: "cost-unverified" });
+  saveManual(manualClaude(["seven_day", 35]), earlier);
+  await core.refresh();
+  assert.deepEqual(select(quota, OPUS), { [OPUS.model]: "included" });
+  assert.deepEqual(shown(core).find(([id]) => id === "claude-subscription:default"), ["claude-subscription:default", "seven_day 35"]);
+});
+
+/** What a reset becomes when a provider gives milliseconds and they are taken for seconds. */
+const YEAR_58939 = (NOW + DAY) * 1000;
+test("a stored reading that nobody can use does not stop the others", async (t) => {
+  const { core, quota, collect, saveManual } = setUp(t);
+  saveManual([{ poolId: "antigravity:default:gemini", windows: [{ window: "weekly", remaining: 70, resetsAt: YEAR_58939 }] }]);
+  await core.refresh();
+  const left = () => quotaOf(core).pools.find(({ id }) => id === "claude-subscription:default")?.windows[0]?.remaining;
+  const reading = (resetAt: number) => JSON.stringify({ observedAt: NOW, pools: [{ ...pool("codex-chatgpt:default:codex", {}), windows: [{ window: "300 min", remaining: 50, resetAt }] }] });
+  collect("codex", readingOf(pool("codex-chatgpt:default:codex", { "300 min": 50 })));
+  for (const [index, [column, value]] of ([
+    ["reading", reading(YEAR_58939)], ["reading", reading(9_000_000_000_000_000)], ["reading", "{"], ["tried_at", 9_000_000_000_000_000], ["state", "other"], ["problem", "other"],
+  ] as const).entries()) {
+    core.database.write("quota", (sql) => { sql.prepare(`UPDATE quota_readers SET ${column} = ? WHERE provider = 'codex'`).run(value); });
+    collect("claude", claude({ seven_day: 80 - index }));
+    assert.equal(left(), 80 - index, `${column} ${String(value)}`);
+    assert.equal(quota.settings().readers.length, 3);
+  }
+});
+
+test("a route is for the subscription that the reader has, or that has readings", (t) => {
+  const { quota, collect, saveManual } = setUp(t);
+  const routed = () => quota.route(OPUS, quota.evidence());
+  saveManual([{ poolId: "claude-subscription:home", windows: [{ window: "seven_day", remaining: 70 }] }]);
+  quota.enable({ provider: "claude", scope: "work" });
+  assert.deepEqual([routed().poolIds, routed().cost], [["claude-subscription:work"], null]);
+  quota.disable("claude");
+  assert.deepEqual([routed().poolIds, routed().cost], [["claude-subscription:home"], { kind: "included" }]);
+  saveManual([{ poolId: "claude-subscription:work", windows: [{ window: "seven_day", remaining: 70 }] }], NOW, "work");
+  assert.deepEqual(routed().poolIds, ["claude-subscription:work"], "it has readings, also when the reader is off");
+  collect("claude", readingOf(pool("claude-subscription:default", { seven_day: 40 })));
+  collect("claude", { problem: "spent", stop: true });
+  assert.deepEqual(routed().poolIds, ["claude-subscription:default"], "its last reading is still there");
 });
 
 test("a reading that is an hour old proves nothing", (t) => {

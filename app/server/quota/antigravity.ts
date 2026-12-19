@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { askProgram, parseJson, type ReaderContext } from "./programs.ts";
-import { type Outcome, poolOf } from "./reading.ts";
+import { canReset, type Outcome, poolOf, SESSION, WEEK } from "./reading.ts";
 
 /** The first version with `agy usage`. */
 const OLDEST = "1.5.22";
@@ -25,7 +25,8 @@ export async function readAntigravity(context: ReaderContext): Promise<Outcome> 
   const { data } = replySchema.safeParse(parseJson(result.output));
   const observedAt = context.now();
   const groups = Object.entries(data?.groups ?? {}).map(([group, limits]) => ({ group, limits: Object.entries(limits) }));
-  const isKnown = groups.length > 0 && groups.every(({ limits }) => limits.length > 0 && limits.every(([, { resetsAt }]) => resetsAt * 1000 > observedAt));
+  const isPossible = ([window, { resetsAt }]: [string, { resetsAt: number }]) => canReset(resetsAt * 1000, { observedAt, length: window === "weekly" ? WEEK : SESSION });
+  const isKnown = groups.length > 0 && groups.every(({ limits }) => limits.length > 0 && limits.every(isPossible));
   const pools = groups.map(({ group, limits }) => poolOf(`antigravity:${context.scope}:${group}`, {
     canSpendCredits: credits,
     windows: limits.map(([window, { remainingPercent, resetsAt }]) => ({ window, remaining: remainingPercent, resetAt: resetsAt * 1000 })),

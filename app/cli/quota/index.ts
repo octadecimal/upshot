@@ -97,7 +97,7 @@ async function enable(quota: Quota, provider: ReaderProvider, { scope, credits }
   const reader = readerOf(quota, provider);
   const about = describe(quota, reader);
   if (reader.state !== "on") return failed(about);
-  const isAsked = provider === "claude" && (reader.credits === null || Date.parse(reader.credits.until) <= Date.now());
+  const isAsked = provider === "claude" && (reader.credits === null || whyNotCounted(reader.credits) !== null);
   return succeeded(isAsked ? `${about}\n\n${CREDITS_QUESTION}` : about);
 }
 
@@ -134,8 +134,13 @@ function describe(quota: Quota, reader: Reader): string {
 
 function describeCredits(provider: ReaderProvider, { canSpend, at, until }: NonNullable<Reader["credits"]>): string {
   const source = provider === "claude" ? `as you said on ${at.slice(0, 10)}` : "as its settings say";
-  const isOver = Date.parse(until) <= Date.now();
-  return `Credits: ${canSpend ? "on" : "off"}, ${source}${isOver ? ", which is too long ago to count" : ""}`;
+  const reason = whyNotCounted({ at, until });
+  return `Credits: ${canSpend ? "on" : "off"}, ${source}${reason === null ? "" : `, which ${reason}`}`;
+}
+
+function whyNotCounted({ at, until }: Pick<NonNullable<Reader["credits"]>, "at" | "until">): string | null {
+  if (Date.parse(until) <= Date.now()) return "is too long ago to count";
+  return Date.parse(at) > Date.now() ? "this PC's clock has not reached, so it does not count" : null;
 }
 
 /** Which provider's reader a pool belongs to, by the start of its ID. */

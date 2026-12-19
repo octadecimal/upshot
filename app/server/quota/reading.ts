@@ -1,19 +1,32 @@
 import { z } from "zod";
 
 import type { ReaderProblem } from "../../shared/quota.ts";
-import { countSchema } from "../../shared/values.ts";
 import { describePoolIdentity } from "../library/index.ts";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+/** How long the windows are that the providers name. */
+export const SESSION = 5 * HOUR;
+export const WEEK = 7 * 24 * HOUR;
+
+/** Whether a window of this length can reset then. A clock that differs by a moment does not matter. */
+export function canReset(resetAt: number, { observedAt, length }: { observedAt: number; length: number }): boolean {
+  return resetAt > observedAt && resetAt - observedAt <= length + 5 * MINUTE;
+}
+
+/** A moment that can be written as a date and time. */
+export const momentSchema = z.int().min(0).max(Date.UTC(9999, 0));
 
 /** One provider's limits at one moment, in the names that 3.x gives them. */
 export const readingSchema = z.object({
-  observedAt: countSchema,
+  observedAt: momentSchema,
   pools: z.array(z.object({
     id: z.string(),
     name: z.string(),
     subscription: z.string(),
     /** Whether credits pay once a limit is reached, or null when the provider does not say it. */
     canSpendCredits: z.boolean().nullable(),
-    windows: z.array(z.object({ window: z.string(), remaining: z.number().min(0).max(100), resetAt: countSchema.nullable() })).min(1),
+    windows: z.array(z.object({ window: z.string(), remaining: z.number().min(0).max(100), resetAt: momentSchema.nullable() })).min(1),
   })).min(1),
 });
 export type Reading = z.infer<typeof readingSchema>;
