@@ -672,7 +672,8 @@ Each part below says what the preview does with your data once that part exists.
     clear the browser's data for this address.
   - **The address.** Your browser keeps the project, plan and screen that you look at in the
     page's address, so they are also in the browser's history. So is what you select on the
-    Timeline: the number of a slice, the file name of a plan, or the ID of a task or milestone.
+    Timeline: the plan and number of a slice, the file name of a plan, the ID of a task, or the
+    kind, time, slice and pull request number of a milestone.
     While a tab is open it also keeps how far you scrolled on each screen, in that tab's
     session storage. Closing the tab deletes that, and `Sign out` does not.
   - **As an app.** The page can be installed as an app. The build also holds a service worker, which
