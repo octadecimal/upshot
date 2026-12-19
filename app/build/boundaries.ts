@@ -16,6 +16,10 @@ const LAYERS: Readonly<Record<string, readonly string[]>> = {
 const BROWSER_LAYERS = new Set(["shared", "demo", "client"]);
 /** The one module that may start programs. */
 const PROGRAMS = "server/programs/index.ts";
+/** The one module that may call a server, which it can do only on this machine. */
+const LOOPBACK = "cli/loopback/index.ts";
+/** The one module of the server that may open a connection, which it does only to a port of this machine. */
+const PORT = "server/port/index.ts";
 const STARTS_PROGRAMS = new Set(["child_process", "cluster"]);
 const REACHES_A_NETWORK = new Set(["dgram", "dns", "dns/promises", "http", "http2", "https", "inspector", "net", "tls", "undici"]);
 const HIDES_A_LOAD = new Set(["module", "vm"]);
@@ -41,6 +45,7 @@ function packageProblem(from: string, layer: string, specifier: string): string 
   const name = specifier.replace(/^node:/, "");
   if (BROWSER_LAYERS.has(layer)) return isBuiltin(specifier) ? `${layer} may not import a Node.js module` : null;
   if (STARTS_PROGRAMS.has(name) && from !== PROGRAMS) return `only ${PROGRAMS} may start programs`;
+  if ((name === "http" && from === LOOPBACK) || (name === "net" && from === PORT)) return null;
   if (REACHES_A_NETWORK.has(name)) return `${layer} may not load ${specifier}, which reaches a network`;
   return HIDES_A_LOAD.has(name) ? `${layer} may not load ${specifier}, which can load a module unseen` : null;
 }

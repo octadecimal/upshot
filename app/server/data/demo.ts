@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import { buildDemo, type DemoScenario } from "../../demo/index.ts";
 import { readPlanSet } from "../builder/index.ts";
-import { appFolder, openDatabase } from "../database/index.ts";
+import { openDatabase } from "../database/index.ts";
 import { readPlan } from "../plans/index.ts";
+import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
 import type { DataCore } from "./index.ts";
 
@@ -26,7 +27,7 @@ export function openDemoCore({ home, build, version, runId = randomUUID(), scena
   for (const content of demo.sections) if (!demo.stale.includes(content.name)) sections.set(content);
   for (const name of demo.stale) sections.markStale(name, "timeout");
   sections.set({ name: "server", data: { runId, version, build, ready: true, startedAt: new Date(now).toISOString() } });
-  const database = openDatabase(appFolder(home));
+  const database = openDatabase(openPrivateFolder(home, { create: true }).path);
   return {
     sections,
     database,

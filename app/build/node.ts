@@ -11,6 +11,9 @@ const BUILT_IN = new Set(builtinModules);
 /** The 3.x libraries start Git, so they are in one file of their own, which `tests/built_files.py` names. */
 const LIBRARY = { name: "library", test: /[\\/]tools[\\/](?:dashboard|plans|routing)[\\/][^\\/]+\.[cm]js$/, priority: 100 };
 
+/** Programs start from a module of their own, which the same test names. */
+const PROGRAMS = { name: "programs", test: /[\\/]server[\\/]programs[\\/]/, priority: 100 };
+
 /** Gives every built-in module its `node:` name, which is the form the package checks accept. */
 const builtIns: Plugin = {
   name: "upshot-built-ins",
@@ -44,6 +47,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
     input: {
       command: "cli/index.ts",
       server: "server/index.ts",
+      serve: "server/serve.ts",
       worker: "server/worker.ts",
     },
     platform: "node",
@@ -58,7 +62,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
       entryFileNames: "[name].mjs",
       chunkFileNames: "[name].mjs",
       codeSplitting: {
-        groups: [LIBRARY, ...groupByPackage({
+        groups: [PROGRAMS, LIBRARY, ...groupByPackage({
           zod: ["zod"],
           uri: ["fast-uri"],
           ajv: ["ajv"],

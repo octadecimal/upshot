@@ -79,10 +79,10 @@ jobs:
         if: needs.changes.outputs.docs_only == 'true'
         working-directory: app
         run: node --test tests/unit/blocks.test.ts
-      - name: Dashboard app - every browser journey in Chromium
+      - name: Dashboard app - every browser journey in Chromium, and the sign-in in Firefox
         if: runner.os == 'Linux' && needs.changes.outputs.docs_only != 'true'
         working-directory: app
-        run: npx playwright install --with-deps chromium && npm run journeys
+        run: npx playwright install --with-deps chromium firefox && npm run journeys
       - name: Dashboard app - smoke journey in the installed Edge
         if: runner.os == 'Windows' && needs.changes.outputs.docs_only != 'true'
         working-directory: app
