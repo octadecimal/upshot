@@ -32,6 +32,8 @@ export interface Params {
   worktree?: string | null;
   /** A slice's reference, such as `sync/3`. */
   slice?: string | null;
+  /** What else the Timeline selects, such as `task:…` or `plan:sync.md`. */
+  item?: string | null;
   question?: string | null;
   /** The ID of a comment, whose paragraph the plan reader then shows. */
   comment?: string | null;
@@ -45,7 +47,15 @@ export function linkTo(path: Path, params: Params = {}): string {
 /** What the current address names. */
 export function useParameters(): Required<Params> {
   const [search] = useSearchParams();
-  return { project: search.get("project"), plan: search.get("plan"), worktree: search.get("worktree"), slice: search.get("slice"), question: search.get("question"), comment: search.get("comment") };
+  return {
+    project: search.get("project"),
+    plan: search.get("plan"),
+    worktree: search.get("worktree"),
+    slice: search.get("slice"),
+    item: search.get("item"),
+    question: search.get("question"),
+    comment: search.get("comment"),
+  };
 }
 
 export function usePath(): Path | null {
