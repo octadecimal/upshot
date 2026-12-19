@@ -23,6 +23,12 @@ export const quotaPoolSchema = z.object({
   windows: z.array(quotaWindowSchema),
 });
 export type QuotaPool = z.infer<typeof quotaPoolSchema>;
+export type QuotaWindow = z.infer<typeof quotaWindowSchema>;
+
+/** The limit of a pool that stops its next task first, or null when nothing is known. */
+export function bindingWindow({ windows }: QuotaPool): QuotaWindow | null {
+  return windows.filter(({ remaining }) => remaining !== null).sort((a, b) => (a.remaining ?? 0) - (b.remaining ?? 0))[0] ?? null;
+}
 
 /** The section `quota`. */
 export const quotaSectionSchema = z.object({

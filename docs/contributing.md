@@ -88,6 +88,9 @@ one that does.
   folders, and opens the page in Chromium and Firefox. Windows uses the installed
   Edge and leaves Firefox out, unless `PLAYWRIGHT_BROWSERS_PATH` names a folder that
   has it. Elsewhere, run `npx playwright install chromium firefox` once.
+- `npm run dev` serves every shared component at `/gallery.html`. Set the home folder to a
+  temporary one first. A control, mark or state that two screens need goes in
+  `app/client/ui/`, and into that gallery, which a journey checks at each width.
 - A package whose code ends up in the build must be in `app/build/packages.ts` with
   its license. The build fails for one that is not, that states another license,
   or that has no license text.

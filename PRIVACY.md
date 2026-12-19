@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the questions, replies and comments of the 4.0 preview.
+Last changed: December 19, 2026 (UTC), for the page and the questions, replies and comments of the 4.0 preview.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -642,8 +642,7 @@ Each part below says what the preview does with your data once that part exists.
   The server runs until you run `upshot dashboard next stop` or the PC shuts down.
   It answers only at `127.0.0.1`, which other machines cannot reach. Before it takes a
   port, it opens one connection to that port on your own PC to see whether another
-  program is there. It sends nothing over it, and it makes no other connection. The page
-  shows only the version and build so far.
+  program is there. It sends nothing over it, and it makes no other connection.
   - **On disk.** `~/.upshot-dashboard/app/` holds a private key that proves the server
     is yours, the port, process number and command key of the running server, a lock
     file, an empty folder that programs start in, and a log. The log holds times, event
@@ -658,6 +657,11 @@ Each part below says what the preview does with your data once that part exists.
     preview: while the server is stopped, another user could answer at its address. On
     Linux and macOS, another user may also see the sign-in link in the list of running
     programs while the browser opens. It works once, for 30 seconds.
+- **The page.** It shows invented projects from a file in the build, and the version and
+  build. It shows nothing of yours yet. Your browser keeps the project, plan and screen that
+  you look at in the page's address, so they are also in the browser's history. While a tab
+  is open it also keeps how far you scrolled on each screen, in that tab's session storage.
+  Closing the tab deletes that, and `Sign out` does not.
 - **Quota.** Not in the preview yet.
 - **Projects, plans and running work.** The server that `upshot dashboard next` starts
   reads the same files as today's dashboard, for as long as it runs: your registered
