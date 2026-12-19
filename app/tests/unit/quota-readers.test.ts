@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
@@ -65,7 +65,7 @@ test("Claude gets exactly these arguments and this environment, and no hook runs
   const [start, ...others] = fakes.starts("claude");
   assert.ok(start !== undefined && others.length === 0);
   assert.deepEqual(start.args, ["-p", "/usage", "--output-format", "json", "--safe-mode", "--no-session-persistence", "--settings", '{"disableAllHooks":true}']);
-  assert.equal(start.cwd, join(fakes.home, ".upshot-dashboard", "app", "empty"));
+  assert.equal(start.cwd, join(realpathSync.native(fakes.home), ".upshot-dashboard", "app", "empty"));
   const given = { ...HOOKS_OFF, PATH: fakes.env.PATH, HTTPS_PROXY: env.HTTPS_PROXY, CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR, [process.platform === "win32" ? "USERPROFILE" : "HOME"]: fakes.home };
   for (const [name, value] of Object.entries(given)) assert.equal(start.env[name], value, name);
   const allowed = new Set([...Object.keys(given), ...SYSTEM].map((name) => name.toUpperCase()));
