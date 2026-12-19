@@ -8,7 +8,7 @@ const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 const token = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 export const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
 const sha256Pattern = /^[a-f0-9]{64}$/;
-const sessionSources = new Set(['t3', 'claude-hook']);
+const sessionSources = new Set(['t3', 'claude-hook', 'antigravity-hook', 'codex-hook']);
 const controlChars = /[\x00-\x1f\x7f-\x9f]/;
 const states = ['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed'];
 const terminal = state => states.indexOf(state) >= 3;

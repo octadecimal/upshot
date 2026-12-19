@@ -1952,6 +1952,14 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
             id: 'claude-suppressed-wt', state: 'started', kind: 'session', source: 'claude-hook',
             observedAt: now - 1000, startedAt: now - 4000, worktreeKey: wtActive, title: 'Claude dup wt',
           },
+          {
+            id: 'antigravity-suppressed-wt', state: 'started', kind: 'session', source: 'antigravity-hook',
+            observedAt: now - 1000, startedAt: now - 4000, worktreeKey: wtActive, title: 'Antigravity dup wt',
+          },
+          {
+            id: 'codex-suppressed-wt', state: 'started', kind: 'session', source: 'codex-hook',
+            observedAt: now - 1000, startedAt: now - 4000, worktreeKey: wtActive, title: 'Codex dup wt',
+          },
           // Tier 1 terminal (endedAt: now - 10_000) with sBoundDone and wtEnded:
           // suppresses overlapping Tier 2 (startedAt <= endedAt), allows newer Tier 2 (startedAt > endedAt),
           // and does NOT suppress Tier 3 sharing wtEnded (terminal never suppresses by worktreeKey).
@@ -1993,6 +2001,14 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
             id: 'claude-suppressed-by-t3', state: 'started', kind: 'session', source: 'claude-hook',
             observedAt: now - 1000, worktreeKey: wtT3, title: 'Claude dup under T3',
           },
+          {
+            id: 'antigravity-suppressed-by-t3', state: 'started', kind: 'session', source: 'antigravity-hook',
+            observedAt: now - 1000, worktreeKey: wtT3, title: 'Antigravity dup under T3',
+          },
+          {
+            id: 'codex-suppressed-by-t3', state: 'started', kind: 'session', source: 'codex-hook',
+            observedAt: now - 1000, worktreeKey: wtT3, title: 'Codex dup under T3',
+          },
           // Same-tier records sharing wtSameTier are NEVER suppressed, and primary checkout (no worktreeKey) never suppresses.
           {
             id: 't3-same-a', state: 'started', kind: 'session', source: 't3',
@@ -2009,6 +2025,16 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
           {
             id: 'claude-primary', state: 'started', kind: 'session', source: 'claude-hook',
             observedAt: now - 1000, title: 'Claude primary',
+          },
+          {
+            id: 'antigravity-primary', state: 'started', kind: 'session', source: 'antigravity-hook',
+            harness: 'antigravity', sessionKey: 'a'.repeat(64), worktreeKey: 'c'.repeat(64), sequence: 1,
+            observedAt: now - 1000, title: 'Antigravity primary',
+          },
+          {
+            id: 'codex-primary', state: 'started', kind: 'session', source: 'codex-hook',
+            harness: 'codex', sessionKey: 'b'.repeat(64), worktreeKey: 'c'.repeat(64), sequence: 2,
+            observedAt: now - 1000, title: 'Codex primary',
           },
           // Second Tier 1 sharing wtActive is NEVER suppressed.
           {
@@ -2054,16 +2080,40 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
   // Suppressed records must be absent.
   assert.equal(titles.has('T3 dup active'), false);
   assert.equal(titles.has('Claude dup wt'), false);
+  assert.equal(titles.has('Antigravity dup wt'), false);
+  assert.equal(titles.has('Codex dup wt'), false);
   assert.equal(titles.has('T3 old run'), false);
   assert.equal(titles.has('Claude dup under T3'), false);
+  assert.equal(titles.has('Antigravity dup under T3'), false);
+  assert.equal(titles.has('Codex dup under T3'), false);
   // Surviving records must be present.
   for (const expected of [
     'Planned slice 1', 'Finished slice', 'T3 new ad-hoc run', 'Claude in reused wt',
     'Stale slice', 'T3 fresh vs stale', 'T3 wt owner', 'T3 same A', 'T3 same B',
-    'T3 primary', 'Claude primary', 'Review in same wt', 'Other session',
+    'T3 primary', 'Claude primary', 'Antigravity primary', 'Codex primary',
+    'Review in same wt', 'Other session',
   ]) {
     assert.equal(titles.has(expected), true, `expected surviving task: ${expected}`);
   }
+
+  // Verify antigravity-hook and codex-hook project cleanly without internal correlation fields.
+  const agTask = dedupProj.tasks.find(task => task.title === 'Antigravity primary');
+  assert.equal(agTask.kind, 'session');
+  assert.equal(agTask.role, 'Session');
+  assert.equal(agTask.source, 'antigravity-hook');
+  assert.equal(agTask.harness, 'antigravity');
+  assert.equal(Object.hasOwn(agTask, 'sessionKey'), false);
+  assert.equal(Object.hasOwn(agTask, 'worktreeKey'), false);
+  assert.equal(Object.hasOwn(agTask, 'sequence'), false);
+
+  const codexTask = dedupProj.tasks.find(task => task.title === 'Codex primary');
+  assert.equal(codexTask.kind, 'session');
+  assert.equal(codexTask.role, 'Session');
+  assert.equal(codexTask.source, 'codex-hook');
+  assert.equal(codexTask.harness, 'codex');
+  assert.equal(Object.hasOwn(codexTask, 'sessionKey'), false);
+  assert.equal(Object.hasOwn(codexTask, 'worktreeKey'), false);
+  assert.equal(Object.hasOwn(codexTask, 'sequence'), false);
 
   // Session task projection includes opaque id, kind: 'session', role: 'Session', allowlisted source only,
   // and omits sessionKey, worktreeKey, sequence.
@@ -2423,11 +2473,15 @@ test('work-model session helpers, worktree exclusion from activeCount, and cover
 
   assert.equal(formatSessionSource('t3'), 'T3');
   assert.equal(formatSessionSource('claude-hook'), 'Claude Code');
+  assert.equal(formatSessionSource('antigravity-hook'), 'Antigravity');
+  assert.equal(formatSessionSource('codex-hook'), 'Codex');
   assert.equal(formatSessionSource('other'), null);
   assert.equal(formatSessionSource(''), null);
   assert.equal(formatSessionSource(null), null);
 
   assert.equal(formatHarnessName('claude-code'), 'Claude Code');
+  assert.equal(formatHarnessName('antigravity'), 'Antigravity');
+  assert.equal(formatHarnessName('codex'), 'Codex');
   assert.equal(formatHarnessName('T3'), 'T3');
   assert.equal(formatHarnessName('Codex'), 'Codex');
   assert.equal(formatHarnessName('Claude\u0007Code'), 'Claude Code');

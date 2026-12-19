@@ -8,7 +8,7 @@ import {
   saveCapacity,
 } from './capacity-store.mjs';
 import { codexCapacity } from './codex-capacity.mjs';
-import { resolveHooksStatus, setClaudeActivityHook } from './hooks-config.mjs';
+import { resolveHooksStatus, setActivityHooks } from './hooks-config.mjs';
 import { publishObservation, readObservations } from './observations.mjs';
 import { openRegistry, readLocalJson } from './registry.mjs';
 import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
@@ -25,9 +25,9 @@ const usage = [
   '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
   '       upshot dashboard capacity list',
   '       upshot dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]',
-  '       upshot dashboard hooks status',
-  '       upshot dashboard hooks enable',
-  '       upshot dashboard hooks disable',
+  '       upshot dashboard hooks status [--harness <claude|antigravity|codex|all>]',
+  '       upshot dashboard hooks enable [--harness <claude|antigravity|codex|all>]',
+  '       upshot dashboard hooks disable [--harness <claude|antigravity|codex|all>]',
   '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights] [--stage]',
 ].join('\n');
 
@@ -88,16 +88,17 @@ function runHooks(registry, [action, ...rest]) {
   if (!hooksActions.has(action)) {
     throw new Error('Invalid dashboard hooks command.');
   }
-  const { positionals } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: rest,
     allowPositionals: false,
-    options: {},
+    options: { harness: { type: 'string' } },
   });
   if (positionals.length !== 0) {
     throw new Error('Invalid dashboard hooks command.');
   }
-  if (action === 'status') return resolveHooksStatus(registry.store);
-  return setClaudeActivityHook(registry.store, action === 'enable');
+  const harness = values.harness === undefined ? 'all' : values.harness;
+  if (action === 'status') return resolveHooksStatus(registry.store, { harness });
+  return setActivityHooks(registry.store, action === 'enable', { harness });
 }
 
 export async function runDashboard([command, ...args]) {

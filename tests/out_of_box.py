@@ -86,6 +86,7 @@ HELPERS: dict[str, Helper] = {
     "tools/routing/capacity.mjs": Helper("capacity"),
     "scripts/claude-session-start.cjs": Helper("hook"),
     "scripts/claude-activity-hook.cjs": Helper("hook"),
+    "scripts/activity-hook-core.cjs": Helper("hook"),
     "scripts/portable_handoff.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/task_workspace.py": Helper("python helpers"),
     "skills/upshot-tasks/scripts/task_brief.py": Helper("python helpers"),

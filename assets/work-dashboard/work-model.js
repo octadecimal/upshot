@@ -19,6 +19,8 @@ export function formatSessionSource(source) {
   const normalized = source.trim().toLowerCase();
   if (normalized === 't3') return 'T3';
   if (normalized === 'claude-hook') return 'Claude Code';
+  if (normalized === 'antigravity-hook') return 'Antigravity';
+  if (normalized === 'codex-hook') return 'Codex';
   return null;
 }
 
@@ -27,7 +29,10 @@ export function formatHarnessName(harness) {
   if (typeof harness !== 'string') return null;
   const cleaned = harness.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   if (!cleaned) return null;
-  if (cleaned.toLowerCase() === 'claude-code') return 'Claude Code';
+  const lower = cleaned.toLowerCase();
+  if (lower === 'claude-code') return 'Claude Code';
+  if (lower === 'antigravity') return 'Antigravity';
+  if (lower === 'codex') return 'Codex';
   return cleaned;
 }
 

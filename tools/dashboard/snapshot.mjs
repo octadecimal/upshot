@@ -32,7 +32,8 @@ import { inspectProjectWorktrees } from './worktrees.mjs';
 const activeStates = new Set(['reserved', 'pending', 'started']);
 const terminalStates = new Set(['completed', 'cancelled', 'failed']);
 const assignmentStates = new Set([...activeStates, ...terminalStates]);
-const sessionSources = new Set(['t3', 'claude-hook']);
+const sessionSources = new Set(['t3', 'claude-hook', 'antigravity-hook', 'codex-hook']);
+const runtimeHookSources = new Set(['claude-hook', 'antigravity-hook', 'codex-hook']);
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const ageLimit = 60 * 60_000;
 const MIN_LEARNING_SAMPLES = 10;
@@ -191,7 +192,7 @@ function finiteTime(value) {
 function recordTier(record) {
   if (record.kind !== 'session') return 1;
   if (record.source === 't3') return 2;
-  if (record.source === 'claude-hook') return 3;
+  if (runtimeHookSources.has(record.source)) return 3;
   return 4;
 }
 
