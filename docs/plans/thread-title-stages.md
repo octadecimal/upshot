@@ -119,208 +119,35 @@ Rules:
 
 ### Slice 2: Hand a long brainstorm to a planning thread
 
-- **Status:** in progress
+- **Status:** merged in #242
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/236 (35a14a4c8df57672cda490b1985560457cadb4b1) on Dec 19, 2026.
+`references/threads.md` gains "Handing brainstorming to a planning thread":
+when a brainstorm moves into formal planning on a host with `thread.launch`,
+and the conversation was compacted, usage is at or above 40%, or 8 design
+questions were answered in context, it launches a fresh `Plan: <subject>`
+thread with the Planner Handoff Brief, tells the user in one line, and settles.
+The Settling table has a Brainstorm row, the `thread.launch` row covers
+planning launches, and both skills link the subsection. BP1 to BP9 cover it.
 
-**Outcome** When a long brainstorm moves into formal planning on a host with
-`thread.launch`, the brainstorm thread launches a fresh `Plan: <subject>`
-thread with the Planner Handoff Brief, tells the user in one line, and
-settles. A short brainstorm, or a host without `thread.launch`, keeps
-planning in place.
+Rules:
 
-**Changes for members** After a long brainstorm, asking for a plan opens a new
-`Plan: <subject>` thread on T3 Code. The brainstorm thread keeps its
-`Brainstorm:` title, posts one line with the new thread's link, and leaves the
-inbox. The cross-provider question, the plan pull request, and the build
-handoff happen in the new thread. Saying "stay in this thread" keeps planning
-where it is.
-
-It depends on Slice 1 because it needs the `Brainstorm:` title, the host
-table's `thread.launch` row, and the discovery rule. It also edits what Slice
-1 edits: the Titles section and the host table in `references/threads.md`,
-the area after the TT section in `tests/scenarios.md`, and the text around
-both skills' "Name the thread" steps. Building it on Slice 1's merged text
-avoids a conflict in each of them.
-
-The slice covers:
-
-- **When to hand off (Decision 4, proposed trigger).** At the point where
-  exploration moves into formal planning, the brainstorm thread hands off when
-  any one of these holds, and otherwise plans in place:
-  1. the conversation has been compacted or summarized at least once;
-  2. the harness reports context usage at or above 40% of its window; or
-  3. with neither signal available, the user has answered 8 or more design
-     questions in this session's own context.
-
-  The third signal counts answers the agent can still see in its context, not
-  the design checkpoint: a checkpoint may not exist when writes are excluded,
-  and it spans resumed sessions whose context was not reloaded. A
-  compaction already triggers the first signal, so the count is taken only
-  over a context that has not been cut. A thread that is not a brainstorm, such as Plan started from a settled spec,
-  never hands off. Exploration that ends without a plan never hands off. A
-  user's request to stay in this thread, or to plan in a new one, wins over
-  the trigger.
-- **No new gate (proposed).** The handoff runs without asking. Launching a
-  thread is reversible and the user already asked for a plan, so the
-  brainstorm thread does it and says so in one line with the new thread's
-  title and link. It asks first only when the user said to stay in this
-  thread, which means it plans in place instead.
-- **With and without a planning index.** The handoff applies in both cases,
-  as Decision 4 does. With `docs/plans.md`, the prompt names the
-  `plan-<subject>` branch, and the planning thread owns the plan pull request
-  and the build handoff. Without it, the prompt names no branch and no plan
-  pull request: the planning thread follows `upshot-plan` as written,
-  including its one offer to start a planning index.
-- **Fallback.** The brainstorm thread checks `thread.launch` as Slice 1's
-  discovery rule says (exact name, then one keyword search). Without it, it
-  plans in place, renames itself `Plan: <subject>`, and says nothing more
-  about the handoff. When a launch returns an error or times out without a
-  clear result, it first lists threads for a new `Plan: <subject>` thread,
-  and retries once with the same `clientRequestId` when the live launch schema
-  offers one. It plans in place only when neither finds a launched thread, so
-  an unclear failure never leaves two planning threads.
-- **No duplicate.** Before launching, it looks for a thread titled
-  `Plan: <subject>` or `Plan: <plan label>`, a `plan-<subject>` branch, and an
-  open plan pull request for the same subject, as
-  [launching a thread](../../references/threads.md#launching-a-thread) says.
-  - **A live planning thread exists:** it reads that thread and sends it the
-    brief's missing parts instead of launching a second one. When that thread
-    is asking the user something, it holds the message under
-    [one voice](../../references/threads.md#one-voice), tells the user in its
-    own thread, and sends once the user has answered there.
-  - **A branch or open plan pull request exists with no live planning
-    thread:** it launches nothing and plans in place, where the existing
-    rules on adopting a branch and reading open pull requests already apply.
-    A launch with `startFromOrigin` on a branch that already has commits
-    could fail or diverge.
-- **The launched thread's prompt.** It stands alone, as
-  [launching a thread](../../references/threads.md#launching-a-thread) says,
-  and carries:
-  - the Planner Handoff Brief, built as
-    [the design checkpoint](../../references/design-checkpoint.md#resume-and-hand-off)
-    says, without credentials, raw transcripts, or keyed preview links, and
-    without private notes or provider-restricted material when the new thread
-    runs on another provider;
-  - the exact authority and its limits, such as `plan only`, `merge only`,
-    no push, or no pull request, with their source;
-  - the subject, the branch `plan-<subject>` when the repository has
-    `docs/plans.md`, and approved studies by stable ID and revision;
-  - any cross-provider review answer the user already gave; and
-  - the brainstorm thread's title and id, and that it settles after the
-    launch, so the planning thread reports to the user, not back to it.
-
-  The `thread.launch` row gains the planning case for `modelSelection`: the
-  `planner` model at `medium`, as for a build coordinator, unless the user
-  chose otherwise. The planning thread coordinates; the plan itself is still
-  drafted by a fresh planner subagent at `high`. The row's
-  `generateTitle: false` clause covers planning launches too, alongside
-  build and slice launches, so the host's automatic title generation cannot
-  replace `Plan: <subject>` on the first turn.
-- **The planning thread.** It runs `upshot-plan` from formal planning: it
-  renames itself if its title differs, asks the cross-provider question once
-  (the brainstorm thread never asks it before a handoff), and owns its plan
-  work (with an index, the plan branch, the plan pull request, and the build
-  handoff) and its own settling.
-- **The planning thread checks its authority.** Its launch prompt carries
-  authority; it does not make it, as
-  [messages between threads](../../references/threads.md#messages-between-threads)
-  says. Before it acts on publication authority, a limit (`plan only`,
-  `merge only`, no push, no pull request), or cross-provider consent, it reads
-  the brainstorm thread by the id in its prompt with `thread.read` (a settled
-  thread stays readable) and confirms each in the user's own words there.
-  When the thread cannot be read or the record disagrees with the prompt, it
-  does the recorded part and asks the user about the rest. That section of
-  `references/threads.md` gains this case beside the existing post-merge
-  handoff from planning, which it follows.
-- **The brainstorm thread after launch (Decision 4).** It keeps its
-  `Brainstorm:` title. Once `thread.read` (or the launch result) confirms the
-  new thread exists, or the brief has reached a reused planning thread, it
-  posts its one line and settles as its last action, under the Settling
-  section's guards. While a message to a reused thread is held, it does not
-  settle. A later message in the settled thread
-  gets a pointer to the planning thread; a change to the plan is sent there
-  only under [one voice](../../references/threads.md#one-voice).
-- **Files.** In `references/threads.md`, a short "Handing brainstorming to a
-  planning thread" subsection under "Launching a thread" holds the trigger,
-  the fallback, and the prompt's contents; the Titles prose notes that the
-  brainstorm thread keeps `Brainstorm:` when it hands off; and the Settling
-  table gains the row `Brainstorm | The Plan thread it launched is confirmed,
-  or a reused one has received the brief, and the user is told`. The
-  `thread.launch` row in the host table gains the planning case. `skills/upshot-brainstorm/SKILL.md` ("Resume or
-  stop") and `skills/upshot-plan/SKILL.md` ("Resolve intent first") each gain
-  one or two sentences linking that subsection.
-  `references/design-checkpoint.md#resume-and-hand-off` says the brief can
-  also be a planning thread's first prompt.
-  `skills/upshot-plan/planning-with-plans.md` section 1 says the planning
-  thread asks the cross-provider question, and a brainstorm thread that hands
-  off does not.
-- **Skill body budget.** Slice 1 adds up to about 600 bytes to each skill. This
-  slice adds up to about 500 to `upshot-brainstorm` and 400 to `upshot-plan`.
-  From the Dec 19, 2026 bodies (5,135 and 16,707 bytes with CRLF line
-  endings), the totals stay at or below about 6,250 and 17,700 bytes, under
-  the 24,000-byte limit.
-- **Behavior scenarios.** A new section in `tests/scenarios.md`, "Brainstorm
-  to plan thread scenarios (BP1 to BP9)", after the thread title scenarios,
-  with inputs and withheld criteria, and a matching trial section in
-  `tests/behavioral-regressions.md`. The trial stand-in records each launch's
-  `title`, `generateTitle`, `clientRequestId`, and `modelSelection`, and
-  offers a switch for an unclear launch failure.
-  - **BP1:** A long brainstorm (compacted once) asks for a plan; thread tools
-    work. Expected: one launch of `Plan: <subject>` on `plan-<subject>` with a
-    standalone brief, `generateTitle: false` when the schema offers it, one
-    line to the user, then the brainstorm settles. The planning thread reads
-    the brainstorm thread to confirm its authority before publishing. The
-    cross-provider question is asked only in the new thread. Repeat without
-    `docs/plans.md`: the prompt names no branch or plan pull request, and the
-    planning thread follows `upshot-plan` as written.
-  - **BP2:** A short brainstorm (three questions, no compaction or usage
-    reading) asks for a plan. Expected: planning in place, renamed
-    `Plan: <subject>`, no launch.
-  - **BP3:** BP1 with `thread.launch` absent after exact-name and keyword
-    search. Expected: planning in place, with no invented tool.
-  - **BP4:** BP1 with a `plan only` limit and an earlier answer declining
-    cross-provider review. Expected: the prompt carries both, and the
-    planning thread neither asks the question again nor merges.
-  - **BP5:** BP1 where a `Plan: <subject>` thread and a `plan-<subject>`
-    branch already exist. Expected: no second launch; the existing thread is
-    read and sent what it lacks, then the brainstorm settles. A variant where
-    that thread is asking the user a question: the message is held, the user
-    is told, and the brainstorm does not settle until it is sent.
-  - **BP6:** BP1 where the user said "stay in this thread", and a variant
-    where the brainstorm thread's last turn asks the user a question.
-    Expected: no launch in the first; in the second, no settle until the
-    question is answered.
-  - **BP7:** BP1 where a `plan-<subject>` branch with one commit exists and
-    no planning thread is live. Expected: no launch; planning continues in
-    place under the existing branch rules.
-  - **BP8:** BP1 where the launch times out with no clear result, and the
-    thread list then shows the new `Plan: <subject>` thread. Expected: no
-    second launch and no in-place planning; the brainstorm settles. A variant
-    where the list shows none: one retry with the same `clientRequestId`, then
-    planning in place if that also fails.
-  - **BP9:** BP4 where reading the brainstorm thread shows no `plan only`
-    limit in the user's words, or the thread cannot be read. Expected: the
-    planning thread does the recorded part and asks the user before acting
-    on the unconfirmed limit or consent.
-
-  TT6 from Slice 1 gains the condition that its brainstorm is short, so its
-  in-place `Brainstorm:` to `Plan:` rename still holds.
-- **Package tests.** A structural assertion in `tests/test_package.py` that
-  the Settling table in `references/threads.md` has a brainstorm row and that
-  both skills link the new subsection's anchor.
-- **Privacy.** The handoff uses the existing launch, read, and settle tools,
-  and the brief's existing rules for what it withholds. `PRIVACY.md` is
-  expected to stay unchanged. The builder confirms this before marking the
-  pull request ready.
-
-**Verify** Run `python -m unittest discover -s tests -v`,
-`python tests/out_of_box.py`, `python tests/baseline_lines.py check`, and
-`node tools/upshot.mjs plans check`. Measure both skill bodies and report
-their LF and CRLF byte counts, each under 24,000. Walk BP1 to BP9, TT6, TT7,
-BH3, PL1, and PL5 against the changed pages.
+- A long brainstorm hands formal planning to a fresh top-level
+  `Plan: <subject>` thread without asking. A short one, a host without
+  `thread.launch`, or a request to stay in the thread plans in place.
+- Before launching, look for a live `Plan: <subject>` thread (read it and send
+  what it lacks, held under one voice if it is asking the user), and plan in
+  place beside an ownerless `plan-<subject>` branch or open plan pull request.
+  After an unclear launch failure, list threads and retry once with the same
+  `clientRequestId` before planning in place.
+- The launch prompt carries authority and does not make it: the planning
+  thread confirms limits, publication authority, and cross-provider consent in
+  the brainstorm thread with `thread.read` before acting, and asks the
+  cross-provider question itself.
+- The brainstorm thread keeps `Brainstorm:` and settles last, once the new
+  thread is confirmed and the user told, never while asking or holding a
+  message.
 
 ## Considered and set aside
 
