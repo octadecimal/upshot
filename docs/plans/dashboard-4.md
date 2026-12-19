@@ -150,10 +150,10 @@ Crossing either limit holds a submission for a reviewer. It does not block it.
   Minifying React DOM would meet the size limit and hide code from the scan, which
   is worse.
 - A package test holds the file budget: `dist/` at most 40, `app/` with its tests at
-  most 125 until the cutover and 165 after it, and 512 in all. There are 344 files
-  today, and Slice 1 removes eight copies of one mockup. The cutover removes about
-  28, which makes room for Slices 19 and 20. A slice that would pass a limit merges
-  or removes files. Raising 512 needs the user's review.
+  most 450, and 800 in all. The user chose 450 and 800 on Dec 19, 2026. A directory
+  submission past 512 files waits for a reviewer and is not blocked. A slice that
+  would pass a limit merges or removes files. Raising a limit needs the user's
+  review.
 - The ZIP for OpenAI's directory leaves out `app/`, because the built files in it are
   readable and run without it. No Markdown page links into `app/`, or the ZIP would
   hold a dead link.
@@ -1310,8 +1310,9 @@ These are not slices, and no slice does them:
   Pairing a real phone is still a final step.
 - **A PC shared with someone untrusted** is only partly protected, as the threat table
   says. A stopped server cannot hold its port.
-- **The file limit is close.** The budget leaves about ten files for other work until
-  the cutover. A slice that needs more removes some first.
+- **The repository passes 512 files.** By the user's decision of Dec 19, 2026 the
+  limit is 800 in all and 450 in `app/`. A directory submission past 512 files waits
+  for a reviewer and is not blocked.
 - **The server is one more thing running all day.** Slice 15 reports its memory and
   processor use at rest. Aim for under 150 MB and no measurable load with no page open
   and quota off.
