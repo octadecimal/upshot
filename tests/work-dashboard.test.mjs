@@ -3058,6 +3058,27 @@ test('Timeline v2 merged palette tokens, sliceToneColor/planToneColor, Shell C s
   const closeBtn = findAll(root, '.insp-close-btn')[0];
   closeBtn.click();
   assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+  const activeSliceBtn = findAll(root, '.tl-slice-btn').find(b => b.getAttribute('data-slice-id') === 'active/1');
+  assert.ok(activeSliceBtn);
+  activeSliceBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
+  assert.match(collectText(findAll(root, '.inspector')[0]), /active\/1.*In progress/);
+
+  // Close mobile sheet, then deliver a background snapshot refresh where active/1 merged ->
+  // inspector card refreshes to Merged / PR #95 WITHOUT re-opening the mobile sheet!
+  closeBtn.click();
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
+  const updatedSnapshot = structuredClone(snapshot);
+  updatedSnapshot.observedAt = '2026-12-18T12:01:00.000Z';
+  const activeSliceObj = updatedSnapshot.projects[0].slices.slices.find(s => s.ref === 'active/1');
+  activeSliceObj.state = 'merged';
+  activeSliceObj.mergedAt = '2026-12-18T12:00:30.000Z';
+  activeSliceObj.mergePr = 95;
+  activeSliceObj.prs = [{ number: 95, url: 'https://github.com/octadecimal/upshot/pull/95' }];
+  controller.update(updatedSnapshot);
+  assert.equal(sheet.classList.contains('mobile-inspector-open'), false, 'background refresh must not re-open mobile sheet');
+  assert.match(collectText(findAll(root, '.inspector')[0]), /active\/1.*Merged.*PR #95/);
+
   const shippedSliceBtn = findAll(root, '.tl-slice-btn').find(b => b.getAttribute('data-slice-id') === 'shipped/1');
   assert.ok(shippedSliceBtn);
   shippedSliceBtn.click();

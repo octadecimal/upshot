@@ -412,9 +412,10 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     inspectorEl.scrollTop = 0;
   }
 
-  function setInspector(node) {
+  function setInspector(node, options = {}) {
     customInspectorNode = node ?? null;
-    if (customInspectorNode && state.surface === 'work' && state.project) {
+    const shouldOpenMobile = options?.openMobile !== false && options?.preserveMobileSheet !== true;
+    if (customInspectorNode && shouldOpenMobile && state.surface === 'work' && state.project) {
       state.mobileInspectorOpen = true;
       inspectorEl.scrollTop = 0;
     }

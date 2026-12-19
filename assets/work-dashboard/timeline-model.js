@@ -329,8 +329,8 @@ export function collectConcurrencyIntervals(
 
     const resolved = resolveTaskInterval(task, project, observedAt);
     if (!resolved) continue;
-    // Exclude unverified tasks even if synthetic data included an explicit endedAt on a non-terminal status.
-    if (resolved.evidence === 'unverified' && !TERMINAL_STATUSES.has(resolved.status)) {
+    // Exclude all unverified tasks (including completed/failed/cancelled) per spec.
+    if (resolved.evidence === 'unverified') {
       continue;
     }
 
@@ -427,6 +427,16 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
         startMs: parseTimeMs(task.startedAt),
         endMs: resolved?.endMs ?? NaN,
       });
+    } else if (status === 'failed' || status === 'cancelled') {
+      // Record terminal failures even when startedAt is missing/null so they still block waiting tails.
+      const failStartMs = parseTimeMs(task.startedAt);
+      const failEndMs = parseTimeMs(task.endedAt ?? resolved?.endMs);
+      if (!(hasVerifiedMergedAt && Number.isFinite(failStartMs) && failStartMs >= mergedAtMs)) {
+        const clampedEndMs = hasVerifiedMergedAt && Number.isFinite(failEndMs) && failEndMs > mergedAtMs
+          ? mergedAtMs
+          : failEndMs;
+        failedEntries.push({ task, startMs: failStartMs, endMs: clampedEndMs });
+      }
     }
 
     if (!resolved) continue;
@@ -440,9 +450,9 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
 
     const phase = classifyTaskPhase(task, status);
     if (status === 'completed' || status === 'done') {
-      completedEntries.push({ task, startMs, endMs });
-    } else if (status === 'failed' || status === 'cancelled') {
-      failedEntries.push({ task, startMs, endMs });
+      const explicitEndMs = parseTimeMs(task.endedAt);
+      const hasVerifiedEndedAt = Number.isFinite(explicitEndMs) && explicitEndMs >= resolved.startMs;
+      completedEntries.push({ task, startMs, endMs, evidence, hasVerifiedEndedAt });
     }
 
     if (endMs > startMs) {
@@ -516,19 +526,29 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
   let isBottleneck = false;
   if (completedEntries.length > 0) {
     completedEntries.sort((a, b) => a.endMs - b.endMs);
-    const lastCompletedEndMs = completedEntries[completedEntries.length - 1].endMs;
+    const latestCompleted = completedEntries[completedEntries.length - 1];
+    const lastCompletedEndMs = latestCompleted.endMs;
+    const latestCompletedEntries = completedEntries.filter(entry => entry.endMs === lastCompletedEndMs);
 
-    const hasFailedStopAtOrAfter = failedEntries.some(
-      entry => Math.max(entry.startMs, entry.endMs) >= lastCompletedEndMs,
-    );
+    const hasFailedStopAtOrAfter = failedEntries.some(entry => {
+      const hasStart = Number.isFinite(entry.startMs);
+      const hasEnd = Number.isFinite(entry.endMs);
+      if (!hasStart && !hasEnd) return true;
+      const latestMs = Math.max(hasStart ? entry.startMs : -Infinity, hasEnd ? entry.endMs : -Infinity);
+      return latestMs >= lastCompletedEndMs;
+    });
     const hasActiveAfter = activeCandidates.some(cand => {
       if (cand.active && (!Number.isFinite(cand.endMs) || cand.endMs > lastCompletedEndMs)) return true;
       if (Number.isFinite(cand.endMs) && cand.endMs > lastCompletedEndMs) return true;
       if (Number.isFinite(cand.startMs) && cand.startMs >= lastCompletedEndMs) return true;
       return false;
     });
+    const hasUnverifiedOrStaleActive = activeCandidates.some(cand => cand.evidence !== 'current');
+    const latestCompletedVerified = latestCompletedEntries.every(
+      entry => entry.hasVerifiedEndedAt && hasCurrentAssignmentEvidence(project, [entry.task]),
+    );
 
-    if (!hasFailedStopAtOrAfter && !hasActiveAfter) {
+    if (!hasFailedStopAtOrAfter && !hasActiveAfter && !hasUnverifiedOrStaleActive && latestCompletedVerified) {
       let waitEndMs = NaN;
       if (isMerged) {
         if (hasVerifiedMergedAt && mergedAtMs > lastCompletedEndMs) {
@@ -539,7 +559,6 @@ export function computeSliceSegments(slice, linkedTasks, { project, observedAt }
         && slice?.state !== 'proposed'
         && Number.isFinite(observedMs)
         && observedMs > lastCompletedEndMs
-        && hasCurrentAssignmentEvidence(project, completedEntries.map(e => e.task))
       ) {
         waitEndMs = observedMs;
       }
@@ -1098,13 +1117,10 @@ export function buildTimelineHierarchy(
     sessions = [...part.active, ...part.history];
   }
 
-  // Unlinked non-session tasks: shown under All plans; under planFilter only if their unloaded sliceRef matches targetPlanKey.
+  // Unlinked non-session tasks: shown under All plans; hidden when planFilter !== 'all'.
   let unlinkedTasks = [];
-  const filteredUnlinked = isFiltered
-    ? unlinkedNonSessionTasks.filter(t => t?.sliceRef && normalizePlanKey(t.sliceRef) === targetPlanKey)
-    : unlinkedNonSessionTasks;
-  if (filteredUnlinked.length > 0) {
-    const part = partitionTimelineTasks(filteredUnlinked, project, allTasks);
+  if (!isFiltered && unlinkedNonSessionTasks.length > 0) {
+    const part = partitionTimelineTasks(unlinkedNonSessionTasks, project, allTasks);
     unlinkedTasks = [...part.active, ...part.history];
   }
 

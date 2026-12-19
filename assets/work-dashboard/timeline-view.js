@@ -68,10 +68,10 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_STATE_CACHE_ENTRIES = 32;
 const FOCUS_KEY_ATTRS = [
+  'data-focus-key',
   'data-range',
   'data-tz',
   'data-view-mode',
-  'data-show-merged',
   'data-reveal-merged',
   'data-plan-toggle',
   'data-plan-id',
@@ -508,7 +508,6 @@ function buildTaskItem(doc, entry, rangeInfo, ctx) {
     selectedInspector,
     timeZoneMode,
     host,
-    hasLoadedSlices,
     loadedSliceRefs,
     nested = false,
     onSelectTask,
@@ -588,7 +587,7 @@ function buildTaskItem(doc, entry, rangeInfo, ctx) {
 
   // Scope slice-jump links strictly to slices present in the active project's loaded plans.
   const canJumpSlice = !nested && !isSession && Boolean(task?.sliceRef)
-    && (!hasLoadedSlices || loadedSliceRefs.has(task.sliceRef));
+    && loadedSliceRefs.has(task.sliceRef);
   if (canJumpSlice) {
     const sliceBtn = makeButton(
       doc,
@@ -754,6 +753,19 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
     }
   }
 
+  if (segmentsInfo.untimedMerged && renderedTrack) {
+    const capBadge = make(
+      doc,
+      'span',
+      'tl-untimed-merge-cap tl-merged-badge',
+      createMergeCapGlyph(doc, 'slice'),
+      make(doc, 'span', '', 'Merged'),
+    );
+    capBadge.setAttribute('data-untimed-merge-cap', 'true');
+    capBadge.style.setProperty('--c', 'var(--merged)');
+    track.append(capBadge);
+  }
+
   if (!renderedTrack) {
     if (segmentsInfo.untimedMerged) {
       track.append(make(doc, 'span', 'tl-outside tl-merged-badge', 'Merged · untimed'));
@@ -869,19 +881,55 @@ export function mountPanel(container, initialState, host) {
     return sliceNode.hasActiveTasks;
   }
 
+  function syncSelectedInspector(hierarchy) {
+    if (!selectedInspector) return;
+    if (selectedInspector.kind === 'plan') {
+      const planNode = hierarchy.plans.find(p => p.key === selectedInspector.key);
+      if (planNode) {
+        host?.shell?.setInspector?.(
+          buildPlanInspectorNode(doc, planNode, {
+            timeZoneMode,
+            host,
+            loadedSliceRefs: hierarchy.loadedSliceRefs,
+          }),
+          { openMobile: false },
+        );
+        return;
+      }
+    } else if (selectedInspector.kind === 'slice') {
+      for (const planNode of hierarchy.plans) {
+        const sliceNode = planNode.slices.find(s => s.ref === selectedInspector.ref);
+        if (sliceNode) {
+          host?.shell?.setInspector?.(
+            buildSliceInspectorNode(doc, sliceNode, {
+              timeZoneMode,
+              host,
+              canJumpSlice: hierarchy.loadedSliceRefs.has(sliceNode.ref),
+            }),
+            { openMobile: false },
+          );
+          return;
+        }
+      }
+    }
+    selectedInspector = null;
+    persistState();
+    host?.shell?.setInspector?.(null, { openMobile: false });
+  }
+
   function buildRevealMergedPrompt(text) {
     const prompt = make(doc, 'div', 'tl-note tl-merged-prompt', make(doc, 'span', '', text));
     const revealBtn = makeButton(doc, 'tl-inline-btn', () => {
       showMerged = true;
       persistState();
-      render();
+      render({ syncInspector: true });
     }, 'Show merged');
     revealBtn.setAttribute('data-reveal-merged', 'true');
     prompt.append(revealBtn);
     return prompt;
   }
 
-  function render() {
+  function render({ syncInspector = false } = {}) {
     if (historyDetailsEl) {
       historyOpen = Boolean(historyDetailsEl.open);
     }
@@ -895,12 +943,14 @@ export function mountPanel(container, initialState, host) {
     const snapshot = currentState?.snapshot;
     const planFilter = currentState?.planFilter ?? 'all';
     const tasks = Array.isArray(project?.tasks) ? project.tasks : [];
-    const hasLoadedSlices = Array.isArray(project?.slices?.slices);
     const hierarchy = buildTimelineHierarchy(project, {
       planFilter,
       showMerged,
       observedAt: snapshot?.observedAt,
     });
+    if (syncInspector) {
+      syncSelectedInspector(hierarchy);
+    }
     const effectiveViewMode = hierarchy.hasPlans ? (preferredViewMode ?? 'plan') : 'flat';
 
     // Filter tasks for Flat mode (and task starts for range calculation).
@@ -975,8 +1025,9 @@ export function mountPanel(container, initialState, host) {
       const mergedBtn = makeButton(doc, 'chip tl-merged-toggle', () => {
         showMerged = !showMerged;
         persistState();
-        render();
+        render({ syncInspector: true });
       }, 'Show merged');
+      mergedBtn.setAttribute('data-focus-key', 'show-merged');
       mergedBtn.setAttribute('data-show-merged', String(showMerged));
       mergedBtn.setAttribute('aria-pressed', String(showMerged));
       controls.append(viewSeg, mergedBtn);
@@ -1006,7 +1057,7 @@ export function mountPanel(container, initialState, host) {
         timeZoneMode = mode;
         manualTimeZoneMode = mode;
         persistState();
-        render();
+        render({ syncInspector: true });
       }, label);
       b.setAttribute('data-tz', mode);
       b.setAttribute('aria-pressed', String(timeZoneMode === mode));
@@ -1033,7 +1084,6 @@ export function mountPanel(container, initialState, host) {
       selectedInspector,
       timeZoneMode,
       host,
-      hasLoadedSlices,
       loadedSliceRefs: hierarchy.loadedSliceRefs,
       onSelectTask() {
         selectedInspector = null;
@@ -1241,7 +1291,7 @@ export function mountPanel(container, initialState, host) {
     restoreFocusKey(root, focusKey);
   }
 
-  render();
+  render({ syncInspector: Boolean(selectedInspector) });
 
   return {
     update(nextState) {
@@ -1277,7 +1327,7 @@ export function mountPanel(container, initialState, host) {
       lastPrefTz = nextPrefTz;
       currentState = nextState;
       persistState();
-      render();
+      render({ syncInspector: true });
     },
     destroy() {
       persistState();

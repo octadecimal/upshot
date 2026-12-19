@@ -426,6 +426,25 @@
   display: block;
 }
 
+.upshot-work .tl-untimed-merge-cap {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font: 600 9px/1.1 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  color: var(--c, var(--merged, #e078f4));
+  background: var(--panel, #161e28);
+  border: 1px solid var(--merged-border, rgba(224, 120, 244, 0.38));
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 .tl-outside {
   font-size: 10px;
   color: var(--dim, #6f7f91);
