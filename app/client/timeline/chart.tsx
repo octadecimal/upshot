@@ -4,14 +4,16 @@ import type { InboxSection } from "../../shared/inbox.ts";
 import type { AvailableProject } from "../../shared/project.ts";
 import { earliestIn, flatSlices, panned, runningNow, type Shown, type Starts, timelineOf, viewOf, workIn } from "../../shared/timeline/index.ts";
 import { Button, providerName } from "../ui/index.ts";
-import { Axis, GridLayer, Navigator } from "./axis.tsx";
+import { Axis, Crosshair, GridLayer, Navigator } from "./axis.tsx";
 import { planColors } from "./colors.ts";
+import { Inspector } from "./inspector.tsx";
 import { legendOf } from "./legend.ts";
 import { MovingWindow, useMomentNow, useMoving } from "./moving.tsx";
 import { openable, type Opened, Rows, rowWith, TasksOnly } from "./rows.tsx";
-import { isSelection, nameIn, type Selection, useSelection } from "./selection.ts";
+import { isSelection, nameIn, useSelection } from "./selection.ts";
+import { keptBy } from "./subject.ts";
 import { OpenAll, Toolbar, type ToolbarProps } from "./toolbar.tsx";
-import { useView } from "./view.ts";
+import { useInspectorShown, useView } from "./view.ts";
 import { useDragToZoom } from "./zoom.ts";
 import "./timeline.css";
 
@@ -27,6 +29,7 @@ export function Chart({ project, inbox, plan }: ChartProps) {
   const [chosen, setView] = useView(project.id);
   const [selected, select] = useSelection();
   const [opened, setOpened] = useState<Opened>({});
+  const [hasInspector, showInspector] = useInspectorShown();
   const panel = useRef<HTMLElement>(null);
 
   const hasPlans = project.plans.length > 0;
@@ -61,13 +64,18 @@ export function Chart({ project, inbox, plan }: ChartProps) {
     if (row !== null) setOpened((all) => ({ ...all, [row]: button?.getAttribute("aria-expanded") !== "true" }));
     if (item !== null && isSelection(item)) select(item === selected ? null : item);
   };
+  // Not back in the history, which would also undo the scrolling since.
+  const close = () => {
+    panel.current?.querySelector<HTMLElement>("[data-selected=true] [data-select], [data-pin][aria-pressed=true]")?.focus({ preventScroll: true });
+    select(null);
+  };
   const isEmpty = layout === "flat" ? flatSlices(shown).length === 0 : shown.plans.length === 0;
   return (
-    <MovingWindow choice={choice} starts={starts}>
-      <section ref={panel} aria-label="Timeline" className="rounded-xl border border-edge bg-surface" onClick={press}>
+    <MovingWindow choice={choice} className={hasInspector ? "tl-beside" : ""} starts={starts}>
+      <section ref={panel} aria-label="Timeline" className="min-w-0 rounded-xl border border-edge bg-surface" onClick={press}>
         <DragToZoom isZoomed={custom !== null} panel={panel} onZoom={(window) => { setView({ custom: window }); }} />
         <div className="tl-head">
-          <TimeToolbar legend={legend} merged={hasPlans ? shown.mergedSlices : null} starts={starts} view={view} onChange={setView} />
+          <TimeToolbar hasInspector={hasInspector} legend={legend} merged={hasPlans ? shown.mergedSlices : null} starts={starts} view={view} onChange={setView} onInspector={showInspector} />
           <Navigator work={work} {...runningNow(project, plan)} />
           <Axis milestones={project.milestones} plan={plan} selected={selected} zone={zone}>
             {hasPlans
@@ -76,23 +84,16 @@ export function Chart({ project, inbox, plan }: ChartProps) {
           </Axis>
         </div>
         <div className="relative pb-1.5 select-none" data-rows="" data-track="">
-          <GridLayer panel={panel} zone={zone} />
+          <GridLayer zone={zone}><span className="tl-drag" /><Crosshair panel={panel} zone={zone} /></GridLayer>
           {hasPlans && isEmpty ? <NothingShown mergedSlices={shown.mergedSlices} showsMerged={showsMerged} onShowMerged={() => { setView({ showsMerged: true }); }} /> : null}
           {hasPlans
             ? <Rows color={color} layout={layout} opened={opened} planColors={colors} selected={selected} shown={shown} zone={zone} />
             : <TasksOnly mode={color} selected={selected} tasks={shown.others?.tasks ?? []} />}
         </div>
       </section>
+      {hasInspector ? <Inspector inbox={inbox} plan={plan} project={project} selected={selected} showsMerged={showsMerged} timeline={timeline} zone={zone} onClose={close} onSelect={select} /> : null}
     </MovingWindow>
   );
-}
-
-/** What stays in view although it merged: the plan and the slice that the selection belongs to. */
-function keptBy(selected: Selection | null, { slices, tasks }: AvailableProject): { plan: string | null; slice: string | null } | null {
-  const plan = nameIn(selected, "plan");
-  if (plan !== null) return { plan, slice: null };
-  const ref = nameIn(selected, "slice") ?? tasks.find(({ id }) => id === nameIn(selected, "task"))?.sliceRef ?? null;
-  return ref === null ? null : { plan: slices.find((slice) => slice.ref === ref)?.plan ?? null, slice: ref };
 }
 
 /** Inside the window, so that the pointer's place can be read as a time. */

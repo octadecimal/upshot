@@ -68,9 +68,9 @@ export interface Tick {
   isMidnight: boolean;
 }
 
-/** Round times inside the window. `offsetAt` gives how far the chosen zone is ahead of UTC at a moment. */
-export function ticksIn({ from, to }: Span, offsetAt: (time: number) => number): Tick[] {
-  const step = STEPS.find((length) => (to - from) / length <= MOST_TICKS * (1 + LEAD)) ?? 4 * DAY;
+/** Round times inside the window, about `most` of them. `offsetAt` gives how far the chosen zone is ahead of UTC at a moment. */
+export function ticksIn({ from, to }: Span, offsetAt: (time: number) => number, most = MOST_TICKS): Tick[] {
+  const step = STEPS.find((length) => (to - from) / length <= most * (1 + LEAD)) ?? 4 * DAY;
   const ticks: Tick[] = [];
   // Counted on the zone's own clock, which a change to summer time moves.
   for (let clock = Math.ceil((from + offsetAt(from)) / step) * step; ; clock += step) {

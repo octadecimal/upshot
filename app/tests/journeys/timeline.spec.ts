@@ -9,7 +9,7 @@ import type { DemoServer } from "../unit/demo-server.ts";
 import { aSlice, aTask } from "../unit/timeline-fixture.ts";
 import { opened } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
-import { test as served } from "./demo-site.ts";
+import { editProject, test as served } from "./demo-site.ts";
 
 const atlas = idOf(0xa1);
 const ADDRESS = `/timeline?project=${atlas}`;
@@ -58,11 +58,8 @@ async function open(page: Page, more = ""): Promise<void> {
   await expect(page.locator(".tl")).toBeVisible();
 }
 
-/** Changes the project on the server, which sends it to the page. */
-function edit({ data: { sections } }: DemoServer, change: (project: AvailableProject) => Partial<AvailableProject>): void {
-  const section = sections.get(`project:${atlas}`);
-  if (section === undefined || !("state" in section.data) || section.data.state !== "available") throw new Error("The demo has no such project.");
-  sections.set({ name: `project:${atlas}`, data: { ...section.data, ...change(section.data) } });
+function edit(demo: DemoServer, change: (project: AvailableProject) => Partial<AvailableProject>): void {
+  editProject(demo, atlas, change);
 }
 
 function editTask(demo: DemoServer, id: string, changes: Partial<Task>): void {
@@ -300,7 +297,6 @@ test("a drag across the axis or a row looks closer, and selects nothing", async 
 test("a live update keeps the drag, the window, the selection, the open rows and the focus", async ({ page, demo }) => {
   await open(page);
   await title(page, STORE).click();
-  await page.getByRole("button", { name: `Tasks of ${WALLET}` }).click();
   await drag(page, row(page, STORE), 0.3, 0.6);
   const brush = page.locator(".tl-layer .tl-drag");
   const before = await boxOf(brush, "the drag");
@@ -349,7 +345,7 @@ test("the address holds the selection, which the keyboard can change and Back un
 
 test("a link to a task opens its row, which can still be closed", async ({ page }) => {
   const selected = page.locator("[data-selected=true]");
-  for (const [id, name] of [["checkout-7-1", "Implementation"], ["session-1", "Ad-hoc session"]] as const) {
+  for (const [id, name] of [["media-2-1", "Planning"], ["session-1", "Ad-hoc session"]] as const) {
     const address = `${ADDRESS}&item=task%3A${id}`;
     await open(page, `&item=task%3A${id}`);
     await expect(selected, "the task is shown, although its row starts closed").toContainText(name);
@@ -365,8 +361,8 @@ test("a link to a task opens its row, which can still be closed", async ({ page 
     await expect(selected).toContainText(name);
 
     await open(page, `&item=task%3A${id}`);
-    await title(page, STORE).click();
-    await expect(row(page, STORE)).toHaveAttribute("data-selected", "true");
+    await title(page, ENGINE).click();
+    await expect(row(page, ENGINE)).toHaveAttribute("data-selected", "true");
     await expect(chevron, "the row stays open when something else is selected").toHaveAttribute("aria-expanded", "true");
   }
 });

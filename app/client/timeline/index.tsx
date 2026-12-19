@@ -2,22 +2,18 @@ import { Link } from "react-router";
 
 import { findVersion } from "../../shared/plan.ts";
 import type { AvailableProject } from "../../shared/project.ts";
-import type { Stale } from "../../shared/sections.ts";
-import { useInbox, useNow, useOverview, useProject } from "../data/index.ts";
+import { useInbox, useOverview, useProject } from "../data/index.ts";
 import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
-import { RunningTabs } from "../running/index.tsx";
-import { buttonClass, clockTime, EmptyState, ErrorState, Loading } from "../ui/index.ts";
+import { buttonClass, EmptyState, Loading } from "../ui/index.ts";
 import { Chart } from "./chart.tsx";
+import { StaleLine, Unreadable } from "./notes.tsx";
+import { PhoneTimeline } from "./phone.tsx";
+
+export { SliceScreen } from "./slice.tsx";
 
 /** When each slice was planned, built, reviewed and merged. */
 export function TimelineScreen() {
-  const isPhone = useIsPhone();
-  if (!isPhone) return <Screen title="Timeline"><DesktopTimeline /></Screen>;
-  return (
-    <Screen title="Running" top={<RunningTabs current="/timeline" />}>
-      <EmptyState icon="clock" title="The Timeline is not here yet">You will see here when each slice was planned, built, reviewed and merged.</EmptyState>
-    </Screen>
-  );
+  return useIsPhone() ? <PhoneTimeline /> : <Screen title="Timeline"><DesktopTimeline /></Screen>;
 }
 
 function DesktopTimeline() {
@@ -27,16 +23,10 @@ function DesktopTimeline() {
   if (id === null) return <ProjectList />;
   if (section === null) return <Loading>Loading the Timeline</Loading>;
   const { data: project, stale } = section;
-  if (project.state === "unavailable") {
-    return (
-      <ErrorState title={`${project.name} could not be read`}>
-        {project.reason === "no-answer" ? "Reading it took too long." : "Its files are not in a form that the dashboard knows."} The dashboard tries again by itself, and nothing was changed.
-      </ErrorState>
-    );
-  }
+  if (project.state === "unavailable") return <Unreadable project={project} />;
   return (
     <>
-      {stale === null ? null : <StaleLine stale={stale} />}
+      {stale === null ? null : <StaleLine name={project.name} stale={stale} />}
       <ProjectTimeline key={project.id} inbox={inbox} plan={plan} project={project} />
     </>
   );
@@ -71,24 +61,5 @@ function ProjectList() {
     >
       The Timeline shows one project at a time.
     </EmptyState>
-  );
-}
-
-const REASONS = { timeout: "reading it takes too long", crash: "reading it stopped", error: "reading it failed" } as const satisfies Record<NonNullable<Stale>["reason"], string>;
-
-function StaleLine({ stale }: { stale: NonNullable<Stale> }) {
-  const now = useNow();
-  return <p className="mb-2 text-xs text-amber" role="status">This project has been out of date since {clockTime(Date.parse(stale.since), now)}, because {REASONS[stale.reason]}.</p>;
-}
-
-/** One slice with its phases, tasks and checkpoints. */
-export function SliceScreen() {
-  const { project: id, slice } = useParameters();
-  const project = useProject(id)?.data;
-  const found = project?.state === "available" ? project.slices.find(({ ref }) => ref === slice) : undefined;
-  return (
-    <Screen place={project?.name ?? null} title={found === undefined ? "Slice" : `Slice ${found.id}`}>
-      <EmptyState icon="clock" title="Slices are not here yet">You will see the phases and tasks of {found?.title ?? "a slice"} here.</EmptyState>
-    </Screen>
   );
 }

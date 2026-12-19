@@ -1,5 +1,6 @@
 import type { InboxSection } from "../inbox.ts";
 import type { AvailableProject, Slice, Task } from "../project.ts";
+import { answeredBy } from "./questions.ts";
 import { before, isRunning, isSession, MINUTE, modelName, type Provider, providerOf, type Span, spanOf, timeOf } from "./work.ts";
 
 /** What a stretch of a slice's time was. `in-progress` means that the plan says so and no task is recorded. */
@@ -43,8 +44,7 @@ interface Part extends Span {
 /** When each slice waited for an answer: from the question until an agent picked the reply up. */
 export function waitsOf(inbox: InboxSection | null, projectId: string): Map<string, Wait[]> {
   const waits = new Map<string, Wait[]>();
-  // As in `needsYou`: an outdated reply is none, because the question changed after it.
-  const replied = new Set(inbox?.replies.flatMap(({ state, target }) => state !== "outdated" && target.kind === "question" ? [target.questionId] : []));
+  const replied = answeredBy(inbox);
   for (const question of inbox?.questions ?? []) {
     const { sliceRef, state } = question;
     if (question.projectId !== projectId || sliceRef === null) continue;

@@ -45,6 +45,13 @@ export function before(span: Span, end: number): Span | null {
   return span.from >= end ? null : { from: span.from, to: Math.min(span.to, end) };
 }
 
+/** The task that said something last. One that does not say when comes after every other. */
+export function lastNote(tasks: readonly Task[]): Task | null {
+  const said = tasks.filter(({ note }) => note !== null);
+  const when = ({ noteAt }: Task) => timeOf(noteAt) ?? -Infinity;
+  return said.reduce<Task | null>((last, task) => last === null || when(task) > when(last) ? task : last, null);
+}
+
 const PROVIDERS: readonly (readonly [Provider, RegExp])[] = [
   ["codex", /\b(?:codex|openai|chatgpt|astra|terra|luna|sol)\b|gpt[-_ ]?\d/i],
   ["claude", /\b(?:claude|anthropic|opus|sonnet|haiku|fable)\b/i],

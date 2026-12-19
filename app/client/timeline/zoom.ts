@@ -4,7 +4,7 @@ import { MINUTE, type Span, zoomedTo } from "../../shared/timeline/index.ts";
 import { type Moment, useMomentNow } from "./moving.tsx";
 
 /** A press that moves less than this is a click. */
-const SLACK = 6;
+export const SLACK = 6;
 
 /** Where the chart's column is on the screen. Every row and the axis share it. */
 export function columnOf(panel: HTMLElement): DOMRect | null {
@@ -14,6 +14,18 @@ export function columnOf(panel: HTMLElement): DOMRect | null {
 /** The moment under the pointer, also when it left the column. */
 export function timeUnder(x: number, { left, width }: DOMRect, { window: { from, to } }: Moment): number {
   return from + (to - from) * Math.min(1, Math.max(0, (x - left) / width));
+}
+
+/** Releasing over a row would press it. The click comes at once, or not at all. */
+export function swallowClick(root: HTMLElement): void {
+  const guard = new AbortController();
+  root.addEventListener("click", (event) => {
+    // A press of a key is a click too, and has nothing to do with the drag.
+    if (event.detail === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true, signal: guard.signal });
+  setTimeout(() => { guard.abort(); }, 0);
 }
 
 interface Drag {
@@ -51,17 +63,6 @@ export function useDragToZoom(panel: RefObject<HTMLElement | null>, isZoomed: bo
         mark.style.setProperty("--drag-b", String(Math.max(span.a, span.b)));
       }
     };
-    /** Releasing over a row would press it. The click comes at once, or not at all. */
-    const swallowClick = () => {
-      const guard = new AbortController();
-      root.addEventListener("click", (event) => {
-        // A press of a key is a click too, and has nothing to do with the drag.
-        if (event.detail === 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-      }, { capture: true, signal: guard.signal });
-      setTimeout(() => { guard.abort(); }, 0);
-    };
 
     root.addEventListener("pointerdown", (event) => {
       const column = columnOf(root);
@@ -87,7 +88,7 @@ export function useDragToZoom(panel: RefObject<HTMLElement | null>, isZoomed: bo
       drag = null;
       draw(null);
       if (state === "pressed") return;
-      swallowClick();
+      swallowClick(root);
       if (state === "cancelled" || column === null) return;
       const moment = momentNow();
       zoom(zoomedTo(moment.window, start, timeUnder(event.clientX, column, moment), moment.now));

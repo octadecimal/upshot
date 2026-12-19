@@ -2,11 +2,12 @@ import { memo, type ReactNode, useId } from "react";
 
 import type { Task } from "../../shared/project.ts";
 import {
-  activeSlices, flatSlices, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, showsTasks, type SliceNode, type SliceStage,
+  activeSlices, flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, showsTasks, type SliceNode,
 } from "../../shared/timeline/index.ts";
-import { ProviderMark, StageMark } from "../ui/index.ts";
+import { ProviderMark } from "../ui/index.ts";
 import { BlipLane, PlanLine, PlanPreview, SliceLane, TaskLane } from "./bars.tsx";
-import { type ColorMode, PHASE_COLORS, UNKNOWN_COLOR } from "./colors.ts";
+import { type ColorMode, UNKNOWN_COLOR } from "./colors.ts";
+import { Pips, Ring, STAGE_COLORS } from "./marks.tsx";
 import { useMoving } from "./moving.tsx";
 import { nameIn, type Selection } from "./selection.ts";
 import type { ViewChoice } from "./view.ts";
@@ -69,16 +70,16 @@ function isOpenAtFirst({ slice, tasks, isRunning: runs }: SliceNode): boolean {
 /** The names of every row that can be opened, for the two buttons that open or close them all. */
 export function openable({ plans, others }: Shown): string[] {
   return [
-    ...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(({ tasks }) => tasks.length > 0).map(({ slice }) => `slice:${slice.ref}`)]),
+    ...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(({ slice, tasks }) => showsTasks(slice, tasks)).map(({ slice }) => `slice:${slice.ref}`)]),
     ...others === null ? [] : ["sessions"],
   ];
 }
 
-/** The name of the row that a task is in, or `null` when no row that can be opened has it. */
+/** The name of the row that has to be open for a task to show, or `null` when its slice's row stands for it, or no row does. */
 export function rowWith(task: string, { plans, others }: Shown): string | null {
   const isIt = ({ id }: Task) => id === task;
   if (others?.tasks.some(isIt) === true) return "sessions";
-  const node = plans.flatMap(({ slices }) => slices).find(({ tasks }) => tasks.some(isIt));
+  const node = plans.flatMap(({ slices }) => slices).find(({ slice, tasks }) => tasks.some(isIt) && showsTasks(slice, tasks));
   return node === undefined ? null : `slice:${node.slice.ref}`;
 }
 
@@ -86,9 +87,11 @@ export function rowWith(task: string, { plans, others }: Shown): string | null {
  * A row of the chart. Its name is the button that selects it, and that button covers the whole row, so the
  * chevron beside it is not inside another control.
  */
-function Row({ item, isSelected, title, below, mark = null, depth, look, toggle = null, lane, status, children = null }: {
+function Row({ item, isSelected, isMarked = isSelected, title, below, mark = null, depth, look, toggle = null, lane, status, children = null }: {
   item: Selection;
   isSelected: boolean;
+  /** Whether the row is marked as the selected one, also when it only stands for what is selected. */
+  isMarked?: boolean;
   title: string;
   /** The second line, or the rest of the first one in a row for a task. */
   below: ReactNode;
@@ -104,7 +107,7 @@ function Row({ item, isSelected, title, below, mark = null, depth, look, toggle 
   const id = useId();
   const isTask = look === "task";
   return (
-    <div className="tl-grid tl-row" data-look={look} data-selected={isSelected}>
+    <div className="tl-grid tl-row" data-look={look} data-selected={isMarked}>
       <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: `${String(depth * 1.25)}rem` }}>
         {toggle === null ? <span className="w-5 flex-none" /> : (
           <button aria-controls={toggle.isOpen ? toggle.controls : undefined} aria-expanded={toggle.isOpen} aria-label={toggle.name} className="tl-chevron" data-toggle={item} type="button">
@@ -164,27 +167,6 @@ function LeftOut({ slices }: { slices: readonly SliceNode[] }) {
   return left === 0 ? null : ` · ${String(left)} more not drawn`;
 }
 
-const STAGE_COLORS: Readonly<Record<SliceStage, string>> = { ...PHASE_COLORS, "not-started": UNKNOWN_COLOR, closed: UNKNOWN_COLOR };
-
-/** A small square for each slice in the plan's order. It fills as the slice advances, so its color is not alone. */
-function Pips({ slices }: { slices: readonly SliceNode[] }) {
-  return (
-    <span aria-hidden="true" className="flex flex-wrap justify-end gap-[2.5px]">
-      {slices.map((node) => <i key={node.slice.ref} className="tl-pip" data-stage={node.stage} style={{ "--c": STAGE_COLORS[node.stage] }} title={`${node.slice.id}: ${stageWord(node)}`} />)}
-    </span>
-  );
-}
-
-/** A circle that fills as the slice advances. The word at the end of the row says the same. */
-function Ring({ stage }: { stage: SliceStage }) {
-  const isShared = stage !== "failed" && stage !== "closed" && stage !== "in-progress";
-  return (
-    <span aria-hidden="true" className="inline-flex flex-none" data-ring={stage}>
-      {isShared ? <StageMark stage={stage} /> : <i className="size-3.25 rounded-full border-[1.5px]" style={{ borderColor: STAGE_COLORS[stage] }} />}
-    </span>
-  );
-}
-
 const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, selectedTask, mode, planColor, zone }: {
   node: SliceNode;
   isFlat: boolean;
@@ -198,18 +180,21 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
   const id = useId();
   const { slice, stage, tasks } = node;
   const depth = isFlat ? 0 : 1;
-  const isShown = isOpen && tasks.length > 0;
+  const folded = foldedTask(slice, tasks);
+  const hasRows = tasks.length > 0 && folded === null;
   return (
     <li>
       <Row
         below={(
           <>
             <span className="font-mono text-sub">{isFlat ? slice.ref : `#${slice.id}`}</span>
-            {tasks.length === 0 ? null : ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}`}
+            {hasRows ? ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}` : null}
+            {folded === null ? null : <> · <ProviderMark provider={providerOf(folded)} /> {[folded.model === null ? null : modelName(folded.model), folded.role].filter((part) => part !== null).join(" · ")}</>}
             <Alarm node={node} />
           </>
         )}
         depth={depth}
+        isMarked={isSelected || (selectedTask !== null && folded?.id === selectedTask)}
         isSelected={isSelected}
         item={`slice:${slice.ref}`}
         lane={<SliceLane mode={mode} node={node} planColor={planColor} />}
@@ -222,11 +207,11 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
           </>
         )}
         title={slice.title}
-        toggle={tasks.length === 0 ? null : { name: `Tasks of ${slice.title}`, isOpen, controls: id }}
+        toggle={!hasRows ? null : { name: `Tasks of ${slice.title}`, isOpen, controls: id }}
       >
         <span className="sr-only">{phasesInWords(node, zone)}</span>
       </Row>
-      {isShown ? (
+      {isOpen && hasRows ? (
         <ul aria-label={`Tasks of ${slice.title}`} id={id}>
           {tasks.map((task) => <TaskRow key={task.id} depth={isFlat ? 1 : 2} isSelected={task.id === selectedTask} mode={mode} planColor={planColor} sliceTitle={slice.title} task={task} />)}
         </ul>
