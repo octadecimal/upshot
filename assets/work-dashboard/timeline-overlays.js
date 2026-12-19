@@ -5,33 +5,37 @@ import {
   providerDisplayName,
   taskToneColor,
 } from './work-model.js';
-import { computePointPosition, normalizePlanKey } from './timeline-model.js';
+import {
+  computeBarGeometry,
+  computePointPosition,
+  computeSpanGeometry,
+  normalizePlanKey,
+} from './timeline-model.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const COLOR_MODES = Object.freeze(['status', 'model', 'plan']);
 export const DEFAULT_CLUSTER_THRESHOLD_PCT = 2.5;
 
-/** High-contrast categorical palette for Color by: Model (distinct from --amber waiting and --merged). */
+/**
+ * High-contrast categorical palette for Color by: Model.
+ * Avoids semantic collisions with --rose (#f57e8a), --amber (#f7b96b),
+ * --merged (#e078f4), --violet (#b99cff), and --dim (#6f7f91).
+ */
 export const MODEL_PALETTE = Object.freeze([
-  '#5ce1b0',
-  '#7cb6ff',
-  '#ff9b71',
-  '#52d6e8',
-  '#a3e665',
-  '#f48fb1',
-  '#b99cff',
-  '#38d9a9',
-  '#8fa8ff',
-  '#d4e157',
+  '#4ade80',
+  '#0ea5e9',
+  '#ff6b35',
+  '#a3e635',
+  '#5c8aff',
+  '#14b8a6',
+  '#e6e342',
+  '#22d3ee',
+  '#6ee7b7',
+  '#16a34a',
+  '#d8f3ff',
+  '#d9f99d',
 ]);
-
-const PROVIDER_MODEL_PALETTES = Object.freeze({
-  codex: Object.freeze(['#5ce1b0', '#38d9a9', '#6ee7b7', '#2dd4bf']),
-  antigravity: Object.freeze(['#7cb6ff', '#52d6e8', '#8fa8ff', '#67e8f9']),
-  claude: Object.freeze(['#ff9b71', '#f48fb1', '#ffa8a8', '#ff85a1']),
-  other: Object.freeze(['#a3e665', '#b99cff', '#c4b5fd', '#d4e157']),
-});
 
 /** High-contrast categorical palette for Color by: Plan (distinct from --violet sessions and --amber waiting). */
 export const PLAN_PALETTE = Object.freeze([
@@ -242,39 +246,100 @@ function assignPaletteColor(key, palette, used) {
   return palette[start];
 }
 
+function collectModelDescriptors(item) {
+  if (!item) return [];
+  if (typeof item === 'object') {
+    if (Array.isArray(item.modelRuns) && item.modelRuns.length > 0) {
+      return item.modelRuns.map(run => normalizeModelDescriptor(run));
+    }
+    if (Array.isArray(item.models) && item.models.length > 0) {
+      return item.models.map(model => normalizeModelDescriptor(model));
+    }
+  }
+  return [normalizeModelDescriptor(item)];
+}
+
 /**
- * Build a deterministic, collision-minimized Map<normalizedModelKey, { key, label, provider, color }>
- * across all models present in a project's tasks/segments.
+ * Expand slice segments into per-model sub-segments when colorMode === 'model'
+ * so contiguous same-phase tasks run by different models each keep their own
+ * proportional span and color. Status and Plan modes keep merged phase bars.
+ */
+export function expandSegmentsForColorMode(segments, colorMode = 'status') {
+  const list = Array.isArray(segments) ? segments : [];
+  if (resolveColorMode(colorMode) !== 'model') return list;
+
+  const expanded = [];
+  for (const seg of list) {
+    if (!seg || typeof seg !== 'object') continue;
+    if (
+      (seg.phase === 'implementation' || seg.phase === 'review')
+      && Array.isArray(seg.modelRuns)
+      && seg.modelRuns.length > 0
+    ) {
+      for (const run of seg.modelRuns) {
+        if (!run || !(run.endMs > run.startMs)) continue;
+        const desc = normalizeModelDescriptor(run);
+        const prev = expanded[expanded.length - 1];
+        if (
+          prev
+          && prev.phase === seg.phase
+          && prev.endMs === run.startMs
+          && prev._modelKey === desc.key
+        ) {
+          prev.endMs = run.endMs;
+          for (const id of run.taskIds ?? []) {
+            if (!prev.taskIds.includes(id)) prev.taskIds.push(id);
+          }
+        } else {
+          expanded.push({
+            ...seg,
+            startMs: run.startMs,
+            endMs: run.endMs,
+            model: run.model ?? null,
+            provider: run.provider ?? desc.provider,
+            models: run.model ? [run.model] : [],
+            modelRuns: [run],
+            taskIds: Array.isArray(run.taskIds) ? [...run.taskIds] : [...(seg.taskIds ?? [])],
+            _modelKey: desc.key,
+          });
+        }
+      }
+      continue;
+    }
+    expanded.push(seg);
+  }
+  return expanded;
+}
+
+/**
+ * Build a deterministic, stable Map<normalizedModelKey, { key, label, provider, color }>
+ * keyed purely by hash(normalizedModelKey) so adding or removing models between
+ * polls never shifts existing models' assigned colors.
  */
 export function createModelColorMap(items = []) {
-  const descriptors = new Map();
-  for (const item of Array.isArray(items) ? items : []) {
-    const desc = normalizeModelDescriptor(item);
-    if (!desc.known || descriptors.has(desc.key)) continue;
-    descriptors.set(desc.key, desc);
-  }
-  const sortedKeys = [...descriptors.keys()].sort();
-  const usedByProvider = new Map();
   const map = new Map();
-  for (const key of sortedKeys) {
-    const desc = descriptors.get(key);
-    const palette = PROVIDER_MODEL_PALETTES[desc.provider] ?? PROVIDER_MODEL_PALETTES.other;
-    if (!usedByProvider.has(desc.provider)) usedByProvider.set(desc.provider, new Set());
-    const color = assignPaletteColor(key, palette, usedByProvider.get(desc.provider));
-    map.set(key, { ...desc, color });
+  for (const item of Array.isArray(items) ? items : []) {
+    for (const desc of collectModelDescriptors(item)) {
+      if (!desc.known || map.has(desc.key)) continue;
+      const color = MODEL_PALETTE[hashKey(desc.key) % MODEL_PALETTE.length];
+      map.set(desc.key, { ...desc, color });
+    }
   }
   return map;
 }
 
+function colorForModelKey(key, modelColorMap = null) {
+  if (modelColorMap?.has(key)) return modelColorMap.get(key).color;
+  return MODEL_PALETTE[hashKey(key) % MODEL_PALETTE.length];
+}
+
 /**
- * Resolve a deterministic high-contrast color for a task, segment, or raw model string.
+ * Resolve a deterministic, stable high-contrast color for a task, segment, or raw model string.
  */
 export function resolveModelColor(input, modelColorMap = null) {
   const desc = normalizeModelDescriptor(input);
   if (!desc.known) return 'var(--dim)';
-  if (modelColorMap?.has(desc.key)) return modelColorMap.get(desc.key).color;
-  const palette = PROVIDER_MODEL_PALETTES[desc.provider] ?? PROVIDER_MODEL_PALETTES.other;
-  return palette[hashKey(desc.key) % palette.length];
+  return colorForModelKey(desc.key, modelColorMap);
 }
 
 /**
@@ -355,6 +420,8 @@ export function resolveSegmentColor(segment, slice, colorMode = 'status', contex
 
 /**
  * Resolve bar color for a plan rollup row under Status | Model | Plan.
+ * In Model mode, non-complete plan rollups use neutral slate/dim instead of
+ * --mint so they are never mistaken for a model's categorical color.
  */
 export function resolvePlanBarColor(planNode, colorMode = 'status', context = {}) {
   const mode = resolveColorMode(colorMode);
@@ -363,12 +430,15 @@ export function resolvePlanBarColor(planNode, colorMode = 'status', context = {}
     const planId = planNode?.key || planNode?.plan?.name || '';
     return resolvePlanColor(planId, context?.planColorMap ?? null);
   }
+  if (mode === 'model') {
+    return planNode?.rollup?.complete ? 'var(--merged)' : 'var(--dim)';
+  }
   return defaultColor;
 }
 
 /**
  * Build a compact legend descriptor listing the active color swatches for the
- * current Color by mode and visible items.
+ * current Color by mode and items actually visible in the current rangeInfo.
  */
 export function buildColorLegend(colorMode = 'status', context = {}) {
   const mode = resolveColorMode(colorMode);
@@ -376,34 +446,65 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
   const tasks = Array.isArray(context?.tasks) ? context.tasks : [];
   const modelColorMap = context?.modelColorMap ?? null;
   const planColorMap = context?.planColorMap ?? null;
+  const rangeInfo = context?.rangeInfo?.validAxis ? context.rangeInfo : null;
+  const observedAt = context?.observedAt;
 
   let hasWaiting = false;
   let hasMerged = false;
   let hasImplementation = false;
   let hasReview = false;
   let hasFailed = false;
-  let hasSession = false;
+  let hasStatusSession = false;
+  let hasPlanSession = false;
   let hasStale = false;
   let hasCompletedTask = false;
   let hasUnlinkedTask = false;
   let hasUnknownModel = false;
+  let hasPlanRollup = false;
 
   const visibleModels = new Map();
   const visiblePlanKeys = new Map();
 
   for (const planNode of plans) {
     const key = planNode?.key || normalizePlanKey(planNode?.plan?.name);
-    if (key && !visiblePlanKeys.has(key)) {
-      visiblePlanKeys.set(key, planNode?.plan?.title || planNode?.plan?.name || key);
+    const title = planNode?.plan?.title || planNode?.plan?.name || key;
+    const rollup = planNode?.rollup;
+
+    const hasRollupSpan = rollup
+      && rollup.startMs !== null
+      && rollup.endMs !== null
+      && rollup.endMs > rollup.startMs;
+    const planBarVisible = hasRollupSpan
+      ? (!rangeInfo || Boolean(computeSpanGeometry(rollup.startMs, rollup.endMs, rangeInfo)))
+      : false;
+    const planCapVisible = Boolean(
+      rollup?.complete
+      && Number.isFinite(rollup?.completionCapAtMs)
+      && (!rangeInfo || computePointPosition(rollup.completionCapAtMs, rangeInfo)?.inside),
+    );
+    const planUntimedCompleteVisible = Boolean(rollup?.untimedComplete);
+
+    if (planBarVisible || planCapVisible || planUntimedCompleteVisible) {
+      if (key && !visiblePlanKeys.has(key)) visiblePlanKeys.set(key, title);
+      if (rollup?.complete) {
+        hasMerged = true;
+      } else if (planBarVisible) {
+        hasPlanRollup = true;
+        if (rollup?.status === 'active') hasImplementation = true;
+        else hasCompletedTask = true;
+      }
     }
-    if (planNode?.rollup?.complete) hasMerged = true;
-    else if (planNode?.rollup?.status === 'active') hasImplementation = true;
 
     for (const sliceNode of planNode?.slices ?? []) {
       const info = sliceNode?.segmentsInfo;
-      if (info?.isMerged) hasMerged = true;
-      if (info?.waitingMs > 0) hasWaiting = true;
-      for (const seg of info?.segments ?? []) {
+      const sliceSegments = expandSegmentsForColorMode(info?.segments ?? [], mode);
+      let sliceHasVisibleSpan = false;
+
+      for (const seg of sliceSegments) {
+        if (rangeInfo && !computeSpanGeometry(seg.startMs, seg.endMs, rangeInfo)) {
+          continue;
+        }
+        sliceHasVisibleSpan = true;
         if (seg.phase === 'waiting') hasWaiting = true;
         else if (seg.phase === 'merged') hasMerged = true;
         else if (seg.phase === 'failed') hasFailed = true;
@@ -411,17 +512,34 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
         else if (seg.phase === 'implementation') hasImplementation = true;
 
         if (seg.phase === 'implementation' || seg.phase === 'review') {
-          const desc = normalizeModelDescriptor(seg);
-          if (desc.known) {
-            visibleModels.set(desc.key, {
-              key: desc.key,
-              label: desc.label,
-              color: resolveModelColor(seg, modelColorMap),
-            });
-          } else {
+          const descs = collectModelDescriptors(seg);
+          let matchedKnown = false;
+          for (const desc of descs) {
+            if (desc.known) {
+              matchedKnown = true;
+              visibleModels.set(desc.key, {
+                key: desc.key,
+                label: desc.label,
+                color: colorForModelKey(desc.key, modelColorMap),
+              });
+            }
+          }
+          if (!matchedKnown) {
             hasUnknownModel = true;
           }
         }
+      }
+
+      const sliceCapVisible = Boolean(
+        info?.isMerged
+        && Number.isFinite(info?.mergeCapAtMs)
+        && (!rangeInfo || computePointPosition(info.mergeCapAtMs, rangeInfo)?.inside),
+      );
+      if (sliceCapVisible || info?.untimedMerged) {
+        hasMerged = true;
+      }
+      if ((sliceHasVisibleSpan || sliceCapVisible) && key && !visiblePlanKeys.has(key)) {
+        visiblePlanKeys.set(key, title);
       }
     }
   }
@@ -430,8 +548,17 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
     const task = entry?.task ?? entry;
     if (!task || typeof task !== 'object') continue;
     const evidence = entry?.evidence ?? task.activityEvidence ?? 'current';
+    if (rangeInfo) {
+      const bar = computeBarGeometry(task, rangeInfo, {
+        observedAt,
+        evidence,
+        assignmentsObservedAt: entry?.taskObservedAt,
+      });
+      if (!bar) continue;
+    }
+
     const session = isSessionTask(task);
-    if (session) hasSession = true;
+    if (session) hasPlanSession = true;
     else if (!task.sliceRef) hasUnlinkedTask = true;
     else {
       const pk = normalizePlanKey(task.sliceRef);
@@ -446,12 +573,13 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
       }
     }
 
-    const status = String(task.status || '').trim().toLowerCase();
-    if (evidence === 'stale' || evidence === 'unverified') hasStale = true;
-    else if (status === 'failed' || status === 'cancelled') hasFailed = true;
-    else if (task.active === false || status === 'completed' || status === 'done') hasCompletedTask = true;
-    else if (!session && String(task.role || '').toLowerCase().includes('review')) hasReview = true;
-    else if (!session) hasImplementation = true;
+    const tone = taskToneColor(task, evidence);
+    if (tone === 'var(--amber)') hasStale = true;
+    else if (tone === 'var(--rose)') hasFailed = true;
+    else if (tone === 'var(--dim)') hasCompletedTask = true;
+    else if (tone === 'var(--violet)') hasStatusSession = true;
+    else if (tone === 'var(--sky)') hasReview = true;
+    else hasImplementation = true;
 
     const desc = normalizeModelDescriptor(task);
     if (desc.known) {
@@ -478,9 +606,9 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
       });
     }
     if (hasMerged) swatches.push({ key: 'merged', label: 'Merged', color: 'var(--merged)', shape: 'diamond' });
-    if (hasSession) swatches.push({ key: 'session', label: 'Ad-hoc session', color: 'var(--violet)' });
+    if (hasStatusSession) swatches.push({ key: 'session', label: 'Ad-hoc session', color: 'var(--violet)' });
     if (hasFailed) swatches.push({ key: 'failed', label: 'Failed', color: 'var(--rose)' });
-    if (hasCompletedTask && !hasMerged) swatches.push({ key: 'completed', label: 'Completed', color: 'var(--dim)' });
+    if (hasCompletedTask) swatches.push({ key: 'completed', label: 'Completed', color: 'var(--dim)' });
 
     if (!swatches.length) {
       swatches.push(
@@ -496,6 +624,9 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
     const swatches = [...visibleModels.values()].sort((a, b) => a.label.localeCompare(b.label));
     if (hasUnknownModel) {
       swatches.push({ key: 'unknown', label: 'Unknown model', color: 'var(--dim)' });
+    }
+    if (hasPlanRollup) {
+      swatches.push({ key: '__plan_rollup__', label: 'Plan rollup', color: 'var(--dim)', rollup: true });
     }
     if (hasWaiting) swatches.push({ key: '__waiting__', label: 'Waiting', color: 'var(--amber)', dashed: true });
     if (hasFailed) swatches.push({ key: '__failed__', label: 'Failed', color: 'var(--rose)' });
@@ -514,7 +645,7 @@ export function buildColorLegend(colorMode = 'status', context = {}) {
       label: title,
       color: resolvePlanColor(key, planColorMap),
     }));
-  if (hasSession) swatches.push({ key: '__session__', label: 'Ad-hoc session', color: 'var(--violet)' });
+  if (hasPlanSession) swatches.push({ key: '__session__', label: 'Ad-hoc session', color: 'var(--violet)' });
   if (hasUnlinkedTask) swatches.push({ key: '__unlinked__', label: 'Unlinked', color: 'var(--dim)' });
   if (hasWaiting) swatches.push({ key: '__waiting__', label: 'Waiting', color: 'var(--amber)', dashed: true });
   if (hasMerged) swatches.push({ key: '__merged__', label: 'Merged cap', color: 'var(--merged)', shape: 'diamond' });
@@ -621,10 +752,11 @@ export function clusterMilestones(pins, { thresholdPct = DEFAULT_CLUSTER_THRESHO
   const groups = [];
   for (const pin of sorted) {
     const current = groups[groups.length - 1];
-    if (current && (pin.pct - current.anchorPct) <= threshold) {
+    const prevPin = current ? current.items[current.items.length - 1] : null;
+    if (prevPin && (pin.pct - prevPin.pct) <= threshold) {
       current.items.push(pin);
     } else {
-      groups.push({ anchorPct: pin.pct, items: [pin] });
+      groups.push({ items: [pin] });
     }
   }
 
@@ -672,6 +804,54 @@ export function clusterMilestones(pins, { thresholdPct = DEFAULT_CLUSTER_THRESHO
       primary,
     };
   });
+}
+
+/**
+ * Match a previously selected or focused milestone pin/cluster after a live
+ * refresh or range update, falling back to maximum overlapping member IDs
+ * (or primary milestone ID) when cluster membership grew or shrank.
+ */
+export function findMatchingMilestoneCluster(clusters, target) {
+  const list = Array.isArray(clusters) ? clusters : [];
+  if (!list.length || !target) return null;
+
+  if (target.id) {
+    const exact = list.find(cluster => cluster.id === target.id);
+    if (exact) return exact;
+  }
+
+  const memberIds = Array.isArray(target.memberIds) && target.memberIds.length > 0
+    ? target.memberIds
+    : (target.primaryId ? [target.primaryId] : []);
+  if (!memberIds.length) return null;
+
+  const memberSet = new Set(memberIds);
+  const primaryId = target.primaryId ?? null;
+  let best = null;
+  let bestOverlap = 0;
+  let bestHasPrimary = false;
+
+  for (const cluster of list) {
+    const items = Array.isArray(cluster.items) ? cluster.items : [];
+    let overlap = 0;
+    let hasPrimary = false;
+    for (const item of items) {
+      if (memberSet.has(item.id)) overlap += 1;
+      if (primaryId && item.id === primaryId) hasPrimary = true;
+    }
+    if (overlap === 0) continue;
+    if (
+      !best
+      || overlap > bestOverlap
+      || (overlap === bestOverlap && hasPrimary && !bestHasPrimary)
+    ) {
+      best = cluster;
+      bestOverlap = overlap;
+      bestHasPrimary = hasPrimary;
+    }
+  }
+
+  return best;
 }
 
 function createSvgElement(doc, tag, attrs = {}) {

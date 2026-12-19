@@ -88,6 +88,11 @@
   transform: rotate(45deg);
 }
 
+.tl-legend-swatch-rollup {
+  background: rgba(111, 127, 145, 0.35);
+  border: 1px solid var(--c, var(--dim, #6f7f91));
+}
+
 .tl-legend-label {
   color: var(--sub, #9aa9ba);
 }
@@ -527,6 +532,11 @@
   height: 12px;
   border-radius: 999px;
   opacity: 0.88;
+}
+
+.upshot-work .tl-seg-plan[data-color-mode="model"]:not(.tl-seg-merged) {
+  background: rgba(111, 127, 145, 0.35);
+  border: 1px solid var(--dim, #6f7f91);
 }
 
 .upshot-work .tl-seg-merged {

@@ -45,6 +45,8 @@ import {
   createMilestoneGlyph,
   createModelColorMap,
   createPlanColorMap,
+  expandSegmentsForColorMode,
+  findMatchingMilestoneCluster,
   normalizeModelDescriptor,
   projectMilestonesForRange,
   resolveColorMode,
@@ -80,7 +82,9 @@ export {
   createMilestoneGlyph,
   createModelColorMap,
   createPlanColorMap,
+  expandSegmentsForColorMode,
   filterTasksByPlan,
+  findMatchingMilestoneCluster,
   formatDuration,
   isPlanComplete,
   isTimelineTaskActive,
@@ -402,7 +406,9 @@ function buildLegend(doc, colorMode, swatches) {
       ? 'tl-legend-swatch tl-legend-swatch-diamond'
       : item.dashed
         ? 'tl-legend-swatch tl-legend-swatch-dashed'
-        : 'tl-legend-swatch';
+        : item.rollup
+          ? 'tl-legend-swatch tl-legend-swatch-rollup'
+          : 'tl-legend-swatch';
     const swatch = make(doc, 'span', swatchClass);
     swatch.setAttribute('aria-hidden', 'true');
     swatch.style.setProperty('--c', item.color);
@@ -982,7 +988,7 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
   track.setAttribute('aria-hidden', 'true');
   let renderedTrack = false;
 
-  for (const seg of segmentsInfo.segments) {
+  for (const seg of expandSegmentsForColorMode(segmentsInfo.segments, colorMode)) {
     const geom = computeSpanGeometry(seg.startMs, seg.endMs, rangeInfo);
     if (!geom) continue;
     const segColor = resolveSegmentColor(seg, slice, colorMode, {
@@ -992,6 +998,9 @@ function buildSliceRow(doc, sliceNode, rangeInfo, ctx) {
     const segEl = make(doc, 'span', `tl-seg tl-seg-${seg.phase}`);
     segEl.setAttribute('data-phase', seg.phase);
     segEl.setAttribute('data-color-mode', colorMode);
+    if (colorMode === 'model' && (seg.phase === 'implementation' || seg.phase === 'review')) {
+      segEl.setAttribute('data-model-key', normalizeModelDescriptor(seg).key);
+    }
     segEl.style.setProperty('--x', `${geom.left}%`);
     segEl.style.setProperty('--w', `${geom.width}%`);
     segEl.style.setProperty('--c', segColor);
@@ -1111,6 +1120,7 @@ export function mountPanel(container, initialState, host) {
   let touchedSlices = new Set(initialCached?.touchedSlices ?? []);
   let selectedInspector = initialCached?.selectedInspector ?? null;
   let historyDetailsEl = null;
+  let lastMilestoneClusters = [];
 
   function persistState() {
     if (historyDetailsEl) {
@@ -1205,7 +1215,13 @@ export function mountPanel(container, initialState, host) {
         }
       }
     }
-    selectedInspector = { kind: 'milestone', id: cluster.id, pinId: cluster.id };
+    selectedInspector = {
+      kind: 'milestone',
+      id: cluster.id,
+      pinId: cluster.id,
+      memberIds: cluster.items.map(item => item.id),
+      primaryId: cluster.primary?.id ?? cluster.items[0]?.id ?? null,
+    };
     persistState();
     const node = buildMilestoneInspectorNode(doc, cluster, {
       timeZoneMode,
@@ -1256,8 +1272,25 @@ export function mountPanel(container, initialState, host) {
         }
       }
     } else if (selectedInspector.kind === 'milestone') {
-      const cluster = milestoneClusters.find(c => c.id === selectedInspector.id);
+      const cluster = findMatchingMilestoneCluster(milestoneClusters, selectedInspector);
       if (cluster) {
+        const nextMemberIds = cluster.items.map(item => item.id);
+        const nextPrimaryId = cluster.primary?.id ?? cluster.items[0]?.id ?? null;
+        if (
+          cluster.id !== selectedInspector.id
+          || selectedInspector.pinId !== cluster.id
+          || selectedInspector.primaryId !== nextPrimaryId
+          || (selectedInspector.memberIds?.length ?? 0) !== nextMemberIds.length
+        ) {
+          selectedInspector = {
+            kind: 'milestone',
+            id: cluster.id,
+            pinId: cluster.id,
+            memberIds: nextMemberIds,
+            primaryId: nextPrimaryId,
+          };
+          persistState();
+        }
         host?.shell?.setInspector?.(
           buildMilestoneInspectorNode(doc, cluster, {
             timeZoneMode,
@@ -1298,6 +1331,16 @@ export function mountPanel(container, initialState, host) {
       historyOpen = Boolean(historyDetailsEl.open);
     }
     const focusKey = captureFocusKey(doc, root);
+    if (focusKey?.attr === 'data-pin-id') {
+      const prevCluster = lastMilestoneClusters.find(c => c.id === focusKey.value);
+      if (prevCluster) {
+        focusKey.clusterMeta = {
+          id: prevCluster.id,
+          memberIds: prevCluster.items.map(item => item.id),
+          primaryId: prevCluster.primary?.id ?? prevCluster.items[0]?.id ?? null,
+        };
+      }
+    }
     const rootScroll = root.scrollTop;
     const containerScroll = container.scrollTop;
     historyDetailsEl = null;
@@ -1371,6 +1414,18 @@ export function mountPanel(container, initialState, host) {
       showMerged,
     });
     const milestoneClusters = clusterMilestones(projectedPins);
+    lastMilestoneClusters = milestoneClusters;
+
+    if (
+      focusKey?.attr === 'data-pin-id'
+      && focusKey.clusterMeta
+      && !milestoneClusters.some(c => c.id === focusKey.value)
+    ) {
+      const matchedCluster = findMatchingMilestoneCluster(milestoneClusters, focusKey.clusterMeta);
+      if (matchedCluster) {
+        focusKey.value = matchedCluster.id;
+      }
+    }
 
     if (syncInspector) {
       syncSelectedInspector(hierarchy, milestoneClusters);
@@ -1379,7 +1434,7 @@ export function mountPanel(container, initialState, host) {
     const allSegmentSources = [];
     for (const planNode of hierarchy.plans) {
       for (const sliceNode of planNode.slices) {
-        for (const seg of sliceNode.segmentsInfo.segments) {
+        for (const seg of expandSegmentsForColorMode(sliceNode.segmentsInfo.segments, 'model')) {
           if (seg.phase === 'implementation' || seg.phase === 'review') {
             allSegmentSources.push(seg);
           }
@@ -1542,6 +1597,9 @@ export function mountPanel(container, initialState, host) {
       }
 
       if (!hasAnyRows) {
+        if (milestoneClusters.length > 0) {
+          appendAxisHeader();
+        }
         if (!hierarchy.selectedPlanHiddenByMerged) {
           if (!showMerged && (hierarchy.hiddenMergedPlans > 0 || hierarchy.hiddenMergedSlices > 0)) {
             root.append(buildRevealMergedPrompt('Merged plans are hidden while Show merged is off.'));
@@ -1574,6 +1632,8 @@ export function mountPanel(container, initialState, host) {
       const legendSwatches = buildColorLegend(colorMode, {
         plans: visiblePlansForLegend,
         tasks: [...hierarchy.sessions, ...hierarchy.unlinkedTasks, ...visibleNestedTasks],
+        rangeInfo,
+        observedAt: snapshot?.observedAt,
         ...colorContext,
       });
       root.append(buildLegend(doc, colorMode, legendSwatches));
@@ -1688,11 +1748,14 @@ export function mountPanel(container, initialState, host) {
     // Flat mode: preserves active-first + collapsible history behavior with .md plan-filter fix.
     const { active, history } = partitionTimelineTasks(flatVisible, project, tasks);
 
-    if (rangeInfo.notice && flatVisible.length > 0) {
+    if (rangeInfo.notice && (flatVisible.length > 0 || milestoneClusters.length > 0)) {
       root.append(make(doc, 'p', 'tl-note', rangeInfo.notice));
     }
 
     if (!flatVisible.length) {
+      if (milestoneClusters.length > 0) {
+        appendAxisHeader();
+      }
       if (!hierarchy.selectedPlanHiddenByMerged) {
         const complete = project?.activeCount?.coverage === 'complete';
         root.append(make(
@@ -1710,12 +1773,15 @@ export function mountPanel(container, initialState, host) {
       return;
     }
 
-    const flatLegendSwatches = buildColorLegend(colorMode, {
+    const computeFlatLegend = () => buildColorLegend(colorMode, {
       plans: [],
-      tasks: [...active, ...history],
+      tasks: historyOpen ? [...active, ...history] : [...active],
+      rangeInfo,
+      observedAt: snapshot?.observedAt,
       ...colorContext,
     });
-    root.append(buildLegend(doc, colorMode, flatLegendSwatches));
+    const flatLegendEl = buildLegend(doc, colorMode, computeFlatLegend());
+    root.append(flatLegendEl);
     appendAxisHeader();
 
     if (active.length) {
@@ -1735,6 +1801,8 @@ export function mountPanel(container, initialState, host) {
       details.addEventListener('toggle', () => {
         historyOpen = Boolean(details.open);
         persistState();
+        const nextLegend = buildLegend(doc, colorMode, computeFlatLegend());
+        flatLegendEl.replaceChildren(...nextLegend.children);
       });
       const summary = make(doc, 'summary', 'tl-history-summary', `Completed / history (${history.length})`);
       summary.setAttribute('data-history-summary', 'true');
