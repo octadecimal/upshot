@@ -246,7 +246,7 @@
 .tl-parts > [data-look="low"] { align-self: center; height: 0.25rem; }
 
 /* On a phone a row has its words above its lane, and the column is the whole width. */
-.tl-phone .tl-axis { height: 1.75rem; }
+.tl-phone .tl-axis { height: 1.75rem; border-bottom: 1px solid var(--color-edge); }
 .tl-phone .tl-grid { grid-template-columns: minmax(0, 1fr); padding-inline: 1rem; }
 .tl-phone .tl-layer-column { grid-column: 1; }
 /* A finger that moves across reads a time. One that moves up or down scrolls the page. */

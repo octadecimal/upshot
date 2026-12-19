@@ -243,7 +243,7 @@ function SelectionSheet({ projectId, selected }: { projectId: string; selected: 
         onClose={leave}
       >
         <div className="flex flex-col gap-3">
-          <p className="-mt-1 text-sm text-dim">{[project?.name, plan].filter((part) => part !== undefined).join(" · ")}</p>
+          <p className="text-sm text-dim">{[project?.name, plan].filter((part) => part !== undefined).join(" · ")}</p>
           <div role="status"><StateLine node={node} /></div>
           <Callouts inbox={inbox} node={node} projectId={projectId} zone="local" />
           <Phases node={node} zone="local" />

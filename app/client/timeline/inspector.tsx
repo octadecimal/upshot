@@ -145,8 +145,8 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
       <SliceFacts node={node} zone={zone} />
       {tasks.length === 0 ? null : <Group count={tasks.length} title="Tasks"><TaskPicks slice={slice} tasks={tasks} onPick={({ id }) => { onSelect(`task:${id}`); }} /></Group>}
       <div className="flex flex-wrap items-center gap-2">
-        <Link className={`flex-1 ${buttonClass()}`} to={linkTo("/list", { project: project.id, plan: plan.name, slice: slice.ref })}>Open slice in List</Link>
-        <Link className={buttonClass()} to={linkTo("/plan", { project: project.id, plan: plan.name, slice: slice.ref })}>Read the plan</Link>
+        <Link className={`basis-full ${buttonClass()}`} to={linkTo("/list", { project: project.id, plan: plan.name, slice: slice.ref })}>Open slice in List</Link>
+        <Link className={`flex-1 ${buttonClass()}`} to={linkTo("/plan", { project: project.id, plan: plan.name, slice: slice.ref })}>Read the plan</Link>
         <CopyReference key={slice.ref} text={slice.ref} />
       </div>
     </Frame>
