@@ -669,6 +669,8 @@ Rules:
 - What a pool shows comes from `limitOf` in `app/client/quota/pools.ts`, which joins `poolState`
   and `bindingWindow`. A number from an old reading has a mark, and a missing one is a dash.
 - `windowName` in `app/shared/quota.ts` names a limit, for the page and the commands.
+- `providerOf` in `app/shared/timeline` names the provider of a task on every screen. Only a slice
+  without a task goes by its question.
 - The desktop's bar stays one line at 1100 and wider. A journey checks it with six pools from 1250.
 - Until Settings can turn a reader on, the page gives only the command. Slice 11, or the one
   that adds the control, changes `app/client/quota/reader.tsx`.
