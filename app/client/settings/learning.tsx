@@ -39,14 +39,13 @@ function LearningFields({ learning, reload }: { learning: Learning; reload: () =
   return (
     <>
       {problem === null ? null : <Notice icon="warning" title="The results could not be read">{problem}</Notice>}
-      <Part title="Recording">
+      <Part sending={recording} title="Recording">
         <Line
           about={<>How tasks went, without any text of them. It stays in <code className="font-mono">~/.upshot-learning/</code> on this PC. Recorded so far: {resultsOf(total)}.</>}
           name="Record how models do their work"
         >
           <Switch isOn={enabled} label="Record how models do their work" pending={recording.isBusy} onChange={(on) => { void record(on); }} />
         </Line>
-        <Outcome sending={recording} />
       </Part>
       <Part about="Deleted results cannot be brought back. Whether new ones are recorded stays as it is." title="Delete results">
         {project === null ? <p className="text-sub">No results are recorded.</p> : (

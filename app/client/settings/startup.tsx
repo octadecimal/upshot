@@ -7,7 +7,7 @@ import { ask } from "../connection/index.ts";
 import { useAnswer, useNow } from "../data/index.ts";
 import { Answered } from "../frame/index.ts";
 import { Button, clockTime, Notice } from "../ui/index.ts";
-import { Line, Outcome, Part, Switch } from "./parts.tsx";
+import { Line, Part, Switch } from "./parts.tsx";
 import { useSending } from "./sending.ts";
 import { ENDS, LOGIN, PROBLEMS, UNAVAILABLE } from "./startup-words.ts";
 
@@ -27,9 +27,9 @@ export function StartupSettings() {
     <Answered answer={answer} title="The startup settings">
       {(startup) => (
         <>
-          <Part title="Start at login">
+          <Part sending={sending} title="Start at login">
             {startup.unavailable === null
-              ? <><LoginSwitch change={change} pending={sending.isBusy} startup={startup} /><Outcome sending={sending} /></>
+              ? <LoginSwitch change={change} pending={sending.isBusy} startup={startup} />
               : <p className="text-sub">{UNAVAILABLE[startup.unavailable]}</p>}
           </Part>
           <Status startup={startup} />

@@ -21,7 +21,7 @@ export function ReadingSettings() {
       {(data) => (
         <>
           <Part about="What you read in a provider's own page, for a provider that Upshot does not read." title="Type a reading">
-            {isDemo ? <Notice icon="computer" title="The demo's quota is invented">What you type is stored, and the quota on the other pages stays as it is.</Notice> : null}
+            {isDemo ? <p className="text-sub">The demo's quota is invented. What you type is stored, and the quota on the other pages stays as it is.</p> : null}
             <ReadingForm answer={answer} readings={data.readings} />
           </Part>
           <Part about="Readings that you typed or that a command saved. What Upshot read by itself is not among them." title="Stored readings">
