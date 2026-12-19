@@ -317,7 +317,8 @@ the selector.
 | Visual design, layout, interaction, or mockup authoring and revision | planner | high |
 | One question or review that meets [deep planning](#deep-planning) | planner, with the `planner.deep` key | as the provider file gives |
 
-Implementation, including a whole slice, and its review start at the routine tier. Choose the
+Implementation, including a whole slice, and its review start no higher than the
+routine tier. A whole slice starts at routine, and narrow work stays narrow. Choose the
 difficult tier only with a recorded reason specific to that task: concurrency,
 memory safety, a migration, a security boundary, an unclear diagnosis, or a
 failed routine attempt that had a sufficient brief. The risk must be one the
