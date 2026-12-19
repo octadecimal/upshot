@@ -1,8 +1,8 @@
 # Thread title stages
 
-**Status:** proposed
+**Status:** complete
 
-Proposed on Dec 19, 2026. No slices are authorized yet.
+Proposed on Dec 19, 2026. Both slices merged on Dec 19, 2026.
 
 [Planning index](../plans.md)
 
@@ -88,6 +88,15 @@ as it is, so this work is a new plan.
    once the launched Plan thread is confirmed, under the Settling section's
    existing guards, so never while it is asking the user something or holding
    an open pull request.
+5. **Thread tools and title stages, promoted from Slice 1** (flagged under
+   "Promote" in #241, merged Dec 19, 2026).
+   - The thread-tool mapping lives only in the host table of
+     `references/threads.md`; provider files link it and define no
+     `thread.*` table.
+   - Before treating a thread capability as absent, look up its mapped tool by
+     exact name, then run one keyword search.
+   - Titles move only forward (`Brainstorm:`, `Plan: <subject>`,
+     `Plan: <plan label>`) and never back.
 
 ## Slices
 
