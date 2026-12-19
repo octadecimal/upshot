@@ -1,8 +1,8 @@
-import { type ComponentType, type ReactNode, useEffect } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocation } from "react-router";
 
-import { loadData, useOverview, useProgress } from "../data/index.ts";
-import { ConnectionSheet, linkTo, type Path, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { useOverview, useProgress } from "../data/index.ts";
+import { ConnectionSheet, ConnectionStatus, linkTo, type Path, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
 import { PlanScreen } from "../plan-reader/index.tsx";
@@ -50,12 +50,12 @@ export const routes: RouteObject[] = [
 function Shell() {
   const isPhone = useIsPhone();
   const rememberLink = useFocusAfterNavigation();
-  useEffect(() => { void loadData(); }, []);
   return (
     <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
       {isPhone ? null : <DesktopBar />}
       <Content />
       {isPhone ? <><PhoneTabs /><ConnectionSheet /></> : null}
+      <ConnectionStatus />
       <ScrollRestoration storageKey="upshot.scroll" />
     </div>
   );
@@ -75,7 +75,7 @@ function Content() {
   if (progress === "failed") {
     return (
       <Screen title="Upshot">
-        <ErrorState title="Your projects could not be loaded" onRetry={() => { void loadData(); }}>Nothing was changed. Try again in a moment.</ErrorState>
+        <ErrorState title="Your projects could not be loaded">The dashboard could not read any of them. It tries again by itself, and nothing was changed.</ErrorState>
       </Screen>
     );
   }

@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "WebWorker"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "rootDir": "${configDir}/../..",
+    "outDir": "${configDir}/../../node_modules/.cache/types",
+    "tsBuildInfoFile": "../../node_modules/.cache/types/service-worker.tsbuildinfo"
+  },
+  "include": ["**/*.ts"]
+}

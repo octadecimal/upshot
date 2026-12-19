@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Button } from "./button.tsx";
 import { Icon, type IconName } from "./icon.tsx";
@@ -31,13 +31,29 @@ export function EmptyState({ icon, title, children, action = null }: StateProps 
   );
 }
 
-/** Something went wrong. `children` says what is safe and what to do, and `onRetry` does it again. */
-export function ErrorState({ title, children, onRetry }: Omit<StateProps, "action"> & { onRetry?: () => void }) {
+/** Something that the person has to know about, such as data that is old. Nothing failed, so it does not interrupt. */
+export function Notice({ icon, title, children }: Omit<StateProps, "action"> & { icon: IconName }) {
+  return (
+    <section className="w-full rounded-xl border border-amber/40 bg-amber/8 px-3.5 py-3">
+      <h3 className="flex items-center gap-2 font-semibold text-amber phone:text-base"><Icon name={icon} />{title}</h3>
+      <p className="mt-1 text-ink">{children}</p>
+    </section>
+  );
+}
+
+/** Something went wrong. `children` says what is safe and what to do, and `onRetry` does it again. The button waits for a promise. */
+export function ErrorState({ title, children, onRetry }: Omit<StateProps, "action"> & { onRetry?: () => void | Promise<void> }) {
+  const [isRetrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    await onRetry?.();
+    setRetrying(false);
+  };
   return (
     <section className="rounded-xl border border-rose/50 bg-rose/8 px-3.5 py-3" role="alert">
       <h2 className="flex items-center gap-2 font-semibold text-rose phone:text-base"><Icon name="warning" />{title}</h2>
       <div className="mt-1 phone:text-[0.9375rem]">{children}</div>
-      {onRetry === undefined ? null : <Button className="mt-2.5" onClick={onRetry}>Try again</Button>}
+      {onRetry === undefined ? null : <Button className="mt-2.5" pending={isRetrying} onClick={() => { void retry(); }}>Try again</Button>}
     </section>
   );
 }

@@ -90,6 +90,9 @@ one that does.
   folders, and opens the page in Chromium and Firefox. Windows uses the installed
   Edge and leaves Firefox out, unless `PLAYWRIGHT_BROWSERS_PATH` names a folder that
   has it. Elsewhere, run `npx playwright install chromium firefox` once.
+- `npm run demo` opens the last `npm run build` over invented data. It has a server and a
+  temporary home folder of its own, which `npm run demo -- stop` removes. With
+  `-- --no-open` it prints a link.
 - `npm run dev` serves every shared component at `/gallery.html`. Set the home folder to a
   temporary one first. A control, mark or state that two screens need goes in
   `app/client/ui/`, and into that gallery, which a journey checks at each width.

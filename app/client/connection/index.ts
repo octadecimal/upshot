@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { type StreamEvent, streamEventSchema } from "../../shared/sections.ts";
 import { problemSchema, proofSchema, proofText, randomTextSchema, SIGNED_OUT, signInSchema, TICKET_NAME } from "../../shared/sign-in.ts";
 
 /** Everything that the page saves starts with this, so that a sign-out can delete all of it. */
@@ -7,8 +8,8 @@ const SAVED = "upshot.";
 const SIGN_IN = `${SAVED}sign-in`;
 const DEADLINE = 10_000;
 
-/** Why a request gave no result. The page shows the first four in place of the app. */
-export type Reason = "sign-in-needed" | "signed-out" | "different-server" | "unreachable" | "refused";
+/** Why a request gave no result. `unreadable` means that the answer has a form that this page does not know. */
+export type Reason = "sign-in-needed" | "signed-out" | "different-server" | "unreachable" | "unreadable" | "refused";
 
 export class ConnectionProblem extends Error {
   readonly reason: Reason;
@@ -34,7 +35,7 @@ export function takeTicket(): string | null {
 
 /** Trades a ticket for the token that this browser keeps. The command proved the server just before it opened the page. */
 export async function signIn(ticket: string): Promise<void> {
-  const answer = signInSchema.parse(await readAnswer(await send("POST", "/api/sign-in", { ticket })));
+  const answer = signInSchema.parse(await readAnswer(await send("POST", "/api/sign-in", { body: { ticket }, deadline: AbortSignal.timeout(DEADLINE) })));
   localStorage.setItem(SIGN_IN, JSON.stringify(answer));
 }
 
@@ -59,16 +60,79 @@ export async function signOut(): Promise<void> {
   deleteSaved();
 }
 
+let tellTrouble: (reason: Reason) => void = () => undefined;
+
+/** Calls back when a request found that something is wrong with the connection. The live data then shows it. */
+export function onTrouble(listener: typeof tellTrouble): void {
+  tellTrouble = listener;
+}
+
 /**
- * Asks the server something. Before the token or any text leaves the page, the server proves each time that it
- * is the one the person signed in to: another program may have taken its port since the last request.
+ * Asks the server something. Trouble with the connection shows on the page by itself, so a screen only says what
+ * became of its own request. A `refused` problem is for the screen: it has the server's code and words.
  */
 export async function ask<Result>(method: "GET" | "POST", path: `/api/${string}`, schema: z.ZodType<Result>, body?: object): Promise<Result> {
+  try {
+    const answer = schema.safeParse(await readAnswer(await request(method, path, { body, deadline: AbortSignal.timeout(DEADLINE) })));
+    if (!answer.success) throw new ConnectionProblem("unreadable");
+    return answer.data;
+  } catch (error) {
+    if (error instanceof ConnectionProblem && error.reason !== "refused") tellTrouble(error.reason);
+    throw error;
+  }
+}
+
+/** The server's event stream. It ends when the server closes it or `leaving` is aborted. */
+export async function* events(leaving: AbortSignal): AsyncGenerator<StreamEvent> {
+  // The deadline is for the answer. The stream itself stays open.
+  const opening = new AbortController();
+  const timer = setTimeout(() => { opening.abort(); }, DEADLINE);
+  const response = await request("GET", "/api/events", { deadline: AbortSignal.any([leaving, opening.signal]) }).finally(() => { clearTimeout(timer); });
+  if (!response.ok || response.body === null) {
+    await readAnswer(response);
+    throw new ConnectionProblem("unreadable");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => { throw new ConnectionProblem("unreachable"); });
+      if (done) return;
+      const parts = (text + decoder.decode(value, { stream: true })).split("\n\n");
+      text = parts.pop() ?? "";
+      for (const part of parts) yield readEvent(part);
+    }
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+}
+
+function readEvent(text: string): StreamEvent {
+  try {
+    const value: unknown = JSON.parse(text.replace(/^data: /, ""));
+    return streamEventSchema.parse(value);
+  } catch {
+    throw new ConnectionProblem("unreadable");
+  }
+}
+
+interface Options {
+  deadline: AbortSignal;
+  body?: object | undefined;
+  token?: string;
+}
+
+/**
+ * Sends a request of the person who is signed in. Before the token or any text leaves the page, the server proves
+ * each time that it is the one the person signed in to: another program may have taken its port since the last request.
+ */
+async function request(method: "GET" | "POST", path: string, options: Options): Promise<Response> {
   const saved = savedSignIn();
   if (saved === null) throw new ConnectionProblem("sign-in-needed");
-  await prove(saved);
-  const response = await send(method, path, body, saved.token);
-  if (response.status !== 401) return schema.parse(await readAnswer(response));
+  await prove(saved, options.deadline);
+  const response = await send(method, path, { ...options, token: saved.token });
+  if (response.status !== 401) return response;
   const code = problemSchema.safeParse(await response.json().catch(() => null)).data?.error.code;
   if (code === SIGNED_OUT) {
     // Another tab or the command may have signed in again since this request started.
@@ -92,9 +156,9 @@ function deleteSaved(): void {
   for (const name of Object.keys(localStorage)) if (name.startsWith(SAVED)) localStorage.removeItem(name);
 }
 
-async function prove({ publicKey }: SignIn): Promise<void> {
+async function prove({ publicKey }: SignIn, deadline: AbortSignal): Promise<void> {
   const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
-  const response = await send("POST", "/api/proof", { challenge });
+  const response = await send("POST", "/api/proof", { body: { challenge }, deadline });
   const answer = proofSchema.safeParse(await response.json().catch(() => null));
   if (!answer.success) throw new ConnectionProblem("different-server");
   const text = new TextEncoder().encode(proofText(location.origin, answer.data.run, challenge));
@@ -105,7 +169,7 @@ async function prove({ publicKey }: SignIn): Promise<void> {
   if (!proven) throw new ConnectionProblem("different-server");
 }
 
-async function send(method: "GET" | "POST", path: string, body?: object, token?: string): Promise<Response> {
+async function send(method: "GET" | "POST", path: string, { body, token, deadline }: Options): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -115,7 +179,7 @@ async function send(method: "GET" | "POST", path: string, body?: object, token?:
         ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(DEADLINE),
+      cache: "no-store", credentials: "omit", redirect: "error", signal: deadline,
     });
   } catch {
     throw new ConnectionProblem("unreachable");

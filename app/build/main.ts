@@ -8,6 +8,7 @@ import { describeBuild } from "../shared/build-info.ts";
 import { licenseFile, PackageCollector } from "./licenses.ts";
 import { writeManifest } from "./manifest.ts";
 import { buildNode } from "./node.ts";
+import { buildServiceWorker } from "./service-worker.ts";
 
 const APP = join(import.meta.dirname, "..");
 
@@ -32,6 +33,7 @@ await buildClient({
   plugins: [collector.clientPlugin()],
   build: { outDir: join(partial, "client"), emptyOutDir: false },
 });
+await buildServiceWorker(partial, [collector.plugin()]);
 writeFileSync(join(partial, "THIRD-PARTY-LICENSES.txt"), licenseFile(collector.packages(join(APP, "node_modules"))));
 const info = writeManifest(partial);
 rmSync(out, { recursive: true, force: true });

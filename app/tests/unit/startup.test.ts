@@ -17,6 +17,7 @@ import { CleanStop } from "../../server/stop/index.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { startupSchema } from "../../shared/startup.ts";
 import { build, BUILD_INFO, newHome, start } from "./fixtures.ts";
+import { openStream } from "./stream-fixture.ts";
 
 // What the launcher and the login script need from a build besides the page.
 const PARTS = { "launcher.mjs": "// the launcher\n", "login.pyw": "# the login script\n" };
@@ -44,6 +45,7 @@ async function asker({ server, address }: RunningServer, home: string) {
   const ticket = await server.inject({ method: "POST", url: "/api/command/ticket", headers: { ...headers, authorization: `Upshot-Command ${control}` }, payload: {} });
   const { token } = signInSchema.parse((await server.inject({ method: "POST", url: "/api/sign-in", headers, payload: ticket.json() })).json());
   return {
+    token,
     page: (method: "GET" | "PUT", payload?: object) => server.inject({ method, url: "/api/startup", headers: { ...headers, authorization: `Bearer ${token}` }, ...(payload ? { payload } : {}) }),
     command: (url: string) => server.inject({ method: "POST", url, headers: { ...headers, authorization: `Upshot-Command ${control}` }, payload: {} }),
     stranger: (url: string) => server.inject({ method: "POST", url, headers: { ...headers, authorization: `Bearer ${token}` }, payload: {} }),
@@ -324,4 +326,21 @@ test("a later version's reason and a missing copy reach the page in words that i
   await turnOn(own, login, build, NO_FORCE);
   rmSync(copy, { recursive: true });
   assert.equal((await readStartup(own, login, false)).problem, "files-missing");
+});
+
+test("a hand-over ends the open pages' streams before it looks at what starts at login", async () => {
+  const [home, login] = [newHome(), fakeEntry()];
+  await turnOn(openPrivateFolder(home, { create: true }), login, build, NO_FORCE);
+  const stop = new CleanStop();
+  const running = await start({ home, login, launched: true, stop });
+  const { token, command } = await asker(running, home);
+  const stream = await openStream(running.address, token);
+  await stream.until(({ event }) => event === "ready");
+  const order: string[] = [];
+  // The reader learns of the end a moment later, so this stage waits for it. When nothing ends the stream here, its time runs out.
+  stop.add("streams", async () => { await stream.closed; order.push("stream"); });
+  login.look = () => { order.push("login"); return Promise.resolve("on"); };
+  assert.equal((await command("/api/command/hand-over")).statusCode, 200);
+  assert.equal(await running.stopped, EXIT_CODES.handedOver);
+  assert.deepEqual(order, ["stream", "login"]);
 });

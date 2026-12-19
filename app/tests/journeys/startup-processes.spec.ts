@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { join } from "node:path";
 
@@ -194,4 +194,26 @@ test("--retry forgets a failure only when that build starts", async ({ machine }
   expect((await machine.link(newer)).stdout).toContain("kept crashing (exit-9)");
   expect((await machine.link(newer, "--retry")).stdout).toContain("Upshot dashboard 4.1.0");
   expect(marks()).toEqual([]);
+});
+
+test("the demo makes room for a newer plugin, and has nothing to do with starting at login", async ({ machine }) => {
+  const [older, newer] = [machine.plugin("4.0.0"), machine.plugin("4.1.0")];
+  await machine.next(older, "startup", "enable");
+  const [run, state] = [machine.run?.id, machine.state];
+  const demo = (plugin: Plugin, ...args: string[]) => machine.next(plugin, "--demo", ...args);
+  try {
+    expect((await demo(older, "--no-open")).stdout).toContain("Upshot dashboard 4.0.0");
+    const home = readFileSync(join(machine.app, "demo-home"), "utf8");
+    expect(await demo(newer, "--no-open")).toMatchObject({ code: 0, stderr: "", stdout: expect.stringContaining("Upshot dashboard 4.1.0") });
+    expect((await demo(older, "status")).stdout).toContain("Upshot dashboard 4.1.0");
+    expect(readFileSync(join(machine.app, "demo-home"), "utf8")).toBe(home);
+    const files = readdirSync(join(home, ".upshot-dashboard", "app"));
+    for (const name of ["versions", "startup.json", "launcher.lock", "launcher.mjs", "login.pyw"]) expect(files).not.toContain(name);
+
+    expect((await demo(older, "stop")).stdout).toBe("The demo's server stopped, and its data is deleted.");
+    expect(existsSync(home)).toBe(false);
+  } finally {
+    await demo(older, "stop");
+  }
+  expect([machine.run?.id, machine.state]).toEqual([run, state]);
 });

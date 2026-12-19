@@ -539,48 +539,42 @@ Rules:
 
 ### Slice 4: Live stream and connection state
 
-- **Status:** in progress
+- **Status:** merged in #256
 - **Merge:** on green
 - **Depends on:** Slice 2, Slice 3, and Slice 5
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+The page runs on the server's data through `GET /api/events` and says plainly when it cannot.
+While the server is away the app stays on the page, with the last data and its time, which the
+browser keeps for one day. `upshot dashboard next --demo` runs the same server over invented
+data in a temporary home. The manifest is on both listeners, and the service worker waits for
+the device listener of Slice 16.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), the PC unreachable
-states and the connection sheet
+Rules:
 
-**Outcome** The signed-in shell runs on live data, updates itself within two seconds
-of a change, and says plainly when it cannot. Every screen slice builds on it.
-
-The slice covers:
-
-- The event stream in [Contracts](#contracts), filtered by what the session may
-  see, closed when that session ends, and read with `fetch`.
-- A stream whose reader falls behind by 1 MB is closed. The client reconnects and
-  gets the current state, so a slow phone cannot use up the server's memory.
-- The client's one live store, connected to Slice 5's shell in place of the demo
-  data. A section replaces the old one whole. Components subscribe to what they show.
-- `next --demo`: the same server and stream over Slice 2's demo data, with its own
-  temporary home.
-- Connection states: live, reconnecting, unreachable, a different server, signed out
-  and updated. With no heartbeat for 40 seconds, or after a failed request, the page
-  says the PC cannot be reached and since when. It retries with growing pauses, and at
-  once when the page becomes visible or the network returns.
-- When the server's build changes, the page offers a reload and never discards a
-  draft.
-- A manifest, and a service worker on the device listener only, so the phone app
-  installs and opens while the PC is asleep. The worker stores the app's own files. It
-  never stores an API response.
-- The last list data, kept in the browser for one day, with its time. It holds no
-  plan text. It is deleted with the drafts when the person signs out or the device is
-  removed. When only the server restarted, drafts stay.
-
-**Verify** Tests cover a missed event, a server restart, a revision gap, a slow
-reader, a session that ends while streaming, two tabs, sleep and wake, and a
-damaged stored copy. A change from a file and one from a command in another process
-both reach the page within two seconds. A browser journey stops the server, reads the
-last data with its time, opens the phone app again while the server is down, starts
-the server and sees fresh data after the steps that the state asks for.
+- A screen reads data through the hooks in `app/client/data/index.ts`. Each gives a whole section
+  or null, and draws again when that section changes. A screen opens no stream and has no timer.
+- A screen writes with `ask` from `app/client/connection/`. Trouble with the connection shows on
+  the page by itself. Only a `refused` problem is for the screen, with the server's code and words.
+  A change shows when the stream brings it, not when the request ends.
+- While the server is away, the hooks give the last data. Send nothing while `useIsConnected` is
+  false: keep what the person typed and say that it waits.
+- Ages count from `useNow`, the server's clock, which stands still in the demo. What runs is
+  drawn up to `useDataTime`, so that it stops growing while the server is away.
+- Everything that the browser saves has a name that starts with `upshot.`, so that a sign-out
+  deletes it. The last data is `upshot.last-data`. A new kind of section stays only in the
+  page until `saved.ts` names it, and no plan text goes in there.
+- A section goes to the page when the server calls `sections.set`. A server area needs no code of
+  its own for the stream. `maySee` decides which sections a phone gets.
+- The page never reloads by itself. Use `loadNewVersion` from `app/client/page/` for a reload that
+  the person asked for, because it gets the new service worker first.
+- Slice 16 starts `createServer` with `listener: "phone"`. That alone gives out the service worker,
+  which the page then registers, and the words for a phone. Its sessions set `audience` to
+  `"phone"`, and they implement `isOpen` and `onEnd`, which close the stream when a device is removed.
+- The service worker keeps the files that `build.json` lists under `client/`, and answers nothing
+  under `/api/`. Keep it so when it learns something new.
+- A server area takes the time from `now` in its context, which is the demo's clock in the demo.
+- Journeys over invented data use `demo` and `startDemo` in `app/tests/journeys/demo-site.ts`. A
+  test changes a section with `demo.data.sections.set`, and the open page follows.
 
 ### Slice 5: App shell and shared components
 

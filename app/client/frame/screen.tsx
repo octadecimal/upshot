@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 
 import { IconButton } from "../ui/index.ts";
-import { ConnectionLink } from "./connection.tsx";
+import { ConnectionBanner, ConnectionLink } from "./connection.tsx";
 import { PARENTS, useGoBack, useIsPhone, usePath } from "./links.ts";
 
 interface ScreenProps {
@@ -34,6 +34,7 @@ export function Screen({ title, place = null, actions = null, top = null, bottom
   return (
     <main className="flex flex-1 flex-col">
       <div className="sticky top-0 z-10 bg-bg pt-[env(safe-area-inset-top)]">
+        <ConnectionBanner />
         <PhoneTitle actions={actions} place={place} title={title} />
         {top === null ? null : <div className="px-4 pb-2">{top}</div>}
       </div>

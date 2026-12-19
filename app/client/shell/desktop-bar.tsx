@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
 import { bindingWindow, type QuotaPool } from "../../shared/quota.ts";
-import { useInbox, useOverview, useProject, useProjects, useQuota, useServer } from "../data/index.ts";
+import { useInbox, useIsConnected, useOverview, useProject, useProjects, useQuota, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useParameters, usePath } from "../frame/index.ts";
 import { CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
@@ -127,11 +127,12 @@ function NeedsYouLink({ isCurrent }: { isCurrent: boolean }) {
 
 function Running() {
   const { text, words, isSome } = runningCount(useOverview());
+  const isConnected = useIsConnected();
   return (
     <Popover
       button={(
         <>
-          <LiveDot isLive={isSome} />
+          <LiveDot isLive={isSome && isConnected} />
           <span className="sr-only">{words}</span>
           <span aria-hidden="true" className="inline-flex gap-1.75"><b className="font-mono font-semibold text-ink">{text}</b><span className="compact:hidden">running</span></span>
         </>
