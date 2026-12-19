@@ -162,7 +162,7 @@ export function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone }:
 export function PullRequest({ number, url }: Slice["prs"][number]) {
   const name = `#${String(number)}`;
   if (url?.startsWith("https://github.com/") !== true) return <span>{name}</span>;
-  return <a className="font-semibold text-mint underline-offset-2 hover:underline phone:inline-flex phone:min-h-11 phone:items-center" href={url} rel="noreferrer" target="_blank">{name}</a>;
+  return <a className="font-semibold text-mint underline-offset-2 hover:underline phone:inline-flex phone:min-h-11 phone:items-center" href={url} rel="noopener noreferrer" target="_blank">{name}</a>;
 }
 
 /** A line in a card that leads to something else on the Timeline. */
