@@ -44,7 +44,8 @@ export function piecesOf({ slice, segments }: Pick<SliceNode, "slice" | "segment
   });
 }
 
-function lookOf(phase: Phase, isTinted: boolean): Look {
+/** The shape of a phase. Nobody works in a wait, and of some work no task is recorded. */
+export function lookOf(phase: Phase, isTinted: boolean): Look {
   if (phase === "waiting") return "hatched";
   if (phase === "failed") return "low";
   if (phase === "in-progress") return "outlined";
@@ -57,14 +58,19 @@ export function cutOf(span: Span, window: Span, at: number): string {
   return [...span.from < window.from ? ["start"] : [], ...Math.min(span.to, at) > window.to ? ["end"] : []].join(" ");
 }
 
-const ROOM_FOR_LAST = 0.09;
-const ROOM_FOR_PHASE = 0.12;
+/** How wide a lane is: beside the names, or a phone's. */
+export type Room = "wide" | "narrow";
+/** The least part of the window that a bar needs for its words: the last bar, for its time alone, and another one. */
+const ROOM_FOR = { wide: { last: 0.09, time: 0.09, phase: 0.12 }, narrow: { last: 0.42, time: 0.14, phase: 0.32 } } as const satisfies Record<Room, object>;
 
 /** The words inside a bar, or nothing where they have no room. */
-export function labelOf({ slice, segments }: Pick<SliceNode, "slice" | "segments">, { phase, from, to, since, isLast }: Piece, window: Span, at: number): string {
+export function labelOf({ slice, segments }: Pick<SliceNode, "slice" | "segments">, { phase, from, to, since, isLast }: Piece, window: Span, at: number, room: Room = "wide"): string {
   const share = (Math.min(to, at, window.to) - Math.max(from, window.from)) / (window.to - window.from);
-  if (share < (isLast ? ROOM_FOR_LAST : ROOM_FOR_PHASE)) return "";
-  if (!isLast) return phaseWord(phase, null);
-  if (slice.state === "merged") return `Merged${slice.mergePr === null ? "" : ` · PR #${String(slice.mergePr)}`}`;
-  return `${phaseWord(phase, segments.at(-1)?.waitsFor ?? null)} · ${duration(Math.min(to, at) - since)}`;
+  const needed = ROOM_FOR[room];
+  if (!isLast) return share < needed.phase ? "" : phaseWord(phase, null);
+  if (share < needed.time) return "";
+  const isWhole = share >= needed.last;
+  if (slice.state === "merged") return isWhole ? `Merged${slice.mergePr === null ? "" : ` · PR #${String(slice.mergePr)}`}` : "";
+  const took = duration(Math.min(to, at) - since);
+  return isWhole ? `${phaseWord(phase, segments.at(-1)?.waitsFor ?? null)} · ${took}` : took;
 }

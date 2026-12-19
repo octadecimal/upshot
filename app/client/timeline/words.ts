@@ -1,5 +1,5 @@
 import type { Task } from "../../shared/project.ts";
-import { isInside, isRunning, type Mark, MINUTE, type Phase, type Pin, type SliceNode, type Span, spanOf, type Tick, type TimeWindow, type WaitsFor } from "../../shared/timeline/index.ts";
+import { type Count, type Gap, isInside, isRunning, type Mark, MINUTE, type Phase, type Pin, type SliceNode, type Span, spanOf, type Tick, type TimeWindow, type WaitsFor } from "../../shared/timeline/index.ts";
 
 export type Zone = "local" | "utc";
 
@@ -103,6 +103,19 @@ export function hintOf(node: SliceNode, window: Span, at: number): Hint | null {
   return isEarlier ? { side: "start", text: "‹ Outside this window" } : { side: "end", text: "Outside this window ›" };
 }
 
+/** A moment, with its day when that is not today's. `now` is today. */
+export function timeWords(time: number, now: number, zone: Zone): string {
+  return day(time, zone) === day(now, zone) ? clock(time, zone) : moment(time, zone);
+}
+
+/** From when to when something went on. What goes on ends at `now` in words only while anyone can know that. */
+export function spanWords({ from, to }: Span, at: number, zone: Zone, isConnected: boolean): string {
+  const start = timeWords(from, at, zone);
+  if (to === Infinity && isConnected) return `${start} to now`;
+  const end = Math.min(to, at);
+  return `${start} to ${day(from, zone) === day(end, zone) ? clock(end, zone) : moment(end, zone)}`;
+}
+
 /** The phases of a slice with their times, for a screen reader. */
 export function phasesInWords({ segments }: Pick<SliceNode, "segments">, zone: Zone): string {
   return segments.map(({ phase, waitsFor, from, to }) => {
@@ -112,10 +125,15 @@ export function phasesInWords({ segments }: Pick<SliceNode, "segments">, zone: Z
   }).join(" ");
 }
 
-function pinWords({ kind, prNumber, sliceRef, plan, time }: Pin, zone: Zone): string {
+/** What happened at a milestone. */
+export function pinName({ kind, prNumber }: Pick<Pin, "kind" | "prNumber">): string {
   const pr = prNumber === null ? "PR" : `PR #${String(prNumber)}`;
-  const what = { "pr-opened": `${pr} opened`, "ci-green": `Checks of ${pr} passed`, "pr-merged": `${pr} merged`, "plan-finished": "Plan finished" }[kind];
-  return [what, ...[sliceRef ?? plan].filter((place) => place !== null), moment(time, zone)].join(", ");
+  return { "pr-opened": `${pr} opened`, "ci-green": `Checks of ${pr} passed`, "pr-merged": `${pr} merged`, "plan-finished": "Plan finished" }[kind];
+}
+
+function pinWords(pin: Pin, zone: Zone): string {
+  const { sliceRef, plan, time } = pin;
+  return [pinName(pin), ...[sliceRef ?? plan].filter((place) => place !== null), moment(time, zone)].join(", ");
 }
 
 export function milestoneWords({ items }: Mark, zone: Zone): string {
@@ -130,6 +148,28 @@ export function taskStatus(task: Task, at: number): string {
   if (task.state === "failed" || task.state === "cancelled") return `${task.state === "failed" ? "Failed" : "Cancelled"}${length === null ? "" : ` · ${length}`}`;
   if (!task.active || isRunning(task)) return length ?? (task.active ? "Not started" : "–");
   return task.reportedAt === null || task.evidence === "unverified" ? "Not verified" : `Last seen ${duration(at - Date.parse(task.reportedAt))} ago`;
+}
+
+/** How a task stands, and for how long it worked. */
+export function taskState(task: Task, at: number): { word: string; detail: string | null } {
+  const { state, active, evidence, startedAt, reportedAt } = task;
+  const span = spanOf(task);
+  const detail = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
+  if (state === "failed") return { word: "Failed", detail };
+  if (state === "cancelled") return { word: "Cancelled", detail };
+  if (!active) return { word: "Finished", detail };
+  if (isRunning(task)) return startedAt === null ? { word: "Not started", detail: null } : { word: "Running", detail };
+  return { word: "Not verified", detail: reportedAt === null || evidence === "unverified" ? null : `last seen ${duration(at - Date.parse(reportedAt))} ago` };
+}
+
+/** A count as a tile shows it. A dash means that nobody knows, and a plus that there may be more. */
+export function countWords(count: Count | null): string {
+  return count === null ? "–" : `${String(count.count)}${count.isAtLeast ? "+" : ""}`;
+}
+
+/** What is missing, as a part of a sentence about a project. */
+export function gapWords({ what, state }: Gap): string {
+  return `its ${what} ${{ partial: "were read only in part", stale: "are out of date", unavailable: "could not be read" }[state]}`;
 }
 
 /** For how long everything that runs here has been silent, when that is much longer than usual. */

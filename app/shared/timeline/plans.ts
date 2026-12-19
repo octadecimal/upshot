@@ -190,6 +190,11 @@ export function isInside({ from, to }: Span, window: Span, at: number): boolean 
 
 const MOST_LANES = 6;
 
+/** What a small screen shows: the slices that are being worked on, wait or failed, and those that merged inside the window. */
+export function isAtWork({ stage, mergedAt }: SliceNode, { from, to }: Span): boolean {
+  return stage === "merged" ? mergedAt !== null && mergedAt >= from && mergedAt <= to : !IDLE.has(stage);
+}
+
 /** What a closed plan shows of its slices: a lane for each active or merged one inside the window, up to six, and how many more there are. */
 export function previewLanes(slices: readonly SliceNode[], window: Span, at: number): { lanes: SliceNode[]; left: number } {
   const all = slices.filter(({ stage, segments }) => (stage === "merged" || !IDLE.has(stage)) && segments.some((segment) => isInside(segment, window, at)));

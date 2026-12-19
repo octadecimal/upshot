@@ -34,3 +34,8 @@ export function showsTasks({ title }: Pick<Slice, "title">, tasks: readonly Task
   const own = tasks.filter((task) => !isSession(task));
   return own.length > 1 || own.some((task) => task.title !== title);
 }
+
+/** The one task that its slice's row stands for, or `null` when the tasks have rows of their own or there are none. */
+export function foldedTask(slice: Pick<Slice, "title">, tasks: readonly Task[]): Task | null {
+  return showsTasks(slice, tasks) ? null : tasks[0] ?? null;
+}

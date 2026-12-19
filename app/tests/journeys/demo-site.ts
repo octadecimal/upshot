@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test as base } from "@playwright/test";
 
 import type { DemoScenario } from "../../demo/index.ts";
+import type { AvailableProject } from "../../shared/project.ts";
 import { sectionSchema } from "../../shared/sections.ts";
 import { type DemoServer, type DemoServerOptions, startDemoServer } from "../unit/demo-server.ts";
 import { BUILD } from "./built-server.ts";
@@ -34,6 +35,13 @@ export function rename({ data: { sections } }: DemoServer, from: string, to: str
     const text = JSON.stringify(section).replaceAll(`"name":${JSON.stringify(from)}`, `"name":${JSON.stringify(to)}`);
     sections.set(sectionSchema.parse(JSON.parse(text)));
   }
+}
+
+/** Changes a project on the server, which sends it to the page. */
+export function editProject({ data: { sections } }: DemoServer, id: string, change: (project: AvailableProject) => Partial<AvailableProject>): void {
+  const section = sections.get(`project:${id}`);
+  if (section === undefined || !("state" in section.data) || section.data.state !== "available") throw new Error("The demo has no such project.");
+  sections.set({ name: `project:${id}`, data: { ...section.data, ...change(section.data) } });
 }
 
 /** Says whether the server has read every project, as `openDataCore` does. */

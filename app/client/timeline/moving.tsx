@@ -1,4 +1,4 @@
-import { createContext, type CSSProperties, type ReactNode, use, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, type CSSProperties, type ReactNode, type Ref, use, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { type Choice, DAY, MINUTE, type Span, type Starts, type TimeWindow, windowOf } from "../../shared/timeline/index.ts";
 import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
@@ -66,7 +66,7 @@ function useMovingStore(): Moving {
 }
 
 /** The only part of the chart that follows the clock. Its children stay as they are while time passes. */
-export function MovingWindow({ choice, starts, children }: { choice: Choice; starts: Starts; children: ReactNode }) {
+export function MovingWindow({ choice, starts, className = "", ref, children }: { choice: Choice; starts: Starts; className?: string; ref?: Ref<HTMLDivElement>; children: ReactNode }) {
   const now = useNow();
   const at = useDataTime();
   const isConnected = useIsConnected();
@@ -75,7 +75,7 @@ export function MovingWindow({ choice, starts, children }: { choice: Choice; sta
   useLayoutEffect(() => { moving.set(moment); }, [moving, moment]);
   const { from, to } = moment.window;
   const style: CSSProperties = { "--from": moving.minute(from), "--span": (to - from) / MINUTE, "--now": moving.minute(now), "--data": moving.minute(at) };
-  return <MovingContext value={moving}><div className="tl" data-paused={!isConnected} style={style}>{children}</div></MovingContext>;
+  return <MovingContext value={moving}><div ref={ref} className={`tl ${className}`} data-paused={!isConnected} style={style}>{children}</div></MovingContext>;
 }
 
 /** The whole moment, for a part that changes with each tick anyway. */
