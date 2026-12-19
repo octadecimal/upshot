@@ -65,8 +65,10 @@ Inspecting `assets/work-dashboard/timeline-view.js`, `assets/work-dashboard/work
 
 ### Slice 1: Snapshot plan and slice lifecycle timestamps, Git history derivation, and milestone evidence
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/217 (2f66564612e38fef7c6ae6dfe45702fe25bc1e6c) on Dec 18, 2026.
 
 **Outcome** Dashboard snapshots include truthful, offline-derived plan and slice lifecycle timestamps (`plan.state`, `plan.startedAt`, `plan.completedAt`, `slice.authorizedAt`, `slice.startedAt`, `slice.mergedAt`, `slice.mergePr`) and chronological `project.milestones[]` records (`pr-opened`, `ci-green`, `pr-merged`, `plan-finished`), with graceful fallback when Git history is absent, shallow, unverified, or truncated.
 
@@ -101,9 +103,11 @@ The slice covers:
 
 ### Slice 2: Merged color tokens, collapsible `Plan -> Slice -> Session/Task` hierarchy, and multi-segment slice bars
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/217 (2f66564612e38fef7c6ae6dfe45702fe25bc1e6c) on Dec 18, 2026.
 
 **Outcome** The Command Center Timeline tab displays merged plans and merged slices with unmistakable `--merged` orchid-magenta coloring, merge-cap/`PR #N` slice pills, and full-span plan rollup bars, organizes work into a collapsible `Plan -> Slice -> Session/Task` hierarchy with multi-segment slice phase bars (`implementation -> review -> waiting/testing -> merged`) and waiting/bottleneck tails, keeps unlinked ad-hoc sessions visible in a pinned group under `All plans`, fixes `.md` plan-filter matching, exports verified concurrency interval collection for Slice 4, and adds `Show merged` and `By Plan | Flat` toggles—delivering the first useful milestone.
 
@@ -141,9 +145,11 @@ The slice covers:
 
 ### Slice 3: `Color by: Status | Model | Plan` switcher and time-axis milestone pins
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/217 (2f66564612e38fef7c6ae6dfe45702fe25bc1e6c) on Dec 18, 2026.
 
 **Outcome** Members can switch Timeline bar coloring between `Status`, `Model`, and `Plan` with a dynamic compact legend, inspect clustered milestone pins (`PR opened`, `CI green`, `PR merged`, `plan finished`) directly on the time axis, and spot waiting/bottleneck tails at a glance.
 
@@ -177,9 +183,11 @@ The slice covers:
 
 ### Slice 4: Concurrency sparkline, drag-to-zoom, live `Now` line, and synthetic showcase
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/217 (2f66564612e38fef7c6ae6dfe45702fe25bc1e6c) on Dec 18, 2026.
 
 **Outcome** The Timeline tab renders a pure-SVG concurrency/parallelism sparkline aligned above the Gantt column, supports pointer drag-to-zoom and accessible keyboard zoom controls whose custom window persists across live polls, draws a vertical live `Now` line across the chart with accurate zoomed-axis end ticks, and updates the synthetic fixture, dashboard documentation, and behavior scenarios.
 
