@@ -90,7 +90,7 @@ export function demoProject({ number, name, now, plans, worktreePlans = [], sess
       decision: null,
       sources: {
         plans: "available", assignments: "available", worktrees: "available", assignmentsObservedAt: at(-1),
-        plansRef: null, plansBehindRef: null, plansCheckoutBehind: null, worktreesTotal: worktrees.length,
+        noPlans: false, plansRef: null, plansBehindRef: null, plansCheckoutBehind: null, worktreesTotal: worktrees.length,
       },
       milestones: slices.flatMap(({ ref, plan, title, mergedAt, mergePr }) => mergedAt === null ? [] : [{
         kind: "pr-merged" as const, at: mergedAt, plan, sliceRef: ref, prNumber: mergePr, label: title,

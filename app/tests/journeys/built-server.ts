@@ -23,10 +23,15 @@ export interface Result {
 export class Installation {
   readonly home = mkdtempSync(join(tmpdir(), "upshot journey "));
 
-  /** Runs `upshot dashboard next ...` from the fresh build, as `tools/upshot.mjs` does. */
-  next(args: string | readonly string[], variables: NodeJS.ProcessEnv = {}): Promise<Result> {
+  /** Runs `upshot ...` from the fresh build, as `tools/upshot.mjs` does. */
+  upshot(args: readonly string[], variables: NodeJS.ProcessEnv = {}): Promise<Result> {
     const command = pathToFileURL(join(BUILD, "command.mjs")).href;
-    return start(["--input-type=module", "-e", RUN, command, "dashboard", "next", ...[args].flat()], this.home, variables).done;
+    return start(["--input-type=module", "-e", RUN, command, ...args], this.home, variables).done;
+  }
+
+  /** Runs `upshot dashboard next ...`. */
+  next(args: string | readonly string[], variables: NodeJS.ProcessEnv = {}): Promise<Result> {
+    return this.upshot(["dashboard", "next", ...[args].flat()], variables);
   }
 
   /** Starts the server when there is none, and gives a link that signs in once. */
