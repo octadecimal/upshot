@@ -12,10 +12,6 @@ function newSessionDir(label) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `upshot-preview-${label}-`));
 }
 
-function pause(ms) {
-  return new Promise(wake => { setTimeout(wake, ms); });
-}
-
 // Runs server.cjs as a program and collects the JSON lines it prints.
 function runServer(sessionDir, extraEnv = {}) {
   const child = spawn(process.execPath, [serverScript], {
@@ -26,17 +22,6 @@ function runServer(sessionDir, extraEnv = {}) {
   child.stdout.on('data', chunk => { run.stdout += chunk; });
   child.stderr.on('data', chunk => { run.stderr += chunk; });
   run.exited = new Promise(resolve => child.once('close', code => resolve(code)));
-  run.records = () => run.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
-  run.waitForRecord = async (type, timeoutMs = 5000) => {
-    const giveUpAt = Date.now() + timeoutMs;
-    for (;;) {
-      const found = run.records().find(record => record.type === type);
-      if (found) return found;
-      if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${run.stderr}`);
-      if (Date.now() >= giveUpAt) throw new Error(`no ${type} record: ${run.stdout}`);
-      await pause(20);
-    }
-  };
   return run;
 }
 
@@ -84,27 +69,42 @@ test('the reported display host has no brackets and the URL does', { timeout: 10
   }
 });
 
-test('a screen written several times in quick succession is reported once, after the last write', { timeout: 15000 }, async () => {
+test('a screen written several times in quick succession is reported once, after the last write', { timeout: 15000 }, async t => {
+  // The test delivers the watch reports and advances the settle clock itself, so a stalled runner
+  // cannot stretch the gap between two writes past the settle wait.
+  let report;
+  t.mock.method(fs, 'watch', (_dir, listener) => {
+    report = listener;
+    return { on() {}, close() {} };
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const printed = [];
+  const originalWrite = process.stdout.write;
+  // Only text is taken, as in capture() below.
+  t.mock.method(process.stdout, 'write', (chunk, ...rest) => {
+    if (typeof chunk !== 'string') return originalWrite.call(process.stdout, chunk, ...rest);
+    printed.push(chunk);
+    return true;
+  });
+  const screenRecords = () => printed.map(line => JSON.parse(line).type).filter(type => type.startsWith('screen-'));
+
   const sessionDir = newSessionDir('settle');
-  const run = runServer(sessionDir);
+  const preview = createPreviewServer({ sessionDir, port: 0 });
   try {
-    const info = await run.waitForRecord('server-started');
-    const screen = path.join(info.screen_dir, '01-screen.html');
-    let lastWriteAt = 0;
+    await preview.start();
+    const screen = path.join(preview.contentDir, '01-screen.html');
     for (let revision = 1; revision <= 5; revision += 1) {
       fs.writeFileSync(screen, `<h2>Revision ${revision}</h2>`);
-      lastWriteAt = Date.now();
-      if (revision < 5) await pause(40);
+      report('change', '01-screen.html');
+      if (revision < 5) t.mock.timers.tick(40);
     }
-    await run.waitForRecord('screen-added');
-    const reportedAfterMs = Date.now() - lastWriteAt;
-    await pause(400);
-    const screenRecords = run.records().filter(record => record.type.startsWith('screen-'));
-    assert.deepEqual(screenRecords.map(record => record.type), ['screen-added'], run.stdout);
-    assert.ok(reportedAfterMs >= 60, `reported ${reportedAfterMs} ms after the last write, before the file was quiet`);
+    t.mock.timers.tick(59);
+    assert.deepEqual(screenRecords(), [], 'reported before the file was quiet');
+    t.mock.timers.tick(441);
+    assert.deepEqual(screenRecords(), ['screen-added'], printed.join(''));
   } finally {
-    run.child.kill();
-    await run.exited;
+    preview.stop('test finished');
+    removeFolder(sessionDir);
   }
 });
 

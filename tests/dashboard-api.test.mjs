@@ -996,6 +996,9 @@ test('interactive GET /api/snapshot without X-Upshot-Poll keeps the server alive
   cliJson('register', createProject('atlas'), '--name', 'Atlas');
   const { sessionDir } = cliJson('snapshot', '--stage');
 
+  // The test owns the clock the idle shutdown reads, so a slow answer or a stalled runner adds no idle time.
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.now() });
+
   const preview = createPreviewServer({
     sessionDir,
     home,
@@ -1007,14 +1010,19 @@ test('interactive GET /api/snapshot without X-Upshot-Poll keeps the server alive
   const { cookie } = await authenticate(info);
 
   const stoppedFile = join(sessionDir, 'state', 'server-stopped');
+  // Two 150 ms steps pass the 220 ms timeout, so each request has to restart it.
   for (let i = 0; i < 5; i += 1) {
-    await new Promise(resolve => setTimeout(resolve, 75));
+    t.mock.timers.tick(150);
     const res = await httpRequest(info, '/api/snapshot', {
       headers: { Cookie: cookie, Host: hostOf(info) },
     });
     assert.equal(res.status, 200);
   }
   assert.equal(existsSync(stoppedFile), false, 'interactive requests must refresh the idle timer');
+
+  // With no further request the same clock reaches the timeout, so the checks above were live.
+  t.mock.timers.tick(300);
+  assert.equal(JSON.parse(readFileSync(stoppedFile, 'utf8')).reason, 'idle timeout');
 });
 
 test('monotonic read-only floor: deleting or hardlinking state/dashboard-read-only cannot fail open', async (t) => {
