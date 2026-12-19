@@ -8,6 +8,7 @@ import {
 } from './work-model.js';
 
 export const TIMELINE_RANGES = Object.freeze(['30m', '2h', '6h', '24h', 'all']);
+export const AD_HOC_PLAN_KEY = '__adhoc__';
 export const MAX_ALL_RANGE_DAYS = 30;
 export const MAX_ALL_RANGE_MS = MAX_ALL_RANGE_DAYS * 24 * 60 * 60_000;
 export const MIN_BAR_WIDTH_PCT = 0.5;
@@ -777,6 +778,63 @@ export function computePlanRollup(plan, planSlices, linkedTasks, { project, obse
 }
 
 /**
+ * Compute rollup span, counts, and status tone for the collapsible Ad-Hoc group.
+ */
+export function computeAdHocRollup(adHocEntries, { project, observedAt } = {}) {
+  const entries = Array.isArray(adHocEntries) ? adHocEntries : [];
+  const observedMs = parseTimeMs(observedAt);
+  let sessionCount = 0;
+  let unlinkedCount = 0;
+  let activeCount = 0;
+  const taskStarts = [];
+  const taskEnds = [];
+
+  for (const item of entries) {
+    const task = item?.task;
+    if (!task) continue;
+    if (isSessionTask(task)) sessionCount += 1;
+    else unlinkedCount += 1;
+    if (item.active) activeCount += 1;
+    const resolved = resolveTaskInterval(task, project, observedAt);
+    if (resolved) {
+      taskStarts.push(resolved.startMs);
+      taskEnds.push(resolved.endMs);
+    }
+  }
+
+  const hasActiveTasks = activeCount > 0;
+  const startMs = taskStarts.length ? Math.min(...taskStarts) : null;
+  const endCandidates = [...taskEnds];
+  if (hasActiveTasks && Number.isFinite(observedMs) && (startMs === null || observedMs >= startMs)) {
+    endCandidates.push(observedMs);
+  }
+  let endMs = endCandidates.length ? Math.max(...endCandidates) : null;
+  if (startMs !== null && endMs !== null && endMs < startMs) endMs = startMs;
+
+  const status = hasActiveTasks ? 'active' : 'idle';
+  const color = hasActiveTasks
+    ? (sessionCount > 0 ? 'var(--violet)' : 'var(--mint)')
+    : 'var(--dim)';
+  const barColor = sessionCount > 0
+    ? 'var(--violet)'
+    : (hasActiveTasks ? 'var(--mint)' : 'var(--dim)');
+
+  return {
+    total: entries.length,
+    sessionCount,
+    unlinkedCount,
+    activeCount,
+    hasActiveTasks,
+    status,
+    color,
+    barColor,
+    startMs,
+    endMs,
+    pillLabel: hasActiveTasks ? 'Active' : 'Idle',
+  };
+}
+
+/**
  * Compute the timeline window [startMs, endMs] for 30m, 2h, 6h, 24h, or All,
  * incorporating optional plan/slice lifecycle timestamps, customRange zoom, and nowMs.
  */
@@ -1146,10 +1204,22 @@ export function buildTimelineHierarchy(
     unlinkedTasks = [...part.active, ...part.history];
   }
 
+  // Combined Ad-Hoc group (sessions + unlinked tasks) under All plans.
+  let adHocTasks = [];
+  if (!isFiltered && (sessionTasks.length > 0 || unlinkedNonSessionTasks.length > 0)) {
+    const part = partitionTimelineTasks([...sessionTasks, ...unlinkedNonSessionTasks], project, allTasks);
+    adHocTasks = [...part.active, ...part.history];
+  }
+  const adHocRollup = adHocTasks.length > 0
+    ? computeAdHocRollup(adHocTasks, { project, observedAt })
+    : null;
+
   return {
     plans,
     sessions,
     unlinkedTasks,
+    adHocTasks,
+    adHocRollup,
     loadedSliceRefs,
     hasPlans,
     hiddenUnlinked,

@@ -127,3 +127,41 @@ export function createProviderIcon(provider, doc = globalThis.document) {
   }
   return svg;
 }
+
+/** Build an Expand All chevrons SVG icon using DOM SVG elements. */
+export function createExpandAllIcon(doc = globalThis.document) {
+  const svg = svgNode(doc, 'svg', {
+    class: 'tl-action-icon',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  });
+  svg.append(
+    svgNode(doc, 'path', { d: 'M7 8l5-4 5 4' }),
+    svgNode(doc, 'path', { d: 'M7 16l5 4 5-4' }),
+  );
+  return svg;
+}
+
+/** Build a Collapse All chevrons SVG icon using DOM SVG elements. */
+export function createCollapseAllIcon(doc = globalThis.document) {
+  const svg = svgNode(doc, 'svg', {
+    class: 'tl-action-icon',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  });
+  svg.append(
+    svgNode(doc, 'path', { d: 'M7 5l5 4 5-4' }),
+    svgNode(doc, 'path', { d: 'M7 19l5-4 5 4' }),
+  );
+  return svg;
+}

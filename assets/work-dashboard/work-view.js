@@ -283,12 +283,15 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     const height = stickyHeadEl?.offsetHeight;
     if (Number.isFinite(height) && height > 0) {
       app.style.setProperty('--sticky-head-h', `${height}px`);
+      const subbarHeight = subbarEl && !subbarEl.hidden ? (subbarEl.offsetHeight || 0) : 0;
+      app.style.setProperty('--sticky-top-h', `${height + subbarHeight}px`);
     }
   }
 
   if (typeof globalThis.ResizeObserver === 'function') {
     stickyObserver = new globalThis.ResizeObserver(() => syncStickyHeadHeight());
     stickyObserver.observe(stickyHeadEl);
+    stickyObserver.observe(subbarEl);
   }
 
   function buildPanelState() {
@@ -1686,8 +1689,8 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   function renderAll() {
     renderTopbar();
     renderTelemetry();
-    syncStickyHeadHeight();
     renderSubbar();
+    syncStickyHeadHeight();
     renderWorkspace();
     renderFooter();
   }

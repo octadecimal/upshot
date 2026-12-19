@@ -84,7 +84,7 @@ function findTrack(target, root) {
 
 export function bindTimelineZoom(root, doc, changeRange) {
   let range;
-  let brush;
+  let brushes = [];
   let drag;
   let clickTimer;
 
@@ -103,7 +103,7 @@ export function bindTimelineZoom(root, doc, changeRange) {
   function cancel() {
     if (!drag) return;
     drag = null;
-    brush.hidden = true;
+    for (const b of brushes) b.hidden = true;
     doc.removeEventListener('pointermove', move);
     doc.removeEventListener('pointerup', finish);
     doc.removeEventListener('pointercancel', onCancel);
@@ -114,7 +114,7 @@ export function bindTimelineZoom(root, doc, changeRange) {
   }
 
   function down(event) {
-    if (drag || !brush || range.durationMs <= 60_000 || event.button !== 0 || event.isPrimary === false) return;
+    if (drag || !brushes.length || range.durationMs <= 60_000 || event.button !== 0 || event.isPrimary === false) return;
     const track = findTrack(event.target, root);
     const rect = track?.getBoundingClientRect();
     if (!rect?.width) return;
@@ -130,9 +130,13 @@ export function bindTimelineZoom(root, doc, changeRange) {
     if (!drag.brushing && Math.abs(event.clientX - drag.x) < 6) return;
     drag.brushing = true;
     const end = drag.pct(event.clientX);
-    brush.style.setProperty('--zx', Math.min(drag.start, end) + '%');
-    brush.style.setProperty('--zw', Math.abs(end - drag.start) + '%');
-    brush.hidden = false;
+    const zx = Math.min(drag.start, end) + '%';
+    const zw = Math.abs(end - drag.start) + '%';
+    for (const b of brushes) {
+      b.style.setProperty('--zx', zx);
+      b.style.setProperty('--zw', zw);
+      b.hidden = false;
+    }
   }
 
   function finish(event) {
@@ -166,7 +170,7 @@ export function bindTimelineZoom(root, doc, changeRange) {
     update(nextRange, nextBrush) {
       cancel();
       range = nextRange;
-      brush = nextBrush;
+      brushes = Array.isArray(nextBrush) ? nextBrush.filter(Boolean) : (nextBrush ? [nextBrush] : []);
     },
     destroy() {
       cancel();

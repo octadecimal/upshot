@@ -464,13 +464,14 @@ test('mountPanel renders Study 02 toolbar, provider icons, friendly models, coll
   assert.equal(root.children.length, 0);
 });
 
-test('CSS clamps right-edge 4px minimum bars inside .gantt and widens status column to minmax(84px, auto)', () => {
+test('CSS clamps right-edge 4px minimum bars inside .gantt and aligns widened status column across axis, milestones, and rows', () => {
   const css = readFileSync(new URL('../assets/work-dashboard/timeline-view.css', import.meta.url), 'utf8');
   assert.match(css, /\.upshot-work \.gbar\s*\{[^}]*margin-left:\s*min\(var\(--x,\s*0%\),\s*calc\(100% - 4px\)\)/);
   assert.match(css, /\.upshot-work \.gbar\s*\{[^}]*min-width:\s*4px/);
   assert.match(css, /\.upshot-work \.gbar\s*\{[^}]*max-width:\s*100%/);
-  assert.match(css, /\.upshot-work \.axis\s*\{[^}]*grid-template-columns:\s*42% 1fr minmax\(84px, auto\)/);
-  assert.match(css, /\.upshot-work \.t-row\s*\{[^}]*grid-template-columns:\s*42% 1fr minmax\(84px, auto\)/);
+  assert.match(css, /\.upshot-work \.axis\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*39%\) 1fr 122px/);
+  assert.match(css, /\.upshot-work \.t-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*39%\) 1fr 122px/);
+  assert.match(css, /\.upshot-work \.tl-milestone-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*39%\) 1fr 122px/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /\.upshot-work \.t-row \.gantt\s*\{[^}]*grid-column:\s*1 \/ -1/);
   assert.match(css, /\.upshot-work \.axis > span:first-child/);
@@ -1157,12 +1158,12 @@ test('By Plan hierarchy renders merged plans/slices with --merged, PR #N pills, 
   // Switch to All range so 08:00..12:00 plan/slice bars and merge-caps are inside the axis.
   findAll(root, n => n.getAttribute('data-range') === 'all')[0].click();
 
-  // Plans ordered active-first (release-24 before shipped).
+  // Plans ordered active-first (release-24 before shipped), with collapsible Ad-Hoc group pinned above plans.
   const planGroups = findAll(root, n => n.getAttribute('data-plan-group') !== null);
-  assert.deepEqual(planGroups.map(g => g.getAttribute('data-plan-group')), ['release-24', 'shipped']);
+  assert.deepEqual(planGroups.map(g => g.getAttribute('data-plan-group')), ['__adhoc__', 'release-24', 'shipped']);
 
   // Complete plan renders with var(--merged), geometric completion cap (SVG), Complete · 1/1 merged pill, and NO plan-level PR #N.
-  const shippedPlanRow = findAll(planGroups[1], n => n.getAttribute('data-plan-id') === 'shipped')[0];
+  const shippedPlanRow = findAll(planGroups[2], n => n.getAttribute('data-plan-id') === 'shipped')[0];
   assert.equal(shippedPlanRow.getAttribute('data-merged'), 'true');
   const shippedPlanBar = findAll(shippedPlanRow, n => n.getAttribute('data-phase') === 'merged')[0];
   assert.equal(shippedPlanBar.style.getPropertyValue('--c'), 'var(--merged)');
@@ -1174,7 +1175,7 @@ test('By Plan hierarchy renders merged plans/slices with --merged, PR #N pills, 
   assert.equal(findAll(shippedPlanRow, n => n.className.includes('tl-pr-pill')).length, 0, 'plan row must never fabricate PR #N');
 
   // Merged slice renders with var(--merged) span, geometric merge-cap SVG, and PR #77 pill.
-  const shippedSliceRow = findAll(planGroups[1], n => n.getAttribute('data-slice-id') === 'shipped/1')[0];
+  const shippedSliceRow = findAll(planGroups[2], n => n.getAttribute('data-slice-id') === 'shipped/1')[0];
   assert.equal(shippedSliceRow.getAttribute('data-merged'), 'true');
   assert.equal(findAll(shippedSliceRow, n => n.getAttribute('data-phase') === 'merged')[0].style.getPropertyValue('--c'), 'var(--merged)');
   const sliceMergeCap = findAll(shippedSliceRow, n => n.getAttribute('data-merge-cap') === 'true')[0];
@@ -1183,21 +1184,17 @@ test('By Plan hierarchy renders merged plans/slices with --merged, PR #N pills, 
   assert.equal(findAll(shippedSliceRow, n => n.getAttribute('data-pr') === '77')[0].textContent, 'PR #77');
 
   // Waiting slice renders waiting segment in --amber and bottleneck readout.
-  const waitingSliceRow = findAll(planGroups[0], n => n.getAttribute('data-slice-id') === 'release-24/2')[0];
+  const waitingSliceRow = findAll(planGroups[1], n => n.getAttribute('data-slice-id') === 'release-24/2')[0];
   assert.equal(findAll(waitingSliceRow, n => n.getAttribute('data-phase') === 'waiting')[0].style.getPropertyValue('--c'), 'var(--amber)');
   assert.match(collectText(waitingSliceRow), /Wait 40m/);
 
-  // Ad-hoc session is pinned in Ad-hoc sessions group under All plans, NEVER nested under release-24/1.
-  const sessGroup = findAll(root, n => n.getAttribute('data-group') === 'sessions')[0];
-  assert.ok(sessGroup);
-  assert.equal(findAll(sessGroup, n => n.getAttribute('data-task-id') === 't-sess').length, 1);
-  assert.equal(findAll(planGroups[0], n => n.getAttribute('data-task-id') === 't-sess').length, 0);
-
-  // Foreign unlinked task lives in Unlinked tasks with ZERO slice jump buttons (never jumping across projects).
-  const unlinkedGroup = findAll(root, n => n.getAttribute('data-group') === 'unlinked')[0];
-  assert.ok(unlinkedGroup);
-  assert.equal(findAll(unlinkedGroup, n => n.getAttribute('data-task-id') === 't-foreign').length, 1);
-  assert.equal(findAll(unlinkedGroup, n => n.className === 'tl-slice-jump').length, 0);
+  // Ad-hoc session and foreign unlinked task live in the collapsible Ad-Hoc group under All plans, NEVER nested under release-24/1, with ZERO slice jump buttons.
+  const adHocGroup = findAll(root, n => n.getAttribute('data-group') === 'adhoc')[0];
+  assert.ok(adHocGroup);
+  assert.equal(findAll(adHocGroup, n => n.getAttribute('data-task-id') === 't-sess').length, 1);
+  assert.equal(findAll(adHocGroup, n => n.getAttribute('data-task-id') === 't-foreign').length, 1);
+  assert.equal(findAll(adHocGroup, n => n.className === 'tl-slice-jump').length, 0);
+  assert.equal(findAll(planGroups[1], n => n.getAttribute('data-task-id') === 't-sess').length, 0);
 
   // Clicking Plan row and Slice row calls host.shell.setInspector without leaving Timeline.
   shippedPlanRow.click();
@@ -1245,9 +1242,9 @@ test('By Plan hierarchy renders merged plans/slices with --merged, PR #N pills, 
   revealBtn.click();
   assert.equal(findAll(root, n => n.getAttribute('data-plan-group') === 'shipped').length, 1);
 
-  // Filtering by release-24.md in By Plan hides ad-hoc session and shows hidden-session banner.
+  // Filtering by release-24.md in By Plan hides Ad-Hoc group and shows hidden-session banner.
   handle.update({ ...baseState, planFilter: 'release-24.md' });
-  assert.equal(findAll(root, n => n.getAttribute('data-group') === 'sessions').length, 0);
+  assert.equal(findAll(root, n => n.getAttribute('data-group') === 'adhoc').length, 0);
   assert.ok(findAll(root, n => n.className === 'tl-note').some(n => /ad-hoc session.*All plans/i.test(n.textContent)));
 
   // Switching to Flat preserves active-first + history and keeps .md plan-filter banner and scoped jump links.
@@ -1376,9 +1373,9 @@ test('review regressions: slices:null no jump, untimed merged cap with segments,
   assert.equal(doc.activeElement, showMergedBtn2, 'focus must stay on Show merged button after turning off');
   assert.deepEqual(showMergedBtn2.focusCalls[0], { preventScroll: true });
 
-  // Finding 8 in DOM: with Show merged off and planFilter='a.md', no Unlinked tasks group renders for a/99.
+  // Finding 8 in DOM: with Show merged off and planFilter='a.md', no Ad-Hoc group renders for a/99.
   handle.update(makeState({ planFilter: 'a.md' }));
-  assert.equal(findAll(root, n => n.getAttribute('data-group') === 'unlinked').length, 0);
+  assert.equal(findAll(root, n => n.getAttribute('data-group') === 'adhoc').length, 0);
   assert.equal(findAll(root, n => n.getAttribute('data-reveal-merged') === 'true').length, 1);
 
   // Restore All plans and Show merged on (checking focus preservation toggling back on too).
@@ -2222,4 +2219,157 @@ test('live clock advances the preset edge, preserves historical zoom and stops o
   panel.update(state);
   panel.destroy();
   assert.equal(timers.size, 0);
+});
+
+test('collapsible Ad-Hoc group, Expand/Collapse All toolbar buttons, and sticky header layout', () => {
+  timelinePanel.resetTimelineStateCache();
+  const doc = createMockDoc();
+  const root = doc.createElement('div');
+  const inspectedNodes = [];
+  const host = {
+    shell: {
+      setInspector: node => { if (node) inspectedNodes.push(node); },
+      selectSlice: () => {},
+      selectTask: () => {},
+    },
+  };
+  const state = {
+    projectId: 'adhoc-sticky-proj',
+    planFilter: 'all',
+    snapshot: { observedAt: '2026-12-18T12:00:00Z' },
+    project: {
+      id: 'adhoc-sticky-proj',
+      slices: {
+        plans: [{ name: 'alpha', title: 'Alpha Plan', state: 'active', startedAt: '2026-12-18T09:00:00Z' }],
+        slices: [
+          { ref: 'alpha/1', plan: 'alpha', title: 'Slice One', state: 'in progress', startedAt: '2026-12-18T09:10:00Z' },
+          { ref: 'alpha/2', plan: 'alpha', title: 'Slice Two', state: 'merged', startedAt: '2026-12-18T09:00:00Z', mergedAt: '2026-12-18T10:00:00Z' },
+        ],
+      },
+      milestones: [
+        { id: 'ms-1', kind: 'pr-opened', plan: 'alpha', at: '2026-12-18T10:30:00Z', label: 'PR #12 opened' },
+      ],
+      tasks: [
+        {
+          id: 't-sess-1',
+          kind: 'session',
+          source: 'claude',
+          title: 'Ad-hoc investigation',
+          status: 'in_progress',
+          active: true,
+          startedAt: '2026-12-18T11:30:00Z',
+          model: 'claude-sonnet-4-5',
+        },
+        {
+          id: 't-unlinked-1',
+          title: 'Unlinked check',
+          status: 'completed',
+          active: false,
+          startedAt: '2026-12-18T10:15:00Z',
+          endedAt: '2026-12-18T10:30:00Z',
+          model: 'gpt-5',
+        },
+        {
+          id: 't-slice-1',
+          sliceRef: 'alpha/1',
+          title: 'Implement feature',
+          status: 'in_progress',
+          active: true,
+          startedAt: '2026-12-18T11:00:00Z',
+          model: 'gpt-5',
+        },
+        {
+          id: 't-slice-2',
+          sliceRef: 'alpha/2',
+          title: 'Earlier task',
+          status: 'completed',
+          active: false,
+          startedAt: '2026-12-18T09:10:00Z',
+          endedAt: '2026-12-18T09:45:00Z',
+          model: 'gpt-5',
+        },
+      ],
+    },
+  };
+
+  const handle = timelinePanel.mountPanel(root, state, host);
+  findAll(root, n => n.getAttribute('data-range') === 'all')[0].click();
+
+  // Sticky header wraps toolbar (.tl-head), legend (.tl-legend), and column header graphics (.tl-chart-head).
+  const stickyHeader = findAll(root, n => n.className === 'tl-sticky-header')[0];
+  assert.ok(stickyHeader, 'tl-sticky-header must wrap sticky timeline controls and headers');
+  assert.equal(findAll(stickyHeader, n => n.className === 'tl-head').length, 1);
+  assert.equal(findAll(stickyHeader, n => n.className === 'tl-legend').length, 1);
+  const chartHead = findAll(stickyHeader, n => n.className === 'tl-chart-head')[0];
+  assert.ok(chartHead);
+  assert.equal(findAll(chartHead, n => n.className.includes('tl-spark')).length, 1);
+  assert.equal(findAll(chartHead, n => n.className.includes('tl-milestone-row')).length, 1);
+  assert.equal(findAll(chartHead, n => n.className === 'axis').length, 1);
+
+  // Ad-Hoc group renders as a collapsible plan-style row with rollup bar and inspector card.
+  const adHocToggle = findAll(root, n => n.getAttribute('data-plan-toggle') === '__adhoc__')[0];
+  assert.ok(adHocToggle);
+  assert.equal(adHocToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(findAll(root, n => n.getAttribute('data-task-id') === 't-sess-1').length, 1);
+  assert.equal(findAll(root, n => n.getAttribute('data-task-id') === 't-unlinked-1').length, 1);
+
+  const adHocRow = findAll(root, n => n.getAttribute('data-plan-id') === '__adhoc__')[0];
+  assert.ok(adHocRow);
+  assert.match(adHocRow.title, /Ad-Hoc.*1 session.*1 unlinked/);
+  adHocRow.click();
+  assert.equal(inspectedNodes.length, 1);
+  const adHocCardText = findAll(inspectedNodes[0], n => Boolean(n.textContent)).map(n => n.textContent).join(' ');
+  assert.match(adHocCardText, /Ad-Hoc \(2\).*1 session · 1 unlinked/);
+  assert.equal(findAll(inspectedNodes[0], n => n.className.includes('insp-head-session')).length, 1);
+
+  // Collapse Ad-Hoc via chevron toggle; state persists across update() and remount.
+  findAll(root, n => n.getAttribute('data-plan-toggle') === '__adhoc__')[0].click();
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === '__adhoc__')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(findAll(root, n => n.getAttribute('data-task-id') === 't-sess-1').length, 0);
+
+  handle.update({ ...state, snapshot: { observedAt: '2026-12-18T12:01:00Z' } });
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === '__adhoc__')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(findAll(root, n => n.getAttribute('data-task-id') === 't-sess-1').length, 0);
+
+  handle.destroy();
+  const remounted = timelinePanel.mountPanel(root, state, host);
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === '__adhoc__')[0].getAttribute('aria-expanded'), 'false');
+
+  // Expand All / Collapse All icon buttons exist with SVG icons and expand/collapse all groups & slices.
+  const expandAllBtn = findAll(root, n => n.getAttribute('data-expand-all') === 'true')[0];
+  const collapseAllBtn = findAll(root, n => n.getAttribute('data-collapse-all') === 'true')[0];
+  assert.ok(expandAllBtn);
+  assert.ok(collapseAllBtn);
+  assert.equal(expandAllBtn.children[0].namespaceURI, 'http://www.w3.org/2000/svg');
+  assert.equal(collapseAllBtn.children[0].namespaceURI, 'http://www.w3.org/2000/svg');
+
+  expandAllBtn.focus();
+  expandAllBtn.click();
+  assert.equal(doc.activeElement?.getAttribute('data-focus-key'), 'expand-all');
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === '__adhoc__')[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === 'alpha')[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(findAll(root, n => n.getAttribute('data-slice-toggle') === 'alpha/2')[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(findAll(root, n => n.getAttribute('data-task-id') === 't-slice-2').length, 1);
+
+  findAll(root, n => n.getAttribute('data-collapse-all') === 'true')[0].focus();
+  findAll(root, n => n.getAttribute('data-collapse-all') === 'true')[0].click();
+  assert.equal(doc.activeElement?.getAttribute('data-focus-key'), 'collapse-all');
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === '__adhoc__')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(findAll(root, n => n.getAttribute('data-plan-toggle') === 'alpha')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(findAll(root, n => n.getAttribute('data-task-id') === 't-slice-1').length, 0);
+  assert.equal(findAll(root, n => n.getAttribute('data-task-id') === 't-sess-1').length, 0);
+
+  // Collapsed Ad-Hoc rollup bar still reports Ad-hoc session in the Status legend.
+  const collapsedLegend = findAll(root, n => n.getAttribute('data-color-legend') === 'status')[0];
+  assert.ok(collapsedLegend);
+  assert.equal(findAll(collapsedLegend, n => n.getAttribute('data-legend-key') === 'session').length, 1);
+
+  // Verify sticky CSS rules are present in work-view.css and timeline-view.css.
+  const workCss = readFileSync(new URL('../assets/work-dashboard/work-view.css', import.meta.url), 'utf8');
+  const tlCss = readFileSync(new URL('../assets/work-dashboard/timeline-view.css', import.meta.url), 'utf8');
+  assert.match(workCss, /\.subbar\s*\{[^}]*position:\s*sticky/s);
+  assert.match(tlCss, /\.tl-sticky-header\s*\{[^}]*position:\s*sticky/s);
+
+  remounted.destroy();
+  timelinePanel.resetTimelineStateCache();
 });
