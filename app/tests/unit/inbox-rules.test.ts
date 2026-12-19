@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
-import { hasNoResult } from "../../shared/inbox.ts";
+import { editRequestSchema, hasNoResult, replySchema, sendRequestSchema } from "../../shared/inbox.ts";
 import { ATLAS, commentOn, copyWith, DAY, GROVE, HOUR, inPlace, type OpenInbox, openInboxIn, PC, QUESTION, refusal, replyTo, START } from "./inbox-fixture.ts";
 
 const PHONE = { kind: "device", name: "Pocket phone" } as const;
@@ -27,7 +27,7 @@ test("a question goes from asked to answered, and its reply from waiting to done
   const request = replyTo(question, { option: "b", note: "Show it in Recently deleted." });
   const waiting = inbox.send(request, PHONE, inPlace);
   assert.deepEqual(waiting, {
-    ...request, version: 1, state: "waiting", from: PHONE, delivery: "checkpoint", sentAt: at(START + HOUR), pickedUpAt: null, pickedUpBy: null, doneAt: null, outdatedAt: null, result: null,
+    ...request, optionLabel: "Keep the delete", version: 1, state: "waiting", from: PHONE, delivery: "checkpoint", sentAt: at(START + HOUR), pickedUpAt: null, pickedUpBy: null, doneAt: null, outdatedAt: null, result: null,
   });
   assert.equal(stateOf(open, question.id), "open");
 
@@ -116,6 +116,39 @@ test("a revision raises the number, keeps the text before it, and outdates a wai
   inbox.send(replyTo(revised), PC, inPlace);
   assert.equal(inbox.take(agent, null).replies.length, 1);
   assert.throws(() => inbox.revise(agent, question.id, { text: "Too late", reason: null }), refusal("conflict", "picked-up"));
+});
+
+test("a reply keeps the label of its option, also after the question has other options", () => {
+  const open = openInboxIn();
+  const { inbox } = open;
+  const agent = open.session();
+  const question = inbox.ask(agent, QUESTION);
+  const request = replyTo(question, { option: "a", note: null });
+  const edit = (version: number, option: string | null) => inbox.edit({ id: request.id, version, body: { option, note: "Why" } }, PC);
+  assert.equal(inbox.send(request, PC, inPlace).optionLabel, "Keep the edit");
+  assert.equal(edit(1, "b").optionLabel, "Keep the delete");
+  assert.equal("optionLabel" in edit(2, null), false);
+  assert.equal(edit(3, "a").optionLabel, "Keep the edit");
+  inbox.revise(agent, question.id, { options: [{ id: "a", label: "Ask the person", effect: null, suggested: false }], reason: null });
+  assert.deepEqual([replyOf(open, request.id)?.state, replyOf(open, request.id)?.optionLabel], ["outdated", "Keep the edit"]);
+
+  const comment = commentOn("The goal");
+  assert.equal("optionLabel" in inbox.send(comment, PC, inPlace), false);
+  assert.equal("optionLabel" in inbox.edit({ id: comment.id, version: 1, body: { option: null, note: "More" } }, PC), false);
+});
+
+test("a page cannot name the label, and a reply from before the label still reads", () => {
+  const open = openInboxIn();
+  const { inbox } = open;
+  const request = replyTo(inbox.ask(open.session(), QUESTION));
+  assert.equal(sendRequestSchema.safeParse(request).success, true);
+  assert.equal(sendRequestSchema.safeParse({ ...request, optionLabel: "Merge it" }).success, false);
+  assert.equal(editRequestSchema.safeParse({ id: request.id, version: 1, body: request.body, optionLabel: "Merge it" }).success, false);
+  const saved = inbox.send(request, PC, inPlace);
+  open.database.write("inbox", (sql) => { sql.prepare("UPDATE inbox_replies SET record = json_remove(record, '$.optionLabel') WHERE id = ?").run(saved.id); });
+  const older = replyOf(open, saved.id);
+  assert.ok(older !== undefined && !("optionLabel" in older));
+  assert.deepEqual(replySchema.parse(older), older);
 });
 
 test("a question that is withdrawn says why its waiting reply was not used", () => {

@@ -147,7 +147,8 @@ test("the key is in a private file only, and a wrong, lost or pasted one is refu
 
   const wrong = await inbox("withdraw", "--key", other.key, "--id", question.id);
   assert.deepEqual([wrong.code, wrong.reason], [CODES.notAllowed, "wrong-key"]);
-  const pasted = await inbox("take", "--key", secret);
+  // With "=", because a random key may start with "-" and would then look like another option.
+  const pasted = await inbox("take", `--key=${secret}`);
   assert.deepEqual([pasted.code, pasted.reason], [CODES.notAllowed, "wrong-key"]);
   assert.ok(!pasted.stdout.includes(secret));
   writeFileSync(other.key, "another key");
