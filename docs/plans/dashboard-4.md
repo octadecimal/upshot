@@ -877,41 +877,31 @@ Rules:
 
 ### Slice 13: Needs you, questions and replies
 
-- **Status:** in progress
+- **Status:** merged in #258
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 12
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+A person sees what needs them, answers it, and follows the reply until the agent used it or says
+why not. A phone has a screen for each of Needs you, a question and the replies. A wide page shows
+the same three addresses as tabs of one screen. Drafts are kept in the browser, per question. A
+reply now also keeps the words of the chosen option, because a revision may change them.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Needs you, Question,
-Your replies and the desktop Questions and replies screen
+Rules:
 
-**Outcome** A person sees what needs them, answers it on the PC or a phone, and sees
-whether the agent used the answer.
-
-The slice covers:
-
-- Needs you: questions, changed questions, plans to read, then items waiting in
-  chat. The badge and the desktop count leave out the last group (design choice 4).
-- Plans to read are the versions marked `proposed`, worktree versions included, whose
-  text the person has not marked as read. Each names its branch.
-- Dismissing a question, and closing a pickup without a result, each with a
-  confirmation that says what the agent will see.
-- A question with its options and a note, the slice it blocks, and when the agent
-  will read the answer: at its next checkpoint, or when an idle session next runs.
-- All four reply states, shown by shape and word. An outdated reply shows what
-  changed and keeps the earlier text.
-- Editing until pickup. If the agent was first, the person sees "Claude already
-  picked this up", with that agent's name, and their text is kept to copy.
-- Drafts saved per question on this device. Sending needs a live connection, blocks
-  a double tap and keeps the draft after a failure.
-
-**Verify** Journeys on phone and desktop widths answer, edit, lose the edit race,
-dismiss a question whose agent is gone, meet a changed question, send twice, lose
-the connection while sending, and reload with a draft. Two sessions show the same
-state within two seconds. Markup in question and reply text shows as text. A
-chat-only item offers no answer form and its write is refused.
+- `situationOf` in `app/client/needs-you/situation.ts` decides what a question's screen shows. Add
+  a case there, not in a component.
+- The page makes the ID of a reply with the first letter and keeps it with the draft. Keep what is
+  sent in the draft before it leaves the page, so that a lost answer never leads to a second reply.
+- A draft's name in storage starts with `upshot.`, so that a sign-out deletes it. Nothing else
+  deletes text that was not sent, apart from the person and the end of the question itself.
+- When the agent or another device was first, the text stays to copy. No screen overwrites a reply
+  that the person has not seen.
+- The server sets `optionLabel` when a reply is sent or edited. A reply from before has none, and
+  the page then says that it was an option of the earlier question.
+- A comment is linked as `/plan` with its `project`, `plan`, `worktree` and `comment`, which is the
+  comment's ID. The plan reader shows its paragraph.
+- A 503 means that the server is away only when its code is `stopping`, or when it has no reason
+  that can be read. Any other 503 is a refusal with words for the person.
 
 ### Slice 14: Plan reader and comments
 

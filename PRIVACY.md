@@ -1,7 +1,7 @@
 # Privacy policy
 
 Last changed: December 19, 2026 (UTC), for the 4.0 preview: its live data, the demo, the quota readings, what
-the Timeline keeps in the page's address, its questions, replies and comments, and starting it at login.
+the Timeline keeps in the page's address, its questions, replies, comments and drafts, and starting it at login.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -725,8 +725,12 @@ Each part below says what the preview does with your data once that part exists.
   The commands work with the server on or off, make no network connection, and run only
   read-only Git commands. These find the project, the plan in the agent's folder, and the
   versions of that plan, also in other worktrees, that waiting comments were written on.
+  - **In your browser.** What you write in answer to a question is kept in the browser's storage
+    from the first letter on, so that a reload or a lost connection does not lose it. The draft
+    stays in that browser until you send it or delete it. It also goes when you sign out, and
+    when you open the questions after the question itself was deleted.
   - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
-    and comment with the plan paragraph it is about, what the agent reported, the times of
+    with the words of the option you chose, each comment with the plan paragraph it is about, what the agent reported, the times of
     each step, and a fingerprint of each plan text that you marked as read. It names the
     provider of the agent that asked. Paths on your machine are taken out of what agents
     write. The commands refuse text that looks like a password or key, but they cannot

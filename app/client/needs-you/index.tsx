@@ -1,30 +1,51 @@
-import { needsYou } from "../../shared/attention.ts";
-import { useInbox, useProjects } from "../data/index.ts";
-import { ProjectFilter, Screen, useIsPhone, useParameters } from "../frame/index.ts";
-import { EmptyState } from "../ui/index.ts";
+import type { ComponentType } from "react";
+
+import type { InboxSection } from "../../shared/inbox.ts";
+import type { ProjectSection } from "../../shared/project.ts";
+import { useConnection, useInbox, useIsConnected, useProjects } from "../data/index.ts";
+import { Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { EmptyState, Loading } from "../ui/index.ts";
+import { useTidyDrafts } from "./answer.ts";
+import { Desk } from "./desk.tsx";
+import { HERE } from "./parts.tsx";
+import { NeedsYouOnPhone, QuestionOnPhone, RepliesOnPhone } from "./phone.tsx";
 
 /** Questions, changed questions, plans to read and what waits in chat. */
 export function NeedsYouScreen() {
-  const inbox = useInbox();
-  const projects = useProjects();
-  const isPhone = useIsPhone();
-  const { project } = useParameters();
-  const countOf = (id: string | null) => inbox === null ? 0 : needsYou(inbox.data, projects, id).count;
-  const count = countOf(project);
-  return (
-    <Screen title={count === 0 ? "All clear" : `${String(count)} ${count === 1 ? "thing needs" : "things need"} you`}>
-      {isPhone ? <ProjectFilter countOf={countOf} path="/needs-you" /> : null}
-      <div className="mt-4"><EmptyState icon="inbox" title="The list is not here yet">Questions from agents and plans to read will be listed here.</EmptyState></div>
-    </Screen>
-  );
+  return <WithInbox path="/needs-you" phone={NeedsYouOnPhone} title="Needs you" />;
 }
 
 /** One question, with its options, the note and the state of the reply. */
 export function QuestionScreen() {
-  return <Screen title="Question"><EmptyState icon="message" title="Questions are not here yet">You will read a question and answer it here.</EmptyState></Screen>;
+  return <WithInbox path="/question" phone={QuestionOnPhone} title="Question" />;
 }
 
-/** Every reply that the person sent. */
+/** Every reply and comment that the person sent. */
 export function RepliesScreen() {
-  return <Screen title="Your replies"><EmptyState icon="message" title="Replies are not here yet">You will see here whether an agent used your reply.</EmptyState></Screen>;
+  return <WithInbox path="/replies" phone={RepliesOnPhone} title="Your replies" />;
+}
+
+interface WithInboxProps {
+  path: "/needs-you" | "/question" | "/replies";
+  title: string;
+  phone: ComponentType<{ inbox: InboxSection; projects: readonly ProjectSection[] }>;
+}
+
+/** A phone has a screen for each address. A wide page shows all three as one, with a tab for each. */
+function WithInbox({ path, title, phone: Phone }: WithInboxProps) {
+  const inbox = useInbox()?.data ?? null;
+  const projects = useProjects();
+  const isPhone = useIsPhone();
+  const { project } = useParameters();
+  useTidyDrafts(inbox);
+  if (inbox === null) return <Screen title={title}><NoInbox /></Screen>;
+  return isPhone ? <Phone inbox={inbox} projects={projects} /> : <Desk key={project} inbox={inbox} path={path} projects={projects} />;
+}
+
+/** No questions are known. That is not the same as none, so it never says that all is clear. */
+function NoInbox() {
+  const isConnected = useIsConnected();
+  const connection = useConnection();
+  if (isConnected || connection === "connecting" || connection === "reconnecting") return <Loading>Loading your questions</Loading>;
+  return <EmptyState icon="offline" title="Your questions are not here">{`They are only on your PC, and show again once ${HERE.server} answers. Your drafts are safe ${HERE.place}.`}</EmptyState>;
 }

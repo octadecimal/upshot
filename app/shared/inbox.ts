@@ -68,6 +68,8 @@ export const replySchema = z.object({
   id: idSchema,
   target: replyTargetSchema,
   body: replyBodySchema,
+  /** What the chosen option said when it was chosen. The question may have other options by now. A page never sends this. */
+  optionLabel: lineSchema(120).optional(),
   /** Rises with each edit, so that an edit can name the version it saw. */
   version: z.int().positive(),
   state: z.enum(["waiting", "picked-up", "done", "outdated"]),
