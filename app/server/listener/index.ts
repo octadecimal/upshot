@@ -17,8 +17,9 @@ import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openInbox } from "../inbox/index.ts";
 import { readRecord, takeLock, writeRecord } from "../instance/index.ts";
 import { codeOf, type Log, noLog, openLog } from "../log/index.ts";
-import { addPages } from "../pages/index.ts";
 import type { LoginEntry } from "../login/index.ts";
+import { addPages } from "../pages/index.ts";
+import { openPlanText } from "../plan-text/index.ts";
 import { HOST, listenOnFreePort } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { openQuota } from "../quota/index.ts";
@@ -30,7 +31,7 @@ import { CleanStop } from "../stop/index.ts";
 const BODY_LIMIT = 64 * 1024;
 const REQUEST_DEADLINE = 30_000;
 /** Each later slice fills the module of its own area, and none of them edits this list. */
-const AREAS: readonly OpenArea[] = [openQuota, openInbox, openSettings, openStartup, openDevices];
+const AREAS: readonly OpenArea[] = [openQuota, openInbox, openPlanText, openSettings, openStartup, openDevices];
 
 interface Parts extends AreaContext {
   /** The folder that holds the built files. */

@@ -124,5 +124,13 @@ export type PlanContent = z.infer<typeof planContentSchema>;
 export const planDocumentSchema = z.object({ ...planContentSchema.shape, projectId: hashSchema, source: planSourceSchema });
 export type PlanDocument = z.infer<typeof planDocumentSchema>;
 
+/** What a page names in `GET /api/plan-text`, which answers with the plan's document. Without a worktree it is the default branch's version. */
+export const planTextQuerySchema = z.strictObject({ project: hashSchema, plan: planNameSchema, worktree: hashSchema.optional() });
+
+/** The words of a text without its form. A paragraph's `headings` hold these, so the server and the page share it. */
+export function plainText(nodes: readonly Inline[]): string {
+  return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
+}
+
 /** A proposed plan that a person marked as read, for that exact text. */
 export const planReadSchema = z.object({ projectId: hashSchema, plan: planNameSchema, hash: hashSchema, readAt: timeSchema });

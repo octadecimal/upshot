@@ -1,5 +1,6 @@
 import type { InboxSection, Question, Reply } from "../../shared/inbox.ts";
-import { bodyOf, type Draft, isSame } from "./drafts.ts";
+import { isSame } from "../sending/index.ts";
+import { bodyOf, type Draft } from "./drafts.ts";
 
 /** Why the person's text cannot be sent as it is: the agent or another device was first, or the question ended. */
 export type Blocked = "picked-up" | "edited" | "replied" | "closed";
