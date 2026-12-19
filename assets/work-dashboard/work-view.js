@@ -145,6 +145,11 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
     ...DEFAULT_UI_PREFS,
     ...(initialSnapshot?.uiPrefs ?? {}),
   };
+  const loadedBuildHash = cleanDisplayText(initialSnapshot?.buildHash) || null;
+  const loadedUpshotVersion = cleanDisplayText(initialSnapshot?.upshotVersion) || null;
+  const reloadPage = typeof options.reloadPage === 'function'
+    ? options.reloadPage
+    : () => globalThis.location?.reload?.();
   const initialWork = describeWork(initialSnapshot ?? { projects: [], pools: [] });
   const initialProject = options.projectId
     ? initialWork.projects.find(project => project.id === options.projectId) ?? null
@@ -749,13 +754,39 @@ export function mountWorkView(root, initialSnapshot, options = {}) {
   function renderTopbar() {
     topbarEl.replaceChildren();
     const brandChildren = [createUpshotLogo(doc), el(doc, 'span', '', 'Upshot')];
-    const upshotVersion = cleanDisplayText(state.snapshot?.upshotVersion);
+    const upshotVersion = cleanDisplayText(state.snapshot?.upshotVersion) || null;
+    const formatVersion = value => (/^v/i.test(value) ? value : `v${value}`);
     if (upshotVersion) {
-      const label = /^v/i.test(upshotVersion) ? upshotVersion : `v${upshotVersion}`;
+      const label = formatVersion(upshotVersion);
       const versionBadge = el(doc, 'span', 'brand-version', label);
       versionBadge.title = `Upshot ${label}`;
       versionBadge.setAttribute('aria-label', `Upshot version ${upshotVersion}`);
       brandChildren.push(versionBadge);
+    }
+    const stagedBuildHash = cleanDisplayText(state.snapshot?.stagedBuildHash) || null;
+    const stagedUpshotVersion = cleanDisplayText(state.snapshot?.stagedUpshotVersion) || null;
+    const serverBuildHash = cleanDisplayText(state.snapshot?.buildHash) || null;
+    if (stagedBuildHash) {
+      const stagedDiffersSemver = Boolean(stagedUpshotVersion && stagedUpshotVersion !== upshotVersion);
+      const staleLabel = stagedDiffersSemver
+        ? `Restart for ${formatVersion(stagedUpshotVersion)}`
+        : 'Server outdated · Restart';
+      const staleBadge = el(doc, 'span', 'brand-version-stale', staleLabel);
+      staleBadge.title = 'Newer dashboard assets are staged on disk. Run "upshot dashboard serve" from the active plugin root to restart the server.';
+      staleBadge.setAttribute('aria-label', `${staleLabel}. Run upshot dashboard serve from the active plugin root.`);
+      brandChildren.push(staleBadge);
+    } else if (!state.snapshot?.stagedBehindServer) {
+      const versionDrifted = Boolean(loadedUpshotVersion && upshotVersion && upshotVersion !== loadedUpshotVersion);
+      const buildDrifted = Boolean(loadedBuildHash && serverBuildHash && serverBuildHash !== loadedBuildHash);
+      if (versionDrifted || buildDrifted) {
+        const reloadLabel = versionDrifted
+          ? `${formatVersion(upshotVersion)} ready · Reload`
+          : 'Update ready · Reload';
+        const reloadBtn = btn(doc, 'brand-version-drift', () => reloadPage(), reloadLabel);
+        reloadBtn.title = 'The dashboard server upgraded after this tab loaded. Click to reload.';
+        reloadBtn.setAttribute('aria-label', `${reloadLabel}. Reload tab to load the updated dashboard.`);
+        brandChildren.push(reloadBtn);
+      }
     }
     const brand = el(doc, 'div', 'brand', ...brandChildren);
     topbarEl.append(brand);

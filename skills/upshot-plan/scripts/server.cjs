@@ -9,6 +9,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const { readDashboardBuildInfo } = require('../../../tools/dashboard/build-hash.cjs');
 
 const MEBIBYTE = 1024 * 1024;
 const OPCODES = Object.freeze({ TEXT: 1, CLOSE: 8, PING: 9, PONG: 10 });
@@ -283,6 +284,10 @@ function createPreviewServer(options) {
   if (!options || !options.sessionDir) throw new Error('sessionDir is required');
 
   const sessionDir = path.resolve(options.sessionDir);
+  const pluginRoot = options.pluginRoot ? path.resolve(options.pluginRoot) : path.resolve(__dirname, '..', '..', '..');
+  const buildInfo = readDashboardBuildInfo(pluginRoot);
+  const upshotVersion = buildInfo.upshotVersion;
+  const buildHash = buildInfo.buildHash;
   const contentDir = path.join(sessionDir, 'content');
   const stateDir = path.join(sessionDir, 'state');
   fs.mkdirSync(contentDir, { recursive: true, mode: 0o700 });
@@ -649,7 +654,8 @@ function createPreviewServer(options) {
         searchParams: url.searchParams,
         body,
         sessionDir,
-        home: dashboardHome
+        home: dashboardHome,
+        serverBuildInfo: { upshotVersion, buildHash }
       });
       const extraHeaders = { ...(result.headers || {}) };
       if (request.method === 'GET' && url.pathname === '/api/snapshot' && result.status === 200) {
@@ -693,7 +699,12 @@ function createPreviewServer(options) {
       return reply(200, HTML_TYPE, renderScreen(apiActive, readOnlyActive), extraHeaders);
     }
     if (route === 'GET /__health') {
-      return reply(200, 'application/json', JSON.stringify({ status: 'ok', port }));
+      return reply(200, 'application/json', JSON.stringify({
+        status: 'ok',
+        port,
+        upshot_version: upshotVersion,
+        build_hash: buildHash
+      }));
     }
     if (route === 'POST /__stop') {
       const readOnlyActive = isDashboardReadOnly();
@@ -902,7 +913,9 @@ function createPreviewServer(options) {
       screen_dir: contentDir,
       state_dir: stateDir,
       session_dir: sessionDir,
-      idle_timeout_ms: idleTimeoutMs
+      idle_timeout_ms: idleTimeoutMs,
+      upshot_version: upshotVersion,
+      build_hash: buildHash
     };
     writePrivateFile(infoFile, `${JSON.stringify(info)}\n`);
     emitLine(info);

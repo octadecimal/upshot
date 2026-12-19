@@ -3289,3 +3289,130 @@ test('synthetic timeline has verified project-local lifecycle events and concurr
   const intervals = collectConcurrencyIntervals(atlas, { observedAt: fixture.observedAt });
   assert.equal(computeConcurrencySeries(intervals, computeTimelineRange(atlas.tasks, fixture.observedAt)).peak, 3);
 });
+
+test('topbar distinguishes server-behind-staged Restart badge from tab-behind-server Reload button', () => {
+  const { doc, findAll } = createMockDom();
+  const root = doc.createElement('main');
+  let reloadCalls = 0;
+
+  // Scenario A: Tab reloaded from newer staged assets (3.6.0 / bbbb) while older server (3.5.0 / aaaa) still runs.
+  const initialFromNewerStaged = {
+    version: 1,
+    upshotVersion: '3.6.0',
+    buildHash: 'bbbbbbbbbbbbbbbb',
+    observedAt: '2026-12-19T00:00:00Z',
+    projects: [],
+    pools: [],
+  };
+  const controller = mountWorkView(root, initialFromNewerStaged, {
+    document: doc,
+    reloadPage: () => { reloadCalls += 1; },
+  });
+
+  // Initial aligned render shows neither Restart nor Reload.
+  assert.equal(findAll(root, '.brand-version-stale').length, 0);
+  assert.equal(findAll(root, '.brand-version-drift').length, 0);
+
+  // Live poll from older running server returns server version + stagedUpshotVersion/stagedBuildHash ->
+  // MUST render non-clickable amber Restart badge, NOT a Reload button!
+  controller.update({
+    ...initialFromNewerStaged,
+    upshotVersion: '3.5.0',
+    buildHash: 'aaaaaaaaaaaaaaaa',
+    stagedUpshotVersion: '3.6.0',
+    stagedBuildHash: 'bbbbbbbbbbbbbbbb',
+  });
+  let stale = findAll(root, '.brand-version-stale');
+  assert.equal(stale.length, 1);
+  assert.equal(stale[0].tagName, 'SPAN');
+  assert.equal(stale[0].textContent, 'Restart for v3.6.0');
+  assert.match(stale[0].title, /upshot dashboard serve/i);
+  assert.equal(findAll(root, '.brand-version-drift').length, 0, 'server lag must not be masked by a Reload button');
+
+  // Same-SemVer staged build drift shows "Server outdated · Restart".
+  controller.update({
+    ...initialFromNewerStaged,
+    upshotVersion: '3.5.0',
+    buildHash: 'aaaaaaaaaaaaaaaa',
+    stagedUpshotVersion: '3.5.0',
+    stagedBuildHash: 'cccccccccccccccc',
+  });
+  stale = findAll(root, '.brand-version-stale');
+  assert.equal(stale.length, 1);
+  assert.equal(stale[0].textContent, 'Server outdated · Restart');
+  assert.equal(findAll(root, '.brand-version-drift').length, 0);
+  controller.destroy();
+
+  // Scenario B: Tab loaded from 3.5.0/aaaa, then server upgraded to 3.5.0/bbbb and later 3.6.0/cccc (no stagedBuildHash).
+  const rootB = doc.createElement('main');
+  const initialOld = {
+    version: 1,
+    upshotVersion: '3.5.0',
+    buildHash: 'aaaaaaaaaaaaaaaa',
+    observedAt: '2026-12-19T00:00:00Z',
+    projects: [],
+    pools: [],
+  };
+  const controllerB = mountWorkView(rootB, initialOld, {
+    document: doc,
+    reloadPage: () => { reloadCalls += 1; },
+  });
+
+  // Same SemVer, newer buildHash -> clickable "Update ready · Reload".
+  controllerB.update({
+    ...initialOld,
+    upshotVersion: '3.5.0',
+    buildHash: 'bbbbbbbbbbbbbbbb',
+  });
+  let driftBtns = findAll(rootB, '.brand-version-drift');
+  assert.equal(driftBtns.length, 1);
+  assert.equal(driftBtns[0].tagName, 'BUTTON');
+  assert.equal(driftBtns[0].textContent, 'Update ready · Reload');
+  assert.equal(findAll(rootB, '.brand-version-stale').length, 0);
+  driftBtns[0].click();
+  assert.equal(reloadCalls, 1);
+
+  // Newer SemVer -> clickable "v3.6.0 ready · Reload".
+  controllerB.update({
+    ...initialOld,
+    upshotVersion: '3.6.0',
+    buildHash: 'cccccccccccccccc',
+  });
+  driftBtns = findAll(rootB, '.brand-version-drift');
+  assert.equal(driftBtns.length, 1);
+  assert.equal(driftBtns[0].textContent, 'v3.6.0 ready · Reload');
+  driftBtns[0].click();
+  assert.equal(reloadCalls, 2);
+
+  controllerB.destroy();
+
+  // Scenario C: Older staged HTML (3.4.0 / dddd) sitting on disk under a newer running server (3.5.0 / aaaa) ->
+  // api.mjs sets stagedBehindServer: true, so remounting from the older HTML must NOT show a looping Reload button.
+  const rootC = doc.createElement('main');
+  const initialOlderDisk = {
+    version: 1,
+    upshotVersion: '3.4.0',
+    buildHash: 'dddddddddddddddd',
+    observedAt: '2026-12-19T00:00:00Z',
+    projects: [],
+    pools: [],
+  };
+  const controllerC = mountWorkView(rootC, initialOlderDisk, {
+    document: doc,
+    reloadPage: () => { reloadCalls += 1; },
+  });
+  controllerC.update({
+    ...initialOlderDisk,
+    upshotVersion: '3.5.0',
+    buildHash: 'aaaaaaaaaaaaaaaa',
+    stagedBehindServer: true,
+  });
+  assert.equal(findAll(rootC, '.brand-version-drift').length, 0, 'older staged disk assets must not trigger a looping Reload button');
+  assert.equal(findAll(rootC, '.brand-version-stale').length, 0);
+  controllerC.destroy();
+
+  // Ensure work-view.js stays free of DOM HTML sinks and inline style attribute strings.
+  const viewSource = readFileSync(new URL('../assets/work-dashboard/work-view.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(viewSource, /\.(?:innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(viewSource, /setAttribute\(\s*['"]style['"]/);
+});

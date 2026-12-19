@@ -9,6 +9,7 @@ import {
 } from './capacity-store.mjs';
 import { codexCapacity } from './codex-capacity.mjs';
 import { resolveHooksStatus, setActivityHooks } from './hooks-config.mjs';
+import { dashboardServe, dashboardStatus, dashboardStop } from './launcher.mjs';
 import {
   assignmentStates,
   printableField,
@@ -38,6 +39,9 @@ const usage = [
   '       upshot dashboard hooks enable [--harness <claude|antigravity|codex|all>]',
   '       upshot dashboard hooks disable [--harness <claude|antigravity|codex|all>]',
   '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights] [--stage]',
+  '       upshot dashboard serve [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--open] [--idle-timeout-minutes N] [--allow-downgrade]',
+  '       upshot dashboard status',
+  '       upshot dashboard stop',
 ].join('\n');
 
 const options = {
@@ -73,6 +77,17 @@ const options = {
     insights: { type: 'boolean' },
     stage: { type: 'boolean' },
   },
+  serve: {
+    project: { type: 'string' },
+    observations: { type: 'string' },
+    'codex-capacity': { type: 'string' },
+    synthetic: { type: 'boolean' },
+    open: { type: 'boolean' },
+    'idle-timeout-minutes': { type: 'string' },
+    'allow-downgrade': { type: 'boolean' },
+  },
+  status: {},
+  stop: {},
 };
 
 const capacityOptions = {
@@ -318,6 +333,73 @@ function runPublish(registry, values, positionals, now) {
   return { published: true, ...result };
 }
 
+async function prepareSnapshotForCli(registry, values, now) {
+  const isSynthetic = values.synthetic === true;
+  const includeInsights = values.insights === true;
+  if (isSynthetic && includeInsights) {
+    throw new Error('Cannot combine --insights with --synthetic.');
+  }
+  const entries = registry.list();
+  const selected = values.project === undefined ? undefined : registry.find(values.project, entries);
+  const evidence = values.observations === undefined
+    ? readObservations(registry.store, entries, now)
+    : readLocalJson(values.observations);
+  if (evidence?.version !== 1) throw new Error('Unsupported dashboard observations.');
+
+  let persisted = null;
+  if (!isSynthetic) {
+    try {
+      persisted = readPersistedCapacity(registry.store, now);
+    } catch {
+      persisted = null;
+    }
+  }
+  let overlay = null;
+  let stageOverlay = null;
+  if (values.observations === undefined && values['codex-capacity'] !== undefined) {
+    overlay = { ...codexCapacity(readLocalJson(values['codex-capacity']), now), overlay: true };
+    if (!isSynthetic) {
+      stageOverlay = {
+        observedAt: now,
+        capacity: overlay,
+        workspacePoolIds: overlay.pools.map(pool => pool.id),
+      };
+    }
+  } else if (values.observations !== undefined) {
+    if (evidence.capacity) {
+      overlay = { ...evidence.capacity, overlay: true };
+    }
+    if (!isSynthetic) {
+      stageOverlay = {
+        observedAt: now,
+        projects: evidence.projects,
+        ...(overlay ? { capacity: overlay } : {}),
+        ...(Array.isArray(evidence.workspacePoolIds) ? { workspacePoolIds: evidence.workspacePoolIds } : {}),
+      };
+    }
+  }
+
+  if (persisted || overlay) {
+    const merged = mergeCapacityEvidence(persisted, overlay);
+    evidence.capacity = merged;
+    const mergedIds = new Set(merged.pools.map(pool => pool.id));
+    const extraPools = [
+      ...(persisted ? persisted.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
+      ...(values.observations === undefined && overlay
+        ? overlay.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
+    ];
+    if (extraPools.length > 0) {
+      evidence.workspacePoolIds = [...new Set([...(evidence.workspacePoolIds ?? []), ...extraPools])];
+    }
+  }
+
+  const snapshot = buildDashboardSnapshot(entries, evidence, selected?.id, now);
+  if (includeInsights) {
+    snapshot.insights = await buildDashboardInsights(entries, homedir(), now);
+  }
+  return { snapshot, isSynthetic, stageOverlay, entries };
+}
+
 export async function runDashboard([command, ...args]) {
   try {
     const registry = openRegistry();
@@ -343,78 +425,37 @@ export async function runDashboard([command, ...args]) {
       } else if (command === 't3-publish' && positionals.length === 1) {
         output = publishT3Sessions(registry, readLocalJson(project), now);
       } else if (command === 'snapshot' && positionals.length === 0) {
-        const isSynthetic = values.synthetic === true;
-        const includeInsights = values.insights === true;
-        if (isSynthetic && includeInsights) {
-          throw new Error('Cannot combine --insights with --synthetic.');
-        }
-        const entries = registry.list();
-        const selected = values.project === undefined ? undefined : registry.find(values.project, entries);
-        const evidence = values.observations === undefined
-          ? readObservations(registry.store, entries, now)
-          : readLocalJson(values.observations);
-        if (evidence?.version !== 1) throw new Error('Unsupported dashboard observations.');
-
-        let persisted = null;
-        if (!isSynthetic) {
-          try {
-            persisted = readPersistedCapacity(registry.store, now);
-          } catch {
-            persisted = null;
-          }
-        }
-        let overlay = null;
-        let stageOverlay = null;
-        if (values.observations === undefined && values['codex-capacity'] !== undefined) {
-          overlay = { ...codexCapacity(readLocalJson(values['codex-capacity']), now), overlay: true };
-          if (!isSynthetic) {
-            stageOverlay = {
-              observedAt: now,
-              capacity: overlay,
-              workspacePoolIds: overlay.pools.map(pool => pool.id),
-            };
-          }
-        } else if (values.observations !== undefined) {
-          if (evidence.capacity) {
-            overlay = { ...evidence.capacity, overlay: true };
-          }
-          if (!isSynthetic) {
-            stageOverlay = {
-              observedAt: now,
-              projects: evidence.projects,
-              ...(overlay ? { capacity: overlay } : {}),
-              ...(Array.isArray(evidence.workspacePoolIds) ? { workspacePoolIds: evidence.workspacePoolIds } : {}),
-            };
-          }
-        }
-
-        if (persisted || overlay) {
-          const merged = mergeCapacityEvidence(persisted, overlay);
-          evidence.capacity = merged;
-          const mergedIds = new Set(merged.pools.map(pool => pool.id));
-          const extraPools = [
-            ...(persisted ? persisted.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
-            ...(values.observations === undefined && overlay
-              ? overlay.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
-          ];
-          if (extraPools.length > 0) {
-            evidence.workspacePoolIds = [...new Set([...(evidence.workspacePoolIds ?? []), ...extraPools])];
-          }
-        }
-
-        const snapshot = buildDashboardSnapshot(entries, evidence, selected?.id, now);
-        if (includeInsights) {
-          snapshot.insights = await buildDashboardInsights(entries, homedir(), now);
-        }
-        output = { snapshot };
+        const prepared = await prepareSnapshotForCli(registry, values, now);
+        output = { snapshot: prepared.snapshot };
         if (values.stage) {
-          output.sessionDir = stageDashboard(registry.store, snapshot, {
-            synthetic: isSynthetic,
-            overlay: stageOverlay,
-            entries,
+          output.sessionDir = stageDashboard(registry.store, prepared.snapshot, {
+            synthetic: prepared.isSynthetic,
+            overlay: prepared.stageOverlay,
+            entries: prepared.entries,
             now,
           });
         }
+      } else if (command === 'serve' && positionals.length === 0) {
+        const served = await dashboardServe(registry.store, {
+          open: values.open === true,
+          idleTimeoutMinutes: values['idle-timeout-minutes'],
+          allowDowngrade: values['allow-downgrade'] === true,
+          prepareStage: () => prepareSnapshotForCli(registry, values, Date.now()),
+          stage: prepared => stageDashboard(registry.store, prepared.snapshot, {
+            synthetic: prepared.isSynthetic,
+            overlay: prepared.stageOverlay,
+            entries: prepared.entries,
+            now: Date.now(),
+          }),
+        });
+        if (served.inherited) return { code: served.code, stdout: '', stderr: '' };
+        return { code: served.code, stdout: JSON.stringify(served.output, null, 2), stderr: '' };
+      } else if (command === 'status' && positionals.length === 0) {
+        const result = await dashboardStatus(registry.store);
+        return { code: result.code, stdout: JSON.stringify(result.output, null, 2), stderr: '' };
+      } else if (command === 'stop' && positionals.length === 0) {
+        const result = await dashboardStop(registry.store);
+        return { code: result.code, stdout: JSON.stringify(result.output, null, 2), stderr: '' };
       } else {
         throw new Error('Invalid dashboard command.');
       }

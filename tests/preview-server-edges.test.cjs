@@ -137,7 +137,13 @@ test('a preview started with no host records the loopback address and the launch
     const record = JSON.parse(fs.readFileSync(path.join(sessionDir, 'state', 'server-info'), 'utf8'));
     assert.equal(record.host, '127.0.0.1');
     const running = await runningServer(sessionDir);
-    assert.deepEqual(running, record);
+    assert.deepEqual(running, {
+      ...record,
+      active_version: record.upshot_version,
+      active_build_hash: record.build_hash,
+      version_drift: false,
+      drift_direction: 'none'
+    });
   } finally {
     preview.stop('test finished');
     removeFolder(sessionDir);

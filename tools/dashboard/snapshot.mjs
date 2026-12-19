@@ -3,6 +3,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { sliceFields } from '../plans/plan-status.mjs';
+import buildHashHelper from './build-hash.cjs';
 import { capacityEvidence } from '../routing/capacity.mjs';
 import {
   mergeRoutingPreferences,
@@ -43,18 +44,14 @@ const text = value => typeof value === 'string' && value.trim() ? value : undefi
 const poolIds = value => list(value).filter(text).map(normalizePoolId);
 const iso = value => Number.isFinite(value) && Math.abs(value) <= 8.64e15 ? new Date(value).toISOString() : null;
 
-let cachedUpshotVersion;
+const { readDashboardBuildInfo } = buildHashHelper;
+let cachedBuildInfo;
 
-function readUpshotVersion() {
-  if (cachedUpshotVersion !== undefined) return cachedUpshotVersion;
-  try {
-    const raw = readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
-    const parsed = JSON.parse(raw);
-    cachedUpshotVersion = text(parsed?.version) ?? null;
-  } catch {
-    cachedUpshotVersion = null;
+function readBuildInfo() {
+  if (cachedBuildInfo === undefined) {
+    cachedBuildInfo = readDashboardBuildInfo();
   }
-  return cachedUpshotVersion;
+  return cachedBuildInfo;
 }
 
 function keyed(records, key) {
@@ -591,10 +588,11 @@ export function buildDashboardSnapshot(entries, evidence, projectId, now = Date.
       ? 'complete' : 'incomplete',
     verified: projects.reduce((sum, project) => sum + project.activeCount.verified, 0),
   };
-  const upshotVersion = readUpshotVersion();
+  const { upshotVersion, buildHash } = readBuildInfo();
   return {
     version: 1,
     ...(upshotVersion ? { upshotVersion } : {}),
+    ...(buildHash ? { buildHash } : {}),
     observedAt: iso(now),
     projectId,
     projects,

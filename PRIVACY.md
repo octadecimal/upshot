@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for single-line `dashboard publish` CLI flags, `kind: "plan"`, attempt metadata carry-forward, `upshot-plan` Tier-1 observation publishing, and the active-plugin `dashboard` vs repo-pinned `plans` CLI boundary, multi-harness activity hook session sources (`claude-hook`, `antigravity-hook`, `codex-hook`), unified `dashboard hooks --harness` configuration and script-presence gating, and the shared hardened hook runtime helper (`scripts/activity-hook-core.cjs`), passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
+Last changed: December 19, 2026 (UTC), for the first-class active-plugin dashboard launcher (`dashboard serve|status|stop`), deterministic plugin build-hash and directional SemVer drift detection (`tools/dashboard/build-hash.cjs` and `state/staged-meta.json`), single-line `dashboard publish` CLI flags, `kind: "plan"`, attempt metadata carry-forward, `upshot-plan` Tier-1 observation publishing, and the active-plugin `dashboard` vs repo-pinned `plans` CLI boundary, multi-harness activity hook session sources (`claude-hook`, `antigravity-hook`, `codex-hook`), unified `dashboard hooks --harness` configuration and script-presence gating, and the shared hardened hook runtime helper (`scripts/activity-hook-core.cjs`), passive local read-only Git plan history derivation and plan/slice lifecycle timestamps and milestones in the work dashboard, reading local plugin records to find the active Upshot installation, the guidance preflight that Plan and Build run before a build handoff or launch, the installation refresh that follows a published Upshot release, the opt-in Claude Code lifecycle activity hook and `dashboard hooks` CLI controls, unbound T3 thread discovery and explicit `dashboard t3-publish` session syncing, passive read-only Git worktree inventory in the work dashboard, ad-hoc session observation schema, opaque correlation digests, per-run lockfile serialization, linked-worktree `--worktree` publishing, and snapshot deduplication, pre-PR local plan snapshot and consent-scoped adversary review brief, fresh-context frontier plan authoring, profiling Gemini 4 Neon for `planner` and cross-provider plan review on Antigravity, read-only worktree project resolution (`dashboard resolve`), complete build/review observation publishing under the coordinator's single `runId`, local read-only Git ref plan reading in the work dashboard, Command Center dashboard dynamic regular-file asset staging and visibility-aware live loopback polling, the authenticated loopback dashboard API for live snapshots and personal settings, persisted dashboard provider capacity and UI preferences, enriched published observations, opt-in dashboard routing and learning insights, Codex capacity and cost evidence in routing, host-aware curated routing profiles, Claude and Antigravity capacity and cost evidence in routing, stored routing preferences and host filters, recording routing outcomes and a saved learning choice, routing ordinary delegation across providers, asking before spending credits when an included allowance is used up, parallel launches without demand estimates, and Antigravity quota groups in routing.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -143,10 +143,22 @@ selected provider. See
   repository files stay strictly read-only, the server runs only local
   read-only Git commands (with lazy fetch and optional index locks disabled) to
   inspect local plan refs, verified default-branch plan history, and linked Git worktrees, starts no other external CLI, writes nothing to
-  tracked repositories, and makes no outbound network request. Re-staging with `--synthetic` removes
-  `state/dashboard-api` and `state/overlay-evidence.json`, immediately
-  disabling `/api/*` and CSRF meta injection on a running server. Use only
-  synthetic snapshots in shared demo previews.
+  tracked repositories, and makes no outbound network request. To detect
+  version and build drift across plugin installations without touching `.git` or
+  any user repository, `tools/dashboard/build-hash.cjs` hashes only Upshot's
+  own `package.json`, `tools/dashboard/`, `assets/work-dashboard/`, and
+  `skills/upshot-plan/scripts/server.cjs` into a 16-character SHA-256 digest
+  reported in `state/server-info`, authenticated `GET /__health`, live
+  snapshots, and private `state/staged-meta.json`. `dashboard serve`, `status`,
+  and `stop` (`tools/dashboard/launcher.mjs`) delegate strictly to the active
+  plugin's `start-server.cjs` (keeping the single loopback `http.request` and
+  browser-opener permission in `start-server.cjs`), refuse non-loopback server
+  records before touching staged files, and refuse to downgrade a newer running
+  server unless `--allow-downgrade` is passed. Re-staging with `--synthetic`
+  removes `state/dashboard-api`, `state/overlay-evidence.json`, and
+  `state/staged-meta.json`, immediately disabling `/api/*` and CSRF meta
+  injection on a running server. Use only synthetic snapshots in shared demo
+  previews.
 - **Codex capacity on refresh.** The chat coordinator uses the signed-in
   local Codex App Server to identify the account type and read ChatGPT
   subscription limits. It passes window usage, timestamps, bucket names
@@ -490,7 +502,9 @@ Upshot writes these, and the developer never receives them:
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events. A dashboard session's `state/`
   folder also holds `dashboard-read-only`, `dashboard-api` (present on live
-  stagings and removed when `--synthetic` is set), and optional sanitized
+  stagings and removed when `--synthetic` is set), `staged-meta.json` (`0o600`,
+  holding only `{ version, upshotVersion, buildHash }` of the staged plugin
+  assets and removed when `--synthetic` is set), and optional sanitized
   `overlay-evidence.json` (`0o600`, ignored after one hour and removed when
   re-staged without an overlay or with `--synthetic`).
 - Any other path a helper is told to write to: the task brief and the review
