@@ -35,6 +35,8 @@ export interface Params {
   question?: string | null;
   /** A part of the settings, such as `routing`. */
   section?: string | null;
+  /** The ID of a comment, whose paragraph the plan reader then shows. */
+  comment?: string | null;
 }
 
 export function linkTo(path: Path, params: Params = {}): string {
@@ -47,7 +49,7 @@ export function useParameters(): Required<Params> {
   const [search] = useSearchParams();
   return {
     project: search.get("project"), plan: search.get("plan"), worktree: search.get("worktree"), slice: search.get("slice"), question: search.get("question"),
-    section: search.get("section"),
+    comment: search.get("comment"), section: search.get("section"),
   };
 }
 

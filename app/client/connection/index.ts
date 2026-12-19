@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { type StreamEvent, streamEventSchema } from "../../shared/sections.ts";
-import { problemSchema, proofSchema, proofText, randomTextSchema, SIGNED_OUT, signInSchema, TICKET_NAME } from "../../shared/sign-in.ts";
+import { problemSchema, proofSchema, proofText, randomTextSchema, SERVER_STOPPING, SIGNED_OUT, signInSchema, TICKET_NAME } from "../../shared/sign-in.ts";
 
 /** Everything that the page saves starts with this, so that a sign-out can delete all of it. */
 const SAVED = "upshot.";
@@ -161,6 +161,7 @@ function deleteSaved(): void {
 async function prove({ publicKey }: SignIn, deadline: AbortSignal): Promise<void> {
   const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
   const response = await send("POST", "/api/proof", { body: { challenge }, deadline });
+  if (response.status === 503) throw new ConnectionProblem("unreachable");
   const answer = proofSchema.safeParse(await response.json().catch(() => null));
   if (!answer.success) throw new ConnectionProblem("different-server");
   const text = new TextEncoder().encode(proofText(location.origin, answer.data.run, challenge));
@@ -172,9 +173,8 @@ async function prove({ publicKey }: SignIn, deadline: AbortSignal): Promise<void
 }
 
 async function send(method: Method, path: string, { body, token, deadline }: Options): Promise<Response> {
-  let response: Response;
   try {
-    response = await fetch(path, {
+    return await fetch(path, {
       method,
       headers: {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
@@ -186,9 +186,6 @@ async function send(method: Method, path: string, { body, token, deadline }: Opt
   } catch {
     throw new ConnectionProblem("unreachable");
   }
-  // A server that is stopping refuses everything with this.
-  if (response.status === 503) throw new ConnectionProblem("unreachable");
-  return response;
 }
 
 /** The body of an answer, or the server's reason for refusing. */
@@ -196,7 +193,13 @@ async function readAnswer(response: Response): Promise<unknown> {
   const body: unknown = await response.json().catch(() => null);
   if (response.ok) return body;
   const problem = problemSchema.safeParse(body).data?.error;
+  if (response.status === 503 && isStopping(problem)) throw new ConnectionProblem("unreachable");
   throw new ConnectionProblem("refused", problem?.code, problem?.message);
+}
+
+/** A server that is stopping refuses everything. Any other 503 says why the PC could not save something, such as a full disk. */
+function isStopping(problem: { code: string } | undefined): boolean {
+  return problem === undefined || problem.code === SERVER_STOPPING;
 }
 
 function toText(bytes: Uint8Array): string {
