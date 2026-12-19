@@ -48,10 +48,7 @@ export async function startDemoServer(options: DemoServerOptions): Promise<DemoS
   const data = openDemoCore({ home, build, version, scenario });
   const stop = new CleanStop();
   stop.add("database", data.close);
-  const server = createServer({
-    folder, data, identity, sessions, stop, log, listener, run: runOf(data), now: data.now,
-    process: { home, built: folder, launched: false, stop: () => undefined },
-  });
+  const server = createServer({ folder, data, identity, sessions, stop, log, listener, run: runOf(data), now: data.now });
   const address = await server.listen({ host: HOST, port });
   let stopping: Promise<void> | undefined;
   return {

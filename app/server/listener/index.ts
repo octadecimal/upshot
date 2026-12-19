@@ -45,7 +45,7 @@ interface Parts extends AreaContext {
 }
 
 /** The PC listener, with its checks ahead of every route. `startServer` is what a command runs. */
-export function createServer(changes: Partial<Parts> & Pick<Parts, "data" | "process">): FastifyInstance {
+export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): FastifyInstance {
   const parts: Parts = {
     folder: import.meta.dirname,
     identity: new Identity(),
@@ -56,6 +56,7 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data" | "pro
     log: noLog,
     stop: new CleanStop(),
     now: Date.now,
+    process: { home: changes.data.home, built: changes.folder ?? import.meta.dirname, launched: false, stop: () => undefined },
     ...changes,
   };
   const info = readBuildInfo(parts.folder);

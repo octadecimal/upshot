@@ -339,8 +339,10 @@ test("a hand-over ends the open pages' streams before it looks at what starts at
   const order: string[] = [];
   // The reader learns of the end a moment later, so this stage waits for it. When nothing ends the stream here, its time runs out.
   stop.add("streams", async () => { await stream.closed; order.push("stream"); });
+  // The provider readers end in this stage.
+  stop.add("writes", () => { order.push("writes"); });
   login.look = () => { order.push("login"); return Promise.resolve("on"); };
   assert.equal((await command("/api/command/hand-over")).statusCode, 200);
   assert.equal(await running.stopped, EXIT_CODES.handedOver);
-  assert.deepEqual(order, ["stream", "login"]);
+  assert.deepEqual(order, ["stream", "writes", "login"]);
 });

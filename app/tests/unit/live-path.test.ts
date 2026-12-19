@@ -28,7 +28,7 @@ test("a change in a file and one by a command reach an open page a tenth of a se
   });
   const [sessions, stop] = [new PcSessions(), new CleanStop()];
   stop.add("database", data.close);
-  const server = createServer({ data, sessions, stop, folder: build, process: { home, built: build, launched: false, stop: () => undefined } });
+  const server = createServer({ data, sessions, stop, folder: build });
   stopAtEnd({ stop: () => stop.run(server) });
   const address = await server.listen({ host: HOST, port: 0 });
   await data.refresh();
