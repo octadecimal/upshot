@@ -458,4 +458,15 @@ test.describe("on a wide page", () => {
     }
     await expect(slice(main(page).getByRole("listitem"), "sync/1")).toBeVisible();
   });
+
+  test("a tab leaves out what only the screen before it selects", async ({ page }) => {
+    const kept = { project: atlas, plan: "sync.md", slice: "sync/4", show: "merged", status: "merged" };
+    await page.goto(`/list?${new URLSearchParams({ ...kept, question: "a-question", comment: "a-comment", item: "task:one" }).toString()}`);
+    const tabs = page.getByRole("navigation", { name: "Views" }).getByRole("link");
+    await expect(tabs).toHaveCount(5);
+    for (const tab of await tabs.all()) {
+      const address = new URL(await tab.getAttribute("href") ?? "", page.url());
+      expect(Object.fromEntries(address.searchParams)).toEqual(kept);
+    }
+  });
 });

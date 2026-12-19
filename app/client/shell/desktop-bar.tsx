@@ -17,8 +17,9 @@ const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/gra
 export function DesktopBar() {
   const path = usePath();
   const server = useServer();
-  // A tab shows the same plan, slice and filter in another way.
-  const place = { ...useParameters(), question: null };
+  // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so a tab drops it.
+  const { project, plan, worktree, slice, show, status } = useParameters();
+  const place = { project, plan, worktree, slice, show, status };
   return (
     <header className="flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-2">
       <button className="sr-only focus:not-sr-only focus:rounded-lg focus:bg-mint focus:px-3 focus:py-1.5 focus:font-semibold focus:text-on-fill" type="button" onClick={() => { document.querySelector("h1")?.focus(); }}>
