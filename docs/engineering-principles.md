@@ -35,8 +35,8 @@ Each piece of state has one owner:
 - Compute derived values where they are used. Do not store them.
 - Say what happens after a missed event or a reconnect before writing the first
   subscription. The answer is usually to take the current state again.
-- Clear a device's client state, its saved data and its drafts when it is signed
-  out or removed.
+- Clear a device's client state, its saved data and its drafts when the person signs
+  out or removes it. Keep drafts when only the server restarted.
 
 ## Contracts and the server
 
@@ -52,6 +52,8 @@ Each piece of state has one owner:
   shell, and has a deadline.
 - Two writers are normal here: a command and the server, or two browsers. Make the
   check and the change one transaction.
+- Two pull requests can merge without seeing each other. Give each shared file one
+  owner, and add to it through a module of your own.
 
 ## Failure and interaction
 

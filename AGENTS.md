@@ -111,9 +111,12 @@ The other rules on this page stay true until the slice that changes them merges:
 - A helper starts only itself, Git, or the browser opener, until
   [Slice 6](docs/plans/dashboard-4.md#slice-6-quota-collection) allows fixed
   provider commands. Slices 15 and 16 add the login entry and Tailscale.
+- Every tracked file is under 256 KiB, apart from the list in the package test, and
+  there are at most 512. Slice 1 adds two named files to that list and a budget for
+  `app/` and `dist/`. Only the user's review raises 512.
 - The preview for a dashboard change is `dashboard serve`, until
   [Slice 17](docs/plans/dashboard-4.md#slice-17-cutover-to-the-new-dashboard).
-  Work on the 4.0 app previews with `dashboard next --demo` once Slice 3 adds
+  Work on the 4.0 app previews with `dashboard next --demo` once Slice 4 adds
   it, never with a member's data.
 
 ## Validation
