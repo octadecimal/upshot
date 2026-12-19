@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { PlanDocument, PlanSource } from "../../shared/plan.ts";
 import { ActivityLog } from "../activity/index.ts";
+import { isRegistered } from "../builder/index.ts";
 import { type Database, openDatabase } from "../database/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { addReadings, ReaderStore } from "../quota/index.ts";
@@ -34,6 +35,8 @@ export interface DataCore {
   database: Database;
   /** The whole text of one version of a plan, or null when there is no such version. */
   plan: (projectId: string, plan: string, source: PlanSource) => PlanDocument | null;
+  /** Whether a project is registered now. The last scan may be older than that. It throws when the system cannot say. */
+  isRegistered: (projectId: string) => boolean;
   /** Builds every section again, and resolves when that is done. */
   refresh: () => Promise<void>;
   /**
@@ -68,6 +71,7 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
     sections,
     database,
     plan: (projectId, plan, source) => snapshots.plan(projectId, plan, source),
+    isRegistered: (projectId) => isRegistered(home, projectId),
     refresh: () => snapshots.refresh(),
     close: () => {
       if (closing === null) {

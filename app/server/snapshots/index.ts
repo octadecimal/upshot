@@ -1,4 +1,4 @@
-import type { PlanContent, PlanDocument, PlanSource } from "../../shared/plan.ts";
+import { isSameSource, type PlanContent, type PlanDocument, type PlanSource } from "../../shared/plan.ts";
 import { type AvailableProject, overviewOf, type ProjectSection } from "../../shared/project.ts";
 import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
 import type { SectionName } from "../../shared/sections.ts";
@@ -77,7 +77,7 @@ export class Snapshots {
   plan(projectId: string, plan: string, source: PlanSource): PlanDocument | null {
     const section = this.#section(projectId);
     if (section?.state !== "available") return null;
-    const version = section.planVersions.find((one) => one.plan === plan && sameSource(one.source, source));
+    const version = section.planVersions.find((one) => one.plan === plan && isSameSource(one.source, source));
     const content = version === undefined ? undefined : this.#projects.get(projectId)?.contents.get(versionKey(version));
     return version === undefined || content === undefined ? null : { ...content, projectId, source: version.source };
   }
@@ -207,10 +207,6 @@ export class Snapshots {
   #names(): SectionName[] {
     return [...[...this.#projects.keys()].map((id) => `project:${id}` as const), "overview", "quota"];
   }
-}
-
-function sameSource(one: PlanSource, other: PlanSource): boolean {
-  return one.kind === "worktree" && other.kind === "worktree" ? one.id === other.id : one.kind === other.kind;
 }
 
 function reasonOf(error: unknown): NoAnswerReason {
