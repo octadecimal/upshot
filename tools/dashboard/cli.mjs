@@ -9,7 +9,6 @@ import {
 } from './capacity-store.mjs';
 import { codexCapacity } from './codex-capacity.mjs';
 import { resolveHooksStatus, setActivityHooks } from './hooks-config.mjs';
-import { dashboardServe, dashboardStatus, dashboardStop } from './launcher.mjs';
 import {
   assignmentStates,
   MAX_NOTE_LENGTH,
@@ -22,7 +21,6 @@ import {
 } from './observations.mjs';
 import { openRegistry, readLocalJson } from './registry.mjs';
 import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
-import { stageDashboard } from './stage.mjs';
 import { publishT3Sessions } from './t3-reconciliation.mjs';
 
 const usage = [
@@ -39,8 +37,8 @@ const usage = [
   '       upshot dashboard hooks status [--harness <claude|antigravity|codex|all>]',
   '       upshot dashboard hooks enable [--harness <claude|antigravity|codex|all>]',
   '       upshot dashboard hooks disable [--harness <claude|antigravity|codex|all>]',
-  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights] [--stage]',
-  '       upshot dashboard serve [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--open] [--idle-timeout-minutes N] [--allow-downgrade]',
+  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights]',
+  '       upshot dashboard serve [--demo] [--open | --no-open]',
   '       upshot dashboard status',
   '       upshot dashboard stop',
 ].join('\n');
@@ -79,17 +77,6 @@ const options = {
     insights: { type: 'boolean' },
     stage: { type: 'boolean' },
   },
-  serve: {
-    project: { type: 'string' },
-    observations: { type: 'string' },
-    'codex-capacity': { type: 'string' },
-    synthetic: { type: 'boolean' },
-    open: { type: 'boolean' },
-    'idle-timeout-minutes': { type: 'string' },
-    'allow-downgrade': { type: 'boolean' },
-  },
-  status: {},
-  stop: {},
 };
 
 const capacityOptions = {
@@ -362,27 +349,11 @@ async function prepareSnapshotForCli(registry, values, now) {
     }
   }
   let overlay = null;
-  let stageOverlay = null;
   if (values.observations === undefined && values['codex-capacity'] !== undefined) {
     overlay = { ...codexCapacity(readLocalJson(values['codex-capacity']), now), overlay: true };
-    if (!isSynthetic) {
-      stageOverlay = {
-        observedAt: now,
-        capacity: overlay,
-        workspacePoolIds: overlay.pools.map(pool => pool.id),
-      };
-    }
   } else if (values.observations !== undefined) {
     if (evidence.capacity) {
       overlay = { ...evidence.capacity, overlay: true };
-    }
-    if (!isSynthetic) {
-      stageOverlay = {
-        observedAt: now,
-        projects: evidence.projects,
-        ...(overlay ? { capacity: overlay } : {}),
-        ...(Array.isArray(evidence.workspacePoolIds) ? { workspacePoolIds: evidence.workspacePoolIds } : {}),
-      };
     }
   }
 
@@ -404,7 +375,7 @@ async function prepareSnapshotForCli(registry, values, now) {
   if (includeInsights) {
     snapshot.insights = await buildDashboardInsights(entries, homedir(), now);
   }
-  return { snapshot, isSynthetic, stageOverlay, entries };
+  return { snapshot };
 }
 
 export async function runDashboard([command, ...args]) {
@@ -445,37 +416,8 @@ export async function runDashboard([command, ...args]) {
       } else if (command === 't3-publish' && positionals.length === 1) {
         output = publishT3Sessions(registry, readLocalJson(project), now);
       } else if (command === 'snapshot' && positionals.length === 0) {
-        const prepared = await prepareSnapshotForCli(registry, values, now);
-        output = { snapshot: prepared.snapshot };
-        if (values.stage) {
-          output.sessionDir = stageDashboard(registry.store, prepared.snapshot, {
-            synthetic: prepared.isSynthetic,
-            overlay: prepared.stageOverlay,
-            entries: prepared.entries,
-            now,
-          });
-        }
-      } else if (command === 'serve' && positionals.length === 0) {
-        const served = await dashboardServe(registry.store, {
-          open: values.open === true,
-          idleTimeoutMinutes: values['idle-timeout-minutes'],
-          allowDowngrade: values['allow-downgrade'] === true,
-          prepareStage: () => prepareSnapshotForCli(registry, values, Date.now()),
-          stage: prepared => stageDashboard(registry.store, prepared.snapshot, {
-            synthetic: prepared.isSynthetic,
-            overlay: prepared.stageOverlay,
-            entries: prepared.entries,
-            now: Date.now(),
-          }),
-        });
-        if (served.inherited) return { code: served.code, stdout: '', stderr: '' };
-        return { code: served.code, stdout: JSON.stringify(served.output, null, 2), stderr: '' };
-      } else if (command === 'status' && positionals.length === 0) {
-        const result = await dashboardStatus(registry.store);
-        return { code: result.code, stdout: JSON.stringify(result.output, null, 2), stderr: '' };
-      } else if (command === 'stop' && positionals.length === 0) {
-        const result = await dashboardStop(registry.store);
-        return { code: result.code, stdout: JSON.stringify(result.output, null, 2), stderr: '' };
+        if (values.stage) throw new Error('--stage was removed. Use upshot dashboard serve for the live page.');
+        output = await prepareSnapshotForCli(registry, values, now);
       } else {
         throw new Error('Invalid dashboard command.');
       }

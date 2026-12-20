@@ -3,7 +3,6 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { sliceFields } from '../plans/plan-status.mjs';
-import buildHashHelper from './build-hash.cjs';
 import { capacityEvidence } from '../routing/capacity.mjs';
 import {
   mergeRoutingPreferences,
@@ -44,15 +43,11 @@ const text = value => typeof value === 'string' && value.trim() ? value : undefi
 const poolIds = value => list(value).filter(text).map(normalizePoolId);
 const iso = value => Number.isFinite(value) && Math.abs(value) <= 8.64e15 ? new Date(value).toISOString() : null;
 
-const { readDashboardBuildInfo } = buildHashHelper;
-let cachedBuildInfo;
-
 function readBuildInfo() {
-  if (cachedBuildInfo === undefined) {
-    cachedBuildInfo = readDashboardBuildInfo();
-  }
-  return cachedBuildInfo;
+  const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  return { upshotVersion: version, buildHash: null };
 }
+
 
 function keyed(records, key) {
   return new Map(list(records).filter(record => text(record?.[key])).map(record => [record[key], record]));

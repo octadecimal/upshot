@@ -6,7 +6,7 @@ import { checkPlanDocs, parsePlans, sliceFields } from "../plans/plan-status.mjs
 import { parseAuthorizedOnUtc, prSetKey } from "./plan-history.mjs";
 
 const template = new URL("./slice-browser.html", import.meta.url);
-const assets = new URL("../../assets/work-dashboard/", import.meta.url);
+const assets = new URL("../../assets/slice-browser/", import.meta.url);
 
 export function earliestIso(values) {
   let bestMs = Infinity;

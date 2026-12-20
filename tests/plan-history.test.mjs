@@ -24,7 +24,6 @@ import {
 import { openRegistry } from '../tools/dashboard/registry.mjs';
 import { buildSliceSnapshot } from '../tools/dashboard/slice-browser.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
-import { sanitizeOverlayEvidence, stageDashboard } from '../tools/dashboard/stage.mjs';
 
 const cliPath = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
 
@@ -789,7 +788,7 @@ test('monotonic preservation across partial, post-terminal, and retry attempts p
     ],
   );
 
-  // Direct --observations / buildDashboardSnapshot() and stageDashboard() independently strip unsafe milestones.
+  // Direct --observations / buildDashboardSnapshot() strip unsafe milestones.
   const overlayInput = {
     version: 1,
     observedAt: now,
@@ -828,12 +827,6 @@ test('monotonic preservation across partial, post-terminal, and retry attempts p
     }],
   };
 
-  const sanitizedOverlay = sanitizeOverlayEvidence(overlayInput, [entry], now);
-  const overlayMilestones = sanitizedOverlay.projects[0].milestones;
-  assert.equal(overlayMilestones.some(m => JSON.stringify(m).includes('UNSAFE')), false);
-  assert.equal(overlayMilestones.some(m => JSON.stringify(m).includes('X'.repeat(121))), false);
-  assert.equal(overlayMilestones.some(m => m.kind === 'deploy-prod'), false);
-
   const directSnap = buildDashboardSnapshot([entry], overlayInput, entry.id, now);
   const directProj = directSnap.projects[0];
   assert.equal(directProj.tasks[0].prOpenedAt, undefined);
@@ -849,19 +842,18 @@ test('monotonic preservation across partial, post-terminal, and retry attempts p
   const directJson = JSON.stringify(directSnap);
   assert.doesNotMatch(directJson, /UNSAFE|Foreign slice|Foreign plan|Mismatched|deploy-prod|Future/);
 
-  // Verify direct CLI --observations + --stage produces sanitized dashboard.html and overlay-evidence.json.
+  // Verify direct CLI --observations produces sanitized JSON.
   const obsFile = join(scratch, 'direct-obs.json');
   writeFileSync(obsFile, JSON.stringify(overlayInput), 'utf8');
   const cliRes = spawnSync(
     process.execPath,
-    [cliPath, 'dashboard', 'snapshot', '--observations', obsFile, '--stage'],
+    [cliPath, 'dashboard', 'snapshot', '--observations', obsFile],
     { cwd: scratch, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' },
   );
   assert.equal(cliRes.status, 0, cliRes.stderr);
-  const parsedOut = JSON.parse(cliRes.stdout);
-  const stagedHtml = readFileSync(join(parsedOut.sessionDir, 'content', 'dashboard.html'), 'utf8');
-  assert.doesNotMatch(stagedHtml, /UNSAFE|Foreign slice|Foreign plan|deploy-prod/);
-  assert.ok(stagedHtml.includes('PR #55 opened'));
+  const snapshotText = cliRes.stdout;
+  assert.doesNotMatch(snapshotText, /UNSAFE|Foreign slice|Foreign plan|deploy-prod/);
+  assert.ok(snapshotText.includes('PR #55 opened'));
 
   // Unit check sanitizeAttempt & mergeAttempt & sanitizeMilestone directly.
   assert.equal(sanitizeMilestone({ kind: 'pr-opened', at: now + 1 }, now), null);

@@ -344,7 +344,6 @@ test('multi-turn PreInvocation throttle, model backfill, >1h heartbeat preservat
   const { readObservations } = await import('../tools/dashboard/observations.mjs');
   const { openRegistry } = await import('../tools/dashboard/registry.mjs');
   const { buildDashboardSnapshot } = await import('../tools/dashboard/snapshot.mjs');
-  const { sanitizeOverlayEvidence } = await import('../tools/dashboard/stage.mjs');
 
   const t0 = Date.parse('2026-12-18T12:00:00Z');
   const convA = 'raw-antigravity-conv-id-alpha';
@@ -569,7 +568,7 @@ test('multi-turn PreInvocation throttle, model backfill, >1h heartbeat preservat
     assert.equal(storedRaw.includes(forbidden), false, `stored observation leaked ${forbidden}`);
   }
 
-  // Verify readObservations + stage.mjs overlay sanitization parity.
+  // Verify readObservations parity.
   const obs = readObservations(registry.store, registry.list(), cursor + 1000);
   const projectObs = obs.projects[0];
   const byAttempt = new Map(projectObs.assignments.map(a => [a.attemptId, a]));
@@ -583,11 +582,6 @@ test('multi-turn PreInvocation throttle, model backfill, >1h heartbeat preservat
   assert.equal(byAttempt.get(`antigravity-${hashMid}-t000001`).title, 'Antigravity session');
   assert.equal(byAttempt.get(`antigravity-${hashMid}-t000001`).harness, 'antigravity');
 
-  const stagedOverlay = sanitizeOverlayEvidence({ observedAt: cursor + 1000, projects: obs.projects }, registry.list(), cursor + 1000);
-  assert.equal(
-    stagedOverlay.projects[0].assignments.find(a => a.attemptId === `antigravity-${hashMid}-t000001`).harness,
-    'antigravity',
-  );
 
   // Seed >7-day-old antigravity-hook, Upshot non-session, T3, claude-hook, and codex-hook run files before Stop.
   const eightDaysAgo = cursor - 8 * 24 * 60 * 60 * 1000;
