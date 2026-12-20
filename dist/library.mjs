@@ -2257,7 +2257,7 @@ function verifyIncoming(current, command, live, assignment, store, revision) {
 	};
 	requireEvidence(released?.version === 1 && released.state === "released" && isDeepStrictEqual(released.to, to) && released.store !== store, "Expected a release addressed to this recipient");
 	const releaseDigest = ownershipReleaseDigest(released);
-	requireEvidence(live.release !== void 0 && named(live.release.source) && live.release.digest === releaseDigest && live.release.token === released.token && isDeepStrictEqual(live.release.to, to), "Expected a verified release");
+	requireEvidence(named(live.release?.source) && live.release.digest === releaseDigest && live.release.token === released.token && isDeepStrictEqual(live.release.to, to), "Expected a verified release");
 	requireEvidence(manifest?.version === 1 && manifest.taskOwnership?.task === released.task && manifest.taskOwnership.owner === released.owner && manifest.sourceCommit === revision.commit && manifest.assets?.some((asset) => asset.path === "ownership.json" && asset.sha256 === releaseDigest && asset.size === Buffer.byteLength(JSON.stringify(released))) && isDeepStrictEqual(manifest.constraints, released.grant.constraints), "Portable manifest disagrees with the release");
 	requireEvidence(isDeepStrictEqual(released.revision, revision), "Portable handoff revision changed");
 	requireEvidence(stopped.has(assignment.state), "Confirm the outgoing owner and assigned child stopped");
@@ -2306,7 +2306,7 @@ function nextRecord(current, command, store) {
 	}
 	if (operation === "resume") requireEvidence(prior !== null && prior.owner !== owner, "Resume with a fresh owner identity");
 	if (prior && !isDeepStrictEqual(prior.revision, revision)) requireEvidence(kind === "work" && (operation === "checkpoint" || operation === "pause" || operation === "resume" && live.reconciledFrom === prior.token), "Checkpoint revision changed");
-	if (operation === "release") requireEvidence(prior?.owner === owner && to !== void 0 && named(to.store) && named(to.owner) && to.store !== store && live.release !== void 0 && named(live.release.source) && live.release.token === prior.token && isDeepStrictEqual(live.release.to, to), "Expected an explicit release to the new owner for this checkpoint");
+	if (operation === "release") requireEvidence(prior?.owner === owner && named(to?.store) && named(to.owner) && to.store !== store && named(live.release?.source) && live.release.token === prior.token && isDeepStrictEqual(live.release.to, to), "Expected an explicit release to the new owner for this checkpoint");
 	const state = operation === "pause" ? "paused" : operation === "release" ? "released" : "active";
 	return {
 		version: 1,
@@ -2321,7 +2321,7 @@ function nextRecord(current, command, store) {
 		state,
 		revision,
 		grant,
-		...operation === "release" && to !== void 0 && { to: {
+		...operation === "release" && to != null && { to: {
 			store: to.store,
 			owner: to.owner
 		} }

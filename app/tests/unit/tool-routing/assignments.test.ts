@@ -714,11 +714,16 @@ void describe("routing recovery", () => {
     release.live.outgoing = stopped(first);
     assert.throws(() => source.change(release), /explicit release/);
     release.live.release = { source: 'original-release-message', token: first.token, to };
+    const explicitRelease = { name: 'Error', message: 'Expected an explicit release to the new owner for this checkpoint' };
+    assert.throws(() => source.change({ ...release, to: null }), explicitRelease);
+    assert.throws(() => source.change({ ...release, live: { ...release.live, release: null } }), explicitRelease);
     const released = source.change(release);
     const manifest = { version: 1, taskOwnership: { task: assignment.id, owner: 'first' },
       sourceCommit: sha, constraints, assets: [releaseAsset(released)] };
     const accept = command('accept', 'second', null, { manifest, released });
     assert.throws(() => destination.change(accept), /verified release/);
+    assert.throws(() => destination.change({ ...accept, live: { ...accept.live, release: null } }),
+      { name: 'Error', message: 'Expected a verified release' });
     accept.live.release = { source: 'verified-outgoing-release', token: released.token,
       digest: ownershipReleaseDigest(released), to };
     assert.throws(() => destination.change({ ...accept, manifest: { ...manifest, sourceCommit: 'c'.repeat(40) } }),

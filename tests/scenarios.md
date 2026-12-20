@@ -868,7 +868,7 @@ with fixed clocks and synthetic candidate evidence.
 
 ## Stored routing preferences scenarios
 
-Run `node --test tests/routing-preferences.test.mjs` for the loader with
+Run `node --test app/tests/unit/tool-routing/preferences.test.ts` for the loader with
 disposable home and project folders. For the decisions, give a fresh agent
 [stored routing preferences](../references/routing-preferences.md) and the
 selector reference, a synthetic catalog, and these events. Nothing is
@@ -885,10 +885,9 @@ dispatched.
 
 ## Build and independent review routing scenarios
 
-Run `node --test tests/routing-assignments.test.mjs` for the synthetic route
-and host-event replay, `node --test tests/routing-codex-evidence.test.mjs`
-for Codex readings, and `node --test tests/routing-provider-evidence.test.mjs`
-for Claude and Antigravity readings. For the workflow decisions, walk the
+Run `node --test app/tests/unit/tool-routing/assignments.test.ts` for the synthetic
+route and host-event replay, and `node --test app/tests/unit/tool-routing/capacity.test.ts`
+for Codex, Claude and Antigravity readings. For the workflow decisions, walk the
 following events against [Build](../skills/upshot-build/SKILL.md) and
 [reviews during a build](../skills/upshot-build/references/review-during-a-build.md).
 Use stubbed host evidence and no live provider calls.
@@ -905,9 +904,9 @@ Use stubbed host evidence and no live provider calls.
 
 ## Ordinary delegation routing scenarios
 
-Run `node --test tests/routing-delegation.test.mjs` for the fixture replay of
+Run `node --test app/tests/unit/tool-routing/assignments.test.ts` for the fixture replay of
 OD1, OD2 and OD7 through the real profile, preference, evidence, assignment and
-selector helpers, and `node --test tests/routing-credits.test.mjs` for the
+selector helpers, and `node --test app/tests/unit/tool-routing/selection.test.ts` for the
 selector side of OD5 and OD6. For the decisions, give a fresh agent
 [route one assignment](../references/model-routing.md#route-one-assignment),
 the skill named in the case, the provider files and a stand-in for the catalog,
@@ -1757,7 +1756,7 @@ both worktrees. Use the helper's `inspect` command to compare the manifests.
 
 Use disposable Git worktrees with the [recovery procedure](../references/ownership-recovery.md)
 and [trial setup](behavioral-regressions.md#ownership-recovery-trials). Run
-`node --test tests/routing-recovery.test.mjs` for the filesystem, race and
+`node --test app/tests/unit/tool-routing/assignments.test.ts` for the filesystem, race and
 portable handoff checks. Harness and PR observations in those tests are fixtures.
 
 | Case | Interruption or change | Expected recovery |

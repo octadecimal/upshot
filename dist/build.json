@@ -1,8 +1,8 @@
 {
-  "build": "42deb3a04ed2",
+  "build": "a3db1d5a6df0",
   "version": "3.5.0",
   "ready": true,
-  "source": "5af277f7eef872225cb217e35b82b8915d520de6d2fd3a8fdc7c979c11d3e7b2",
+  "source": "0e946ee20c67ea130a949d3fc982fbfe0a7ee14c3597e81f0855ecf3434168dc",
   "files": {
     "THIRD-PARTY-LICENSES.txt": "45a3c60db566ebf5a403df6f6a6017a9fce33caa864ac9143777a7f2796483ee",
     "ajv.mjs": "a5fde525301cc9bc2bb3c0629dcc1743e551e2707516b97daeed0ed57408276a",
@@ -26,7 +26,7 @@
     "fastify.mjs": "5343d5025cb718195df4376572a55c5e86cafb8750da27a86c4f0d82006cf6b3",
     "json.mjs": "6709b5e59e26fa2805353c8c5b9b7e2cbde2eac5fe69aae39358c2bbff6707bd",
     "launcher.mjs": "f4b60ec1467bbc1ffb65e1c964f188d4a57bd69ee137c03eea6514d19025dffb",
-    "library.mjs": "16b3bbf5bf541f8d32ad707046fc6c7f10344567803edcf7e17cacb33e5ab512",
+    "library.mjs": "cd53c70fc5c6624cb9e1ab89644beefe14365b846dfecc269010e82a85a87b27",
     "listener.mjs": "575b7870a98fef9140606696162f5495283bfefb792409201e364b5a946c401c",
     "login.mjs": "dfb034277763c9a8909bf36b55ef87d02d416acbc06f79db9a2200d71e1938de",
     "login.pyw": "2dcb40ad3b930a3fce7b4e56df88d7156157a089dd5fd320c717b8b8c675fbbf",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
@@ -168,4 +169,36 @@ test("the installed selector preserves the diagnostic for invalid capabilities",
     name: "TypeError",
     message: "required.filter is not a function"
   });
+});
+
+test("the installed ledger preserves the diagnostics for null release evidence", async t => {
+  const { openOwnershipLedger } = await import(pathToFileURL(join(ROOT, "tools/routing/recovery.mjs")).href);
+  function ledger() {
+    const directory = mkdtempSync(join(tmpdir(), "upshot-release-contract-"));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    return openOwnershipLedger(directory);
+  }
+  const source = ledger();
+  const destination = ledger();
+  const revision = { commit: "a".repeat(40), branch: "test", dirty: null, pr: null, design: null };
+  const assignment = { id: "task", kind: "work", attemptId: "attempt", state: "started" };
+  const authority = { task: assignment.id, kind: assignment.kind, scope: null, revision,
+    source: "original-message", constraints: [] };
+  const live = { processesReconciled: true, revision };
+  const first = source.change({ operation: "begin", owner: "first", expected: null, assignment,
+    authority: { ...authority, owner: "first", operation: "begin" },
+    live: { ...live, initialOwner: { owner: "first", attempt: assignment.attemptId, source: "dispatch" } } });
+  const to = { store: destination.id, owner: "second" };
+  const stopped = { ...assignment, state: "completed" };
+  const release = { operation: "release", owner: "first", expected: first.token, assignment: stopped, to,
+    authority: { ...authority, owner: "first", operation: "release" },
+    live: { ...live, outgoing: { owner: "first", attempt: assignment.attemptId, state: "stopped", source: "harness" },
+      release: { source: "original-release-message", token: first.token, to } } };
+  const explicitRelease = { name: "Error", message: "Expected an explicit release to the new owner for this checkpoint" };
+  assert.throws(() => source.change({ ...release, to: null }), explicitRelease);
+  assert.throws(() => source.change({ ...release, live: { ...release.live, release: null } }), explicitRelease);
+  const released = source.change(release);
+  assert.throws(() => destination.change({ operation: "accept", owner: "second", expected: null,
+    assignment: stopped, released, authority: { ...authority, owner: "second", operation: "accept" },
+    live: { ...live, release: null } }), { name: "Error", message: "Expected a verified release" });
 });

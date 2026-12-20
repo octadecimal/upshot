@@ -43,12 +43,12 @@ interface Observation { state?: string; owner: string; attempt: string; source: 
 interface Live {
   revision: Revision; processesReconciled?: boolean; initialOwner?: Observation;
   outgoing?: Observation; previousAssignment?: Assignment; reconciledFrom?: string;
-  release?: { source: string; digest?: string; token: string; to: Party };
+  release?: { source: string; digest?: string; token: string; to: Party } | null;
 }
 type Manifest = z.infer<typeof ownershipManifestSchema>;
 interface Command {
   operation: Operation; owner: string; assignment?: Assignment; expected?: string | null; live?: Live;
-  authority?: Authority; to?: Party; released?: LedgerRecord; manifest?: Manifest;
+  authority?: Authority; to?: Party | null; released?: LedgerRecord; manifest?: Manifest;
 }
 
 const named = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 2048;
@@ -126,7 +126,7 @@ function verifyIncoming(current: LedgerRecord | null, command: Command, live: Li
   requireEvidence(released?.version === 1 && released.state === 'released' && equal(released.to, to)
     && released.store !== store, 'Expected a release addressed to this recipient');
   const releaseDigest = ownershipReleaseDigest(released);
-  requireEvidence(live.release !== undefined && named(live.release.source) && live.release.digest === releaseDigest
+  requireEvidence(named(live.release?.source) && live.release.digest === releaseDigest
     && live.release.token === released.token && equal(live.release.to, to), 'Expected a verified release');
   requireEvidence(manifest?.version === 1 && manifest.taskOwnership?.task === released.task
     && manifest.taskOwnership.owner === released.owner && manifest.sourceCommit === revision.commit
@@ -189,15 +189,15 @@ function nextRecord(current: LedgerRecord | null, command: Command, store: strin
       || operation === 'resume' && live.reconciledFrom === prior.token), 'Checkpoint revision changed');
   }
   if (operation === 'release') {
-    requireEvidence(prior?.owner === owner && to !== undefined && named(to.store) && named(to.owner) && to.store !== store
-      && live.release !== undefined && named(live.release.source) && live.release.token === prior.token && equal(live.release.to, to),
+    requireEvidence(prior?.owner === owner && named(to?.store) && named(to.owner) && to.store !== store
+      && named(live.release?.source) && live.release.token === prior.token && equal(live.release.to, to),
       'Expected an explicit release to the new owner for this checkpoint');
   }
   const state = operation === 'pause' ? 'paused' : operation === 'release' ? 'released' : 'active';
   return {
     version: 1, token: randomUUID(), generation: (prior?.generation ?? 0) + 1, store, task, attempt,
     owner, kind, scope, state, revision, grant,
-    ...(operation === 'release' && to !== undefined && { to: { store: to.store, owner: to.owner } }),
+    ...(operation === 'release' && to != null && { to: { store: to.store, owner: to.owner } }),
   };
 }
 
