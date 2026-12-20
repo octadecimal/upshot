@@ -8,8 +8,7 @@ import type { AreaContext, Route } from "../http/index.ts";
 import type { Identity } from "../identity/index.ts";
 import { HOST, listenOnFreePort } from "../port/index.ts";
 import { Pairing } from "./pairing.ts";
-import { PathCheck } from "./path.ts";
-import { call, change, inspect, localNetwork, machine, type Network, reason, Refused } from "./tailscale.ts";
+import { call, change, inspect, localNetwork, machine, type Network, PathCheck, reason, Refused } from "./tailscale.ts";
 
 const ruleSchema = machine.extend({ port: z.int().min(30000).max(39999) });
 type Rule = z.infer<typeof ruleSchema>;
