@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { runningWork } from "../../client/running/tasks.ts";
 import { readProject } from "../../server/builder/index.ts";
-import { openRegistry, publishObservation } from "../../server/library/index.ts";
+import { buildDashboardSnapshot, openRegistry, publishObservation, reconcileT3Observations } from "../../server/library/index.ts";
 import { overviewOf, type SliceReport } from "../../shared/project.ts";
 import { currentStage, isAtWork, phaseDuration, runningNow, timelineOf } from "../../shared/timeline/index.ts";
 import { commit, plan, repository, temporaryFolder } from "./git-fixture.ts";
@@ -35,7 +38,7 @@ function fixture(name: string) {
     assert.ok(node);
     return { section, node };
   };
-  return { task, transition, read, ago, publish, now, set };
+  return { task, transition, read, ago, publish, now, set, registry, registration };
 }
 
 test("only the current coordinator can end a wait, even after two hours and ordinary publications", () => {
@@ -118,4 +121,38 @@ test("a coordinator alone has no worker clock and a reset retires old work until
   assert.equal(read().node.stage, "failed");
   transition(3, "cancelled");
   assert.notEqual(read().node.stage, "failed");
+});
+
+test("an unreadable run leaves a valid queue visible with a gap and no invented worker clock", () => {
+  const { transition, task, read, ago, now, registry, registration } = fixture("mixed");
+  transition(15, "queued");
+  const folder = join(registry.store, "observations", registration.id);
+  writeFileSync(join(folder, randomUUID() + ".json"), "private unreadable content", { mode: 0o600 });
+  const input = { version: 1, projects: [], reads: [], bindings: [] };
+  const check = (expected: "unavailable" | "partial", time: number | null) => {
+    const { section, node } = read();
+    assert.equal(node.stage, "queued");
+    const work = runningWork({ listed: [section], projects: [section], inbox: null, projectId: null });
+    assert.deepEqual(work.gaps.map(gap => gap.id), [registration.id]);
+    assert.equal(work.running.length + work.quiet.length + work.unconfirmed, 0);
+    assert.deepEqual(overviewOf([section]).activeCount, { verified: 0, coverage: "incomplete" });
+    const reconciled = reconcileT3Observations(registry, input, now);
+    const project = reconciled.projects.find(one => one.id === registration.id);
+    assert.ok(project);
+    assert.equal(project.assignmentsReadFailed, true);
+    assert.equal(project.observedAt, time);
+    assert.deepEqual(project.reports, [{ sliceRef: "sync/1", at: ago(15), state: "queued" }]);
+    const snapshot = buildDashboardSnapshot([registration], reconciled, registration.id, now).projects[0];
+    assert.ok(snapshot);
+    assert.deepEqual(snapshot.reports, section.reports);
+    for (const sources of [section.sources, snapshot.sources]) {
+      assert.equal(sources.assignmentsReadFailed, true);
+      assert.equal(sources.assignments, expected);
+      assert.equal(sources.assignmentsObservedAt, time === null ? null : new Date(time).toISOString());
+    }
+    assert.doesNotMatch(JSON.stringify({ section, project, snapshot }), /private unreadable content|1970-01-01/);
+  };
+  check("unavailable", null);
+  task(5, "pending");
+  check("partial", ago(5));
 });

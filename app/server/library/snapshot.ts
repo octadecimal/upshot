@@ -497,14 +497,15 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
   // The ledger is in attempt order. An old failed attempt no longer owns the task.
   const latest = [...keyed(records, 'id').values()].map(assignment).filter(record => record !== undefined);
   const current = deduplicateRecords(latest, details, source?.['observedAt'], now);
-  // A report-only run stores zero until its first assignment publication.
-  const noWorkers = records.length === 0 && source?.['observedAt'] === 0;
-  const observedAt = noWorkers ? null : iso(source?.['observedAt']);
+  // Report-only runs have no worker clock. Older observations can still use zero.
+  const observedAt = records.length === 0 && source?.['observedAt'] === 0 ? null : iso(source?.['observedAt']);
+  const noWorkers = records.length === 0 && observedAt === null;
   const projectEvidence = evidenceAt(source?.['observedAt'], now);
   const hasSessionRecord = records.some(record => recordOf(record)?.['kind'] === 'session');
+  const assignmentsReadFailed = source?.['assignmentsReadFailed'] === true;
   const assignmentSource = noWorkers || !Array.isArray(source?.['assignments']) ? 'unavailable'
     : projectEvidence === 'stale' ? 'stale'
-    : projectEvidence !== 'current' || source['assignmentsComplete'] === false || hasSessionRecord
+    : projectEvidence !== 'current' || source['assignmentsComplete'] === false || hasSessionRecord || assignmentsReadFailed
         || records.some(record => !assignment(record))
         ? 'partial' : 'available';
   const describeTask = (record: AssignmentRecord, historical = false) => {
@@ -573,6 +574,7 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
         ...planSources,
         ...worktreeSources,
         assignments: assignmentSource,
+        assignmentsReadFailed,
         assignmentsObservedAt: observedAt,
       },
       worktrees,

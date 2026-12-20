@@ -108,6 +108,8 @@ export const sourcesSchema = z.object({
   /** The default version surely has no plans folder. `plans` is `unavailable` for that, and also when a read failed. */
   noPlans: z.boolean(),
   assignments: coverage,
+  /** A stored report or its directory could not be read safely. Older cached data may omit it. */
+  assignmentsReadFailed: z.boolean().optional(),
   worktrees: coverage,
   assignmentsObservedAt: time,
   /** The branch that the plans came from when the checkout was behind it, or that the checkout is behind. */

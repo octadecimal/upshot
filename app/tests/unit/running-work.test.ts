@@ -79,7 +79,7 @@ test("a task without a recent report is only counted, and a project that is not 
   const { running, unconfirmed, gaps } = look({ projects: [atlas, unread, relay] });
   assert.ok(!refs(running).includes("keys/2"));
   assert.equal(unconfirmed, 1);
-  assert.deepEqual(gaps.map(({ name, isRead }) => [name, isRead]), [["Grove", false], ["Relay", true]]);
+  assert.deepEqual(gaps.map(({ name, sources }) => [name, sources?.assignments ?? null]), [["Grove", null], ["Relay", "available"]]);
   assert.deepEqual(look({ projects: [atlas, relay] }).gaps.map(({ name }) => name), ["Grove", "Relay"], "a section that did not arrive");
 });
 

@@ -518,36 +518,56 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
 }
 
 function readProject(store: string, projectId: string, now: number) {
-  const directory = projectDirectory(store, projectId);
-  if (!directory) return undefined;
+  let directory: string;
+  let names: string[];
+  try {
+    const path = projectDirectory(store, projectId);
+    if (path === null) return undefined;
+    directory = path;
+    names = readdirSync(directory).sort();
+  } catch {
+    return { id: projectId, observedAt: null, assignments: [], assignmentsComplete: false, assignmentsReadFailed: true };
+  }
   const attempts = new Map<string, ObservedAttempt>();
   const histories = new Map<string, SliceReport[][]>();
-  let observedAt;
-  for (const name of readdirSync(directory).filter(name => filePattern.test(name)).sort()) {
+  let observedAt: number | null = null;
+  let assignmentsReadFailed = false;
+  for (const name of names) {
+    // Publication may briefly leave a lock, reclaimed lock or pending write beside its report.
+    const [runId, lock, reclaimId, extension] = name.split('.');
+    const reclaimedLock = runId !== undefined && runIdPattern.test(runId) && lock === 'lock'
+      && reclaimId !== undefined && runIdPattern.test(reclaimId) && extension === 'stale' && name === `${runId}.lock.${reclaimId}.stale`;
+    if (name.endsWith('.lock') || name.endsWith('.tmp') || reclaimedLock) continue;
     try {
-      const run = readRun(join(directory, name), projectId, name.slice(0, -5), now);
-      if (!run) continue;
-      if (run.assignments.some(record => {
-        const previous = attempts.get(record.attemptId);
-        return previous !== undefined && previous.id !== record.id;
-      })) continue;
+      const run = filePattern.test(name) ? readRun(join(directory, name), projectId, name.slice(0, -5), now) : undefined;
+      if (!run) {
+        assignmentsReadFailed = true;
+        continue;
+      }
+      const ids = new Map(run.assignments.map(({ attemptId, id }) => [attemptId, id]));
+      if (run.assignments.some(({ attemptId, id }) => ids.get(attemptId) !== id || (attempts.get(attemptId)?.id ?? id) !== id)) {
+        assignmentsReadFailed = true;
+        continue;
+      }
       for (const record of run.assignments) mergeAttempt(attempts, record);
       for (const [ref, events] of Map.groupBy(run.reports, report => report.sliceRef)) {
         histories.set(ref, [...histories.get(ref) ?? [], events.sort((a, b) => a.at - b.at)]);
       }
       observedAt = Math.max(observedAt ?? 0, run.observedAt);
     } catch {
-      // A missing, unreadable or incompatible run cannot verify activity.
+      assignmentsReadFailed = true;
     }
   }
-  if (observedAt === undefined) return undefined;
+  if (observedAt === null && !assignmentsReadFailed) return undefined;
   const assignments = [...attempts.values()].sort(compareAttempts);
   // Each run owns the slice from its first report until another run takes over.
   const reports = [...histories.values()].flatMap(runs => {
     runs.sort((a, b) => (a[0]?.at ?? 0) - (b[0]?.at ?? 0));
     return runs.flatMap((events, i) => events.filter(event => event.at < (runs[i + 1]?.[0]?.at ?? Infinity)));
   });
-  return { id: projectId, observedAt, assignments, assignmentsComplete: false, ...(reports.length ? { reports } : {}) };
+  // A run that has only coordinator reports has no assignment observation time.
+  if (observedAt === 0 && assignments.length === 0) observedAt = null;
+  return { id: projectId, observedAt, assignments, assignmentsComplete: false, assignmentsReadFailed, ...(reports.length ? { reports } : {}) };
 }
 
 export function readObservations(store: string, entries: readonly Pick<RegistryEntry, 'id'>[], now: number) {

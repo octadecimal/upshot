@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { z } from "zod";
 
-import { buildDashboardInsights, buildDashboardSnapshot, openRegistry, readObservations, runDashboard } from "../../server/library/index.ts";
+import { buildDashboardInsights, buildDashboardSnapshot, openRegistry, publishObservation, readObservations, runDashboard } from "../../server/library/index.ts";
+import { readProject } from "../../server/builder/index.ts";
 
 const home = realpathSync.native(mkdtempSync(join(tmpdir(), "upshot-library-")));
 after(() => { rmSync(home, { recursive: true, force: true }); });
@@ -78,6 +79,52 @@ test("a snapshot takes its build details from the caller", () => {
   const snapshot = buildDashboardSnapshot([], null, undefined, 1, { buildInfo: { upshotVersion: "4.0.0", buildHash: "0123456789abcdef" } });
   assert.equal(snapshot.upshotVersion, "4.0.0");
   assert.equal(snapshot.buildHash, "0123456789abcdef");
+});
+
+test("the builder distinguishes absent, rejected and stale task reports", () => {
+  const root = join(home, "freshness");
+  execFileSync("git", ["init", "-q", root]);
+  const registration = registry.register(root, "Freshness");
+  const folder = join(registry.store, "observations", registration.id);
+  const now = Date.now();
+  const report = (observedAt: number) => publishObservation(registry, {
+    version: 1, projectId: registration.id, runId: randomUUID(), observedAt,
+    assignments: [{ id: "backfill", attemptId: "a1", state: "started" }],
+  }, now);
+  const read = () => {
+    const { section } = readProject({ home, registration, now, fresh: true, known: [] });
+    assert.equal(section.state, "available");
+    return section;
+  };
+  const expectSources = (assignments: string, failed: boolean, time: string | null, verified = 0) => {
+    const { sources, activeCount } = read();
+    assert.equal(sources.assignments, assignments);
+    assert.equal(sources.assignmentsReadFailed, failed);
+    assert.equal(sources.assignmentsObservedAt, time);
+    assert.deepEqual(activeCount, { coverage: "incomplete", verified });
+  };
+  expectSources("unavailable", false, null);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  expectSources("unavailable", false, null);
+  rmSync(folder, { recursive: true });
+  writeFileSync(folder, "not a directory", { mode: 0o600 });
+  expectSources("unavailable", true, null);
+  rmSync(folder);
+  mkdirSync(folder, { mode: 0o700 });
+  const reclaimed = join(folder, `${randomUUID()}.lock.${randomUUID()}.stale`);
+  writeFileSync(reclaimed, "reclaimed lock", { mode: 0o600 });
+  expectSources("unavailable", false, null);
+  const invalid = join(folder, `${randomUUID()}.json`);
+  writeFileSync(invalid, "private malformed data", { mode: 0o600 });
+  expectSources("unavailable", true, null);
+  const at = now - 3_600_000;
+  report(at);
+  expectSources("stale", true, new Date(at).toISOString());
+  report(now);
+  expectSources("partial", true, new Date(now).toISOString(), 1);
+  assert.doesNotMatch(JSON.stringify(read()), /private malformed data|\.json/);
+  rmSync(invalid);
+  expectSources("partial", false, new Date(now).toISOString(), 1);
 });
 
 test("insights take their learning store from the caller", async () => {

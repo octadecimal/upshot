@@ -15,7 +15,12 @@ or follow it back to chat. The wait starts when the question was first asked.
 A separate change time tells you when the agent revised it. A sent reply stays
 visible until the agent reads it, and you can see what the agent did afterwards.
 
-**Running** shows current work. **Plans** lets you open the text and inspect
+**Running** shows verified tasks, with separate notices for partial coverage,
+missing reports, reports at least an hour old, and reports that could not be
+read. Old project data and disconnected views show when their data was last
+known. You can see the same explanations in the desktop Running panel.
+
+**Plans** lets you open the text and inspect
 each slice. Choose List to scan states, Board to see work grouped by state,
 Graph to trace dependencies or Timeline to follow the order of events. A task
 can still be in progress when its slice is waiting on you.
