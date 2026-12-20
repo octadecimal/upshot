@@ -96,8 +96,11 @@ Rules:
 
 ### Slice 2: Inventory a repository without changing it
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** dashboard-4/20
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
 
 **Outcome** A member can find registered worktrees and possible remnants
 from one repository, including old runs without records (Decision 1).
@@ -136,8 +139,11 @@ Assert no writes, external requests or changes to dashboard behavior.
 
 ### Slice 3: Remove one verified tree and recover interruptions
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
 
 **Outcome** The sweep can retry one known removal without trusting stale
 state or deleting someone else's files (Decision 1).
@@ -239,8 +245,11 @@ processes, branches, stores and operator data survive.
 
 ### Slice 4: Carry cleanup through merge, Finish and settlement
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 1, Slice 3
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
 
 **Outcome** Each tree has one accountable owner through delivery or a
 recoverable explanation of why it remains (Decision 1).
