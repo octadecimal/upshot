@@ -36,8 +36,12 @@ and an exact T3 match key may supply a binding, including when its coordinator
 sees no sample. Count only a current exact sample and label the bound phase
 “last reported”. The binding carries the original observation time and no
 current state. A reset retires the binding from its own coordinator run and
-slice. A terminal assignment can suppress its exact sample, and contributes
-no work itself. A follow-up is another attempt even within the same thread.
+slice using the attempt's first observation. A later heartbeat on that
+attempt cannot restore the reference or phase after the reset. Receivers
+can still count a freshly verified, exact sample as independent work at
+project level. A terminal assignment can suppress its exact sample, and
+contributes no work itself. A retry or follow-up is another attempt even
+within the same thread.
 
 Samples have their own evidence times and expire after 60 seconds. They
 carry no session keys or checkout metadata. Coordinator transitions have
@@ -46,3 +50,10 @@ the last effective reset time, even after a later transition. An assignment
 heartbeat and a coordinator wait have independent evidence times. An
 unreadable publication leaves the other runs available with partial read
 health.
+
+`sampleHealth` describes the local T3 sampler independently. It is
+`disabled` when sampling consent is off, `unread` before the first poll
+completes, `ok` after a successful poll including an empty one, or
+`failed` after an incomplete or failed poll. A failed poll can retain
+samples that are still current. Disabled and unread sampling carry no
+samples.

@@ -246,7 +246,9 @@ The optional dispatch fields are `planKey` (`--plan`), `executionEnvironment`
 (`--execution-environment`), and `t3AttemptId` (`--t3-attempt`) in both
 input forms. See the [coordinator contract](../references/routed-assignments.md#publish-dashboard-observations)
 for how to verify and retain them. A batch publication may omit them on an
-update. The existing attempt carries them forward.
+update. The existing attempt carries them forward. An implicit first kind
+means implementation. Review and planning publications set their kind on
+the first record, while session publishers include it on every update.
 
 For positional `FILE` mode, use a temporary private JSON file and remove it
 after publication. The version 1 input contains `version: 1`, `projectId` (the

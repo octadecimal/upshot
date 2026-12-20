@@ -82,8 +82,8 @@ outside builds, CI and releases. It has its own [setup milestone](#shared-vps-se
 
 Added a versioned activity report built from the coordinator's original run
 and assignment evidence and verified local T3 samples. The report keeps
-assignment freshness, last-reported bindings, suppression and coordinator
-transitions distinct.
+assignment freshness, last-reported bindings, suppression, coordinator
+transitions and local sample read health distinct.
 
 Rules:
 

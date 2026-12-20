@@ -519,12 +519,13 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
     }
     for (const update of updates) {
       const before = attempts.get(update.attemptId);
-      if (before && update.kind !== 'session' && before.kind !== 'session') {
-        const identity = ['executionEnvironment', 't3AttemptId', 'sliceRef', 'planKey', 'kind'] as const;
-        if (identity.some(field => before[field] !== undefined && update[field] !== undefined && before[field] !== update[field])
+      if (before) {
+        const identity = ['executionEnvironment', 't3AttemptId', 'sliceRef', 'planKey'] as const;
+        if ((before.kind === 'session' && update.kind !== 'session')
+          || (update.kind !== undefined && update.kind !== before.kind)
+          || identity.some(field => before[field] !== undefined && update[field] !== undefined && before[field] !== update[field])
           || (before.planKey !== undefined && update.sliceRef !== undefined)
-          || (before.sliceRef !== undefined && update.planKey !== undefined)
-          || (before.kind === undefined && update.kind !== undefined)) {
+          || (before.sliceRef !== undefined && update.planKey !== undefined)) {
           throw new Error('Conflicting dashboard assignment identity. Publish a new attempt for new work.');
         }
       }

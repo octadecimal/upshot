@@ -37,14 +37,18 @@ const sample = z.strictObject({
 const transition = z.strictObject({
   runKey: hashSchema, sliceRef: slice, state: sliceReportSchema.shape.state, at: countSchema, lastResetAt: countSchema.optional(),
 });
+export const sampleHealthSchema = z.enum(["disabled", "unread", "ok", "failed"]);
 
 /** A grant-scoped snapshot of local evidence. Every nested object is a closed wire shape. */
 export const activityReportSchema = z.strictObject({
   version: z.literal(1), grantId: grant, readHealth: z.enum(["ok", "partial"]),
+  sampleHealth: sampleHealthSchema,
   assignments: z.array(assignments), samples: z.array(sample), transitions: z.array(transition),
 }).refine(report => report.assignments.every(row => row.kind !== "current" || (row.firstObservedAt <= row.observedAt
   && (row.startedAt === undefined || row.startedAt <= row.observedAt)))
-  && report.transitions.every(row => row.lastResetAt === undefined || row.lastResetAt <= row.at), "Invalid activity evidence time");
+  && report.transitions.every(row => row.lastResetAt === undefined || row.lastResetAt <= row.at), "Invalid activity evidence time")
+  .refine(report => report.sampleHealth === "ok" || report.sampleHealth === "failed" || report.samples.length === 0,
+    "Sampling must run before a report can include samples");
 
 export type ActivityReport = z.infer<typeof activityReportSchema>;
 export type ActivityAssignment = ActivityReport["assignments"][number];

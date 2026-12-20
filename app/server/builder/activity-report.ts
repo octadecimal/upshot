@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 
 import {
-  type ActivityAssignment, type ActivityReport, type ActivitySample, type ActivityTransition, activityReportSchema,
+  type ActivityAssignment, type ActivityReport, type ActivitySample, type ActivityTransition, activityReportSchema, sampleHealthSchema,
 } from "../../shared/activity-report.ts";
 import { countSchema, hashSchema } from "../../shared/values.ts";
 import { ASSIGNMENT_FRESH_MS, type ObservedAttempt, readObservationRuns } from "../library/index.ts";
@@ -43,6 +43,7 @@ interface LocalActivity {
   correlationKey: Uint8Array;
   /** Pass local T3 sync output and checkouts already verified for this project. */
   samples: readonly Sample[];
+  sampleHealth: ActivityReport["sampleHealth"];
   checkouts: readonly string[];
 }
 
@@ -114,6 +115,7 @@ export function readActivityReport(input: LocalActivity): ActivityReport {
   const now = countSchema.parse(input.now);
   if (key.byteLength !== CORRELATION_BYTES) throw new Error("Invalid activity correlation key.");
   const projectId = hashSchema.parse(input.projectId);
+  const sampleHealth = sampleHealthSchema.parse(input.sampleHealth);
   const project = readObservationRuns(store, projectId, now);
   const assignments: ActivityAssignment[] = [];
   const transitions: ActivityTransition[] = [];
@@ -136,7 +138,8 @@ export function readActivityReport(input: LocalActivity): ActivityReport {
 
   // A poll may repeat a sample. Keep only its latest original observation without exporting its checkout or session key.
   const samples = new Map<string, ActivitySample>();
-  const checkedSamples = input.samples.flatMap(row => {
+  const suppliedSamples = sampleHealth === "ok" || sampleHealth === "failed" ? input.samples : [];
+  const checkedSamples = suppliedSamples.flatMap(row => {
     const checked = sampleSchema.safeParse(row).data;
     return checked ? [checked] : [];
   });
@@ -152,6 +155,7 @@ export function readActivityReport(input: LocalActivity): ActivityReport {
   return activityReportSchema.parse({
     version: 1, grantId, assignments, transitions,
     samples: joinSamples(assignments, [...samples.values()]),
-    readHealth: project.assignmentsReadFailed || input.samples.length !== checkedSamples.length ? "partial" : "ok",
+    readHealth: project.assignmentsReadFailed ? "partial" : "ok",
+    sampleHealth: suppliedSamples.length === checkedSamples.length ? sampleHealth : "failed",
   });
 }

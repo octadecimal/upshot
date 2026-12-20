@@ -35,7 +35,7 @@ function pc(name: string) {
   const publish = (at: number, updates: unknown[], reports: SliceReport[] = [], owner = runId) =>
     publishObservation(registry, { version: 1, projectId: id, runId: owner, observedAt: at, assignments: updates, reports }, now);
   const read = (options: Partial<Parameters<typeof readActivityReport>[0]> = {}) => readActivityReport({
-    store: registry.store, projectId: id, now, grantId, correlationKey, checkouts: [id], samples: [], ...options,
+    store: registry.store, projectId: id, now, grantId, correlationKey, checkouts: [id], samples: [], sampleHealth: "ok", ...options,
   });
   const sample = (fields: Partial<Sample> = {}): Sample => ({
     checkout: id, sessionKey: "c".repeat(64), attemptId: digest, observedAt: now - 1, state: "started", ...fields,
@@ -80,7 +80,7 @@ test("only the exact worker run matches across PCs in the same receiver project"
   assert.equal(samples[0]?.t3Key, assignments[0]?.t3Key);
   assert.deepEqual(samples[0]?.execution, assignments[0]?.execution);
   assert.notEqual(samples[1]?.t3Key, assignments[0]?.t3Key);
-  assert.deepEqual(Object.keys(output).sort(), ["assignments", "grantId", "readHealth", "samples", "transitions", "version"]);
+  assert.deepEqual(Object.keys(output).sort(), ["assignments", "grantId", "readHealth", "sampleHealth", "samples", "transitions", "version"]);
   for (const privateText of [...Object.values(privateFields), task.id, task.attemptId, privateThread, privateRun, digest, environment, coordinator.id]) {
     assert.ok(!JSON.stringify(output).includes(privateText));
   }
@@ -89,6 +89,38 @@ test("only the exact worker run matches across PCs in the same receiver project"
     assert.notEqual(other?.t3Key, samples[0]?.t3Key);
     assert.notDeepEqual(other?.execution, samples[0]?.execution);
   }
+});
+
+test("a fresh verification of the pre-reset attempt cannot recover its old binding", () => {
+  const { publish, read, sample } = pc("reset-retry");
+  publish(now - 5 * minute, [{ ...task, sliceRef }]);
+  publish(now - 4 * minute, [], [{ sliceRef, state: "reset", at: now - 4 * minute }]);
+  publish(now - 3 * minute, [{ id: task.id, attemptId: task.attemptId, state: "started" }]);
+  const report = read({ samples: [sample()] });
+  assert.deepEqual(report.assignments, []);
+  assert.equal(report.samples.length, 1);
+  publish(now - 2 * minute, [{ ...task, attemptId: "second", t3AttemptId: nextDigest, sliceRef }]);
+  const retried = read({ samples: [sample(), sample({ attemptId: nextDigest })] });
+  assert.equal(retried.assignments.length, 1);
+  assert.equal(retried.assignments[0]?.t3Key, activityKey(correlationKey, "t3-attempt", nextDigest));
+  assert.equal(retried.samples.length, 1);
+  assert.equal(retried.samples[0]?.t3Key, activityKey(correlationKey, "t3-attempt", digest));
+});
+
+test("failed sampling is distinct from disabled sampling and a successful empty poll", () => {
+  const { read, sample } = pc("read-health");
+  assert.equal(read().sampleHealth, "ok");
+  const failed = read({ sampleHealth: "failed", samples: [sample()] });
+  assert.equal(failed.readHealth, "ok");
+  assert.equal(failed.sampleHealth, "failed");
+  assert.equal(failed.samples.length, 1);
+  const disabled = read({ sampleHealth: "disabled", samples: [sample()] });
+  assert.equal(disabled.sampleHealth, "disabled");
+  assert.deepEqual(disabled.samples, []);
+  const unread = read({ sampleHealth: "unread", samples: [sample()] });
+  assert.equal(unread.sampleHealth, "unread");
+  assert.deepEqual(unread.samples, []);
+  assert.ok(!activityReportSchema.safeParse({ ...disabled, samples: failed.samples }).success);
 });
 
 test("legacy exact evidence binds a unique local run without making stale work current", () => {

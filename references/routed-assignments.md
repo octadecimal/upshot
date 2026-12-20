@@ -238,7 +238,11 @@ Single-quote `--title` (and other free-text flags) in shell invocations so
 backticks and `$` in slice or plan titles are never expanded by the shell.
 Omit `--kind` for implementation slices; use `--kind plan` (`role: "Planning"`)
 for frontier plan authoring and `--kind review` (`role: "Review"`) for
-cross-provider reviews. Single-line mode validates every supplied flag loudly
+cross-provider reviews. Set the kind on the first publication, including a
+reservation. An omitted kind on the first publication means implementation.
+Later heartbeats can omit the original kind, and changing roles requires a
+new attempt. Session publishers always state their session kind.
+Single-line mode validates every supplied flag loudly
 before writing (exiting `2` with an error naming the invalid flag), defaults
 `--observed-at` to `now`, `startedAt` to `observedAt` on initial `started`, and
 `endedAt` to `observedAt` on terminal states. Follow-up updates for an existing
