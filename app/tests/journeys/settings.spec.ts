@@ -229,22 +229,31 @@ test("without an answer from the PC, what was typed stays, and nothing can be se
   const mustMatch = routing.getByRole("textbox", { name: "Must match", exact: true });
   await mustMatch.fill("host=codex");
   expect(problems, "page errors before stopping the server").toEqual([]);
-  const unavailable: Response[] = [];
-  page.on("response", response => {
-    if (response.status() === 503 && new URL(response.url()).origin === demo.address) unavailable.push(response);
-  });
+  // A reconnect can reach the server while it is closing. Read its body while the page still owns it.
+  const unavailable: { url: string; body: Promise<{ json: unknown } | { error: unknown }> }[] = [];
+  const captureUnavailable = (response: Response) => {
+    const url = response.url();
+    if (response.status() !== 503 || new URL(url).origin !== demo.address) return;
+    unavailable.push({ url, body: response.json().then(
+      (json: unknown) => ({ json }),
+      (error: unknown) => ({ error }),
+    ) });
+  };
+  page.on("response", captureUnavailable);
   await demo.stop();
   await expect(routing.getByText("Your PC does not answer, so nothing can be saved now.")).toBeVisible({ timeout: 20_000 });
   await expect(mustMatch).toHaveValue("host=codex");
   await expect(routing.getByRole("button", { name: "Save" })).toBeDisabled();
-  await routing.getByRole("link", { name: "See what counts" }).first().click();
-  await expect(page.getByRole("heading", { name: "The insights cannot be shown now" })).toBeVisible();
-  // A reconnect can reach the server while it is closing. Account for each 503 by checking its response.
   for (const response of unavailable) {
-    expect(problemSchema.safeParse(await response.json()).data?.error.code, response.url()).toBe(SERVER_STOPPING);
+    const body = await response.body;
+    if ("error" in body) throw new Error(`Could not read the 503 response from ${response.url}`, { cause: body.error });
+    expect(problemSchema.safeParse(body.json).data?.error.code, response.url).toBe(SERVER_STOPPING);
     const error = problems.indexOf("Failed to load resource: the server responded with a status of 503 (Service Unavailable)");
     if (error !== -1) problems.splice(error, 1);
   }
+  page.off("response", captureUnavailable);
+  await routing.getByRole("link", { name: "See what counts" }).first().click();
+  await expect(page.getByRole("heading", { name: "The insights cannot be shown now" })).toBeVisible();
   forgive(problems, /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_INCOMPLETE_CHUNKED_ENCODING|Failed to fetch|NetworkError/);
 });
 
