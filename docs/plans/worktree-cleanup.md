@@ -1,9 +1,10 @@
 # Worktree cleanup
 
-**Status:** proposed
+**Status:** active
 
 Proposed on Dec 19, 2026 after a Windows cleanup exposed how much disk space
-finished work can retain. No slice is authorized.
+finished work can retain. Slices 1 and 5 have merged. Slices 2–4 wait for
+the dashboard Git library migration in [dashboard-4/20](dashboard-4.md#slice-20-dashboard-library-in-typescript).
 
 [Planning index](../plans.md)
 
@@ -32,6 +33,14 @@ verifies the filesystem result.
 
 1. Fix worktree cleanup in Upshot across projects, especially compiled Rust
    artifacts when merging pull requests and settling threads (user, Dec 19, 2026).
+2. Before launching or detaching a preview, verify that its owner can stop
+   that instance gracefully. Recheck process identities, the scope of the
+   stop and its effects on data immediately before stopping it
+   ([#270](https://github.com/octadecimal/upshot/pull/270)).
+3. Before removing files, verify process exit, check for live users of the
+   tree and confirm data ownership. When a task ends without a merge, keep
+   files and refs unless the user separately authorized their discard
+   ([#270](https://github.com/octadecimal/upshot/pull/270)).
 
 ## Proposed approach
 
