@@ -300,7 +300,7 @@ export function readDefaultPlanTexts(root: string, historyAnchor: HistoryAnchor 
 export function readSummaryPlanTexts(root: string): LoadedPlans | null {
   const head = verifyRootAndHead(root);
   const source = head ? resolveDefaultRef(root, head) : null;
-  if (!source) return null;
+  if (!source?.defaultRef.startsWith('refs/remotes/origin/')) return null;
   const remote = readRemoteRefPlans(root, source.defaultOid, true);
   return remote.status === 'ok' ? remote.loaded : null;
 }

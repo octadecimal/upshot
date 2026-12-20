@@ -99,8 +99,10 @@ test("receiver plan summaries attach only exact work and drop it back to Running
   await expect(tree).not.toContainText("Other live work");
   await expect(tree.getByRole("link")).toHaveCount(0);
   await expect(group(page, /^Running/)).toContainText("Other live work");
-  await expect.poll(async () => page.evaluate('localStorage.getItem("upshot.last-data")')).not.toBeNull();
-  expect(await page.evaluate('localStorage.getItem("upshot.last-data")')).not.toContain('"summary":');
+  const savedProject = `JSON.parse(localStorage.getItem("upshot.last-data") ?? "null")?.sections.find(
+    section => section.name === ${JSON.stringify(ATLAS)})?.data`;
+  await expect.poll(async () => page.evaluate(`Boolean((${savedProject})?.tasks.some(task => task.id === "summary-match"))`)).toBe(true);
+  expect(await page.evaluate(`Boolean((${savedProject})?.summary)`)).toBe(false);
   await expectSound(page, "compact plan summaries");
   setProjects(demo, { ...project, summary: { coverage: "available", source: "Desktop", lastRead: readAt,
     expiresAt: readAt + 60_000, plans: [{ key: "partial-rollout", state: "active", slices: [] }] } });
