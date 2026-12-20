@@ -52,5 +52,6 @@ Rules:
   Unknown. Reservations and pending launches indicate a queue.
 - Coordinator reports never refresh worker evidence. Preserve reports and
   earlier attempts through retries without counting old attempts as live.
+  A reset retires earlier activity. A retry can use a different task ID.
 - Count overlapping time once per slice. Explicit waits take precedence
   over building, then review, planning, queue and failure.

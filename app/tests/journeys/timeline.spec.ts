@@ -81,6 +81,9 @@ test("the Timeline shows each plan's slices with their phases, and every choice 
   await expect(row(page, STORE)).toContainText(/#2 · 2 tasks.*Building.*1h 51m/);
   await expect(row(page, PROPAGATION)).toContainText(/a long wait.*Waiting.*50m/);
   await expect(row(page, /^Media library/)).toContainText(/1 building · 1 reviewing · 1 queued · 1 waiting · 1 unknown · 1 merged.*1\/6 merged/);
+  const queued = row(page, /^Media library/).locator('.tl-pip[data-stage="queued"]');
+  await expect(queued).toHaveCSS("border-top-style", "dashed");
+  await expect(queued).toHaveCSS("box-shadow", "none");
   await expect(row(page, "Flake triage report")).toContainText("Not started");
   await expect(row(page, "Admin storage telemetry dashboard").locator(".tl-dashed")).toHaveCount(1);
   await expect(row(page, "Bulk import from archive").locator(".tl-hint")).toHaveText("Unknown");

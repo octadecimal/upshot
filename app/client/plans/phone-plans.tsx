@@ -92,7 +92,7 @@ function PlanCard({ project, versions: [version, ...others], needs, comments }: 
   const refs = new Set<string | null>(slices.map(({ ref }) => ref));
   const count = (status: SliceStatus) => slices.filter((slice) => sliceStatus(slice) === status).length;
   const { count: active, isComplete } = runningNow(project, plan);
-  const progress = state === "proposed" ? "Proposed · not started" : `${String(count("merged"))} of ${String(slices.length)} merged${active === 0 ? "" : ` · ${String(active)}${isComplete ? "" : "+"} running`}`;
+  const progress = state === "proposed" ? "Proposed · not started" : `${String(count("merged"))} of ${String(slices.length)} merged${active === 0 && isComplete ? "" : ` · ${String(active)}${isComplete ? "" : "+"} running`}`;
   const questions = needs?.questions.filter((question) => question.plan === plan).length ?? 0;
   const isNew = needs?.plans.some((one) => one.plan === plan) ?? false;
   const isQuiet = project.tasks.some((task) => isRunning(task) && task.quietSince !== null && refs.has(task.sliceRef));

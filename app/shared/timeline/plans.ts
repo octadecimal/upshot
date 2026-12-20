@@ -85,7 +85,7 @@ export function timelineOf(project: AvailableProject, inbox: InboxSection | null
     const reportedAt = reports.at(-1)?.at ?? null;
     const segments = sliceSegments(slice, [...history, ...own], waits.get(slice.ref), reports);
     const times = [reportedAt, ...own.map(latestOf), timeOf(slice.mergedAt), timeOf(slice.startedAt), timeOf(slice.authorizedAt)];
-    return { slice, tasks: own, history, reportedAt, segments, mergedAt: mergeTime(slice), isRunning: !isClosed(slice) && slice.state !== "merged" && own.some(isRunning), latest: latest(times), ...stageOf(slice, own, segments) };
+    return { slice, tasks: own, history, reportedAt, segments, mergedAt: mergeTime(slice), isRunning: !isClosed(slice) && slice.state !== "merged" && own.some(isRunning), latest: latest(times), ...stageOf(slice, own, segments, reports) };
   };
   return {
     plans: project.plans.map((plan): PlanNode => {
@@ -188,7 +188,7 @@ export function currentStage(project: AvailableProject, slice: Slice): StageNow 
   const tasks = project.tasks.filter(task => !isSession(task) && task.sliceRef === slice.ref);
   const reports = project.reports?.filter(report => report.sliceRef === slice.ref);
   const past = project.history?.filter(task => task.sliceRef === slice.ref) ?? [];
-  return stageOf(slice, tasks, sliceSegments(slice, [...past, ...tasks], [], reports));
+  return stageOf(slice, tasks, sliceSegments(slice, [...past, ...tasks], [], reports), reports);
 }
 
 /** The slices without their plans. Those that run come first, then the latest. A slice that never began has nothing to show. */

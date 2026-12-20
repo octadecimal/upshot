@@ -176,3 +176,26 @@ test("a slice shows task rows for several tasks, or for one with a title of its 
   assert.equal(showsTasks(slice, [aTask("a", { title: "Replay tests" })]), true);
   assert.equal(showsTasks(slice, [aTask("a", { title: "Search" }), aTask("b", { title: "Search" })]), true);
 });
+
+test("a retry on another task supersedes failure, regardless of array order", () => {
+  const slice = aSlice("alpha/1");
+  const first = done("first", "10:00", "10:05", { state: "failed" });
+  const second = done("second", "10:15", "10:25");
+  for (const tasks of [[first, second], [second, first]]) {
+    assert.equal(stageOf(slice, tasks, segments(slice, tasks)).stage, "unknown");
+  }
+});
+
+test("only verified reservations supply queue time and waiting pauses a pending queue", () => {
+  const slice = aSlice("alpha/1");
+  const pending = aTask("pending", { state: "pending", queuedAt: at("11:00"), reportedAt: at("11:15") });
+  for (const state of ["pending", "reserved", "completed"] as const) {
+    assert.deepEqual(segments(slice, [{ ...pending, state, evidence: "unverified" }]), []);
+  }
+  const list = segments(slice, [pending], [], [
+    { sliceRef: slice.ref, state: "dependency", at: Date.parse(at("11:05")) },
+    { sliceRef: slice.ref, state: "resumed", at: Date.parse(at("11:10")) },
+  ]);
+  assert.deepEqual(drawn(list), ["queued 11:00-11:05", "waiting 11:05-11:10", "queued 11:10-…"]);
+  assert.equal(stageOf(slice, [pending], list).stage, "queued");
+});

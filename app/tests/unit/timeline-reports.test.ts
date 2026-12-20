@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { readProject } from "../../server/builder/index.ts";
 import { openRegistry, publishObservation } from "../../server/library/index.ts";
 import { overviewOf, type SliceReport } from "../../shared/project.ts";
-import { phaseDuration, runningNow, timelineOf } from "../../shared/timeline/index.ts";
+import { currentStage, isAtWork, phaseDuration, runningNow, timelineOf } from "../../shared/timeline/index.ts";
 import { commit, plan, repository, temporaryFolder } from "./git-fixture.ts";
 import { MINUTE } from "./timeline-fixture.ts";
 
@@ -87,4 +87,35 @@ test("reload keeps the first reservation, a failed attempt and retry without dup
   assert.equal(phaseDuration(node.segments, now, "review"), null);
   set("merged in #12");
   assert.equal(read().node.stage, "merged");
+});
+
+test("a coordinator alone has no worker clock and a reset retires old work until the next attempt", () => {
+  const { transition, task, read, set, ago, now } = fixture("reset");
+  transition(30, "queued");
+  const queued = read();
+  assert.equal(queued.node.stage, "queued");
+  assert.equal(queued.section.sources.assignments, "unavailable");
+  assert.equal(queued.section.sources.assignmentsObservedAt, null);
+  assert.equal(queued.section.activeCount.coverage, "incomplete");
+
+  task(25, "failed", { startedAt: ago(28), endedAt: ago(25) });
+  task(23, "started", { id: "review", attemptId: "review", kind: "review", startedAt: ago(23) });
+  transition(20, "reset");
+  set("authorized on Dec 20, 2026");
+  const reset = read();
+  assert.equal(reset.node.stage, "not-started");
+  assert.equal(currentStage(reset.section, reset.node.slice).stage, "not-started");
+  assert.equal(isAtWork(reset.node, { from: ago(60), to: now }), false);
+  assert.equal(runningNow(reset.section, null).count, 0);
+  assert.equal(phaseDuration(reset.node.segments, now, "queued"), 2 * MINUTE);
+  task(15, "pending", { attemptId: "two" });
+  assert.equal(read().node.stage, "queued");
+  task(10, "started", { attemptId: "two", startedAt: ago(10) });
+  const next = read();
+  assert.equal(next.node.stage, "implementation");
+  assert.equal(runningNow(next.section, null).count, 1);
+  task(5, "failed", { attemptId: "two", endedAt: ago(5) });
+  assert.equal(read().node.stage, "failed");
+  transition(3, "cancelled");
+  assert.notEqual(read().node.stage, "failed");
 });

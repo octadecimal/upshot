@@ -1,6 +1,6 @@
-import type { Slice, Task } from "../project.ts";
+import type { Slice, SliceReport, Task } from "../project.ts";
 import { isClosed, phaseOf, type Segment, type WaitsFor } from "./segments.ts";
-import { isRunning, isSession } from "./work.ts";
+import { isRunning, isSession, timeOf } from "./work.ts";
 
 /** How far a slice is now. `unknown` is work without a current phase, and `closed` a slice that will not be built. */
 export type SliceStage = "not-started" | "planning" | "implementation" | "review" | "waiting" | "failed" | "merged" | "closed" | "unknown" | "queued";
@@ -15,7 +15,7 @@ export interface StageNow {
 const ORDER = ["implementation", "review", "planning"] as const;
 
 /** A phase is current only while a task works on it, or while the slice waits. */
-export function stageOf(slice: Slice, tasks: readonly Task[], segments: readonly Segment[]): StageNow {
+export function stageOf(slice: Slice, tasks: readonly Task[], segments: readonly Segment[], reports: readonly SliceReport[] = []): StageNow {
   const only = (stage: SliceStage): StageNow => ({ stage, since: null, waitsFor: null });
   if (slice.state === "merged") return only("merged");
   if (isClosed(slice)) return only("closed");
@@ -27,7 +27,19 @@ export function stageOf(slice: Slice, tasks: readonly Task[], segments: readonly
   if (phase !== undefined) return { ...only(phase), since: open?.phase === phase ? open.from : null };
   if (slice.state === "proposed") return only("not-started");
   if (open?.phase === "queued") return { ...only("queued"), since: open.from };
-  if (tasks.some(task => task.state === "failed") || (!tasks.length && last?.phase === "failed")) return only("failed");
+  // Task IDs can change on retry. Compare events across the whole slice.
+  const transition = reports.at(-1);
+  let latest = transition?.at ?? -Infinity;
+  let failure = !tasks.length && last?.phase === "failed" ? last.to : -Infinity;
+  for (const task of tasks) {
+    if (isSession(task)) continue;
+    const at = timeOf(task.endedAt ?? task.reportedAt ?? task.startedAt);
+    if (at === null) continue;
+    if (task.state === "failed") failure = Math.max(failure, at);
+    else latest = Math.max(latest, at);
+  }
+  if (failure > latest) return { ...only("failed"), since: failure };
+  if (transition?.state === "reset" && latest === transition.at) return only("not-started");
   return only(slice.state === "in progress" || segments.length > 0 ? "unknown" : "not-started");
 }
 

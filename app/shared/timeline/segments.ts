@@ -101,19 +101,20 @@ export function sliceSegments(slice: Slice, linked: readonly Task[], waits: read
         if (stop !== null && stop >= from) to = Math.min(to, stop);
       }
     }
-    if (to === Infinity && mergedAt === null && slice.state !== "in progress") return [];
+    if (to === Infinity && mergedAt === null && (isOver || slice.state === "proposed")) return [];
     if (state === "queued") return part({ from, to }, "queued");
     if (state === "dependency" || state === "ci" || state === "approval") return part({ from, to }, "waiting", { waitsFor: state });
     return [];
   });
   const reservations = tasks.flatMap(task => {
+    if (task.evidence === "unverified") return [];
     const prestart = task.state === "reserved" || task.state === "pending";
     const from = timeOf(task.queuedAt ?? (prestart ? task.reportedAt : null));
     if (from === null) return [];
     const last = prestart && task.active && task.evidence === "current" && !isOver ? Infinity : timeOf(task.endedAt ?? task.reportedAt);
     const to = prestart ? last : timeOf(task.startedAt) ?? last;
     if (to === null) return [];
-    const transition = reports.find(report => report.at >= from && report.state !== "queued");
+    const transition = reports.find(report => report.at >= from && (report.state === "cancelled" || report.state === "reset"));
     return part({ from, to: Math.min(to, transition?.at ?? Infinity) }, "queued");
   });
   const parts = [...work, ...asked, ...reported, ...reservations];

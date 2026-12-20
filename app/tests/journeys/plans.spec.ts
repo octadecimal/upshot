@@ -356,6 +356,23 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("link", { name: /^(Board|Graph)$/ }), "Board and Graph are not among a phone's views").toHaveCount(0);
   });
 
+  test("recent work uses the Timeline colors for planning and review", async ({ page, demo }) => {
+    change(demo, atlas, (project) => ({
+      ...project,
+      tasks: project.tasks.map((task) => task.role === "Implementation" ? { ...task, role: "Planning" } : task),
+    }));
+    await page.goto(`/plans?project=${atlas}`);
+    await expect(main(page).locator("i.absolute.bg-silver").first()).toBeVisible();
+    await expect(main(page).locator("i.absolute.bg-sky").first()).toBeVisible();
+  });
+
+  test("an incomplete project with no known workers keeps its coverage cue", async ({ page, demo }) => {
+    change(demo, atlas, (project) => ({ ...project, activeCount: { coverage: "incomplete", verified: 0 }, tasks: [] }));
+    await page.goto(`/plans?project=${atlas}`);
+    const plan = main(page).getByRole("link").filter({ has: page.getByRole("heading", { name: "Offline sync and conflict handling" }) });
+    await expect(plan).toContainText("1 of 5 merged · 0+ running");
+  });
+
   test("a finished plan steps back", async ({ page, demo }) => {
     change(demo, atlas, (project) => ({ ...project, planVersions: project.planVersions.map((plan) => plan.plan === "media.md" ? { ...plan, state: "complete" as const } : plan) }));
     await page.goto(`/plans?project=${atlas}`);

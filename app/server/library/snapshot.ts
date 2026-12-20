@@ -497,10 +497,12 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
   // The ledger is in attempt order. An old failed attempt no longer owns the task.
   const latest = [...keyed(records, 'id').values()].map(assignment).filter(record => record !== undefined);
   const current = deduplicateRecords(latest, details, source?.['observedAt'], now);
-  const observedAt = iso(source?.['observedAt']);
+  // A report-only run stores zero until its first assignment publication.
+  const noWorkers = records.length === 0 && source?.['observedAt'] === 0;
+  const observedAt = noWorkers ? null : iso(source?.['observedAt']);
   const projectEvidence = evidenceAt(source?.['observedAt'], now);
   const hasSessionRecord = records.some(record => recordOf(record)?.['kind'] === 'session');
-  const assignmentSource = !Array.isArray(source?.['assignments']) ? 'unavailable'
+  const assignmentSource = noWorkers || !Array.isArray(source?.['assignments']) ? 'unavailable'
     : projectEvidence === 'stale' ? 'stale'
     : projectEvidence !== 'current' || source['assignmentsComplete'] === false || hasSessionRecord
         || records.some(record => !assignment(record))

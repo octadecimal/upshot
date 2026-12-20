@@ -86,10 +86,11 @@ export function breakdown({ counts }: PlanNode): string {
 }
 
 /** How long a slice has taken, or how long ago it ended. */
-export function statusDetail({ stage, segments, mergedAt }: SliceNode, at: number): string {
+export function statusDetail({ stage, segments, mergedAt, since }: SliceNode, at: number): string {
   const last = segments.at(-1);
   if (stage === "merged") return mergedAt === null ? "–" : `${duration(at - mergedAt)} ago`;
-  if ((stage === "failed" || stage === "closed") && last !== undefined) return `${duration(at - last.to)} ago`;
+  if (stage === "failed") return since === null ? "–" : `${duration(at - since)} ago`;
+  if (stage === "closed" && last !== undefined) return `${duration(at - last.to)} ago`;
   const start = stage === "unknown" ? null : segments[0]?.from ?? null;
   return start === null ? "–" : duration(at - start);
 }

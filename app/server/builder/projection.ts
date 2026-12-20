@@ -51,6 +51,15 @@ export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions,
     reportedAt: task.assignmentObservedAt,
     poolIds: poolIds(task.poolIds),
   });
+  // A reset retires older assignments without changing the v1 snapshot or losing their intervals.
+  const resets = new Map(project.reports?.filter(report => report.state === "reset").map(report => [report.sliceRef, report.at]));
+  const history = project.history?.map(projectTask) ?? [];
+  const tasks = project.tasks.filter(record => {
+    const reset = typeof record.sliceRef === "string" && record.role !== "Session" ? resets.get(record.sliceRef) : undefined;
+    if (reset === undefined || (record.assignmentObservedAt && Date.parse(record.assignmentObservedAt) > reset)) return true;
+    history.push({ ...projectTask(record), active: false });
+    return false;
+  });
   const decision = project.decision === undefined ? null : filled(clean(project.decision, "title", "detail"), "detail");
   const section = projectSectionSchema.parse({
     id,
@@ -66,15 +75,15 @@ export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions,
     }),
     planVersions,
     ...planSetOf(project.slices ?? { plans: [], slices: [], problems: [], graph: { columns: [], independent: [], edges: [], cycles: [] } }),
-    tasks: project.tasks.map(projectTask),
-    history: project.history?.map(projectTask),
+    tasks: tasks.map(projectTask),
+    history: history.length ? history : undefined,
     reports: project.reports,
     milestones: project.milestones.map((milestone) => pick(milestoneSchema, clean({ ...milestone }, "label"))),
     worktrees: project.worktrees.map((worktree) => pick(worktreeSchema, worktree)),
     poolIds: poolIds(project.poolIds),
   });
   if (section.state !== "available") throw new Error("A project that was built is available.");
-  return { section, reports: reportsOf(project.tasks), pools: poolsOf(pools) };
+  return { section, reports: reportsOf(tasks), pools: poolsOf(pools) };
 }
 
 /** The plans and slices of a 3.x slice list. */

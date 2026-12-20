@@ -3,7 +3,7 @@ import { useDataTime } from "../data/index.ts";
 import { plural } from "./marks.tsx";
 import { RECENT_HOURS, recentWork } from "./work.ts";
 
-const COLORS: Readonly<Record<Task["role"], string>> = { Planning: "bg-sky", Implementation: "bg-mint", Review: "bg-violet", Session: "bg-sub" };
+const COLORS: Readonly<Record<Task["role"], string>> = { Planning: "bg-silver", Implementation: "bg-mint", Review: "bg-sky", Session: "bg-sub" };
 
 /** A project's last two hours: a thin line for each slice that was worked on, and words that count them. */
 export function RecentStrip({ project }: { project: AvailableProject }) {

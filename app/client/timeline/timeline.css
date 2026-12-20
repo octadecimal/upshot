@@ -156,6 +156,7 @@
 .tl-tinted { --paint: color-mix(in srgb, var(--c) 30%, transparent); --rim: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
 .tl-dashed::before, .tl-swatch[data-look="dashed"], .tl-parts > [data-look="dashed"], .tl-pip[data-stage="queued"] {
   background: none;
+  box-shadow: none;
   border: 1px dashed var(--c);
 }
 .tl-hint[data-unknown="true"] { padding: 0.125rem 0.5rem; border: 1px solid var(--color-dim); border-radius: 0.25rem; }
