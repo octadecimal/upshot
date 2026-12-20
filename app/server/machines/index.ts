@@ -12,10 +12,10 @@ import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } fr
 
 export { Receiver, Sender, MachineStore, peerId };
 export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
-export { resetOutstanding } from "./state.ts";
+export { type ReceiverProject, resetOutstanding } from "./state.ts";
 export { type Transport } from "./transport.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
-export { consent, invitation, paths, REPORT_CONSENT } from "./wire.ts";
+export { consent, invitation, label, paths, REPORT_CONSENT } from "./wire.ts";
 
 const project = z.string().min(1).max(4096);
 const revokeId = z.union([hashSchema, z.uuid()]);
@@ -79,20 +79,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     if (verified === null) throw new Error("Turn on verified, owner-only phone access before using this PC as a machine receiver.");
     return verified;
   }
-  async function authenticated<Result>(execute: (address: string) => Promise<Result>): Promise<Result> {
-    try { return await execute(online()); }
-    catch { throw new Problem(403, "machine-refused", "This machine request could not be authenticated or its scope was refused."); }
-  }
-  const senderRoutes = [
-    routeWithoutSession({
-      method: "POST", path: paths.hello, audience: "machine-sender", access: "machine-proof", body: opening,
-      handle: ({ body }) => authenticated(origin => receiver.start(origin, body)),
-    }),
-    routeWithoutSession({
-      method: "POST", path: paths.exchange, audience: "machine-sender", access: "machine-proof", body: envelope,
-      handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body)),
-    }),
-  ];
+  const senderRoutes = machineSenderRoutes(receiver, online);
   const localRoutes = [routeWithoutSession({
     method: "POST", path: "/api/command/machines", access: "command", body: admin,
     async handle({ body }): Promise<z.infer<typeof adminResult>> {
@@ -138,4 +125,23 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   })];
   localRoutes.push(...ownerRoutes({ store, receiver, sender, identity: peerId(identity.publicKey), online: verifiedAddress, now, demo: false }));
   return { localRoutes, senderRoutes, receiver, sender };
+}
+
+/** Shared by the desktop listener and the receive-only host. */
+export function machineSenderRoutes(receiver: Receiver, online: () => string, changed?: () => void) {
+  async function authenticated<Result>(execute: (address: string) => Promise<Result>, after?: () => void): Promise<Result> {
+    try { return await execute(online()); }
+    catch { throw new Problem(403, "machine-refused", "This machine request could not be authenticated or its scope was refused."); }
+    finally { after?.(); }
+  }
+  return [
+    routeWithoutSession({
+      method: "POST", path: paths.hello, audience: "machine-sender", access: "machine-proof", body: opening,
+      handle: ({ body }) => authenticated(origin => receiver.start(origin, body)),
+    }),
+    routeWithoutSession({
+      method: "POST", path: paths.exchange, audience: "machine-sender", access: "machine-proof", body: envelope,
+      handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body), changed),
+    }),
+  ];
 }

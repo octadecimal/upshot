@@ -4,8 +4,10 @@ import { z } from "zod";
 
 import { machineMode } from "../../shared/machines.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
+import { hashSchema } from "../../shared/values.ts";
 import { openDatabase } from "../database/index.ts";
 import { Identity } from "../identity/index.ts";
+import { receiverConfigured } from "../instance/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { takeLock } from "../lock/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
@@ -24,13 +26,21 @@ const grant = z.strictObject({
   approval: z.uuid().nullable(), consentVersion: z.literal(REPORT_CONSENT).optional(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
+const receiverProject = selection.extend({ label, senders: z.array(hashSchema).min(1).max(PEER_LIMIT) });
 const state = z.strictObject({
   version: z.literal(1), resetting: z.boolean(), label: label.nullable(), mode: machineMode.optional(),
   peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
+  receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
   const active = value.peers.filter(one => !one.revoked);
-  if ((active.some(one => one.role === "send") && active.length !== 1) ||
+  const projects = value.receiverProjects ?? [];
+  if (new Set(projects.map(one => one.id)).size !== projects.length ||
+      new Set(projects.map(one => one.fingerprint)).size !== projects.length ||
+      new Set(projects.map(one => one.generation)).size !== projects.length ||
+      projects.some(one => new Set(one.senders).size !== one.senders.length) ||
+      (value.receiverProjects !== undefined && active.some(one => one.role === "send")) ||
+      (active.some(one => one.role === "send") && active.length !== 1) ||
       new Set(value.peers.map(one => one.key)).size !== value.peers.length ||
       new Set(value.grants.map(one => one.id)).size !== value.grants.length ||
       new Set(value.correlations.map(one => one.project.generation)).size !== value.correlations.length ||
@@ -41,6 +51,7 @@ const state = z.strictObject({
   }
 });
 
+export type ReceiverProject = z.infer<typeof receiverProject>;
 export type State = z.infer<typeof state>;
 export type Peer = z.infer<typeof peer>;
 export type Grant = z.infer<typeof grant>;
@@ -129,14 +140,16 @@ export class MachineStore {
     const release = takeLock(folder, "machines.lock");
     if (!release) throw new Error("Machine sharing settings are changing. Try again.");
     try {
+      const receiver = receiverConfigured(folder);
+      const cleared = receiver ? { ...empty(), receiverProjects: [] } : empty();
       // A crash partway through never leaves the old grants usable.
-      folder.write(FILE, JSON.stringify({ ...empty(), resetting: true }));
+      folder.write(FILE, JSON.stringify({ ...cleared, resetting: true }));
       folder.write("installation-key.pem", new Identity().toPem());
-      openRegistry(this.home).rotateGenerations();
+      if (!receiver) openRegistry(this.home).rotateGenerations();
       const database = openDatabase(folder.path);
       try { database.write("devices", sql => sql.exec("DELETE FROM phones")); }
       finally { database.close(); }
-      folder.write(FILE, JSON.stringify(empty()));
+      folder.write(FILE, JSON.stringify(cleared));
     } finally { release(); }
   }
 

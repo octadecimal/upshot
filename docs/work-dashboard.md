@@ -647,6 +647,94 @@ and project generations and clears grants, correlation keys, sessions and
 device pairings. Revoke the old identity on the other computers. Pair again
 and grant each project afresh.
 
+## Run the combined view on a private VPS
+
+Use a dedicated, unprivileged Linux service account with its own private
+home. Install a verified, versioned Upshot package and compatible Node
+runtime as described in [Requirements](../README.md#requirements) and the
+[install guide](install.md). The receiver uses the packaged command and
+assets without a checkout or agent harness. Check the packaged version
+with `node /path/to/upshot/tools/upshot.mjs dashboard --version`.
+Run admin commands as the dedicated account with its account home as
+`HOME`. The examples use `upshot` for that packaged command.
+
+Start `upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`
+in the foreground. Systemd must pass one already listening IPv4 socket at
+descriptor 3 with `ListenStream=127.0.0.1:DEVICE` and `Accept=no`. Choose a
+dedicated port from 1–1023 that unprivileged processes cannot bind. The
+command listener binds exactly `127.0.0.1:ADMIN`, on a free port from
+1024–65535 other than 8443. Use the same ports when restarting. Keep both
+listeners out of other proxies. Current receiver tests simulate the socket
+metadata and Tailscale. Disposable Linux acceptance for the systemd setup
+covers real descriptor 3 activation, the packaged command under the service
+account, and confirming that Tailscale subprocesses do not inherit the socket.
+
+1. Use an untagged, same-owner Tailscale login and HTTPS name. Other processes
+   on the VPS may be able to reach tailnet services as that owner. Review
+   outbound restrictions before acknowledging that exposure.
+2. Run `upshot dashboard receiver preview OWNER --acknowledge-outbound`.
+   The preview requires 8443 to be free. An administrator rechecks the
+   exact HTTPS mapping and applies only the displayed rule, then the
+   receiver operator runs `upshot dashboard receiver confirm`. The receiver
+   checks the expected owner, name, loopback target and an HTTPS self-probe.
+3. Run `upshot dashboard receiver viewer-code` in a private terminal and
+   open the HTTPS address from `upshot dashboard receiver status`. Each
+   browser needs a separate two-minute code. Use `viewer-cancel`,
+   `viewer-list` or `viewer-revoke ID` to manage viewer access.
+4. Run `upshot dashboard receiver invite NAME` separately for each sender.
+   On each PC, use `dashboard machines pair NAME` and verify the receiver
+   identity before proceeding. Compare each approved PC's
+   `dashboard machines fingerprint PROJECT`. The receiver operator creates
+   an explicit project with `receiver project-add LABEL FINGERPRINT SENDER_ID...`,
+   naming the expected sender identities from `receiver status`. Each PC
+   uses `dashboard machines offer PROJECT` and confirms the disclosure.
+   Compare the reported fingerprint and sender identity at the receiver.
+   Read the disclosure by running `dashboard receiver approve` without
+   arguments, then confirm with
+   `dashboard receiver approve GRANT PROJECT_ID FINGERPRINT --confirm-consent`.
+   Running shows incomplete coverage until each expected sender has a fresh,
+   complete report.
+
+Use `receiver project-expect PROJECT_ID SENDER_ID...` to set the expected
+senders for an existing project. The list replaces the prior list and
+revokes grants for the identities it drops. Each new sender still requires
+its own approval. Use `receiver revoke ID` for a sender or one grant. A
+revoked sender's activity disappears immediately. While that sender is
+still expected, coverage stays incomplete and Running shows the revocation
+or the missing pairing or grant. Update the expected list to restore
+coverage from the remaining senders. Use `receiver project-remove ID` for
+a project. Recreating a project gives it a fresh identity. Viewer access requires a separate revocation.
+A disconnected copy can show recent data until its original expiry.
+
+`receiver status` reports the active endpoint, recheck failures and node
+key expiry when Tailscale provides it. Lost login, failed status reads,
+proxy drift or failed proof block access. Reauthenticate with Tailscale
+if the login was lost. If access is enabled, it resumes automatically
+after a recheck verifies the pinned owner, HTTPS name and exact Serve
+mapping and the HTTPS self-probe succeeds. Leave node key expiry enabled.
+`receiver off` stores the local block and disconnects viewers. That block
+survives restart and requires a new preview and confirmation. The administrator
+checks for and removes only the exact recorded external rule. Keep the device port dedicated if
+cleanup is uncertain.
+
+Use `receiver stop` or stop the foreground process with SIGTERM. Check
+status after restarting or upgrading to a verified package. Keep current
+private state, including revocations, across upgrades and rollbacks. If
+state is incompatible, keep the service offline until you can use a
+compatible build or use `receiver reset --confirm` while stopped and pair
+senders and browsers afresh. If a reset is interrupted, startup stays
+blocked until the offline reset completes. On removal, block
+access first, stop the receiver and its socket activation, verify the
+operator's rule cleanup, and remove the dedicated package and private
+state when you no longer need them.
+
+To switch between desktop and VPS, revoke the old receiver or grants on
+each sender first. When the former receiver is reachable, revoke sender
+grants and paired viewers there too. Its disconnected activity expires from
+the original timestamps. Viewer records at the old receiver still need
+manual cleanup. List the expected senders at the new receiver, then pair
+and approve again. A rollback uses the same steps and fresh approvals.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing

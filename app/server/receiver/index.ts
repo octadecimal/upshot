@@ -1,0 +1,228 @@
+import { randomUUID } from "node:crypto";
+
+import { z } from "zod";
+
+import { devicesSectionSchema } from "../../shared/server.ts";
+import { hashSchema, lineSchema } from "../../shared/values.ts";
+import { readBuildInfo } from "../build-info/index.ts";
+import { type Database, openDatabase } from "../database/index.ts";
+import type { DataCore } from "../data/index.ts";
+import { type Network, Pairing } from "../devices/index.ts";
+import { openEvents } from "../events/index.ts";
+import { emptyBody, noBody, Problem, route, routeWithoutSession } from "../http/index.ts";
+import { openIdentity, randomText } from "../identity/index.ts";
+import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
+import { createServer } from "../listener/index.ts";
+import { openLog } from "../log/index.ts";
+import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, sharingStatus } from "../machines/index.ts";
+import { HOST } from "../port/index.ts";
+import { openPrivateFolder } from "../private-folder/index.ts";
+import { SectionStore } from "../sections/index.ts";
+import { CleanStop } from "../stop/index.ts";
+import { accessRequest, accessStatus, ExternalAccess, loadReceiver } from "./access.ts";
+import { deviceSocket, ports } from "./socket.ts";
+import { combinedView } from "./view.ts";
+
+export { accessRequest, accessStatus, ports };
+export { deviceSocket } from "./socket.ts";
+
+const projectStatus = z.strictObject({
+  id: hashSchema, generation: z.uuid(), fingerprint: hashSchema, label: lineSchema(64), senders: z.array(hashSchema),
+});
+export const receiverStatus = z.object({ access: accessStatus, machines: sharingStatus, projects: z.array(projectStatus) });
+export const receiverCommandBody = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("viewer-code") }),
+  z.strictObject({ action: z.literal("viewer-cancel") }),
+  z.strictObject({ action: z.literal("viewer-list") }),
+  z.strictObject({ action: z.literal("viewer-revoke"), id: hashSchema }),
+  z.strictObject({ action: z.literal("invite"), label }),
+  z.strictObject({ action: z.literal("invite-cancel") }),
+  z.strictObject({ action: z.literal("revoke"), id: z.union([hashSchema, z.uuid()]) }),
+  z.strictObject({ action: z.literal("project-add"), label, fingerprint: hashSchema, senders: z.array(hashSchema).min(1).max(32) }),
+  z.strictObject({ action: z.literal("project-expect"), id: hashSchema, senders: z.array(hashSchema).min(1).max(32) }),
+  z.strictObject({ action: z.literal("project-remove"), id: hashSchema }),
+  z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project: hashSchema, fingerprint: hashSchema, consentVersion: z.literal(REPORT_CONSENT) }),
+]);
+export const receiverResult = z.object({
+  code: z.string().optional(), identity: hashSchema.optional(), project: hashSchema.optional(),
+  viewers: devicesSectionSchema.shape.devices.optional(), error: z.string().optional(),
+});
+
+interface Options extends z.infer<typeof ports> {
+  home: string;
+  built: string;
+  network?: Network;
+  now?: () => number;
+  /** The kernel socket attachment is the local test boundary. */
+  socket?: () => { host: typeof HOST; port: number };
+}
+
+export async function startReceiver(options: Options) {
+  const { home, built, adminPort, devicePort, now = Date.now } = options;
+  const requested = ports.parse({ adminPort, devicePort });
+  const inherited = options.socket ? options.socket() : { fd: deviceSocket(home, devicePort), host: HOST };
+  const folder = openPrivateFolder(home, { create: true });
+  const launcher = takeLock(folder, "launcher.lock");
+  if (!launcher) throw new Error("Stop the dashboard launcher before running the private receiver.");
+  const release = takeLock(folder);
+  if (!release) {
+    launcher();
+    throw new Error("This account already runs a dashboard or receiver.");
+  }
+  const stop = new CleanStop();
+  let opened: Database | undefined;
+  let admin: ReturnType<typeof createServer> | undefined;
+  let device: ReturnType<typeof createServer> | undefined;
+  try {
+    if (resetOutstanding(folder)) throw new Error("The previous sharing reset is incomplete.");
+    const config = loadReceiver(folder, requested);
+    const store = new MachineStore(home);
+    const saved = store.read();
+    if (hasServerRecord(folder) && (!receiverConfigured(folder) || saved.receiverProjects === undefined)) {
+      throw new Error("Use a dedicated home without PC dashboard state.");
+    }
+    if (saved.receiverProjects === undefined && (saved.mode !== undefined || saved.label !== null || saved.peers.length || saved.grants.length || saved.correlations.length)) {
+      throw new Error("Use a dedicated home without PC machine sharing state.");
+    }
+    const database = opened = openDatabase(folder.path);
+    stop.add("database", () => database.close());
+    if (database.read(sql => sql.prepare("SELECT settings FROM phone_access").get())) {
+      throw new Error("This home has PC device access settings. Use a separate dedicated account.");
+    }
+    const [run, control] = [randomUUID(), randomText()];
+    const { build, version, ready } = readBuildInfo(built);
+    const log = openLog(folder);
+    const identity = openIdentity(folder);
+    const sections = new SectionStore(now);
+    const receiver = new Receiver(store, identity, now);
+    const paired = new Pairing(database, now, () => undefined, "the receiver");
+    const refresh = combinedView(store, receiver, sections, now);
+    const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {
+      receiver.disconnect();
+      refresh();
+    } }, home, options.network);
+    const online = () => {
+      if (!access.ready()) throw new Error("Verify private Serve access first.");
+      return access.origin;
+    };
+    const data: DataCore = {
+      home, isDemo: false, database, sections, now, plan: () => null, isRegistered: () => false,
+      refresh: () => Promise.resolve(), close: () => Promise.resolve(),
+    };
+    const stopped = Promise.withResolvers<undefined>();
+    let closing: Promise<void> | undefined;
+    const shared = {
+      folder: built, data, identity, run, control, stop, now, log,
+      process: { home, built, launched: false, stop: () => { void stopOnce(); } },
+    };
+    const events = openEvents({ ...shared, build });
+    const senderRoutes = machineSenderRoutes(receiver, online, refresh);
+    device = createServer({ ...shared, listener: "phone", phone: {
+      receiver: true, get owner() { return access.owner; }, get origin() { return access.origin; },
+      ready: access.ready, observe: access.observe, paired, routes: [...events.routes, ...senderRoutes,
+        route({ method: "GET", path: "/api/session", body: noBody, audience: "pc-and-phone", handle: () => ({ build, version, ready }) }),
+        route({ method: "POST", path: "/api/sign-out", body: emptyBody, audience: "pc-and-phone", handle: ({ session }) => {
+          session.signOut();
+          return {};
+        } }),
+      ],
+    } });
+    const deviceServer = device;
+    stop.add("streams", async () => {
+      access.disconnect();
+      deviceServer.server.closeAllConnections();
+      await deviceServer.close();
+    });
+    admin = createServer({ ...shared, listener: "receiver-admin", routes: [
+      routeWithoutSession({
+        method: "GET", path: "/api/command/status", access: "command", body: noBody,
+        handle: () => ({ build, version, ready, launched: false }),
+      }),
+      routeWithoutSession({
+        method: "POST", path: "/api/command/stop", access: "command", body: emptyBody,
+        handle: () => { void stopOnce(); return {}; },
+      }),
+      routeWithoutSession({
+        method: "GET", path: "/api/command/receiver", access: "command", body: noBody,
+        handle: async () => {
+          await access.recheck();
+          const state = store.status();
+          return { access: access.status, machines: { ...state, identity: peerId(identity.publicKey) },
+            projects: store.read().receiverProjects ?? [] };
+        },
+      }),
+      routeWithoutSession({
+        method: "POST", path: "/api/command/receiver-access", access: "command", body: accessRequest,
+        handle: async ({ body }) => {
+          try { return await access.act(body); }
+          catch (error) { throw new Problem(409, "receiver-access", error instanceof Error ? error.message : "Receiver access refused."); }
+        },
+      }),
+      routeWithoutSession({
+        method: "POST", path: "/api/command/receiver", access: "command", body: receiverCommandBody,
+        handle: ({ body }): z.infer<typeof receiverResult> => {
+          try {
+            switch (body.action) {
+              case "viewer-code": online(); return { code: paired.issue() };
+              case "viewer-cancel": paired.cancel(); break;
+              case "viewer-revoke": paired.remove(body.id); break;
+              case "viewer-list": return { viewers: paired.list() };
+              case "invite": return { code: receiver.invite(online(), body.label), identity: peerId(identity.publicKey) };
+              case "invite-cancel": receiver.cancelInvitation(); break;
+              case "revoke": store.revoke(body.id); break;
+              case "project-add": return { project: receiver.addProject(body.label, body.fingerprint, body.senders) };
+              case "project-expect": receiver.expectSenders(body.id, body.senders); break;
+              case "project-remove": receiver.removeProject(body.id); break;
+              case "approve": receiver.approve(body.grant, body.project, undefined, body.fingerprint); break;
+            }
+            return {};
+          } catch (error) {
+            return { error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "The private receiver refused the change." };
+          } finally { refresh(); }
+        },
+      }),
+    ] });
+    const adminServer = admin;
+    await adminServer.listen({ host: HOST, port: adminPort });
+    await deviceServer.listen(inherited);
+    const address = deviceServer.server.address();
+    if (!address || typeof address === "string" || address.address !== HOST || (!options.socket && address.port !== devicePort)) {
+      throw new Error("The device listener must use the configured IPv4 loopback socket.");
+    }
+    access.persist();
+    store.change(state => { state.receiverProjects ??= []; });
+    sections.set({ name: "server", data: { runId: run, version, build, ready, startedAt: new Date(now()).toISOString() } });
+    refresh();
+    const health = setInterval(() => { void access.recheck(); }, 15_000).unref();
+    const activity = setInterval(refresh, 5000).unref();
+    stop.add("streams", () => { clearInterval(health); clearInterval(activity); });
+    async function finish() {
+      try {
+        await stop.run(adminServer);
+        writeRecord(folder, { port: adminPort, run: null });
+        log("stopped");
+      } finally {
+        release?.();
+        launcher?.();
+        stopped.resolve(undefined);
+      }
+    }
+    const stopOnce = () => closing ??= finish();
+    writeRecord(folder, { port: adminPort, run: { id: run, pid: process.pid, control } });
+    log("started");
+    void access.recheck();
+    return { admin: adminServer, device: deviceServer, stop: stopOnce, stopped: stopped.promise };
+  } catch (error) {
+    try {
+      if (admin) await stop.run(admin);
+      else {
+        await device?.close();
+        opened?.close();
+      }
+    } finally {
+      release();
+      launcher();
+    }
+    throw error;
+  }
+}

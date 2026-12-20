@@ -15,7 +15,7 @@ import { openEvents } from "../events/index.ts";
 import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, type Route, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openInbox } from "../inbox/index.ts";
-import { readRecord, takeLock, writeRecord } from "../instance/index.ts";
+import { readRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { codeOf, type Log, noLog, openLog } from "../log/index.ts";
 import type { LoginEntry } from "../login/index.ts";
 import { openMachines, resetOutstanding } from "../machines/index.ts";
@@ -43,7 +43,7 @@ interface Parts extends AreaContext {
   run: string;
   control: string;
   /** The device listener has a separate origin, its own sessions and only shared routes. */
-  listener: "pc" | "phone";
+  listener: "pc" | "phone" | "receiver-admin";
   network?: Network;
 }
 
@@ -51,7 +51,7 @@ type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run" | "n
 type Info = Pick<ReturnType<typeof readBuildInfo>, "build" | "version" | "ready">;
 
 type Options = Partial<Omit<Parts, "listener">> & Pick<Parts, "data"> & (
-  { listener?: "pc" } | { listener: "phone"; phone: PhoneListener }
+  { listener?: "pc" } | { listener: "phone"; phone: PhoneListener } | { listener: "receiver-admin"; routes: readonly Route[] }
 );
 
 /** Both listeners share the live services. The phone has its own address, sessions and route list. */
@@ -70,7 +70,7 @@ export function createServer(changes: Options): FastifyInstance {
     ...changes,
   };
   const phone = changes.listener === "phone" ? changes.phone : undefined;
-  if (changes.listener === "phone" && (!phone?.owner || !phone.origin.startsWith("https://") || !(phone.paired instanceof Pairing))) throw new Error("Incomplete device listener.");
+  if (changes.listener === "phone" && (!phone || (!phone.owner && !phone.receiver) || !phone.origin.startsWith("https://") || !(phone.paired instanceof Pairing))) throw new Error("Incomplete device listener.");
   const info = readBuildInfo(parts.folder);
   let known: string | null = null;
   // Kept, because requests still arrive on open connections after the port closed.
@@ -88,7 +88,9 @@ export function createServer(changes: Options): FastifyInstance {
     return503OnClosing: false,
     frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
   });
-  const sendPage = addPages(server, parts.folder, info, parts.listener);
+  const sendPage: Parameters<typeof addChecks>[1]["sendPage"] = changes.listener === "receiver-admin"
+    ? (_request, reply) => reply.code(404).send()
+    : addPages(server, parts.folder, info, phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
   addChecks(server, { address, ...(phone ? { phone } : {}), sessions: phone?.paired ?? parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
   if (phone) {
     const shared = phone.routes.filter(({ audience, path, access }) => audience === "pc-and-phone" && path !== "/api/proof" && access === "session");
@@ -97,6 +99,8 @@ export function createServer(changes: Options): FastifyInstance {
       method: "POST", path: "/api/pair", access: "open", audience: "pc-and-phone", body: pairRequest,
       handle: ({ body }) => ({ token: phone.paired.pair(body.code, body.name), publicKey: parts.identity.publicKey }),
     })]);
+  } else if (changes.listener === "receiver-admin") {
+    addRoutes(server, [proof(parts, address), ...changes.routes]);
   } else {
     addRoutes(server, routesOf(parts, address, info));
   }
@@ -212,6 +216,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
   }
   let data: DataCore | undefined;
   try {
+    if (receiverConfigured(folder)) throw new Error("This home is configured for the private receiver.");
     if (resetOutstanding(folder)) throw new Error("Finish the offline machine sharing reset before restarting.");
     const saved = readRecord(folder)?.port ?? null;
     const [run, control] = [randomUUID(), randomText()];

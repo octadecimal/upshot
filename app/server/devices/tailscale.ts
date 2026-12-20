@@ -16,7 +16,7 @@ export interface Network {
 
 const PORT = "8443";
 const HTTPS = "--https=" + PORT;
-const MISSING = "Install Tailscale on your PC, then try again.";
+const MISSING = "Install Tailscale, then try again.";
 const DENIED = "Tailscale denied the request. Check your permissions and try again.";
 const INVALID = "Could not read Tailscale status. Check Tailscale and try again.";
 const LATE = "Tailscale did not answer in time. Check the connection and try again.";
@@ -61,7 +61,7 @@ export async function call(network: Network, args: string[], signal: AbortSignal
 const dnsName = z.string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$/);
 export const machine = z.object({ dns: dnsName, owner: z.string().min(1).max(256).regex(/^[^\s,]+$/) });
 const status = z.object({
-  Self: z.object({ DNSName: z.string(), UserID: z.int(), Tags: z.array(z.string()).nullish() }),
+  Self: z.object({ DNSName: z.string(), UserID: z.int(), KeyExpiry: z.unknown().optional(), Expired: z.unknown().optional(), Tags: z.array(z.string()).nullish() }),
   User: z.record(z.string(), z.object({ LoginName: z.string() })).nullish(),
   CertDomains: z.array(z.string()).nullish(),
 });
@@ -77,17 +77,26 @@ function json(text: string): unknown {
   try { return JSON.parse(text); } catch { throw new Refused(INVALID); }
 }
 
-export async function inspect(network: Network, signal: AbortSignal) {
+export async function inspect(network: Network, signal: AbortSignal, receiver?: { adminPort: number; devicePort: number }) {
   const raw = json(await call(network, ["status", "--json"], signal));
-  if (z.object({ BackendState: z.string() }).parse(raw).BackendState !== "Running") throw new Refused("Sign in to Tailscale on this PC.");
+  if (z.object({ BackendState: z.string() }).parse(raw).BackendState !== "Running") throw new Refused(receiver ? "Sign in to Tailscale on the receiver." : "Sign in to Tailscale on this PC.");
   const { Self, User, CertDomains } = status.parse(raw);
   const owner = User?.[String(Self.UserID)]?.LoginName;
-  if (Self.Tags?.length || !owner || Self.UserID === 0) throw new Refused("This PC is tagged or has no owner. Use a PC with your own Tailscale login.");
+  if (Self.Tags?.length || !owner || Self.UserID === 0) {
+    throw new Refused(receiver ? "The receiver is tagged or has no owner. Use an untagged host with your own Tailscale login."
+      : "This PC is tagged or has no owner. Use a PC with your own Tailscale login.");
+  }
   const dns = Self.DNSName.replace(/\.$/, "");
-  if (!dnsName.safeParse(dns).success || !CertDomains?.includes(dns)) throw new Refused("Enable HTTPS names in Tailscale for this PC.");
+  if (!dnsName.safeParse(dns).success || !CertDomains?.includes(dns)) throw new Refused(receiver ? "Enable HTTPS names in Tailscale for the receiver." : "Enable HTTPS names in Tailscale for this PC.");
   const account = machine.parse({ dns, owner });
+  const keyExpiry = receiver ? z.iso.datetime({ offset: true }).nullish().parse(Self.KeyExpiry) ?? null : null;
+  const keyExpired = receiver && (Self.Expired === true || (keyExpiry !== null && Date.parse(keyExpiry) <= Date.now()));
   const settings = json(await call(network, ["serve", "status", "--json"], signal));
   const parsed = config.parse(settings);
+  if (receiver) {
+    checkReceiverConfig(parsed, receiver);
+    for (const nested of Object.values(parsed.Foreground ?? {})) checkReceiverConfig(config.parse(nested), receiver, true);
+  }
   for (const nested of Object.values(parsed.Foreground ?? {})) {
     const foreground = config.parse(nested);
     if (foreground.Foreground || foreground.TCP?.[PORT] || Object.keys(foreground.Web ?? {}).some((name) => name.endsWith(":" + PORT)) ||
@@ -107,7 +116,35 @@ export async function inspect(network: Network, signal: AbortSignal) {
   const exact = tcp?.HTTPS && Object.keys(tcp).length === 1 && web.length === 1 &&
     Object.keys(parsed.Web?.[key] ?? {}).length === 1 && handlers && Object.keys(handlers).length === 1 &&
     root && Object.keys(root).length === 1;
-  return { ...account, occupied, proxies, target: exact ? root.Proxy : undefined };
+  return { ...account, occupied, proxies, target: exact ? root.Proxy : undefined, keyExpiry, keyExpired };
+}
+
+/** A receiver's privileged socket must only be published by the pinned HTTPS rule. */
+function checkReceiverConfig(
+  settings: z.infer<typeof config>, { adminPort, devicePort }: { adminPort: number; devicePort: number }, foreground = false,
+): void {
+  if (Object.values(settings.AllowFunnel ?? {}).some(Boolean) || Object.keys(settings.Services ?? {}).length > 0) {
+    throw new Refused("Cannot verify private receiver access while Funnel or Tailscale Services are configured.");
+  }
+  const reserved = [adminPort, devicePort];
+  const forwarded = Object.values(settings.TCP ?? {}).some(handler => {
+    const forward = handler["TCPForward"];
+    const port = typeof forward === "string" ? /:(\d+)$/.exec(forward)?.[1] : undefined;
+    return reserved.includes(Number(port));
+  });
+  if (forwarded) {
+    throw new Refused("Another Serve rule forwards to a receiver port.");
+  }
+  for (const [name, entry] of Object.entries(settings.Web ?? {})) {
+    for (const handler of Object.values(entry.Handlers)) {
+      if (!handler.Proxy) continue;
+      const target = new URL(handler.Proxy.replace(/^https\+insecure:/, "https:"));
+      const port = target.port ? Number(target.port) : target.protocol === "http:" ? 80 : 443;
+      if (port === adminPort || (port === devicePort && (foreground || !name.endsWith(":" + PORT)))) {
+        throw new Refused("Another Serve rule forwards to a receiver port.");
+      }
+    }
+  }
 }
 
 export function reason(error: unknown): string {

@@ -22,6 +22,7 @@ type Preview = Rule & { action: "on" | "off" };
 const targetOf = (rule: Rule) => `http://${HOST}:${String(rule.port)}`;
 export interface Listener {
   origin: string;
+  receiver?: boolean;
   owner: string;
   paired: Pairing;
   routes: readonly Route[];

@@ -3,6 +3,12 @@ import { z } from "zod";
 import type { PrivateFolder } from "../private-folder/index.ts";
 
 const FILE = "server.json";
+export const RECEIVER_FILE = "private-receiver.json";
+
+/** Its presence reserves this private home for the receiver, including when its contents are unreadable. */
+export function receiverConfigured(folder: PrivateFolder): boolean {
+  return folder.read(RECEIVER_FILE) !== null;
+}
 
 export { EXIT_CODES } from "../ending/index.ts";
 
@@ -11,6 +17,11 @@ const recordSchema = z.object({
   port: z.int().min(1).max(65535),
   run: z.object({ id: z.string(), pid: z.int().positive(), control: z.string() }).nullable(),
 });
+
+/** A damaged record still marks a home that was already used by a dashboard. */
+export function hasServerRecord(folder: PrivateFolder): boolean {
+  return folder.read(FILE) !== null;
+}
 
 /** Where the last server listened, and what a command needs to reach the one that runs now. */
 export type ServerRecord = z.infer<typeof recordSchema>;
