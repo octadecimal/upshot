@@ -142,104 +142,30 @@ Rules:
 
 ### Slice 4: Host the combined view on a private VPS
 
-- **Status:** in progress
+- **Status:** merged in #305
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added a foreground Linux receiver with terminal administration and a
+read-only Running view for paired browsers. Explicit receiver projects
+bring together fresh reports from several approved senders without a
+checkout on the receiver.
 
-**Outcome** Run the same merge and live view without a local project
-reader (Decisions 1, 2 and 4). This slice owns the receiver mode, headless
-administration and multiple simultaneous senders.
+Rules:
 
-**Changes for members** Choose a trusted Linux VPS instead of keeping the
-desktop online. Both PCs can report even when nobody is viewing. Pair
-each browser to the VPS for a read-only view. Running works immediately
-with project labels and reported references, even without a plan tree.
-
-- Add an explicit foreground receiver command for a dedicated unprivileged
-  account with its own private home. Document installing and upgrading
-  the packaged build without a checkout or agent harness, checking versions,
-  restart, status, stop and removal. Slice 8 supplies unattended startup.
-  Reuse the instance lock, private identity, database and clean shutdown.
-  Refuse conflicting modes. Start a receiver core with `SectionStore` and the Slice 3
-  merge function instead of `openDataCore`. Never scan checkouts, run Git,
-  require repository credentials, poll T3, start quota readers or open a
-  browser. Exclude inbox, startup, plan text and all general PC settings.
-  Slice 7 adds only a restricted loopback administration page. Allow a
-  stable operator-selected loopback port. Fail on collision without
-  silently switching ports.
-- Require an untagged VPS signed in under the same Tailscale owner as the
-  senders and viewers. Preserve Serve preview and confirmation, login,
-  HTTPS name, proxy target and self-probe checks. Stop setup on a wrong or
-  missing owner, tagged node, Funnel, public exposure or collision. Never
-  retag, change node ownership or replace another service's configuration.
-  Keep both listeners on loopback and out of public proxies.
-- Add an explicit VPS mode for an operator-managed
-  [Serve rule](https://tailscale.com/docs/reference/tailscale-cli/serve).
-  Use a separate VPS schema to validate and persist the external rule.
-  On every start require the inherited systemd listening socket to match
-  the configured privileged port on `127.0.0.1`, distinct from admin.
-  Keep PC rules restricted to ports 30000–32767 in `devices/access.ts`.
-  Preview the exact mapping to that socket while 8443 is free.
-  An administrator rechecks availability and applies only that rule.
-  Confirm and pin the expected owner, name and target after a fresh
-  inspection and successful self-probe.
-  Never adopt an unexplained rule. The receiver only reads status. Recheck
-  on restart and periodically. Denied reads, drift or failed proof close
-  access and streams. On disable, persist the local block immediately and
-  report any outstanding operator cleanup. Never write or retry deleting
-  an external rule. Leave PC behavior unchanged.
-- At setup, explain that other processes on the VPS may also reach tailnet
-  services as its owner. Require acknowledgement and review of outbound
-  restrictions before enabling access. Leave network policy unchanged.
-  Surface node key expiry when known, loss of login and failed reachability
-  checks. Document reauthentication and rechecking owner and Serve before
-  resuming. Never disable key expiry automatically.
-- Until Slice 7, administer the VPS only from a private terminal using
-  authenticated loopback commands. Extend the CLI beyond phone on,
-  off and status to issue or cancel a one-use browser code and list or
-  revoke devices via `Pairing`. Keep its expiry, attempt limits and session
-  invalidation. Print codes only to an interactive terminal. Use
-  separate Slice 2 invitations and commands for sender grants. Only the
-  device listener accepts paired viewers and authenticated reports.
-- Implement Slice 2's explicit receiver project. Confirm a local label
-  and the first sender's origin fingerprint on both ends.
-  Store a random project ID, fresh generation and pinned
-  fingerprint. Each additional sender independently confirms the same
-  fingerprint and passes Slice 2's local registration checks. Bind each
-  grant to both generations, pinned identities and project. Validate on
-  every exchange. Reject label-only matches, duplicate identities and
-  forks. Removing and recreating a project invalidates all old grants.
-- Serialize updates to the combined section and overview. A late
-  rebuild cannot restore revoked rows or
-  overwrite another sender's snapshot. Clear only the removed grant's
-  contributions and recompute joins, counts and coverage. After restart
-  show unknown coverage until fresh evidence arrives from each source.
-- To change receivers, disable old exports locally and revoke previous
-  grants and viewer access at the old receiver when reachable. List the
-  expected senders at the destination before accepting activity, then pair
-  and approve afresh. Never copy secrets or redirect exports.
-  Document offline expiry. Viewer cleanup at the old receiver is manual.
-  Neither a sender nor the new receiver can verify it. Roll back the same way.
-
-**Verify** With three synthetic homes, no repository on the VPS and
-program spies, pair two PC browsers and a phone from a terminal. Check
-forbidden routes, wrong owner, tagged node, proxy drift, code reuse,
-revoked open streams and restart without a login session. Report two
-workers concurrently, then one coordinator on desktop and its exact
-laptop sample in both arrival orders. Expect two workers in the first case
-and one attributed to laptop in the second. Race waits, resets, terminal
-reports, retries and independent disconnects. Revoke one sender mid-send,
-recreate a project and switch receivers both ways. Pause halfway and
-check the missing PC and incomplete count. Simulate node key expiry,
-reauthentication, a rolling upgrade and a shared host with occupied ports
-or Funnel enabled. Test the external rule through confirmation, interrupted
-setup, lost permissions, disable and restart with no Serve writes. Reject
-an unexpected socket, admin target or VPS rule loaded on a PC. Check
-other services stay unchanged.
-Check old credentials fail, unaffected grants survive and standalone
-operation is unchanged.
+- The private receiver binds a fixed IPv4 loopback admin port and verifies
+  systemd's one inherited privileged loopback device socket on every start.
+  Keep commands, viewer sessions and authenticated sender routes separate.
+- Treat the receiver's Tailscale Serve rule as operator-managed. Check the
+  expected owner, certified name, private target and self-probe before access.
+  Recheck at runtime, close streams on failed trust, persist local disable and
+  leave external cleanup to the operator.
+- Give each receiver project a fresh identity and generation, pin its origin
+  fingerprint and name its expected senders. Require fresh consent from each
+  sender and bind its grants to both project generations.
+- Rebuild activity and coverage from the current grants and original report
+  deadlines. Revoke only affected contributions. Restart with unknown
+  coverage and collect fresh reports without reading any local work evidence.
 
 ### Slice 5: Show optional plan summaries on the VPS
 
