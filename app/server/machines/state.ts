@@ -11,17 +11,21 @@ import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.t
 import { label, origin, publicKey, selection } from "./wire.ts";
 
 const FILE = "machines.json";
+export const PEER_LIMIT = 32;
+export const GRANT_LIMIT = 16;
+export const GRANT_RECORD_LIMIT = GRANT_LIMIT * 2;
 const peer = z.strictObject({
   key: publicKey, label, role: z.enum(["send", "receive"]), origin, relationship: z.uuid(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
 const grant = z.strictObject({
   id: z.uuid(), peer: publicKey, sender: selection, receiver: selection.nullable(),
+  approval: z.uuid().nullable(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
 const state = z.strictObject({
   version: z.literal(1), resetting: z.boolean(), label: label.nullable(),
-  peers: z.array(peer).max(64), grants: z.array(grant).max(512),
+  peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
   const active = value.peers.filter(one => !one.revoked);
@@ -30,6 +34,7 @@ const state = z.strictObject({
       new Set(value.grants.map(one => one.id)).size !== value.grants.length ||
       new Set(value.correlations.map(one => one.project.generation)).size !== value.correlations.length ||
       value.grants.some(one => !value.peers.some(peer => peer.key === one.peer) ||
+        ((one.receiver === null) !== (one.approval === null)) ||
         (one.receiver !== null && one.receiver.fingerprint !== one.sender.fingerprint))) {
     context.addIssue({ code: "custom", message: "Inconsistent sharing state." });
   }
@@ -75,6 +80,7 @@ export class MachineStore {
       const value = this.read();
       const before = JSON.stringify(value);
       const result = work(value);
+      reclaim(value);
       const after = JSON.stringify(state.parse(value));
       if (after !== before) folder.write(FILE, after);
       return result;
@@ -125,10 +131,16 @@ export class MachineStore {
         return;
       }
       const grant = value.grants.find(one => one.id === id);
-      if (!grant) throw new Error("Choose a machine or project grant from machine sharing status.");
-      revokeGrant(grant, true);
+      if (grant) revokeGrant(grant, true);
     });
   }
+}
+
+function reclaim(state: State): void {
+  const keep = (one: { revoked: boolean; notify: boolean; acknowledge?: boolean | undefined }) => !one.revoked || one.notify || one.acknowledge;
+  state.peers = state.peers.filter(keep);
+  const peers = new Set(state.peers.map(peer => peer.key));
+  state.grants = state.grants.filter(grant => peers.has(grant.peer) && keep(grant));
 }
 
 export function revokeGrant(grant: Grant, local: boolean) {
@@ -152,5 +164,5 @@ export function revokePeer(state: State, peer: Peer, local: boolean) {
 }
 
 export function newGrant(peer: Peer, project: Grant["sender"]): Grant {
-  return { id: randomUUID(), peer: peer.key, sender: project, receiver: null, revoked: false, notify: false };
+  return { id: randomUUID(), peer: peer.key, sender: project, receiver: null, approval: null, revoked: false, notify: false };
 }

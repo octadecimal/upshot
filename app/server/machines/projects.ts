@@ -45,3 +45,14 @@ export function projectFingerprint(home: string, input: string): string {
   try { return originFingerprint(openRegistry(home).sharingProject(input).url); }
   catch { throw mismatch(); }
 }
+
+export type ProjectHealth = "current" | "changed" | "unavailable";
+
+export function checkProject(home: string, saved: Selection): ProjectHealth {
+  let url: string | null;
+  try { url = openRegistry(home).inspectSharing(saved.id, saved.generation); }
+  catch { return "unavailable"; }
+  if (url === null) return "changed";
+  try { return originFingerprint(url) === saved.fingerprint ? "current" : "changed"; }
+  catch { return "changed"; }
+}

@@ -570,6 +570,9 @@ part establishes the connection. The combined Running view comes separately.
    the hidden prompt within two minutes. Keep invitations out of chat, logs,
    URLs and command arguments. Compare the receiver identity shown on both
    PCs and check the sender identity using its local `machines status`.
+   If pairing does not finish, check status on both PCs before retrying. If
+   only the receiver saved the pairing, revoke that sender on the receiver.
+   Create a new invitation after the old relationship has been cleared.
 3. On the sender, run `dashboard machines offer PROJECT`. Review the field,
    audience and retention notice and confirm the destination and fingerprint.
    The receiver's `machines status` lists the pending grant. Compare the
@@ -584,10 +587,14 @@ required.” A changed peer identity requires fresh pairing. If origins differ,
 check for an alias, fork or rename and match the URLs before requesting fresh
 approval. A removed registration invalidates its grant even if the path is
 registered again with the same project ID.
+When a registration or its Git configuration cannot be read, the PCs pause
+that project and retry. The grant resumes only after the original selection
+can be verified again.
 
 Use `dashboard machines revoke ID` on either PC. Give it the grant ID to
 revoke one project or the machine identity to revoke that peer. The local
 decision takes effect offline and is sent when the pinned peer next answers.
+Acknowledged revocations disappear from the active sharing records.
 Revoke the active sending relationship before selecting another destination
 or becoming a receiver. Revoke all active receiving relationships before
 becoming a sender.

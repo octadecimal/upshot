@@ -718,13 +718,15 @@ Upshot writes these, and the developer never receives them:
   invitation with its HTTPS address, public installation key and one-time
   secret. Both computers retain approved relationships, display names,
   project IDs and generations, and revocation state in a private app file.
-  The receiver retains a correlation key for each approved project
-  generation. Sender copies, session keys and latest incoming reports stay
+  Reports use RFC 9180 authenticated HPKE. The receiver retains a
+  correlation key for each approved project generation. Sender copies,
+  session keys and latest incoming reports stay
   in memory. The sender uses only the pinned private Tailscale HTTPS origin.
   A project offer shares a hash of the origin host and repository path.
   Someone who guesses the name can check the hash. The original Git URL,
   local checkout path and credentials stay local. Either PC can revoke
   access offline and exchange revocations on future authenticated contact.
+  Acknowledged revocation records are reclaimed.
   A backup can roll back revocations. Keep private dashboard state out of
   images and run the offline sharing reset before reconnecting a restored PC.
   The channel is separate from device and local T3 sampling permissions.

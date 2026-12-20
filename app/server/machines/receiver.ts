@@ -3,35 +3,33 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import { type Identity, randomText } from "../identity/index.ts";
-import { accept, type Channel } from "./channel.ts";
-import { projectFingerprint, registeredProject } from "./projects.ts";
-import { type MachineStore, peerId, revokeGrant, revokePeer, type State } from "./state.ts";
+import { accept, authentic, type Channel, refusal } from "./channel.ts";
+import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
+import { GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, revokeGrant, revokePeer, type State } from "./state.ts";
 import { envelope, type FixtureReport, opening, request, response, sameProject, type Selection } from "./wire.ts";
 
 const INVITE_MS = 120_000;
 const SESSION_MS = 15_000;
 const REPORT_MS = 90_000;
-const SESSIONS = 128;
+const SESSIONS_PER_PEER = 6;
+const UNVERIFIED_SESSIONS = 12;
 
 type Request = z.infer<typeof request>;
 type Response = z.infer<typeof response>;
 interface Report { grant: string; peer: string; target: Selection; snapshot: FixtureReport; seen: number }
-
-export function stillRegistered(home: string, saved: Selection): boolean {
-  try { return sameProject(registeredProject(home, saved.id), saved); }
-  catch { return false; }
-}
+interface Session { channel: Channel | null; client: string; scope: string; unverified: boolean; origin: string; until: number }
 
 export class Refused extends Error {}
 
 /** Receiver-side sessions and reports never outlive this server. */
 export class Receiver {
   #invite: { origin: string; secret: string; until: number } | null = null;
-  readonly #sessions = new Map<string, { channel: Channel; origin: string; until: number }>();
+  readonly #sessions = new Map<string, Session>();
   readonly #rate = new Map<string, { until: number; count: number }>();
   readonly #latest = new Map<string, Report>();
   readonly #seen = new Map<string, number>();
   readonly #upgrade = new Set<string>();
+  readonly #paused = new Set<string>();
   readonly #store: MachineStore;
   readonly #identity: Identity;
   readonly #now: () => number;
@@ -55,29 +53,49 @@ export class Receiver {
     return Buffer.from(JSON.stringify({ version: 1, origin: address, key: this.#identity.publicKey, secret })).toString("base64url");
   }
 
-  start(address: string, input: z.infer<typeof opening>) {
+  async start(address: string, input: z.infer<typeof opening>) {
     const now = this.#now();
     for (const [id, row] of this.#sessions) if (row.until <= now) this.#sessions.delete(id);
-    if (this.#sessions.size >= SESSIONS || !this.#budget("hello", 120)) throw new Refused("Machine requests exceeded their limit.");
+    if (this.#sessions.size >= PEER_LIMIT * SESSIONS_PER_PEER + UNVERIFIED_SESSIONS) throw new Refused("Machine requests exceeded their limit.");
     const { client, scope } = input.hello;
     const state = this.#store.read();
     const peer = state.peers.find(peer => peer.role === "receive" && peer.key === client && peer.origin === address);
+    const known = scope.kind !== "pair" && peer?.relationship === scope.relationship;
+    if (!this.#budget(known ? client + "/admission" : "unverified", known ? 240 : 60)) throw new Refused("Machine requests exceeded their limit.");
+    if (!authentic(address, input)) throw new Refused("Machine pairing or proof refused.");
+    if (input.hello.server !== this.#identity.publicKey) return refusal(this.#identity, address, input);
     const pairing = scope.kind === "pair" && this.#invite?.origin === address && this.#invite.until > now && (!peer || (peer.revoked && !peer.notify));
-    if (!pairing && (scope.kind === "pair" || peer?.relationship !== scope.relationship)) throw new Refused("Machine pairing or proof refused.");
-    const { answer, channel } = accept(this.#identity, address, input, randomUUID(), this.#versions);
-    const budgetKey = pairing ? "pair" : JSON.stringify([client, scope]);
-    if (!this.#budget(budgetKey, pairing ? 12 : 35)) throw new Refused("Machine requests exceeded their limit.");
-    this.#sessions.set(channel.id, { channel, origin: address, until: now + SESSION_MS });
-    return answer;
+    if (!known && !pairing && scope.kind !== "peer") throw new Refused("Machine pairing or proof refused.");
+    const scopeKey = JSON.stringify(scope);
+    const sessions = [...this.#sessions.values()];
+    const count = sessions.filter(one => known ? one.client === client : one.unverified).length;
+    if (count >= (known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) ||
+        sessions.some(one => one.client === client && one.scope === scopeKey) ||
+        (known && !this.#budget(client + "/" + scopeKey, 35))) throw new Refused("Machine requests exceeded their limit.");
+    if (known && scope.kind === "grant" && !state.grants.some(grant => grant.id === scope.id && grant.peer === client) &&
+        !this.#budget(client + "/new-grant", 40)) throw new Refused("Machine requests exceeded their limit.");
+    const id = randomUUID();
+    const session: Session = { channel: null, client, scope: scopeKey, unverified: !known, origin: address, until: now + SESSION_MS };
+    this.#sessions.set(id, session);
+    try {
+      const { answer, channel } = await accept(this.#identity, address, input, id, this.#versions);
+      session.channel = channel;
+      return answer;
+    } catch (error) {
+      this.#sessions.delete(id);
+      throw error;
+    }
   }
 
-  exchange(address: string, input: z.infer<typeof envelope>) {
+  async exchange(address: string, input: z.infer<typeof envelope>) {
     const session = this.#sessions.get(input.id);
-    if (session?.origin !== address || session.until <= this.#now() || input.sequence !== 1) throw new Refused("Machine session expired or replayed.");
+    if (session?.origin !== address || session.until <= this.#now() || session.channel === null) throw new Refused("Machine session expired or replayed.");
     const { channel } = session;
-    const message = request.parse(channel.open("request", input));
     // One request and one response per key pair. A new exchange requires fresh mutual proof.
     this.#sessions.delete(input.id);
+    if (input.sequence !== 1) throw new Refused("Machine sequence refused.");
+    const message = request.parse(await channel.open("request", input));
+    if (session.until <= this.#now()) throw new Refused("Machine session expired.");
     const answer = this.#store.change(state => this.#apply(state, channel, address, message));
     return channel.seal("response", input.sequence, answer);
   }
@@ -93,7 +111,8 @@ export class Receiver {
       }
       const old = state.peers.findIndex(peer => peer.key === key);
       const previous = state.peers[old];
-      if (previous && (!previous.revoked || previous.notify)) throw new Refused("The old relationship must be revoked before pairing again.");
+      if (previous && (!previous.revoked || previous.notify || previous.acknowledge)) throw new Refused("The old relationship must be revoked before pairing again.");
+      if (!previous && state.peers.length >= PEER_LIMIT) throw new Refused("The receiver's machine limit is full.");
       const { relationship } = message;
       const paired = { key, label: message.label, role: "receive", origin: address, revoked: false, notify: false, relationship } as const;
       if (old < 0) state.peers.push(paired);
@@ -102,13 +121,15 @@ export class Receiver {
       return { status: "paired", label: state.label, relationship };
     }
     const peer = state.peers.find(peer => peer.key === key && peer.role === "receive" && peer.origin === address);
-    if (!peer || scope.kind === "pair" || scope.relationship !== peer.relationship) throw new Refused("Machine pairing required.");
+    if (!peer || scope.kind === "pair" || scope.relationship !== peer.relationship) {
+      if (scope.kind === "peer" && (message.action === "revoke" || message.action === "ack")) return { status: "revoked" };
+      throw new Refused("Machine pairing required.");
+    }
     if (scope.kind === "peer") {
       if (message.action === "revoke") {
         revokePeer(state, peer, false);
         peer.notify = false;
-      }
-      else if (message.action === "ack" && peer.revoked) peer.notify = false;
+      } else if (message.action === "ack" && peer.revoked) peer.notify = false;
       else if (message.action !== "check") throw new Refused("Machine request has the wrong scope.");
       if (!peer.revoked) this.#seen.set(key, this.#now());
       if (!state.label) throw new Refused("Machine label is missing.");
@@ -118,9 +139,11 @@ export class Receiver {
     let grant = state.grants.find(grant => grant.id === scope.id);
     if (grant && grant.peer !== peer.key) throw new Refused("Project grant refused.");
     if (!grant) {
-      if (message.action === "revoke") return { status: "revoked" };
+      if (message.action === "revoke" || message.action === "ack") return { status: "revoked" };
       if (message.action !== "offer") throw new Refused("Project grant refused.");
-      grant = { id: scope.id, peer: key, sender: message.project, receiver: null, revoked: false, notify: false };
+      const owned = state.grants.filter(grant => grant.peer === peer.key);
+      if (owned.filter(grant => !grant.revoked).length >= GRANT_LIMIT || owned.length >= GRANT_RECORD_LIMIT) throw new Refused("The sender's project limit is full.");
+      grant = { id: scope.id, peer: key, sender: message.project, receiver: null, approval: null, revoked: false, notify: false };
       state.grants.push(grant);
     }
     if (message.action === "offer" && !sameProject(grant.sender, message.project)) throw new Refused("Project selection changed.");
@@ -128,7 +151,16 @@ export class Receiver {
       revokeGrant(grant, false);
       grant.notify = false;
     }
-    if (grant.receiver && !grant.revoked && !stillRegistered(this.#store.home, grant.receiver)) revokeGrant(grant, true);
+    if (grant.receiver && !grant.revoked) {
+      const health = checkProject(this.#store.home, grant.receiver);
+      if (health === "changed") revokeGrant(grant, true);
+      else if (health === "unavailable") {
+        this.#paused.add(grant.id);
+        this.#latest.delete(grant.id);
+        return { status: "project-unavailable" };
+      }
+    }
+    this.#paused.delete(grant.id);
     if (grant.revoked) {
       if (message.action === "ack") grant.notify = false;
       this.#latest.delete(grant.id);
@@ -136,7 +168,7 @@ export class Receiver {
     }
     if (message.action === "pair" || message.action === "ack") throw new Refused("Machine request has the wrong scope.");
     this.#seen.set(key, this.#now());
-    if (!grant.receiver) {
+    if (!grant.receiver || !grant.approval) {
       if (message.action === "report") throw new Refused("Project grant awaits local approval.");
       return { status: "pending" };
     }
@@ -147,7 +179,8 @@ export class Receiver {
     }
     this.#upgrade.delete(grant.id);
     if (message.action === "report") {
-      if (message.version !== channel.version || !sameProject(grant.sender, message.project) || !sameProject(grant.receiver, message.receiver)) {
+      if (message.version !== channel.version || message.approval !== grant.approval ||
+          !sameProject(grant.sender, message.project) || !sameProject(grant.receiver, message.receiver)) {
         throw new Refused("Report did not match the approved project or feed version.");
       }
       this.#latest.set(grant.id, { grant: grant.id, peer: peerId(key), target: grant.receiver, snapshot: message.snapshot, seen: this.#now() });
@@ -155,7 +188,7 @@ export class Receiver {
     }
     const correlation = state.correlations.find(one => sameProject(one.project, grant.receiver));
     if (!correlation) throw new Refused("Project correlation key is unavailable.");
-    return { status: "approved", project: grant.receiver, correlation: correlation.key };
+    return { status: "approved", project: grant.receiver, approval: grant.approval, correlation: correlation.key };
   }
 
   approve(id: string, input: string): void {
@@ -170,6 +203,7 @@ export class Receiver {
         throw new Error("This machine already has an active grant for the registered project.");
       }
       grant.receiver = local;
+      grant.approval ??= randomUUID();
       if (!state.correlations.some(one => sameProject(one.project, local))) state.correlations.push({ project: local, key: randomText() });
     });
   }
@@ -177,22 +211,38 @@ export class Receiver {
   /** Local grants only. Called as part of live refresh and also before exposing the latest report. */
   refresh(): void {
     const saved = this.#store.read();
-    if (!saved.correlations.length && !saved.peers.some(peer => peer.role === "receive" && !peer.revoked)) return;
+    if (!saved.correlations.length && !saved.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
+      this.#latest.clear();
+      this.#seen.clear();
+      this.#paused.clear();
+      this.#upgrade.clear();
+      return;
+    }
     this.#store.change(state => {
-      const checked = new Map<string, boolean>();
+      const checked = new Map<string, ProjectHealth>();
       const current = (selection: Selection) => {
         const previous = checked.get(selection.generation);
         if (previous !== undefined) return previous;
-        const matches = stillRegistered(this.#store.home, selection);
+        const matches = checkProject(this.#store.home, selection);
         checked.set(selection.generation, matches);
         return matches;
       };
-      state.correlations = state.correlations.filter(one => current(one.project));
+      state.correlations = state.correlations.filter(one => current(one.project) !== "changed");
+      const active = new Set<string>();
       for (const grant of state.grants) {
-        if (!grant.revoked && grant.receiver && !current(grant.receiver) &&
-            state.peers.some(peer => peer.key === grant.peer && peer.role === "receive")) revokeGrant(grant, true);
-        if (grant.revoked) this.#latest.delete(grant.id);
+        if (grant.revoked || !grant.receiver || !state.peers.some(peer => peer.key === grant.peer && peer.role === "receive")) continue;
+        const health = current(grant.receiver);
+        if (health === "unavailable") this.#paused.add(grant.id);
+        else this.#paused.delete(grant.id);
+        if (health === "changed") revokeGrant(grant, true);
+        else if (health === "current") active.add(grant.id);
       }
+      for (const id of this.#latest.keys()) if (!active.has(id)) this.#latest.delete(id);
+      const peers = new Set(state.peers.filter(one => !one.revoked).map(one => one.key));
+      for (const key of this.#seen.keys()) if (!peers.has(key)) this.#seen.delete(key);
+      const known = new Set(state.grants.map(one => one.id));
+      for (const id of this.#upgrade) if (!known.has(id)) this.#upgrade.delete(id);
+      for (const id of this.#paused) if (!known.has(id)) this.#paused.delete(id);
     });
   }
 
@@ -211,7 +261,8 @@ export class Receiver {
     return grants.flatMap(grant => {
       const sender = peers.find(peer => peer.key === grant.peer && peer.role === "receive" && !peer.revoked);
       if (!sender || grant.revoked || (grant.receiver ? grant.receiver.id !== project : grant.sender.fingerprint !== fingerprint)) return [];
-      const activity = !grant.receiver ? "pending" : this.#upgrade.has(grant.id) ? "update required" : this.seen(sender.key) === null ? "offline" : "online";
+      const activity = !grant.receiver ? "pending" : this.#paused.has(grant.id) ? "project unavailable"
+        : this.#upgrade.has(grant.id) ? "update required" : this.seen(sender.key) === null ? "offline" : "online";
       return [{ grant: grant.id, peer: peerId(sender.key), name: sender.label, status: activity }];
     });
   }
@@ -222,13 +273,14 @@ export class Receiver {
   }
 
   needsUpdate(id: string): boolean { return this.#upgrade.has(id); }
+  paused(id: string): boolean { return this.#paused.has(id); }
 
   #budget(key: string, max: number): boolean {
     const now = this.#now();
     for (const [id, entry] of this.#rate) if (entry.until <= now) this.#rate.delete(id);
     const entry = this.#rate.get(key);
     if (!entry) {
-      if (this.#rate.size >= 512) return false;
+      if (this.#rate.size >= PEER_LIMIT * (GRANT_LIMIT + 42)) return false;
       this.#rate.set(key, { until: now + 60_000, count: 1 });
       return true;
     }

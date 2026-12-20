@@ -80,7 +80,7 @@ test("machine messages use exact write-only device routes, owner, origin and pro
   assert.ok(sharing?.receiver);
   sharing.receiver.invite(origin, "Office");
   const sender = new Identity();
-  const challenge = begin(sender, origin, identity.publicKey, { kind: "pair" });
+  const challenge = await begin(sender, origin, identity.publicKey, { kind: "pair" });
   const payload = challenge.opening;
   assert.equal(pc.hasRoute({ method: "POST", url: paths.hello }), false);
   assert.equal(server.hasRoute({ method: "GET", url: paths.hello }), false);
@@ -104,7 +104,7 @@ test("machine messages use exact write-only device routes, owner, origin and pro
   advance(15_001);
   const late = await server.inject({
     method: "POST", url: paths.exchange, headers,
-    payload: channel.seal("request", 1, { action: "check" }),
+    payload: await channel.seal("request", 1, { action: "check" }),
   });
   assert.equal(late.statusCode, 403);
   assert.equal((await server.inject({ method: "GET", url: "/api/events", headers })).statusCode, 401);

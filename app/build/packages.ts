@@ -11,6 +11,8 @@ export const REVIEWED_PACKAGES: ReadonlyMap<string, string> = new Map(Object.ent
   "@fastify/merge-json-schemas": "MIT",
   "@fastify/proxy-addr": "MIT",
   "@hookstate/core": "MIT",
+  "@hpke/common": "MIT",
+  "@hpke/core": "MIT",
   "@pinojs/redact": "MIT",
   "abstract-logging": "MIT",
   "ajv": "MIT",

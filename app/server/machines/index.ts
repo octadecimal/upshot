@@ -31,7 +31,7 @@ export const sharingStatus = z.strictObject({
   label: label.nullable(),
   peers: z.array(z.strictObject({
     id: hashSchema, label, role: z.enum(["send", "receive"]), origin, revoked: z.boolean(), notify: z.boolean(),
-    contact: z.number().nullable().optional(),
+    contact: z.number().nullable().optional(), problem: z.string().optional(),
     grants: z.array(z.strictObject({
       id: z.uuid(), sender: selection, receiver: selection.nullable(), revoked: z.boolean(), notify: z.boolean(),
       status: z.string().optional(),
@@ -66,8 +66,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     if (!result.success) throw new Error("Turn on verified, owner-only phone access before using this PC as a machine receiver.");
     return result.data;
   }
-  function authenticated<Result>(execute: (address: string) => Result): Result {
-    try { return execute(online()); }
+  async function authenticated<Result>(execute: (address: string) => Promise<Result>): Promise<Result> {
+    try { return await execute(online()); }
     catch { throw new Problem(403, "machine-refused", "This machine request could not be authenticated or its scope was refused."); }
   }
   const senderRoutes = [
@@ -96,11 +96,14 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
             const saved = store.read();
             const peers = status.peers.map(peer => {
               const key = saved.peers.find(one => peerId(one.key) === peer.id)?.key;
+              const outbound = sender.contact(peer.id);
               return {
-                ...peer, contact: peer.role === "send" ? sender.contact(peer.id)?.at ?? null : (key ? receiver.seen(key) : null),
+                ...peer, contact: peer.role === "send" ? outbound?.at ?? null : (key ? receiver.seen(key) : null),
+                problem: outbound?.status === "pairing required" ? "Pinned identity could not be verified. Check the receiver and pair again if its identity changed." : outbound?.status === "offline" ? "Receiver offline" : undefined,
                 grants: peer.grants.map(grant => {
                   const contact = sender.contact(grant.id);
-                  const status = receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required" : undefined;
+                  const status = receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required"
+                    : receiver.paused(grant.id) || contact?.status === "project-unavailable" ? "project unavailable" : undefined;
                   return { ...grant, status };
                 }),
               };

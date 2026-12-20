@@ -3,12 +3,11 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { Identity } from "../identity/index.ts";
-import { begin } from "./channel.ts";
-import { registeredProject } from "./projects.ts";
-import { stillRegistered } from "./receiver.ts";
-import { type Grant, type MachineStore, newGrant, type Peer, peerId, revokeGrant, revokePeer } from "./state.ts";
+import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
+import { checkProject, registeredProject } from "./projects.ts";
+import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, revokeGrant, revokePeer } from "./state.ts";
 import type { Transport } from "./transport.ts";
-import { envelope, fixtureReport, type FixtureReport, hello, invitation, paths, request, response, sameProject } from "./wire.ts";
+import { changedProof, envelope, fixtureReport, type FixtureReport, hello, invitation, paths, request, response, sameProject } from "./wire.ts";
 
 type Scope = z.infer<typeof hello>["scope"];
 type Request = z.infer<typeof request>;
@@ -19,7 +18,7 @@ const DEADLINE = 10_000;
 export class Sender {
   readonly #stop = new AbortController();
   readonly #work = new Map<string, AbortController>();
-  readonly #contacts = new Map<string, { at: number; status: string }>();
+  readonly #contacts = new Map<string, { at: number | null; status: string }>();
   readonly #keys = new Map<string, string>();
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
@@ -68,7 +67,8 @@ export class Sender {
     if (this.#paired) throw new Error("A machine pairing is already in progress.");
     const target = invitation.parse(JSON.parse(Buffer.from(code, "base64url").toString("utf8")));
     const choices = this.#store.read();
-    if (choices.peers.some(peer => !peer.revoked || (peer.key === target.key && peer.notify))) {
+    const reserved = (peer: Peer) => !peer.revoked || (peer.key === target.key && (peer.notify || peer.acknowledge));
+    if (choices.peers.some(reserved) || choices.peers.length >= PEER_LIMIT) {
       throw new Error("Revoke the previous machine relationship before pairing. Retry its pending revocation on contact.");
     }
     this.#paired = true;
@@ -85,7 +85,7 @@ export class Sender {
       if (answer.status !== "paired" || answer.label === name || answer.relationship !== relationship) throw new Error("The receiver did not confirm this pairing. Check the invitation and machine names.");
       const remoteLabel = answer.label;
       this.#store.change(state => {
-        if (state.peers.some(peer => !peer.revoked || (peer.key === target.key && peer.notify))) throw new Error("The local sharing role changed while pairing.");
+        if (state.peers.some(reserved) || state.peers.length >= PEER_LIMIT) throw new Error("The local sharing role changed while pairing.");
         const peer: Peer = { ...destination, label: remoteLabel, role: "send", revoked: false, notify: false };
         state.peers = state.peers.filter(one => one.key !== peer.key);
         state.peers.push(peer);
@@ -101,9 +101,10 @@ export class Sender {
       if (!peer) throw new Error("The receiver changed. Review the destination and approve sharing again.");
       const selection = registeredProject(this.#store.home, project, true);
       if (selection.fingerprint !== fingerprint) throw new Error("The origin changed. Review the new fingerprint before approving sharing.");
-      const active = state.grants.filter(grant => grant.peer === peer.key && !grant.revoked);
+      const owned = state.grants.filter(grant => grant.peer === peer.key);
+      const active = owned.filter(grant => !grant.revoked);
       if (active.some(grant => grant.sender.id === selection.id)) throw new Error("Revoke the existing grant before requesting another for this project.");
-      if (active.length >= 16) throw new Error("This receiver already has 16 project grants. Revoke one before adding another.");
+      if (active.length >= GRANT_LIMIT || owned.length >= GRANT_RECORD_LIMIT) throw new Error("The project grant limit is full. Revoke an active project or deliver pending revocations.");
       const grant = newGrant(peer, selection);
       state.grants.push(grant);
       return grant.id;
@@ -126,7 +127,7 @@ export class Sender {
 
   correlation(id: string): string | undefined {
     const grant = this.#store.read().grants.find(one => one.id === id);
-    if (!grant || grant.revoked || !stillRegistered(this.#store.home, grant.sender)) return undefined;
+    if (!grant || grant.revoked || checkProject(this.#store.home, grant.sender) !== "current") return undefined;
     return this.#keys.get(id);
   }
 
@@ -135,12 +136,13 @@ export class Sender {
     const state = this.#store.read();
     const grant = state.grants.find(one => one.id === id && !one.revoked);
     const peer = state.peers.find(one => one.key === grant?.peer && !one.revoked && one.role === "send");
-    if (!peer || !grant?.receiver || this.#work.has(id)) return false;
+    if (!peer || !grant?.receiver || !grant.approval || this.#work.has(id)) return false;
     const target = grant.receiver;
+    const approval = grant.approval;
     try {
       const answer = await this.#forGrant(peer, grant, version => {
         if (version === null) throw new Error("Update required on both machines before sharing this feed.");
-        return { action: "report", version, project: grant.sender, receiver: target, snapshot: fixtureReport.parse(snapshot) };
+        return { action: "report", version, project: grant.sender, receiver: target, approval, snapshot: fixtureReport.parse(snapshot) };
       });
       return answer?.status === "accepted";
     } catch { return false; }
@@ -158,7 +160,7 @@ export class Sender {
       this.#store.change(state => {
         for (const grant of state.grants) {
           if (!grant.revoked && state.peers.some(peer => peer.role === "send" && peer.key === grant.peer) &&
-              !stillRegistered(this.#store.home, grant.sender)) {
+              checkProject(this.#store.home, grant.sender) === "changed") {
             revokeGrant(grant, true);
             this.#keys.delete(grant.id);
           }
@@ -166,6 +168,10 @@ export class Sender {
       });
     }
     const { peers, grants } = this.#store.read();
+    const contacts = new Set([...peers.map(peer => peerId(peer.key)), ...grants.map(grant => grant.id)]);
+    for (const id of this.#contacts.keys()) if (!contacts.has(id)) this.#contacts.delete(id);
+    const currentGrants = new Set(grants.filter(grant => !grant.revoked).map(grant => grant.id));
+    for (const id of this.#keys.keys()) if (!currentGrants.has(id)) this.#keys.delete(id);
     const active = peers.filter(peer => peer.role === "send" && (!peer.revoked || peer.notify || peer.acknowledge));
     let success = true;
     for (const peer of active) {
@@ -205,8 +211,9 @@ export class Sender {
             success = false;
           }
         }
-      } catch {
-        this.#contacts.delete(peerId(peer.key));
+      } catch (error) {
+        const id = peerId(peer.key);
+        this.#contacts.set(id, { at: this.#contacts.get(id)?.at ?? null, status: error instanceof PeerProofRefused ? "pairing required" : "offline" });
         for (const grant of grants) if (grant.peer === peer.key) this.#keys.delete(grant.id);
         success = false;
       }
@@ -224,9 +231,12 @@ export class Sender {
       const current = state.grants.find(one => one.id === grant.id && one.peer === peer.key);
       if (!currentPeer || current?.revoked !== grant.revoked || !sameProject(current.sender, grant.sender)) return false;
       if (current.revoked) return current.notify || current.acknowledge === true;
-      if (stillRegistered(this.#store.home, current.sender)) return true;
-      revokeGrant(current, true);
-      this.#keys.delete(current.id);
+      const health = checkProject(this.#store.home, current.sender);
+      if (health === "current") return true;
+      if (health === "changed") {
+        revokeGrant(current, true);
+        this.#keys.delete(current.id);
+      } else this.#contacts.set(current.id, { at: this.#now(), status: "project-unavailable" });
       return false;
     });
     try {
@@ -247,14 +257,15 @@ export class Sender {
         }
         if (answer.status === "approved" && !current.revoked) {
           if (answer.project.fingerprint !== current.sender.fingerprint ||
-              (current.receiver && !sameProject(current.receiver, answer.project))) {
+              (current.receiver && (!sameProject(current.receiver, answer.project) || current.approval !== answer.approval))) {
             revokeGrant(current, true);
             return undefined;
           }
           current.receiver = answer.project;
+          current.approval = answer.approval;
           return answer.correlation;
         }
-        return answer.status === "accepted" ? this.#keys.get(grant.id) : undefined;
+        return answer.status === "accepted" || answer.status === "project-unavailable" ? this.#keys.get(grant.id) : undefined;
       });
       if (correlation === undefined) this.#keys.delete(grant.id);
       else this.#keys.set(grant.id, correlation);
@@ -275,15 +286,19 @@ export class Sender {
 
   async #exchange(peer: Pick<Peer, "origin" | "key">, scope: Scope, message: Request | ((version: number | null) => Request), ready = () => true, abort = this.#stop.signal): Promise<Answer> {
     const signal = AbortSignal.any([this.#stop.signal, abort, AbortSignal.timeout(DEADLINE)]);
-    const { opening, finish } = begin(this.#identity, peer.origin, peer.key, scope, this.#versions);
+    const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, this.#versions);
     const hello = await this.#transport(peer.origin, paths.hello, opening, signal);
     signal.throwIfAborted();
+    const changed = changedProof.safeParse(hello);
+    if (changed.success && changedIdentity(peer.origin, opening.hello, changed.data.key, changed.data.signature)) throw new PeerProofRefused();
     const channel = finish(hello);
     if (!ready()) throw new Error("Approval changed before sending.");
     const data = typeof message === "function" ? message(channel.version) : message;
-    const sealed = channel.seal("request", 1, data);
-    const readable = await this.#transport(peer.origin, paths.exchange, sealed, signal);
+    const sealed = await channel.seal("request", 1, data);
     signal.throwIfAborted();
-    return response.parse(channel.open("response", envelope.parse(readable)));
+    if (!ready()) throw new Error("Approval changed before sending.");
+    const readable = await this.#transport(peer.origin, paths.exchange, sealed, signal, ready);
+    signal.throwIfAborted();
+    return response.parse(await channel.open("response", envelope.parse(readable)));
   }
 }

@@ -1,8 +1,6 @@
-import {
-  createCipheriv, createDecipheriv, createHash, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync,
-  type KeyObject, verify,
-} from "node:crypto";
+import { createPublicKey, verify } from "node:crypto";
 
+import { Aes256Gcm, CipherSuite, DhkemP256HkdfSha256, HkdfSha256 } from "@hpke/core";
 import { z } from "zod";
 
 import { proofText } from "../../shared/sign-in.ts";
@@ -12,10 +10,14 @@ import { envelope, hello, opening, reply, supported, type versions } from "./wir
 type Hello = z.infer<typeof hello>;
 type Reply = z.infer<typeof reply>;
 type Envelope = z.infer<typeof envelope>;
-const DOMAIN = "upshot machine channel 1";
 type Direction = "request" | "response";
+const DOMAIN = "upshot machine HPKE auth 1";
+const suite = new CipherSuite({ kem: new DhkemP256HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes256Gcm() });
 
-/** Domain-separated from browser proofs, with the origin and both parties in the signed transcript. */
+export class PeerProofRefused extends Error {
+  constructor() { super("The receiver could not prove its pinned identity. Check the installation and pair again if its identity changed."); }
+}
+
 function signedText(origin: string, name: string, message: unknown): string {
   return JSON.stringify([DOMAIN, origin, name, message]);
 }
@@ -30,9 +32,10 @@ function check(key: string, origin: string, name: string, message: unknown, sign
   } catch { return false; }
 }
 
-function ephemeral() {
-  const { privateKey, publicKey } = generateKeyPairSync("x25519");
-  return { privateKey, text: publicKey.export({ format: "der", type: "spki" }).toString("base64url") };
+async function ephemeral() {
+  const keys = await suite.kem.generateKeyPair();
+  const text = Buffer.from(await suite.kem.serializePublicKey(keys.publicKey)).toString("base64url");
+  return { keys, text };
 }
 
 export function commonVersion(a: z.infer<typeof versions>, b: z.infer<typeof versions>): number | null {
@@ -40,62 +43,62 @@ export function commonVersion(a: z.infer<typeof versions>, b: z.infer<typeof ver
   return common.length ? Math.max(...common) : null;
 }
 
-export function begin(identity: Identity, origin: string, server: string, scope: Hello["scope"], activity = supported) {
-  const key = ephemeral();
+export async function begin(identity: Identity, origin: string, server: string, scope: Hello["scope"], activity = supported) {
+  const key = await ephemeral();
   const hello: Hello = { client: identity.publicKey, server, ephemeral: key.text, nonce: randomText(), scope, feeds: { activity } };
   const signature = identity.prove(DOMAIN, "hello", signedText(origin, "hello", hello));
   return {
     opening: { hello, signature },
     finish: (value: unknown) => {
-      const { signature, ...answer } = reply.parse(value);
-      if (!check(server, origin, "reply", [hello, answer], signature)) throw new Error("The receiver identity changed or could not be verified. Pair again only after checking the receiver.");
-      return channel(key.privateKey, answer.ephemeral, origin, hello, answer);
+      const { key: reported, signature, ...answer } = reply.parse(value);
+      if (reported !== server || !check(server, origin, "reply", [hello, answer], signature)) throw new PeerProofRefused();
+      return channel(key.keys, answer.ephemeral, origin, hello, answer);
     },
   };
 }
 
-export function accept(identity: Identity, origin: string, message: z.infer<typeof opening>, id: string, activity = supported) {
-  const { hello, signature } = message;
-  if (hello.server !== identity.publicKey || hello.client === identity.publicKey ||
-      !check(hello.client, origin, "hello", hello, signature)) throw new Error("Machine proof refused.");
-  const key = ephemeral();
+export function authentic(origin: string, { hello, signature }: z.infer<typeof opening>): boolean {
+  return hello.client !== hello.server && check(hello.client, origin, "hello", hello, signature);
+}
+
+/** A process at the pinned HTTPS origin can identify its current installation without accepting a request. */
+export function refusal(identity: Identity, origin: string, { hello }: z.infer<typeof opening>) {
+  const key = identity.publicKey;
+  return { key, signature: identity.prove(DOMAIN, "different-installation", signedText(origin, "different-installation", [hello, key])) };
+}
+
+export function changedIdentity(origin: string, hello: Hello, key: string, signature: string): boolean {
+  return key !== hello.server && check(key, origin, "different-installation", [hello, key], signature);
+}
+
+export async function accept(identity: Identity, origin: string, { hello }: z.infer<typeof opening>, id: string, activity = supported) {
+  const key = await ephemeral();
   const answer = { id, ephemeral: key.text, feeds: { activity } };
   return {
-    answer: { ...answer, signature: identity.prove(DOMAIN, "reply", signedText(origin, "reply", [hello, answer])) },
-    channel: channel(key.privateKey, hello.ephemeral, origin, hello, answer),
+    answer: { ...answer, key: identity.publicKey, signature: identity.prove(DOMAIN, "reply", signedText(origin, "reply", [hello, answer])) },
+    channel: channel(key.keys, hello.ephemeral, origin, hello, answer),
   };
 }
 
-function channel(privateKey: KeyObject, remote: string, origin: string, hello: Hello, answer: Omit<Reply, "signature">) {
-  const peer = createPublicKey({ key: Buffer.from(remote, "base64url"), format: "der", type: "spki" });
-  if (peer.asymmetricKeyType !== "x25519") throw new Error("Machine key agreement refused.");
-  const shared = diffieHellman({ privateKey, publicKey: peer });
-  const transcript = createHash("sha256").update(signedText(origin, "reply", [hello, answer])).digest();
-  const keys = {
-    request: Buffer.from(hkdfSync("sha256", shared, transcript, DOMAIN + " request", 32)),
-    response: Buffer.from(hkdfSync("sha256", shared, transcript, DOMAIN + " response", 32)),
-  };
-  const aad = (direction: Direction, sequence: number) => Buffer.from(JSON.stringify([DOMAIN, answer.id, hello.scope, direction, sequence]));
-  function nonce(sequence: number) {
-    const bytes = Buffer.alloc(12);
-    bytes.writeUInt32BE(sequence, 8);
-    return bytes;
-  }
+/** RFC 9180 Auth mode in both directions. Installation signatures pin the ephemeral public keys. */
+function channel(keys: Awaited<ReturnType<typeof ephemeral>>["keys"], remote: string, origin: string, hello: Hello, answer: Omit<Reply, "key" | "signature">) {
+  const info = (direction: Direction) => Buffer.from(signedText(origin, direction, [hello, answer]));
+  const aad = (sequence: number) => Buffer.from(JSON.stringify([answer.id, sequence]));
   return {
     id: answer.id, peer: hello.client, scope: hello.scope,
     version: commonVersion(hello.feeds.activity, answer.feeds.activity),
-    seal(direction: Direction, sequence: number, message: unknown): Envelope {
-      const cipher = createCipheriv("aes-256-gcm", keys[direction], nonce(sequence), { authTagLength: 16 });
-      cipher.setAAD(aad(direction, sequence));
-      const ciphertext = Buffer.concat([cipher.update(JSON.stringify(message), "utf8"), cipher.final()]).toString("base64url");
-      return envelope.parse({ id: answer.id, sequence, ciphertext, tag: cipher.getAuthTag().toString("base64url") });
+    async seal(direction: Direction, sequence: number, message: unknown): Promise<Envelope> {
+      const recipientPublicKey = await suite.kem.deserializePublicKey(Buffer.from(remote, "base64url"));
+      const { ct, enc } = await suite.seal({ recipientPublicKey, senderKey: keys, info: info(direction) },
+        Buffer.from(JSON.stringify(message)), aad(sequence));
+      return envelope.parse({ id: answer.id, sequence, ciphertext: Buffer.from(ct).toString("base64url"), enc: Buffer.from(enc).toString("base64url") });
     },
-    open(direction: Direction, message: Envelope): unknown {
+    async open(direction: Direction, message: Envelope): Promise<unknown> {
       if (message.id !== answer.id) throw new Error("Machine session changed.");
-      const cipher = createDecipheriv("aes-256-gcm", keys[direction], nonce(message.sequence), { authTagLength: 16 });
-      cipher.setAAD(aad(direction, message.sequence));
-      cipher.setAuthTag(Buffer.from(message.tag, "base64url"));
-      return JSON.parse(Buffer.concat([cipher.update(Buffer.from(message.ciphertext, "base64url")), cipher.final()]).toString("utf8"));
+      const senderPublicKey = await suite.kem.deserializePublicKey(Buffer.from(remote, "base64url"));
+      const plain = await suite.open({ recipientKey: keys, senderPublicKey, enc: Buffer.from(message.enc, "base64url"), info: info(direction) },
+        Buffer.from(message.ciphertext, "base64url"), aad(message.sequence));
+      return JSON.parse(Buffer.from(plain).toString("utf8"));
     },
   };
 }

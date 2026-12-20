@@ -113,6 +113,7 @@ Rules:
 - Keep machine publishing on its own authenticated, write-only routes. Existing browser and local command sessions grant no publishing authority.
 - Keep sessions, reports and sender correlation keys in memory. Scope receiver correlations to one project generation.
 - Commit revocations locally and exchange them with the pinned peer on contact. Reset a restored installation offline before using it again.
+- Use the fixture-only report path until Slice 3 supplies activity reports. Require both local T3 sampling permission and project sharing permission, and bind environment evidence only after the local reader verifies its target.
 
 ### Slice 3: Combine live work on PC and paired devices
 

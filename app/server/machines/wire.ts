@@ -5,6 +5,7 @@ import { hashSchema } from "../../shared/values.ts";
 
 export const origin = z.string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
 export const publicKey = z.string().regex(/^[\w-]{40,128}$/);
+const hpkeKey = z.string().regex(/^[\w-]{87}$/);
 export const signature = z.string().regex(/^[\w-]{86}$/);
 export const label = z.string().trim().min(1).max(64).regex(/^[^\p{C}]+$/u);
 export const selection = z.strictObject({ id: hashSchema, generation: z.uuid(), fingerprint: hashSchema });
@@ -23,16 +24,17 @@ const scope = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("grant"), id: z.uuid(), relationship: z.uuid() }),
 ]);
 export const hello = z.strictObject({
-  client: publicKey, server: publicKey, ephemeral: publicKey, nonce: secret, scope,
+  client: publicKey, server: publicKey, ephemeral: hpkeKey, nonce: secret, scope,
   feeds: z.strictObject({ activity: versions }),
 });
 export const opening = z.strictObject({ hello, signature });
 export const reply = z.strictObject({
-  id: z.uuid(), ephemeral: publicKey, feeds: hello.shape.feeds, signature,
+  id: z.uuid(), ephemeral: hpkeKey, feeds: hello.shape.feeds, key: publicKey, signature,
 });
+export const changedProof = z.strictObject({ key: publicKey, signature });
 export const envelope = z.strictObject({
   id: z.uuid(), sequence: z.int().positive().max(0xffff_ffff), ciphertext: z.string().max(48_000).regex(/^[\w-]+$/),
-  tag: z.string().regex(/^[\w-]{22}$/),
+  enc: hpkeKey,
 });
 export const invitation = z.strictObject({ version: z.literal(1), origin, key: publicKey, secret });
 /** The transport can be exercised before the activity report and its producer are connected. */
@@ -44,12 +46,12 @@ export const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("offer"), project: selection }),
   z.strictObject({ action: z.literal("revoke") }),
   z.strictObject({ action: z.literal("ack") }),
-  z.strictObject({ action: z.literal("report"), version: z.int().positive(), project: selection, receiver: selection, snapshot: fixtureReport }),
+  z.strictObject({ action: z.literal("report"), version: z.int().positive(), project: selection, receiver: selection, approval: z.uuid(), snapshot: fixtureReport }),
 ]);
 export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("paired"), label, relationship: z.uuid() }),
-  z.strictObject({ status: z.enum(["active", "pending", "revoked", "accepted", "update-required"]) }),
-  z.strictObject({ status: z.literal("approved"), project: selection, correlation: secret }),
+  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable"]) }),
+  z.strictObject({ status: z.literal("approved"), project: selection, approval: z.uuid(), correlation: secret }),
 ]);
 
 export const consent = "A guessed repository name can be checked against its fingerprint. Upshot sends the fingerprint, opaque project and registration IDs and approved assignment activity to the named receiver. Its operator, paired devices and anyone with host administrator or hosting-provider access may see the combined view. Latest reports stay in memory until superseded, expired or revoked. Pairing and local T3 sampling are separate permissions.";

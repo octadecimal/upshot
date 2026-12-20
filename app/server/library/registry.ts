@@ -144,18 +144,19 @@ export function openRegistry(home = homedir()) {
   const store = join(canonicalPath(home), '.upshot-dashboard');
   const directory = join(store, 'projects');
 
+  function record(name: string) {
+    const input = readLocalJson(join(directory, name));
+    if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
+    const entry = registrationSchema.safeParse(input).data;
+    if (entry === undefined || resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
+      throw new Error('Invalid dashboard registration.');
+    }
+    return entry;
+  }
+
   function records() {
     if (!privateDirectory(store) || !privateDirectory(directory)) return [];
-    return readdirSync(directory).filter(name => entryName.test(name)).sort().map(name => {
-      const input = readLocalJson(join(directory, name));
-      if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
-      const entry = registrationSchema.safeParse(input).data;
-      if (entry === undefined) throw new Error('Invalid dashboard registration.');
-      if (resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
-        throw new Error('Invalid dashboard registration.');
-      }
-      return entry;
-    });
+    return readdirSync(directory).filter(name => entryName.test(name)).sort().map(record);
   }
 
   function list(): RegistryEntry[] {
@@ -207,16 +208,23 @@ export function openRegistry(home = homedir()) {
       const entries = records();
       const { id, path } = find(input, entries);
       const entry = entries.find(one => one.id === id);
-      const info = gitPaths(path);
-      if (!entry || info?.top !== path) throw new Error('The registered Git repository is unavailable.');
-      const urls = runGitText(path, ['config', '--includes', '--null', '--get-all', 'remote.origin.url'], [], { maxBuffer: 16_384 }).split('\0');
-      const [url, end] = urls;
-      if (!url || end !== '' || urls.length !== 2) throw new Error('Choose one fetch URL for origin before approving sharing.');
+      if (!entry) throw new Error('The registered Git repository is unavailable.');
+      const url = sharingOrigin(path);
+      if (url === null) throw new Error('Choose one fetch URL for origin before approving sharing.');
       const generation = entry.generation ?? (approve ? randomUUID() : undefined);
       if (approve && !entry.generation) writePrivate(join(directory, id + '.json'), JSON.stringify({ ...entry, generation }));
       return { id, generation, url };
     };
     return approve ? change(read) : read();
+  }
+
+  /** A missing record or different generation is definitive. A failed read leaves the decision pending. */
+  function inspectSharing(id: string, generation: string): string | null {
+    const name = id + '.json';
+    if (!entryName.test(name) || !privateDirectory(store) || !privateDirectory(directory)) throw new Error('Registrations are unavailable.');
+    if (!statIfPresent(join(directory, name))) return null;
+    const entry = record(name);
+    return entry.generation === generation ? sharingOrigin(entry.path) : null;
   }
 
   function rotateGenerations() {
@@ -308,7 +316,21 @@ export function openRegistry(home = homedir()) {
     });
   }
 
-  return { store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, rotateGenerations };
+  return { store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, rotateGenerations };
+}
+
+function sharingOrigin(path: string): string | null {
+  if (gitPaths(path)?.top !== path) throw new Error('The registered Git repository is unavailable.');
+  let text: string;
+  try {
+    text = runGitText(path, ['config', '--includes', '--null', '--get-all', 'remote.origin.url'], [], { maxBuffer: 16_384 });
+  } catch (error) {
+    if (error instanceof Error && 'status' in error && error.status === 1) return null;
+    throw error;
+  }
+  const urls = text.split('\0');
+  const [url, end] = urls;
+  return url && end === '' && urls.length === 2 ? url : null;
 }
 
 export function linkedWorktreeKey(input: unknown, expectedProjectId: unknown, registryOrHome: Registry | string = homedir()) {

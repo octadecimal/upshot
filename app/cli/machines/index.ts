@@ -34,7 +34,7 @@ function show({ identity, label, peers }: z.infer<typeof sharingStatus>): string
   if (!peers.some(peer => !peer.revoked)) lines.push("Machine sharing is off.");
   for (const peer of peers) {
     lines.push([peer.label, peer.id, peer.origin, peer.revoked ? (peer.notify ? "revoked, notification pending" : "revoked")
-      : peer.role + (peer.contact == null ? ", offline or awaiting first contact" : ", last contact " + new Date(peer.contact).toISOString())].join(" | "));
+      : [peer.role, peer.problem, peer.contact == null ? "no verified contact" : "last contact " + new Date(peer.contact).toISOString()].filter(Boolean).join(", ")].join(" | "));
     for (const grant of peer.grants) {
       const state = grant.revoked ? (grant.notify ? "revoked, notification pending" : "revoked")
         : grant.status ?? (grant.receiver ? "approved | receiver project " + grant.receiver.id : "pending approval");
