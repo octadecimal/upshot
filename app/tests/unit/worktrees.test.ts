@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { readProject } from "../../server/builder/index.ts";
+import { needsYou } from "../../shared/attention.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
 import { commit, git, INDEX, plan, repository, temporaryFolder, write } from "./git-fixture.ts";
 
@@ -100,4 +101,48 @@ test("the text of each version is read whole, and no path leaves with it", () =>
   for (const path of [root, home]) {
     for (const form of [path, path.replaceAll("\\", "/"), path.replaceAll("\\", "\\\\")]) assert.ok(!JSON.stringify(result).includes(form), form);
   }
+});
+
+test("Needs you compares proposal text with the default commit in a registered checkout", () => {
+  const { root, worktree, read } = setUp();
+  const remote = join(root, "..", "origin.git");
+  git(root, "clone", "--quiet", "--bare", root, remote);
+  git(root, "remote", "add", "origin", remote);
+  git(root, "fetch", "--quiet", "origin");
+  git(root, "remote", "set-head", "origin", "main");
+  const title = "Waiting for review";
+  const files = { "docs/plans/proposal.md": plan(title, "proposed") };
+  const waiting = () => needsYou({ questions: [], replies: [], readPlans: [] }, [read().section]).plans.map(({ title: name }) => name);
+  git(root, "switch", "--quiet", "-c", "proposal");
+  write(root, files);
+  assert.deepEqual(waiting(), [title], "uncommitted on the registered branch");
+  commit(root, files);
+  assert.deepEqual(waiting(), [title], "committed on the registered branch");
+  const main = join(root, "..", "remote-checkout");
+  mkdirSync(main);
+  git(main, "clone", "--quiet", remote, main);
+  git(main, "fetch", "--quiet", root, "proposal");
+  git(main, "merge", "--squash", "FETCH_HEAD");
+  git(main, "commit", "--quiet", "-m", "docs: squash proposal");
+  git(main, "push", "--quiet", "origin", "main");
+  git(root, "fetch", "--quiet", "origin");
+  assert.deepEqual(waiting(), [], "exact proposal on the tracked default branch");
+  write(root, { "docs/plans/proposal.md": plan("Revised proposal", "proposed") });
+  assert.deepEqual(waiting(), ["Revised proposal"]);
+  const linked = worktree("linked-proposal");
+  commit(linked, { "docs/plans/linked.md": plan("Linked proposal", "proposed") });
+  assert.deepEqual(waiting(), ["Revised proposal", "Linked proposal"]);
+});
+
+test("without a remote, the local default commit still distinguishes pending proposal text", () => {
+  const { root, read } = setUp();
+  const waiting = () => needsYou({ questions: [], replies: [], readPlans: [] }, [read().section]).plans.map(({ title }) => title);
+  const files = { "docs/plans/proposal.md": plan("Local proposal", "proposed") };
+  write(root, files);
+  assert.deepEqual(waiting(), ["Local proposal"]);
+  commit(root, files);
+  assert.deepEqual(waiting(), []);
+  git(root, "switch", "--quiet", "-c", "plan-edit");
+  write(root, { "docs/plans/proposal.md": plan("Local edit", "proposed") });
+  assert.deepEqual(waiting(), ["Local edit"]);
 });

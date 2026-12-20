@@ -1080,8 +1080,8 @@ Rules:
   in chat. Replies and comments are scoped data.
 - Start capacity and cost checks with the records from the local quota
   command. Follow the provider fallback when usable evidence is missing.
-- Derive proposed plans needing review from unread worktree versions in the
-  existing project and inbox sections.
+- Compare unread proposal versions with the exact text in the locally known
+  default branch, regardless of which checkout supplied the proposal.
 
 ### Slice 19: Plan and routing tools in TypeScript
 

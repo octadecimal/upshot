@@ -102,10 +102,13 @@ this session's worktree is on when its launcher or the host made one for it,
 otherwise `build-<plan>`, or `build-batch` when the pick spans several plans.
 No name it creates or passes carries a prefix.
 
-Use the [dashboard inbox](../../references/dashboard-inbox.md) when asking
-the member a question and at its pickup checkpoints.
+If you talk directly with the member, post each question to the dashboard
+as well as in chat and pick up replies when you continue. Read the
+[dashboard inbox](../../references/dashboard-inbox.md) before your first question.
 
 ## 1. Choose the slices
+
+Take slice picks and merge policy in chat. Post a chat-only inbox marker.
 
 Fetch the default branch and work from it. Read `AGENTS.md` and
 `docs/plans.md`, then run the repository's `plans ready --all` and

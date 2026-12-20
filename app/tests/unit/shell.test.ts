@@ -53,16 +53,6 @@ test("a proposed plan that changed after it was read needs the person again", ()
   assert.deepEqual(needsYou(earlier, projects).plans.map(({ plan }) => plan), [read.plan]);
 });
 
-test("a proposal stops needing review when its text reaches the default branch", () => {
-  const { inbox, projects } = parts("busy");
-  assert.deepEqual(needsYou(inbox, projects).plans.map(({ plan }) => plan), ["hooks.md"]);
-  const merged = projects.map((project): ProjectSection => project.state !== "available" ? project : {
-    ...project,
-    planVersions: project.planVersions.map((version) => version.plan !== "hooks.md" ? version : { ...version, source: { kind: "default" } }),
-  });
-  assert.deepEqual(needsYou(inbox, merged).plans, []);
-});
-
 test("the limit that binds a pool is the emptiest one with a reading", () => {
   const quota = demos.get("busy")?.find((section) => section.name === "quota");
   assert.ok(quota);

@@ -67,6 +67,7 @@ interface GitFacts {
   inputs: string;
   parts: Map<string, unknown>;
   plans: unknown;
+  defaultPlans: unknown;
   worktrees: WorktreeFolder[];
   /** The plan texts of the last answer. */
   contents: Map<string, PlanContent>;
@@ -97,13 +98,13 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
   const entry = { id, name, path };
   const inputs = inspectInputs(home, registration).git;
   const before = remembered.get(id);
-  const facts = !fresh && before?.inputs === inputs ? before : { inputs, parts: new Map<string, unknown>(), plans: null, worktrees: [], contents: new Map<string, PlanContent>() };
+  const facts = !fresh && before?.inputs === inputs ? before : { inputs, parts: new Map<string, unknown>(), plans: null, defaultPlans: null, worktrees: [], contents: new Map<string, PlanContent>() };
   const store = storeFolder(home);
   const { projects } = z.object({ projects: z.array(z.unknown()) }).parse(readObservations(store, [entry], now));
   const snapshot: unknown = buildDashboardSnapshot([entry], { ...capacityEvidence(store, now), workspacePoolIds: [], projects }, id, now, {
     buildInfo: BUILD_INFO,
     taskDetails: true,
-    onPlans: (plans: unknown) => { facts.plans = plans; },
+    onPlans: (plans: unknown, defaultPlans: unknown) => { facts.plans = plans; facts.defaultPlans = defaultPlans; },
     onWorktree: (worktree: unknown) => { facts.worktrees.push(worktreeFolderSchema.parse(worktree)); },
     remember: (part: string, read: () => unknown) => {
       if (!facts.parts.has(part)) facts.parts.set(part, read());
@@ -112,7 +113,9 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
     },
   });
   const sent = before?.contents;
-  const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees);
+  const { versions, contents } = readVersions(
+    loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees, loadedPlansSchema.nullable().parse(facts.defaultPlans),
+  );
   const folders = [path, home, ...facts.worktrees.map((worktree) => worktree.path)];
   const { section, reports, pools } = projectOf(snapshot, { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders });
   facts.contents = contents;

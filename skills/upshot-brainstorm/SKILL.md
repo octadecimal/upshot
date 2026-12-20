@@ -26,8 +26,9 @@ formal planning starts in this thread, and never rename a `Plan:`, `Build:`,
 `Batch:`, or `Slice` thread back. Without the capability, skip the rename and
 say nothing about it.
 
-Use the [dashboard inbox](../../references/dashboard-inbox.md) when asking
-the member a question and at its pickup checkpoints.
+If you talk directly with the member, post each question to the dashboard
+as well as in chat and pick up replies when you continue. Read the
+[dashboard inbox](../../references/dashboard-inbox.md) before your first question.
 
 ## Work through the choices
 

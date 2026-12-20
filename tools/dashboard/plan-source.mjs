@@ -304,6 +304,14 @@ function readBlobs(root, uniqueOids) {
   return blobs;
 }
 
+export function readDefaultPlanTexts(root, historyAnchor) {
+  let commitOid = historyAnchor?.commitOid;
+  if (!commitOid && readOptionalGitLine(root, ['remote']) === '') {
+    commitOid = resolveCommit(root, 'refs/heads/main') ?? resolveCommit(root, 'refs/heads/master');
+  }
+  return commitOid ? readRemoteRefPlans(root, commitOid).loaded ?? null : null;
+}
+
 function readRemoteRefPlans(root, commitOid) {
   let entries;
   try {

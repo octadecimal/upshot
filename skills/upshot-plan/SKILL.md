@@ -12,8 +12,9 @@ skill explicitly permits bounded subagent delegation and model selection.
 If you are already a dispatched worker, perform only your assigned task. Do not
 restart this workflow, create another planner, or broaden your authority.
 
-Use the [dashboard inbox](../../references/dashboard-inbox.md) when asking
-the member a question and at its pickup checkpoints.
+If you talk directly with the member, post each question to the dashboard
+as well as in chat and pick up replies when you continue. Read the
+[dashboard inbox](../../references/dashboard-inbox.md) before your first question.
 
 ## Resolve intent first
 
@@ -144,6 +145,7 @@ Use the user's latest intent:
 | Collaborative execution (default) | Present a concrete plan. Ask once only if implementation has not already been requested or approved; then deliver through a green PR. |
 | Auto, proceed autonomously, or work through to a green PR | State the plan and proceed within the authorized scope; do not request the same approval again. |
 
+Take the go-ahead to implement in chat. Post a chat-only inbox marker.
 Read [delivery authority and CI completion](../../references/ci-completion.md). An
 explicit plan-only, local-only, no-push, or no-PR request overrides the green-PR
 default and remains in force unless the user changes it. A normal "yes" or "go
