@@ -52,7 +52,7 @@ flowchart TD
     release --> confirmed{Does the publication pass the host checks?}
     followup(Follow-up or retry of a published release) --> confirmed
     confirmed -- no --> norefresh{{STOP: refresh nothing and report the host state}}
-    confirmed -- yes --> upshot{Is this Upshot, with no limit against refreshing?}
+    confirmed -- yes --> upshot{Does this Upshot release qualify for refresh?}
     upshot -- yes --> local[Refresh the existing installations on this machine]
     local --> linked{Is remote work allowed?}
     linked -- yes --> remote[Refresh each reachable linked machine once and record its outcome]
@@ -135,17 +135,21 @@ branch, release candidate stage, or CI version bump.
   breaking change. If the target was a patch or minor and the changes since
   the last final need a higher bump, propose that higher target at `beta.1`.
 - **Choose or promote.** "Promote" or a request for the target's final
-  version, such as "release 4.0.0", asks for promotion. For a bare "cut a
-  release", offer the next beta and promotion and wait for the user's choice.
+  version, such as "release 4.0.0", asks for promotion. When a beta is in
+  progress, a bare "cut a release" means offer the next beta and promotion
+  and wait for the user's choice. Otherwise it asks for a final release.
   A promotion can proceed with the default branch at the last beta tag.
   Consolidate the beta changes into one final entry and keep the beta
   entries. A promotion pull request changes only version files, the
   changelog, website, docs, and rebuilt `dist/`. If other changes landed
   since the last beta, list them in the step 1 summary and let the user
-  choose another beta or include those changes in the final release.
+  choose another beta or include those changes in the final release. If
+  including them requires a higher bump, explain why and propose the higher
+  target. Include those changes only at the higher target.
 - **Fix the previous final line.** For an urgent fix while the default
-  branch holds a beta, stop and propose a branch from the last final tag for
-  the user to approve.
+  branch holds a beta, stop and propose a branch from the last final tag
+  for the user to approve. Say how the fix will get back to the default
+  branch and explain the [refresh exception](#refresh-existing-upshot-installations).
 
 ### Audit and confirm
 
@@ -154,11 +158,10 @@ stale version badge, a skill, command, or feature list or count affected by
 the release, a changed install command, or an outdated screenshot or feature
 description. Read the deploy workflow. If merging a website change to the
 default branch deploys the site, say that the site updates at merge, before
-publication. During a beta, keep the website's version badge and install text
-on the last final release. If an install command follows the default branch,
-propose pointing it at the last final release. Bump all other version files
-to the full beta version. Update the badge and install text in the final
-release pull request.
+publication. During a beta, keep the website badge and install version text
+on the host's Latest final version and keep commands that follow the default
+branch as written. Bump all other version files to the full beta version.
+Update the badge and install version text in the final release pull request.
 
 Present one summary and ask one question:
 
@@ -167,7 +170,8 @@ Present one summary and ask one question:
 - the proposed version;
 - the version files to bump;
 - each website or docs fix proposed for the release pull request, and any
-  drift it cannot fix, such as a screenshot that needs capturing.
+  drift it cannot fix, such as a screenshot that needs capturing. For a beta,
+  say that new installs from the default branch get the beta.
 
 Ask the user to confirm or change the version and the website scope. Edit
 nothing and create no branch until they answer. Record the pending question
@@ -223,14 +227,15 @@ publishing: report the merge and ask for the publication authorization.
 - build each release asset with the repository's command;
 - create the release on the host with the changelog entry as its notes and
   the assets attached. Say whether it will be a prerelease, leaving the
-  last final release as Latest, or a final release that becomes Latest.
+  host's current Latest release in place, or a final release that becomes
+  Latest.
   Use `gh release create ... --prerelease` for a beta and
   `gh release create ... --latest` for a final release;
 - remove the temporary asset files afterwards;
-- for Upshot, once the host confirms the publication, refresh the existing
-  Upshot installations on this machine and on every reachable linked machine,
-  without a second prompt. Say when this installs a beta and name any limit
-  that narrows the refresh.
+- for Upshot releases that qualify for refresh, once the host confirms the
+  publication, refresh existing installations on this machine and on every
+  reachable linked machine, without a second prompt. Say when this installs
+  a beta and name any limit that narrows the refresh.
 
 The prompt also says that changes to downstream repositories are not included
 and, when in scope, will be asked about separately. Do only what the user
@@ -240,8 +245,10 @@ version bump and the changelog entry. Build the release from that commit.
 When a tag or a release for this version already exists, stop and report what
 exists: the tag's commit, the release's state, and its assets. Never move or
 delete a tag, overwrite an asset, or edit a published release without the
-user's instruction for that exact repair. When the user declines publication,
-leave the merged pull request in place and report what remains unpublished.
+user's instruction for that exact repair. Just before publishing a beta,
+record the host's Latest tag using the query in step 4. When the user
+declines publication, leave the merged pull request in place and report what
+remains unpublished.
 
 ## 4. Follow up the published release
 
@@ -257,10 +264,13 @@ git ls-remote <canonical remote> "refs/tags/<tag>" "refs/tags/<tag>^{}"
 ```
 
 An annotated tag's commit is on the `^{}` line. Check that `isPrerelease`
-matches the version. For a beta, use
-`gh release view --repo <owner>/<repo> --json tagName` to confirm that the
-host's Latest release is still the last final release. For any mismatch or
-missing publication, report what the host shows and stop before refresh.
+matches the version. Read the host's Latest release with
+`gh release view --repo <owner>/<repo> --json tagName,isPrerelease`.
+After a final release, require Latest to be this tag. After a beta, require
+Latest to match the tag recorded before publication. On a beta follow-up or
+retry without that record, require Latest to be a final release. For any
+mismatch or missing publication, report what the host shows and stop before
+refresh.
 
 A request to follow up or retry a release that is already published starts
 here. Without a recorded merge commit, take it from the merged release pull
@@ -273,6 +283,10 @@ This part applies only when the published repository is the canonical
 `octadecimal/upshot`. The Publish authorization covers it, so do not ask
 again. It refreshes installations that exist. It never installs Upshot where
 it is absent, and never edits a project, a pin, or global instructions.
+
+For a hotfix published from the previous final line, skip the refresh and
+report why. Upshot-update targets `main`, so it would install from `main`
+instead of installing the hotfix.
 
 The user's limits still win. Under `local-only`, refresh this machine and
 record the linked machines as skipped for that reason, without discovering or

@@ -30,7 +30,7 @@ that other projects install.
   that bumps the version across the plugin manifests, `package.json`,
   `docs/install.md`, `site/index.html`, and `tests/test_package.py` and
   updates [CHANGELOG.md](CHANGELOG.md). A beta keeps the badge and install
-  text in `site/index.html` on the last final release.
+  version text in `site/index.html` on the host's Latest final release.
 - Publishing a release and changing another repository need separate
   authorization. Never infer either from green CI.
 - The repository is `octadecimal/upshot`. Never create a repository under the
