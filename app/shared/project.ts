@@ -1,4 +1,4 @@
-import { runningNow } from "./timeline/index.ts";
+import { isRunning, runningNow } from "./timeline/index.ts";
 import { z } from "zod";
 
 import { planSliceSchema, planStateSchema, planVersionSchema } from "./plan.ts";
@@ -45,6 +45,10 @@ export const taskSchema = z.object({
   rationale: line,
   learning: z.object({ summary: z.string(), detail: line }).nullable(),
   poolIds: z.array(z.string()),
+  machine: z.string().nullable().optional(),
+  machineGroup: z.string().optional(),
+  expiresAt: countSchema.optional(),
+  planKey: planNameSchema.optional(),
 });
 export type Task = z.infer<typeof taskSchema>;
 
@@ -122,12 +126,27 @@ export const sourcesSchema = z.object({
 export const activeCountSchema = z.object({ coverage: z.enum(["complete", "incomplete"]), verified: countSchema });
 export const progressSchema = z.object({ completed: countSchema, total: countSchema, inProgress: countSchema });
 
+const machineWaitSchema = z.object({
+  id: z.string(), machine: z.string(), sliceRef: sliceRefSchema,
+  state: z.enum(["ci", "approval", "dependency"]), at: countSchema, expiresAt: countSchema,
+});
+export type MachineWait = z.infer<typeof machineWaitSchema>;
+
+const sharingSchema = z.object({
+  sources: z.array(z.object({ name: z.string(), status: z.string(), lastContact: countSchema.nullable(), expiresAt: countSchema.optional() })),
+  waits: z.array(machineWaitSchema),
+  localOnly: z.boolean(),
+  receiver: z.object({ origin: z.string().regex(/^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/), expiresAt: countSchema }).nullable(),
+});
+export type ProjectSharing = z.infer<typeof sharingSchema>;
+
 const identity = { id: hashSchema, name: z.string() };
-/** The section `project:<id>`. A project whose data could not be read says why and holds nothing else. */
+/** Local plans and current activity can be available independently. */
 export const projectSectionSchema = z.discriminatedUnion("state", [
   z.object({
     ...identity,
     state: z.literal("available"),
+    sharing: sharingSchema.optional(),
     progress: progressSchema.nullable(),
     activeCount: activeCountSchema,
     decision: z.object({ title: z.string(), detail: line, checklist: z.array(z.string()) }).nullable(),
@@ -146,7 +165,8 @@ export const projectSectionSchema = z.discriminatedUnion("state", [
     worktrees: z.array(worktreeSchema),
     poolIds: z.array(z.string()),
   }),
-  z.object({ ...identity, state: z.literal("unavailable"), reason: z.enum(["invalid-data", "no-answer"]) }),
+  z.object({ ...identity, state: z.literal("unavailable"), reason: z.enum(["invalid-data", "no-answer"]),
+    sharing: sharingSchema.optional(), tasks: z.array(taskSchema).optional() }),
 ]);
 export type ProjectSection = z.infer<typeof projectSectionSchema>;
 export type AvailableProject = Extract<ProjectSection, { state: "available" }>;
@@ -169,7 +189,7 @@ export type OverviewSection = z.infer<typeof overviewSectionSchema>;
 export function overviewOf(projects: readonly ProjectSection[]): OverviewSection {
   const rows = projects.map((project) => project.state === "available"
     ? { id: project.id, name: project.name, state: project.state, progress: project.progress, activeCount: { coverage: project.activeCount.coverage, verified: runningNow(project, null).count } }
-    : { id: project.id, name: project.name, state: project.state, progress: null, activeCount: { coverage: "incomplete" as const, verified: 0 } });
+    : { id: project.id, name: project.name, state: project.state, progress: null, activeCount: { coverage: "incomplete" as const, verified: project.tasks?.filter(isRunning).length ?? 0 } });
   return {
     projects: rows,
     activeCount: {
@@ -177,4 +197,24 @@ export function overviewOf(projects: readonly ProjectSection[]): OverviewSection
       verified: rows.reduce((sum, row) => sum + row.activeCount.verified, 0),
     },
   };
+}
+
+/** Cached activity keeps its original expiry, even when the stream is unavailable. */
+export function expireProjectActivity(project: ProjectSection, now: number): ProjectSection {
+  const sharing = project.sharing;
+  if (!sharing) return project;
+  const tasks = project.tasks?.filter(row => row.expiresAt === undefined || row.expiresAt > now) ?? [];
+  const waits = sharing.waits.filter(row => row.expiresAt > now);
+  const sources = sharing.sources.map(row => row.expiresAt !== undefined && row.expiresAt <= now && row.status !== "offline"
+    ? { ...row, status: "offline" } : row);
+  const receiver = sharing.receiver && sharing.receiver.expiresAt > now ? sharing.receiver : null;
+  if (tasks.length === (project.tasks?.length ?? 0) && waits.length === sharing.waits.length
+      && receiver === sharing.receiver && sources.every((row, i) => row === sharing.sources[i])) return project;
+  const next = { ...sharing, waits, receiver, sources };
+  return project.state === "available"
+    ? { ...project, sharing: next, tasks, activeCount: {
+      verified: tasks.filter(isRunning).length,
+      coverage: sources.every(row => row.status === "current") ? project.activeCount.coverage : "incomplete",
+    } }
+    : { ...project, sharing: next, tasks };
 }

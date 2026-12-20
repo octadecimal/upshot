@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { activityReportSchema } from "../../shared/activity-report.ts";
 import { randomTextSchema as secret } from "../../shared/sign-in.ts";
-import { hashSchema } from "../../shared/values.ts";
+import { countSchema, hashSchema } from "../../shared/values.ts";
 
 export const origin = z.string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
 export const publicKey = z.string().regex(/^[\w-]{40,128}$/);
@@ -37,21 +38,19 @@ export const envelope = z.strictObject({
   enc: hpkeKey,
 });
 export const invitation = z.strictObject({ version: z.literal(1), origin, key: publicKey, secret });
-/** The transport can be exercised before the activity report and its producer are connected. */
-export const fixtureReport = z.strictObject({ fixture: label, current: z.boolean() });
-export type FixtureReport = z.infer<typeof fixtureReport>;
+export const REPORT_CONSENT = 1;
 export const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pair"), secret, label, relationship: z.uuid() }),
   z.strictObject({ action: z.literal("check") }),
-  z.strictObject({ action: z.literal("offer"), project: selection }),
+  z.strictObject({ action: z.literal("offer"), project: selection, consentVersion: z.literal(REPORT_CONSENT).optional() }),
   z.strictObject({ action: z.literal("revoke") }),
   z.strictObject({ action: z.literal("ack") }),
-  z.strictObject({ action: z.literal("report"), version: z.int().positive(), project: selection, receiver: selection, approval: z.uuid(), snapshot: fixtureReport }),
+  z.strictObject({ action: z.literal("report"), version: z.int().positive(), project: selection, receiver: selection, approval: z.uuid(), sentAt: countSchema, snapshot: activityReportSchema }),
 ]);
 export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("paired"), label, relationship: z.uuid() }),
-  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable"]) }),
+  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required"]) }),
   z.strictObject({ status: z.literal("approved"), project: selection, approval: z.uuid(), correlation: secret }),
 ]);
 
-export const consent = "A guessed repository name can be checked against its fingerprint. Upshot sends the fingerprint, opaque project and registration IDs and approved assignment activity to the named receiver. Its operator, paired devices and anyone with host administrator or hosting-provider access may see the combined view. Latest reports stay in memory until superseded, expired or revoked. Pairing and local T3 sampling are separate permissions.";
+export const consent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";

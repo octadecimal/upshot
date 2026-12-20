@@ -1,6 +1,6 @@
 import { hookstate, useHookstate } from "@hookstate/core";
 
-import type { ProjectSection } from "../../shared/project.ts";
+import { expireProjectActivity, overviewOf, type ProjectSection } from "../../shared/project.ts";
 import type { Section, SectionName } from "../../shared/sections.ts";
 import { DEFAULT_GENERAL, type General } from "../../shared/settings.ts";
 import { showTimesIn } from "../zone/index.ts";
@@ -142,7 +142,16 @@ function useSection(name: SectionName): Section | null {
 
 export function useOverview(): Found<"overview"> {
   const section = useSection("overview");
-  return section?.name === "overview" ? section : null;
+  const sections = useHookstate(held.sections);
+  const now = useNow();
+  if (section?.name !== "overview") return null;
+  const projects = section.data.projects.flatMap(({ id }) => {
+    const one = sections.nested(`project:${id}`).get({ noproxy: true });
+    return one && isProject(one) ? [one.data] : [];
+  });
+  const current = projects.map(project => expireProjectActivity(project, now));
+  return current.length === section.data.projects.length && current.some((project, i) => project !== projects[i])
+    ? { ...section, data: overviewOf(current) } : section;
 }
 
 export function useQuota(): Found<"quota"> {
@@ -177,16 +186,20 @@ export function useSettingsVersion(): number {
 
 export function useProject(id: string | null): Found<`project:${string}`> {
   const section = useSection(`project:${id ?? ""}`);
-  return section !== null && isProject(section) ? section : null;
+  const now = useNow();
+  if (section === null || !isProject(section)) return null;
+  const data = expireProjectActivity(section.data, now);
+  return data === section.data ? section : { ...section, data };
 }
 
 /** The sections of every listed project, in the overview's order. */
 export function useProjects(): ProjectSection[] {
   const overview = useOverview();
   const sections = useHookstate(held.sections);
+  const now = useNow();
   return (overview?.data.projects ?? []).flatMap(({ id }) => {
     const section = sections.nested(`project:${id}`).get({ noproxy: true });
-    return section !== undefined && isProject(section) ? [section.data] : [];
+    return section !== undefined && isProject(section) ? [expireProjectActivity(section.data, now)] : [];
   });
 }
 

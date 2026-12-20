@@ -53,7 +53,7 @@ export function runningWork({ listed, projects, inbox, projectId }: Sources): Ru
   const isWanted = ({ id }: { id: string }) => projectId === null || id === projectId;
   const available = projects.filter((project) => project.state === "available").filter(isWanted);
   const waits = inbox === null ? new Map<string, Wait>() : waitsOf(inbox, projects);
-  const all = available.map((project) => workOf(project, waits));
+  const all = projects.filter(isWanted).map((project) => workOf(project, waits));
   const work = all.flatMap((one) => one.work);
   const active = work.filter(({ wait }) => wait === null).sort((a, b) => timeOf(a.task?.startedAt) - timeOf(b.task?.startedAt));
   return {
@@ -88,8 +88,10 @@ function waitsOf(inbox: InboxSection, projects: readonly ProjectSection[]): Map<
     .flatMap((wait) => wait.question.sliceRef === null ? [] : [[placeOf(wait.question.projectId, wait.question.sliceRef), wait] as const]));
 }
 
-function workOf(project: AvailableProject, waits: ReadonlyMap<string, Wait>): { work: Work[]; unconfirmed: number } {
-  const { id, name, tasks, slices, plans } = project;
+function workOf(project: ProjectSection, waits: ReadonlyMap<string, Wait>): { work: Work[]; unconfirmed: number } {
+  const { id, name } = project;
+  const tasks = project.tasks ?? [];
+  const { slices, plans } = project.state === "available" ? project : { slices: [], plans: [] };
   const running = tasks.filter(isRunning);
   const describe = (key: string, task: Task | null, sliceRef: string | null, runs: boolean): Work => {
     const slice = slices.find(({ ref }) => ref === sliceRef) ?? null;
@@ -97,8 +99,8 @@ function workOf(project: AvailableProject, waits: ReadonlyMap<string, Wait>): { 
     const isShared = sliceRef !== null && running.filter((one) => one.sliceRef === sliceRef).length > 1;
     return {
       key: `${id} ${key}`, project: { id, name }, task, isRunning: runs, slice, title: (isShared ? task?.title : slice?.title) ?? task?.title ?? "",
-      planTitle: plans.find((plan) => plan.name === slice?.plan)?.title ?? null,
-      wait: sliceRef === null ? null : waits.get(placeOf(id, sliceRef)) ?? null,
+      planTitle: plans.find((plan) => plan.name === (slice?.plan ?? task?.planKey))?.title ?? null,
+      wait: slice === null || (runs && task?.machine !== undefined) ? null : waits.get(placeOf(id, slice.ref)) ?? null,
     };
   };
   const busy = new Set(running.map(({ sliceRef }) => sliceRef));

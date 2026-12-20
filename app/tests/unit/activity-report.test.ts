@@ -67,6 +67,7 @@ test("only the exact worker run matches across PCs in the same receiver project"
   const { assignments } = output;
   assert.deepEqual(assignments, [{
     kind: "current", assignmentKey: activityKey(correlationKey, "assignment", runId, task.id, task.attemptId),
+    runKey: activityKey(correlationKey, "coordinator-run", runId),
     reference: { kind: "slice", key: sliceRef }, state: "started", role: "implementation",
     execution: { source: "environment", key: activityKey(correlationKey, "environment", environment) },
     t3Key: activityKey(correlationKey, "t3-attempt", digest), observedAt: at, firstObservedAt: at,
@@ -80,7 +81,7 @@ test("only the exact worker run matches across PCs in the same receiver project"
   assert.equal(samples[0]?.t3Key, assignments[0]?.t3Key);
   assert.deepEqual(samples[0]?.execution, assignments[0]?.execution);
   assert.notEqual(samples[1]?.t3Key, assignments[0]?.t3Key);
-  assert.deepEqual(Object.keys(output).sort(), ["assignments", "grantId", "readHealth", "sampleHealth", "samples", "transitions", "version"]);
+  assert.deepEqual(Object.keys(output).sort(), ["assignments", "environments", "grantId", "readHealth", "sampleHealth", "samples", "transitions", "version"]);
   for (const privateText of [...Object.values(privateFields), task.id, task.attemptId, privateThread, privateRun, digest, environment, coordinator.id]) {
     assert.ok(!JSON.stringify(output).includes(privateText));
   }
@@ -97,12 +98,12 @@ test("a fresh verification of the pre-reset attempt cannot recover its old bindi
   publish(now - 4 * minute, [], [{ sliceRef, state: "reset", at: now - 4 * minute }]);
   publish(now - 3 * minute, [{ id: task.id, attemptId: task.attemptId, state: "started" }]);
   const report = read({ samples: [sample()] });
-  assert.deepEqual(report.assignments, []);
+  assert.equal(report.assignments[0]?.kind, "binding");
   assert.equal(report.samples.length, 1);
   publish(now - 2 * minute, [{ ...task, attemptId: "second", t3AttemptId: nextDigest, sliceRef }]);
   const retried = read({ samples: [sample(), sample({ attemptId: nextDigest })] });
-  assert.equal(retried.assignments.length, 1);
-  assert.equal(retried.assignments[0]?.t3Key, activityKey(correlationKey, "t3-attempt", nextDigest));
+  assert.equal(retried.assignments.length, 2);
+  assert.equal(retried.assignments.find(row => row.kind === "current")?.t3Key, activityKey(correlationKey, "t3-attempt", nextDigest));
   assert.equal(retried.samples.length, 1);
   assert.equal(retried.samples[0]?.t3Key, activityKey(correlationKey, "t3-attempt", digest));
 });
@@ -152,8 +153,9 @@ test("an expired start sends context for one hour until its own reset or termina
   publish(now - 4 * minute, [], [{ sliceRef, state: "reset", at: now - 4 * minute }], otherRun);
   const expired = read();
   assert.deepEqual(expired.assignments[0], {
-    kind: "binding", role: "implementation", reference: { kind: "slice", key: sliceRef }, observedAt: at,
+    kind: "binding", role: "implementation", reference: { kind: "slice", key: sliceRef }, observedAt: at, firstObservedAt: at,
     assignmentKey: activityKey(correlationKey, "assignment", runId, task.id, task.attemptId),
+    runKey: activityKey(correlationKey, "coordinator-run", runId),
     t3Key: activityKey(correlationKey, "t3-attempt", digest), execution: { source: "unknown" },
   });
   assert.equal(read({ now: now + 60 * minute }).assignments.length, 0);
@@ -164,8 +166,8 @@ test("an expired start sends context for one hour until its own reset or termina
   publish(now - 3 * minute, [], [{ sliceRef, state: "reset", at: now - 3 * minute }]);
   publish(now - 2 * minute, [], [{ sliceRef, state: "queued", at: now - 2 * minute }]);
   let report = read();
-  assert.equal(report.assignments.length, 1);
-  assert.equal(report.assignments[0]?.t3Key, activityKey(correlationKey, "t3-attempt", nextDigest));
+  assert.equal(report.assignments.length, 2);
+  assert.ok(report.assignments.some(row => row.kind === "binding" && row.t3Key === activityKey(correlationKey, "t3-attempt", nextDigest)));
   assert.deepEqual(report.transitions[0], {
     runKey: activityKey(correlationKey, "coordinator-run", runId), sliceRef,
     state: "queued", at: now - 2 * minute, lastResetAt: now - 3 * minute,
@@ -173,7 +175,7 @@ test("an expired start sends context for one hour until its own reset or termina
   publish(now - minute, [{ id: task.id, attemptId: "two", state: "completed" }]);
   report = read({ samples: [sample({ attemptId: nextDigest })] });
   assert.equal(report.samples.length, 0);
-  assert.equal(report.assignments[0]?.kind, "suppression");
+  assert.ok(report.assignments.some(row => row.kind === "suppression" && row.t3Key === activityKey(correlationKey, "t3-attempt", nextDigest)));
 });
 
 test("strict wire parsing and local read health reject malformed evidence without leaking it", () => {

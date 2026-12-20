@@ -83,6 +83,13 @@ export function Callouts({ node, projectId, inbox, zone }: { node: SliceNode; pr
   return (
     <>
       {questions.map((open) => <QuestionCallout key={open.question.id} open={open} />)}
+      {node.machineWaits?.length ? (
+        <ul className="flex flex-col gap-1 text-compact text-sub">
+          {node.machineWaits.map(wait => <li key={wait.id}><bdi>{wait.machine}</bdi> · {
+            wait.state === "ci" ? "Waiting for CI" : wait.state === "approval" ? "Waiting for approval" : "Waiting for a dependency"
+          }</li>)}
+        </ul>
+      ) : null}
       <QuietCallout tasks={tasks} zone={zone} />
       {isLeft ? <Callout title="A long wait"><p>{stageWord(node)} for {duration(waitedFor(segments, at))}.</p></Callout> : null}
     </>
@@ -201,7 +208,7 @@ export function TaskPicks({ tasks, slice, onPick }: TasksProps & { onPick: (task
     <ul aria-label="Tasks" className="flex flex-col gap-1.5">
       {tasks.map((task) => {
         const { word, detail } = taskState(task, at);
-        const title = [taskName(task, slice), ...task.model === null ? [] : [modelName(task.model)]].join(" · ");
+        const title = [taskName(task, slice), ...task.model === null ? [] : [modelName(task.model)], task.machine === undefined ? null : task.machine ?? "Machine unverified"].filter(Boolean).join(" · ");
         return <PickRow key={task.id} detail={detail ?? word} mark={<ProviderMark provider={providerOf(task)} />} title={title} onPick={() => { onPick(task); }} />;
       })}
     </ul>
@@ -216,7 +223,7 @@ export function TaskList({ tasks, slice, zone }: TasksProps & { zone: Zone }) {
       {tasks.map((task) => {
         const name = taskName(task, slice);
         const { word, detail } = taskState(task, at);
-        const about = [word, ...name === task.role ? [] : [task.role], ...task.model === null ? [] : [modelName(task.model)]].join(" · ");
+        const about = [word, ...name === task.role ? [] : [task.role], ...task.model === null ? [] : [modelName(task.model)], task.machine === undefined ? null : task.machine ?? "Machine unverified"].filter(Boolean).join(" · ");
         return (
           <li key={task.id} className="flex gap-3 rounded-2xl border border-edge bg-surface px-3.5 py-2.5">
             <span className="pt-0.5"><ProviderMark provider={providerOf(task)} /></span>

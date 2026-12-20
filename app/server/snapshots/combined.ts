@@ -1,0 +1,156 @@
+import type { ActivityAssignment, ActivityReport, ActivitySample, ActivityTransition } from "../../shared/activity-report.ts";
+import type { MachineWait } from "../../shared/project.ts";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+type Reference = Extract<ActivityAssignment, { kind: "current" }>["reference"];
+type Phase = Extract<ActivityAssignment, { kind: "current" }>["role"];
+type Sample = ActivitySample & { machine: string; expiresAt: number; source: string };
+
+export interface ActivitySource {
+  id: string;
+  name: string;
+  report: ActivityReport;
+  deadline: number;
+}
+
+interface Evidence {
+  source: ActivitySource;
+  row: ActivityAssignment;
+}
+
+export interface CombinedWork {
+  key: string;
+  source: string;
+  group: string | undefined;
+  reference: Reference;
+  role: Phase | "session";
+  state: "reserved" | "pending" | "started";
+  machine: string | null;
+  observedAt: number;
+  startedAt: number | undefined;
+  expiresAt: number;
+}
+
+function owner({ source, row }: Evidence): string {
+  return JSON.stringify([source.id, row.runKey, row.assignmentKey]);
+}
+
+function group(source: string, row: Pick<ActivityTransition, "runKey" | "sliceRef">): string {
+  return JSON.stringify([source, row.runKey, row.sliceRef]);
+}
+
+function matches({ source, row }: Evidence, sample: Sample): boolean {
+  if (row.t3Key !== sample.t3Key) return false;
+  if (row.execution.source === "reporter") return source.id === sample.source;
+  if (row.execution.source === "environment") {
+    return sample.execution.source === "environment" && sample.execution.key === row.execution.key;
+  }
+  return true;
+}
+
+function distinct(items: readonly string[]): string | null {
+  const [one] = items;
+  return one !== undefined && items.every(item => item === one) ? one : null;
+}
+
+function deadline(source: ActivitySource, observedAt: number, lifetime: number): number {
+  return Math.min(source.deadline, observedAt + lifetime);
+}
+
+/** Only validated, authenticated sources enter here. It owns no Git state and never writes observations. */
+export class CombinedActivity {
+  readonly #terminals = new Map<string, Evidence & { until: number }>();
+  readonly #resets = new Map<string, { source: string; at: number }>();
+  #wall = 0;
+  #tick = 0;
+
+  collect(sources: readonly ActivitySource[], now: number, tick: number, allowed = new Set(sources.map(source => source.id))) {
+    const at = this.#wall = Math.max(now, this.#wall + Math.max(0, tick - this.#tick));
+    this.#tick = tick;
+    const fresh = sources.filter(source => source.deadline > at);
+    const rows = fresh.flatMap(source => source.report.assignments.map(row => ({ source, row })));
+    const transitions = fresh.flatMap(source => source.report.transitions.map(row => ({ source, row })));
+    for (const [key, reset] of this.#resets) {
+      if (!allowed.has(reset.source) || reset.at + 2 * HOUR <= at) this.#resets.delete(key);
+    }
+    for (const { source, row } of transitions) {
+      const reset = row.state === "reset" ? row.at : row.lastResetAt;
+      const key = group(source.id, row);
+      if (reset !== undefined && reset + 2 * HOUR > at && reset > (this.#resets.get(key)?.at ?? -1)) {
+        this.#resets.set(key, { source: source.id, at: reset });
+      }
+    }
+    for (const [key, terminal] of this.#terminals) {
+      if (!allowed.has(terminal.source.id) || terminal.until <= at) this.#terminals.delete(key);
+    }
+    for (const evidence of rows) {
+      const { row } = evidence;
+      const until = row.observedAt + HOUR;
+      if (row.kind === "suppression" && until > at && !this.#terminals.has(owner(evidence))) {
+        this.#terminals.set(owner(evidence), { ...evidence, until });
+      }
+    }
+
+    const assignments = rows.flatMap(evidence => {
+      const { row, source } = evidence;
+      if (row.kind === "suppression" || row.observedAt + 2 * HOUR <= at || this.#terminals.has(owner(evidence))) return [];
+      const reset = row.reference.kind === "slice"
+        ? this.#resets.get(group(source.id, { runKey: row.runKey, sliceRef: row.reference.key }))?.at : undefined;
+      return [{ source, row, retired: reset !== undefined && row.firstObservedAt <= reset }];
+    });
+    const samples = fresh.flatMap(source => source.report.samples.flatMap(row => {
+      const expiresAt = deadline(source, row.observedAt, MINUTE);
+      return expiresAt <= at ? [] : [{ ...row, expiresAt, machine: source.name, source: source.id }];
+    }));
+    const byAttempt = Map.groupBy(samples, row => row.t3Key);
+    const candidates = Map.groupBy(assignments, ({ row }) => row.t3Key);
+    const endings = Map.groupBy(this.#terminals.values(), ({ row }) => row.t3Key);
+    const environment = Map.groupBy(fresh.flatMap(source => source.report.environments.map(key => ({ key, source }))), row => row.key);
+    const claimed = new Set<Sample>();
+    const work: CombinedWork[] = [];
+    for (const evidence of assignments) {
+      const { source, row, retired } = evidence;
+      const peers = row.t3Key === undefined ? [] : byAttempt.get(row.t3Key) ?? [];
+      const matching = peers.filter(sample => matches(evidence, sample)
+        && candidates.get(sample.t3Key)?.filter(candidate => matches(candidate, sample)).length === 1);
+      const match = matching.length === 1 ? matching[0] : undefined;
+      if (match) claimed.add(match);
+      if (retired) continue;
+      const runGroup = row.reference.kind === "slice"
+        ? group(source.id, { runKey: row.runKey, sliceRef: row.reference.key }) : undefined;
+      const expiry = deadline(source, row.observedAt, HOUR);
+      const bound = row.execution.source === "environment" ? environment.get(row.execution.key) ?? [] : [];
+      const machine = row.execution.source === "reporter" ? source.name : match?.machine
+        ?? distinct(bound.map(({ source }) => source.name));
+      const conflict = row.t3Key !== undefined && peers.some(sample => matches(evidence, sample)) && !match;
+      const owners = new Set((row.t3Key === undefined ? [] : candidates.get(row.t3Key) ?? [])
+        .filter(candidate => !candidate.retired).map(owner));
+      if (conflict || bound.length > 1 || (owners.size > 1 && !match)) continue;
+      if (row.kind === "current" && expiry > at) {
+        work.push({ key: row.assignmentKey, source: source.id, group: runGroup, reference: row.reference, role: row.role, state: row.state,
+          machine, observedAt: row.observedAt, startedAt: row.startedAt, expiresAt: expiry });
+      } else if (match) {
+        work.push({ key: row.assignmentKey, source: source.id, group: runGroup, reference: row.reference, role: row.role, state: match.state,
+          machine: match.machine, observedAt: row.observedAt, startedAt: undefined,
+          expiresAt: Math.min(match.expiresAt, source.deadline, row.observedAt + 2 * HOUR) });
+      }
+    }
+    for (const sample of samples) {
+      if (sample.boundOnly || claimed.has(sample)) continue;
+      const terminal = endings.get(sample.t3Key)?.filter(evidence => matches(evidence, sample));
+      const rivals = candidates.get(sample.t3Key)?.some(evidence => matches(evidence, sample));
+      if (!rivals && terminal?.length === 1 && byAttempt.get(sample.t3Key)?.length === 1) continue;
+      work.push({ key: sample.t3Key, source: sample.source, group: undefined, reference: { kind: "project" }, role: "session", state: sample.state,
+        machine: sample.machine, observedAt: sample.observedAt, startedAt: undefined, expiresAt: sample.expiresAt });
+    }
+    const waits: MachineWait[] = transitions.flatMap(({ source, row }) => {
+      const { state, sliceRef } = row;
+      const expiresAt = deadline(source, row.at, HOUR);
+      return expiresAt <= at || (state !== "ci" && state !== "approval" && state !== "dependency") ? [] : [{
+        id: group(source.id, row), machine: source.name, sliceRef, state, at: row.at, expiresAt,
+      }];
+    });
+    return { work, waits };
+  }
+}

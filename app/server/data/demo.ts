@@ -20,7 +20,7 @@ export interface DemoCoreOptions {
 }
 
 /** The same as `openDataCore`, over invented data whose clock stands still. */
-export function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "busy" }: DemoCoreOptions): DataCore {
+export function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "combined" }: DemoCoreOptions): DataCore {
   const demo = buildDemo(scenario, { content: readPlan, set: readPlanSet });
   let now = demo.now - STALE_FOR;
   const sections = new SectionStore(() => now);

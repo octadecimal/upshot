@@ -46,16 +46,31 @@ export function RunningScreen() {
   const cachedAt = useCachedTime();
   const countOf = (id: string | null) => (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount.verified ?? 0;
   const { quiet, running, waiting } = work;
+  const projects = useProjects().filter(({ id }) => project === null || id === project);
+  const machineWaits = projects.flatMap(one => (one.sharing?.waits ?? []).filter(wait =>
+    one.state !== "available" || !one.slices.some(slice => slice.ref === wait.sliceRef && ["merged", "superseded", "not kept"].includes(slice.state)))
+    .map(wait => ({ ...wait, project: one.name })));
   return (
     <Screen title="Running" top={isPhone ? <RunningTabs current="/running" /> : null}>
       {isPhone ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
-        {quiet.length + running.length + waiting.length === 0 ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} /></div> : null}
+        <MachineStatus projectId={project} />
+        {quiet.length + running.length + waiting.length + machineWaits.length === 0 ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} /></div> : null}
         {quiet.length === 0 ? null : (
           <Group count={quiet.length} title="Quiet too long"><ul className="flex flex-col gap-2.5">{quiet.map((one) => <QuietCard key={one.key} work={one} />)}</ul></Group>
         )}
         {running.length === 0 ? null : <Group count={running.length} title={cachedAt === null ? "Running" : `Running at ${cachedAt}`}><List>{running.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
         {waiting.length === 0 ? null : <Group count={waiting.length} title="Waiting"><List>{waiting.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
+        {machineWaits.length === 0 ? null : (
+          <Group count={machineWaits.length} title="Machine waits">
+            <List>{machineWaits.map(wait => (
+              <li className="border-hair px-3.5 py-2.75 text-sm not-first:border-t" key={wait.project + wait.id}>
+                <b>{wait.state === "ci" ? "Waiting for CI" : wait.state === "approval" ? "Waiting for approval" : "Waiting for a dependency"}</b>
+                <p className="text-compact text-sub">{wait.project} · {wait.sliceRef} · <bdi>{wait.machine}</bdi></p>
+              </li>
+            ))}</List>
+          </Group>
+        )}
         <Missing projectId={project} work={work} />
       </div>
     </Screen>
@@ -97,7 +112,7 @@ function Missing({ work: { gaps, unconfirmed }, projectId }: { work: RunningWork
       {old.map(({ id, name, since }) => (
         <p key={id}><b className="text-amber">Old data:</b> {name} could not be read again. Its tasks are as of {clockTime(Date.parse(since), now)}.</p>
       ))}
-      {unavailable === "" ? null : <p><b className="text-amber">Project unavailable:</b> {unavailable}. Tasks for these projects are missing.</p>}
+      {unavailable === "" ? null : <p><b className="text-amber">Project unavailable:</b> {unavailable}. Some activity may be missing.</p>}
       {partial === "" ? null : <p>{partial}. Only reported tasks are shown.</p>}
       {absent === "" ? null : <p>No task reports from {absent}.</p>}
       {gaps.map(({ id, name, sources }) => sources?.assignments === "stale"
@@ -136,5 +151,23 @@ export function RunningPanel() {
         : <ul className="flex flex-col gap-1.5">{rows.map((one) => <PanelRow key={one.key} work={one} />)}</ul>}
       <Missing projectId={null} work={work} />
     </>
+  );
+}
+
+function MachineStatus({ projectId }: { projectId: string | null }) {
+  const now = useNow();
+  const projects = useProjects().filter(({ id }) => projectId === null || id === projectId);
+  const sender = projects.find(row => row.sharing?.localOnly)?.sharing;
+  const away = projects.flatMap(({ id, name, sharing }) => (sharing?.sources ?? [])
+    .filter(row => row.status !== "current").map(row => ({ ...row, project: name, id })));
+  if (!sender && !away.length) return null;
+  return (
+    <div className="mt-3 flex flex-col gap-1.5 text-compact text-sub">
+      {sender ? <p><b>Local only</b>{sender.receiver ? <> · <a className="underline underline-offset-2" href={sender.receiver.origin}>Open combined dashboard</a></> : null}</p> : null}
+      {away.map((row, index) => (
+        <p key={row.id + String(index)}><bdi>{row.name}</bdi>{projectId === null ? ` · ${row.project}` : ""} · {row.status}
+          {row.lastContact === null ? "" : ` · Last contact ${clockTime(row.lastContact, now)}`}</p>
+      ))}
+    </div>
   );
 }

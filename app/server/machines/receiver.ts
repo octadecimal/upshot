@@ -2,21 +2,38 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 
 import { z } from "zod";
 
+import type { ActivityReport } from "../../shared/activity-report.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
 import { GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, revokeGrant, revokePeer, type State } from "./state.ts";
-import { envelope, type FixtureReport, opening, request, response, sameProject, type Selection } from "./wire.ts";
+import { envelope, opening, REPORT_CONSENT, request, response, sameProject, type Selection } from "./wire.ts";
 
 const INVITE_MS = 120_000;
 const SESSION_MS = 15_000;
-const REPORT_MS = 90_000;
+const REPORT_MS = 60_000;
+const CLOCK_TOLERANCE = 5_000;
 const SESSIONS_PER_PEER = 6;
 const UNVERIFIED_SESSIONS = 12;
 
 type Request = z.infer<typeof request>;
 type Response = z.infer<typeof response>;
-interface Report { grant: string; peer: string; target: Selection; snapshot: FixtureReport; seen: number }
+interface Report {
+  grant: string;
+  peer: string;
+  name: string;
+  target: Selection;
+  snapshot: ActivityReport;
+  seen: number;
+  sentAt: number;
+  receivedTick: number;
+}
+
+function evidenceFits(report: ActivityReport, limit: number): boolean {
+  return report.assignments.every(row => row.observedAt <= limit)
+    && report.samples.every(row => row.observedAt <= limit)
+    && report.transitions.every(row => row.at <= limit);
+}
 interface Session { channel: Channel | null; client: string; scope: string; unverified: boolean; origin: string; until: number }
 
 export class Refused extends Error {}
@@ -28,18 +45,21 @@ export class Receiver {
   readonly #rate = new Map<string, { until: number; count: number }>();
   readonly #latest = new Map<string, Report>();
   readonly #seen = new Map<string, number>();
+  readonly #reportSeen = new Map<string, number>();
   readonly #upgrade = new Set<string>();
   readonly #paused = new Set<string>();
   readonly #store: MachineStore;
   readonly #identity: Identity;
   readonly #now: () => number;
   readonly #versions: number[] | undefined;
+  readonly #tick: () => number;
 
-  constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[]) {
+  constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[], tick = () => performance.now()) {
     this.#store = store;
     this.#identity = identity;
     this.#now = now;
     this.#versions = versions;
+    this.#tick = tick;
   }
 
   invite(address: string, name: string): string {
@@ -178,12 +198,24 @@ export class Receiver {
       return { status: "update-required" };
     }
     this.#upgrade.delete(grant.id);
+    if (grant.consentVersion !== REPORT_CONSENT || (message.action === "offer" && message.consentVersion !== REPORT_CONSENT)) {
+      return { status: "consent-required" };
+    }
     if (message.action === "report") {
       if (message.version !== channel.version || message.approval !== grant.approval ||
           !sameProject(grant.sender, message.project) || !sameProject(grant.receiver, message.receiver)) {
         throw new Refused("Report did not match the approved project or feed version.");
       }
-      this.#latest.set(grant.id, { grant: grant.id, peer: peerId(key), target: grant.receiver, snapshot: message.snapshot, seen: this.#now() });
+      const { sentAt, snapshot } = message;
+      const seen = this.#now();
+      if (snapshot.grantId !== grant.id || Math.abs(sentAt - seen) > CLOCK_TOLERANCE
+          || !evidenceFits(snapshot, Math.min(seen, sentAt) + CLOCK_TOLERANCE)
+          || sentAt < (this.#latest.get(grant.id)?.sentAt ?? 0)) {
+        throw new Refused("The report clock or grant does not match.");
+      }
+      this.#latest.set(grant.id, { grant: grant.id, peer: peerId(key), name: peer.label,
+        target: grant.receiver, snapshot, seen, sentAt, receivedTick: this.#tick() });
+      this.#reportSeen.set(grant.id, seen);
       return { status: "accepted" };
     }
     const correlation = state.correlations.find(one => sameProject(one.project, grant.receiver));
@@ -204,6 +236,7 @@ export class Receiver {
       }
       grant.receiver = local;
       grant.approval ??= randomUUID();
+      grant.consentVersion = REPORT_CONSENT;
       if (!state.correlations.some(one => sameProject(one.project, local))) state.correlations.push({ project: local, key: randomText() });
     });
   }
@@ -214,6 +247,7 @@ export class Receiver {
     if (!saved.correlations.length && !saved.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
       this.#latest.clear();
       this.#seen.clear();
+      this.#reportSeen.clear();
       this.#paused.clear();
       this.#upgrade.clear();
       return;
@@ -240,7 +274,8 @@ export class Receiver {
       for (const id of this.#latest.keys()) if (!active.has(id)) this.#latest.delete(id);
       const peers = new Set(state.peers.filter(one => !one.revoked).map(one => one.key));
       for (const key of this.#seen.keys()) if (!peers.has(key)) this.#seen.delete(key);
-      const known = new Set(state.grants.map(one => one.id));
+      const known = new Set(state.grants.filter(one => !one.revoked).map(one => one.id));
+      for (const id of this.#reportSeen.keys()) if (!known.has(id)) this.#reportSeen.delete(id);
       for (const id of this.#upgrade) if (!known.has(id)) this.#upgrade.delete(id);
       for (const id of this.#paused) if (!known.has(id)) this.#paused.delete(id);
     });
@@ -249,11 +284,14 @@ export class Receiver {
   latest(): readonly Report[] {
     this.refresh();
     const now = this.#now();
-    for (const [id, report] of this.#latest) if (report.seen + REPORT_MS <= now) this.#latest.delete(id);
+    const tick = this.#tick();
+    for (const [id, report] of this.#latest) {
+      if (reportAge(report, now, tick) >= REPORT_MS) this.#latest.delete(id);
+    }
     return [...this.#latest.values()];
   }
 
-  expected(project: string): readonly { grant: string; peer: string; name: string; status: string }[] {
+  expected(project: string): readonly { grant: string; peer: string; name: string; status: string; lastContact: number | null }[] {
     this.refresh();
     const { peers, grants } = this.#store.read();
     let fingerprint: string | null = null;
@@ -262,9 +300,21 @@ export class Receiver {
       const sender = peers.find(peer => peer.key === grant.peer && peer.role === "receive" && !peer.revoked);
       if (!sender || grant.revoked || (grant.receiver ? grant.receiver.id !== project : grant.sender.fingerprint !== fingerprint)) return [];
       const activity = !grant.receiver ? "pending" : this.#paused.has(grant.id) ? "project unavailable"
-        : this.#upgrade.has(grant.id) ? "update required" : this.seen(sender.key) === null ? "offline" : "online";
-      return [{ grant: grant.id, peer: peerId(sender.key), name: sender.label, status: activity }];
+        : this.#upgrade.has(grant.id) ? "update required" : grant.consentVersion !== REPORT_CONSENT ? "consent required"
+        : this.#latest.has(grant.id) ? "online" : "offline";
+      return [{ grant: grant.id, peer: peerId(sender.key), name: sender.label, status: activity, lastContact: this.#reportSeen.get(grant.id) ?? null }];
     });
+  }
+
+  activity(project: string) {
+    const reports = this.latest().filter(row => row.target.id === project);
+    const sources = this.expected(project);
+    const state = this.#store.read();
+    const key = state.correlations.find(row => row.project.id === project)?.key;
+    return {
+      localName: state.label ?? "This PC", sources, reports,
+      key: key === undefined ? undefined : Buffer.from(key, "base64url"),
+    };
   }
 
   seen(key: string): number | null {
@@ -288,4 +338,9 @@ export class Receiver {
     entry.count++;
     return true;
   }
+}
+
+/** Age never falls when the receiver clock moves backward. A forward jump expires old work on wake. */
+export function reportAge(report: Pick<Report, "sentAt" | "seen" | "receivedTick">, now: number, tick: number): number {
+  return Math.max(tick - report.receivedTick, now - report.seen, 0) + Math.max(0, report.seen - report.sentAt);
 }

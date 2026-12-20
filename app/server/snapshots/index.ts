@@ -3,14 +3,18 @@ import { type AvailableProject, overviewOf, type ProjectSection } from "../../sh
 import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
 import type { SectionName } from "../../shared/sections.ts";
 import type { ActivityLog } from "../activity/index.ts";
+import { readLocalActivity, storeFolder } from "../builder/index.ts";
 import { versionKey } from "../plans/index.ts";
 import { type Cli, T3Sync } from "../t3-sync/index.ts";
 import type { Report, Sample, Scan, Target } from "../protocol/index.ts";
 import type { SectionStore } from "../sections/index.ts";
 import { NoAnswer, type NoAnswerReason, SnapshotClient } from "./client.ts";
+import { CombinedActivity } from "./combined.ts";
+import { type MachineActivity, sharedProject } from "./sharing.ts";
 import { type FolderWatcher, watchFolders } from "./watcher.ts";
 
 export type { FolderWatcher } from "./watcher.ts";
+export type { MachineActivity } from "./sharing.ts";
 
 const CHECK_MS = 5_000;
 const REBUILD_MS = 60_000;
@@ -22,6 +26,8 @@ interface Held {
   fingerprint: string;
   target?: Omit<Target, "root"> | undefined;
   stored?: ProjectSection;
+  live?: ProjectSection;
+  combined?: CombinedActivity;
   samples: Sample[];
   contents: Map<string, PlanContent>;
   pools: QuotaPool[];
@@ -47,6 +53,7 @@ export interface SnapshotOptions {
 export class Snapshots {
   readonly sync: T3Sync;
   #scan: Scan | undefined;
+  #machines: MachineActivity | undefined;
   readonly #options: SnapshotOptions;
   readonly #client: SnapshotClient;
   readonly #watcher: FolderWatcher;
@@ -72,7 +79,8 @@ export class Snapshots {
       held.fingerprint = "";
       // A hung or restarting worker must not extend a sample's lifetime.
       if (removed && held.stored) {
-        options.sections.set({ name: `project:${id}`, data: held.stored });
+        held.live = held.stored;
+        this.#publishProject(id, held);
         if (this.#scan) this.#publishOverview(this.#scan);
       }
       void this.#look();
@@ -84,7 +92,51 @@ export class Snapshots {
         void this.#look();
       }, BURST_MS).unref();
     });
-    this.#check = setInterval(() => { void this.#look(); }, CHECK_MS).unref();
+    this.#check = setInterval(() => {
+      this.#publishActivity();
+      void this.#look();
+    }, CHECK_MS).unref();
+  }
+
+  followMachines(machines: MachineActivity): void {
+    this.#machines = machines;
+    this.#publishActivity();
+  }
+
+  localActivity(projectId: string, grantId: string, correlationKey: Uint8Array) {
+    const held = this.#projects.get(projectId);
+    const now = this.#options.now();
+    return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
+      checkouts: held?.target?.checkouts ?? [], samples: held?.samples ?? [], sampleHealth: this.sync.health(projectId) });
+  }
+
+  #publishActivity(): void {
+    if (!this.#machines || this.#closed) return;
+    for (const [id, held] of this.#projects) {
+      this.#publishProject(id, held, true);
+    }
+    if (this.#scan) this.#publishOverview(this.#scan);
+  }
+
+  #publishProject(id: string, held: Held, activityOnly = false): void {
+    if (!held.live) return;
+    const { sections, now } = this.#options;
+    const name = `project:${id}` as const;
+    const before = sections.get(name);
+    let data = held.live;
+    if (this.#machines) {
+      try {
+        held.combined ??= new CombinedActivity();
+        data = sharedProject(data, this.#machines, held.combined, now(), (grant, key) => this.localActivity(id, grant, key));
+      } catch {
+        // A failed sharing read withdraws shared data while keeping the latest local projection.
+        held.combined = new CombinedActivity();
+      }
+    }
+    if (activityOnly && !data.sharing && (before === undefined || !("sharing" in before.data))) return;
+    if (activityOnly && before?.stale) {
+      sections.updateStale({ name, data });
+    } else sections.set({ name, data });
   }
 
   /** Builds everything again, and resolves when the sections have it. */
@@ -195,12 +247,16 @@ export class Snapshots {
         }),
         activeCount: { coverage: "incomplete" as const, verified: tasks.filter(task => task.active && task.evidence === "current").length },
       } : section;
-      sections.set({ name: `project:${id}`, data });
+      held.live = data;
+      this.#publishProject(id, held);
     } catch (error) {
       if (this.#isClosed() || held.samples !== samples) return;
       if (samples.length) held.fingerprint = "";
       if (this.#section(id)?.state === "available") sections.markStale(`project:${id}`, reasonOf(error));
-      else sections.set({ name: `project:${id}`, data: { id, name, state: "unavailable", reason: "no-answer" } });
+      else {
+        held.live = { id, name, state: "unavailable", reason: "no-answer" };
+        this.#publishProject(id, held);
+      }
     }
   }
 

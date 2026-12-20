@@ -2,17 +2,20 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { activityReportSchema, type ActivityReport } from "../../shared/activity-report.ts";
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
 import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, revokeGrant, revokePeer } from "./state.ts";
 import type { Transport } from "./transport.ts";
-import { changedProof, envelope, fixtureReport, type FixtureReport, hello, invitation, paths, request, response, sameProject } from "./wire.ts";
+import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject } from "./wire.ts";
 
 type Scope = z.infer<typeof hello>["scope"];
 type Request = z.infer<typeof request>;
 type Answer = z.infer<typeof response>;
-const CONTACT_INTERVAL = 15_000;
+const CONTACT_INTERVAL = 20_000;
+
+export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
 const DEADLINE = 10_000;
 
 export class Sender {
@@ -30,13 +33,15 @@ export class Sender {
   readonly #transport: Transport;
   readonly #now: () => number;
   readonly #versions: number[] | undefined;
+  readonly #report: LocalReports | undefined;
 
-  constructor(store: MachineStore, identity: Identity, transport: Transport, now: () => number, versions?: number[]) {
+  constructor(store: MachineStore, identity: Identity, transport: Transport, now: () => number, versions?: number[], report?: LocalReports) {
     this.#store = store;
     this.#identity = identity;
     this.#transport = transport;
     this.#now = now;
     this.#versions = versions;
+    this.#report = report;
   }
 
   start() {
@@ -56,9 +61,10 @@ export class Sender {
     if (!this.#started || this.#stop.signal.aborted) return;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
+      const began = Date.now();
       void this.poll().then(online => {
         this.#delay = online ? CONTACT_INTERVAL : Math.min(this.#delay * 2, 60_000);
-        this.#schedule(this.#delay);
+        this.#schedule(Math.max(0, this.#delay - (Date.now() - began)));
       });
     }, delay).unref();
   }
@@ -106,6 +112,7 @@ export class Sender {
       if (active.some(grant => grant.sender.id === selection.id)) throw new Error("Revoke the existing grant before requesting another for this project.");
       if (active.length >= GRANT_LIMIT || owned.length >= GRANT_RECORD_LIMIT) throw new Error("The project grant limit is full. Revoke an active project or deliver pending revocations.");
       const grant = newGrant(peer, selection);
+      grant.consentVersion = REPORT_CONSENT;
       state.grants.push(grant);
       return grant.id;
     });
@@ -125,6 +132,14 @@ export class Sender {
 
   contact(id: string) { return this.#contacts.get(id); }
 
+  destination(): { origin: string; expiresAt: number } | null | undefined {
+    const peer = this.#store.read().peers.find(one => one.role === "send" && !one.revoked);
+    if (!peer) return undefined;
+    const contact = this.contact(peerId(peer.key));
+    if (contact?.status !== "paired" || contact.at === null || contact.at + 60_000 <= this.#now()) return null;
+    return { origin: peer.origin, expiresAt: contact.at + 60_000 };
+  }
+
   correlation(id: string): string | undefined {
     const grant = this.#store.read().grants.find(one => one.id === id);
     if (!grant || grant.revoked || checkProject(this.#store.home, grant.sender) !== "current") return undefined;
@@ -132,17 +147,23 @@ export class Sender {
   }
 
   /** A caller supplies one current snapshot. Failure drops it and a later call must take a new snapshot. */
-  async sendReport(id: string, snapshot: FixtureReport): Promise<boolean> {
+  async sendReport(id: string, snapshot: ActivityReport): Promise<boolean> {
     const state = this.#store.read();
     const grant = state.grants.find(one => one.id === id && !one.revoked);
     const peer = state.peers.find(one => one.key === grant?.peer && !one.revoked && one.role === "send");
-    if (!peer || !grant?.receiver || !grant.approval || this.#work.has(id)) return false;
+    if (!peer || !grant?.receiver || !grant.approval || grant.consentVersion !== REPORT_CONSENT || this.#work.has(id)) return false;
     const target = grant.receiver;
     const approval = grant.approval;
     try {
       const answer = await this.#forGrant(peer, grant, version => {
         if (version === null) throw new Error("Update required on both machines before sharing this feed.");
-        return { action: "report", version, project: grant.sender, receiver: target, approval, snapshot: fixtureReport.parse(snapshot) };
+        const report = activityReportSchema.parse(snapshot);
+        if (report.grantId !== id) throw new Error("Report does not match its grant.");
+        const message = { action: "report", version, project: grant.sender, receiver: target, approval, sentAt: this.#now(), snapshot: report } as const;
+        // Leave room for the authenticated envelope and encoding under its existing wire limit.
+        return Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
+          ...message, snapshot: { ...report, readHealth: "partial", assignments: [], samples: [], transitions: [], environments: [] },
+        };
       });
       return answer?.status === "accepted";
     } catch { return false; }
@@ -203,9 +224,14 @@ export class Sender {
         // Sequential checks bound the number of connections, including when a PC has just come back.
         for (const grant of eligible) {
           try {
-            await this.#forGrant(peer, grant, () => grant.revoked
+            const answer = await this.#forGrant(peer, grant, () => grant.revoked
               ? { action: grant.notify ? "revoke" : "ack" }
-              : { action: "offer", project: grant.sender });
+              : { action: "offer", project: grant.sender, consentVersion: grant.consentVersion });
+            const key = this.#keys.get(grant.id);
+            if (this.#report && answer?.status === "approved" && key && grant.consentVersion === REPORT_CONSENT) {
+              const report = this.#report(grant.sender.id, grant.id, Buffer.from(key, "base64url"));
+              await this.sendReport(grant.id, report);
+            }
           } catch {
             this.#keys.delete(grant.id);
             success = false;
@@ -232,7 +258,7 @@ export class Sender {
       if (!currentPeer || current?.revoked !== grant.revoked || !sameProject(current.sender, grant.sender)) return false;
       if (current.revoked) return current.notify || current.acknowledge === true;
       const health = checkProject(this.#store.home, current.sender);
-      if (health === "current") return true;
+      if (health === "current") return current.consentVersion === grant.consentVersion;
       if (health === "changed") {
         revokeGrant(current, true);
         this.#keys.delete(current.id);

@@ -559,7 +559,7 @@ ages, history or manual publication. The demo and CLI snapshots never poll.
 Machine sharing starts off. The `dashboard machines` commands are available
 in builds with machine pairing. For a source checkout, run `npm run build`
 in `app/`, then use `node build/run.ts dashboard machines …` there. This
-part establishes the connection. The combined Running view comes separately.
+build combines approved activity automatically after both PCs approve.
 
 1. On the receiver, turn on the existing owner-only phone access. On both
    PCs, start the dashboard and register the project. Use matching standard
@@ -579,9 +579,17 @@ part establishes the connection. The combined Running view comes separately.
    sender identity and project fingerprint, then run `dashboard machines
    approve GRANT PROJECT` on the receiver and confirm the displayed values.
    Repeat this step for each project. The grant binds both registrations.
+   Revoke any grant from the earlier pairing-only build and create a fresh
+   offer under the current activity notice. The T3 reader remains a separate
+   opt-in on each PC.
 
 `dashboard machines status` shows the pinned peers and individual grants.
-An outage pauses sharing. After reconnect, the PCs check their pinned
+Open Running on the receiver or pair the laptop and phone as browser
+devices to see the same combined work. The sender labels its view “Local
+only” and links to the trusted receiver while it can verify that connection.
+A source that stops reporting shows its last contact. A failed or incomplete
+read shows separately. Work and waits still appear in Running if the receiver
+cannot resolve the plan or slice. An outage pauses sharing. After reconnect, the PCs check their pinned
 identities and existing grants again. An incompatible feed shows “update
 required.” A changed peer identity requires fresh pairing. If origins differ,
 check for an alias, fork or rename and match the URLs before requesting fresh

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { ActivityReport } from "../../shared/activity-report.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import type { Sample, Target } from "../protocol/index.ts";
 import { type Cli, desktopCli, listThreads, showThread } from "./reader.ts";
@@ -45,6 +46,7 @@ export class T3Sync {
   readonly #cli: Cli;
   readonly #samples = new Map<string, Sample[]>();
   readonly #offsets = new Map<string, number>();
+  readonly #health = new Map<string, { at: number; ok: boolean }>();
   #roots = new Map<string, Target>();
   #ready = false;
   #offset = 0;
@@ -77,6 +79,7 @@ export class T3Sync {
       if (target?.common !== before.common || target.root !== before.root) {
         this.#set(id, []);
         this.#offsets.delete(id);
+        this.#health.delete(id);
       } else {
         // Preserve registration identity across scans, never across removal and re-registration.
         before.checkouts = target.checkouts;
@@ -107,9 +110,17 @@ export class T3Sync {
         this.#lastSuccess = null;
         for (const id of this.#samples.keys()) this.#set(id, []);
         this.#offsets.clear();
+        this.#health.clear();
       }
     }
     return { enabled, lastSuccess: this.#lastSuccess, failed: this.#failed };
+  }
+
+  health(id: string): ActivityReport["sampleHealth"] {
+    if (!this.status().enabled) return "disabled";
+    const last = this.#health.get(id);
+    if (!last || this.#options.now() - last.at >= PERIOD * 2) return "unread";
+    return last.ok ? "ok" : "failed";
   }
 
   close(): void {
@@ -166,6 +177,7 @@ export class T3Sync {
     for (const [id, target] of selected) {
       if (this.#cancelled(signal)) return false;
       if (this.#roots.get(id) !== target) continue;
+      let complete = true;
       try {
         const rows = await listThreads(this.#cli, target, signal);
         if (this.#roots.get(id) !== target) continue;
@@ -182,7 +194,7 @@ export class T3Sync {
             if (sample) before.set(sample.sessionKey, sample);
             else before.delete(candidate.key);
           } catch {
-            if (this.#roots.get(id) === target) success = false;
+            if (this.#roots.get(id) === target) complete = false;
           }
         }
         if (this.#cancelled(signal)) return false;
@@ -191,8 +203,10 @@ export class T3Sync {
         this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2 && target.checkouts.includes(s.checkout))
           .sort((a, b) => a.observedAt - b.observedAt));
       } catch {
-        if (this.#roots.get(id) === target) success = false;
+        if (this.#roots.get(id) === target) complete = false;
       }
+      if (this.#roots.get(id) === target) this.#health.set(id, { at: this.#options.now(), ok: complete });
+      success &&= complete;
     }
     return success;
   }
