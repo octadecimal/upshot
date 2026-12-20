@@ -15,7 +15,7 @@ export function useRunningCount() {
   const qualifier = cachedAt !== null ? ` at ${cachedAt}` : hasOldProjects ? " with cached data" : "";
   const words = `${isPartial ? "At least " : ""}${count} running${qualifier}`;
   return {
-    text, words, phoneNote: isCached || verified > 0 ? text + qualifier : null, isCached,
+    text, words, phoneNote: isCached || isPartial || verified > 0 ? text + qualifier : null, isCached,
     label: cachedAt !== null ? `at ${cachedAt}` : hasOldProjects ? "cached" : "running",
     isSome: verified > 0,
   };

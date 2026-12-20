@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { AvailableProject } from "../../shared/project.ts";
 import {
-  activeSlices, cluster, milestonesIn, modelName, type Pin, type PlanNode, providerOf, rightNow, type SliceNode, timeOf, type Timeline,
+  cluster, milestonesIn, modelName, type Pin, type PlanNode, providerOf, rightNow, type SliceNode, timeOf, type Timeline,
 } from "../../shared/timeline/index.ts";
 import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
 import { linkTo } from "../frame/index.ts";
@@ -15,7 +15,7 @@ import { Pips, Ring } from "./marks.tsx";
 import { useMoving } from "./moving.tsx";
 import type { Selection } from "./selection.ts";
 import { type Subject, subjectOf } from "./subject.ts";
-import { countWords, duration, gapWords, pinName, stageWord, taskState, timeWords, type Zone } from "./words.ts";
+import { countWords, duration, gapWords, pinName, breakdown, stageWord, taskState, timeWords, type Zone } from "./words.ts";
 
 interface InspectorProps {
   project: AvailableProject;
@@ -159,7 +159,7 @@ function PlanCard({ subject: { plan: node }, project, onSelect, onClose }: CardP
     <Frame place={isComplete ? "Plan · complete" : "Plan"} title={plan.title} onClose={onClose}>
       <div className="flex flex-col gap-1.5 rounded-xl border border-edge bg-bg px-2.5 py-2">
         <Pips slices={slices} />
-        <p className="flex items-baseline justify-between gap-2 text-sub">{mergedWords(node)}<span className="font-mono text-xs font-semibold text-ink">{activeSlices(node)} active</span></p>
+        <p className="flex flex-col gap-1 text-sub">{mergedWords(node)}<span className="font-mono text-xs font-semibold text-ink">{breakdown(node)}</span></p>
       </div>
       {slices.length === 0 ? <p className="text-sub">This plan has no slices yet.</p> : (
         <Group title="Slices">
@@ -270,7 +270,7 @@ function GoneCard({ subject: { what, name }, onClose }: CardProps<"gone">) {
   return <Frame place={name === null ? "Nothing to show" : <span className="font-mono">{name}</span>} title={title} onClose={onClose}><p className="text-sub">{why}</p></Frame>;
 }
 
-const TILES = [["running", "text-mint", "running"], ["waiting", "text-amber", "waiting"], ["inReview", "text-violet", "in review"], ["merged", "text-merged", "merged"]] as const;
+const TILES = [["running", "text-mint", "running"], ["waiting", "text-amber", "waiting"], ["inReview", "text-sky", "in review"], ["merged", "text-merged", "merged"]] as const;
 
 function Overview({ project, timeline, inbox, plan, zone, onSelect }: InspectorProps) {
   const at = useDataTime();

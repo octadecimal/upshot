@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { Slice, Task } from "../../shared/project.ts";
-import { isLongWait, lastNote, modelName, type Next, type OpenQuestion, openQuestions, providerOf, type SliceNode, waitedFor } from "../../shared/timeline/index.ts";
+import { isLongWait, lastNote, modelName, type Next, type OpenQuestion, openQuestions, phaseDuration, providerOf, type SliceNode, waitedFor } from "../../shared/timeline/index.ts";
 import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
 import { linkTo } from "../frame/index.ts";
 import { buttonClass, Icon, ProviderMark, providerName } from "../ui/index.ts";
@@ -27,13 +27,19 @@ export function Group({ title, count = null, children }: { title: string; count?
 /** How far the slice is, and how long it has taken or took. */
 export function StateLine({ node }: { node: SliceNode }) {
   const at = useDataTime();
+  const queued = phaseDuration(node.segments, at, "queued");
+  const built = phaseDuration(node.segments, at, "implementation");
   const [first, last] = [node.segments[0], node.segments.at(-1)];
-  const took = first === undefined || last === undefined ? null : `${duration(Math.min(last.to, at) - first.from)} ${last.to === Infinity ? "so far" : "in all"}`;
+  const took = node.stage === "unknown" || first === undefined || last === undefined ? null : `${duration(Math.min(last.to, at) - first.from)} ${last.to === Infinity ? "so far" : "in all"}`;
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 phone:text-[0.9375rem]">
       <Ring stage={node.stage} />
       <b className="font-semibold" style={{ color: STAGE_COLORS[node.stage] }}>{stageWord(node)}</b>
       {took === null ? null : <span className="font-mono text-xs text-sub phone:text-compact">· {took}</span>}
+      <span className="basis-full text-xs text-sub phone:text-compact">
+        Queued {queued === null ? "–" : duration(queued)} · Built {built === null ? "–" : duration(built)}
+        {node.reportedAt === null ? null : ` · Coordinator reported ${duration(at - node.reportedAt)} ago`}
+      </span>
     </p>
   );
 }
@@ -78,7 +84,7 @@ export function Callouts({ node, projectId, inbox, zone }: { node: SliceNode; pr
     <>
       {questions.map((open) => <QuestionCallout key={open.question.id} open={open} />)}
       <QuietCallout tasks={tasks} zone={zone} />
-      {isLeft ? <Callout title="A long wait"><p>Nobody has worked on it for {duration(waitedFor(segments, at))}. The last task finished, and no other one began.</p></Callout> : null}
+      {isLeft ? <Callout title="A long wait"><p>{stageWord(node)} for {duration(waitedFor(segments, at))}.</p></Callout> : null}
     </>
   );
 }
@@ -142,11 +148,11 @@ const MERGES = { "on green": "When its checks pass", "after testing": "After you
 
 export function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone }: { node: SliceNode; zone: Zone }) {
   const now = useNow();
-  const start = segments[0]?.from ?? (slice.startedAt === null ? null : Date.parse(slice.startedAt));
+  const start = slice.startedAt === null ? segments[0]?.from ?? null : Date.parse(slice.startedAt);
   const models = new Set(tasks.flatMap(({ model }) => model === null ? [] : [modelName(model)]));
   return (
     <Facts>
-      <Fact name="Started">{start === null ? null : timeWords(start, now, zone)}</Fact>
+      <Fact name="Plan start">{start === null ? null : timeWords(start, now, zone)}</Fact>
       <Fact name="Merged">{mergedAt === null ? null : timeWords(mergedAt, now, zone)}</Fact>
       <Fact name={models.size === 1 ? "Model" : "Models"}>{models.size === 0 ? null : [...models].join(", ")}</Fact>
       <Fact name="Depends on">{slice.dependsOn.length === 0 ? null : slice.dependsOn.map(({ text, resolved }) => `${text}${resolved ? "" : " (not merged)"}`).join(", ")}</Fact>

@@ -1,4 +1,4 @@
-import type { Task } from "../shared/project.ts";
+import type { SliceReport, Task } from "../shared/project.ts";
 
 /** Minutes after the demo's clock. Everything that happened has a negative one. */
 export type Minutes = number;
@@ -27,6 +27,7 @@ export interface DemoSlice {
   to?: Minutes;
   pr?: number;
   tasks?: readonly DemoTask[];
+  reports?: readonly [Minutes, SliceReport["state"]][];
   dependsOn?: readonly number[];
   merge?: "on green" | "after testing";
   text?: string;

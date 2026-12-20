@@ -20,12 +20,15 @@ export function ProviderMark({ provider }: { provider: Provider }) {
   return <svg aria-label={name} className={`inline-block size-3 flex-none phone:size-[0.9375rem] ${color}`} role="img" viewBox="0 0 16 16">{shape}</svg>;
 }
 
-export type Stage = "not-started" | "planning" | "implementation" | "review" | "waiting" | "merged";
+export type Stage = "not-started" | "queued" | "unknown" | "failed" | "planning" | "implementation" | "review" | "waiting" | "merged";
 const STAGES: Readonly<Record<Stage, { name: string; color: string; look: string }>> = {
   "not-started": { name: "Not started", color: "text-dim", look: "" },
-  planning: { name: "Planning", color: "text-sky", look: "bg-conic from-current from-25% to-transparent to-0%" },
-  implementation: { name: "Implementation", color: "text-mint", look: "bg-conic from-current from-50% to-transparent to-0%" },
-  review: { name: "Review", color: "text-violet", look: "bg-conic from-current from-75% to-transparent to-0%" },
+  queued: { name: "Queued", color: "text-sub", look: "border-dashed" },
+  unknown: { name: "Unknown", color: "text-dim", look: "" },
+  failed: { name: "Failed", color: "text-rose", look: "" },
+  planning: { name: "Planning", color: "text-silver", look: "bg-conic from-current from-25% to-transparent to-0%" },
+  implementation: { name: "Building", color: "text-mint", look: "bg-conic from-current from-50% to-transparent to-0%" },
+  review: { name: "Reviewing", color: "text-sky", look: "bg-conic from-current from-75% to-transparent to-0%" },
   waiting: { name: "Waiting", color: "text-amber", look: "hatched" },
   merged: { name: "Merged", color: "text-merged", look: "bg-current" },
 };

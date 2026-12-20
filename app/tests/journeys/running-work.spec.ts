@@ -126,7 +126,8 @@ test("both Running views explain report gaps and recover when coverage is comple
   await openRunning(page, demo);
   const main = page.getByRole("main");
   const panel = page.getByRole("group", { name: "Running tasks" });
-  if (!isPhone(project.name)) await page.getByRole("button", { name: "At least 0 running" }).click();
+  if (isPhone(project.name)) await expect(page.getByRole("link", { name: "Running 0+" })).toBeVisible();
+  else await page.getByRole("button", { name: "At least 0 running" }).click();
   for (const view of isPhone(project.name) ? [main] : [main, panel]) {
     await expect(view).toContainText("No running task is known");
     await expect(view).toContainText(/Last task report from Atlas at \d\d:\d\d/);

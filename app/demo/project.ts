@@ -85,6 +85,7 @@ export function demoProject({ number, name, now, plans, worktreePlans = [], sess
     documents,
     section: {
       id, name, state: "available", ...set, slices, tasks, worktrees,
+      reports: [...described].flatMap(([sliceRef, slice]) => (slice.reports ?? []).map(([when, state]) => ({ sliceRef, state, at: Date.parse(at(when)) }))),
       plans: set.plans.map((plan) => ({ ...plan, startedAt: slices.find((slice) => slice.plan === plan.name)?.startedAt ?? null })),
       planVersions: documents.map(({ plan, source, title, state, hash }) => ({ plan, source, title, state, hash })),
       progress: { completed: count("merged"), total: slices.length, inProgress: count("in progress") },

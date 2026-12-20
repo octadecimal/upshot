@@ -77,10 +77,10 @@ test("each kind of thing on the Timeline has a card that explains it @smoke", as
 
   await title(page, STORE).click();
   await expect(heading(page)).toHaveText(STORE);
-  await expect(rail(page)).toContainText(/Implementation· 1h 51m so far/);
+  await expect(rail(page)).toContainText(/Building· 1h 51m so far/);
   await expect(rail(page)).toContainText("strict quota, and reference-in-use enforcement");
-  await expect(rail(page).getByRole("list", { name: "Phases" }).getByRole("listitem")).toHaveText([/^Planning17:57 to 18:0912m$/, /^Implementation18:09 to now1h 39m$/]);
-  await expect(fact(page, "Started")).toHaveText("17:57");
+  await expect(rail(page).getByRole("list", { name: "Phases" }).getByRole("listitem")).toHaveText([/^Planning17:57 to 18:0912m$/, /^Building18:09 to now1h 39m$/]);
+  await expect(fact(page, "Plan start")).toHaveText("17:57");
   await expect(fact(page, "Model")).toHaveText("Opus 5.5");
   await expect(fact(page, "Depends on")).toHaveText("Slice 1");
   await expect(fact(page, "Merge")).toHaveText("When its checks pass");
@@ -95,9 +95,9 @@ test("each kind of thing on the Timeline has a card that explains it @smoke", as
   await page.keyboard.press("Enter");
   await expect(heading(page)).toHaveText(/^Media library/);
   await expect(rail(page), "the pressed name is gone with its card").toBeFocused();
-  await expect(rail(page)).toContainText("1 of 6 slices merged3 active");
+  await expect(rail(page)).toContainText("1 of 6 slices merged1 building · 1 reviewing · 1 queued · 1 waiting · 1 unknown · 1 merged");
   await expect(rail(page).getByRole("list", { name: "Slices" }).getByRole("listitem")).toHaveCount(6);
-  await expect(pick(page, "#5 Admin storage telemetry dashboard")).toContainText("Not started");
+  await expect(pick(page, "#5 Admin storage telemetry dashboard")).toContainText("Queued");
   await expect(rail(page).getByRole("link", { name: "Open plan" })).toHaveAttribute("href", `/plan?project=${atlas}&plan=media.md`);
   await expectSoundAt(page, widths, "a plan");
 
@@ -223,7 +223,7 @@ test("a selected slice that merges or disappears says so, and the focus and the 
   await title(page, STORE).focus();
   await page.keyboard.press("Enter");
   const status = rail(page).getByRole("status").first();
-  await expect(status).toHaveText(`${STORE}: Implementation`);
+  await expect(status).toHaveText(`${STORE}: Building`);
   const before = await row(page, STORE).boundingBox();
 
   edit(demo, ({ slices, tasks }) => ({
@@ -367,6 +367,6 @@ away("while the server is away, the cards say from when they are", async ({ page
   await expect(heading(page)).toHaveText(/^At \d{2}:\d{2}$/);
   for (let tick = 0; tick < 7; tick++) await page.clock.runFor(10_000);
   await title(page, STORE).click();
-  await expect(rail(page).getByRole("list", { name: "Phases" }), "nobody knows whether it goes on").toContainText(/Implementation18:09 to 19:481h 39m/);
+  await expect(rail(page).getByRole("list", { name: "Phases" }), "nobody knows whether it goes on").toContainText(/Building18:09 to 19:481h 39m/);
   await expectSound(page, "a card without the server");
 });

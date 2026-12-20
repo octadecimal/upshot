@@ -1,7 +1,15 @@
+import { runningNow } from "./timeline/index.ts";
 import { z } from "zod";
 
 import { planSliceSchema, planStateSchema, planVersionSchema } from "./plan.ts";
 import { countSchema, hashSchema, planNameSchema, sliceRefSchema, timeSchema, tokenSchema } from "./values.ts";
+
+export const sliceReportSchema = z.object({
+  sliceRef: sliceRefSchema,
+  at: countSchema,
+  state: z.enum(["queued", "dependency", "ci", "approval", "resumed", "cancelled", "reset"]),
+});
+export type SliceReport = z.infer<typeof sliceReportSchema>;
 
 const time = timeSchema.nullable();
 const line = z.string().nullable();
@@ -17,10 +25,11 @@ export const taskSchema = z.object({
   source: z.enum(["t3", "claude-hook", "antigravity-hook", "codex-hook"]).nullable(),
   sliceRef: sliceRefSchema.nullable(),
   state: taskStateSchema,
-  /** Whether the state is one of the first three. A task runs now only when its evidence is also current. */
+  /** Whether the state is one of the first three. Only current started tasks run. */
   active: z.boolean(),
   evidence: z.enum(["current", "stale", "unverified"]),
   reportedAt: time,
+  queuedAt: time.optional(),
   /** What the task last said about its progress, and when. */
   note: line,
   noteAt: time,
@@ -131,6 +140,8 @@ export const projectSectionSchema = z.discriminatedUnion("state", [
     problems: z.array(z.string()),
     graph: graphSchema,
     tasks: z.array(taskSchema),
+    history: z.array(taskSchema).optional(),
+    reports: z.array(sliceReportSchema).optional(),
     milestones: z.array(milestoneSchema),
     worktrees: z.array(worktreeSchema),
     poolIds: z.array(z.string()),
@@ -154,10 +165,10 @@ export const overviewSectionSchema = z.object({
 });
 export type OverviewSection = z.infer<typeof overviewSectionSchema>;
 
-/** The overview follows from the projects, so that the two never disagree. */
+/** The app overview carries verified running tasks. Project snapshots retain the v1 active count. */
 export function overviewOf(projects: readonly ProjectSection[]): OverviewSection {
   const rows = projects.map((project) => project.state === "available"
-    ? { id: project.id, name: project.name, state: project.state, progress: project.progress, activeCount: project.activeCount }
+    ? { id: project.id, name: project.name, state: project.state, progress: project.progress, activeCount: { coverage: project.activeCount.coverage, verified: runningNow(project, null).count } }
     : { id: project.id, name: project.name, state: project.state, progress: null, activeCount: { coverage: "incomplete" as const, verified: 0 } });
   return {
     projects: rows,

@@ -48,8 +48,8 @@ test("the list groups slices by plan and leaves out merged ones until they are a
   await page.goto(`/list?project=${atlas}`);
   await expect(title(page)).toHaveText("List");
   const plan = main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Offline sync and conflict handling" }) });
-  await expect(plan).toContainText("1 of 5 merged · 3 in progress");
-  await expect(slice(plan, "sync/2")).toContainText("In progress · review");
+  await expect(plan).toContainText("1 of 5 merged · 3 running");
+  await expect(slice(plan, "sync/2")).toContainText("Reviewing");
   await expect(slice(plan, "sync/3")).toContainText("Waiting on you");
   await expect(slice(plan, "sync/5")).toContainText("Blocked");
   await expect(slice(plan, "sync/1")).toBeHidden();
@@ -344,7 +344,7 @@ test.describe("on a phone", () => {
     const project = (name: string) => main(page).locator("section").filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
     await expect(project("Atlas")).toContainText("5 pieces of work in the last 2 hours");
     const plan = (name: string) => main(page).getByRole("link").filter({ has: page.getByRole("heading", { name }) });
-    await expect(plan("Offline sync and conflict handling")).toContainText(/1 of 5 merged · 3 active.*1 question.*2 comments.*Also in sync-3/);
+    await expect(plan("Offline sync and conflict handling")).toContainText(/1 of 5 merged · 3 running.*1 question.*2 comments.*Also in sync-3/);
     await expect(plan("Search index rebuild")).toContainText("Quiet task");
     await expect(plan("Webhook delivery retries")).toContainText(/Proposed · not started.*New plan.*Only in plan-hooks/);
     await expect(main(page)).toContainText("Test key scopes before slice 2 goes on");
@@ -354,6 +354,23 @@ test.describe("on a phone", () => {
     await page.getByRole("link", { name: "Slices of Atlas" }).click();
     await expect(page).toHaveURL(`/list?project=${atlas}`);
     await expect(page.getByRole("link", { name: /^(Board|Graph)$/ }), "Board and Graph are not among a phone's views").toHaveCount(0);
+  });
+
+  test("recent work uses the Timeline colors for planning and review", async ({ page, demo }) => {
+    change(demo, atlas, (project) => ({
+      ...project,
+      tasks: project.tasks.map((task) => task.role === "Implementation" ? { ...task, role: "Planning" } : task),
+    }));
+    await page.goto(`/plans?project=${atlas}`);
+    await expect(main(page).locator("i.absolute.bg-silver").first()).toBeVisible();
+    await expect(main(page).locator("i.absolute.bg-sky").first()).toBeVisible();
+  });
+
+  test("an incomplete project with no known workers keeps its coverage cue", async ({ page, demo }) => {
+    change(demo, atlas, (project) => ({ ...project, activeCount: { coverage: "incomplete", verified: 0 }, tasks: [] }));
+    await page.goto(`/plans?project=${atlas}`);
+    const plan = main(page).getByRole("link").filter({ has: page.getByRole("heading", { name: "Offline sync and conflict handling" }) });
+    await expect(plan).toContainText("1 of 5 merged · 0+ running");
   });
 
   test("a finished plan steps back", async ({ page, demo }) => {

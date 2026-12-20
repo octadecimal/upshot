@@ -1,3 +1,4 @@
+import { currentStage } from "../../shared/timeline/index.ts";
 import type { Block, PlanSource } from "../../shared/plan.ts";
 import type { AvailableProject } from "../../shared/project.ts";
 import { linkTo } from "../frame/index.ts";
@@ -63,11 +64,12 @@ export function dependencyLink(view: View, { slice }: SliceHeader, text: string)
 /** How far a slice is. The plan says when it merged, and the agents' tasks say what they do now. */
 export function stageOf({ project, questions }: View, { ref, state }: SliceHeader["slice"]): Stage {
   if (state === "merged") return "merged";
+  if (state === "not kept" || state === "superseded") return "not-started";
   if (questions.has(ref)) return "waiting";
-  const roles = new Set(project.tasks.filter((task) => task.sliceRef === ref && task.active && task.evidence === "current").map(({ role }) => role));
-  if (roles.has("Review")) return "review";
-  if (roles.has("Implementation") || state === "in progress") return "implementation";
-  return roles.has("Planning") ? "planning" : "not-started";
+  const slice = project.slices.find(one => one.ref === ref);
+  if (!slice) return state === "in progress" ? "unknown" : "not-started";
+  const { stage } = currentStage(project, { ...slice, state });
+  return stage === "closed" ? "not-started" : stage;
 }
 
 /** The element on the page that an address means. */

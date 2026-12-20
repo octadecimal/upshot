@@ -1,9 +1,9 @@
 import { isInside, type Phase, type SliceNode, type Span } from "../../shared/timeline/index.ts";
-import { type ColorMode, PHASE_COLORS, PROVIDER_COLORS, UNKNOWN_COLOR } from "./colors.ts";
+import { type ColorMode, PHASE_COLORS, PROVIDER_COLORS } from "./colors.ts";
 import { duration, phaseWord } from "./words.ts";
 
 /** The shape of a bar, so that its color is never alone: stripes wait, an outline has no recorded task, and a low bar failed. */
-export type Look = "solid" | "tinted" | "hatched" | "outlined" | "low";
+export type Look = "solid" | "tinted" | "hatched" | "dashed" | "low";
 export type Cap = "live" | "quiet" | null;
 
 export interface Piece extends Span {
@@ -25,11 +25,10 @@ export function piecesOf({ slice, segments }: Pick<SliceNode, "slice" | "segment
     const isLast = index === segments.length - 1;
     const cap = !segment.isGrowing ? null : segment.isQuiet ? "quiet" : "live";
     const piece: Piece = { phase, from, to, since: from, cap, isFirst: index === 0, isLast, look: lookOf(phase, isTinted), color: PHASE_COLORS[phase] };
-    if (phase === "waiting" || phase === "failed") return [piece];
+    if (phase === "queued" || phase === "waiting" || phase === "failed") return [piece];
     if (isTinted) return [{ ...piece, color: PHASE_COLORS.merged }];
     if (mode === "plan") return [{ ...piece, color: planColor }];
     if (mode === "status" || phase === "merged") return [piece];
-    if (phase === "in-progress") return [{ ...piece, color: UNKNOWN_COLOR }];
     const parts: Piece[] = [];
     for (const run of segment.runs) {
       const color = PROVIDER_COLORS[run.provider];
@@ -48,7 +47,7 @@ export function piecesOf({ slice, segments }: Pick<SliceNode, "slice" | "segment
 export function lookOf(phase: Phase, isTinted: boolean): Look {
   if (phase === "waiting") return "hatched";
   if (phase === "failed") return "low";
-  if (phase === "in-progress") return "outlined";
+  if (phase === "queued") return "dashed";
   return isTinted || phase === "merged" ? "tinted" : "solid";
 }
 

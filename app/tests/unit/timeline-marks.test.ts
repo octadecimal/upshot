@@ -25,14 +25,14 @@ const codex = { harness: "codex", model: "gpt-5.4" };
 const everyPhase = nodeOf(aSlice("alpha/1"), [
   done("p", "09:40", "10:00", { role: "Planning", ...claude }), aTask("f", { state: "failed", startedAt: at("10:00"), endedAt: at("10:10"), ...codex }),
   done("i", "10:10", "11:00", claude), done("r", "11:00", "11:30", { role: "Review", ...codex }),
-]);
+], anInbox([aQuestion(1, "alpha/1", "11:30")]));
 const PLAN = "var(--plan)";
 const fills = (node: SliceNode, mode: ColorMode) => piecesOf(node, mode, PLAN).map(({ phase, look, color }) => [phase, look, color]);
 
 test("by status, each phase has its color, and only waiting is striped", () => {
   assert.deepEqual(fills(everyPhase, "status"), [
-    ["planning", "solid", "var(--color-sky)"], ["failed", "low", "var(--color-rose)"], ["implementation", "solid", "var(--color-mint)"],
-    ["review", "solid", "var(--color-violet)"], ["waiting", "hatched", "var(--color-amber)"],
+    ["planning", "solid", "var(--color-silver)"], ["failed", "low", "var(--color-rose)"], ["implementation", "solid", "var(--color-mint)"],
+    ["review", "solid", "var(--color-sky)"], ["waiting", "hatched", "var(--color-amber)"],
   ]);
 });
 
@@ -56,11 +56,13 @@ test("by model, a phase in which the provider changed has a part for each", () =
 
 test("a merged slice is tinted by status, and a slice without a recorded task is only an outline", () => {
   const merged = nodeOf(aSlice("alpha/1", { state: "merged", mergedAt: at("11:40"), mergePr: 7 }), [done("i", "11:00", "11:30")]);
-  assert.deepEqual(fills(merged, "status"), [["implementation", "tinted", "var(--color-merged)"], ["waiting", "hatched", "var(--color-amber)"]]);
+  assert.deepEqual(fills(merged, "status"), [["implementation", "tinted", "var(--color-merged)"]]);
   assert.deepEqual(fills(merged, "plan")[0], ["implementation", "solid", PLAN]);
   const span = nodeOf(aSlice("alpha/1", { startedAt: at("11:45") }));
-  assert.deepEqual(fills(span, "status"), [["in-progress", "outlined", "var(--color-mint)"]]);
-  assert.deepEqual(piecesOf(span, "status", PLAN).map(({ cap }) => cap), [null]);
+  assert.deepEqual(fills(span, "status"), []);
+  assert.equal(stageWord(span), "Unknown");
+  const queued = nodeOf(aSlice("alpha/1"), [aTask("q", { state: "reserved" })]);
+  for (const mode of ["plan", "status", "model"] as const) assert.deepEqual(fills(queued, mode), [["queued", "dashed", "var(--color-sub)"]]);
 });
 
 test("only a bar that still grows has a cap, and a quiet one another", () => {
@@ -68,7 +70,7 @@ test("only a bar that still grows has a cap, and a quiet one another", () => {
   const running = aTask("b", { startedAt: at("11:40"), role: "Review" });
   assert.deepEqual(caps([done("a", "11:00", "11:40"), running]), [null, "live"]);
   assert.deepEqual(caps([{ ...running, quietSince: at("11:45") }]), ["quiet"]);
-  assert.deepEqual(caps([done("a", "11:00", "11:30")]), [null, null], "a wait is open and nothing grows");
+  assert.deepEqual(caps([done("a", "11:00", "11:30")]), [null], "no wait inferred");
   assert.deepEqual(caps([{ ...running, evidence: "stale" }]), [null]);
   assert.deepEqual(caps([running], anInbox([aQuestion(1, "alpha/1", "11:50")])), [null, null]);
 });
@@ -85,27 +87,27 @@ test("a bar that began before the window, or goes on after it, says so at that e
 
 test("the last part of a slice says its phase and how long it takes, and an earlier one its phase when there is room", () => {
   const labels = (node: SliceNode, window = hours) => piecesOf(node, "status", PLAN).map((piece) => labelOf(node, piece, window, NOON));
-  assert.deepEqual(labels(everyPhase), ["", "", "Implementation", "Review", "Waiting · 30m"]);
+  assert.deepEqual(labels(everyPhase), ["", "", "Building", "Reviewing", "Waiting on you · 30m"]);
   const short = nodeOf(aSlice("alpha/1"), [done("a", "11:30", "11:57"), aTask("b", { role: "Review", startedAt: at("11:57") })]);
-  assert.deepEqual(labels(short, halfHour), ["Implementation", "Review · 3m"], "a tenth of the window");
-  assert.deepEqual(labels(short), ["Implementation", ""], "too narrow for words");
+  assert.deepEqual(labels(short, halfHour), ["Building", "Reviewing · 3m"], "a tenth of the window");
+  assert.deepEqual(labels(short), ["Building", ""], "too narrow for words");
   const asked = nodeOf(aSlice("alpha/1"), [aTask("a", { startedAt: at("11:00") })], anInbox([aQuestion(1, "alpha/1", "11:40")]));
   assert.equal(labels(asked).at(-1), "Waiting on you · 20m");
   const merged = (mergePr: number | null) => nodeOf(aSlice("alpha/1", { state: "merged", startedAt: at("10:00"), mergedAt: at("11:00"), mergePr }));
   assert.deepEqual([labels(merged(7)), labels(merged(null))], [["Merged · PR #7"], ["Merged"]]);
-  assert.deepEqual(labels(nodeOf(aSlice("alpha/1", { startedAt: at("11:00") }))), ["In progress · 1h 00m"]);
+  assert.deepEqual(labels(nodeOf(aSlice("alpha/1", { startedAt: at("11:00") }))), []);
 });
 
 test("every stage has its own words, and the time that belongs to it", () => {
   const words = (node: SliceNode) => [stageWord(node), statusDetail(node, NOON)];
   assert.deepEqual(words(nodeOf(aSlice("alpha/1", { state: "authorized" }))), ["Not started", "–"]);
-  assert.deepEqual(words(nodeOf(aSlice("alpha/1"), [aTask("a", { startedAt: at("10:21") })])), ["Implementation", "1h 39m"]);
-  assert.deepEqual(words(nodeOf(aSlice("alpha/1"), [done("a", "11:00", "11:30"), aTask("b", { role: "Review", startedAt: at("11:30") })])), ["In review", "1h 00m"]);
+  assert.deepEqual(words(nodeOf(aSlice("alpha/1"), [aTask("a", { startedAt: at("10:21") })])), ["Building", "1h 39m"]);
+  assert.deepEqual(words(nodeOf(aSlice("alpha/1"), [done("a", "11:00", "11:30"), aTask("b", { role: "Review", startedAt: at("11:30") })])), ["Reviewing", "1h 00m"]);
   assert.deepEqual(words(nodeOf(aSlice("alpha/1"), [aTask("a", { state: "failed", startedAt: at("11:00"), endedAt: at("11:30") })])), ["Failed", "30m ago"]);
   assert.deepEqual(words(nodeOf(aSlice("alpha/1", { state: "merged", mergedAt: at("09:00") }))), ["Merged", "3h 00m ago"]);
   assert.deepEqual(words(nodeOf(aSlice("alpha/1", { state: "merged" }))), ["Merged", "–"]);
   assert.deepEqual([stageWord(nodeOf(aSlice("alpha/1", { state: "not kept" }))), stageWord(nodeOf(aSlice("alpha/1", { state: "superseded" })))], ["Not kept", "Superseded"]);
-  assert.equal(stageWord(everyPhase), "Waiting");
+  assert.equal(stageWord(everyPhase), "Waiting on you");
 });
 
 test("a slice outside the window says where it is instead of showing nothing", () => {
@@ -122,7 +124,7 @@ test("a slice outside the window says where it is instead of showing nothing", (
 
 test("a screen reader hears a slice's phases with their times", () => {
   assert.equal(phasesInWords(nodeOf(aSlice("alpha/1"), [done("a", "11:00", "11:30"), aTask("b", { role: "Review", startedAt: at("11:30") })]), "utc"),
-    "Implementation from Fri 18 Dec, 11:00 to 11:30. Review since Fri 18 Dec, 11:30.");
+    "Building from Fri 18 Dec, 11:00 to 11:30. Reviewing since Fri 18 Dec, 11:30.");
   assert.equal(phasesInWords(nodeOf(aSlice("alpha/1", { state: "authorized" })), "utc"), "");
 });
 
@@ -132,7 +134,7 @@ test("a task says how long it worked, or why nobody knows", () => {
   assert.equal(words({ state: "completed", startedAt: at("11:15"), endedAt: at("11:20") }), "5m");
   assert.equal(words({ state: "failed", startedAt: at("11:15"), endedAt: at("11:20") }), "Failed · 5m");
   assert.equal(words({ state: "cancelled" }), "Cancelled");
-  assert.equal(words({ state: "pending" }), "Not started");
+  assert.equal(words({ state: "pending" }), "Queued");
   assert.equal(words({ evidence: "stale", startedAt: at("09:00"), reportedAt: at("10:00") }), "Last seen 2h 00m ago");
   assert.equal(words({ evidence: "unverified", startedAt: at("09:00") }), "Not verified");
 });
@@ -171,10 +173,10 @@ test("the legend explains every look that the rows have, in each mode", () => {
   const shown = viewOf(timelineOf(project, null), { plan: null, showsMerged: true, keep: null });
   const legend = (mode: ColorMode, part = shown) => legendOf(part, mode, planColors(["alpha.md", "beta.md"]), (provider) => provider).map(({ name }) => name);
   const always = ["Waiting", "Merged", "Running now"];
-  assert.deepEqual(legend("status"), ["Planning", "Implementation", "Review", "In progress", "Failed", "Ad-hoc session", ...always, "Quiet for long"]);
-  assert.deepEqual(legend("model"), ["claude", "Not known", "In progress", "Failed", ...always, "Quiet for long"]);
-  assert.deepEqual(legend("plan"), ["Alpha", "Beta", "In progress", "Failed", "Ad-hoc session", ...always, "Quiet for long"]);
-  assert.deepEqual(legend("status", { plans: [], mergedSlices: 0, others: null }), ["Planning", "Implementation", "Review", ...always]);
+  assert.deepEqual(legend("status"), ["Planning", "Building", "Reviewing", "Unknown", "Failed", "Ad-hoc session", ...always, "Quiet for long"]);
+  assert.deepEqual(legend("model"), ["claude", "Not known", "Unknown", "Failed", ...always, "Quiet for long"]);
+  assert.deepEqual(legend("plan"), ["Alpha", "Beta", "Unknown", "Failed", "Ad-hoc session", ...always, "Quiet for long"]);
+  assert.deepEqual(legend("status", { plans: [], mergedSlices: 0, others: null }), ["Planning", "Building", "Reviewing", ...always]);
 });
 
 const css = await readFile(join(import.meta.dirname, "..", "..", "client", "timeline", "timeline.css"), "utf8");
@@ -197,7 +199,7 @@ test("the words in a bar stay readable on every fill", () => {
   const surface = hex("color-surface");
   const ink = luminance(hex("color-on-fill"));
   const strength = Number(/--tl-fill: (\d+)%/.exec(css)?.[1]) / 100;
-  for (const name of ["color-sky", "color-mint", "color-violet", "color-rose", "color-amber", "color-dim", ...Array.from({ length: PLAN_HUES }, (_, index) => `tl-plan-${String(index + 1)}`)]) {
+  for (const name of ["color-silver", "color-sky", "color-mint", "color-violet", "color-rose", "color-amber", "color-dim", ...Array.from({ length: PLAN_HUES }, (_, index) => `tl-plan-${String(index + 1)}`)]) {
     const fill = luminance(hex(name).map((part, index) => part * strength + (surface[index] ?? 0) * (1 - strength)));
     assert.ok((fill + 0.05) / (ink + 0.05) >= 4.5, `${name}: ${((fill + 0.05) / (ink + 0.05)).toFixed(2)}`);
   }

@@ -24,8 +24,8 @@ export function isSession(task: Pick<Task, "role">): boolean {
 }
 
 /** Whether the task runs now, as far as anyone can verify. */
-export function isRunning(task: Pick<Task, "active" | "evidence">): boolean {
-  return task.active && task.evidence === "current";
+export function isRunning(task: Pick<Task, "active" | "evidence" | "state">): boolean {
+  return task.state === "started" && task.active && task.evidence === "current";
 }
 
 /**
@@ -33,6 +33,7 @@ export function isRunning(task: Pick<Task, "active" | "evidence">): boolean {
  * one that nothing verifies is not known to have worked at all.
  */
 export function spanOf(task: Task): Span | null {
+  if (task.state === "reserved" || task.state === "pending") return null;
   const from = timeOf(task.startedAt);
   if (from === null) return null;
   const open = isRunning(task) ? Infinity : task.evidence === "unverified" ? null : timeOf(task.reportedAt);

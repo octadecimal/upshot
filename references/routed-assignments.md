@@ -197,6 +197,21 @@ stable on every retry of the publication. A replacement assignment, follow-up
 slice or triage pass, or resumed child gets a new attempt ID under the same
 task ID.
 
+**Coordinator reports.** On a registered build, record selection before
+reservation. Use the same run and slice as the worker assignments.
+
+```text
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --slice <plan>/<id> --report queued --observed-at <ms>
+```
+
+Send `queued` at selection or retry. A verified start ends that queue.
+Report `dependency`, `ci` or `approval` when that blocker stops the slice.
+Send `resumed` when it clears, then `queued` if still awaiting dispatch.
+Send `cancelled` on cancellation or `reset` on returning the slice to its
+previous status. Date each change in epoch milliseconds and repeat the same
+date on retry. A status alone never proves a worker start, reserves capacity
+or renews a worker report. Keep publishing the assignments separately.
+
 Prefer the single-line flag mode of `dashboard publish` (no temporary JSON file
 required; mutually exclusive with positional `FILE` mode) from the
 [publication format](../docs/work-dashboard.md#publish-assignment-observations):

@@ -1,3 +1,4 @@
+import { runningNow } from "../../shared/timeline/index.ts";
 import type { Slice } from "../../shared/project.ts";
 import { Button, EmptyState } from "../ui/index.ts";
 import { ProgressBar, StatusTag } from "./marks.tsx";
@@ -41,12 +42,13 @@ function List(view: View) {
   );
 }
 
-function Plan({ plan: { title, merged, total, inProgress }, slices, view }: { plan: PlanProgress; slices: readonly Slice[]; view: View }) {
+function Plan({ plan: { title, name, merged, total }, slices, view }: { plan: PlanProgress; slices: readonly Slice[]; view: View }) {
+  const { count, isComplete } = runningNow(view.project, name);
   return (
     <section className="overflow-hidden rounded-xl border border-edge bg-surface">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3.5 py-2.5">
         <h2 className="min-w-0 flex-1 font-semibold phone:basis-full phone:text-base">{title}</h2>
-        <span className="text-xs text-sub phone:text-compact">{merged} of {total} merged{inProgress === 0 ? null : <span className="text-mint"> · {inProgress} in progress</span>}</span>
+        <span className="text-xs text-sub phone:text-compact">{merged} of {total} merged{count === 0 && isComplete ? null : <span className="text-mint"> · {count}{isComplete ? "" : "+"} running</span>}</span>
         <ProgressBar done={merged} total={total} />
       </header>
       <ul className="divide-y divide-hair">

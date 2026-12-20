@@ -108,7 +108,7 @@ function workOf(project: AvailableProject, waits: ReadonlyMap<string, Wait>): { 
       ...running.map((task) => describe(`task ${task.id}`, task, task.sliceRef, true)),
       ...paused.map(({ ref }) => describe(`slice ${ref}`, lastTask(tasks, ref), ref, false)),
     ],
-    unconfirmed: tasks.filter((task) => task.active && !isRunning(task) && !paused.some(({ ref }) => ref === task.sliceRef)).length,
+    unconfirmed: tasks.filter((task) => task.state === "started" && task.active && !isRunning(task) && !paused.some(({ ref }) => ref === task.sliceRef)).length,
   };
 }
 

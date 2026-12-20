@@ -2,7 +2,7 @@ import { memo, type MouseEvent, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import type { AvailableProject } from "../../shared/project.ts";
-import { activeSlices, isAtWork, isInside, type Others, runningNow, type Shown, type ShownPlan, type SliceNode, spanOf, type Starts, type Timeline, timelineOf, viewOf, workIn } from "../../shared/timeline/index.ts";
+import { isAtWork, isInside, type Others, runningNow, type Shown, type ShownPlan, type SliceNode, spanOf, type Starts, type Timeline, timelineOf, viewOf, workIn } from "../../shared/timeline/index.ts";
 import { useDataTime, useInbox, useIsConnected, useOverview, useProject, useProjects } from "../data/index.ts";
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { RunningTabs } from "../running/index.tsx";
@@ -19,7 +19,7 @@ import { isSelection, nameIn, type Selection, useLeaveSelection, useSelection } 
 import { keptBy, subjectOf } from "./subject.ts";
 import { Legend, MergedToggle } from "./toolbar.tsx";
 import { type PhoneChoice, usePhoneView, useZone } from "./view.ts";
-import { clock, phasesInWords, quietWords, stageWord } from "./words.ts";
+import { clock, phasesInWords, quietWords, breakdown, stageWord } from "./words.ts";
 import "./timeline.css";
 
 const RANGES = [{ value: "30m", label: "30m" }, { value: "2h", label: "2h" }, { value: "6h", label: "6h" }, { value: "24h", label: "24h" }] as const satisfies readonly { value: PhoneChoice["range"]; label: string }[];
@@ -159,7 +159,7 @@ const PlanGroup = memo(function PlanGroup({ plan: { node, slices }, project, sel
         <svg aria-hidden="true" className={`size-3 flex-none fill-none stroke-dim stroke-2 ${isOpen ? "rotate-90" : ""}`} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 10 10"><path d="M3.5 1.5 7 5 3.5 8.5" /></svg>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.9375rem] font-semibold">{node.plan.title}</span>
-          <span className="block text-compact text-sub">{project.name} · {activeSlices(node)} active</span>
+          <span className="block text-compact text-sub">{project.name} · {breakdown(node)}</span>
         </span>
         <span className="max-w-24 flex-none"><Pips slices={node.slices} /></span>
       </button>

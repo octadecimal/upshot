@@ -20,6 +20,7 @@ const project = aProject({
     aTask("build", { sliceRef: "alpha/2", startedAt: at("11:30") }), done("wait", "11:00", "11:20", { sliceRef: "alpha/3" }),
     aTask("check", { sliceRef: "beta/1", role: "Review", startedAt: at("11:40") }), done("loose", "10:00", "10:10", { sliceRef: null, title: "A loose one" }),
   ],
+  reports: [{ sliceRef: "alpha/3", state: "ci", at: Date.parse(at("11:20")) }],
   milestones: [{ kind: "pr-merged", at: at("11:00"), plan: "alpha.md", sliceRef: "alpha/1", prNumber: 7, label: "The first" }],
   activeCount: { coverage: "complete", verified: 2 },
 });
@@ -120,8 +121,8 @@ test("a narrow lane says less in its bars", () => {
   const node = timeline.plans[0]?.slices[1];
   assert.ok(node);
   const label = (minutes: number, room?: "narrow") => labelOf(node, piecesOf(node, "status", "")[0] ?? assert.fail(), { from: NOON - minutes * MINUTE, to: NOON }, NOON, room);
-  assert.equal(label(60), "Implementation · 30m");
-  assert.equal(label(60, "narrow"), "Implementation · 30m");
+  assert.equal(label(60), "Building · 30m");
+  assert.equal(label(60, "narrow"), "Building · 30m");
   assert.equal(label(120, "narrow"), "30m");
   assert.equal(label(240, "narrow"), "");
 });
@@ -141,7 +142,7 @@ test("a task says how it stands, and for how long when that is known", () => {
   assert.deepEqual(taskState(aTask("a", { startedAt: at("11:30") }), NOON), { word: "Running", detail: "30m" });
   assert.deepEqual(taskState(done("a", "11:00", "11:20"), NOON), { word: "Finished", detail: "20m" });
   assert.deepEqual(taskState(aTask("a", { state: "failed", startedAt: at("11:00"), endedAt: at("11:10") }), NOON), { word: "Failed", detail: "10m" });
-  assert.deepEqual(taskState(aTask("a", { state: "pending" }), NOON), { word: "Not started", detail: null });
+  assert.deepEqual(taskState(aTask("a", { state: "pending" }), NOON), { word: "Queued", detail: null });
   assert.deepEqual(taskState(aTask("a", { startedAt: at("11:00"), evidence: "stale", reportedAt: at("11:15") }), NOON), { word: "Not verified", detail: "last seen 45m ago" });
   assert.deepEqual(taskState(aTask("a", { evidence: "unverified", reportedAt: null }), NOON), { word: "Not verified", detail: null });
 });
