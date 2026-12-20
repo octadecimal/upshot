@@ -1102,33 +1102,22 @@ as merge or credit approval.
 
 ### Slice 19: Plan and routing tools in TypeScript
 
-- **Status:** in progress
+- **Status:** merged in #276
 - **Merge:** on green
 - **Depends on:** Slice 17
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+The plan and routing tools and their tests moved into the strict TypeScript
+app. The installed commands and import paths load the committed build.
 
-**Outcome** The plan and routing tools are strict TypeScript, and every command and
-import that members and pinned projects use still works.
+Rules:
 
-The slice covers:
-
-- `tools/plans/` and `tools/routing/` move to `app/`, with their tests. Behavior does
-  not change. Types come from the rules in the code, not from casts.
-- `tools/upshot.mjs` and each `tools/plans/*.mjs` and `tools/routing/*.mjs` path that a
-  reference tells agents to import stay as short files that load `dist/`. A test
-  compares each one's exports with the list in the references.
-- `plan-format.md` names the new source file as the source of truth.
-- The contributor guide says that a change to these tools takes effect from `dist/`
-  only after a build, and gives the command to run the source directly. `plans check`
-  in CI runs from source and from `dist/`.
-- `dist/` is rebuilt.
-
-**Verify** Output is identical, byte for byte, to the previous commit on every plan in
-this repository, on the sample repository and on the 2.0 fixture, for text, JSON and
-every error case. Selector results match on every routing fixture. The `npx` job passes
-with no added packages, and starts no more than 100 ms slower.
+- Keep the existing plan and routing import paths and their named exports.
+  The pinned command and host layout checks exercise those paths without npm
+  installing development packages.
+- Plan commands load the plan parser without SQLite or the learning store.
+  Validate this repository's plans from source and from the committed build.
+- Ownership release checks preserve the stored JSON key order when they
+  validate a record.
 
 ### Slice 20: Dashboard library in TypeScript
 

@@ -58,17 +58,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Compare Slice 19 with the preceding JavaScript tools
-        if: runner.os == 'Linux' && github.head_ref == 'dashboard-4-19'
-        shell: bash
-        run: |
-          root="$(mktemp -d)"
-          trap 'rm -rf "$root"' EXIT
-          mkdir "$root/before" "$root/home"
-          baseline=3527add11abad8f0675ab12139cf47995d86513d
-          git fetch --no-tags --depth=1 origin "$baseline"
-          git archive "$baseline" | tar -x -C "$root/before"
-          HOME="$root/home" USERPROFILE="$root/home" node tests/tool-parity.mjs "$root/before" "$GITHUB_WORKSPACE"
       # The Windows runner's Python comes with pipx and the packages pipx needs. The next step fails
       # when any Python package is installed, so they are removed first.
       - name: Remove the Python packages the runner image added
