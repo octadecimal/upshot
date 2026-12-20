@@ -217,7 +217,7 @@ The helper checks the schema and corresponding local facts.
   Ahead-of-base counts cannot diagnose unpushed work here. Any extra local
   commit or uncertain push history blocks apply.
 - Serialize cooperating writers with a stable lock outside the tree using
-  the [SQLite lock pattern](../../app/server/lock/index.ts). A crash releases
+  the SQLite lock pattern in `app/server/lock/index.ts`. A crash releases
   the OS lock. Under that lock reread the journal and reconcile any previous
   routed owner through [ownership recovery](../../references/ownership-recovery.md).
   Without a routed assignment require observed session exit or verified
