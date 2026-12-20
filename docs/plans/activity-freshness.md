@@ -104,40 +104,18 @@ redaction, unchanged reports and unchanged ages using test data.
 
 ### Slice 2: Explain gaps in Running
 
-- **Status:** in progress
+- **Status:** merged in #294
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/286 (96bd0d47fa310ffaf3cf712589953cd5831e7218) on 2026-12-20.
+Both Running views explain missing, partial, stale and unreadable task reports
+in their existing layout. They date the cached view after a disconnect.
 
-**Outcome** The full screen and desktop panel describe the evidence available
-for each selected project (Decision 1).
+Rules:
 
-**Changes for members** A clean partial read says “Only reported tasks are
-shown.” Missing reports, old reports and actual read errors have distinct
-explanations in the same space.
-
-The slice covers these cases.
-
-- Carry a safe read-error indicator from `observations.ts` through snapshot,
-  builder projection and shared schema, even when no run survives. An absent
-  or empty observation directory means no reports. Directory access or
-  enumeration errors, unsafe entries and rejected reports mean a read failed.
-  Isolate these errors so plans and good tasks remain available. Preserve
-  both stale age and error information on mixed reads. Keep T3 poll failures
-  separate from stored report errors. Expose no filenames or error text.
-  Update the dashboard guide and dated privacy notice.
-- Replace the `isRead` shortcut in `client/running/tasks.ts` and `Missing`
-  with reasons based on project availability, the indicator and
-  `sources.assignments`. Show the last report time for stale evidence using
-  `assignmentsObservedAt`. Explain absent reports without alleging failure.
-  Keep cached project age and disconnected views distinct from report age.
-- Preserve verified counts, the one-hour evidence cutoff, unconfirmed tasks
-  and waiting rows. Reserve “Nothing is running” for complete current data.
-  Change wording only within existing slots.
-
-**Verify** Test clean partial, absent, directory failure, all rejected,
-mixed stale and unreadable, stale at the hour boundary, unavailable, cached
-and complete projects. Render both Running views with demo fixtures and
-check phone filtering, empty lists and recovery. Disconnect both views and
-verify the desktop panel and full screen qualify cached counts and empty
-states consistently. Confirm no false error or zero claim.
+- An absent or empty observation directory means no reports. An unsafe
+  directory or rejected read supplies a boolean without disclosing local
+  paths or errors. Valid reports and plan data stay available.
+- Report age and stored read failure can appear together. Cached project age
+  and disconnected snapshot age describe separate evidence.
+- Keep verified counts, unconfirmed tasks and waiting rows. Only complete
+  current data supports “Nothing is running”.
