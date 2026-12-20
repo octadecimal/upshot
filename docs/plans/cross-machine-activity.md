@@ -197,8 +197,11 @@ is folded into its slice. A disconnected source shows its last contact.
 - Reuse each server's own local reports and already consented T3 samples.
   Preserve Windows target checks, zero messages, cancellation and waiting
   parent exclusions. Never poll linked targets or start a second sampler.
-- Keep one project and plan tree on A. Unknown plan or slice references
-  stay at project level. Merge exact assignments using Slice 1's keys.
+- Keep one project and plan tree on A. If A cannot read a plan or resolve
+  a slice, keep B's verified work and machine label in project-level Running
+  and counts. Never show idle or invent a plan. When the exact reference
+  resolves, attach the same row once without changing its expiry or count.
+- Merge exact assignments using Slice 1's keys.
   Contradictory evidence for the same attempt stays unverified. Distinct
   workers retain their phases. Use existing `stageOf` precedence for the
   slice (implementation, review, planning), preserving waits, resets and
@@ -236,6 +239,11 @@ different concurrent phases, a remote finish with a lingering local sample,
 sleep, skew, automatic reconnect with browsers closed, selective revocation,
 stale browser views, missing plans, legacy bindings without a verified host
 and local-only operation. No disconnect or missing sample implies success.
+
+Test A on a divergent branch with an old or missing index, only nested
+mockups and no readable plans, or an unknown slice. Check visibility and
+reattachment with and without a verified local Git fallback. This slice
+neither requires nor changes that fallback.
 
 ## Considered and set aside
 
