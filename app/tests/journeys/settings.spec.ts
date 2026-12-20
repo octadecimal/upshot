@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, mergeTests } from "@playwright/test";
+import { expect, mergeTests, type Response } from "@playwright/test";
 
 import { idOf } from "../../demo/project.ts";
 import type { ReaderSettings } from "../../shared/quota.ts";
+import { problemSchema, SERVER_STOPPING } from "../../shared/sign-in.ts";
 import type { Startup } from "../../shared/startup.ts";
 import type { DemoServer } from "../unit/demo-server.ts";
 import { opened } from "./built-server.ts";
@@ -227,12 +228,23 @@ test("without an answer from the PC, what was typed stays, and nothing can be se
   const routing = page.getByRole("region", { name: "Routing" });
   const mustMatch = routing.getByRole("textbox", { name: "Must match", exact: true });
   await mustMatch.fill("host=codex");
+  expect(problems, "page errors before stopping the server").toEqual([]);
+  const unavailable: Response[] = [];
+  page.on("response", response => {
+    if (response.status() === 503 && new URL(response.url()).origin === demo.address) unavailable.push(response);
+  });
   await demo.stop();
   await expect(routing.getByText("Your PC does not answer, so nothing can be saved now.")).toBeVisible({ timeout: 20_000 });
   await expect(mustMatch).toHaveValue("host=codex");
   await expect(routing.getByRole("button", { name: "Save" })).toBeDisabled();
   await routing.getByRole("link", { name: "See what counts" }).first().click();
   await expect(page.getByRole("heading", { name: "The insights cannot be shown now" })).toBeVisible();
+  // A reconnect can reach the server while it is closing. Account for each 503 by checking its response.
+  for (const response of unavailable) {
+    expect(problemSchema.safeParse(await response.json()).data?.error.code, response.url()).toBe(SERVER_STOPPING);
+    const error = problems.indexOf("Failed to load resource: the server responded with a status of 503 (Service Unavailable)");
+    if (error !== -1) problems.splice(error, 1);
+  }
   forgive(problems, /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_INCOMPLETE_CHUNKED_ENCODING|Failed to fetch|NetworkError/);
 });
 
