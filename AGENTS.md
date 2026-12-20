@@ -29,7 +29,8 @@ that other projects install.
 - Releases go through a release pull request (on branch `release-<version>`)
   that bumps the version across the plugin manifests, `package.json`,
   `docs/install.md`, `site/index.html`, and `tests/test_package.py` and
-  updates [CHANGELOG.md](CHANGELOG.md).
+  updates [CHANGELOG.md](CHANGELOG.md). A beta keeps the badge and install
+  version text in `site/index.html` on the host's Latest final release.
 - Publishing a release and changing another repository need separate
   authorization. Never infer either from green CI.
 - The repository is `octadecimal/upshot`. Never create a repository under the
