@@ -154,7 +154,8 @@ export class CombinedActivity {
       const [ended] = terminal ?? [];
       const rivals = published.get(sample.t3Key)?.some(evidence =>
         owner(evidence) !== (ended && owner(ended)) && matches(evidence, sample));
-      if (!rivals && terminal?.length === 1 && byAttempt.get(sample.t3Key)?.length === 1) continue;
+      if (!rivals && ended && terminal?.length === 1 && byAttempt.get(sample.t3Key)?.length === 1
+          && this.#published.has(owner(ended))) continue;
       work.push({ key: sample.t3Key, source: sample.source, reporter: sample.machine, group: undefined, reference: { kind: "project" }, role: "session", state: sample.state,
         machine: sample.machine, observedAt: sample.observedAt, startedAt: undefined, expiresAt: sample.expiresAt });
     }

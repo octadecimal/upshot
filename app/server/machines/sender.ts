@@ -166,7 +166,10 @@ export class Sender {
         };
       });
       return answer?.status === "accepted";
-    } catch { return false; }
+    } catch (error) {
+      if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+      return false;
+    }
   }
 
   poll(): Promise<boolean> {
@@ -232,7 +235,8 @@ export class Sender {
               const report = this.#report(grant.sender.id, grant.id, Buffer.from(key, "base64url"));
               await this.sendReport(grant.id, report);
             }
-          } catch {
+          } catch (error) {
+            if (error instanceof PeerProofRefused) this.#lostTrust(peer);
             this.#keys.delete(grant.id);
             success = false;
           }
@@ -298,6 +302,11 @@ export class Sender {
       if (answer.status === "revoked" && !grant.revoked) await this.#confirmRevocation(peer, scope);
       return answer;
     } finally { this.#work.delete(grant.id); }
+  }
+
+  #lostTrust(peer: Peer): void {
+    const id = peerId(peer.key);
+    this.#contacts.set(id, { at: this.#contacts.get(id)?.at ?? null, status: "pairing required" });
   }
 
   async #confirmRevocation(peer: Peer, scope: Extract<Scope, { kind: "peer" | "grant" }>): Promise<void> {

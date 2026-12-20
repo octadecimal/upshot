@@ -141,7 +141,7 @@ test("pinning, approvals, encrypted scoped reports and restart use fresh proof",
   assert.equal(await fixture.sender.sendReport(grant.grant, payload(grant.grant)), true);
   assert.deepEqual(fixture.receiver.latest().map(row => row.snapshot), [payload(grant.grant)]);
   const sent = JSON.stringify(fixture.captured);
-  assert.ok(!sent.includes("fixture-only") && !sent.includes(decoded.secret) && !sent.includes("Team/Atlas"));
+  assert.ok(!sent.includes("sampleHealth") && !sent.includes(decoded.secret) && !sent.includes("Team/Atlas"));
   const last = envelope.parse(fixture.captured.at(-1));
   await assert.rejects(fixture.receiver.exchange(destination, last), /expired|replayed/i);
   await fixture.restart();
@@ -519,7 +519,7 @@ test("approved snapshots join local work across two homes without a shared plan 
   const sender = new Sender(fixture.b, fixture.senderKey, fixture.transport, fixture.now, undefined, laptop.activityReport);
   t.after(() => sender.close());
   desktop.followMachines?.({ receiver: fixture.receiver, sender: fixture.sender });
-  laptop.followMachines?.({ receiver: fixture.receiver, sender });
+  laptop.followMachines?.({ receiver: new Receiver(fixture.b, fixture.senderKey, fixture.now), sender });
   const tasks = (side: ReturnType<typeof core>, id: string) => {
     const data = side.sections.get(`project:${id}`)?.data;
     return data && "state" in data ? data.tasks ?? [] : [];
@@ -533,8 +533,18 @@ test("approved snapshots join local work across two homes without a shared plan 
   assert.equal(joined.length, 2);
   assert.equal(joined.filter(task => task.sliceRef === "sync/28").length, 2);
   assert.equal(tasks(laptop, remote.id).length, 1);
+  const localView = () => {
+    const section = laptop.sections.get(`project:${remote.id}`)?.data;
+    return section && "sharing" in section ? section.sharing : undefined;
+  };
+  await laptop.refresh();
+  assert.equal(localView()?.localOnly, true);
+  assert.equal(localView()?.receiver?.origin, destination);
 
   fixture.offline(true);
+  assert.equal(await sender.poll(), false);
+  await laptop.refresh();
+  assert.equal(localView()?.receiver, null);
   fixture.advance(40_000);
   await desktop.refresh();
   assert.equal(tasks(desktop, local.id).length, 2);

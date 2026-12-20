@@ -56,7 +56,7 @@ export function sharedProject(
     const slice = slices.find(slice => slice.ref === sliceRef);
     if (slice && (slice.state === "merged" || isClosed(slice))) return [];
     const existingId = row.source === LOCAL_ID ? ids.get(row.key) : undefined;
-    return [taskOf(row, existingId === undefined ? undefined : localById.get(existingId), slice?.title, project.state === "unavailable")];
+    return [taskOf(row, existingId === undefined ? undefined : localById.get(existingId), slice?.title)];
   });
   const tasks = [...existing.flatMap(row => {
     if (owned.has(row.id) && row.active) return [];
@@ -80,7 +80,7 @@ function health(report: ActivitySource["report"]): string {
 }
 
 const ROLE = { implementation: "Implementation", review: "Review", planning: "Planning", session: "Session" } as const;
-function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string | undefined, unavailable: boolean): Task {
+function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string | undefined): Task {
   const reference = row.reference.kind === "project" ? null : row.reference.key;
   const role = ROLE[row.role];
   const task = local ?? {
@@ -93,7 +93,6 @@ function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string |
     ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md" }),
     expiresAt: Number.isFinite(row.expiresAt) ? Math.max(0, Math.floor(row.expiresAt)) : undefined,
     reportedAt: new Date(row.observedAt).toISOString(),
-    startedAt: local?.startedAt ?? (row.startedAt !== undefined ? new Date(row.startedAt).toISOString()
-      : row.state === "started" && role !== "Session" && !unavailable ? new Date(row.observedAt).toISOString() : null),
+    startedAt: local?.startedAt ?? (row.startedAt === undefined ? null : new Date(row.startedAt).toISOString()),
   };
 }
