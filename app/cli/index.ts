@@ -8,6 +8,7 @@ import { devicesCommand } from "./devices/index.ts";
 import { inboxCommand } from "./inbox/index.ts";
 import { dashboardCommand } from "./dashboard/index.ts";
 import { quotaCommand } from "./quota/index.ts";
+import { t3SyncCommand } from "./t3-sync/index.ts";
 import { startupCommand } from "./startup/index.ts";
 import { worktreesCommand } from "./worktrees/index.ts";
 
@@ -44,6 +45,7 @@ async function dashboard(args: readonly string[], context: CommandContext): Prom
 /** Every command by its words, with the longest first. Each later slice fills the module of its own area. */
 const COMMANDS: readonly (readonly [words: string, command: Command])[] = [
   ["dashboard --version", version],
+  ["dashboard t3-sync", t3SyncCommand],
   ["dashboard quota", quotaCommand],
   ["dashboard startup", startupCommand],
   ["dashboard phone", devicesCommand],

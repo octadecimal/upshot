@@ -150,6 +150,10 @@ function signIn(parts: RouteParts, address: () => string | null, { build, versio
         method: "GET", path: "/api/command/status", access: "command", body: noBody,
         handle: () => ({ build, version, ready, launched }),
       }),
+      ...parts.data.sync ? [routeWithoutSession({
+        method: "POST", path: "/api/command/t3-sync", access: "command", body: emptyBody,
+        handle: () => parts.data.sync?.status(),
+      })] : [],
       routeWithoutSession({
         method: "POST", path: "/api/command/ticket", access: "command", body: emptyBody,
         handle: () => ({ ticket: sessions.createTicket() }),

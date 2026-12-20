@@ -4,7 +4,8 @@ import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
 import type { SectionName } from "../../shared/sections.ts";
 import type { ActivityLog } from "../activity/index.ts";
 import { versionKey } from "../plans/index.ts";
-import type { Report, Scan } from "../protocol/index.ts";
+import { type Cli, T3Sync } from "../t3-sync/index.ts";
+import type { Report, Sample, Scan, Target } from "../protocol/index.ts";
 import type { SectionStore } from "../sections/index.ts";
 import { NoAnswer, type NoAnswerReason, SnapshotClient } from "./client.ts";
 import { type FolderWatcher, watchFolders } from "./watcher.ts";
@@ -19,12 +20,16 @@ const BURST_MS = 100;
 /** What the server holds about a project beside its section. */
 interface Held {
   fingerprint: string;
+  target?: Omit<Target, "root"> | undefined;
+  stored?: ProjectSection;
+  samples: Sample[];
   contents: Map<string, PlanContent>;
   pools: QuotaPool[];
 }
 
 export interface SnapshotOptions {
   home: string;
+  cli?: Cli | undefined;
   /** The built worker, or its source in a test. */
   workerFile: string;
   sections: SectionStore;
@@ -40,6 +45,8 @@ export interface SnapshotOptions {
  * check finds what no event reported, and each rebuild finds what a check cannot see.
  */
 export class Snapshots {
+  readonly sync: T3Sync;
+  #scan: Scan | undefined;
   readonly #options: SnapshotOptions;
   readonly #client: SnapshotClient;
   readonly #watcher: FolderWatcher;
@@ -57,6 +64,19 @@ export class Snapshots {
 
   constructor(options: SnapshotOptions) {
     this.#options = options;
+    this.sync = new T3Sync({ home: options.home, now: options.now, cli: options.cli, changed: (id, samples) => {
+      const held = this.#projects.get(id);
+      if (!held || this.#closed) return;
+      const removed = held.samples.some(old => !samples.some(one => one.attemptId === old.attemptId));
+      held.samples = samples;
+      held.fingerprint = "";
+      // A hung or restarting worker must not extend a sample's lifetime.
+      if (removed && held.stored) {
+        options.sections.set({ name: `project:${id}`, data: held.stored });
+        if (this.#scan) this.#publishOverview(this.#scan);
+      }
+      void this.#look();
+    } });
     this.#client = new SnapshotClient(options.workerFile, options.home);
     this.#watcher = (options.watchFolders ?? watchFolders)(() => {
       this.#burst ??= setTimeout(() => {
@@ -95,6 +115,7 @@ export class Snapshots {
 
   async close(): Promise<void> {
     this.#closed = true;
+    this.sync.close();
     clearInterval(this.#check);
     if (this.#burst !== null) clearTimeout(this.#burst);
     this.#watcher.close();
@@ -128,36 +149,56 @@ export class Snapshots {
       this.#rebuiltAt = at;
     }
     this.#watcher.follow(scan.watch);
+    this.#scan = scan;
     this.#forgetOthers(scan);
     attempt(() => { activity.keepOnly(scan.projects.map(({ id }) => id)); });
     this.#publishOverview(scan);
     this.#quota = scan.quota;
     this.publishQuota();
     for (const { id, name, fingerprint } of scan.projects) {
-      const held = this.#projects.get(id) ?? { fingerprint: "", contents: new Map<string, PlanContent>(), pools: [] };
+      const held = this.#projects.get(id) ?? { fingerprint: "", samples: [], contents: new Map<string, PlanContent>(), pools: [] };
       if (!rebuild && held.fingerprint === fingerprint) continue;
       this.#projects.set(id, held);
       // It counts as built even when that fails, so that a project that cannot be built is not tried at every check.
       held.fingerprint = fingerprint;
-      await this.#build({ id, name, held, at, fresh: rebuild });
+      // A poll may have finished while another project was building.
+      await this.#build({ id, name, held, at: held.samples.length ? now() : at, fresh: rebuild });
       if (this.#isClosed()) return;
       this.#publishOverview(scan);
       this.publishQuota();
     }
+    this.sync.follow(new Map(scan.projects.flatMap(({ id, root }) => {
+      const target = this.#projects.get(id)?.target;
+      return root && target ? [[id, { ...target, root }] as const] : [];
+    })));
   }
 
   async #build({ id, name, held, at, fresh }: { id: string; name: string; held: Held; at: number; fresh: boolean }): Promise<void> {
     const { sections } = this.#options;
+    const { samples } = held;
     try {
-      const built = await this.#client.project({ now: at, id, fresh, known: [...held.contents.keys()] });
+      const built = await this.#client.project({ now: at, id, fresh, known: [...held.contents.keys()], samples });
+      if (this.#isClosed() || held.samples !== samples) return;
+      held.target = built.target;
       const section = built.section.state === "available" ? this.#withQuietTasks(built.section, built.reports, at) : built.section;
       for (const content of built.contents) held.contents.set(versionKey(content), content);
       const versions = new Set(section.state === "available" ? section.planVersions.map(versionKey) : []);
       for (const key of held.contents.keys()) if (!versions.has(key)) held.contents.delete(key);
       held.pools = built.pools;
-      sections.set({ name: `project:${id}`, data: section });
+      held.stored = section;
+      const tasks = built.liveTasks;
+      const storedById = new Map(section.state === "available" ? section.tasks.map(task => [task.id, task]) : []);
+      const data = section.state === "available" && tasks ? {
+        ...section, tasks: tasks.map(task => {
+          const stored = storedById.get(task.id);
+          return stored?.state === task.state && stored.reportedAt === task.reportedAt ? stored : task;
+        }),
+        activeCount: { coverage: "incomplete" as const, verified: tasks.filter(task => task.active && task.evidence === "current").length },
+      } : section;
+      sections.set({ name: `project:${id}`, data });
     } catch (error) {
-      if (this.#isClosed()) return;
+      if (this.#isClosed() || held.samples !== samples) return;
+      if (samples.length) held.fingerprint = "";
       if (this.#section(id)?.state === "available") sections.markStale(`project:${id}`, reasonOf(error));
       else sections.set({ name: `project:${id}`, data: { id, name, state: "unavailable", reason: "no-answer" } });
     }

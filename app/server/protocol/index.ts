@@ -1,21 +1,30 @@
 import { z } from "zod";
 
 import { planContentSchema } from "../../shared/plan.ts";
-import { projectSectionSchema } from "../../shared/project.ts";
+import { projectSectionSchema, taskSchema } from "../../shared/project.ts";
 import { quotaPoolSchema, quotaSectionSchema } from "../../shared/quota.ts";
 import { countSchema, hashSchema } from "../../shared/values.ts";
+
+/** The worker alone knows Git. The server only passes opaque checkout and run keys back. */
+export const sampleSchema = z.strictObject({
+  sessionKey: hashSchema, attemptId: z.string().regex(/^t3-[a-f0-9]{24}$/),
+  checkout: hashSchema, observedAt: countSchema, state: z.enum(["pending", "started"]),
+});
+export type Sample = z.infer<typeof sampleSchema>;
+const targetSchema = z.object({ common: hashSchema, checkouts: z.array(hashSchema) });
+export type Target = z.infer<typeof targetSchema> & { root: string };
 
 /** What the server asks the snapshot worker. `now` comes with each request, so one clock decides what is old. */
 export const requestSchema = z.discriminatedUnion("ask", [
   /** Which projects are there, and did anything change that a snapshot is built from? */
   z.object({ ask: z.literal("scan"), now: countSchema }),
   /** Build one project. `fresh` asks Git again even when nothing seems to have changed. `known` names the texts to leave out. */
-  z.object({ ask: z.literal("project"), now: countSchema, id: hashSchema, fresh: z.boolean(), known: z.array(z.string()) }),
+  z.object({ ask: z.literal("project"), now: countSchema, id: hashSchema, fresh: z.boolean(), known: z.array(z.string()), samples: z.array(sampleSchema).max(64).optional() }),
 ]);
 export type Request = z.infer<typeof requestSchema>;
 
 export const scanSchema = z.object({
-  projects: z.array(z.object({ id: hashSchema, name: z.string(), fingerprint: z.string() })),
+  projects: z.array(z.object({ id: hashSchema, name: z.string(), root: z.string().nullable(), fingerprint: z.string() })),
   quota: quotaSectionSchema,
   /** Folders whose changes hint that a project changed. They stay inside the server. */
   watch: z.array(z.string()),
@@ -28,6 +37,8 @@ export type Report = z.infer<typeof reportSchema>;
 
 export const builtProjectSchema = z.object({
   section: projectSectionSchema,
+  target: targetSchema.optional(),
+  liveTasks: z.array(taskSchema).optional(),
   reports: z.array(reportSchema),
   contents: z.array(planContentSchema),
   pools: z.array(quotaPoolSchema),

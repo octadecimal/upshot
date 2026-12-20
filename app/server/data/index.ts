@@ -8,6 +8,7 @@ import { type Database, openDatabase } from "../database/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { addReadings, ReaderStore } from "../quota/index.ts";
 import { SectionStore } from "../sections/index.ts";
+import type { Cli, T3Sync } from "../t3-sync/index.ts";
 import { type FolderWatcher, Snapshots } from "../snapshots/index.ts";
 
 export { type DemoCoreOptions, openDemoCore } from "./demo.ts";
@@ -19,6 +20,7 @@ export interface DataCoreOptions {
   version: string;
   runId?: string;
   workerFile?: string;
+  cli?: Cli;
   now?: () => number;
   watchFolders?: (changed: () => void) => FolderWatcher;
 }
@@ -29,6 +31,7 @@ export interface DataCore {
   home: string;
   /** Whether the data is invented. Nothing may then be read or started for it. */
   isDemo: boolean;
+  sync?: T3Sync;
   /** The current state, and every change to it. */
   sections: SectionStore;
   /** The app's one database, which the areas of later slices share. */
@@ -52,14 +55,14 @@ export interface DataCore {
  * Opens the data behind the dashboard and starts to keep it current. It throws `DatabaseRefused` when the app's
  * file comes from a newer version. Whoever opens it also closes it.
  */
-export function openDataCore({ home, build, version, runId = randomUUID(), workerFile = WORKER, now = () => Date.now(), watchFolders }: DataCoreOptions): DataCore {
+export function openDataCore({ home, build, version, runId = randomUUID(), workerFile = WORKER, now = () => Date.now(), cli, watchFolders }: DataCoreOptions): DataCore {
   const database = openDatabase(openPrivateFolder(home, { create: true }).path);
   const sections = new SectionStore(now);
   const server = { runId, version, build, startedAt: new Date(now()).toISOString() };
   sections.set({ name: "server", data: { ...server, ready: false } });
   const readers = new ReaderStore(database);
   const snapshots = new Snapshots({
-    home, workerFile, sections, activity: new ActivityLog(database), now, watchFolders,
+    home, workerFile, cli, sections, activity: new ActivityLog(database), now, watchFolders,
     addReadings: (quota) => addReadings(quota, readers.list(), now()),
   });
   database.watch("quota", () => { snapshots.publishQuota(); });
@@ -73,6 +76,7 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
   return {
     home,
     isDemo: false,
+    sync: snapshots.sync,
     sections,
     database,
     plan: (projectId, plan, source) => snapshots.plan(projectId, plan, source),

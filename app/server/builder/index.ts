@@ -1,11 +1,12 @@
+import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
-import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
+import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity, sampledSession, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
 import { loadedPlansSchema, readVersions } from "../plans/index.ts";
 import type { PlanSet } from "../../shared/project.ts";
-import type { BuiltProject, Request, Scan } from "../protocol/index.ts";
+import type { BuiltProject, Request, Sample, Scan } from "../protocol/index.ts";
 import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
@@ -21,7 +22,7 @@ export function answer(home: string, request: Request): Scan | BuiltProject {
   if (request.ask === "scan") return scan(home, request.now);
   const registration = readRegistrations(home).find(({ id }) => id === request.id);
   if (registration === undefined) throw new Error("The project is no longer registered.");
-  return readProject({ home, registration, now: request.now, fresh: request.fresh, known: request.known });
+  return readProject({ home, registration, now: request.now, fresh: request.fresh, known: request.known, samples: request.samples });
 }
 
 /** What a set of plans says about its slices, from their texts alone. */
@@ -35,7 +36,7 @@ export function scan(home: string, now: number): Scan {
   const inputs = registrations.map((registration) => inspectInputs(home, registration));
   return {
     projects: registrations.map(({ id, name, path }, index) => ({
-      id, name, fingerprint: JSON.stringify([name, path, inputs[index]?.git, inputs[index]?.reports]),
+      id, name, root: path, fingerprint: JSON.stringify([name, path, inputs[index]?.git, inputs[index]?.reports]),
     })),
     quota: quotaOf(buildDashboardSnapshot([], capacityEvidence(store, now), undefined, now, { buildInfo: BUILD_INFO })),
     watch: [store, ...["projects", "capacity", "observations"].map((name) => `${store}/${name}`), ...inputs.flatMap(({ folders }) => folders)],
@@ -78,6 +79,7 @@ export interface ProjectRequest {
   now: number;
   fresh: boolean;
   known: readonly string[];
+  samples?: Sample[] | undefined;
 }
 
 /** Builds one project. Data that does not fit the contracts makes this project unavailable, and no other. */
@@ -91,7 +93,7 @@ export function readProject(request: ProjectRequest): BuiltProject {
   }
 }
 
-function buildProject({ home, registration, now, fresh, known }: ProjectRequest, path: string): BuiltProject {
+function buildProject({ home, registration, now, fresh, known, samples = [] }: ProjectRequest, path: string): BuiltProject {
   const { id, name } = registration;
   const entry = { id, name, path };
   const inputs = inspectInputs(home, registration).git;
@@ -99,7 +101,8 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
   const facts: GitFacts = !fresh && before?.inputs === inputs ? before : { inputs, parts: {}, plans: null, defaultPlans: null, worktrees: [], contents: new Map<string, PlanContent>() };
   const store = storeFolder(home);
   const { projects } = readObservations(store, [entry], now);
-  const snapshot = buildDashboardSnapshot([entry], { ...capacityEvidence(store, now), workspacePoolIds: [], projects }, id, now, {
+  const capacity = capacityEvidence(store, now);
+  const build = (evidence: unknown[]) => buildDashboardSnapshot([entry], { ...capacity, workspacePoolIds: [], projects: evidence }, id, now, {
     buildInfo: BUILD_INFO,
     taskDetails: true,
     onPlans: (plans, defaultPlans) => { facts.plans = plans; facts.defaultPlans = defaultPlans; },
@@ -115,16 +118,39 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
       return value === undefined ? read() : structuredClone(value);
     },
   });
+  const snapshot = build(projects);
   const sent = before?.contents;
   const { versions, contents } = readVersions(
     loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees, loadedPlansSchema.nullable().parse(facts.defaultPlans),
   );
   const folders = [path, home, ...facts.worktrees.map((worktree) => worktree.path)];
-  const { section, reports, pools } = projectOf(snapshot, { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders });
+  const projection = { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders };
+  const { section, reports, pools } = projectOf(snapshot, projection);
+  const root = facts.parts.root;
+  const target = root ? {
+    common: createHash("sha256").update(root.commonDir).digest("hex"),
+    checkouts: [id, ...facts.worktrees.map(tree => tree.id)],
+  } : undefined;
+  // Only the stored projection above may feed ActivityLog. Reuse its Git facts, never its report clock.
+  const [stored] = projects;
+  const records = stored?.assignments ?? [];
+  const sessions = samples.flatMap(({ checkout, sessionKey, attemptId, observedAt, state }) => {
+    if (!root || observedAt > now || now - observedAt >= 60_000) return [];
+    const tree = facts.worktrees.find(one => one.id === checkout);
+    if (!tree && checkout !== id) return [];
+    // Bound evidence and published attempts own their ages and outcomes, even after a later poll.
+    if (records.some(record => record.t3AttemptId === attemptId || record.attemptId === attemptId ||
+      (record.sessionKey === sessionKey && Math.max(record.observedAt, record.endedAt ?? 0) >= observedAt))) return [];
+    const session = sampledSession(sessionKey, tree?.path ?? path, tree !== undefined || root.gitDir !== root.commonDir, tree?.branch);
+    return [{ ...session, attemptId, observedAt, state }];
+  });
+  const liveTasks = sessions.length === 0 ? undefined : projectOf(build([{
+    id, ...stored, assignmentsComplete: false, assignments: [...records, ...sessions],
+  }]), projection).section.tasks;
   facts.contents = contents;
   remembered.set(id, facts);
   return {
-    section,
+    section, target, liveTasks,
     reports,
     // The planning index also decides what a text means, so a known text is sent again when it was read again.
     contents: [...contents].filter(([key, content]) => !known.includes(key) || sent?.get(key) !== content).map(([, content]) => planContentSchema.parse(content)),

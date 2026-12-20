@@ -40,6 +40,7 @@ export interface Attempt {
   kind?: 'plan' | 'review' | 'session';
   source?: string;
   sessionKey?: string;
+  t3AttemptId?: string;
   worktreeKey?: string;
   sequence?: number;
   modelId?: string;
@@ -162,6 +163,7 @@ const CARRY_FORWARD_FIELDS: readonly (keyof ObservedAttempt)[] = [
   'kind',
   'source',
   'sessionKey',
+  't3AttemptId',
   'worktreeKey',
   'sliceRef',
   'title',
@@ -218,6 +220,7 @@ export function sanitizeAttempt(input: unknown, observedAt: number, now: number)
   if (attempt.kind === 'session' && typeof record['source'] === 'string' && sessionSources.has(record['source'])) {
     attempt.source = record['source'];
   }
+  if (matches(record['t3AttemptId'], /^t3-[a-f0-9]{24}$/)) attempt.t3AttemptId = record['t3AttemptId'];
   if (matches(record['sessionKey'], sha256Pattern)) attempt.sessionKey = record['sessionKey'];
   if (matches(record['worktreeKey'], sha256Pattern)) attempt.worktreeKey = record['worktreeKey'];
   if (typeof record['sequence'] === 'number' && Number.isSafeInteger(record['sequence']) && record['sequence'] >= 0) attempt.sequence = record['sequence'];
