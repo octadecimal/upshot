@@ -85,7 +85,7 @@ try {
   // Run exactly the same tests with each implementation and record every selector result.
   const installed = join(scratch, 'installed');
   mkdirSync(installed);
-  for (const part of ['references', 'scripts', 'tests']) cpSync(join(base, part), join(installed, part), { recursive: true });
+  for (const part of ['docs', 'references', 'scripts', 'tests']) cpSync(join(base, part), join(installed, part), { recursive: true });
   for (const part of ['tools', 'dist']) cpSync(join(head, part), join(installed, part), { recursive: true });
   const cases = readdirSync(join(base, 'tests')).filter(name => /^(routing-.*|capacity|learning-cli)\.test\.mjs$/.test(name));
   const outputs = [base, installed].map((cwd, index) => {
