@@ -172,11 +172,13 @@ artifacts and intermediates under the workspace's `target/` directory.
 [Cargo build cache](https://doc.rust-lang.org/cargo/reference/build-cache.html)
 
 - **Reusable in-tree preview.** When the project supports it, use one
-  preview target per worktree, such as `cargo build --target-dir target/preview`.
-  Stop the previous preview and verify it exited before rebuilding in that
-  path. For simultaneous runs, give each its own recorded target and executable
-  path, and retire each when released. A pre-existing directory keeps its
-  existing owner when a new run reuses it.
+  preview target per worktree. Run `cargo build --target-dir target/preview`
+  from the workspace root. From a member directory, pass the absolute path
+  to that same workspace-root `target/preview` directory. Stop the previous
+  preview and verify it exited before rebuilding in that path. For simultaneous
+  runs, give each its own recorded target and executable path, and retire each
+  when released. A pre-existing directory keeps its existing owner when a new
+  run reuses it.
 - **External targets.** `CARGO_TARGET_DIR` or `--target-dir` can move
   final artifacts outside the checkout. A shared target can serialize builds
   on Cargo's lock and let a later build overwrite the executable another
