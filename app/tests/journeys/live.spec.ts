@@ -70,7 +70,7 @@ test("on this PC, a server that stops leaves the last data with its time, and th
   await expect(title(page)).toHaveText("Offline sync");
   await lost(page).click();
   await expect(page.getByText(/^Last contact at \d{2}:\d{2}, less than a minute ago\. Everything shown is from then\.$/)).toBeVisible();
-  await expect(page.getByText("upshot dashboard next", { exact: true })).toBeVisible();
+  await expect(page.getByText("upshot dashboard", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Tried again just now. Still no answer.")).toBeVisible();
 
@@ -221,5 +221,5 @@ test("the demo command opens invented data beside the person's own server, and l
   expect((await installation.next("status")).stdout).toContain(own.origin);
   await expect(connection(page)).toHaveText(/Offline|Paused/);
   await openConnection(page);
-  await expect(page.getByText("upshot dashboard next --demo")).toBeVisible();
+  await expect(page.getByText("upshot dashboard --demo")).toBeVisible();
 });

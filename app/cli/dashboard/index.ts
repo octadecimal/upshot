@@ -12,8 +12,8 @@ import { bringUp, describeVerdict, findServer, type Found, hasStopped, noAnswerF
 
 const ticketSchema = z.object({ ticket: randomTextSchema });
 
-/** `upshot dashboard next`, `next status`, `next stop` and `next sign-out`. */
-export const nextCommand: Command = (args, context) => {
+/** `upshot dashboard`, `dashboard status`, `dashboard stop` and `dashboard sign-out`. */
+export const dashboardCommand: Command = (args, context) => {
   switch (args.join(" ")) {
     case "status": return status(context);
     case "stop": return stopServer(context);

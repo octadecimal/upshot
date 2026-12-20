@@ -5,7 +5,7 @@
     pythonw.exe -I login.pyw --shortcut FILE DESCRIPTION
                                       write the Start menu entry, a shortcut to the line above
 
-`upshot dashboard next startup enable` copies this file beside the installed dashboard and starts it with
+`upshot dashboard startup enable` copies this file beside the installed dashboard and starts it with
 `pythonw.exe`, which has no console. Node.js has one, so this script starts it with the flag that gives
 it none. The file imports only the Python standard library.
 """
@@ -56,7 +56,7 @@ def open_page() -> int:
         result = node(os.path.join("versions", "{current}", "open.mjs"), wait=True)
         problem = result.stderr.strip() if result.returncode != 0 else None
     except (OSError, ValueError, KeyError):
-        problem = "The dashboard cannot start. Ask your agent to run: upshot dashboard next startup status"
+        problem = "The dashboard cannot start. Ask your agent to run: upshot dashboard startup status"
     if problem is None:
         return 0
     import ctypes

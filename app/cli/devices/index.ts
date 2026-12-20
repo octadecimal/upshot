@@ -17,7 +17,7 @@ export const devicesCommand: Command = (args, { home }) => {
       const recovery = action === "on"
         ? "\nIf setup is interrupted or another program takes the device port, Upshot will remove its matching rule with\n" + status.change + " off"
         : "\nPhones disconnect on confirmation. Upshot retries removal until it can verify the rule is gone.";
-      return succeeded(`Review this change to Tailscale Serve before continuing. Use only a PC you trust.\n${status.change}${recovery}\nTo confirm, run upshot dashboard next phone ${action} --confirm ${local}`);
+      return succeeded(`Review this change to Tailscale Serve before continuing. Use only a PC you trust.\n${status.change}${recovery}\nTo confirm, run upshot dashboard phone ${action} --confirm ${local}`);
     }
     return succeeded(status.online ? `Phone access is on. Open ${status.address ?? ""} on your private network.` : "Phone access is off.");
   });

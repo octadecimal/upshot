@@ -108,5 +108,5 @@ function HowToOpen() {
 
 /** The command that opens this server's page. The demo has a server of its own. */
 export function OpenCommand() {
-  return <code className="font-mono whitespace-nowrap text-ink">{useIsDemo() ? "upshot dashboard next --demo" : "upshot dashboard next"}</code>;
+  return <code className="font-mono whitespace-nowrap text-ink">{useIsDemo() ? "upshot dashboard --demo" : "upshot dashboard"}</code>;
 }

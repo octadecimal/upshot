@@ -61,7 +61,7 @@ test("a newer plugin takes over at the same address, and an older one only when 
   const run = machine.run?.id;
   const refused = await machine.link(older);
   expect(refused.stdout).toContain("Upshot dashboard 4.1.0");
-  expect(refused.stdout).toContain("This plugin has the older version 4.0.0. To run that one instead: upshot dashboard next --replace");
+  expect(refused.stdout).toContain("This plugin has the older version 4.0.0. To run that one instead: upshot dashboard --replace");
   expect((await machine.next(older, "startup", "enable")).stdout).toContain("Upshot dashboard 4.1.0");
   expect(machine.run?.id).toBe(run);
   expect((await machine.link(older, "--replace")).stdout).toContain("Upshot dashboard 4.0.0");
@@ -111,7 +111,7 @@ test("a build that keeps crashing makes room for the one before, and its plugin 
 
   const run = machine.run?.id;
   const again = await machine.link(broken);
-  expect(again.stdout).toContain("To try it once more: upshot dashboard next --retry");
+  expect(again.stdout).toContain("To try it once more: upshot dashboard --retry");
   expect(machine.run?.id).toBe(run);
   expect(machine.events.filter((event) => event === "build-failed")).toHaveLength(1);
   // Turning everything off does not forget it, so the plugin cannot start it by hand either.
@@ -146,8 +146,8 @@ test("no other command offers a newer plugin's build @smoke", async ({ machine }
   mkdirSync(project);
   const upshot = (...args: string[]) => start([join(newer.folder, "tools", "upshot.mjs"), ...args], machine.home).done;
   for (const args of [
-    ["dashboard", "publish", "--project", project, "--task", "one", "--state", "started"], ["dashboard", "next", "status"], ["dashboard", "next", "quota"],
-    ["dashboard", "next", "startup", "status"], ["dashboard", "status"], ["inbox", "take"], ["quota"], ["dashboard", "next", "--version"],
+    ["dashboard", "publish", "--project", project, "--task", "one", "--state", "started"], ["dashboard", "status"], ["dashboard", "quota"],
+    ["dashboard", "startup", "status"], ["dashboard", "phone", "status"], ["inbox", "take"], ["quota"], ["dashboard", "--version"],
   ]) await upshot(...args);
   expect([machine.run?.id, machine.state]).toEqual([run, state]);
 });

@@ -65,6 +65,19 @@ export function openPrivateFolder(home: string, { create }: { create: boolean })
   };
 }
 
+/** Only the private 3.x server record. A link at any level is refused. */
+export function readLegacyServer(home: string): string | null {
+  let folder = fs.realpathSync.native(home);
+  for (const name of [".upshot-dashboard", "preview", "state"]) {
+    folder = join(folder, name);
+    if (!privateDirectory(folder, false)) return null;
+  }
+  const path = join(folder, "server-info");
+  if (!isPrivateFile(path)) return null;
+  if (fs.lstatSync(path).size > 64 * 1024) throw new Error("Oversized server record.");
+  return fs.readFileSync(path, "utf8");
+}
+
 function privateDirectory(path: string, create: boolean): boolean {
   if (create) fs.mkdirSync(path, { mode: 0o700, recursive: true });
   const status = fs.lstatSync(path, { throwIfNoEntry: false });

@@ -208,7 +208,7 @@ def run_problems(node: str, env: Mapping[str, str] | None) -> list[str]:
     with tempfile.TemporaryDirectory(prefix="upshot layouts ") as temporary:
         for host, folder in layouts(Path(temporary).resolve()).items():
             commands = {
-                "dashboard next --version": ([str(folder / "tools" / "upshot.mjs"), "dashboard", "next", "--version"],
+                "dashboard --version": ([str(folder / "tools" / "upshot.mjs"), "dashboard", "--version"],
                                              f"Upshot dashboard {record['version']} (build {record['build']}"),
                 "the server and the worker": (["--input-type=module", "-e", PROBE, str(folder / "dist")], record["build"]),
             }

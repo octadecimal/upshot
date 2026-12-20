@@ -15,7 +15,7 @@ const USAGE = `Usage: upshot quota status
        upshot quota disable <codex|claude|antigravity>
        upshot quota read [--max-age <seconds>] [--route <provider>:<model>]...
 
-\`upshot dashboard next quota\` takes the same words. \`--credits\` is for Claude only. \`--max-age\` is at most 3600, and 600
+\`upshot dashboard quota\` takes the same words. \`--credits\` is for Claude only. \`--max-age\` is at most 3600, and 600
 without it. \`read\` prints JSON for the routing selector.`;
 const NAMES: Readonly<Record<ReaderProvider, string>> = { codex: "Codex", claude: "Claude", antigravity: "Antigravity" };
 const CREDITS_QUESTION = `Does your account spend usage credits once a limit is reached? Claude Code does not tell Upshot. Until you say it, a used-up
@@ -30,7 +30,7 @@ const routeSchema = z.string().regex(/^[a-z]+:\S+$/).transform((text) => ({ prov
   .pipe(z.object({ provider: readerProviderSchema, model: z.string() }));
 const readSchema = z.strictObject({ "max-age": z.string().regex(/^\d{1,4}$/).transform(Number).pipe(z.number().max(3600)).default(600), route: z.array(routeSchema).default([]) });
 
-/** `upshot quota` and `upshot dashboard next quota`. */
+/** `upshot quota` and `upshot dashboard quota`. */
 export const quotaCommand: Command = async (args, { home }) => {
   const [word, positionals, values] = split(args);
   switch (word) {
@@ -102,7 +102,7 @@ async function enable(quota: Quota, provider: ReaderProvider, { scope, credits }
 
 function status(quota: Quota): CommandResult {
   const { readers } = quota.settings();
-  const hint = "Turn one on with `upshot dashboard next quota enable <provider>`. Upshot then asks that provider's own program for its limits.";
+  const hint = "Turn one on with `upshot dashboard quota enable <provider>`. Upshot then asks that provider's own program for its limits.";
   return succeeded([...readers.map((reader) => describe(quota, reader)), ...(readers.some(({ state }) => state === "on") ? [] : [hint])].join("\n"));
 }
 

@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { type BuildInfo, buildInfoSchema } from "../shared/build-info.ts";
-import { RELEASE } from "./release.ts";
 
 const APP = join(import.meta.dirname, "..");
 const MANIFEST = "build.json";
@@ -33,7 +32,6 @@ function sourceHash(): string {
 }
 
 function version(): string {
-  if (!RELEASE.ready) return `4.0.0-preview.${String(RELEASE.previewSlice)}`;
   const manifest: unknown = JSON.parse(readFileSync(join(APP, "..", "package.json"), "utf8"));
   return z.object({ version: z.string() }).parse(manifest).version;
 }
@@ -49,7 +47,7 @@ export function writeManifest(out: string): BuildInfo {
   const info = buildInfoSchema.parse({
     build: treeHash(files).slice(0, 12),
     version: version(),
-    ready: RELEASE.ready,
+    ready: true,
     source: sourceHash(),
     files,
   });

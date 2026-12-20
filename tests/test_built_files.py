@@ -181,10 +181,10 @@ class LayoutTests(Temporary):
         self.assertEqual(built_files.run_problems(shutil.which("node"), None), [])
 
     @unittest.skipUnless(shutil.which("node"), "node is not on the PATH")
-    def test_without_the_built_files_next_says_so_and_other_commands_work(self) -> None:
+    def test_without_the_built_files_dashboard_says_so_and_other_commands_work(self) -> None:
         copy = self.root / "copy"
         shutil.copytree(ROOT / "tools", copy / "tools")
-        shutil.copytree(ROOT / "assets" / "work-dashboard", copy / "assets" / "work-dashboard")
+        shutil.copytree(ROOT / "assets" / "slice-browser", copy / "assets" / "slice-browser")
         shutil.copytree(ROOT / "scripts", copy / "scripts")
 
         def upshot(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -192,7 +192,7 @@ class LayoutTests(Temporary):
             sample = ROOT / "tests" / "fixtures" / "sample-repo"
             return subprocess.run(command, cwd=sample, capture_output=True, text=True, encoding="utf-8")
 
-        for arguments in (("dashboard", "next", "--version"), ("inbox", "take"), ("quota",)):
+        for arguments in (("dashboard", "--version"), ("inbox", "take"), ("quota",)):
             with self.subTest(arguments=arguments):
                 result = upshot(*arguments)
                 self.assertEqual(result.returncode, 1)
