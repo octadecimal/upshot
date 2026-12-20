@@ -1,6 +1,6 @@
 # Timeline queue
 
-**Status:** proposed
+**Status:** complete
 
 The user requested this change on Dec 20, 2026. One slice owns the reports,
 Timeline and dashboard running counts. It has no prerequisites.
