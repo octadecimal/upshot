@@ -49,6 +49,11 @@ dispatch:
     | Risky assumptions | Unverified claims about external tools, host schemas, consent boundaries, or repository invariants |
     | Slice boundaries | Unnecessary start prerequisites that serialize independent work, missing real prerequisites, slices that cannot be verified independently, or overlapping slice ownership; preserve gates and work in flight |
 
+    When feasibility evidence exists, trace each material recommendation to the
+    plan's decision and rationale. Check that each adopted mechanism and its
+    acceptance checks implement the evidenced behavior. Flag unresolved choices
+    the draft loses or treats as settled where they affect the work.
+
     Calibration: raise only problems that would do real harm when an
     implementation plan or slice build runs from this document. Ambiguity
     (requirements open to two readings), boundary breaches, missing failure

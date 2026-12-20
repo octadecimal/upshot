@@ -505,14 +505,13 @@ expansion of backticks/`$`; omitted fields carry forward on follow-up updates):
 node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|started> --slice <plan>/<id> --title '<title>' --model <model> --harness <harness> [--worktree <path>]
 ```
 
-**In this session, one after another.** Only here—when isolated worktree
-subagent dispatch is absent, or `thread.launch` is absent for an interactive
-slice—does the coordinator write slice code. Deliver each slice with
-[upshot-deliver](../upshot-deliver/SKILL.md) as its one Git owner, on its
-own branch with its own pull request, and route edits to workers as
-[model routing](../../references/model-routing.md) requires when any worker
-exists. Finish a slice, or park it at a green, ready pull request that waits
-for the user, before starting the next.
+**In this session, one after another.** Use this fallback only when worktree
+subagent dispatch or the required interactive `thread.launch` is absent. As
+sole Git owner, use [upshot-deliver](../upshot-deliver/SKILL.md), including its
+validated design defaults before work starts. Route edits through
+[model routing](../../references/model-routing.md) when a worker exists. Use
+one branch and PR per slice. Finish it or park it at a green, ready PR awaiting
+the user before starting another.
 
 For a registered project, publish each inline pass with the same one-line
 active-plugin command using one stable opaque task `id` (e.g.

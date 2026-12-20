@@ -4,8 +4,9 @@ Last changed: December 20, 2026 (UTC), for Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
-built plan and routing tools, the local cross-machine activity report, and
-opt-in machine pairing, project grants and combined dashboard activity.
+built plan and routing tools, the local cross-machine activity report,
+opt-in machine pairing, project grants and combined dashboard activity, and
+feasibility evidence in plan handoffs and delivery verification.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -580,8 +581,9 @@ private receiver as described under [Files on your machine](#files-on-your-machi
    withholding private notes and provider-restricted brainstorming material
    outside your consent whenever the selected planner runs on a different
    provider than the brainstorming session, unless the planner stays on a
-   consented provider), and investigation. Discovery alone sends no task brief
-   to a candidate.
+   consented provider), and investigation. The Planner Handoff Brief can
+   include feasibility recommendations and supporting trial evidence within
+   that same consent scope. Discovery alone sends no task brief to a candidate.
    In [collaborative brainstorming](references/collaborative-brainstorming.md),
    contributors receive separate briefs with the relevant material covered by
    your consent. A named follow-up can send selected excerpts through the
@@ -695,8 +697,9 @@ Upshot writes these, and the developer never receives them:
   packages.
 - `<git-common-dir>/upshot/`, which holds checkpoints and task plans.
   A [design checkpoint](references/design-checkpoint.md) can also retain
-  decisions, reasons, approval history, open questions and an index of local
-  studies. Outside Git, these notes can go in a durable task directory you
+  decisions, reasons, approval history, open questions, feasibility comparisons,
+  optional discussion references and an index of local studies. Outside Git,
+  these notes can go in a durable task directory you
   agree to. No-write capture stays in chat as a copyable brief. Local notes
   remain where saved until you delete them.
 - `<git-common-dir>/upshot/handoffs/` holds curated outgoing records and

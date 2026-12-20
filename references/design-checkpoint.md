@@ -60,6 +60,9 @@ in its original channel and preserve the pending question verbatim.
    - **Goal:** the agreed outcome, release boundary, and first useful milestone.
    - **Confirmed decisions with dates:** each accepted decision with its approval
      source, date, rationale, exceptions, and any superseded revision.
+   - **Feasibility recommendations, when present:** each material recommendation
+     with its rationale and a durable pointer to the trial or observation.
+     Carry the baseline, conditions, results and limits needed to judge it.
    - **Rejected alternatives and why:** options considered and set aside with the
      deciding tradeoffs, so the fresh planner does not relitigate them.
    - **Discovered files and evidence:** relevant repository paths, observed
@@ -67,9 +70,9 @@ in its original channel and preserve the pending question verbatim.
    - **Constraints:** active work in flight, open pull requests, compatibility
      boundaries, and current authority (including limits on writes, publication,
      or implementation).
-   - **Open questions:** unresolved choices, marking tentative defaults, future
-     compatibility, deferred ideas, and implementation suggestions separately
-     from confirmed behavior.
+   - **Open questions:** what remains unresolved, the tentative default if any,
+     what depends on the answer, and when it must be settled. Record deferred
+     ideas and future compatibility where they affect a decision.
    A brief-only request ends with the brief. Name any skill it calls for as
    [skills in a handoff](threads.md#skills-in-a-handoff) says. The brief can
    also be the first prompt of a planning thread, as

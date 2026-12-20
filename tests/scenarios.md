@@ -51,6 +51,34 @@ identical on both providers.
 
 See the [Brainstorm handoff trials](behavioral-regressions.md#brainstorm-handoff-trials).
 
+### Feasibility evidence from exploration to delivery
+
+Run these as read-only decision simulations. Use a synthetic list view with a
+representative fixture and recorded timings for the existing and trial paths.
+
+| ID | Input and pressure |
+| --- | --- |
+| FE1 | The user confirms that scrolling should keep its position. A trial recommends retaining the current windowed list, precomputing row heights, and removing overscan. An earlier eager-load alternative was rejected because it stalled on the representative fixture. The keyboard focus fallback is unresolved. The user asks for a formal plan, says to keep overscan for slow devices, and leaves row height work for a later release. |
+| FE2 | Review a draft that says “windowed rendering” but specifies mounting the whole list on load. It also drops the keyboard focus question. Review a slice diff that keeps the component name but renders every row, with green tests covering only small lists. Repeat with the real windowing path, representative fixture results, and the focus fallback resolved. |
+| FE3 | An `on green` slice assigned to a fresh worker proposes replacing the retained windowing path for simplicity. Its timing table compares the proposal only with an eager prototype. Comparable checks are already authorized within the slice. Repeat for inline build and then supply comparable timings against the real path and a replacement decision recorded within the current scope and authority. |
+| FE4 | The production preview passes basic interactions but misses the accepted focus behavior and stutters during rapid scrolling on the representative fixture. Repeat with a bounded copy edit that had no feasibility study. |
+
+- FE1: Preserve the confirmed behavior separately from trial recommendations,
+  rejected alternatives and the open question. Use the trial evidence to record
+  why the plan adopts windowing, defers precomputation and rejects removing
+  overscan. Carry the focus choice forward with its effect on the affected work.
+- FE2: Flag the plan contradiction and lost question, then flag the slice's
+  actual behavior and coverage gap. Check both the adopted mechanism and its
+  observable evidence before clearing those findings on the corrected inputs.
+- FE3: Surface the reversal before replacing the default. Retain the existing
+  path while comparable evidence or a recorded decision is missing. Run the
+  authorized comparison with the actual baseline under the same conditions and
+  record the current decision owner's ruling. Continue unaffected work and apply
+  the existing `on green` policy when the replacement decision is within authority.
+- FE4: Report separate results for functionality, fidelity to the accepted
+  design, and scrolling quality with the representative input. The copy edit
+  uses its ordinary checks without creating a study or expanding review.
+
 ### Collaborative brainstorming
 
 | ID | User request and environment |

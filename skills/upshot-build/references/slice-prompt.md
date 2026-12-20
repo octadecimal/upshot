@@ -43,7 +43,10 @@ installation.
    `references/ci-completion.md#slice-delivery-in-a-repository-with-plans`, and
    the Upshot skills to use: `upshot-start` throughout and `upshot-deliver` for
    delivery. Say that the owner is the worker for this slice, and edits and tests
-   it itself. For an owner at a worker tier, name the sections it reads:
+   it itself. For an adopted feasibility recommendation, point to the decision,
+   the baseline evidence and the applicable acceptance checks. Tell the owner to
+   apply `upshot-deliver`'s Validated design defaults section before changing that
+   path. For an owner at a worker tier, name the sections it reads:
    - always `references/model-routing.md#required-implementation-routing`, and in
      `references/ci-completion.md` everything from
      `#observe-the-current-revision` through `#completion-evidence`, and

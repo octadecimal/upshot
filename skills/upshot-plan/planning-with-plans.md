@@ -188,6 +188,12 @@ and point retired entries to Git history when available.
 Derive dependencies from what must exist to start verifiable work. The order in
 which the user explored or approved areas supplies no prerequisite.
 
+Apply [Understand and plan proportionally](SKILL.md#2-understand-and-plan-proportionally)
+to feasibility evidence. Put shared decisions in the plan and cite them from the
+affected slices. Give each owning slice the applicable checks and state which
+work depends on any unresolved choice. Before reviewing a draft, compare it with
+the Planner Handoff Brief for dropped recommendations or open choices.
+
 Write on a planning branch, as
 [branch names](../../references/plan-format.md#branch-names) says. When this
 thread's worktree is already on a branch its launcher or the host made for it,
@@ -199,9 +205,8 @@ shape for planning. This thread is the branch's one Git owner.
 
 **Fresh-context frontier plan authoring.** Assemble the structured
 [Planner Handoff Brief](../../references/design-checkpoint.md#resume-and-hand-off)
-(goal, confirmed decisions with dates, rejected alternatives and why,
-discovered files and evidence, constraints including active work in flight from
-section 2, and open questions) and spawn a fresh-context frontier planner
+(including feasibility recommendations when present and active work in flight
+from section 2) and spawn a fresh-context frontier planner
 subagent (`planner` role, `high` effort, `history: none`) inside this thread as
 [Planning ownership](../../references/model-routing.md#planning-ownership)
 requires — even when the coordinator already runs on a frontier planner model —
@@ -537,7 +542,8 @@ it with this planning thread's title and id (confirming that no `plan only` or
   text alike: none of them holds a path into this session's installation.
 - **The plan:** its exact slug, path, and shared plan label (for each plan the
   plan pull request created or amended, noting whether it is a new plan or an
-  amendment to an existing plan).
+  amendment to an existing plan). Point to relevant decision and evidence
+  sections in that merged revision, including any open choices the build needs.
 - **The verified Plan PR and merge commit:** the plan pull request's URL, the
   verified merge commit SHA on the freshly fetched default branch, and the
   merge date—binding authorized scope to the slices and fields present at that
