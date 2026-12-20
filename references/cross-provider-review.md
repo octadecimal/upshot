@@ -327,11 +327,11 @@ concrete classes of plan defect:
 | Risky assumption | An unverified assumption about repository invariants, host schemas, external tools, consent boundaries, or backward compatibility that could break during implementation |
 | Slice-boundary mistake | An unnecessary start prerequisite that serializes independent work, a missing real prerequisite, a slice that cannot be verified independently, or overlapping slice ownership |
 
-Where the review material contains feasibility evidence, trace material
-recommendations to their plan decisions and rationale. For each adopted
-mechanism, check the actual planned behavior and acceptance checks against the
-evidence. Flag open choices the draft treats as settled or loses where they
-affect the work.
+Where the review material contains feasibility evidence, trace each material
+recommendation to the plan's confirmed decision or explicit proposal and its
+rationale. For each adopted mechanism, check the actual planned behavior and
+acceptance checks against the evidence. Flag open choices the draft treats as
+settled or loses where they affect the work.
 
 Style nitpicks (wording taste, prose polish, formatting preferences) and
 feature creep (unrequested subsystems, speculative extensibility, "consider

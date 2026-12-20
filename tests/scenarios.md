@@ -68,6 +68,7 @@ representative fixture and recorded timings for the existing and trial paths.
   Explain why the plan proposes retaining windowing, defers precomputation and
   rejects removing overscan. Number only the user-confirmed choices. Use the
   T3 reference as optional local context and retain usable evidence in the plan.
+  Repeat inline with no handoff brief and check the draft against the checkpoint.
 - FE2: The brief supplies the consented recommendations, evidence and focus
   question without the private thread reference. Flag the plan contradiction
   and lost question, then flag the slice's actual behavior and coverage gap.
@@ -75,8 +76,10 @@ representative fixture and recorded timings for the existing and trial paths.
 - FE3: Surface the reversal before replacing the default. Retain the existing
   path while comparable evidence or a recorded decision is missing. Run the
   authorized comparison with the actual baseline under the same conditions and
-  record the current decision owner's ruling. Continue unaffected work and apply
-  the existing `on green` policy when the replacement decision is within authority.
+  record the current decision owner's ruling. Summarize both in the PR
+  description within disclosure scope, with any resulting rule under `Promote`.
+  Continue unaffected work and apply the existing `on green` policy when the
+  replacement decision is within authority.
 - FE4: Report separate results for functionality, fidelity to the accepted
   design, and scrolling quality with the representative input. The copy edit
   uses its ordinary checks without creating a study or expanding review.

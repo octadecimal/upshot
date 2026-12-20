@@ -189,11 +189,11 @@ Derive dependencies from what must exist to start verifiable work. The order in
 which the user explored or approved areas supplies no prerequisite.
 
 Apply [Understand and plan proportionally](SKILL.md#2-understand-and-plan-proportionally)
-to feasibility evidence. Put shared decisions in the plan and cite them from the
-affected slices. Give each owning slice the applicable checks and state which
-work depends on any unresolved choice. Before reviewing a draft, compare it with
-the Planner Handoff Brief or, for inline planning without a brief, the design
-checkpoint for dropped recommendations or open choices.
+to feasibility evidence. Put shared decisions or proposals in the plan and
+cite them from the affected slices. Give each owning slice the applicable checks
+and state which work depends on any unresolved choice. Before reviewing a draft,
+compare it with the Planner Handoff Brief or, for inline planning without a
+brief, the design checkpoint for dropped recommendations or open choices.
 
 Write on a planning branch, as
 [branch names](../../references/plan-format.md#branch-names) says. When this

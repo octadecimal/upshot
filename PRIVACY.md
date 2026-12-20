@@ -6,7 +6,7 @@ task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
 built plan and routing tools, the local cross-machine activity report,
 opt-in machine pairing, project grants and combined dashboard activity, and
-feasibility evidence in plan handoffs and delivery verification.
+feasibility evidence in plan handoffs, review briefs and delivery verification.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
