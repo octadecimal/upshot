@@ -65,71 +65,25 @@ capability, skills use only the available procedures and report deferrals.
 
 ### Slice 1: Release task previews before removal
 
-- **Status:** in progress
-- **Merge:** after testing
+- **Status:** merged in #270
+- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
+Added one [preview lifecycle procedure](../../references/delivery-checkpoint.md#task-preview-lifetime-and-cleanup)
+for Worktrees, Deliver and the local checkpoint. It covers service ownership,
+graceful release, recovery and blockers before removal.
 
-**Outcome** A delivery owner can stop a proven task stack or name the
-specific reason to keep the tree (Decision 1).
+Rules:
 
-**Changes for members** Testing previews stay available through testing and
-handoff. At completion the report distinguishes stopped services, kept
-services and blocked cleanup.
-
-Add one shared cleanup reference linked by Worktrees, Deliver and the
-[delivery checkpoint](../../references/delivery-checkpoint.md). This slice
-uses the human-readable checkpoint only. Slice 3 owns machine records.
-
-- Before launch select a lifetime owner and verify an instance-specific
-  stop route. For ordinary `cargo run`, `pnpm dev` or Vite, a short-lived
-  worker has its coordinator start the documented stack in a dedicated,
-  controllable session on the same machine. The coordinator keeps control
-  through testing. A worker can launch when its successor can independently
-  operate the project's stop mechanism. Confirm access before handoff or
-  have the outgoing owner stop and the successor relaunch. Never detach a
-  preview that nobody can stop.
-- Record the witnessed launch directory, service owner, task and attempt,
-  session, PID, start time, executable, absolute in-tree script or Rust
-  image, children, data and stop method. Refresh on restart. Compare live
-  identities with this record before stopping. On Windows use observed
-  launch context and the absolute entry point. Do not assume access to
-  another process's working directory or an isolated Ctrl-C. Preserve
-  shared servers, external workloads, operator data and requested previews.
-  Keep secrets and raw command lines out of the record.
-- Release a task-owned preview once the task has ended and all consumers
-  have released it. This can happen after merge, on closure without merge,
-  on abandonment or at completion without a PR. In the last three cases
-  keep all files, worktrees and branches unless the separate discard
-  procedure applies. A pause or handoff keeps the preview available.
-  Unshare any task-created preview through its original mechanism. Use the
-  project's graceful stop, such as a documented quit message on the live
-  session's input or an instance-specific shutdown file. Verify every
-  affected child. An interrupt requires proven isolation and support.
-  Wait a bounded time and verify exit of all recorded services and children.
-  A wrapper exit or closed port is insufficient. Never target a PID, port,
-  name or path alone. Never run a saved command as code.
-- Before removing files, the caller also checks live host jobs and OS
-  process information for unrecorded builds, watchers and services using
-  the tree. Match executable, arguments, working directory and open files
-  where available. An unknown user of the tree blocks removal. Never
-  extend the stop list from this inspection.
-- After a crash, use a surviving session or the recorded project stop
-  mechanism after fresh identity checks. If every service already exited,
-  verify that independently. If control was lost, identify the remaining
-  service for its owner to stop, retain the tree and recheck on retry.
-  Report a missing safe stop route before launch. No forced kills.
-
-**Verify** Extend [behavior scenarios](../../tests/scenarios.md) for a Rust
-child and Node server, a detached child, PID reuse, an unrelated listener,
-a lost handle, a held test, an unrecorded watcher and a failed stop.
-On real Windows and Ubuntu, start a disposable service through the
-coordinator, end its worker and send the service's supported quit message.
-Repeat after losing the session using a fixture that watches its private
-shutdown file. Verify an unrelated session survives, an unsupported stop
-leaves a blocker and removal waits for exit.
-Repeat for a closed PR and an abandoned task without a PR. Verify the
-services stop and every file and branch remains.
+- Require a reachable, scoped stop route before launch or detachment. Witness
+  process identities and keep control through handoff.
+- Keep previews through testing. When the task and all consumers are done,
+  reverify identities, stop scope and data effects. Use documented controls
+  and verify exit of all owned services and children.
+- Before removal, check live jobs, process evidence and data ownership. Keep
+  the tree for active or retained consumers, uncertain control or exit, and
+  protected data. Report tree users discovered during removal inspection to
+  their owners and leave them outside the stop list. Preserve files and refs
+  after unmerged work unless discard is separately authorized.
 
 ### Slice 2: Inventory a repository without changing it
 

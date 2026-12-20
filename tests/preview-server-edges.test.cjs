@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { setTimeout: delay } = require('node:timers/promises');
 
 const serverScript = path.resolve(__dirname, '..', 'skills', 'upshot-plan', 'scripts', 'server.cjs');
 const { createPreviewServer } = require(serverScript);
@@ -592,5 +594,127 @@ test('a record whose host or link is not text is refused, never reported as not 
     assert.equal(stub.calls.length, 0);
   } finally {
     stub.restore();
+  }
+});
+
+// Exercise the controls a project can provide. The fixture implements no delivery policy.
+const lifecycleService = `
+  const fs = require('node:fs');
+  const http = require('node:http');
+  const [stopFile, control] = process.argv.slice(1);
+  const server = http.createServer((_request, response) => response.end('task'));
+  const input = control === 'stdin'
+    ? require('node:readline').createInterface({ input: process.stdin })
+    : undefined;
+  const poll = setInterval(() => {
+    if (fs.existsSync(stopFile)) stop();
+  }, 25);
+  const deadline = setTimeout(stop, 20000);
+  function stop() {
+    clearInterval(poll);
+    clearTimeout(deadline);
+    input?.close();
+    if (input) process.stdin.pause();
+    server.close();
+    server.closeAllConnections();
+  }
+  input?.on('line', line => { if (line === 'quit') stop(); });
+  server.listen(0, '127.0.0.1', () => console.log(server.address().port));
+`;
+
+test('task previews quit after worker exit and recover through a private shutdown file', { timeout: 30000 }, async () => {
+  const root = newSessionDir('lifecycle');
+  const tree = path.join(root, 'task');
+  const tracked = path.join(tree, 'tracked.txt');
+  const untracked = path.join(tree, 'untracked.txt');
+  const services = [];
+  const gitEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_'))
+  );
+  gitEnv.GIT_CONFIG_NOSYSTEM = '1';
+  gitEnv.GIT_CONFIG_GLOBAL = path.join(root, 'fixture.gitconfig');
+  let unrelated;
+  function git(...args) {
+    return execFileSync('git', [
+      '-c', 'user.name=Preview Fixture', '-c', 'user.email=fixture@example.invalid',
+      '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=' + path.join(root, 'hooks'),
+      ...args
+    ], { cwd: root, env: gitEnv, encoding: 'utf8', windowsHide: true });
+  }
+  function snapshot() {
+    return [
+      git('show-ref'), git('worktree', 'list', '--porcelain'),
+      git('-C', tree, 'status', '--porcelain'),
+      fs.readFileSync(tracked, 'utf8'), fs.readFileSync(untracked, 'utf8')
+    ];
+  }
+  async function launch(label, control) {
+    const stopFile = path.join(root, label + '.stop');
+    const detached = control === 'file';
+    const child = spawn(process.execPath, ['-e', lifecycleService, stopFile, control], {
+      cwd: tree, detached, windowsHide: true,
+      stdio: [detached ? 'ignore' : 'pipe', 'pipe', 'inherit']
+    });
+    const exited = once(child, 'exit');
+    services.push({ stopFile, exited });
+    const [chunk] = await Promise.race([
+      once(child.stdout, 'data', { signal: AbortSignal.timeout(8000) }),
+      exited.then(([code, signal]) => {
+        assert.fail('service exited before readiness: ' + (signal ?? code));
+      })
+    ]);
+    const port = Number(chunk.toString().trim());
+    assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
+    return { child, exited, port, stopFile };
+  }
+  async function reply(port) {
+    const response = await fetch('http://127.0.0.1:' + port, { signal: AbortSignal.timeout(5000) });
+    return response.text();
+  }
+
+  try {
+    git('init', '--quiet', '--template=');
+    git('commit', '--quiet', '--allow-empty', '-m', 'fixture base');
+    git('worktree', 'add', '--quiet', '-b', 'preview-task', tree);
+    fs.writeFileSync(tracked, 'tracked fixture');
+    git('-C', tree, 'add', 'tracked.txt');
+    git('-C', tree, 'commit', '--quiet', '-m', 'fixture work');
+    fs.writeFileSync(untracked, 'untracked fixture');
+    const before = snapshot();
+    unrelated = await healthy();
+
+    for (const outcome of ['closed-unmerged', 'abandoned']) {
+      const service = await launch(outcome, 'stdin');
+      const worker = spawn(process.execPath, ['-e', ''], {
+        cwd: tree, stdio: 'ignore', windowsHide: true
+      });
+      assert.deepEqual(await once(worker, 'exit'), [0, null]);
+      assert.equal(await reply(service.port), 'task');
+      service.child.stdin.write('unsupported\n');
+      assert.equal(await Promise.race([service.exited, delay(150, 'still running')]), 'still running');
+      assert.equal(await reply(service.port), 'task');
+      assert.deepEqual(snapshot(), before, outcome + ' while the service is still running');
+
+      service.child.stdin.end('quit\n');
+      assert.deepEqual(await service.exited, [0, null]);
+      assert.equal(await reply(unrelated.port), 'ok');
+      assert.deepEqual(snapshot(), before, outcome + ' after verified service exit');
+    }
+
+    // In the recovery case the detached service has no input control to recover.
+    const detached = await launch('lost-session', 'file');
+    assert.equal(detached.child.stdin, null);
+    assert.equal(await reply(detached.port), 'task');
+    assert.deepEqual(snapshot(), before);
+    fs.writeFileSync(detached.stopFile, '');
+    assert.deepEqual(await detached.exited, [0, null]);
+    assert.equal(await reply(unrelated.port), 'ok');
+    assert.deepEqual(snapshot(), before);
+  } finally {
+    for (const { stopFile } of services) fs.writeFileSync(stopFile, '');
+    await Promise.allSettled(services.map(({ exited }) => exited));
+    await unrelated?.close();
+    assert.equal(path.dirname(root), os.tmpdir());
+    removeFolder(root);
   }
 });
