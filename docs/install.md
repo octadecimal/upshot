@@ -152,6 +152,38 @@ IDE and native subagent behavior need separate verification.
 See [Antigravity plugins](https://antigravity.google/docs/plugins/) and
 [custom subagents](https://antigravity.google/docs/subagents/).
 
+## Return to 3.5
+
+Do this before uninstalling the current plugin. Use `node <plugin-root>/tools/upshot.mjs`
+for `upshot` below. Keep your home folder and the data in it.
+
+1. If you enabled phone access, keep the server running. Run
+   `upshot dashboard phone off`, review the proposed change and run
+   `upshot dashboard phone off --confirm <local-port>` with the local port it shows.
+   A failure can mean phones are already disconnected but the Tailscale Serve
+   rule still needs removal. Restore Tailscale under the same login and check
+   `upshot dashboard phone status`. Wait for cleanup or verify and remove only
+   the matching rule before continuing.
+2. On Windows, if enabled, run `upshot dashboard startup disable`. Then run
+   `upshot dashboard stop` and check `upshot dashboard status`.
+3. Get a separate copy with
+   `git clone --branch v3.5.0 --single-branch https://github.com/octadecimal/upshot.git upshot-35`.
+   Keep your current checkout intact. Use the absolute path of this new clone.
+   - **Claude Code.** Uninstall `upshot@upshot` and remove its marketplace.
+     Run `claude plugin marketplace add <path-to-upshot-35>` then
+     `claude plugin install upshot@upshot`.
+   - **Codex.** Remove the installed plugin, point just the Upshot entry in
+     your [personal catalog](#install-locally-in-codex) to the new clone
+     (for example `./plugins/upshot-35` under your home), then run
+     `codex plugin add upshot@personal` with your marketplace name.
+   - **Antigravity.** Uninstall the current Upshot plugin, then run
+     `agy plugin install .` from the new clone.
+4. Start a fresh session. Check `upshot dashboard list` and `upshot dashboard snapshot`
+   using that installation. The old plugin reads the same registrations, work,
+   capacity and preferences. To open its page, ask that session for the dashboard.
+   The tagged plugin stages a snapshot and starts its own preview. New questions,
+   device pairings and reader settings stay in the app database for a later upgrade.
+
 ## Personal instructions
 
 Add the text under [Make it your default](../README.md#make-it-your-default)
@@ -277,6 +309,11 @@ What the plugin runs, for a directory's review:
   registered repositories and publishes sanitized local session observations.
   No hook reaches a network. The Codex manifest declares no hook, app, or MCP
   server, and the Codex ZIP excludes every hook definition and script.
+- **The dashboard** runs the bundled command and local server on request. It
+  reads registered projects and stores personal data under your home. It can
+  open a browser. Optional features run provider commands, start the dashboard
+  at Windows sign-in or use Tailscale Serve for paired devices. See
+  [the live dashboard](../PRIVACY.md#the-live-dashboard).
 - **The mockup preview**, only when a skill starts it. A Node server, on the
   loopback address by default, serves one task-owned folder and records clicks to a file
   in it. It sends nothing elsewhere.
