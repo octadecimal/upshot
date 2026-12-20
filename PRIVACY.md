@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 20, 2026 (UTC), for phone access in the 4.0 dashboard.
+Last changed: December 20, 2026 (UTC), for task preview cleanup.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -545,6 +545,12 @@ Upshot writes these, and the developer never receives them:
   contents, raw paths, account identifiers, or credentials. It contacts no
   host. Files remain local until you delete them. Removing a registration hides
   its evidence from refresh and leaves the files on disk.
+- A task's local Markdown checkpoint under the Git common directory records
+  witnessed launch and control evidence, service and child identities, paths,
+  the data source and ownership, and the stop and unshare routes. At release
+  the agent checks live jobs and local process evidence and uses the project's
+  supported stop controls for verified task-owned previews. The checkpoint
+  stays local and omits raw command lines and secrets.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events. A dashboard session's `state/`

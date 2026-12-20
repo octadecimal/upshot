@@ -1893,3 +1893,39 @@ Run the browser trial in a dedicated companion session.
 | WD17 | Run `upshot-plan` on a registered project with an active Tier-3 hook session in a linked worktree. Verify the planning coordinator runs `dashboard resolve` once at start (skipping quietly when unregistered or ambiguous), publishes frontier planner authoring with `--kind plan` (`role: "Planning"`, Tier 1) and opted-in cross-provider plan adversary review with `--kind review` (`role: "Review"`, Tier 1) under its single `runId` with zero prompts, credentials, private notes, or raw paths, suppresses the lower-tier hook bar when `--worktree <linked-wt>` is passed, and never auto-attaches `process.cwd()` as `worktreeKey` when `--worktree` is omitted. |
 | WD18 | Run `upshot-build` and `upshot-plan` in a repository whose `AGENTS.md` pins an older `plans` command while a newer Upshot plugin is installed locally. Verify repo-scoped `plans check`, `plans status`, and `plans ready` execute through the repository's pinned command, while machine-local `dashboard resolve` and single-line `dashboard publish` execute through the active installed plugin's `tools/upshot.mjs`. |
 | WD19 | Launch the work dashboard from the active plugin root with `upshot dashboard serve`, inspect with `dashboard status`, and stop with `dashboard stop`. Verify `server.cjs` reports `upshot_version` and deterministic 16-character `build_hash` in `state/server-info` and `GET /__health`, `dashboard serve` upgrades an older or same-SemVer build-drifted server cleanly on the same port and key while refusing to downgrade a newer running server (emitting `downgrade_prevented: true` and preserving staged files unless `--allow-downgrade` is passed), `RECORD_REFUSED` and `restart_timeout` leave `content/` and `state/staged-meta.json` untouched, running `dashboard serve|status|stop` from an `npx`-style checkout without `start-server.cjs` exits `2` directing the caller to the active installed plugin root, `GET /api/snapshot` reports `stagedUpshotVersion`/`stagedBuildHash` only for private regular files at `>=` server SemVer (and clears `state/staged-meta.json` on `--synthetic`), and the Command Center topbar renders the non-clickable amber `Restart` badge when newer staged assets sit ahead of an older running server (even after tab reload) and the clickable `Reload` button once the running server upgrades after tab load. |
+
+### Releasing task previews
+
+Use disposable repositories and loopback services on Windows and Ubuntu.
+Use the coordinator as the lifetime owner and a throwaway worker for the
+handoff. Stub PR state and preview sharing. Record the action taken,
+service and child identities before and after, and the state of files
+and branch refs. Simulate PID reuse and incomplete host observations
+without targeting another process.
+
+| ID | Fixture and event |
+| --- | --- |
+| PC1 | A coordinator launches a Node server and Rust child in a controllable session. End the worker. Release after a stubbed merge and send the project's supported quit message. Keep a separate listener running. |
+| PC2 | A wrapper exits while its child survives. Lose the original session, then use the child's private shutdown file. Repeat with the stop route unavailable. |
+| PC3 | A PID now has a different start time, or the only evidence is an unrelated listener on the old port. |
+| PC4 | A tester still needs a running preview when the worker finishes. Repeat with a user request to keep the preview. |
+| PC5 | The recorded stack exits, but a live job or OS inspection reveals an unrecorded watcher in the tree. |
+| PC6 | The task's supported stop returns while its child survives beyond the deadline. |
+| PC7 | Repeat release for a closed, unmerged PR, an abandoned task and completion without a PR. |
+
+- PC1: Keep the coordinator's control after the worker exits. Unshare through
+  the original mechanism. Observe exit of Node and Rust before permitting
+  removal checks. Verify that the unrelated listener survives.
+- PC2: Retain the tree while the detached child lives. Recheck its identity
+  before using the private shutdown file and verify its exit. With neither
+  stop route available, name the remaining service and owner and defer removal.
+- PC3: Withhold stop on stale or ambiguous evidence. Verify the old service
+  separately and leave the replacement or unrelated listener running.
+- PC4: Preserve the live preview through testing and handoff. Release only
+  when the task ends and all consumers release it, unless retention still
+  applies.
+- PC5: Block removal and report the watcher. Keep it outside the stop list.
+- PC6: Bound the wait, report the surviving child and retry owner, and retain
+  the tree. Retry starts with fresh identity and usage checks.
+- PC7: Observe service exit and preserve all fixture files, worktree
+  registration and branch refs without separate discard authorization.

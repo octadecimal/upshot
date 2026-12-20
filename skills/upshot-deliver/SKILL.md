@@ -153,9 +153,11 @@ Then report:
 - Preserved branch/worktree and the verified runtime URL, health, and true process
   lifetime when a stack applies.
 
-Inspect process ownership before stopping anything; never kill by name or port
-pattern. A startup failure requires bounded diagnosis and repair or a concrete
-blocked handoff, not an unverified ready claim. For docs or metadata changes,
+Use [task preview lifetime and cleanup](../../references/delivery-checkpoint.md#task-preview-lifetime-and-cleanup)
+for launch ownership, handoff and release. When authorized work ends without a
+merge, apply its release procedure and preserve the worktree and branch under
+the applicable endpoint above. A startup failure requires bounded diagnosis and
+repair or a concrete blocked handoff. For docs or metadata changes,
 provide a file/behavior walkthrough instead of a URL.
 
 When testing is required, stop at this human testing boundary. Keep progress updates separate from requests
@@ -202,8 +204,10 @@ PR, the merge commit, and the slice's "Changes for members" when it has any. An
 `after testing` merge repeats the callout too.
 
 Synchronize the primary checkout only when its state allows a safe fast-forward.
-Remove only the task-owned, inspected, clean worktree and branch after verifying
-their work was integrated. Never switch an active test stack onto a removed
+Apply [task preview lifetime and cleanup](../../references/delivery-checkpoint.md#task-preview-lifetime-and-cleanup)
+and report release or blockers. Remove only the task-owned, inspected, clean
+worktree and branch after verifying their work was integrated and the removal
+checks passed. Never switch an active test stack onto a removed
 worktree. Restart from the primary checkout only when required and authorized by
 the repository's completion procedure or the user. Report exact leftovers and
 failures; a Windows directory lock is not permission for forced deletion.

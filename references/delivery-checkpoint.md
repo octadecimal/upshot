@@ -42,20 +42,23 @@ Verification: <checks, results, revision/content tested, evidence links>
 CI: <expected checks, current statuses and run links, last observation>
 Runtime: <applicable | not applicable with reason | blocked>
   URL / services: <safe complete URL, required backend addresses>
-  Ownership: <launcher/session identity; per-process PID, start time,
-              executable/command and worktree evidence; task-owned or unknown>
+  Ownership: <task/attempt, lifetime owner, witnessed launch directory, session,
+              per-service and child PID, start time, executable and absolute
+              in-tree entry point or image; task-owned or unknown>
   Data: <fake/local fixture or approved source, exact data path, ownership>
   Served revision: <revision/build identity and how observed; dirty state>
   Health: <UI/backend results and observation time>
-  Lifetime / cleanup: <how it survives handoff; what this task owns and may stop>
+  Lifetime / cleanup: <verified stop route, share and unshare method, consumers,
+                       stopped or kept services, blockers and retry owner>
 User testing: <2-4 actions and expected results; tested/approved revision if any>
 Next action / blocker: <concrete next step and unresolved evidence>
 Unnecessary stops observed: <not assessed, none observed, or stalled action, prior authority,
                             user nudge/evidence, cause if known, resumed outcome>
 ```
 
-Record only the command information needed to establish ownership; redact secret
-arguments. If ownership, data source, lifetime, or served revision is unproven,
+Use [task preview lifetime and cleanup](#task-preview-lifetime-and-cleanup) to
+fill the runtime fields. Record the relevant identity details and omit raw
+command lines and secrets. If ownership, data source, lifetime, or served revision is unproven,
 write `unknown` with the next verification step. A checkout's HEAD alone does not
 prove an already-running process or built asset serves it. Use repository-supported
 build/version evidence, or a witnessed build/start from that worktree and content
@@ -139,3 +142,66 @@ the recorded owner in place.
 A missing checkpoint is recoverable from live evidence. An incomplete checkpoint
 is not permission to delete a worktree, kill an unknown process, spend provider
 quota, or call the work ready.
+
+## Task preview lifetime and cleanup
+
+### Before launch and at handoff
+
+Name the owner who can keep the documented project stack running through
+testing and later stop each instance. Verify access to its supported stop route
+before launch. For a short-lived worker using ordinary Cargo, pnpm or Vite
+commands, have the coordinator launch the stack on the same machine in a
+dedicated, controllable session. A worker can launch if the successor can
+independently use the project's stop mechanism. Confirm that access before
+handoff. If access cannot transfer, have the outgoing owner stop the instance
+and the successor relaunch it when needed. Report missing safe control before
+launch. Avoid detaching a service that has no reachable stop route.
+
+Witness the launch and record the runtime fields above. Include each service
+and child, the absolute in-tree script or Rust image in addition to the
+executable, and the data source and its owner. Refresh the record after a
+restart. On Windows, use the witnessed launch directory and absolute entry
+point. Another process's current directory may be inaccessible, and a console
+interrupt may affect other processes in that console.
+
+### Release the preview
+
+Keep previews through pauses, testing and handoff. When the task ends and every
+consumer releases it, release the task-owned preview after a verified merge,
+closure without merge, abandonment or completion without a PR. For the last
+three outcomes, keep files, worktrees and branches unless separately authorized
+under [Deliver's discard procedure](../skills/upshot-deliver/SKILL.md#1-establish-scope-and-authority).
+Keep shared servers, external workloads, operator data and previews the user
+asked to retain.
+
+Compare the record with fresh live identities before acting. Match the session,
+PID, start time, executable and entry point against the witnessed launch.
+Check the identities and scope of children the stop will affect. Any mismatch
+or missing ownership evidence blocks a stop that could affect that process.
+Unshare task-created shares via the original sharing mechanism and confirm
+their withdrawal. Then use the project's graceful stop, such as its documented
+quit message on the live session's input or an instance-specific shutdown file.
+Use an interrupt only when the project supports it and the delivery scope is
+proven isolated. A PID, port, name or path by itself cannot establish a stop
+target. Treat recorded commands as evidence and use supported controls
+directly. Forced termination is outside this procedure.
+
+Wait a bounded time and independently verify exit of every recorded service
+and child, including detached children. A closed port or an exited wrapper
+leaves other processes unverified. After a crash or loss of the session, use a
+surviving control or the recorded project stop mechanism after fresh identity
+checks. If the processes already exited, verify their absence independently.
+If control is lost, identity is uncertain or the stop times out, retain the tree
+and name the remaining service, its owner and blocker. On retry, repeat the
+live checks.
+
+### Gate file removal
+
+Check live host jobs and OS process evidence before removing any files. Look
+for unrecorded builds, watchers and services using the tree. Compare executable
+paths, relevant arguments, current directories and open files where available.
+A user of the tree whose identity or release is unknown blocks removal. Keep
+this inspection read-only and confine stops to the proven task-owned services
+above. The delivery owner's separate removal and authorization checks still
+apply. Report which shares and services stopped, which services were kept,
+what blocks removal and who can safely retry.
