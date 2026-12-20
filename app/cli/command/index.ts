@@ -13,6 +13,8 @@ export interface CommandContext {
   home: string;
   /** Starting at login on this system. A test gives its own, because the real one belongs to the person. */
   login?: LoginEntry;
+  /** Supplied standard input for an embedded command. */
+  input?: string;
 }
 
 /** Runs one command with the arguments after its name. `null` says that this build does not have it. */
