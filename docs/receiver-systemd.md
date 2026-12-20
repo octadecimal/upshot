@@ -27,10 +27,10 @@ on an approved host after capacity and permissions checks.
 - Verify the intended packaged receiver build and Node runtime against
   their publisher's release or controlled build records. Follow
   [Requirements](../README.md#requirements). Stage both in
-  `/opt/upshot-receiver/releases/<release-id>/` with the runtime under
+  `/usr/local/lib/upshot-receiver/releases/<release-id>/` with the runtime under
   `node/` and the installed package under `upshot/`. Keep the directory
   tree administrator-owned, with no writable nodes for group or others.
-  Point the administrator-owned `/opt/upshot-receiver/current` symlink
+  Point the administrator-owned `/usr/local/lib/upshot-receiver/current` symlink
   at that release. Allow disk space for the complete current, previous and
   incoming releases at the same time. No global Node or Upshot is needed.
 
@@ -58,16 +58,17 @@ for controller in cpu memory pids; do
 done
 
 src=$(realpath deployment/systemd)
-app=/opt/upshot-receiver
+app=/usr/local/lib/upshot-receiver
 state=/var/lib/upshot-receiver
 user=upshot-receiver
 units=/usr/local/lib/systemd/system
 stamp=$app/.prepared
 names=(upshot-receiver.socket upshot-receiver.service upshot-receiver-block.service)
 main=(upshot-receiver.socket upshot-receiver.service)
-for directory in /opt /var/lib "$app" "$app/releases" "$state"; do
-    [[ -d "$directory" && ! -L "$directory" && $(stat -c '%u:%g:%a' "$directory") == 0:0:755 ]] ||
-        refuse "Expected administrator-owned mode 0755: $directory"
+for directory in /usr /usr/local /usr/local/lib /var /var/lib "$app" "$app/releases" "$state"; do
+    [[ -d "$directory" && ! -L "$directory" && $(stat -c '%u:%g' "$directory") == 0:0 &&
+       -z $(find "$directory" -maxdepth 0 -perm /022 -print) ]] ||
+        refuse "Expected an administrator-owned directory without group or other write access: $directory"
 done
 exec 9<"$app"
 flock -n 9 || refuse "Another staging command holds the installation lock."
@@ -152,7 +153,7 @@ verify_account() {
     fi
 }
 if getent passwd "$user" >/dev/null; then verify_account; fi
-systemd-analyze verify "${names[@]/#/$src/}"
+SYSTEMD_UNIT_PATH="$src:" systemd-analyze verify "${names[@]/#/$src/}"
 [[ -e "$stamp" ]] || install -m 0600 /dev/null "$stamp"
 systemctl mask --now "${main[@]}"
 systemd-sysusers "$src/upshot-receiver.sysusers"
@@ -199,8 +200,8 @@ or administrative commands into a log or deployment transcript.
 ```bash
 receiver() {
     runuser -u upshot-receiver -- env -i HOME=/var/lib/upshot-receiver/home PATH=/usr/bin:/bin \
-        /opt/upshot-receiver/current/node/bin/node \
-        /opt/upshot-receiver/current/upshot/tools/upshot.mjs dashboard receiver "$@"
+        /usr/local/lib/upshot-receiver/current/node/bin/node \
+        /usr/local/lib/upshot-receiver/current/upshot/tools/upshot.mjs dashboard receiver "$@"
 }
 receiver status
 ```

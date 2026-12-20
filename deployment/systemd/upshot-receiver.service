@@ -15,7 +15,7 @@ WorkingDirectory=/var/lib/upshot-receiver/home
 Environment=HOME=/var/lib/upshot-receiver/home PATH=/usr/local/bin:/usr/bin:/bin
 UnsetEnvironment=NODE_OPTIONS NODE_PATH LD_PRELOAD LD_LIBRARY_PATH
 Sockets=upshot-receiver.socket
-ExecStart=/opt/upshot-receiver/current/node/bin/node /opt/upshot-receiver/current/upshot/tools/upshot.mjs dashboard receiver serve --admin-port 18240 --device-port 1023
+ExecStart=/usr/local/lib/upshot-receiver/current/node/bin/node /usr/local/lib/upshot-receiver/current/upshot/tools/upshot.mjs dashboard receiver serve --admin-port 18240 --device-port 1023
 Restart=on-failure
 RestartMode=direct
 RestartSec=2s

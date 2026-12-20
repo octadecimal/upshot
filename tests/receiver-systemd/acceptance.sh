@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 archive=$1 node_binary=$2 runner_temp=$3
-app=/opt/upshot-receiver
+app=/usr/local/lib/upshot-receiver
 state=/var/lib/upshot-receiver
 fixture=/run/upshot-receiver-fixture
 units=/usr/local/lib/systemd/system
@@ -20,7 +20,7 @@ for reserved in "$app" "$state" "$fixture" "$units/$service" "$units/$socket" "$
 done
 ! getent passwd "$user"
 ! getent group "$user"
-for port in "$admin_port" "$device_port"; do
+for port in "$admin_port" "$device_port" 8443; do
     [[ -z $(ss -H -ltn "sport = :$port") ]]
 done
 
@@ -33,8 +33,8 @@ cleanup() {
     fi
     if [[ -n ${holder:-} ]]; then kill "$holder" 2>/dev/null || true; fi
     systemctl mask --now "$socket" "$service" || status=1
-    systemctl stop "$block" || status=1
-    systemctl disable "$socket" || status=1
+    if [[ -e "$units/$block" ]]; then systemctl stop "$block" || status=1; fi
+    if [[ -e "$units/$socket" ]]; then systemctl disable "$socket" || status=1; fi
     rm -f "$units/$socket" "$units/$service" "$units/$block" \
         "/run/systemd/system/$service.d/fixture.conf"
     systemctl unmask "$socket" "$service" || status=1
@@ -56,6 +56,11 @@ tar -xf "$archive" -C "$app/releases/test-a/upshot" --strip-components=1 --no-sa
 ln -s releases/test-a "$app/current"
 install -m 0755 "$test_root/tailscale" "$fixture/tailscale"
 printf '{}\n' > "$fixture/serve.json"
+cp /etc/hosts "$fixture/hosts"
+printf '\n127.0.0.1 receiver.example.ts.net\n' >> "$fixture/hosts"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+    -subj /CN=receiver.example.ts.net -addext subjectAltName=DNS:receiver.example.ts.net \
+    -keyout "$fixture/key.pem" -out "$fixture/cert.pem" > "$work/cert.log" 2>&1
 
 refuses() {
     local reason=$1; shift
@@ -91,7 +96,7 @@ release_admin_port() {
 refuses "staged release lacks Node" bash "$work/setup.sh"
 install -m 0755 "$node_binary" "$app/releases/test-a/node/bin/node"
 chmod 0777 "$state"
-refuses "Expected administrator-owned mode 0755" bash "$work/setup.sh"
+refuses "without group or other write access: $state" bash "$work/setup.sh"
 chmod 0755 "$state"
 hold_admin_port
 refuses "TCP port $admin_port is already listening" bash "$work/setup.sh"
@@ -131,7 +136,8 @@ offline
 install -d -m 0755 "/run/systemd/system/$service.d"
 cat > "/run/systemd/system/$service.d/fixture.conf" <<EOF
 [Service]
-Environment=PATH=$fixture
+Environment=PATH=$fixture NODE_EXTRA_CA_CERTS=$fixture/cert.pem
+BindReadOnlyPaths=$fixture/hosts:/etc/hosts
 IPAddressDeny=any
 IPAddressAllow=localhost
 EOF
@@ -160,6 +166,11 @@ verify_limits() {
     [[ $(<"$cgroup/pids.max") == 32 ]]
 }
 main_pid() { systemctl show --property=MainPID --value "$service"; }
+load() {
+    local cgroup
+    cgroup=/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")
+    RECEIVER_CGROUP="$cgroup" "$node_binary" "$test_root/load.mts" "$1" "$work" "$home" "$fixture"
+}
 
 activate_socket
 systemctl enable "$socket"
@@ -183,6 +194,11 @@ receiver preview owner@example.test --acknowledge-outbound
 grep -Fx 'status --json' "$home/fixture-status-calls"
 grep -Fx 'serve status --json' "$home/fixture-status-calls"
 [[ ! -e "$home/inherited-device-socket" ]]
+printf 'Startup memory peak: %s bytes\n' "$(<"/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")/memory.peak")"
+sleep 2
+printf 'Idle memory: %s bytes\n' "$(<"/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")/memory.current")"
+load load
+[[ ! -e "$home/inherited-device-socket" ]]
 
 receiver off
 systemctl mask --now "$socket" "$service"
@@ -204,9 +220,33 @@ for slot in test-b test-a; do
     [[ $(readlink "/proc/$(main_pid)/exe") == "$app/releases/$slot/node/bin/node" ]]
     [[ $(receiver status | grep '^Local receiver identity: ') == "$identity" ]]
     verify_limits
+    if [[ "$slot" == test-a ]]; then load rollback; fi
     systemctl mask --now "$socket" "$service"
     offline
 done
+
+# An unsupported configuration is preserved and both units are blocked.
+# This fixture changes only the format version and restores the current
+# file afterward. It never replaces grants or revocations with snapshots.
+config="$home/.upshot-dashboard/app/private-receiver.json"
+cp "$config" "$work/current-config.json"
+runuser -u "$user" -- python3 - "$config" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+config = json.loads(path.read_text())
+config["version"] = 0
+path.write_text(json.dumps(config))
+PY
+activate_socket
+python3 "$test_root/check-port.py" "$device_port" listening
+wait_for masked
+wait_for closed
+offline
+grep -Fq '"version": 0' "$config"
+install -o "$user" -g "$user" -m 0600 "$work/current-config.json" "$config"
 
 # A startup failure while the other loopback listener is occupied must end
 # in the same persistent block as a withdrawal.
