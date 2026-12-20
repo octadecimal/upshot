@@ -14,6 +14,9 @@ export default defineConfig({
   testDir: "journeys",
   outputDir: "../test-results",
   forbidOnly: process.env["CI"] !== undefined,
+  // Hosted Windows runners sometimes stall all workers for 40–60 seconds about ten minutes into a job.
+  // Give setup time to recover. The list reporter still reports a test that needed the retry as flaky.
+  ...(process.platform === "win32" && process.env["CI"] !== undefined ? { timeout: 90_000, retries: 1 } : {}),
   fullyParallel: true,
   reporter: "list",
   projects: [
