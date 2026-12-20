@@ -209,7 +209,10 @@ out of shared skills and provider-neutral references.
 
 ### Slice 3: Recommend independent review at the build pick
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-19.
 
 **Outcome** Give Build one explicit recommendation for Decision 2.
 Leave Planning and review dispatch unchanged.
