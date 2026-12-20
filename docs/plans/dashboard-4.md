@@ -1104,32 +1104,28 @@ Rules:
 
 ### Slice 20: Dashboard library in TypeScript
 
-- **Status:** in progress
+- **Status:** merged in #279
 - **Merge:** on green
 - **Depends on:** Slice 19
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+The dashboard command, snapshot worker and standalone slice browser run from
+the TypeScript build. Windows fixture output and the return to 3.5.0 were
+checked against the previous implementation.
 
-**Outcome** No application code is left in JavaScript. Only lifecycle hooks and skill
-scripts stay.
+Rules:
 
-The slice covers:
-
-- The registry, observations, snapshot, plan source and history, worktrees, capacity,
-  hook settings and T3 code move to `app/server/`, with their tests. The adapter that
-  checked their output becomes plain typed calls.
-- The hooks import `tools/dashboard/registry.mjs` and `observations.mjs`, and the
-  guide names a T3 adapter import. Those paths stay as short files that load `dist/`. A
-  disabled hook still loads nothing.
-- Remove code that only 3.x used.
-- `AGENTS.md` drops the sentence about unconverted files.
-- `dist/` is rebuilt.
-
-**Verify** Snapshots of the fixtures match the previous commit. Hook tests pass against
-the built files, including the fast exit. The v3.5.0 return test from Slice 17 still
-passes. A test fails any `.js`, `.mjs` or `.cjs` file outside the hooks, skill scripts,
-short loading files, `dist/`, build settings and fixtures.
+- Keep the named dashboard loading files for installed activity hooks and the
+  T3 adapter. A disabled hook exits before it imports the built library.
+- Keep the registry, observations, capacity and preferences readable by 3.5.0.
+  Check input at disk and program boundaries and project typed results into
+  the server's shared contracts.
+- Export the worktree parser and offline Git runner through the library index.
+  Only the programs area starts Git for the dashboard.
+- Embed the compiled slice browser in its HTML output. Keep snapshot payloads
+  escaped and preserve the standalone command in installed layouts.
+- Keep JavaScript file exemptions limited to the documented scripts, shims,
+  build output and fixtures. The independent marketing site keeps its existing
+  script.
 
 ## Final steps for the user
 
