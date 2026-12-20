@@ -660,8 +660,9 @@ Run admin commands as the dedicated account with its account home as
 
 Use the [systemd setup and withdrawal procedure](receiver-systemd.md) to
 prepare the account, verify resource limits and stage the units. The
-foreground command is `upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`
-in the foreground. Systemd must pass one already listening IPv4 socket at
+foreground command is
+`upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`.
+Systemd must pass one already listening IPv4 socket at
 descriptor 3 with `ListenStream=127.0.0.1:DEVICE` and `Accept=no`. Choose a
 dedicated port from 1–1023 that unprivileged processes cannot bind. The
 command listener binds exactly `127.0.0.1:ADMIN`, on a free port from
@@ -719,8 +720,11 @@ survives restart and requires a new preview and confirmation. The administrator
 checks for and removes only the exact recorded external rule. Keep the device port dedicated if
 cleanup is uncertain.
 
-Use `receiver stop` or stop the foreground process with SIGTERM. Check
-status after restarting or upgrading to a verified package. Keep current
+On a systemd installation, use the
+[withdrawal and rollback procedure](receiver-systemd.md#withdraw-roll-back-or-remove)
+to block the service and its socket. For a foreground test, stop the
+process with SIGTERM. Check status after restarting or upgrading to a
+verified package. Keep current
 private state, including revocations, across upgrades and rollbacks. If
 state is incompatible, keep the service offline until you can use a
 compatible build or use `receiver reset --confirm` while stopped and pair

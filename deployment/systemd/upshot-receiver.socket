@@ -9,15 +9,14 @@ Accept=no
 Backlog=64
 # Check again at every start, including activation on boot.
 ExecStartPre=:/bin/sh -ec '\
-    read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start; \
-    test "$first" -gt 1023 || { echo "Device port is not privileged." >&2; exit 1; }; \
+    read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start && test "$first" -gt 1023 || exit 65; \
     state=/var/lib/upshot-receiver; \
-    options=$(/usr/bin/findmnt -n -o OPTIONS --mountpoint "$state") || { echo "Dedicated state mount is missing." >&2; exit 1; }; \
+    options=$(/usr/bin/findmnt -n -o OPTIONS --mountpoint "$state") || exit 66; \
     for option in rw nosuid nodev noexec; do \
-        case ",$options," in *",$option,"*) ;; *) echo "State mount option is missing: $option" >&2; exit 1;; esac; \
+        case ",$options," in *",$option,"*) ;; *) exit 67;; esac; \
     done; \
     size=$(/usr/bin/df -B1 --output=size "$state" | /usr/bin/tail -n 1 | /usr/bin/tr -d "[:space:]"); \
-    test "$size" -gt 0 && test "$size" -le 268435456 || { echo "State mount exceeds its budget." >&2; exit 1; }'
+    test "$size" -gt 0 && test "$size" -le 268435456 || exit 68'
 
 [Install]
 WantedBy=sockets.target

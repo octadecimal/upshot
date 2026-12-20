@@ -15,12 +15,19 @@ test_root=$(realpath tests/receiver-systemd)
 admin_port=18240
 device_port=1023
 
+must_fail() {
+    if "$@"; then
+        printf 'Unexpected success: %s\n' "$1" >&2
+        return 1
+    fi
+}
+
 [[ $(id -u) == 0 && $(cat /proc/1/comm) == systemd ]]
 for reserved in "$app" "$state" "$fixture" "$units/$service" "$units/$socket" "$units/$block"; do
     [[ ! -e "$reserved" && ! -L "$reserved" ]]
 done
-! getent passwd "$user"
-! getent group "$user"
+must_fail getent passwd "$user"
+must_fail getent group "$user"
 for port in "$admin_port" "$device_port" 8443; do
     [[ -z $(ss -H -ltn "sport = :$port") ]]
 done
@@ -30,6 +37,11 @@ cleanup() {
     status=$?
     trap - EXIT
     if (( status != 0 )); then
+        systemctl show -p ExecStartPre -p Result "$socket" "$service" || true
+        printf 'Test mount namespace: %s. PID 1 mount namespace: %s.\n' \
+            "$(readlink /proc/self/ns/mnt)" "$(readlink /proc/1/ns/mnt)"
+        nsenter -t 1 -m -- findmnt -n -o TARGET,OPTIONS --mountpoint "$state" || true
+        nsenter -t 1 -m -- cat /proc/sys/net/ipv4/ip_unprivileged_port_start || true
         journalctl --no-pager -u "$socket" -u "$service" -u "$block" -n 70 || true
     fi
     if [[ -n ${holder:-} ]]; then kill "$holder" 2>/dev/null || true; fi
@@ -105,7 +117,7 @@ hold_admin_port
 refuses "TCP port $admin_port is already listening" bash "$work/setup.sh"
 release_admin_port
 [[ ! -e "$app/.prepared" ]]
-! getent passwd "$user"
+must_fail getent passwd "$user"
 
 # Simulate an interruption immediately after the setup stamp and first mask.
 install -m 0600 /dev/null "$app/.prepared"
@@ -124,15 +136,15 @@ closed() {
 offline() {
     masked
     closed
-    ! systemctl start "$socket" "$service" >/dev/null 2>&1
-    ! python3 "$test_root/check-port.py" "$device_port" listening
+    must_fail systemctl start "$socket" "$service" >/dev/null
+    must_fail python3 "$test_root/check-port.py" "$device_port" listening
     runuser -u nobody -- python3 "$fixture/check-port.py" "$device_port" privileged
     masked
     closed
 }
 offline
-! runuser -u nobody -- test -x "$home"
-! runuser -u "$user" -- test -w "$app/current/node/bin/node"
+must_fail runuser -u nobody -- test -x "$home"
+must_fail runuser -u "$user" -- test -w "$app/current/node/bin/node"
 [[ $(getent passwd "$user" | cut -d: -f6,7) == "$home:/usr/sbin/nologin" ]]
 [[ $(stat -c '%a' "$home") == 700 ]]
 
@@ -201,7 +213,7 @@ systemctl daemon-reload
 
 activate_socket
 systemctl enable "$socket"
-! systemctl is-active --quiet "$service"
+must_fail systemctl is-active --quiet "$service"
 python3 "$test_root/check-port.py" "$device_port" listening
 wait_for ready
 pid=$(main_pid)
