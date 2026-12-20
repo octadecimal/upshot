@@ -1048,9 +1048,11 @@ Rules:
 - Launch through the built dashboard command. `serve` prints a one-use link
   unless asked to open it. Use `--demo` for invented data. Keep `snapshot`
   for chat and the standalone `slices` browser separate from the live app.
-- If the private 3.x record exists, validate it and send only the keyed
-  loopback stop request. Start nothing until shutdown is confirmed. Never
-  signal a process from that record.
+- Before serving or installing at login, validate any private 3.x record.
+  Send only the keyed loopback stop request. A refused connection or a
+  clearly unrelated service means the record is stale. After an accepted
+  stop, require both record removal and a refused connection. On uncertainty,
+  start and install nothing. Never signal a process from that record.
 - Keep the shared stores readable by 3.5. Test both directions and the
   earlier preview database in temporary homes. Phone access uses a separate
   port from 30000 through 32767.

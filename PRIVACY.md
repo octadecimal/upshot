@@ -296,11 +296,16 @@ as part of your conversation.
 ## The live dashboard
 
 `upshot dashboard --version` reads the bundled build record without starting
-a server. Before starting the live app, Upshot looks for the old server's
-private `~/.upshot-dashboard/preview/state/server-info`. It validates the
-loopback address and sends only a keyed stop request to that port on this PC.
-If it cannot verify a clean stop, it starts nothing. Old staged pages may
-remain on disk until you delete them. The new app does not read them.
+a server. Before opening the live app or installing a login entry, Upshot
+looks for the old server's private `~/.upshot-dashboard/preview/state/server-info`.
+An invalid or unreadable record blocks startup. For a valid record, Upshot
+sends only the keyed stop request to the recorded loopback port on this PC.
+If a different program has taken the port, it can receive that old key.
+Startup continues if the port refuses the connection or the answer clearly
+comes from another service. After an accepted stop, Upshot waits for the
+record to disappear and checks that the port refuses a connection, sending
+no more data. If the old server might still be running, nothing starts.
+Upshot leaves old records and staged pages on disk. It never reads the pages.
 
 - **Server and sign-in.** `upshot dashboard` starts a server on your PC and
   opens its page in your default browser. With `--no-open` it prints a link instead.
@@ -377,7 +382,7 @@ remain on disk until you delete them. The new app does not read them.
     own answer about Claude's credits stay in the file, and the answer counts only while the
     reader is on. Choosing another subscription deletes the answer too.
 - **Settings and insights.** You change them in the dashboard on your PC, and no other device
-  can see them or change them. They use the same files as today's dashboard:
+  can see them or change them. Upshot reads
   `~/.upshot-routing/preferences.json` for your routing rules, `~/.upshot-learning/` for the
   results of finished tasks and whether new ones are recorded, and
   `~/.upshot-dashboard/capacity/` for the readings that you type. Each project's
@@ -392,12 +397,11 @@ remain on disk until you delete them. The new app does not read them.
   - **Deleting.** Learning deletes one project's results or all of them, and Providers
     deletes one typed reading or all of them. Each asks first, except for one reading.
 - **Projects, plans and running work.** The server that `upshot dashboard` starts
-  reads the same files as today's dashboard, for as long as it runs: your registered
-  projects, reported tasks and capacity readings. The page shows them. With read-only
-  Git commands it also reads the planning index and the plans of
-  each registered project and of at most 32 of its linked worktrees, now with their whole
-  text. Paths on your machine stay inside the server and are taken out of what agents
-  wrote. It stores one new file, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
+  reads your registered projects, reported tasks and capacity readings while it runs.
+  The page shows them. With read-only Git commands it also reads the planning index
+  and full plans of each registered project and up to 32 of its linked worktrees.
+  Paths on your machine stay inside the server and are taken out of what agents
+  wrote. It stores a local database, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
   companions that SQLite keeps beside it. For each running task the file holds the
   project's and the task's identifiers and the times of at most its last 20 reports, so
   that an unusual silence can be shown. They are deleted once the task has ended or its

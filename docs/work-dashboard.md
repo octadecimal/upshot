@@ -48,7 +48,7 @@ project without mutating registrations (reporting `ambiguous: true` when
 multiple registrations share the same Git common directory). Registration
 information lives under `~/.upshot-dashboard/projects/`. Removing an entry
 leaves the repository intact and refuses linked worktree paths that are not
-themselves registered. Refresh the dashboard to see the updated list.
+themselves registered. The open page updates the list automatically.
 
 ## Read or refresh
 
@@ -74,12 +74,21 @@ Use `--retry` if the command reports that it stopped trying a crashing build.
 
 ### Moving from the old page
 
-On the first start, Upshot asks the old server to stop using its private
-record. If it cannot confirm shutdown, it starts nothing. Stop the old server
-with the old plugin and try again. An old bookmark points at the stopped
-server and does not redirect. Open the dashboard again and bookmark the new
-page after signing in. Projects, history, saved preferences, capacity and
-learning stay in place. There is no refresh interval or staged demo to manage.
+Before opening the live dashboard or enabling startup, Upshot checks the old
+server's private record. A crash can leave the record behind. If the port
+refuses a connection or a different service clearly answers, startup continues.
+If the old server accepts the stop, Upshot waits for both the record to disappear
+and the port to refuse connections. A timeout, refusal of the stop or uncertain
+answer blocks startup. Stop the old dashboard with its plugin or restart the PC
+and try again. No login entry is installed on refusal.
+
+If Upshot cannot read or validate `~/.upshot-dashboard/preview/state/server-info`,
+first make sure the old server has stopped, for example by restarting the PC.
+Rename that record to `server-info.old` and try again. Keep it private.
+An old bookmark points at the stopped server and does not redirect.
+Open the dashboard again and bookmark the new page after signing in.
+Projects, history, saved preferences, capacity and learning stay in place.
+There is no refresh interval or staged demo to manage.
 
 Drop `next`. Replace `--synthetic` with `--demo`. The old spelling still works
 with a notice. Replace `snapshot --stage` with `serve`, drop
