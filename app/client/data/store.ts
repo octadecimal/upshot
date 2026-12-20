@@ -25,13 +25,15 @@ export interface Held {
   refusal: string | null;
   /** The server's clock. */
   now: number;
+  /** Server time advanced monotonically for expiring machine reports. */
+  activityNow: number;
   /** When the server was last heard, by its clock. */
   contactAt: number | null;
   sections: Readonly<Partial<Record<string, Section>>>;
 }
 
 /** New each time, because Hookstate changes the object that it was given. */
-const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, contactAt: null, sections: {} });
+const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, activityNow: 0, contactAt: null, sections: {} });
 
 /** The one copy of the server's data in this page. Only this area changes it. */
 const held = hookstate<Held>(nothing("connecting"));
@@ -143,7 +145,7 @@ function useSection(name: SectionName): Section | null {
 export function useOverview(): Found<"overview"> {
   const section = useSection("overview");
   const sections = useHookstate(held.sections);
-  const now = useNow();
+  const now = useHookstate(held.activityNow).get();
   if (section?.name !== "overview") return null;
   const projects = section.data.projects.flatMap(({ id }) => {
     const one = sections.nested(`project:${id}`).get({ noproxy: true });
@@ -186,7 +188,7 @@ export function useSettingsVersion(): number {
 
 export function useProject(id: string | null): Found<`project:${string}`> {
   const section = useSection(`project:${id ?? ""}`);
-  const now = useNow();
+  const now = useHookstate(held.activityNow).get();
   if (section === null || !isProject(section)) return null;
   const data = expireProjectActivity(section.data, now);
   return data === section.data ? section : { ...section, data };
@@ -196,7 +198,7 @@ export function useProject(id: string | null): Found<`project:${string}`> {
 export function useProjects(): ProjectSection[] {
   const overview = useOverview();
   const sections = useHookstate(held.sections);
-  const now = useNow();
+  const now = useHookstate(held.activityNow).get();
   return (overview?.data.projects ?? []).flatMap(({ id }) => {
     const section = sections.nested(`project:${id}`).get({ noproxy: true });
     return section !== undefined && isProject(section) ? [expireProjectActivity(section.data, now)] : [];

@@ -177,7 +177,7 @@ export class LiveData {
 
   #goLive(sections: readonly Section[], isDemo: boolean, build: string): void {
     replaceAll(sections);
-    show({ stream: "live", isDemo, isUpdated: this.#source.build !== null && build !== this.#source.build, refusal: null, contactAt: this.#now(), now: this.#now() });
+    show({ stream: "live", isDemo, isUpdated: this.#source.build !== null && build !== this.#source.build, refusal: null, contactAt: this.#now(), now: this.#now(), activityNow: this.#activityNow() });
     this.#scheduleExpiry();
     this.#saveSoon();
     this.#answered(undefined);
@@ -255,14 +255,18 @@ export class LiveData {
   }
 
   #now(): number {
+    return this.#standsAt ?? Date.now() + this.#ahead;
+  }
+
+  #activityNow(): number {
     const { server, tick } = this.#clockAnchor;
-    return this.#standsAt ?? Math.max(Date.now() + this.#ahead, server + performance.now() - tick);
+    return this.#standsAt ?? Math.max(this.#now(), Math.floor(server + performance.now() - tick));
   }
 
   #scheduleExpiry(): void {
     clearTimeout(this.#expiry);
     if (this.#standsAt !== null) return;
-    const now = this.#now();
+    const now = this.#activityNow();
     let next = Infinity;
     for (const { data } of currentSections()) {
       if (!("sharing" in data) || !data.sharing) continue;
@@ -276,7 +280,7 @@ export class LiveData {
 
   /** Lets ages grow, and lets go of data that is a day old. */
   #tick(): void {
-    show({ now: this.#now() });
+    show({ now: this.#now(), activityNow: this.#activityNow() });
     this.#scheduleExpiry();
     if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
     this.#heardAt = null;
