@@ -281,8 +281,8 @@ export class Receiver {
     });
   }
 
-  latest(): readonly Report[] {
-    this.refresh();
+  latest(refresh = true): readonly Report[] {
+    if (refresh) this.refresh();
     const now = this.#now();
     const tick = this.#tick();
     for (const [id, report] of this.#latest) {
@@ -291,11 +291,13 @@ export class Receiver {
     return [...this.#latest.values()];
   }
 
-  expected(project: string): readonly { grant: string; peer: string; name: string; status: string; lastContact: number | null }[] {
-    this.refresh();
+  expected(project: string, refresh = true): readonly { grant: string; peer: string; name: string; status: string; lastContact: number | null }[] {
+    if (refresh) this.refresh();
     const { peers, grants } = this.#store.read();
     let fingerprint: string | null = null;
-    try { fingerprint = projectFingerprint(this.#store.home, project); } catch { /* The local project is unavailable. */ }
+    if (grants.some(grant => !grant.revoked && grant.receiver === null)) {
+      try { fingerprint = projectFingerprint(this.#store.home, project); } catch { /* The local project is unavailable. */ }
+    }
     return grants.flatMap(grant => {
       const sender = peers.find(peer => peer.key === grant.peer && peer.role === "receive" && !peer.revoked);
       if (!sender || grant.revoked || (grant.receiver ? grant.receiver.id !== project : grant.sender.fingerprint !== fingerprint)) return [];
@@ -307,9 +309,12 @@ export class Receiver {
   }
 
   activity(project: string) {
-    const reports = this.latest().filter(row => row.target.id === project);
-    const sources = this.expected(project);
     const state = this.#store.read();
+    if (!state.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
+      return { localName: state.label ?? "This PC", sources: [], reports: [], key: undefined };
+    }
+    const reports = this.latest().filter(row => row.target.id === project);
+    const sources = this.expected(project, false);
     const key = state.correlations.find(row => row.project.id === project)?.key;
     return {
       localName: state.label ?? "This PC", sources, reports,

@@ -88,10 +88,14 @@ function demoOf(now: number, projects: readonly ProjectSection[], documents: Pla
 }
 
 function machinesDemo(section: AvailableProject, now: number): AvailableProject {
-  let index = 0;
-  return { ...section, tasks: section.tasks.map(task => isRunning(task)
-    ? { ...task, machine: index++ % 2 === 0 ? "Desktop" : "Laptop", expiresAt: now + 60_000 } : task),
-    sharing: { localOnly: false, receiver: null, waits: [],
+  const expiresAt = now + 60_000;
+  const tasks = section.tasks.map(task => isRunning(task) ? { ...task, machine: "Desktop", expiresAt } : task);
+  const current = tasks.find(task => task.sliceRef !== null && isRunning(task) && task.quietSince === null);
+  if (current) tasks.push({ ...current, id: "demo-laptop-review", role: "Review", machine: "Laptop", note: null, noteAt: null });
+  return { ...section, tasks,
+    sharing: { localOnly: false, receiver: null, waits: [
+      { id: "demo-laptop-wait", machine: "Laptop", sliceRef: "worker-sync/28", state: "ci", at: now - 20_000, expiresAt },
+    ],
       sources: [{ name: "Laptop", status: "current", lastContact: now, expiresAt: now + 60_000 },
         { name: "Spare PC", status: "offline", lastContact: now - 120_000 }] },
     activeCount: { ...section.activeCount, coverage: "incomplete" },

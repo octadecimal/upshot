@@ -157,13 +157,11 @@ export function RunningPanel() {
 function MachineStatus({ projectId }: { projectId: string | null }) {
   const now = useNow();
   const projects = useProjects().filter(({ id }) => projectId === null || id === projectId);
-  const sender = projects.find(row => row.sharing?.localOnly)?.sharing;
   const away = projects.flatMap(({ id, name, sharing }) => (sharing?.sources ?? [])
     .filter(row => row.status !== "current").map(row => ({ ...row, project: name, id })));
-  if (!sender && !away.length) return null;
+  if (!away.length) return null;
   return (
     <div className="mt-3 flex flex-col gap-1.5 text-compact text-sub">
-      {sender ? <p><b>Local only</b>{sender.receiver ? <> · <a className="underline underline-offset-2" href={sender.receiver.origin}>Open combined dashboard</a></> : null}</p> : null}
       {away.map((row, index) => (
         <p key={row.id + String(index)}><bdi>{row.name}</bdi>{projectId === null ? ` · ${row.project}` : ""} · {row.status}
           {row.lastContact === null ? "" : ` · Last contact ${clockTime(row.lastContact, now)}`}</p>

@@ -734,7 +734,9 @@ Upshot writes these, and the developer never receives them:
   timestamps, read health, and project-scoped keys for exact matches.
   A separately enabled local T3 reader can contribute verified run samples.
   The receiver shows shared activity and machine labels to its local and
-  paired browsers. Received reports never enter its activity log or local
+  paired browsers. A browser can cache a signed-in view as described above.
+  Cached work stops counting as current at its original expiry. Received
+  reports never enter the receiver's activity log or local
   observations. The receiver drops current reports within one minute without
   fresh contact and keeps matching terminal evidence in memory for at most
   one hour. Revoking a grant clears these records.

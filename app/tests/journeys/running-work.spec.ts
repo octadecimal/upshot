@@ -268,3 +268,19 @@ built("a task that an agent reports shows with its checkpoint, and goes when it 
   await expect(row).toBeHidden({ timeout: 15_000 });
   expect(await page.evaluate("window.isSamePage")).toBe(true);
 });
+
+served("combined activity shows both machines and expires in a disconnected browser @smoke", async ({ page, startDemo }) => {
+  const demo = await startDemo({ scenario: "combined", isDemo: false });
+  await page.clock.install({ time: new Date(demo.data.now()) });
+  await openRunning(page, demo);
+  const running = group(page, /^Running/);
+  await expect(running).toContainText("Desktop");
+  await expect(running).toContainText("Laptop");
+  await expect(group(page, /^Machine waits/)).toContainText("worker-sync/28");
+  await expect(page.getByRole("main")).toContainText("Spare PC · Atlas · offline · Last contact");
+  await page.context().setOffline(true);
+  await page.clock.fastForward(61_000);
+  await expect(running).not.toContainText("Desktop");
+  await expect(running).not.toContainText("Laptop");
+  await expect(group(page, /^Machine waits/)).toHaveCount(0);
+});

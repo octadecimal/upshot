@@ -61,6 +61,7 @@ function deadline(source: ActivitySource, observedAt: number, lifetime: number):
 
 /** Only validated, authenticated sources enter here. It owns no Git state and never writes observations. */
 export class CombinedActivity {
+  readonly #published = new Map<string, Evidence>();
   readonly #terminals = new Map<string, Evidence & { until: number }>();
   readonly #resets = new Map<string, { source: string; at: number }>();
   #wall: number | undefined;
@@ -85,11 +86,20 @@ export class CombinedActivity {
     for (const [key, terminal] of this.#terminals) {
       if (!allowed.has(terminal.source.id) || terminal.until <= at) this.#terminals.delete(key);
     }
+    for (const [key, evidence] of this.#published) {
+      if (!allowed.has(evidence.source.id) || evidence.row.observedAt + 2 * HOUR <= at) this.#published.delete(key);
+    }
+    for (const evidence of rows) {
+      if (evidence.row.kind !== "suppression") this.#published.set(owner(evidence), evidence);
+    }
     for (const evidence of rows) {
       const { row } = evidence;
+      const key = owner(evidence);
+      const previous = this.#published.get(key);
       const until = row.observedAt + HOUR;
-      if (row.kind === "suppression" && until > at && !this.#terminals.has(owner(evidence))) {
-        this.#terminals.set(owner(evidence), { ...evidence, until });
+      if (row.kind === "suppression" && until > at && !this.#terminals.has(key)
+          && (!previous || (previous.row.t3Key === row.t3Key && previous.row.observedAt <= row.observedAt))) {
+        this.#terminals.set(key, { ...evidence, until });
       }
     }
 
@@ -107,6 +117,7 @@ export class CombinedActivity {
     const byAttempt = Map.groupBy(samples, row => row.t3Key);
     const candidates = Map.groupBy(assignments, ({ row }) => row.t3Key);
     const endings = Map.groupBy(this.#terminals.values(), ({ row }) => row.t3Key);
+    const published = Map.groupBy(this.#published.values(), ({ row }) => row.t3Key);
     const environment = Map.groupBy(fresh.flatMap(source => source.report.environments.map(key => ({ key, source }))), row => row.key);
     const claimed = new Set<Sample>();
     const work: CombinedWork[] = [];
@@ -140,7 +151,9 @@ export class CombinedActivity {
     for (const sample of samples) {
       if (sample.boundOnly || claimed.has(sample)) continue;
       const terminal = endings.get(sample.t3Key)?.filter(evidence => matches(evidence, sample));
-      const rivals = candidates.get(sample.t3Key)?.some(evidence => matches(evidence, sample));
+      const [ended] = terminal ?? [];
+      const rivals = published.get(sample.t3Key)?.some(evidence =>
+        owner(evidence) !== (ended && owner(ended)) && matches(evidence, sample));
       if (!rivals && terminal?.length === 1 && byAttempt.get(sample.t3Key)?.length === 1) continue;
       work.push({ key: sample.t3Key, source: sample.source, reporter: sample.machine, group: undefined, reference: { kind: "project" }, role: "session", state: sample.state,
         machine: sample.machine, observedAt: sample.observedAt, startedAt: undefined, expiresAt: sample.expiresAt });

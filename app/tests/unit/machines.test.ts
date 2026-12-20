@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
 
+import { writeManifest } from "../../build/manifest.ts";
+import { buildNode } from "../../build/node.ts";
 import { run } from "../../cli/index.ts";
 import { openDataCore } from "../../server/data/index.ts";
 import { Identity, openIdentity } from "../../server/identity/index.ts";
@@ -495,8 +496,16 @@ test("approved snapshots join local work across two homes without a shared plan 
   const fixture = pairedFixture(t);
   await fixture.pair();
   const { grant, local, remote } = await fixture.approve("atlas");
-  const core = (home: string) => openDataCore({ home, now: fixture.now, build: "001122334455", version: "4.1.0",
-    workerFile: fileURLToPath(new URL("../../server/worker.ts", import.meta.url)) });
+  const built = join(newHome(), "built");
+  mkdirSync(built);
+  await buildNode(built, []);
+  const info = writeManifest(built);
+  for (const home of [fixture.left, fixture.right]) {
+    runGitText(join(home, "atlas"), ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+      "commit", "--allow-empty", "-m", "Initial local checkout"]);
+  }
+  const core = (home: string) => openDataCore({ home, now: fixture.now, build: info.build, version: "4.1.0",
+    workerFile: join(built, "worker.mjs") });
   const desktop = core(fixture.left);
   const laptop = core(fixture.right);
   t.after(async () => { await Promise.all([desktop.close(), laptop.close()]); });
