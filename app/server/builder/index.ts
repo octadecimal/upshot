@@ -139,7 +139,8 @@ function buildProject({ home, registration, now, fresh, known, samples = [] }: P
     const tree = facts.worktrees.find(one => one.id === checkout);
     if (!tree && checkout !== id) return [];
     // Bound evidence and published attempts own their ages and outcomes, even after a later poll.
-    if (records.some(record => record.t3AttemptId === attemptId || record.attemptId === attemptId)) return [];
+    if (records.some(record => record.t3AttemptId === attemptId || record.attemptId === attemptId ||
+      (record.sessionKey === sessionKey && Math.max(record.observedAt, record.endedAt ?? 0) >= observedAt))) return [];
     const session = sampledSession(sessionKey, tree?.path ?? path, tree !== undefined || root.gitDir !== root.commonDir, tree?.branch);
     return [{ ...session, attemptId, observedAt, state }];
   });

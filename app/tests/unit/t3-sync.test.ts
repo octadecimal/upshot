@@ -323,6 +323,140 @@ test("the Windows desktop entry uses the archive, an isolated environment and on
     assert.equal(commands.length, 2);
   });
 
+test("historical foreign delegations contribute neither samples nor parent links", async t => {
+  const home = temporaryFolder();
+  consent(home, true);
+  const parent = { ...thread, status: "waiting" };
+  const foreign = { ...thread, threadId: "remote", delegatedFrom: { environmentId: "remote", threadId: parent.threadId } };
+  const shown: string[] = [];
+  let samples: Sample[] = [];
+  const sync = new T3Sync({
+    home, now: Date.now, changed: (_, next) => { samples = next; },
+    cli: query => {
+      if ("list" in query) return Promise.resolve(reply([parent, foreign, { ...foreign, threadId: "past", status: "idle", activeRunId: null }]));
+      shown.push(query.show);
+      return Promise.resolve(reply({ thread: parent }));
+    },
+  });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(home));
+  await turn();
+  assert.deepEqual(shown, [parent.threadId]);
+  assert.equal(sync.status().failed, false);
+  assert.equal(samples.length, 1);
+});
+
+test("a waiting thread needs reliable detail and no unresolved or active children", async t => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
+  const home = temporaryFolder();
+  consent(home, true);
+  const waiting = { ...thread, status: "waiting", pendingBackgroundTasks: undefined };
+  const child = { ...thread, threadId: "child", parentThreadId: thread.threadId, relationshipToParent: "subagent" };
+  const historical = { ...child, status: "completed", activeRunId: null };
+  let rows: unknown[] = [waiting];
+  let detail: unknown = waiting;
+  let samples: Sample[] = [];
+  const sync = new T3Sync({
+    home, now: Date.now, changed: (_, next) => { samples = next; },
+    cli: query => Promise.resolve(reply("list" in query ? rows : { thread: query.show === child.threadId ? child : detail })),
+  });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(home));
+  await turn();
+  assert.equal(samples.length, 0);
+  const poll = async () => {
+    t.mock.timers.tick(30_000);
+    await turn();
+    assert.equal(sync.status().failed, false);
+    return samples.map(sample => sample.sessionKey);
+  };
+  const confirmed = { ...waiting, pendingBackgroundTasks: [], blockedOnThreadWait: false };
+  detail = confirmed;
+  assert.deepEqual(await poll(), [hash("t3:" + thread.threadId)]);
+  rows = [confirmed, historical];
+  assert.deepEqual(await poll(), [hash("t3:" + thread.threadId)]);
+  rows = [waiting, child];
+  assert.deepEqual(await poll(), [hash("t3:child")]);
+  rows = [waiting, historical];
+  detail = { ...confirmed, blockedOnThreadWait: true };
+  assert.deepEqual(await poll(), []);
+  rows = [{ ...waiting, pendingBackgroundTasks: [{ kind: "subagent" }] }];
+  detail = confirmed;
+  assert.deepEqual(await poll(), []);
+});
+
+test("removing roots during list and show leaves the rest of the poll intact", async t => {
+  const home = temporaryFolder();
+  consent(home, true);
+  const [listing, skipped, showing, kept] = [temporaryFolder(), temporaryFolder(), temporaryFolder(), temporaryFolder()] as const;
+  const listed: string[] = [];
+  const changes: string[] = [];
+  const list = Promise.withResolvers<boolean>();
+  const show = Promise.withResolvers<boolean>();
+  const sync = new T3Sync({
+    home, now: Date.now, changed: id => changes.push(id),
+    cli: async query => {
+      if ("list" in query) {
+        listed.push(query.list);
+        if (query.list === listing) await list.promise;
+        return reply([thread]);
+      }
+      if (listed.at(-1) === showing) await show.promise;
+      return reply({ thread });
+    },
+  });
+  t.after(() => { sync.close(); });
+  const original = targets(listing, skipped, showing, kept);
+  sync.follow(original);
+  sync.follow(targets(showing, kept));
+  sync.follow(original);
+  list.resolve(true);
+  await turn();
+  sync.follow(targets(kept));
+  sync.follow(original);
+  show.resolve(true);
+  await turn();
+  assert.deepEqual(listed, [listing, showing, kept]);
+  assert.deepEqual(changes, [hash(kept)]);
+  assert.equal(sync.status().failed, false);
+  assert.ok(sync.status().lastSuccess);
+});
+
+test("consecutive discovery slots advance independently of three known roots and threads", async t => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
+  const home = temporaryFolder();
+  consent(home, true);
+  const roots = Array.from({ length: 7 }, () => temporaryFolder());
+  const rows = roots.map((_, i) => ({ ...thread, threadId: String(i) }));
+  const discoveredRoots: string[] = [];
+  const discoveredThreads: string[] = [];
+  let root = "";
+  const sync = new T3Sync({
+    home, now: Date.now, changed: () => undefined,
+    cli: query => {
+      if ("list" in query) {
+        root = query.list;
+        if (roots.indexOf(root) < 3) return Promise.resolve(reply(rows));
+        discoveredRoots.push(root);
+        return Promise.resolve(reply([]));
+      }
+      const unconfirmed = Number(query.show) >= 3;
+      if (unconfirmed && root === roots[0]) discoveredThreads.push(query.show);
+      return Promise.resolve(reply({ thread: { ...thread, threadId: query.show,
+        ...(unconfirmed ? { status: "idle", activeRunId: null } : {}) } }));
+    },
+  });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(...roots));
+  await turn();
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(30_000);
+    await turn();
+  }
+  assert.deepEqual(discoveredRoots, roots.slice(3));
+  assert.deepEqual(discoveredThreads, ["3", "4", "5", "6"]);
+});
+
 test("discovery rotates through projects and threads while reconfirming active sessions", async t => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
   const home = temporaryFolder();
@@ -357,6 +491,33 @@ test("discovery rotates through projects and threads while reconfirming active s
   }
   assert.equal(seen.size, roots.length);
   for (const ids of seen.values()) assert.equal(ids.size, rows.length);
+});
+
+test("stored T3 sessions win through their latest evidence time, including a terminal end", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: first });
+  const home = temporaryFolder();
+  const store = openStore(home);
+  const { id, root } = store.register("Atlas");
+  const sessionKey = hash("t3:one");
+  const old = "t3-" + hash("t3:one:old").slice(0, 24);
+  const current = "t3-" + hash("t3:one:current").slice(0, 24);
+  const record = { id: "t3-" + sessionKey.slice(0, 16), attemptId: current, sessionKey, kind: "session", source: "t3" };
+  const tasks = (observedAt: number, attemptId = old) => {
+    const result = readProject({
+      home, registration: { id, path: root, name: "Atlas" }, fresh: false, known: [], now: Date.now(),
+      samples: [{ sessionKey, checkout: id, observedAt, state: "started", attemptId }],
+    });
+    assert.equal(result.section.state, "available");
+    return result.liveTasks ?? result.section.tasks;
+  };
+  t.mock.timers.tick(1000);
+  store.publish(id, "started", record);
+  assert.deepEqual(tasks(first).map(row => row.reportedAt), [new Date(first + 1000).toISOString()]);
+  t.mock.timers.tick(3000);
+  store.publish(id, "completed", { ...record, observedAt: first + 2000, endedAt: first + 3000 });
+  for (const at of [first, first + 2000, first + 3000]) assert.deepEqual(tasks(at).map(row => row.state), ["completed"]);
+  assert.deepEqual(tasks(Date.now(), current).map(row => row.state), ["completed"]);
+  assert.deepEqual(tasks(Date.now(), "t3-" + hash("t3:one:next").slice(0, 24)).map(row => row.active), [true]);
 });
 
 test("a terminal attempt wins, a later turn survives, and primary checkout hooks remain independent", () => {

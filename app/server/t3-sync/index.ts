@@ -21,10 +21,12 @@ export const syncStatus = z.object({ enabled: z.boolean(), lastSuccess: z.number
 
 /** Oldest confirmations first, with a reserved place for a rotating discovery even under overload. */
 function select<T>(items: T[], age: (item: T) => number | undefined, offset: number, limit: number) {
-  const start = offset % Math.max(1, items.length);
-  const rotated = [...items.slice(start), ...items.slice(0, start)];
-  const known = rotated.filter(item => age(item) !== undefined).sort((a, b) => (age(a) ?? 0) - (age(b) ?? 0));
-  const newItems = rotated.filter(item => age(item) === undefined);
+  function rotate(group: T[]) {
+    const start = offset % Math.max(1, group.length);
+    return [...group.slice(start), ...group.slice(0, start)];
+  }
+  const known = rotate(items.filter(item => age(item) !== undefined)).sort((a, b) => (age(a) ?? 0) - (age(b) ?? 0));
+  const newItems = rotate(items.filter(item => age(item) === undefined));
   const first = known.splice(0, 1);
   const discovery = newItems.splice(0, 1);
   return [...first, ...discovery, ...known, ...newItems].slice(0, limit);
@@ -66,13 +68,19 @@ export class T3Sync {
       if (seen.has(common)) duplicate.add(common);
       seen.add(common);
     }
-    const roots = new Map([...targets].filter(([, target]) => !duplicate.has(target.common)));
+    const roots = new Map<string, Target>();
+    for (const [id, target] of targets) {
+      if (!duplicate.has(target.common)) roots.set(id, { ...target });
+    }
     for (const [id, before] of this.#roots) {
       const target = roots.get(id);
-      if (target?.common !== before.common) {
+      if (target?.common !== before.common || target.root !== before.root) {
         this.#set(id, []);
         this.#offsets.delete(id);
       } else {
+        // Preserve registration identity across scans, never across removal and re-registration.
+        before.checkouts = target.checkouts;
+        roots.set(id, before);
         this.#set(id, (this.#samples.get(id) ?? []).filter(sample => target.checkouts.includes(sample.checkout)));
       }
     }
@@ -156,31 +164,34 @@ export class T3Sync {
     let success = true;
     const selected = select([...this.#roots], ([id]) => this.#samples.get(id)?.[0]?.observedAt, this.#offset++, MAX_ROOTS);
     for (const [id, target] of selected) {
-      if (this.#cancelled(signal) || this.#roots.get(id)?.common !== target.common) return false;
+      if (this.#cancelled(signal)) return false;
+      if (this.#roots.get(id) !== target) continue;
       try {
         const rows = await listThreads(this.#cli, target, signal);
+        if (this.#roots.get(id) !== target) continue;
         const before = new Map(this.#samples.get(id)?.map(sample => [sample.sessionKey, sample]));
         for (const row of rows) if (row.inactive) before.delete(row.key);
         const offset = this.#offsets.get(id) ?? 0;
         const candidates = select(rows.filter(row => row.candidate), row => before.get(row.key)?.observedAt, offset, MAX_SHOWS);
         this.#offsets.set(id, offset + 1);
         for (const candidate of candidates) {
-          if (this.#cancelled(signal) || this.#roots.get(id)?.common !== target.common) return false;
+          if (this.#cancelled(signal)) return false;
+          if (this.#roots.get(id) !== target) break;
           try {
             const sample = await showThread(this.#cli, target, candidate, signal, this.#options.now);
             if (sample) before.set(sample.sessionKey, sample);
             else before.delete(candidate.key);
           } catch {
-            success = false;
+            if (this.#roots.get(id) === target) success = false;
           }
         }
-        const current = this.#roots.get(id);
-        if (this.#cancelled(signal) || current?.common !== target.common) return false;
+        if (this.#cancelled(signal)) return false;
+        if (this.#roots.get(id) !== target) continue;
         const now = this.#options.now();
-        this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2 && current.checkouts.includes(s.checkout))
+        this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2 && target.checkouts.includes(s.checkout))
           .sort((a, b) => a.observedAt - b.observedAt));
       } catch {
-        success = false;
+        if (this.#roots.get(id) === target) success = false;
       }
     }
     return success;

@@ -61,10 +61,9 @@ const inactive = new Set(["idle", "completed", "failed", "cancelled", "rolled_ba
 const pending = new Set(["preparing", "queued", "starting"]);
 const active = new Set([...pending, "running", "waiting"]);
 
-function checkEnvironment(item: Row, local: string): void {
-  if ([item.environmentId, item.delegatedFrom?.environmentId].some(id => id !== undefined && id !== local)) {
-    throw new Error("Different environment.");
-  }
+function foreignDelegation(item: Row, local: string): boolean {
+  const from = item.delegatedFrom?.environmentId;
+  return from !== undefined && from !== local;
 }
 
 async function read(cli: Cli, command: ThreadCommand, signal: AbortSignal) {
@@ -82,15 +81,19 @@ export async function listThreads(cli: Cli, target: Target, signal: AbortSignal)
   const rows = z.array(row).max(4096).parse(data);
   const keys = new Set<string>();
   const parents = new Set<string>();
-  for (const item of rows) {
-    checkEnvironment(item, local);
+  const eligible = rows.filter(item => {
+    if (item.environmentId !== undefined && item.environmentId !== local) throw new Error("Different environment.");
     if (inactive.has(item.status) && item.activeRunId) throw new Error("Contradictory run.");
     if (item.projectId !== rows[0]?.projectId || keys.has(item.threadId)) throw new Error("Ambiguous list.");
     keys.add(item.threadId);
+    return !foreignDelegation(item, local);
+  });
+  for (const item of eligible) {
+    if (inactive.has(item.status)) continue;
     if (item.relationshipToParent === "subagent" && item.parentThreadId) parents.add(item.parentThreadId);
     if (item.delegatedFrom) parents.add(item.delegatedFrom.threadId);
   }
-  return rows.map(item => ({
+  return eligible.map(item => ({
     item, local, key: t3SessionKey(item.threadId), inactive: inactive.has(item.status),
     candidate: active.has(item.status), parent: parents.has(item.threadId),
   }));
@@ -99,13 +102,13 @@ export async function listThreads(cli: Cli, target: Target, signal: AbortSignal)
 type Candidate = Awaited<ReturnType<typeof listThreads>>[number];
 
 function waitingOnWorkers(item: Row): boolean {
-  return item.blockedOnThreadWait === true || item.pendingBackgroundTasks?.some(task => task.kind === "subagent") !== false;
+  return item.blockedOnThreadWait === true || item.pendingBackgroundTasks?.some(task => task.kind === "subagent") === true;
 }
 
 export async function showThread(cli: Cli, target: Target, { item, local, parent }: Candidate, signal: AbortSignal, now: () => number): Promise<Sample | null> {
   const result = await read(cli, { show: item.threadId }, signal);
   const { thread, environmentId = local } = detail.parse(result.data);
-  checkEnvironment(thread, local);
+  if ((thread.environmentId ?? local) !== local || foreignDelegation(thread, local)) throw new Error("Different environment.");
   if (local !== result.local || environmentId !== local || thread.projectId !== item.projectId || thread.threadId !== item.threadId) {
     throw new Error("Unrelated thread.");
   }
@@ -114,7 +117,8 @@ export async function showThread(cli: Cli, target: Target, { item, local, parent
       (item.activeRunId && item.activeRunId !== thread.activeRunId) ||
       thread.latestRunId !== item.latestRunId) throw new Error("Unconfirmed run.");
   // The CLI may omit subagents from a list. A missing child cannot prove the parent works independently.
-  if (thread.status === "waiting" && (parent || waitingOnWorkers(item) || waitingOnWorkers(thread))) return null;
+  if (thread.status === "waiting" &&
+      (parent || !thread.pendingBackgroundTasks || waitingOnWorkers(item) || waitingOnWorkers(thread))) return null;
   const path = thread.worktreePath ?? target.root;
   if (!isLocalPath(path)) throw new Error("Not local.");
   const top = process.platform === "win32" ? canonicalPath(localWindowsPath(path)) : canonicalPath(path);
