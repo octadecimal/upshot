@@ -1,11 +1,10 @@
 # Upshot 4.0 dashboard
 
-**Status:** proposed
+**Status:** complete
 
 Proposed on Dec 19, 2026 from the 4.0 design discussion and design study
 `u4-mobile`, revision 1. It replaces
-[the Timeline and shell redesign](timeline-redesign.md). No slice is authorized
-until this plan merges.
+[the Timeline and shell redesign](timeline-redesign.md).
 
 [Planning index](../plans.md)
 

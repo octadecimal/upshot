@@ -102,20 +102,28 @@ These rules cover the 4.0 dashboard app in `app/` and its tests.
   request. Fix or explain each difference.
 - Follow [the engineering principles](docs/engineering-principles.md) for
   components, state, server modules, failure handling, and tests.
+- The layers in `app/` are `shared`, `demo`, `client`, `server`, and `cli`.
+  Import another area only through its `index.ts`.
+- In `app/`, only `app/server/programs/index.ts` may start a program. List each
+  built module that starts a program in `MAY_START_PROGRAMS` in `tests/built_files.py`.
 
 The other rules on this page stay true until the slice that changes them merges:
 
-- Every helper imports only the standard library or `node:` built-ins. The built
-  files in `dist/` may also hold the reviewed packages that `app/build/packages.ts`
-  lists, bundled in.
-- A helper starts only itself, Git, or the browser opener, until
-  [Slice 6](docs/plans/dashboard-4.md#slice-6-quota-collection) allows fixed
-  provider commands. Slices 15 and 16 add the login entry and Tailscale.
+- Every helper imports only the standard library or `node:` built-ins. List each
+  bundled package with its license in `app/build/packages.ts`, including packages
+  used only by a style sheet. The client's styles may not load a Tailwind plugin
+  or configuration from a package because the build cannot see its files.
+- A helper starts only itself, Git, or the browser opener. The app's opt-in quota
+  readers may run `codex app-server`,
+  `claude -p /usage --output-format json --safe-mode --no-session-persistence --settings '{"disableAllHooks":true}'`,
+  and `agy usage --json`. On Windows the app may run the system folder's
+  `taskkill.exe /PID <pid> /T /F` to end a reader's process tree. Slices 15 and 16
+  add the login entry and Tailscale.
 - Every tracked file is under 256 KiB, apart from the list in the package test.
   The same test caps `dist/` at 40 files. Only the user's review raises a limit.
-- `dist/` holds built files, and nobody edits them by hand. Only Slices 1, 7, 17, 19
-  and 20 and releases commit a build. A release rebuilds `dist/` after the
-  version bump with `npm run build -- --dist` in `app/`.
+- Every built module sits directly in `dist/`, and nobody edits built files by
+  hand. Only Slices 1, 7, 17, 19 and 20 and releases commit a build. A release
+  rebuilds `dist/` after the version bump with `npm run build -- --dist` in `app/`.
 - Preview the dashboard with `dashboard serve --demo` from the committed build
   or `npm run demo` in `app/` after a fresh build. Never use a member's data.
 
