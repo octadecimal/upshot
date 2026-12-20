@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { buildDashboardInsights, buildDashboardSnapshot, openRegistry, publishObservation, readObservations, runDashboard } from "../../server/library/index.ts";
 import { readProject } from "../../server/builder/index.ts";
+import { repository } from "./git-fixture.ts";
 
 const home = realpathSync.native(mkdtempSync(join(tmpdir(), "upshot-library-")));
 after(() => { rmSync(home, { recursive: true, force: true }); });
@@ -61,13 +62,18 @@ test("publish keeps a note with the time of its report, and a later report witho
 
 test("publish accepts dispatch evidence and validates the exact flags before writing", async () => {
   const run = randomUUID();
+  const dispatch = registry.register(repository(home, "dispatch"), "Dispatch");
+  const send = (...flags: string[]) => runDashboard([
+    "publish", "--project", dispatch.id, "--run", run, "--id", "planner", "--attempt", "first", "--state", "started", ...flags,
+  ]);
   const digest = "t3-" + "a".repeat(24);
-  assert.equal((await publish(run, "--kind", "plan", "--plan", "sync",
+  assert.equal((await send("--kind", "plan", "--plan", "sync",
     "--execution-environment", "worker-environment", "--t3-attempt", digest)).code, 0);
   const fields = z.object({ planKey: z.string(), executionEnvironment: z.string(), t3AttemptId: z.string() });
-  assert.deepEqual(fields.parse(stored(run)), { planKey: "sync", executionEnvironment: "worker-environment", t3AttemptId: digest });
+  const stored = readObservations(registry.store, [dispatch], Date.now()).projects[0]?.assignments[0];
+  assert.deepEqual(fields.parse(stored), { planKey: "sync", executionEnvironment: "worker-environment", t3AttemptId: digest });
   for (const flag of ["--plan", "--execution-environment", "--t3-attempt"]) {
-    const result = await publish(randomUUID(), flag, "C:/private");
+    const result = await send(flag, "C:/private");
     assert.equal(result.code, 2);
     assert.ok(result.stderr.startsWith(`Invalid ${flag}`));
   }
