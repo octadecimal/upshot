@@ -250,6 +250,45 @@ reconnects and concurrent viewers before using the shared host.
 When healthy, enable `upshot-receiver.socket` for future boots. Continue
 with the private Serve instructions only at the approved activation stage.
 
+## Disposable verification
+
+The [Ubuntu systemd test](https://github.com/octadecimal/upshot/actions/runs/50697442181/job/156438400009)
+built and packed the candidate on a disposable VM with systemd 255,
+four logical CPUs and 15.6 GiB of RAM. It used stub Tailscale status and a
+local HTTPS proxy. Two synthetic senders reported while three viewers
+opened streams together across ten reconnect rounds.
+
+| Window | CPU used | Receiver memory | Tasks observed |
+| --- | ---: | ---: | ---: |
+| Startup to ready in 0.918 seconds | 0.309 CPU seconds | 38.3 MiB peak | 7 |
+| Two seconds idle | 0.0025 CPU seconds | 38.3 MiB | 7 |
+| 3.43-second reporting and reconnect workload | 0.203 CPU seconds | 46.8 MiB peak | 11 sampled |
+
+The workload averaged 5.9% of one core and peaked at 42.3% in roughly
+100 ms samples, 7.7 percentage points below the 50% quota. The recorded
+memory peak was about 145 MiB below the 192 MiB throttling threshold and
+209 MiB below the 256 MiB cap. The maximum sampled task count was 21 below
+the cap of 32. The test home held 449,344 bytes of apparent data after the
+workload. At 131,409,327 bytes per runtime and package, three similar
+release slots need about 376 MiB plus filesystem overhead, separate from
+the 256 MiB state budget. Measure the approved host workload against its
+own capacity and reserve before activation.
+
+In the disposable test, the two status subprocesses received neither the
+device descriptor nor its activation variables. A compatible rollback
+retained the receiver identity and both sender and viewer revocations.
+An incompatible configuration, an occupied admin port and exhausted crash
+retries each left the units blocked. The masks held through a system
+manager re-exec with the synthetic mapping still recorded and a competing
+unprivileged bind refused. This run exercised manager re-exec. A full
+kernel reboot remains unverified.
+
+For a disposable walkthrough, stage twice and confirm that both units stay
+masked with both ports closed. Activate the socket and check the service
+identity, loopback ports and limits. Run the synthetic workload and check
+the receiver identity and revocations after rollback. Withdraw access and
+confirm both masks persist with the device port reserved.
+
 ## Withdraw, roll back or remove
 
 If the receiver is healthy, run `receiver off` first to persist the access

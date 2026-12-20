@@ -294,54 +294,29 @@ directly on both listeners.
 
 ### Slice 8: Prepare an isolated systemd service
 
-- **Status:** in progress
+- **Status:** merged in #308
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added [systemd units and a staging procedure](../receiver-systemd.md)
+for the packaged private receiver. A disposable Ubuntu check exercises
+socket activation, subprocess descriptor isolation, resource bounds,
+withdrawal and rollback with synthetic senders and viewers.
 
-**Outcome** Deliver reusable Linux setup files and a tested installation
-and rollback procedure for Decisions 4 and 6. The units need Slice 4's
-packaged foreground command, admin port and device socket contract.
+Rules:
 
-**Changes for members** Operators can prepare a shared host, check the
-receiver's resource budget and later start it without a login session.
-
-- Supply reviewable systemd service and socket units and repeatable account
-  and directory setup. Stage them disabled. Refuse conflicting users,
-  paths, ports or units. Use a dedicated non-login account with its own
-  private home matching the account database and `HOME`. Run admin commands
-  as that user. Keep code, units and a verified, versioned Node runtime
-  administrator-owned. Follow the [requirements](../../README.md#requirements)
-  without changing global tools. Isolate writable state and keep credentials
-  and private data out of logs, examples and other accounts.
-- Give the account no sudo, Tailscale operator rights or access to other
-  apps' secrets. Have systemd bind the loopback device socket on a dedicated
-  privileged port. Verify unprivileged processes cannot bind it even with
-  the socket closed. Reject unsafe host settings without changing them.
-- On withdrawal, failed activation or restart exhaustion, persistently
-  block both units from starting, stop them and verify no reactivation.
-  The operator removes only the exact recorded mapping and verifies its
-  removal. If cleanup is uncertain, keep the port dedicated and the units
-  blocked pending operator review. Never reset Serve or remove a changed rule.
-- Roll back code and units only. Preserve current private state, including
-  revocations. If incompatible, stay offline until a compatible build or
-  Slice 2's explicit offline reset and fresh pairing. Never restore old grants.
-- Set and verify effective
-  [resource limits](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-  for CPU, memory and tasks. Bound restarts, state and log growth. Measure
-  idle, startup and peak demand with two synthetic senders, reconnects
-  and concurrent viewers. Record the workload, results, chosen limits and
-  safety margin. Include disk space for upgrades and rollback.
-
-**Verify** On disposable Linux with systemd, test install twice, partial
-failure, missing runtime, occupied ports, permission failures and ineffective
-limits. Exercise boot, crash, restart exhaustion, upgrade, compatible and
-incompatible rollback and removal with the packaged receiver. Check account
-isolation, identity continuity and rejection of revoked credentials.
-With a residual rule and closed socket, test a
-competing unprivileged bind and verify blocked units stay down through
-traffic and reboot. Leave unrelated services and rules intact.
+- Stage both units masked. Run the packaged receiver and admin commands as
+  a dedicated non-login account with its own private home on a bounded
+  filesystem. Keep the versioned runtime, package and units administrator-owned.
+- Check effective CPU, memory and task limits at startup. Keep the device
+  listener on a privileged loopback port that an unprivileged process
+  cannot bind after the socket closes.
+- Persistently block both units and remove socket boot enablement on
+  withdrawal, failed activation or restart exhaustion. Keep the device
+  port reserved until the operator verifies removal of the exact Serve rule.
+- Roll back releases and units while retaining current private state and
+  revocations. Keep an incompatible build offline until a compatible
+  release or an explicit offline reset and fresh pairing.
 
 ## Shared VPS setup
 
