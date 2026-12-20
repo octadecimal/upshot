@@ -761,7 +761,8 @@ test('CLI supports capacity save/list/clear, isolates --insights opt-in, and sep
   assert.ok(liveMerged.snapshot.pools.some(p => p.groupId === 'antigravity:acct-a:gemini' && p.remaining === 85));
 
   // Explicit --synthetic isolates demo snapshot from persisted capacity and rejects --insights
-  const synthetic = json('snapshot', '--observations', liveObs, '--synthetic');
+  assert.match(command('snapshot', '--synthetic').stderr, /Use --demo/);
+  const synthetic = json('snapshot', '--observations', liveObs, '--demo');
   assert.deepEqual(synthetic.snapshot.pools, []);
   assert.equal(synthetic.snapshot.capacitySource, 'unavailable');
   assert.equal(synthetic.snapshot.insights, undefined);

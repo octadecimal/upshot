@@ -37,7 +37,7 @@ const usage = [
   '       upshot dashboard hooks status [--harness <claude|antigravity|codex|all>]',
   '       upshot dashboard hooks enable [--harness <claude|antigravity|codex|all>]',
   '       upshot dashboard hooks disable [--harness <claude|antigravity|codex|all>]',
-  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--synthetic] [--insights]',
+  '       upshot dashboard snapshot [--project ID_OR_ROOT] [--observations FILE | --codex-capacity FILE] [--demo] [--insights]',
   '       upshot dashboard serve [--demo] [--open | --no-open]',
   '       upshot dashboard status',
   '       upshot dashboard stop',
@@ -73,6 +73,7 @@ const options = {
     project: { type: 'string' },
     observations: { type: 'string' },
     'codex-capacity': { type: 'string' },
+    demo: { type: 'boolean' },
     synthetic: { type: 'boolean' },
     insights: { type: 'boolean' },
     stage: { type: 'boolean' },
@@ -328,10 +329,10 @@ function runPublish(registry, values, positionals, now) {
 }
 
 async function prepareSnapshotForCli(registry, values, now) {
-  const isSynthetic = values.synthetic === true;
+  const isSynthetic = values.demo === true || values.synthetic === true;
   const includeInsights = values.insights === true;
   if (isSynthetic && includeInsights) {
-    throw new Error('Cannot combine --insights with --synthetic.');
+    throw new Error('Cannot combine --insights with --demo.');
   }
   const entries = registry.list();
   const selected = values.project === undefined ? undefined : registry.find(values.project, entries);
@@ -383,6 +384,7 @@ export async function runDashboard([command, ...args]) {
     const registry = openRegistry();
     const now = Date.now();
     let output;
+    let stderr = '';
     if (command === 'capacity') {
       output = runCapacity(registry, args, now);
     } else if (command === 'hooks') {
@@ -417,12 +419,13 @@ export async function runDashboard([command, ...args]) {
         output = publishT3Sessions(registry, readLocalJson(project), now);
       } else if (command === 'snapshot' && positionals.length === 0) {
         if (values.stage) throw new Error('--stage was removed. Use upshot dashboard serve for the live page.');
+        if (values.synthetic) stderr = 'Use --demo in place of --synthetic.\n';
         output = await prepareSnapshotForCli(registry, values, now);
       } else {
         throw new Error('Invalid dashboard command.');
       }
     }
-    return { code: 0, stdout: JSON.stringify(output, null, 2), stderr: '' };
+    return { code: 0, stdout: JSON.stringify(output, null, 2), stderr };
   } catch (error) {
     return {
       code: 2,
