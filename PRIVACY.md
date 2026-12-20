@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 23, 2026 (UTC), for skill use of the dashboard inbox.
+Last changed: December 23, 2026 (UTC), for dashboard inbox and Rust worktree guidance.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -34,6 +34,9 @@ selected provider. See
 
 - **The skills** are instructions to the agent in your harness. They are
   text, and they run nothing by themselves.
+- **Rust worktree setup** links to local guidance on optional Cargo output
+  paths. Projects own external build output, cache retention, and external
+  services.
 - **Finding the active Upshot installation.** When a session receives a
   [handoff](references/threads.md#skills-in-a-handoff) that names an Upshot
   skill or file, the agent may run your harness's own plugin list commands from

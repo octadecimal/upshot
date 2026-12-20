@@ -80,7 +80,9 @@ Read repository instructions and lockfiles, then run the documented setup comman
 
 - Node: the repository's package manager with its frozen-lockfile mode.
 - Python: the existing environment/bootstrap instructions.
-- Rust: the documented Cargo setup or build.
+- Rust: the documented Cargo setup or build. See [Rust build output in
+  worktrees](../../docs/workflow.md#rust-build-output-in-worktrees) for opt-in
+  output paths and preview isolation.
 - Go: module download or the repository's setup target.
 
 Do not guess a package manager from `package.json` when lockfiles or instructions choose one. Do not copy credentials, runtime databases, local secrets, or dependency directories from the primary checkout unless the project explicitly documents that operation.
