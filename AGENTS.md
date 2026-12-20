@@ -6,7 +6,8 @@ that other projects install.
 ## Repository policy
 
 - All changes go through pull requests. Never push to `main`.
-- Use Conventional Commits, for example `feat: add plan check`.
+- Use Conventional Commits for commit messages and pull request titles. For
+  example, use `feat: add plan check`.
 - Never attribute commits, pull requests, reviews, or comments to an AI model or
   provider. Add no `Co-Authored-By` trailers, "Generated with" footers, or AI
   names, signatures, or emails.
