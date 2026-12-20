@@ -3,6 +3,7 @@ import { request } from "node:https";
 import { origin, type Path, paths } from "./wire.ts";
 
 export type Transport = (address: string, path: Path, body: unknown, signal: AbortSignal, ready?: () => boolean) => Promise<unknown>;
+export class SummaryEndpointUnavailable extends Error {}
 const LIMIT = 64 * 1024;
 const TIMEOUT = 5_000;
 const endpoints: ReadonlySet<string> = new Set(Object.values(paths));
@@ -73,14 +74,14 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
         let sent = false;
         let ended = false;
         let verified = false;
-        const failed = () => {
+        const failed = (cause = new Error("The private receiver did not answer. Check its HTTPS address, Tailscale and machine sharing status.")) => {
           if (ended) return;
           ended = true;
-          reject(new Error("The private receiver did not answer. Check its HTTPS address, Tailscale and machine sharing status."));
+          reject(cause);
           connection.close();
         };
-        cancel = failed;
-        deadline.addEventListener("abort", failed, { once: true });
+        cancel = () => { failed(); };
+        deadline.addEventListener("abort", cancel, { once: true });
         const connection = connect(new URL(path, address), address, payload.length, deadline, {
           secured: remote => {
             try {
@@ -92,7 +93,9 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
           },
           status: code => {
             verified = sent && code === 200;
-            if (!verified) failed();
+            if (!verified) {
+              failed(sent && path === paths.summaryHello && code === 404 ? new SummaryEndpointUnavailable() : undefined);
+            }
           },
           data: chunk => {
             total += chunk.length;
@@ -108,7 +111,7 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
             }
             catch { failed(); }
           },
-          error: failed,
+          error: () => { failed(); },
         });
       });
     } finally {

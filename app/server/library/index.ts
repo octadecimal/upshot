@@ -10,7 +10,7 @@ export {
   sanitizeMilestone, type ObservedAttempt,
 } from "./observations.ts";
 export { clearPlanHistoryCache, getPlanHistoryCacheStats, parseAuthorizedOnUtc, parseGitLogRawZ, prSetKey, readPlanHistory } from "./plan-history.ts";
-export { isLocalPath, loadProjectPlans, resolveDisabledFilterConfigArgs, safePlanSource, type LoadedPlans } from "./plan-source.ts";
+export { isLocalPath, loadProjectPlans, readSummaryPlanTexts, resolveDisabledFilterConfigArgs, safePlanSource, type LoadedPlans } from "./plan-source.ts";
 export { canonicalPath, linkedWorktreeKey, openRegistry, privateDirectory, readLocalJson, writePrivate } from "./registry.ts";
 export { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser, type SliceSnapshot } from "./slice-browser.ts";
 export { sliceViewCode } from "./slice-view-code.ts";

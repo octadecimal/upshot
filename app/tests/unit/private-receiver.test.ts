@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync } from "node:fs";
 import { test } from "node:test";
@@ -11,11 +12,12 @@ import { openIdentity } from "../../server/identity/index.ts";
 import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
 import { startServer } from "../../server/listener/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
-import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender } from "../../server/machines/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SummaryEndpointUnavailable } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
+import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
 import { build, newHome } from "./fixtures.ts";
@@ -104,6 +106,11 @@ test("a receiver refuses PC records without changing mode or inspecting Tailscal
 
 test("a private receiver keeps viewer, sender and command access separate and merges two consented installations", async t => {
   const home = newHome();
+  let clock = Date.now();
+  const firstClock = clock;
+  const firstTick = performance.now();
+  const now = () => clock;
+  const tick = () => firstTick + clock - firstClock;
   const bind = createServer();
   await new Promise<void>(resolve => { bind.listen(0, "127.0.0.1", resolve); });
   const addr = bind.address();
@@ -141,7 +148,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
       return response.json();
     },
   };
-  const options = { home, built: build, adminPort, devicePort: 800, network, socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
+  const options = { home, built: build, adminPort, devicePort: 800, network, now, tick,
+    socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
   site = await startReceiver(options);
   t.after(() => site.stop());
   await assert.rejects(startReceiver(options), /launcher/);
@@ -222,16 +230,44 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const receiverIdentity = (await status()).machines.identity;
   assert.ok(receiverIdentity);
   let pauseDesktop: (() => Promise<void>) | undefined;
+  let oldReceiver = true;
+  let onDesktopUpdate: (() => Promise<void>) | undefined;
+  let desktopReadPending = false;
+  let summaryReads = 0;
+  let desktopCoverage: "available" | "unavailable" = "available";
+  let desktopSlices = ["1"];
+  let desktopOversized = false;
   const senders = ["Desktop", "Laptop"].map(name => {
     const senderHome = newHome();
     const key = openIdentity(openPrivateFolder(senderHome, { create: true }));
     const store = new MachineStore(senderHome);
     const sender = new Sender(store, key, async (_origin, url, payload) => {
+      if (url === paths.hello) assert.doesNotMatch(JSON.stringify(payload), /"summary"/);
+      if (oldReceiver && url === paths.summaryHello) throw new SummaryEndpointUnavailable();
       if (name === "Desktop" && url === paths.exchange) await pauseDesktop?.();
+      if (name === "Desktop" && url === paths.summaryExchange && desktopReadPending) {
+        desktopReadPending = false;
+        await onDesktopUpdate?.();
+      }
       const answer = await site.device.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: JSON.stringify(payload) });
       if (answer.statusCode !== 200) throw new Error("Receiver refused the message");
       return answer.json();
-    }, Date.now);
+    }, now, undefined, undefined, () => {
+      summaryReads++;
+      if (name === "Desktop") desktopReadPending = true;
+      if (name === "Desktop" && desktopCoverage === "unavailable") return { coverage: "unavailable", readAt: now() };
+      const plans: Extract<SummarySnapshot, { coverage: "available" }>["plans"] = [{
+        key: name === "Desktop" ? "atlas" : "laptop-only", state: "active",
+        slices: (name === "Desktop" ? desktopSlices : ["2"]).map(id => ({ id, state: "in progress" })),
+      }];
+      if (name === "Desktop" && desktopOversized) {
+        for (let i = 0; i < 127; i++) {
+          plans.push({ key: "a".repeat(120) + String(i), state: "active",
+            slices: Array.from({ length: 4 }, (_, n) => ({ id: "s".repeat(60) + String(n), state: "in progress" })) });
+        }
+      }
+      return { coverage: "available", readAt: now(), plans, revision: createHash("sha256").update(JSON.stringify(plans)).digest("hex") };
+    });
     t.after(() => sender.close());
     runGitText(senderHome, ["init"]);
     runGitText(senderHome, ["config", "remote.origin.url", "https://code.example.test/Team/Atlas"]);
@@ -262,7 +298,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const send = (index: number, kind: "worker" | "coordinator" | "sample" = "worker") => {
     const entry = grants[index];
     assert.ok(entry);
-    return entry.sender.sendReport(entry.grant, report(entry.grant, index, kind));
+    return entry.sender.sendReport(entry.grant, report(entry.grant, index, kind, now()));
   };
   // Like the scheduled sender, retry a missed delivery with fresh evidence.
   const publish = (...args: Parameters<typeof send>) => t.waitFor(async () => {
@@ -277,11 +313,102 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.equal(overview?.name, "overview");
     const row = sections.find(section => section.name === `project:${project}`);
     assert.ok(row && "tasks" in row.data);
-    return { count: overview.data.activeCount, tasks: row.data.tasks, sources: row.data.sharing?.sources };
+    return { count: overview.data.activeCount, tasks: row.data.tasks, sources: row.data.sharing?.sources,
+      summary: "summary" in row.data ? row.data.summary : undefined };
   };
   assert.deepEqual((await active()).count, { coverage: "incomplete", verified: 0 });
+  assert.deepEqual((await active()).summary, { coverage: "off", source: null, lastRead: null, expiresAt: null, plans: [] });
   assert.deepEqual(await Promise.all([publish(0), publish(1)]), [true, true]);
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
+  const [desktopGrant, laptopGrant] = grants;
+  assert.ok(desktopGrant && laptopGrant);
+  const select = (grant: string, previous: string | null = null) =>
+    command({ action: "summary-select", project, grant, previous, consentVersion: SUMMARY_CONSENT });
+  assert.match((await select(desktopGrant.grant)).error ?? "", /current plan summary consent/);
+  desktopGrant.sender.summaryConsent(desktopGrant.grant, true);
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(desktopGrant.sender.summaryStatus(desktopGrant.grant), "update-required");
+  assert.equal(summaryReads, 0);
+  assert.equal(await publish(0), true, "a legacy receiver can still receive v1 activity");
+  oldReceiver = false;
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, true);
+  await Promise.all(grants.map(one => one.sender.pollSummaries()));
+  assert.equal(summaryReads, 0, "an offer cannot read a tree before the receiver selects it");
+  const picks = await Promise.all([select(desktopGrant.grant), select(laptopGrant.grant)]);
+  const pick = picks.findIndex(one => one.error === undefined);
+  assert.notEqual(pick, -1);
+  assert.equal(picks.filter(one => one.error === undefined).length, 1);
+  const selection = async () => (await status()).projects.find(one => one.id === project)?.summarySource?.generation;
+  if (pick === 1) {
+    const previous = await selection();
+    assert.ok(previous);
+    assert.equal((await select(desktopGrant.grant, previous)).error, undefined);
+  }
+  await desktopGrant.sender.pollSummaries();
+  const firstSummary = (await active()).summary;
+  assert.deepEqual(firstSummary?.plans.map(plan => plan.key), ["atlas"]);
+  assert.equal(firstSummary.lastRead, clock);
+  assert.equal(firstSummary.expiresAt, clock + 60_000);
+  const previous = await selection();
+  assert.ok(previous);
+  clock += 20_000;
+  onDesktopUpdate = () => Promise.reject(new Error("Synthetic dropped summary"));
+  await desktopGrant.sender.pollSummaries();
+  onDesktopUpdate = undefined;
+  assert.equal((await active()).summary?.expiresAt, firstSummary.expiresAt);
+  clock += 20_000;
+  desktopSlices = [];
+  await desktopGrant.sender.pollSummaries();
+  assert.deepEqual((await active()).summary?.plans[0]?.slices, []);
+  assert.equal((await active()).summary?.expiresAt, clock + 60_000);
+  clock += 20_000;
+  desktopCoverage = "unavailable";
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "unavailable");
+  assert.equal((await active()).summary?.lastRead, clock - 20_000);
+  clock += 20_000;
+  desktopCoverage = "available";
+  desktopSlices = ["1"];
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.plans[0]?.slices[0]?.id, "1");
+  clock += 60_000;
+  await Promise.all([publish(0), publish(1)]);
+  assert.equal((await active()).summary?.coverage, "stale");
+  assert.equal((await active()).count.verified, 2);
+  clock++;
+  desktopOversized = true;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "unavailable");
+  desktopOversized = false;
+  clock++;
+  const summaryArrived = Promise.withResolvers<undefined>();
+  const resumeSummary = Promise.withResolvers<undefined>();
+  onDesktopUpdate = () => {
+    summaryArrived.resolve(undefined);
+    return resumeSummary.promise;
+  };
+  const delayedSummary = desktopGrant.sender.pollSummaries();
+  await summaryArrived.promise;
+  try {
+    assert.equal((await select(laptopGrant.grant, previous)).error, undefined);
+    assert.deepEqual((await active()).summary?.plans, []);
+    await laptopGrant.sender.pollSummaries();
+    assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
+  } finally {
+    onDesktopUpdate = undefined;
+    resumeSummary.resolve(undefined);
+    await delayedSummary;
+  }
+  assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
+  assert.doesNotMatch(readFileSync(privateDir.file("machines.json"), "utf8"), /laptop-only|"plans"/);
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, false);
+  await laptopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "off");
+  assert.equal((await active()).count.verified, 2);
+  assert.equal((await select(desktopGrant.grant)).error, undefined);
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
   assert.equal(await publish(0, "coordinator"), true);
   assert.equal(await publish(1, "sample"), true);
   const joined = await active();
@@ -291,6 +418,13 @@ test("a private receiver keeps viewer, sender and command access separate and me
   site = await startReceiver(options);
   await status();
   assert.equal((await active()).count.verified, 0);
+  assert.equal((await active()).summary?.coverage, "unavailable", "a restart keeps the source permission and clears its tree");
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
+  const remembered = await selection();
+  assert.ok(remembered);
+  assert.equal((await command({ action: "summary-revoke", project, previous: remembered })).error, undefined);
+  assert.equal((await active()).summary?.coverage, "off");
   assert.equal(await publish(1, "sample"), true);
   assert.equal(await publish(0, "coordinator"), true);
   assert.equal((await active()).count.verified, 1);
@@ -407,8 +541,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.deepEqual(readdirSync(home), [".upshot-dashboard"]);
 });
 
-function report(grantId: string, index: number, kind: "worker" | "coordinator" | "sample"): ActivityReport {
-  const time = Date.now();
+function report(grantId: string, index: number, kind: "worker" | "coordinator" | "sample", time: number): ActivityReport {
   const reference = { kind: "slice", key: "atlas/1" } as const;
   const t3Key = "a".repeat(64);
   return {

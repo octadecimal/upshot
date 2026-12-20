@@ -75,6 +75,41 @@ test("a project's filter keeps only its work", async ({ page, demo }) => {
   await expect(page.getByRole("main")).not.toContainText("Grove ·");
 });
 
+test("receiver plan summaries attach only exact work and drop it back to Running when a slice disappears @smoke", async ({ page, demo }) => {
+  const atlas = projectOf(demo, ATLAS);
+  const readAt = demo.data.now();
+  const current = atlas.tasks.find(one => one.state === "started" && one.active);
+  if (!current) throw new Error("The demo needs a running task.");
+  const project: AvailableProject = {
+    ...atlas, plans: [], slices: [], planVersions: [],
+    tasks: [
+      { ...current, id: "summary-match", title: "Reported work", sliceRef: "partial-rollout/1", machine: "Desktop", quietSince: null },
+      { ...current, id: "summary-miss", title: "Other live work", sliceRef: "partial-rollout/10", machine: "Laptop", quietSince: null },
+    ],
+    summary: { coverage: "available", source: "Desktop", lastRead: readAt, expiresAt: readAt + 60_000,
+      plans: [{ key: "partial-rollout", state: "active", slices: [{ id: "1", state: "in progress" }] }] },
+  };
+  demo.data.sections.set({ name: "inbox", data: { questions: [], replies: [], readPlans: [] } });
+  setProjects(demo, project);
+  await openRunning(page, demo);
+  await page.goto(`${demo.address}/running?project=${project.id}`);
+  const tree = group(page, /^Atlas plans$/);
+  await expect(tree).toContainText("Source Desktop");
+  await expect(tree).toContainText("Reported work");
+  await expect(tree).not.toContainText("Other live work");
+  await expect(tree.getByRole("link")).toHaveCount(0);
+  await expect(group(page, /^Running/)).toContainText("Other live work");
+  await expect.poll(async () => page.evaluate('localStorage.getItem("upshot.last-data")')).not.toBeNull();
+  expect(await page.evaluate('localStorage.getItem("upshot.last-data")')).not.toContain('"summary":');
+  await expectSound(page, "compact plan summaries");
+  setProjects(demo, { ...project, summary: { coverage: "available", source: "Desktop", lastRead: readAt,
+    expiresAt: readAt + 60_000, plans: [{ key: "partial-rollout", state: "active", slices: [] }] } });
+  await expect(tree).not.toContainText("Reported work");
+  await expect(group(page, /^Running/)).toContainText("Reported work");
+  setProjects(demo, project);
+  await expect(tree).toContainText("Reported work");
+});
+
 test("one task, then none", async ({ page, demo }) => {
   demo.data.sections.set({ name: "inbox", data: { questions: [], replies: [], readPlans: [] } });
   keepRunning(demo, (title) => title.startsWith("Key rotation"));

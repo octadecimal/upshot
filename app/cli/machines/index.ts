@@ -2,6 +2,7 @@ import { stdin, stderr } from "node:process";
 
 import { z } from "zod";
 
+import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts";
 import { receiverConfigured } from "../../server/instance/index.ts";
 import { readIdentity } from "../../server/identity/index.ts";
 import { admin, adminResult, consent, invitation, MachineStore, peerId, projectFingerprint, REPORT_CONSENT, sharingStatus } from "../../server/machines/index.ts";
@@ -39,7 +40,8 @@ function show({ identity, label, peers }: z.infer<typeof sharingStatus>): string
     for (const grant of peer.grants) {
       const state = grant.revoked ? (grant.notify ? "revoked, notification pending" : "revoked")
         : grant.status ?? (grant.receiver ? "approved | receiver project " + grant.receiver.id : "pending approval");
-      lines.push("  " + [grant.id, state, "fingerprint " + grant.sender.fingerprint].join(" | "));
+      const summary = grant.summaryStatus ?? (grant.summaryConsent ? "awaiting contact" : "off");
+      lines.push("  " + [grant.id, state, "fingerprint " + grant.sender.fingerprint, "plan summaries " + summary].join(" | "));
     }
   }
   return lines.join("\n");
@@ -81,7 +83,7 @@ function prompt(message: string, max: number): Promise<string> {
   });
 }
 
-async function confirm(message: string) {
+export async function confirmMachineChange(message: string) {
   if (await prompt(message + "\nType yes to confirm: ", 3) !== "yes") throw new Error("Machine sharing change cancelled.");
 }
 
@@ -106,7 +108,7 @@ async function configure(args: readonly string[], { home }: CommandContext) {
     if (!parsed.success) return failed("The invitation is invalid. Generate a fresh one on the receiver.");
     const { origin, key } = parsed.data;
     const local = await current(home);
-    await confirm("Receiver: " + origin + "\nReceiver identity: " + peerId(key) + "\nSender identity: " + (local.identity ?? "unknown"));
+    await confirmMachineChange("Receiver: " + origin + "\nReceiver identity: " + peerId(key) + "\nSender identity: " + (local.identity ?? "unknown"));
     await send(home, admin.parse({ action, code, label: first }));
     return succeeded("Machine paired. Approve each project on both PCs before any activity can be sent.");
   }
@@ -115,7 +117,7 @@ async function configure(args: readonly string[], { home }: CommandContext) {
     const receiver = peers.find(peer => peer.role === "send" && !peer.revoked);
     if (!receiver) return failed("Pair this PC with a receiver first.");
     const fingerprint = projectFingerprint(home, first);
-    await confirm(consent + "\nDestination: " + receiver.label + " at " + receiver.origin + "\nProject fingerprint: " + fingerprint);
+    await confirmMachineChange(consent + "\nDestination: " + receiver.label + " at " + receiver.origin + "\nProject fingerprint: " + fingerprint);
     const result = await send(home, admin.parse({ action, receiver: receiver.id, project: first, fingerprint, consentVersion: REPORT_CONSENT }));
     return result.kind === "offer" ? succeeded("Waiting for receiver approval of grant " + result.grant + ".") : failed("The project offer was refused.");
   }
@@ -126,7 +128,7 @@ async function configure(args: readonly string[], { home }: CommandContext) {
     if (!sender || !grant) return failed("Choose a pending grant from machine sharing status.");
     const fingerprint = projectFingerprint(home, second);
     if (fingerprint !== grant.sender.fingerprint) return failed("The origin fingerprints differ. Check both origin URLs and request fresh approval.");
-    await confirm(consent + "\nSender: " + sender.label + "\nSender identity: " + sender.id + "\nMatching project fingerprint: " + fingerprint);
+    await confirmMachineChange(consent + "\nSender: " + sender.label + "\nSender identity: " + sender.id + "\nMatching project fingerprint: " + fingerprint);
     await send(home, admin.parse({ action, grant: first, project: second, consentVersion: REPORT_CONSENT }));
     return succeeded("Project grant approved.");
   }
@@ -137,11 +139,27 @@ async function configure(args: readonly string[], { home }: CommandContext) {
     if (found?.state === "running") await found.server.tell("/api/command/machines", adminResult, parsed).catch(() => null);
     return succeeded("Revoked locally. The pinned peer will be notified on contact.");
   }
+  if (args.length === 2 && first && action === "summary-enable") {
+    const receiver = (await current(home)).peers.find(peer => peer.role === "send" && !peer.revoked);
+    const grant = receiver?.grants.find(one => one.id === first && !one.revoked && one.receiver);
+    if (!receiver || !grant) return failed("Choose an approved grant on this source PC.");
+    await confirmMachineChange(summaryDisclosure + "\nDestination: " + receiver.label + " at " + receiver.origin
+      + "\nReceiver identity: " + receiver.id + "\nProject fingerprint: " + grant.sender.fingerprint);
+    await send(home, admin.parse({ action, grant: first, consentVersion: SUMMARY_CONSENT }));
+    return succeeded("Plan summary consent saved. Select this source on the private receiver.");
+  }
+  if (args.length === 2 && first && action === "summary-revoke") {
+    const parsed = admin.parse({ action, grant: first });
+    new MachineStore(home).summaryConsent(first, false);
+    const found = await findServer(home).catch(() => null);
+    if (found?.state === "running") await found.server.tell("/api/command/machines", adminResult, parsed).catch(() => null);
+    return succeeded("Plan summary permission revoked locally. The receiver will be notified on contact.");
+  }
   if (action === "reset" && first === "--confirm" && args.length === 2) {
     new MachineStore(home).reset();
     return succeeded("Identity and registration generations rotated. Pair machines and devices again, and revoke this PC's old identity on its peers.");
   }
-  return failed("Use upshot dashboard machines status, fingerprint PROJECT, invite NAME, pair NAME, offer PROJECT, approve GRANT PROJECT, revoke ID or reset --confirm.", 2);
+  return failed("Use upshot dashboard machines status, fingerprint PROJECT, invite NAME, pair NAME, offer PROJECT, approve GRANT PROJECT, revoke ID, summary-enable GRANT, summary-revoke GRANT or reset --confirm.", 2);
 }
 
 function decode(code: string): unknown {

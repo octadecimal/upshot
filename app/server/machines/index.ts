@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { hashSchema } from "../../shared/values.ts";
 import { type AreaContext, Problem, routeWithoutSession } from "../http/index.ts";
 import type { Identity } from "../identity/index.ts";
@@ -7,13 +8,14 @@ import { ownerRoutes } from "./owner.ts";
 import { Receiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
 import { MachineStore, peerId } from "./state.ts";
+import { readSummary } from "./summary-source.ts";
 import { contact, type Transport } from "./transport.ts";
 import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } from "./wire.ts";
 
 export { Receiver, Sender, MachineStore, peerId };
 export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
-export { type ReceiverProject, resetOutstanding } from "./state.ts";
-export { type Transport } from "./transport.ts";
+export { type ReceiverProject, resetOutstanding, summarySource } from "./state.ts";
+export { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
 export { consent, invitation, label, paths, REPORT_CONSENT } from "./wire.ts";
 
@@ -26,6 +28,8 @@ export const admin = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("offer"), receiver: hashSchema, project, fingerprint: hashSchema, consentVersion: z.literal(REPORT_CONSENT) }),
   z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project, consentVersion: z.literal(REPORT_CONSENT) }),
   z.strictObject({ action: z.literal("revoke"), id: revokeId }),
+  z.strictObject({ action: z.literal("summary-enable"), grant: z.uuid(), consentVersion: z.literal(SUMMARY_CONSENT) }),
+  z.strictObject({ action: z.literal("summary-revoke"), grant: z.uuid() }),
 ]);
 
 export const sharingStatus = z.strictObject({
@@ -37,6 +41,7 @@ export const sharingStatus = z.strictObject({
     grants: z.array(z.strictObject({
       id: z.uuid(), sender: selection, receiver: selection.nullable(), revoked: z.boolean(), notify: z.boolean(),
       status: z.string().optional(),
+      summaryConsent: z.boolean().optional(), summaryStatus: z.string().optional(),
     })),
   })),
 });
@@ -60,7 +65,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     return { localRoutes, senderRoutes: [] };
   }
   const receiver = new Receiver(store, identity, now);
-  const sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport);
+  const sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
+    id => readSummary(data.home, id, now));
   data.followMachines?.({ receiver, sender });
   sender.start();
   const refresh = setInterval(() => {
@@ -95,6 +101,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
           case "offer": return { kind: "offer", grant: sender.offer(body.receiver, body.project, body.fingerprint) };
           case "approve": receiver.approve(body.grant, body.project); break;
           case "revoke": sender.revoke(body.id); receiver.refresh(); break;
+          case "summary-enable": sender.summaryConsent(body.grant, true); break;
+          case "summary-revoke": sender.summaryConsent(body.grant, false); break;
           case "status": {
             receiver.refresh();
             const status = store.status();
@@ -110,7 +118,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
                   const status = contact?.status === "consent-required" ? "renew project approval"
                     : receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required"
                     : receiver.paused(grant.id) || contact?.status === "project-unavailable" ? "project unavailable" : undefined;
-                  return { ...grant, status };
+                  return { ...grant, status, summaryStatus: sender.summaryStatus(grant.id) };
                 }),
               };
             });
@@ -142,6 +150,14 @@ export function machineSenderRoutes(receiver: Receiver, online: () => string, ch
     routeWithoutSession({
       method: "POST", path: paths.exchange, audience: "machine-sender", access: "machine-proof", body: envelope,
       handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body), changed),
+    }),
+    routeWithoutSession({
+      method: "POST", path: paths.summaryHello, audience: "machine-sender", access: "machine-proof", body: opening,
+      handle: ({ body }) => authenticated(origin => receiver.start(origin, body, true)),
+    }),
+    routeWithoutSession({
+      method: "POST", path: paths.summaryExchange, audience: "machine-sender", access: "machine-proof", body: envelope,
+      handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body, true), changed),
     }),
   ];
 }

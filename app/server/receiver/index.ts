@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
 import { hashSchema, lineSchema } from "../../shared/values.ts";
 import { readBuildInfo } from "../build-info/index.ts";
@@ -14,7 +15,7 @@ import { openIdentity, randomText } from "../identity/index.ts";
 import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { createServer } from "../listener/index.ts";
 import { openLog } from "../log/index.ts";
-import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, sharingStatus } from "../machines/index.ts";
+import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, sharingStatus, summarySource } from "../machines/index.ts";
 import { HOST } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
@@ -28,6 +29,7 @@ export { deviceSocket } from "./socket.ts";
 
 const projectStatus = z.strictObject({
   id: hashSchema, generation: z.uuid(), fingerprint: hashSchema, label: lineSchema(64), senders: z.array(hashSchema),
+  summarySource: summarySource.optional(), summary: summaryView.omit({ plans: true }).optional(),
 });
 export const receiverStatus = z.object({ access: accessStatus, machines: sharingStatus, projects: z.array(projectStatus) });
 export const receiverCommandBody = z.discriminatedUnion("action", [
@@ -42,6 +44,9 @@ export const receiverCommandBody = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("project-expect"), id: hashSchema, senders: z.array(hashSchema).min(1).max(32) }),
   z.strictObject({ action: z.literal("project-remove"), id: hashSchema }),
   z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project: hashSchema, fingerprint: hashSchema, consentVersion: z.literal(REPORT_CONSENT) }),
+  z.strictObject({ action: z.literal("summary-select"), grant: z.uuid(), project: hashSchema, previous: z.uuid().nullable(),
+    consentVersion: z.literal(SUMMARY_CONSENT) }),
+  z.strictObject({ action: z.literal("summary-revoke"), project: hashSchema, previous: z.uuid() }),
 ]);
 export const receiverResult = z.object({
   code: z.string().optional(), identity: hashSchema.optional(), project: hashSchema.optional(),
@@ -53,6 +58,7 @@ interface Options extends z.infer<typeof ports> {
   built: string;
   network?: Network;
   now?: () => number;
+  tick?: () => number;
   /** The kernel socket attachment is the local test boundary. */
   socket?: () => { host: typeof HOST; port: number };
 }
@@ -94,7 +100,7 @@ export async function startReceiver(options: Options) {
     const log = openLog(folder);
     const identity = openIdentity(folder);
     const sections = new SectionStore(now);
-    const receiver = new Receiver(store, identity, now);
+    const receiver = new Receiver(store, identity, now, undefined, options.tick);
     const paired = new Pairing(database, now, () => undefined, "the receiver");
     const refresh = combinedView(store, receiver, sections, now);
     const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {
@@ -146,9 +152,13 @@ export async function startReceiver(options: Options) {
         method: "GET", path: "/api/command/receiver", access: "command", body: noBody,
         handle: async () => {
           await access.recheck();
+          const saved = store.read();
           const state = store.status();
-          return { access: access.status, machines: { ...state, identity: peerId(identity.publicKey) },
-            projects: store.read().receiverProjects ?? [] };
+          const projects = (saved.receiverProjects ?? []).map(project => {
+            const { coverage, source, lastRead, expiresAt } = receiver.summaries.view(saved, project);
+            return { ...project, summary: { coverage, source, lastRead, expiresAt } };
+          });
+          return { access: access.status, machines: { ...state, identity: peerId(identity.publicKey) }, projects };
         },
       }),
       routeWithoutSession({
@@ -174,6 +184,8 @@ export async function startReceiver(options: Options) {
               case "project-expect": receiver.expectSenders(body.id, body.senders); break;
               case "project-remove": receiver.removeProject(body.id); break;
               case "approve": receiver.approve(body.grant, body.project, undefined, body.fingerprint); break;
+              case "summary-select": receiver.summaries.select(body.project, body.grant, body.previous); break;
+              case "summary-revoke": receiver.summaries.select(body.project, null, body.previous); break;
             }
             return {};
           } catch (error) {

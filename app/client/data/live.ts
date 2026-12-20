@@ -269,6 +269,9 @@ export class LiveData {
     const now = this.#activityNow();
     let next = Infinity;
     for (const { data } of currentSections()) {
+      if ("summary" in data && data.summary?.expiresAt != null && data.summary.expiresAt > now) {
+        next = Math.min(next, data.summary.expiresAt);
+      }
       if (!("sharing" in data) || !data.sharing) continue;
       const { waits, sources, receiver } = data.sharing;
       for (const row of data.tasks ?? []) {

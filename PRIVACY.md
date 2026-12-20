@@ -6,7 +6,8 @@ task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
 built plan and routing tools, the local cross-machine activity report, and
 opt-in machine pairing, project grants, combined dashboard activity,
-local administration in Settings → Machines and the private VPS receiver.
+local administration in Settings → Machines, the private VPS receiver and
+optional private plan summaries.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -570,6 +571,15 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   codes are available through authenticated loopback commands and displayed in
   the private terminal. The receiver core does no checkout, plan text, inbox,
   quota or T3 reads.
+
+- **Private plan summaries.** Separate source and receiver consent applies to
+  one active grant and one source generation per receiver project. The source
+  reads the default plan set from local Git. Its separate authenticated feed
+  carries plan keys, slice IDs, states, read time, coverage and a revision of
+  the allowed fields. The receiver and its paired browsers hold the tree in
+  memory until revocation, replacement, read failure or one minute after the
+  read. Consent and source selection persist locally. Plan text, titles, links,
+  paths, branch names, PR details and worktree versions stay on the source.
 
 ## What reaches a network
 
