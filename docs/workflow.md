@@ -163,6 +163,47 @@ candidates, not a fixed price ranking or a promise of measured savings. A skill
 cannot change the main conversation's model or guarantee access to another model.
 See [model routing](../references/model-routing.md) for the detailed policy.
 
+## Rust build output in worktrees
+
+Use the project's documented Cargo setup and choose output paths before
+starting a preview. These options are opt-in and can be used for a single run
+with flags or command-scoped environment variables. Cargo normally puts final
+artifacts and intermediates under the workspace's `target/` directory.
+[Cargo build cache](https://doc.rust-lang.org/cargo/reference/build-cache.html)
+
+- **Reusable in-tree preview.** When the project supports it, use one
+  preview target per worktree. Run `cargo build --target-dir target/preview`
+  from the workspace root. From a member directory, pass the absolute path
+  to that same workspace-root `target/preview` directory. Stop the previous
+  preview and verify it exited before rebuilding in that path. For simultaneous
+  runs, give each its own recorded target and executable path, and retire each
+  when released. A pre-existing directory keeps its existing owner when a new
+  run reuses it.
+- **External targets.** `CARGO_TARGET_DIR` or `--target-dir` can move
+  final artifacts outside the checkout. A shared target can serialize builds
+  on Cargo's lock and let a later build overwrite the executable another
+  run expects. Use a bounded set of project-owned target directories with
+  one active run per slot and a separate retention policy. Upshot leaves
+  external outputs and processes alone. Keep preview executables in-tree
+  with a separate preview target or the project's supported staging step.
+  If the project requires an external service, verify an independent
+  lifecycle owner and an instance-specific stop procedure before launch.
+  Report a blocker if either is missing.
+- **Split intermediates.** Cargo 1.91 stabilized `build.build-dir`, also
+  available as `CARGO_BUILD_BUILD_DIR`. It moves intermediates while final
+  executables stay under the target directory. In the Windows Cargo 1.97.1
+  probe, this moved `deps`, `incremental`, and `build`. The internal layout
+  can change across versions. Give concurrent runs distinct build directories
+  too when the project sets a separate build path. Stop a running preview to
+  release its Windows executable lock even when intermediates live elsewhere.
+  [Cargo configuration](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir)
+  · [Cargo 1.91 changelog](https://doc.rust-lang.org/cargo/CHANGELOG.html#cargo-191-2025-10-30)
+- **Existing compiler cache.** If the project already uses `sccache`, it can
+  reuse compiler results across worktrees with isolated outputs. The preview
+  owner still needs to stop the instance, and final artifacts still need their
+  own retention policy.
+  [Cargo build cache](https://doc.rust-lang.org/cargo/reference/build-cache.html)
+
 ## Preview UI designs
 
 ![Upshot navigation-comparison example](../assets/screenshots/ui-preview.png)

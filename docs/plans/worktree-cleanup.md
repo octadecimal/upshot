@@ -330,44 +330,19 @@ an old installed command lacking record or apply support.
 
 ### Slice 5: Document Rust output choices
 
-- **Status:** in progress
-- **Merge:** after testing
+- **Status:** merged in #269
+- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
+Added a [Rust output guide](../workflow.md#rust-build-output-in-worktrees)
+and linked it from worktree setup. The guide covers in-tree previews,
+external targets, split intermediates, and existing compiler caches.
 
-**Outcome** Projects can reduce duplicate compilation and disk usage
-without coupling simultaneous previews (Decision 1).
+Rules:
 
-**Changes for members** A guide under `docs/`, linked from the worktree
-setup guidance, explains opt-in choices. Preserve existing project settings.
-
-Compare the options using [Cargo's build cache](https://doc.rust-lang.org/cargo/reference/build-cache.html)
-and [configuration](https://doc.rust-lang.org/cargo/reference/config.html).
-
-- Prefer one reusable in-tree preview path per worktree, such as
-  `target/preview`, when the project supports it. Stop the previous instance
-  before rebuilding there. Isolate concurrent runs in separate recorded
-  paths and retire each when released. Never adopt a pre-existing directory
-  as disposable just because a new run reused it.
-- A project can use `CARGO_TARGET_DIR` or `--target-dir` outside the
-  checkout. A single shared directory risks lock contention and overwriting a concurrent run's
-  executable. Prefer a bounded set of project-owned directories with one
-  active run per slot and a separate retention policy. Upshot leaves
-  external outputs and processes alone. Keep preview executables in-tree
-  by using a separate preview target or the project's supported staging
-  step. If the project requires an external service, verify its independent
-  lifecycle owner and stop procedure before launch or report the blocker.
-- [Cargo stabilized](https://doc.rust-lang.org/cargo/CHANGELOG.html#cargo-191-2025-10-30)
-  `build.build-dir` for intermediates. In a Windows probe with Cargo 1.97.1, `deps`,
-  `incremental` and `build` moved while the executable remained under
-  `target-dir`. This alone cannot release an image lock. A project already
-  using `sccache` can reuse compiler results with isolated outputs. It still
-  needs to stop previews and manage final artifacts.
-
-**Verify** Walk the guide against a disposable offline Rust project with
-default, split and external paths. Run two independent builds and identify
-each executable and cache owner. Confirm the guide needs no project edit,
-new Upshot dependency or shared-cache deletion.
+- Stop a preview before reusing its path. Give concurrent runs distinct
+  recorded paths and preserve pre-existing outputs.
+- Keep preview executables in-tree. Projects own external output retention
+  and the lifecycle of any external service.
 
 ## Considered and set aside
 
