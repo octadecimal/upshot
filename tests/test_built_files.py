@@ -181,7 +181,7 @@ class LayoutTests(Temporary):
         self.assertEqual(built_files.run_problems(shutil.which("node"), None), [])
 
     @unittest.skipUnless(shutil.which("node"), "node is not on the PATH")
-    def test_without_the_built_files_dashboard_says_so_and_other_commands_work(self) -> None:
+    def test_commands_report_missing_built_files_without_a_stack_trace(self) -> None:
         copy = self.root / "copy"
         shutil.copytree(ROOT / "tools", copy / "tools")
         shutil.copytree(ROOT / "assets" / "slice-browser", copy / "assets" / "slice-browser")
@@ -192,15 +192,14 @@ class LayoutTests(Temporary):
             sample = ROOT / "tests" / "fixtures" / "sample-repo"
             return subprocess.run(command, cwd=sample, capture_output=True, text=True, encoding="utf-8")
 
-        for arguments in (("dashboard", "--version"), ("inbox", "take"), ("quota",)):
+        for arguments in (("dashboard", "--version"), ("inbox", "take"), ("quota",),
+                          ("plans", "check"), ("learning", "inspect"), ("dashboard", "unknown")):
             with self.subTest(arguments=arguments):
                 result = upshot(*arguments)
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, "")
                 self.assertIn("This copy of Upshot has no built files", result.stderr)
                 self.assertNotIn("    at ", result.stderr, "a message, not a stack trace")
-        self.assertEqual(upshot("plans", "check").returncode, 0)
-        self.assertIn("Usage: upshot dashboard register", upshot("dashboard", "unknown").stderr)
 
 
 class PullRequestTests(Temporary):

@@ -315,8 +315,8 @@ export function selectAssignment({
   if (modelRevisions.length > 1 && eligible.every(entry => entry.candidate.modelRevision != null)) {
     history = openLearningStore(learningHome).compare({ ...task, modelRevisions });
   }
-  for (const entry of entries) {
-    if (entry.assessment !== null) entry.rank = ranking(entry.candidate, entry.assessment, policy, history);
+  for (const route of entries) {
+    if (route.assessment !== null) route.rank = ranking(route.candidate, route.assessment, policy, history);
   }
   eligible.sort((left, right) => difference(left, right)?.order ?? 0);
   eligibleRouteIds = eligible.map(entry => entry.candidate.routeId);

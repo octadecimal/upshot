@@ -20,7 +20,10 @@ const recordSchema = z.looseObject({
   kind: z.enum(['work', 'review']), scope: z.string().nullable(), state: z.enum(['active', 'paused', 'released']),
   revision: revisionSchema, grant: grantSchema, to: partySchema.optional(),
 });
-export const ownershipRecordSchema = recordSchema;
+/** Ownership releases attest to the original JSON key order, including in the nested revision. */
+export const ownershipRecordSchema = z.custom<z.infer<typeof recordSchema>>(
+  value => recordSchema.safeParse(value).success,
+);
 export const ownershipManifestSchema = z.looseObject({
   version: z.number(), taskOwnership: z.object({ task: z.string(), owner: z.string() }).optional(),
   sourceCommit: z.string(), assets: z.array(z.object({ path: z.string(), sha256: z.string(), size: z.number() })).optional(),
@@ -80,7 +83,7 @@ function latest(directory: string): { record: LedgerRecord | null; index: number
   if (!filename) return { record: null, index: 0 };
   const index = Number(filename.slice(0, 12));
   const raw: unknown = JSON.parse(readFileSync(join(directory, filename), 'utf8'));
-  const { data: record } = recordSchema.safeParse(raw);
+  const { data: record } = ownershipRecordSchema.safeParse(raw);
   requireEvidence(record && index === names.length && named(record.token),
     'Incomplete or unsupported ownership history');
   return { record, index };

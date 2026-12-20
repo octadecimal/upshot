@@ -3,14 +3,7 @@
 import { existsSync } from "node:fs";
 
 const [, , ...args] = process.argv;
-const learning = args[0] === "learning"
-  ? (await import("./routing/learning-cli.mjs")).runLearning(args.slice(1))
-  : null;
-const result = learning ?? (isBuilt(args) ? await runBuilt(args) : args[0] === "dashboard"
-  ? (args[1] === "slices"
-    ? (await import("./dashboard/slice-browser.mjs")).runSliceBrowser(args.slice(2))
-    : await (await import("./dashboard/cli.mjs")).runDashboard(args.slice(1)))
-  : (await import("./plans/cli.mjs")).run(args));
+const result = await run(args);
 if (result.stdout !== "") console.log(result.stdout);
 if (result.stderr !== "") console.error(result.stderr);
 process.exitCode = result.code;
@@ -22,9 +15,17 @@ function isBuilt([command, subcommand]) {
     ["serve", "status", "stop", "startup", "sign-out", "phone", "quota", "next"].includes(subcommand);
 }
 
-async function runBuilt(args) {
+async function run(args) {
   if (!existsSync(new URL("../dist/command.mjs", import.meta.url))) {
     return { stdout: "", stderr: "This copy of Upshot has no built files (dist/), which this command needs. Install Upshot again.", code: 1 };
   }
-  return (await import("../dist/command.mjs")).run(args);
+  const [command, subcommand] = args;
+  if (isBuilt(args)) return (await import("../dist/command.mjs")).run(args);
+  if (command === "learning") return (await import("./routing/learning-cli.mjs")).runLearning(args.slice(1));
+  if (command === "dashboard") {
+    return subcommand === "slices"
+      ? (await import("./dashboard/slice-browser.mjs")).runSliceBrowser(args.slice(2))
+      : (await import("./dashboard/cli.mjs")).runDashboard(args.slice(1));
+  }
+  return (await import("./plans/cli.mjs")).run(args);
 }
