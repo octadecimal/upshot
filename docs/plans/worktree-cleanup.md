@@ -1,10 +1,9 @@
 # Worktree cleanup
 
-**Status:** active
+**Status:** complete
 
 Proposed on Dec 19, 2026 after a Windows cleanup exposed how much disk space
-finished work can retain. Slices 1 and 5 have merged. Slices 2–4 wait for
-the dashboard Git library migration in [dashboard-4/20](dashboard-4.md#slice-20-dashboard-library-in-typescript).
+finished work can retain. All five slices merged by Dec 20, 2026.
 
 [Planning index](../plans.md)
 
@@ -41,6 +40,11 @@ verifies the filesystem result.
    tree and confirm data ownership. When a task ends without a merge, keep
    files and refs unless the user separately authorized their discard
    ([#270](https://github.com/octadecimal/upshot/pull/270)).
+
+4. Keep the cleanup run ID. Verify the last seal before rebuilding and
+   seal again after all writers exit. Before giving up control, record
+   the verified pushed head and release the tree
+   ([#283](https://github.com/octadecimal/upshot/pull/283)).
 
 ## Proposed approach
 
