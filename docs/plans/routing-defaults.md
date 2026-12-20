@@ -55,49 +55,88 @@ from Slice 1 and a decision on that evidence.
 **Outcome** The Codex guide records the result of Decision 1, including a
 tie, a Terra win or an incomplete trial. Routing stays unchanged.
 
-Freeze this protocol before the first run.
+**Proposed trial** Compare `gpt-6.1-terra` and `gpt-6.2-sol`, the newest
+of each family in the Dec 19 T3 catalog. The guide selects the newest.
+The result combines version and family effects. Omit Sol 6.1 to get
+three pairs per task within **18 runs**. If either ID is no longer the
+newest available, stop before launch. Never substitute another revision.
 
-- Use the Dec 19 T3 catalog IDs `gpt-6.1-terra`, `gpt-6.1-sol` and
-  `gpt-6.2-sol`. The first two hold the version constant. The first and
-  last compare the newest versions the guide would select that day.
-  Profiles apply to a family, so check both comparisons separately.
-- Use three synthetic tasks in disposable repositories outside Upshot.
-  Add a CLI filter with tests, fix pagination across a client and parser,
-  and extend a config loader with validation and tests. Freeze each brief,
-  base commit, allowed files and hidden checks. Verify the checks reject
-  the base and accept a reference fix. Never merge the fixtures or patches.
-- Run each task twice per ID, **18 runs** total. Assign the six possible
-  model orders once each to the six task repetitions in advance. Run in
-  sequence on the same host. Give each fresh child a clean copy of the
-  task's base, the same brief, tools and permissions, medium effort and
-  eight minutes. Isolate it from prior runs, hidden checks and reference
-  fixes. Give no hints, follow-ups or retries.
-- Before each launch verify the exact route, isolation and included Codex
-  usage. Stop if any check fails or paid credits could be used.
-  Never change billing, substitute a model or write trial outcomes to the
-  learning store.
-- Grade anonymous patches before revealing IDs where possible. A first
-  pass requires the existing suite, hidden checks and file scope to pass
-  on an independent rerun. Count a bad patch, no solution or a worker
-  timeout as a miss. Record what needs rework and elapsed time for
-  every run. Include usage only if reported by the host. These measures
-  cannot break a tie.
-  Infer no prices or savings.
+**Limits** Expect little information if both models usually solve
+everything. These estimates use 100,000 simulated trials per case.
+Assume independent runs and a fixed success chance per model per check.
+Each run has a 25% chance that all eight checks share one random draw.
+Otherwise they are independent.
 
-**Proposed rule** Compare each Sol revision with the same six Terra runs.
-A revision wins a comparison if it has more first passes on at least two
-distinct tasks and fewer on none, counting each task out of two. Only two
-Sol wins support switching. Two Terra wins favor Terra. Equal totals for
-all three are a tie. Every other result is inconclusive. A host failure,
-wrong ID, broken fixture or interrupted trial makes the whole comparison
-inconclusive. Keep Terra unless both Sol revisions win.
+| Terra and Sol chances per check | Sol wins | Terra wins | No verdict, including ties |
+| --- | --- | --- | --- |
+| 70% and 90% | 54% correct switch | Under 0.1% | 46% |
+| Both 80% | 3% false switch | 3% | 94% |
+| 95% and 99% | 4% correct switch | Under 0.1% | 96% |
 
-**Verify** Record the date, protocol, actual IDs and effort, fixture
-revisions, run order, per-run scores, measurements, failures and omissions
-in [the Codex guide](../../references/providers/codex.md). Recompute the
-verdict from that table. Explain the limits of six runs per revision and
-avoid generalizing to untested versions or other work. Check the profile
-table and mapping still agree.
+These odds assume a complete trial. If half the runs share one draw
+within each run, the first row's chance of switching drops to 36%.
+Show the cost in runs and these limits before spending any allowance.
+
+**Setup and execution** Follow Decision 1 with these controls.
+
+- The slice owner prepares the fixtures, grades and owns the PR. The
+  top-level Build coordinator dispatches the trial children directly,
+  one at a time, and withholds the run-to-model mapping until grading
+  ends. Neither role may use Sol or Terra. Verify the owner can hand
+  off the fixtures and resume with the patches. If dispatch or handoff
+  is unavailable, record the blocker without starting. No nested launches.
+- Use disposable synthetic repositories outside Upshot. Add a CLI filter
+  with conflicting options, fix pagination across a client and parser,
+  and extend config precedence and validation. Freeze each brief, base
+  commit, allowed files, checks and rubric before dispatch. Record their
+  digests and the rule in the draft PR. Use no model pilots.
+- Give one point for each of six distinct requirements, including edge
+  and error cases, and one per specified bug caught by the child's tests
+  on two faulty variants. Those tests must pass on the reference fix.
+  State the behaviors in the brief. Keep the probes and faulty variants
+  hidden. Verify the base fails, a reference solution earns eight and
+  each faulty variant loses its intended check.
+- Flip an independent fair coin for order in each pair in advance. Give
+  each fresh child only a clean copy of its task base and identical
+  brief, tools, permissions, medium effort and eight minutes on the same
+  host. Forbid delegation, network access and reads outside the fixture
+  and toolchain. Give no hints or retries.
+- Use a fresh sandbox per run with only those paths mounted. Before
+  dispatch check a sibling file is unreadable and history tools are off.
+  Keep the plan, other runs, hidden checks, fixes and grading key off the
+  sandbox. Audit each log for the actual ID, paths, commands and delegation.
+- Before every launch confirm included Codex usage and that paid credits
+  cannot be spent. Stop on uncertainty. Never change billing or write
+  trial outcomes to the learning store.
+
+**Proposed rule** Replay anonymous patches from clean bases. Score zero
+for broken existing tests, changes to disallowed fixture files or no
+solution. Cancel and score zero if the host confirms the worker is still
+running eight minutes after execution starts. Eight points earns a first
+pass. Lock scores before revealing IDs.
+
+For each pair subtract Terra's score from Sol's. Sum the nine differences.
+Count how many of the 512 ways of flipping their signs give at least that
+sum, counting duplicate sums. Sol wins only if the count is at most 25
+(one-sided 5%), it leads on total points on at least two tasks and it has
+at least one first pass and no fewer than Terra. Apply the same rule in
+reverse for a Terra win. Equal scores overall tie. Otherwise report no
+verdict. Only a Sol win supports switching.
+
+A launch rejection, host error, uncertain run state, wrong ID, failed
+fixture, isolation or cost check, or delegation stops the trial as
+incomplete. Record the cause. Never score these as worker misses or
+decide from partial data. A fresh trial needs a new approved proposal.
+
+**Verify** Keep a local evidence bundle outside Git through the gate
+decision. Include frozen inputs, checks, reference fixes, patches, the
+model mapping, sanitized logs and replay commands. Give the user and
+authorized reviewer local read access. Verify a clean replay. Never merge
+the bundle. In [the Codex guide](../../references/providers/codex.md)
+record its digest, date, protocol, actual IDs and effort, order, per-run
+scores, failures, omissions and verdict. Include elapsed time, rework
+needed and only host-reported usage. Infer no prices or savings. Recompute
+the result and confirm the mapping and profile still agree.
 
 ### Slice 2: Switch the routine default if Sol wins
 
@@ -105,10 +144,12 @@ table and mapping still agree.
 - **Depends on:** Slice 1
 - **Gates:** The user confirms that the recorded result supports switching to Sol.
 
-**Outcome** Apply Decision 1 only after Slice 1 merges and both Sol
-revisions win. In a separate reviewed plan change, remove the gate on
-confirmation. If the result fails the rule, mark this slice `not kept`
-with the reason and remove the gate there. Slice 1 never edits this section.
+**Outcome** Apply Decision 1 only after Slice 1 merges with a Sol win.
+In a separate reviewed plan change, remove the gate on confirmation.
+For a completed trial without a Sol win, mark this slice `not kept` with
+the reason and remove the gate there. An incomplete trial leaves Terra
+in place and the gate closed pending a decision to retry or retire this
+slice. Slice 1 never edits this section.
 
 **Changes for members** Sol wins a routine Codex tie with Terra. A pin,
 preference or better fit can still select Terra.
@@ -124,7 +165,11 @@ Keep the change to these surfaces.
   has moved them. That move preserves behavior, so either layout supports
   the same checks today. Reconcile against the merged layout and rerun
   before integration. Commit no loader or `dist/` changes. After the move,
-  verify from source and a local build. The next permitted rebuild ships it.
+  accept a temporary gap until the next permitted rebuild. Flag it in
+  both guides and the PR. Check the same tie against the committed loader
+  and a local rebuild in separate checkouts. Report Terra from the old
+  build and Sol from the new one. Version the note by build so it expires
+  when the shipped helper includes this change.
 - Update [PRIVACY.md](../../PRIVACY.md) and its date for the helper change.
   Describe the tie-break without implying any new data collection.
 
@@ -145,12 +190,13 @@ out of shared skills and provider-neutral references.
 Leave Planning and review dispatch unchanged.
 
 **Changes for members** When an independent provider can review at least
-one picked slice members will see, Build names the provider and coverage.
+one picked slice members will see, Build names the proposed reviewer
+providers and expected coverage per slice.
 It asks once for the whole build, including later additions, with these
 choices in order.
 
-1. **Yes, review eligible slices (recommended).** Another provider reads
-   the plan and diff to catch missed cases while the build continues.
+1. **Yes, review eligible slices (recommended).** A named independent
+   provider reads the plan and diff to catch missed cases while work continues.
 2. **No, skip cross-provider review for this build.** No review material
    is sent.
 
@@ -170,8 +216,10 @@ Preserve the existing boundaries.
   question, explain once and continue. Preserve explicit-request handling.
 - Require affirmative consent. Never treat silence or the first position
   as yes. Keep the answer across added picks and resumes. Recheck the
-  actual authors' model providers before sending anything. A different
-  host alone cannot establish independence.
+  actual authors' model providers before sending anything. A yes covers
+  only the named providers within the approved limits. Use another named
+  provider only when covered and independent. Otherwise record “not run”
+  with the reason. Never send to an unnamed third provider or ask again.
 - Keep reviews read-only. A pending or failed review holds up no work,
   testing or merge. A verified finding can still require a fix. Preserve
   the finish report. The recipients, material and opt-in described in
@@ -182,6 +230,7 @@ BD17 to check the first choice, reason, explicit no and one question.
 Replay BD17 with a decline followed by an added pick and resume. Expect
 no dispatch or second offer. Add a contributor-only start followed by a
 partly covered pick, then a changed author that rules out the reviewer.
-Expect one scoped offer and no same-provider substitution. Check BD15
+Try a second eligible provider both inside and outside consent. Expect
+one offer, review only inside consent and “not run” otherwise. Check BD15
 for unavailable review, XP-C for a late review, and XP-B and PL1 for
 unchanged planning choices. Run package checks for shared prose.
