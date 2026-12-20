@@ -1,0 +1,451 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+
+import { run } from "../../cli/index.ts";
+import { Identity, openIdentity } from "../../server/identity/index.ts";
+import { openRegistry, runGitText } from "../../server/library/index.ts";
+import { takeLock } from "../../server/lock/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
+import { begin } from "../../server/machines/channel.ts";
+import { GRANT_LIMIT } from "../../server/machines/state.ts";
+import { machineTransport, tailnetAddress, type Connect } from "../../server/machines/transport.ts";
+import { envelope, invitation, opening } from "../../server/machines/wire.ts";
+import { openPrivateFolder } from "../../server/private-folder/index.ts";
+import { build, newHome, start } from "./fixtures.ts";
+
+function repository(home: string, name: string, url: string) {
+  const root = join(home, name);
+  mkdirSync(root);
+  runGitText(root, ["init"]);
+  runGitText(root, ["config", "remote.origin.url", url]);
+  return root;
+}
+
+test("offline registration recreates an identical ID with a new private generation", () => {
+  const home = newHome();
+  const root = repository(home, "atlas", "git@code.example.test:Team/Atlas.git");
+  const registry = openRegistry(home);
+  const first = registry.register(root);
+  const record = () => readFileSync(join(registry.store, "projects", first.id + ".json"), "utf8");
+  const before = record();
+  assert.match(before, /"generation":"[a-f0-9-]{36}"/i);
+  registry.register(root);
+  assert.equal(record(), before);
+  registry.remove(first.id);
+  assert.equal(registry.register(root).id, first.id);
+  assert.notEqual(record(), before);
+});
+
+test("machine sharing is disabled in a fresh installation", async () => {
+  const answer = await run(["dashboard", "machines", "status"], { home: newHome(), folder: build });
+  assert.equal(answer.code, 0, answer.stderr);
+  assert.match(answer.stdout, /sharing is off/i);
+});
+
+
+const destination = "https://office.example.ts.net:8443";
+const ssh = "git@CODE.example.test:Team/Atlas.git";
+const https = "https://user:password@code.example.test/Team/Atlas";
+const payload = { fixture: "fixture-only", current: true };
+
+function pairedFixture(t: TestContext, versions?: number[]) {
+  const left = newHome();
+  const right = newHome();
+  const a = new MachineStore(left);
+  const b = new MachineStore(right);
+  let time = 100_000;
+  const now = () => time;
+  const receiverKey = openIdentity(openPrivateFolder(left, { create: true }));
+  const senderKey = openIdentity(openPrivateFolder(right, { create: true }));
+  let receiver = new Receiver(a, receiverKey, now);
+  let pending: ((signal: AbortSignal) => Promise<void>) | undefined;
+  let offline = false;
+  const captured: unknown[] = [];
+  const transport: Transport = async (address, path, body, signal) => {
+    assert.equal(address, destination);
+    captured.push(body);
+    if (offline) throw new Error("fixture disconnected");
+    if (path === paths.hello) return receiver.start(address, opening.parse(body));
+    await pending?.(signal);
+    signal.throwIfAborted();
+    return receiver.exchange(address, envelope.parse(body));
+  };
+  let sender = new Sender(b, senderKey, transport, now, versions);
+  t.after(() => sender.close());
+  async function approve(name: string, receiving = https, sending = ssh) {
+    const local = openRegistry(left).register(repository(left, name, receiving));
+    const remote = openRegistry(right).register(repository(right, name, sending));
+    const grant = sender.offer(peerId(receiverKey.publicKey), remote.id, originFingerprint(sending));
+    assert.equal(await sender.poll(), true);
+    assert.equal(receiver.expected(local.id)[0]?.status, "pending");
+    receiver.approve(grant, local.id);
+    assert.equal(await sender.poll(), true);
+    return { grant, local, remote };
+  }
+  return {
+    a, b, receiverKey, senderKey, now, captured, transport, approve, left, right,
+    pending: (value?: typeof pending) => { pending = value; },
+    offline: (value: boolean) => { offline = value; },
+    advance: (ms: number) => { time += ms; },
+    get sender() { return sender; },
+    get receiver() { return receiver; },
+    async restart(afterVersions = versions) {
+      await sender.close();
+      receiver = new Receiver(a, receiverKey, now);
+      sender = new Sender(b, senderKey, transport, now, afterVersions);
+    },
+    pair: () => sender.pair(receiver.invite(destination, "Office"), "Laptop"),
+  };
+}
+
+test("origin fingerprints use one Git fetch URL and isolate forks, aliases and multiple clones", () => {
+  assert.equal(originFingerprint(ssh), originFingerprint(https));
+  assert.equal(originFingerprint("ssh://git@code.example.test/Team/Atlas.git"), originFingerprint(ssh));
+  assert.equal(originFingerprint("SSH://git@code.example.test:22/Team/Atlas.git"), originFingerprint(ssh));
+  assert.notEqual(originFingerprint("https://code.example.test/team/Atlas"), originFingerprint(ssh));
+  assert.notEqual(originFingerprint("https://code.example.test/Someone/Atlas"), originFingerprint(ssh));
+  assert.throws(() => originFingerprint("git@alias:Team/Atlas"), /aliases/i);
+  assert.throws(() => originFingerprint("https://code.example.test/Other/../Team/Atlas"));
+  const home = newHome();
+  const registry = openRegistry(home);
+  const base = registry.register(repository(home, "uno", ssh));
+  const clone = registry.register(repository(home, "two", https));
+  runGitText(base.path, ["config", "remote.backup.url", "https://elsewhere.example.test/Other/Repo"]);
+  const selected = registeredProject(home, base.id);
+  assert.equal(selected.fingerprint, registeredProject(home, clone.id).fingerprint);
+  assert.notEqual(selected.generation, registeredProject(home, clone.id).generation);
+  runGitText(base.path, ["config", "--add", "remote.origin.url", https]);
+  assert.throws(() => registeredProject(home, base.id), /one standard/i);
+});
+
+test("pinning, approvals, encrypted scoped reports and restart use fresh proof", async t => {
+  const fixture = pairedFixture(t);
+  const code = fixture.receiver.invite(destination, "Office");
+  const decoded = invitation.parse(JSON.parse(Buffer.from(code, "base64url").toString("utf8")));
+  await fixture.sender.pair(code, "Laptop");
+  const outsider = new Sender(new MachineStore(newHome()), new Identity(), fixture.transport, fixture.now);
+  t.after(() => outsider.close());
+  await assert.rejects(outsider.pair(code, "Other"), /invitation|proof|pairing/i);
+  assert.equal(fixture.a.status().peers.length, 1);
+  const grant = await fixture.approve("atlas");
+  assert.equal(fixture.receiver.expected(grant.local.id)[0]?.name, "Laptop");
+  assert.ok(fixture.sender.correlation(grant.grant));
+  assert.equal(await fixture.sender.sendReport(grant.grant, payload), true);
+  assert.deepEqual(fixture.receiver.latest().map(row => row.snapshot), [payload]);
+  const sent = JSON.stringify(fixture.captured);
+  assert.ok(!sent.includes("fixture-only") && !sent.includes(decoded.secret) && !sent.includes("Team/Atlas"));
+  const last = envelope.parse(fixture.captured.at(-1));
+  await assert.rejects(fixture.receiver.exchange(destination, last), /expired|replayed/i);
+  await fixture.restart();
+  await assert.rejects(fixture.receiver.exchange(destination, last), /expired|replayed/i);
+  assert.deepEqual(fixture.receiver.latest(), []);
+  await fixture.sender.poll();
+  assert.equal(await fixture.sender.sendReport(grant.grant, payload), true);
+  assert.equal(fixture.receiver.latest().length, 1);
+});
+
+test("offline project and machine revocations survive restart and never resurrect an old registration", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const first = await fixture.approve("atlas");
+  const second = await fixture.approve("grove", "https://code.example.test/Team/Grove", "git@code.example.test:Team/Grove.git");
+  fixture.offline(true);
+  fixture.b.revoke(first.grant);
+  assert.equal(await fixture.sender.poll(), false);
+  assert.ok(fixture.b.read().grants.find(one => one.id === first.grant)?.notify);
+  await fixture.restart();
+  fixture.offline(false);
+  await fixture.sender.poll();
+  assert.equal(fixture.a.read().grants.some(one => one.id === first.grant), false);
+  assert.equal(await fixture.sender.sendReport(first.grant, payload), false);
+  assert.equal(await fixture.sender.sendReport(second.grant, payload), true);
+  const registry = openRegistry(fixture.left);
+  fixture.offline(true);
+  registry.remove(second.local.id);
+  assert.equal(registry.register(second.local.path).id, second.local.id);
+  await fixture.restart();
+  fixture.offline(false);
+  await fixture.sender.poll();
+  assert.equal(await fixture.sender.sendReport(second.grant, payload), false);
+  assert.deepEqual(fixture.receiver.expected(second.local.id), []);
+  fixture.a.revoke(peerId(fixture.senderKey.publicKey));
+  await fixture.sender.poll();
+  assert.equal(fixture.b.read().peers.length, 0);
+  assert.equal(fixture.a.read().peers.length, 0);
+});
+
+test("revoking while a report is in flight cancels it and leaves the other project available", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const first = await fixture.approve("atlas");
+  const second = await fixture.approve("grove", "https://code.example.test/Team/Grove", "git@code.example.test:Team/Grove.git");
+  const entered = Promise.withResolvers<undefined>();
+  const hold = Promise.withResolvers<undefined>();
+  fixture.pending(async () => {
+    entered.resolve(undefined);
+    await hold.promise;
+  });
+  const sending = fixture.sender.sendReport(first.grant, payload);
+  await entered.promise;
+  fixture.sender.revoke(first.grant);
+  fixture.pending();
+  hold.resolve(undefined);
+  assert.equal(await sending, false);
+  assert.deepEqual(fixture.receiver.latest(), []);
+  assert.equal(await fixture.sender.sendReport(second.grant, payload), true);
+});
+
+test("mixed feed versions and a changed key cannot resume export", async t => {
+  const fixture = pairedFixture(t, [2]);
+  await fixture.pair();
+  const { grant, local } = await fixture.approve("atlas");
+  assert.equal(fixture.sender.contact(grant)?.status, "update-required");
+  assert.equal(fixture.receiver.expected(local.id)[0]?.status, "update required");
+  assert.equal(await fixture.sender.sendReport(grant, payload), false);
+  await fixture.restart([1, 2]);
+  await fixture.sender.poll();
+  assert.equal(await fixture.sender.sendReport(grant, payload), true);
+  const wrong = new Receiver(fixture.a, new Identity(), fixture.now);
+  const changeKey: Transport = (address, path, body) => Promise.resolve(path === paths.hello
+    ? wrong.start(address, opening.parse(body)) : wrong.exchange(address, envelope.parse(body)));
+  const sender = new Sender(fixture.b, fixture.senderKey, changeKey, fixture.now);
+  t.after(() => sender.close());
+  assert.equal(await sender.poll(), false);
+  assert.equal(sender.contact(peerId(fixture.receiverKey.publicKey))?.status, "pairing required");
+  assert.equal(await sender.sendReport(grant, payload), false);
+});
+
+test("a sender cannot switch roles or destinations until it revokes, and old invitations expire", async t => {
+  const fixture = pairedFixture(t);
+  const code = fixture.receiver.invite(destination, "Office");
+  fixture.advance(120_001);
+  await assert.rejects(fixture.sender.pair(code, "Laptop"), /invitation|pairing/i);
+  await fixture.pair();
+  const local = new Receiver(fixture.b, fixture.senderKey, fixture.now);
+  assert.throws(() => local.invite(destination, "Laptop"), /revoke/i);
+  const other = new Receiver(new MachineStore(newHome()), new Identity(), fixture.now);
+  await assert.rejects(fixture.sender.pair(other.invite(destination, "Other"), "Laptop"), /revoke/i);
+  const receiverAsSender = new Sender(fixture.a, fixture.receiverKey, fixture.transport, fixture.now);
+  t.after(() => receiverAsSender.close());
+  await assert.rejects(receiverAsSender.pair(other.invite(destination, "Other"), "Office"), /revoke/i);
+});
+
+test("unsafe or damaged state stops sharing, and offline reset rotates keys and generations", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { local } = await fixture.approve("atlas");
+  const generation = registeredProject(fixture.left, local.id).generation;
+  const folder = openPrivateFolder(fixture.left, { create: true });
+  folder.write("machines.json", "{");
+  assert.throws(() => fixture.receiver.latest(), /unreadable/i);
+  const release = takeLock(folder);
+  assert.ok(release);
+  try { assert.throws(() => fixture.a.reset(), /stop the dashboard/i); }
+  finally { release(); }
+  folder.write("machines.json", JSON.stringify({ resetting: true }));
+  await assert.rejects(start({ home: fixture.left }), /finish the offline machine sharing reset/i);
+  fixture.a.reset();
+  assert.notEqual(openIdentity(folder).publicKey, fixture.receiverKey.publicKey);
+  assert.notEqual(registeredProject(fixture.left, local.id).generation, generation);
+  assert.deepEqual(fixture.a.status().peers, []);
+});
+
+test("each sender has distinct permissions and shares only the receiver's project correlation key", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const first = await fixture.approve("atlas");
+  const otherHome = newHome();
+  const otherProject = openRegistry(otherHome).register(repository(otherHome, "atlas", ssh));
+  const other = new Sender(new MachineStore(otherHome), new Identity(), fixture.transport, fixture.now);
+  t.after(() => other.close());
+  await other.pair(fixture.receiver.invite(destination, "Office"), "Spare");
+  const second = other.offer(peerId(fixture.receiverKey.publicKey), otherProject.id, originFingerprint(ssh));
+  await other.poll();
+  assert.equal(await other.sendReport(first.grant, payload), false);
+  assert.equal(await other.sendReport(second, payload), false);
+  fixture.receiver.approve(second, first.local.id);
+  await other.poll();
+  assert.equal(other.correlation(second), fixture.sender.correlation(first.grant));
+  assert.equal(await other.sendReport(second, payload), true);
+  assert.equal(await fixture.sender.sendReport(first.grant, payload), true);
+  assert.equal(fixture.receiver.latest().length, 2);
+  fixture.a.revoke(first.grant);
+  assert.deepEqual(fixture.receiver.latest().map(row => row.grant), [second]);
+  fixture.b.revoke(first.grant);
+  await fixture.sender.poll();
+  assert.equal(fixture.a.read().grants.some(grant => grant.id === first.grant), false);
+  assert.equal(fixture.b.read().grants.some(grant => grant.id === first.grant), false);
+});
+
+test("transient origin reads pause both ends without losing approvals or correlations", async t => {
+  const fixture = pairedFixture(t);
+  assert.equal(await fixture.sender.poll(), true);
+  assert.equal(fixture.captured.length, 0);
+  await fixture.pair();
+  const { grant, local, remote } = await fixture.approve("atlas");
+  const key = fixture.sender.correlation(grant);
+  assert.ok(key);
+  for (const project of [local, remote]) {
+    const config = join(project.path, ".git", "config");
+    const before = readFileSync(config);
+    try {
+      writeFileSync(config, "[broken");
+      assert.equal(await fixture.sender.sendReport(grant, payload), false);
+      await fixture.sender.poll();
+      assert.equal(fixture.receiver.latest().length, project === local ? 0 : 1);
+      assert.equal(fixture.a.read().grants[0]?.revoked, false);
+      assert.equal(fixture.b.read().grants[0]?.revoked, false);
+      assert.equal(fixture.a.read().correlations[0]?.key, key);
+    } finally { writeFileSync(config, before); }
+    await fixture.sender.poll();
+    assert.equal(fixture.sender.correlation(grant), key);
+    assert.equal(await fixture.sender.sendReport(grant, payload), true);
+  }
+  const senderRegistry = openRegistry(fixture.right);
+  fixture.offline(true);
+  senderRegistry.remove(remote.id);
+  assert.equal(senderRegistry.register(remote.path).id, remote.id);
+  await fixture.restart();
+  await fixture.sender.poll();
+  assert.ok(fixture.b.read().grants[0]?.notify);
+  fixture.offline(false);
+  await fixture.sender.poll();
+  assert.equal(fixture.a.read().grants.length, 0);
+});
+
+test("a proven session is consumed before opening its one permitted envelope", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const relationship = fixture.b.read().peers[0]?.relationship;
+  assert.ok(relationship);
+  const opened = await begin(fixture.senderKey, destination, fixture.receiverKey.publicKey, { kind: "peer", relationship });
+  const session = opened.finish(await fixture.receiver.start(destination, opened.opening));
+  const malformed = await session.seal("request", 1, { action: "fixture-invalid" });
+  await assert.rejects(fixture.receiver.exchange(destination, malformed));
+  const valid = await session.seal("request", 1, { action: "check" });
+  await assert.rejects(fixture.receiver.exchange(destination, valid), /expired|replayed/i);
+});
+
+test("a fresh invitation recovers when neither pairing confirmation reached the sender", async t => {
+  const f = pairedFixture(t);
+  const lost: Transport = async (address, path, body, signal) => {
+    const result = await f.transport(address, path, body, signal);
+    if (path === paths.exchange) throw new Error("Fixture lost the response.");
+    return result;
+  };
+  const sender = new Sender(f.b, f.senderKey, lost, f.now);
+  t.after(() => sender.close());
+  await assert.rejects(sender.pair(f.receiver.invite(destination, "Office"), "Laptop"), /lost the response/i);
+  assert.equal(f.a.read().peers.length, 1);
+  assert.equal(f.b.read().peers.length, 0);
+  f.a.revoke(peerId(f.senderKey.publicKey));
+  const before = f.a.read().peers[0]?.relationship;
+  await f.pair();
+  assert.notEqual(f.a.read().peers[0]?.relationship, before);
+  assert.equal(f.a.read().peers[0]?.relationship, f.b.read().peers[0]?.relationship);
+  assert.deepEqual(f.a.read().grants, []);
+});
+
+test("receiver caps pending grants per peer and reclaims acknowledged revocations", async t => {
+  const f = pairedFixture(t);
+  await f.pair();
+  const otherStore = new MachineStore(newHome());
+  const otherKey = new Identity();
+  const other = new Sender(otherStore, otherKey, f.transport, f.now);
+  t.after(() => other.close());
+  await other.pair(f.receiver.invite(destination, "Office"), "Spare");
+  const first = f.b.read().peers[0]?.relationship;
+  const second = otherStore.read().peers[0]?.relationship;
+  assert.ok(first);
+  assert.ok(second);
+  const project = { id: "1".repeat(64), generation: randomUUID(), fingerprint: "2".repeat(64) };
+  async function connect(key: Identity, relationship: string, id: string) {
+    const opened = await begin(key, destination, f.receiverKey.publicKey, { kind: "grant", id, relationship });
+    return opened.finish(await f.receiver.start(destination, opened.opening));
+  }
+  async function offer(key: Identity, relationship: string, id: string) {
+    const active = await connect(key, relationship, id);
+    const reply = await f.receiver.exchange(destination, await active.seal("request", 1, { action: "offer", project }));
+    return active.open("response", reply);
+  }
+  const grants = Array.from({ length: GRANT_LIMIT }, () => randomUUID());
+  for (const id of grants) {
+    assert.deepEqual(await offer(f.senderKey, first, id), { status: "pending" });
+    assert.deepEqual(await offer(otherKey, second, randomUUID()), { status: "pending" });
+  }
+  await assert.rejects(offer(f.senderKey, first, randomUUID()), /project limit/i);
+  const burst = grants.slice(0, 6);
+  await Promise.all(burst.map(id => connect(f.senderKey, first, id)));
+  await assert.rejects(connect(f.senderKey, first, randomUUID()), /limit/i);
+  await connect(otherKey, second, randomUUID());
+  f.advance(15_001);
+  const oldest = grants[0];
+  assert.ok(oldest);
+  f.a.revoke(oldest);
+  const own = await connect(f.senderKey, first, oldest);
+  const done = await f.receiver.exchange(destination, await own.seal("request", 1, { action: "ack" }));
+  assert.deepEqual(await own.open("response", done), { status: "revoked" });
+  assert.equal(f.a.read().grants.some(grant => grant.id === oldest), false);
+  assert.deepEqual(await offer(f.senderKey, first, randomUUID()), { status: "pending" });
+  await assert.rejects(offer(otherKey, second, randomUUID()), /project limit/i);
+});
+
+test("HTTPS machine transport restricts destination, wire size, response and deadlines", async t => {
+  assert.equal(tailnetAddress("::ffff:100.64.0.5"), true);
+  assert.equal(tailnetAddress("::ffff:6440:5"), true);
+  assert.equal(tailnetAddress("fd7a:115c:a1e0::5"), true);
+  for (const outside of ["::ffff:192.168.1.1", "100.128.0.1", "fd7a:115c:a1e1::1", "127.0.0.1", "2001:db8::1"]) {
+    assert.equal(tailnetAddress(outside), false);
+  }
+  let calls = 0;
+  let sent = 0;
+  let closes = 0;
+  let code = 200;
+  let address = "::ffff:100.64.0.5";
+  let data = Buffer.from('{"ok":true}');
+  let hanging = false;
+  const connect: Connect = (url, owner, length, _, events) => {
+    calls++;
+    assert.equal(url.href, destination + paths.hello);
+    assert.equal(owner, destination);
+    assert.equal(length, 2);
+    queueMicrotask(() => { events.secured(address); });
+    return {
+      send() {
+        sent++;
+        if (hanging) return;
+        queueMicrotask(() => { events.status(code); events.data(data); events.end(); });
+      },
+      close() { closes++; },
+    };
+  };
+  const transport = machineTransport(connect);
+  const signal = new AbortController();
+  await assert.rejects(transport("https://public.example.test:8443", paths.hello, {}, signal.signal));
+  await assert.rejects(transport("https://office.example.ts.net", paths.hello, {}, signal.signal));
+  await assert.rejects(transport(destination, paths.hello, "z".repeat(65536), signal.signal), /too large/i);
+  assert.equal(calls, 0);
+  assert.deepEqual(await transport(destination, paths.hello, {}, signal.signal), { ok: true });
+  code = 302;
+  await assert.rejects(transport(destination, paths.hello, {}, signal.signal));
+  code = 200;
+  data = Buffer.alloc(65_537);
+  await assert.rejects(transport(destination, paths.hello, {}, signal.signal));
+  address = "192.168.1.1";
+  await assert.rejects(transport(destination, paths.hello, {}, signal.signal));
+  assert.equal(sent, 3);
+  address = "100.64.0.5";
+  await assert.rejects(transport(destination, paths.hello, {}, signal.signal, () => false));
+  assert.equal(sent, 3);
+  hanging = true;
+  const pending = transport(destination, paths.hello, {}, signal.signal);
+  signal.abort();
+  await assert.rejects(pending);
+  const keepAlive = setTimeout(() => undefined, 1000);
+  t.after(() => { clearTimeout(keepAlive); });
+  await assert.rejects(machineTransport(connect, 10)(destination, paths.hello, {}, new AbortController().signal));
+  assert.equal(closes, 6);
+});

@@ -18,6 +18,7 @@ import { openInbox } from "../inbox/index.ts";
 import { readRecord, takeLock, writeRecord } from "../instance/index.ts";
 import { codeOf, type Log, noLog, openLog } from "../log/index.ts";
 import type { LoginEntry } from "../login/index.ts";
+import { openMachines, resetOutstanding } from "../machines/index.ts";
 import { addPages } from "../pages/index.ts";
 import { openPlanText } from "../plan-text/index.ts";
 import { HOST, listenOnFreePort } from "../port/index.ts";
@@ -91,7 +92,8 @@ export function createServer(changes: Options): FastifyInstance {
   addChecks(server, { address, ...(phone ? { phone } : {}), sessions: phone?.paired ?? parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
   if (phone) {
     const shared = phone.routes.filter(({ audience, path, access }) => audience === "pc-and-phone" && path !== "/api/proof" && access === "session");
-    addRoutes(server, [...shared, proof(parts, address), routeWithoutSession({
+    const senders = phone.routes.filter(({ audience, access }) => audience === "machine-sender" && access === "machine-proof");
+    addRoutes(server, [...shared, ...senders, proof(parts, address), routeWithoutSession({
       method: "POST", path: "/api/pair", access: "open", audience: "pc-and-phone", body: pairRequest,
       handle: ({ body }) => ({ token: phone.paired.pair(body.code, body.name), publicKey: parts.identity.publicKey }),
     })]);
@@ -110,7 +112,9 @@ export function routesOf(parts: RouteParts, address: () => string | null, info: 
     listen: (options) => createServer({ ...parts, folder: parts.process.built, listener: "phone", phone: { ...options, routes } }),
   });
   routes.push(...devices.routes);
-  return routes;
+  const machines = openMachines(parts, devices.address);
+  routes.push(...machines.senderRoutes);
+  return [...routes.filter(route => route.audience !== "machine-sender"), ...machines.localRoutes];
 }
 
 /** Proof, sign-in and sign-out for the page, and what Upshot's commands ask of a running server. */
@@ -208,6 +212,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
   }
   let data: DataCore | undefined;
   try {
+    if (resetOutstanding(folder)) throw new Error("Finish the offline machine sharing reset before restarting.");
     const saved = readRecord(folder)?.port ?? null;
     const [run, control] = [randomUUID(), randomText()];
     const { build, version } = readBuildInfo(built);

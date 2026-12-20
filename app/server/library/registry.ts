@@ -5,6 +5,8 @@ import { basename, join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import { takeLock } from '../lock/index.ts';
+import { openPrivateFolder } from '../private-folder/index.ts';
 import { gitRegistrationRoot, runGitText } from '../programs/index.ts';
 
 export interface RegistryEntry {
@@ -15,7 +17,9 @@ export interface RegistryEntry {
 
 export type Registry = ReturnType<typeof openRegistry>;
 
-const registrationSchema = z.object({ version: z.literal(1), id: z.string(), path: z.string(), name: z.string() });
+const registrationSchema = z.object({
+  version: z.literal(1), id: z.string(), path: z.string(), name: z.string(), generation: z.uuid().optional(),
+});
 const entryName = /^[a-f0-9]{64}\.json$/;
 const idFor = (path: string) => createHash('sha256').update(path).digest('hex');
 export const canonicalPath = realpathSync.native;
@@ -140,18 +144,30 @@ export function openRegistry(home = homedir()) {
   const store = join(canonicalPath(home), '.upshot-dashboard');
   const directory = join(store, 'projects');
 
-  function list(): RegistryEntry[] {
+  function record(name: string) {
+    const input = readLocalJson(join(directory, name));
+    if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
+    const entry = registrationSchema.safeParse(input).data;
+    if (!entry?.path || resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
+      throw new Error('Invalid dashboard registration.');
+    }
+    return entry;
+  }
+
+  function records() {
     if (!privateDirectory(store) || !privateDirectory(directory)) return [];
-    return readdirSync(directory).filter(name => entryName.test(name)).sort().map(name => {
-      const input = readLocalJson(join(directory, name));
-      if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
-      const entry = registrationSchema.safeParse(input).data;
-      if (entry === undefined) throw new Error('Invalid dashboard registration.');
-      if (resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
-        throw new Error('Invalid dashboard registration.');
-      }
-      return { id: entry.id, path: entry.path, name: entry.name };
-    });
+    return readdirSync(directory).filter(name => entryName.test(name)).sort().map(record);
+  }
+
+  function list(): RegistryEntry[] {
+    return records().map(({ id, path, name }) => ({ id, path, name }));
+  }
+
+  function change<Result>(action: () => Result): Result {
+    const release = takeLock(openPrivateFolder(home, { create: true }), 'registrations.lock');
+    if (release === null) throw new Error('Registrations are changing. Try again.');
+    try { return action(); }
+    finally { release(); }
   }
 
   function find(input: string, entries = list()) {
@@ -175,14 +191,48 @@ export function openRegistry(home = homedir()) {
 
   function register(input: string, name?: string) {
     const path = repositoryRoot(input);
-    const existing = list().find(entry => entry.path === path);
-    if (existing) return existing;
-    const label = name?.trim();
-    const entry = { id: idFor(path), path, name: label === '' || label === undefined ? basename(path) : label };
-    privateDirectory(store, true);
-    privateDirectory(directory, true);
-    writePrivate(join(directory, entry.id + '.json'), JSON.stringify({ version: 1, ...entry }));
-    return entry;
+    return change(() => {
+      const existing = list().find(entry => entry.path === path);
+      if (existing) return existing;
+      const label = name?.trim();
+      const entry = { id: idFor(path), path, name: label === '' || label === undefined ? basename(path) : label };
+      privateDirectory(directory, true);
+      writePrivate(join(directory, entry.id + '.json'), JSON.stringify({ version: 1, ...entry, generation: randomUUID() }));
+      return entry;
+    });
+  }
+
+  /** Private selection for sharing. Only an explicit approval initializes a legacy generation. */
+  function sharingProject(input: string, approve = false) {
+    const read = () => {
+      const entries = records();
+      const { id, path } = find(input, entries);
+      const entry = entries.find(one => one.id === id);
+      if (!entry) throw new Error('The registered Git repository is unavailable.');
+      const url = sharingOrigin(path);
+      if (url === null) throw new Error('Choose one fetch URL for origin before approving sharing.');
+      const generation = entry.generation ?? (approve ? randomUUID() : undefined);
+      if (approve && !entry.generation) writePrivate(join(directory, id + '.json'), JSON.stringify({ ...entry, generation }));
+      return { id, generation, url };
+    };
+    return approve ? change(read) : read();
+  }
+
+  /** A missing record or different generation is definitive. A failed read leaves the decision pending. */
+  function inspectSharing(id: string, generation: string): string | null {
+    const name = id + '.json';
+    if (!entryName.test(name) || !privateDirectory(store) || !privateDirectory(directory)) throw new Error('Registrations are unavailable.');
+    if (!statIfPresent(join(directory, name))) return null;
+    const entry = record(name);
+    return entry.generation === generation ? sharingOrigin(entry.path) : null;
+  }
+
+  function rotateGenerations() {
+    change(() => {
+      for (const entry of records()) {
+        writePrivate(join(directory, entry.id + '.json'), JSON.stringify({ ...entry, generation: randomUUID() }));
+      }
+    });
   }
 
   function resolveProject(input = process.cwd()) {
@@ -259,12 +309,28 @@ export function openRegistry(home = homedir()) {
   }
 
   function remove(input: string) {
-    const entry = find(input);
-    unlinkSync(join(directory, entry.id + '.json'));
-    return entry;
+    return change(() => {
+      const entry = find(input);
+      unlinkSync(join(directory, entry.id + '.json'));
+      return entry;
+    });
   }
 
-  return { store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove };
+  return { store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, rotateGenerations };
+}
+
+function sharingOrigin(path: string): string | null {
+  if (gitPaths(path)?.top !== path) throw new Error('The registered Git repository is unavailable.');
+  let text: string;
+  try {
+    text = runGitText(path, ['config', '--includes', '--null', '--get-all', 'remote.origin.url'], [], { maxBuffer: 16_384 });
+  } catch (error) {
+    if (error instanceof Error && 'status' in error && error.status === 1) return null;
+    throw error;
+  }
+  const urls = text.split('\0');
+  const [url, end] = urls;
+  return url && end === '' && urls.length === 2 ? url : null;
 }
 
 export function linkedWorktreeKey(input: unknown, expectedProjectId: unknown, registryOrHome: Registry | string = homedir()) {

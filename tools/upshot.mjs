@@ -12,7 +12,7 @@ process.exitCode = result.code;
 function isBuilt([command, subcommand]) {
   if (command !== "dashboard") return command === "inbox" || command === "quota" || command === "worktrees";
   return subcommand === undefined || subcommand.startsWith("-") ||
-    ["serve", "status", "stop", "startup", "sign-out", "phone", "quota", "t3-sync", "next"].includes(subcommand);
+    ["serve", "status", "stop", "startup", "sign-out", "phone", "machines", "quota", "t3-sync", "next"].includes(subcommand);
 }
 
 async function run(args) {

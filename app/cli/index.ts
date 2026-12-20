@@ -6,6 +6,7 @@ import { type Command, type CommandContext, type CommandResult, failed, succeede
 import { demoCommand } from "./demo/index.ts";
 import { devicesCommand } from "./devices/index.ts";
 import { inboxCommand } from "./inbox/index.ts";
+import { machinesCommand } from "./machines/index.ts";
 import { dashboardCommand } from "./dashboard/index.ts";
 import { quotaCommand } from "./quota/index.ts";
 import { t3SyncCommand } from "./t3-sync/index.ts";
@@ -49,6 +50,7 @@ const COMMANDS: readonly (readonly [words: string, command: Command])[] = [
   ["dashboard quota", quotaCommand],
   ["dashboard startup", startupCommand],
   ["dashboard phone", devicesCommand],
+  ["dashboard machines", machinesCommand],
   ["dashboard", dashboard],
   ["inbox", inboxCommand],
   ["quota", quotaCommand],

@@ -136,9 +136,14 @@ function isJson(request: FastifyRequest): boolean {
 }
 
 /** A route that does not state its access, or does not exist, needs a session. */
-function checkAccess(request: FastifyRequest, { sessions, control }: Checks): void {
+function checkAccess(request: FastifyRequest, { sessions, control, phone }: Checks): void {
   const access = request.is404 ? "session" : request.routeOptions.config.access ?? "session";
   if (access === "open") return;
+  if (access === "machine-proof") {
+    if (!phone || request.headers.authorization !== undefined || request.headers["sec-fetch-site"] !== undefined ||
+        request.url !== request.routeOptions.url) throw new Problem(403, "machine-proof-needed", "Use a paired machine's private channel.");
+    return;
+  }
   const [, scheme, secret = ""] = /^(Bearer|Upshot-Command) ([\w-]{43})$/.exec(request.headers.authorization ?? "") ?? [];
   if (access === "command") {
     if (scheme !== "Upshot-Command" || !isSame(secret, control)) throw signInNeeded();

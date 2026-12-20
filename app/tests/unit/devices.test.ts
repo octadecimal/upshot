@@ -12,6 +12,8 @@ import * as devices from "../../server/devices/index.ts";
 import { noBody, route } from "../../server/http/index.ts";
 import { Identity, randomText } from "../../server/identity/index.ts";
 import { createServer, routesOf } from "../../server/listener/index.ts";
+import { openMachines, paths } from "../../server/machines/index.ts";
+import { begin } from "../../server/machines/channel.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import { proofSchema, signInSchema } from "../../shared/sign-in.ts";
@@ -23,7 +25,7 @@ const origin = `https://${host}`;
 const headers = { host, origin, "tailscale-user-login": owner };
 const day = 86_400_000;
 
-async function phone(t: TestContext) {
+async function phone(t: TestContext, machines = false) {
   const home = newHome();
   const data = openDemoCore({ home, ...BUILD_INFO });
   const stop = new CleanStop();
@@ -35,6 +37,8 @@ async function phone(t: TestContext) {
   const parts = { data, stop, now, log: (event: string, details?: object) => { logged.push(JSON.stringify({ event, details })); }, identity, sessions, run: randomUUID(), folder: build,
     process: { home, built: build, launched: false, stop: () => undefined } };
   const routes = routesOf(parts, () => null, BUILD_INFO);
+  const sharing = machines ? openMachines({ ...parts, data: { ...data, isDemo: false } }, () => origin) : undefined;
+  if (sharing) routes.push(...sharing.senderRoutes);
   routes.push(route({ method: "GET", path: "/api/new", body: noBody, handle: () => ({}) }));
   stop.add("database", data.close);
   const pcData = openDemoCore({ home: newHome(), ...BUILD_INFO });
@@ -50,7 +54,7 @@ async function phone(t: TestContext) {
   const pair = (code: string) => server.inject({ method: "POST", url: "/api/pair", headers, payload: { code, name: "<My phone>" } });
   const token = async () => signInSchema.parse((await pair(paired.issue())).json()).token;
   const read = (key: string) => server.inject({ method: "GET", url: "/api/plan-text", headers: { ...headers, authorization: `Bearer ${key}` } });
-  return { server, pc, logged, data, address, sessions, paired, routes, identity, pair, token, read, advance: (ms: number) => { time += ms; } };
+  return { server, pc, logged, data, address, sessions, paired, routes, identity, pair, token, read, sharing, advance: (ms: number) => { time += ms; } };
 }
 
 test("a device has only shared routes and accepts only its own tokens", async (t) => {
@@ -68,6 +72,41 @@ test("a device has only shared routes and accepts only its own tokens", async (t
   assert.ok(pcToken);
   assert.equal((await read(pcToken)).statusCode, 401);
   assert.equal((await pc.inject({ method: "GET", url: "/api/session", headers: { origin: address, host: new URL(address).host, authorization: `Bearer ${key}` } })).statusCode, 401);
+  assert.equal((await server.inject({ method: "GET", url: "/api/events", headers })).statusCode, 401);
+});
+
+test("machine messages use exact write-only device routes, owner, origin and proof", async t => {
+  const { server, pc, token, identity, sharing, advance } = await phone(t, true);
+  assert.ok(sharing?.receiver);
+  sharing.receiver.invite(origin, "Office");
+  const sender = new Identity();
+  const challenge = await begin(sender, origin, identity.publicKey, { kind: "pair" });
+  const payload = challenge.opening;
+  assert.equal(pc.hasRoute({ method: "POST", url: paths.hello }), false);
+  assert.equal(server.hasRoute({ method: "GET", url: paths.hello }), false);
+  const post = (headers: Record<string, string>, url: string = paths.hello) => server.inject({ method: "POST", url, headers, payload });
+  const phoneToken = await token();
+  for (const outside of [
+    { ...headers, "tailscale-user-login": "stranger" },
+    { ...headers, "tailscale-funnel-request": "true" },
+    { ...headers, origin: "https://other.example.ts.net:8443" },
+    { ...headers, authorization: "Bearer " + phoneToken },
+    { ...headers, authorization: "Upshot-Command " + randomText() },
+    { ...headers, "sec-fetch-site": "same-origin" },
+  ]) assert.equal((await post(outside)).statusCode, 403);
+  assert.equal((await post({ ...headers, host: "other.example.ts.net:8443" })).statusCode, 421);
+  assert.equal((await post(headers, paths.hello + "?unexpected=1")).statusCode, 403);
+  const oversized = await server.inject({ method: "POST", url: paths.hello, headers, payload: { text: "x".repeat(65_536) } });
+  assert.equal(oversized.statusCode, 413);
+  const opened = await post(headers);
+  assert.equal(opened.statusCode, 200);
+  const channel = challenge.finish(opened.json());
+  advance(15_001);
+  const late = await server.inject({
+    method: "POST", url: paths.exchange, headers,
+    payload: await channel.seal("request", 1, { action: "check" }),
+  });
+  assert.equal(late.statusCode, 403);
   assert.equal((await server.inject({ method: "GET", url: "/api/events", headers })).statusCode, 401);
 });
 

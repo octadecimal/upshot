@@ -1,6 +1,8 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
+    // The HPKE library names Web Crypto types from the DOM library. Network globals remain restricted by lint.
+    "lib": ["ES2024", "DOM"],
     "types": ["node"],
     "tsBuildInfoFile": "../node_modules/.cache/types/server.tsbuildinfo"
   },
