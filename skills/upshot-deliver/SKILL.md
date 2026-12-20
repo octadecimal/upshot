@@ -35,6 +35,9 @@ Without `docs/plans.md`, or for work that is not a slice, skip every such
 paragraph and follow the rest of this skill unchanged: such work is verified
 first, pushed once, and then opened as a pull request, in every repository.
 
+Use the [dashboard inbox](../../references/dashboard-inbox.md) when asking
+the member a question and at its pickup checkpoints.
+
 ## 1. Establish scope and authority
 
 Inspect repository root, primary checkout, linked worktrees, current branch, working

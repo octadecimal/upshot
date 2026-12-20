@@ -136,12 +136,16 @@ attempt so the route's discovery and execution records stay distinct.
 
 ## Capacity and cost
 
+Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing).
+Use its pools and costs as printed. Follow the steps below when it gives no
+usable evidence for this route.
+
 An Antigravity route's capacity and billing class come from one reading per
 routing run, collected and applied as
 [capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
 describes. The catalog reports neither.
 
-Antigravity documents no quota reading that Upshot can parse.
+Without dashboard evidence for this route, the member can report the CLI reading.
 [`agy usage`](https://antigravity.google/docs/cli/commands/usage/) prints the
 remaining quota and reset of each limit without starting a session, and
 accepts `--json`, but the documentation names none of its output fields. So

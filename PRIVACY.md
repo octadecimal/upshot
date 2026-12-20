@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 20, 2026 (UTC), for the live dashboard and the transition from 3.x.
+Last changed: December 23, 2026 (UTC), for skill use of the dashboard inbox.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -416,6 +416,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
     from the first letter on, so that a reload or a lost connection does not lose it. The draft
     stays in that browser until you send it or delete it. It also goes when you sign out, and
     when you open the questions after the question itself was deleted.
+  - **Skill checkpoints.** Brainstorm, Plan, Build, Review and Deliver can post the
+    same project question to chat and the local inbox, then pick up dashboard replies
+    and plan comments at checkpoints. A private delivery checkpoint keeps the key
+    file path and item identifiers, without key contents or inbox text. Questions
+    seeking authority to merge, release, deploy, spend credits or grant permissions
+    stay in chat. Provider routing can read the dashboard's quota output first.
   - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
     with the words of the option you chose, each comment with the plan paragraph it is about, what the agent reported, the times of
     each step, and a fingerprint of each plan text that you marked as read. It names the

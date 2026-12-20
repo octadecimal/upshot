@@ -12,6 +12,9 @@ skill explicitly permits bounded subagent delegation and model selection.
 If you are already a dispatched worker, perform only your assigned task. Do not
 restart this workflow, create another planner, or broaden your authority.
 
+Use the [dashboard inbox](../../references/dashboard-inbox.md) when asking
+the member a question and at its pickup checkpoints.
+
 ## Resolve intent first
 
 Resolve the user's current intent on entry and on resume, before any formal

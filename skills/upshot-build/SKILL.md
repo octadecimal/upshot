@@ -102,6 +102,9 @@ this session's worktree is on when its launcher or the host made one for it,
 otherwise `build-<plan>`, or `build-batch` when the pick spans several plans.
 No name it creates or passes carries a prefix.
 
+Use the [dashboard inbox](../../references/dashboard-inbox.md) when asking
+the member a question and at its pickup checkpoints.
+
 ## 1. Choose the slices
 
 Fetch the default branch and work from it. Read `AGENTS.md` and

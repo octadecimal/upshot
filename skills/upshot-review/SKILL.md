@@ -11,6 +11,9 @@ Review that nobody asked for enters at the second part: a person's comments on a
 
 **Core principles:** review the actual change at a named revision against the actual requirements. Verify first, then implement. Technical correctness outranks social agreement.
 
+Use the [dashboard inbox](../../references/dashboard-inbox.md) when asking
+the member a question and at its pickup checkpoints.
+
 ## Asking for a review
 
 Keep review evidence out of the coordinator's context when a file can carry it.
