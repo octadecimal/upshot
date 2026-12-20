@@ -5,7 +5,7 @@ import { findVersion } from "../../shared/plan.ts";
 import { useInbox, useIsConnected, useOverview, useProject, useProjects, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
-import { RunningPanel } from "../running/index.tsx";
+import { RunningPanel, useCachedTime } from "../running/index.tsx";
 import { Icon, iconButtonClass, LiveDot, Popover, Tab, Tabs } from "../ui/index.ts";
 import { runningCount } from "./counts.ts";
 
@@ -133,19 +133,20 @@ function NeedsYouLink({ isCurrent }: { isCurrent: boolean }) {
 function Running() {
   const { text, words, isSome } = runningCount(useOverview());
   const isConnected = useIsConnected();
+  const cachedAt = useCachedTime();
   return (
     <Popover
       button={(
         <>
           <LiveDot isLive={isSome && isConnected} />
-          <span className="sr-only">{words}</span>
-          <span aria-hidden="true" className="inline-flex gap-1.75"><b className="font-mono font-semibold text-ink">{text}</b><span className="compact:hidden">running</span></span>
+          <span className="sr-only">{words}{cachedAt === null ? "" : ` at ${cachedAt}`}</span>
+          <span aria-hidden="true" className="inline-flex gap-1.75"><b className="font-mono font-semibold text-ink">{text}</b><span className={cachedAt === null ? "compact:hidden" : ""}>{cachedAt === null ? "running" : `at ${cachedAt}`}</span></span>
         </>
       )}
       buttonClass={bare}
       label="Running tasks"
     >
-      <h2 className="label">Running now</h2>
+      <h2 className="label">{cachedAt === null ? "Running now" : `Running at ${cachedAt}`}</h2>
       <RunningPanel />
     </Popover>
   );

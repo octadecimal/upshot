@@ -30,7 +30,13 @@ export interface RunningWork {
   /** Tasks that began and have no recent report, so nobody knows whether they still run. */
   unconfirmed: number;
   /** Projects whose tasks are not all in the lists. */
-  gaps: { id: string; name: string; isRead: boolean }[];
+  gaps: Gap[];
+}
+
+interface Gap {
+  id: string;
+  name: string;
+  sources: AvailableProject["sources"] | null;
 }
 
 interface Sources {
@@ -57,7 +63,9 @@ export function runningWork({ listed, projects, inbox, projectId }: Sources): Ru
     unconfirmed: all.reduce((sum, one) => sum + one.unconfirmed, 0),
     gaps: listed.filter(isWanted).flatMap(({ id, name }) => {
       const project = available.find((one) => one.id === id);
-      return project?.activeCount.coverage === "complete" ? [] : [{ id, name, isRead: project !== undefined }];
+      const sources = project?.sources ?? null;
+      return project?.activeCount.coverage === "complete" && sources?.assignments === "available" && sources.assignmentsReadFailed !== true
+        ? [] : [{ id, name, sources }];
     }),
   };
 }

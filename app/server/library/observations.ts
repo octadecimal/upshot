@@ -494,27 +494,42 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
 }
 
 function readProject(store: string, projectId: string, now: number) {
-  const directory = projectDirectory(store, projectId);
-  if (!directory) return undefined;
+  let directory: string;
+  let names: string[];
+  try {
+    const path = projectDirectory(store, projectId);
+    if (path === null) return undefined;
+    directory = path;
+    names = readdirSync(directory).sort();
+  } catch {
+    return { id: projectId, observedAt: null, assignments: [], assignmentsComplete: false, assignmentsReadFailed: true };
+  }
   const attempts = new Map<string, ObservedAttempt>();
-  let observedAt;
-  for (const name of readdirSync(directory).filter(name => filePattern.test(name)).sort()) {
+  let observedAt: number | null = null;
+  let assignmentsReadFailed = false;
+  for (const name of names) {
+    // Publication may briefly leave a lock or a pending atomic write beside its report.
+    if (name.endsWith('.lock') || name.endsWith('.tmp')) continue;
     try {
-      const run = readRun(join(directory, name), projectId, name.slice(0, -5), now);
-      if (!run) continue;
-      if (run.assignments.some(record => {
-        const previous = attempts.get(record.attemptId);
-        return previous !== undefined && previous.id !== record.id;
-      })) continue;
+      const run = filePattern.test(name) ? readRun(join(directory, name), projectId, name.slice(0, -5), now) : undefined;
+      if (!run) {
+        assignmentsReadFailed = true;
+        continue;
+      }
+      const ids = new Map(run.assignments.map(({ attemptId, id }) => [attemptId, id]));
+      if (run.assignments.some(({ attemptId, id }) => ids.get(attemptId) !== id || (attempts.get(attemptId)?.id ?? id) !== id)) {
+        assignmentsReadFailed = true;
+        continue;
+      }
       for (const record of run.assignments) mergeAttempt(attempts, record);
       observedAt = Math.max(observedAt ?? 0, run.observedAt);
     } catch {
-      // A missing, unreadable or incompatible run cannot verify activity.
+      assignmentsReadFailed = true;
     }
   }
-  if (observedAt === undefined) return undefined;
+  if (observedAt === null && !assignmentsReadFailed) return undefined;
   const assignments = [...attempts.values()].sort(compareAttempts);
-  return { id: projectId, observedAt, assignments, assignmentsComplete: false };
+  return { id: projectId, observedAt, assignments, assignmentsComplete: false, assignmentsReadFailed };
 }
 
 export function readObservations(store: string, entries: readonly Pick<RegistryEntry, 'id'>[], now: number) {

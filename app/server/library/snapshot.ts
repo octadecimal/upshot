@@ -499,9 +499,10 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
   const observedAt = iso(source?.['observedAt']);
   const projectEvidence = evidenceAt(source?.['observedAt'], now);
   const hasSessionRecord = records.some(record => recordOf(record)?.['kind'] === 'session');
-  const assignmentSource = !Array.isArray(source?.['assignments']) ? 'unavailable'
+  const assignmentsReadFailed = source?.['assignmentsReadFailed'] === true;
+  const assignmentSource = !Array.isArray(source?.['assignments']) || (assignmentsReadFailed && observedAt === null && records.length === 0) ? 'unavailable'
     : projectEvidence === 'stale' ? 'stale'
-    : projectEvidence !== 'current' || source['assignmentsComplete'] === false || hasSessionRecord
+    : projectEvidence !== 'current' || source['assignmentsComplete'] === false || hasSessionRecord || assignmentsReadFailed
         || records.some(record => !assignment(record))
         ? 'partial' : 'available';
   const tasks = current.map(record => {
@@ -562,6 +563,7 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
         ...planSources,
         ...worktreeSources,
         assignments: assignmentSource,
+        assignmentsReadFailed,
         assignmentsObservedAt: observedAt,
       },
       worktrees,
