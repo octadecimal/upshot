@@ -70,6 +70,22 @@ test("a diverged default checkout does not restore plans it deleted in a local c
   assert.deepEqual(loaded.sources, { plansBehindRef: "origin/master", plansCheckoutBehind: 1 });
 });
 
+test("a diverged default checkout does not restore plans discarded by an ours merge", () => {
+  const { root, upstream } = divergedCheckout();
+  git(root, "merge", "-q", "-s", "ours", "--no-edit", "origin/master");
+  git(root, "switch", "-q", "upstream");
+  commit(root, { "upstream.txt": "Upstream advanced" });
+  git(root, "update-ref", "refs/remotes/origin/master", "HEAD");
+  git(root, "switch", "-q", "master");
+
+  assert.equal(git(root, "merge-base", "HEAD", "origin/master").trim(), upstream);
+  assert.equal(git(root, "rev-list", "--left-right", "--count", "HEAD...origin/master").trim(), "2\t1");
+  assert.equal(git(root, "status", "--porcelain"), "");
+  const loaded = loadProjectPlans(root);
+  assert.equal(loaded.loaded, null);
+  assert.deepEqual(loaded.sources, { plansBehindRef: "origin/master", plansCheckoutBehind: 1 });
+});
+
 test("a non-default branch with no local plan paths keeps its working-tree result", () => {
   const { root, upstream } = divergedCheckout();
   git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master");

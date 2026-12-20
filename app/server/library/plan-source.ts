@@ -414,6 +414,16 @@ function workingTreePlansAbsent(root: string) {
 function localPlanHistoryUntouched(root: string, defaultOid: string, headOid: string) {
   try {
     if (runGitText(root, ['rev-parse', '--is-shallow-repository']).trim() !== 'false') return false;
+
+    // A merge can discard plans from one parent without changing them relative to the other.
+    const base = runGitText(root, ['merge-base', '--all', defaultOid, headOid], [], { maxBuffer: 1024 }).trim();
+    if (!COMMIT_OID.test(base)) return false;
+    const entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', base, '--', 'docs/plans.md', 'docs/plans/']));
+    if (entries === null || entries.some(({ path }) => path === 'docs/plans.md'
+      || (path.startsWith('docs/plans/') && path.split('/').length === 3 && path.endsWith('.md')))) {
+      return false;
+    }
+
     return runGitText(root, [
       'rev-list', '--full-history', '--max-count=1', `${defaultOid}..${headOid}`, '--',
       'docs/plans.md', ':(top,glob)docs/plans/*.md',
@@ -437,7 +447,8 @@ function resolveLocalHistoryAnchor(root: string, headOid: string): HistoryAnchor
 
 /**
  * Load plans for a registered project root. Read from a verified local remote-tracking default
- * branch when the default checkout is cleanly behind or has no local plans or unique plan changes.
+ * branch when the default checkout is cleanly behind or diverged without local or merge-base
+ * plans and without local-only plan changes.
  * Git reads use no network access or repository writes. Also returns a verified `historyAnchor`
  * for passive Git plan-history inspection, or `null` when no verified default-branch commit exists.
  */
