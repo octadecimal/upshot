@@ -5,6 +5,7 @@ import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { DevicesSettings } from "./devices.tsx";
 import { GeneralSettings } from "./general.tsx";
 import { LearningSettings } from "./learning.tsx";
+import { MachinesSettings } from "./machines.tsx";
 import { ProviderSettings } from "./providers.tsx";
 import { RoutingSettings } from "./routing.tsx";
 import { StartupSettings } from "./startup.tsx";
@@ -25,6 +26,7 @@ const SECTIONS: readonly Section[] = [
   { id: "providers", name: "Providers", lead: "Where the quota on your dashboard comes from.", Content: ProviderSettings },
   { id: "startup", name: "Startup", lead: "How the dashboard's server starts on this PC.", Content: StartupSettings },
   { id: "devices", name: "Devices", lead: "Paired phones and tablets can read plans, comment and answer questions over your private network. They can’t change settings, start work or approve a merge.", Content: DevicesSettings },
+  { id: "machines", name: "Machines", lead: "Pair computers and choose which projects can share live activity.", Content: MachinesSettings },
 ];
 
 /** Everything that the person can change. It is on the PC only. */
@@ -52,7 +54,7 @@ export function SettingsScreen() {
               <h2 className="text-[1.1875rem] font-bold tracking-tight" id={`settings-${id}`}>{name}</h2>
               <p className="mt-1 max-w-160 text-[0.84375rem] text-sub">{lead}</p>
             </header>
-            <Content />
+            {id !== "machines" || open === id ? <Content /> : null}
           </section>
         ))}
       </div>

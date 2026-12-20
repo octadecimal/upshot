@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, type Ref, useId, useState } from "react";
 
 import { useIsConnected } from "../data/index.ts";
 import { Button, Dialog, Icon } from "../ui/index.ts";
@@ -14,13 +14,13 @@ interface PartProps {
 }
 
 /** One subject in a section, which a line separates from the one before it. */
-export function Part({ title, about = null, sending, children }: PartProps) {
+export function Part({ title, about = null, sending, children, headingRef }: PartProps & { headingRef?: Ref<HTMLHeadingElement> }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex max-w-[51.25rem] flex-col gap-3.5 border-t border-edge pt-4.5">
       <header>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <h3 className="text-sm font-semibold" id={id}>{title}</h3>
+          <h3 className="text-sm font-semibold" id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h3>
           {sending === undefined ? null : <Outcome sending={sending} />}
         </div>
         {about === null ? null : <p className="mt-0.5 max-w-[84ch] text-sub">{about}</p>}

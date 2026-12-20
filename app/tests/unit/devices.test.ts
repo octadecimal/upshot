@@ -110,6 +110,21 @@ test("machine messages use exact write-only device routes, owner, origin and pro
   assert.equal((await server.inject({ method: "GET", url: "/api/events", headers })).statusCode, 401);
 });
 
+test("machine administration requires a local PC browser session and code responses are private", async t => {
+  const { server, pc, address, sessions, token } = await phone(t);
+  const url = "/api/settings/machines";
+  const local = { origin: address, host: new URL(address).host };
+  const pcKey = sessions.trade(sessions.createTicket());
+  assert.ok(pcKey);
+  const phoneKey = await token();
+  const read = (key: string) => pc.inject({ method: "GET", url, headers: { ...local, authorization: "Bearer " + key } });
+  assert.equal((await read(phoneKey)).statusCode, 401);
+  assert.equal((await server.inject({ method: "GET", url, headers: { ...headers, authorization: "Bearer " + phoneKey } })).statusCode, 404);
+  const state = await read(pcKey);
+  assert.equal(state.statusCode, 200);
+  assert.equal(state.headers["cache-control"], "no-store");
+});
+
 test("even files and proof need the exact Serve host, owner and no Funnel, then the browser origin", async (t) => {
   const { server, identity } = await phone(t);
   const challenge = randomText();
