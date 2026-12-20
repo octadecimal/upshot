@@ -31,7 +31,7 @@ T3 databases. Manual publication and hook consent stay independent.
 ### Slice 1: Follow independent T3 sessions
 
 - **Status:** in progress
-- **Merge:** after testing
+- **Merge:** on green
 
 Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/286 (96bd0d47fa310ffaf3cf712589953cd5831e7218) on 2026-12-20.
 

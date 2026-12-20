@@ -116,7 +116,10 @@ The other rules on this page stay true until the slice that changes them merges:
 - A helper starts only itself, Git, or the browser opener. The app's opt-in quota
   readers may run `codex app-server`,
   `claude -p /usage --output-format json --safe-mode --no-session-persistence --settings '{"disableAllHooks":true}'`,
-  and `agy usage --json`. On Windows the app may run the system folder's
+  and `agy usage --json`. With local T3 sync enabled, only the live server
+  may run the Windows desktop installation's fixed thread list and
+  zero-message show commands against a verified local running target.
+  On Windows the app may run the system folder's
   `taskkill.exe /PID <pid> /T /F` to end a reader's process tree. Slices 15 and 16
   add the login entry and Tailscale.
 - Every tracked file is under 256 KiB, apart from the list in the package test.

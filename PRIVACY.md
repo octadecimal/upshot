@@ -1,9 +1,9 @@
 # Privacy policy
 
 Last changed: December 20, 2026 (UTC), for Timeline queue reports, Running
-report coverage, the dashboard inbox, task preview guidance, local worktree
-cleanup during delivery, bounded offline dashboard Git reads, and the built
-plan and routing tools.
+report coverage, optional local T3 activity sampling, the dashboard inbox,
+task preview guidance, local worktree cleanup during delivery, bounded
+offline dashboard Git reads, and the built plan and routing tools.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -193,6 +193,19 @@ selected provider. See
   reads `~/.upshot-learning/outcomes.sqlite`, `~/.upshot-routing/preferences.json`,
   and each registered project's regular `.upshot-routing.json` locally in
   memory.
+- **Local T3 sync** is off by default. On Windows, `dashboard t3-sync enable`
+  saves a private switch in `~/.upshot-dashboard/app/t3-sync`. The live
+  server checks the local T3 home's `userdata/server-runtime.json` and
+  `environment-id` and asks the installed desktop CLI for thread lists
+  scoped to registered Git roots and thread details with zero messages.
+  T3 handles its own local authentication. Upshot does not open its databases.
+  Output can include titles, errors, paths and raw identifiers. Upshot discards
+  it after matching the environment, project, checkout, thread and active run.
+  Only opaque task identities, safe checkout labels, activity state and sample
+  times reach the live dashboard, including paired devices. Polls add no
+  reports or history and send no model requests. A manually reconciled
+  binding can carry an opaque attempt key to distinguish later turns.
+  Disabling sync cancels sampling and removes live samples. The demo skips it.
 - **T3 chat refresh** can read local host thread, run and project metadata to
   confirm already-bound assignments and, when enabled on an explicit refresh
   (`includeUnbound: true`), surface active and recent unbound ad-hoc T3 threads

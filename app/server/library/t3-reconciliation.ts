@@ -23,9 +23,9 @@ const MAX_GIT_BUFFER = 1024 * 1024;
 const opaque = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const time = (value: unknown) => typeof value === 'string' ? Date.parse(value) : NaN;
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
-const t3SessionKey = (threadId: string) => sha256('t3:' + threadId);
+export const t3SessionKey = (threadId: string) => sha256('t3:' + threadId);
 const t3SessionId = (threadId: string) => 't3-' + t3SessionKey(threadId).slice(0, 16);
-const t3AttemptId = (threadId: string, runId: string) => 't3-' + sha256('t3:' + threadId + ':' + runId).slice(0, 24);
+export const t3AttemptId = (threadId: string, runId: string) => 't3-' + sha256('t3:' + threadId + ':' + runId).slice(0, 24);
 
 function t3SessionsRunId(projectId: string) {
   const hex = sha256('upshot-t3-sessions-v1:' + projectId).slice(0, 32);
@@ -146,7 +146,7 @@ function sanitizeWorktreeLabel(top: string) {
   return sanitizeLabelPart(name, 80);
 }
 
-function synthesizeT3Title(info: Identity, branchFor: (root: string) => string | undefined) {
+function synthesizeT3Title(info: Pick<Identity, 'top' | 'isLinkedWorktree'>, branchFor: (root: string) => string | undefined) {
   const branch = sanitizeLabelPart(branchFor(info.top), 80);
   if (branch) return `T3 \u00b7 ${branch}`;
   if (info.isLinkedWorktree) {
@@ -154,6 +154,15 @@ function synthesizeT3Title(info: Identity, branchFor: (root: string) => string |
     if (label) return `T3 \u00b7 ${label}`;
   }
   return 'T3 session';
+}
+
+/** A poll can verify activity but cannot supply a start time or a stored report. */
+export function sampledSession(sessionKey: string, top: string, linked: boolean, branch?: string | null) {
+  return {
+    id: 't3-' + sessionKey.slice(0, 16), kind: 'session', source: 't3', sessionKey, harness: 'T3',
+    ...(linked ? { worktreeKey: sha256(top) } : {}),
+    title: synthesizeT3Title({ top, isLinkedWorktree: linked }, () => branch ?? undefined),
+  };
 }
 
 function uniqueIndex<Item>(items: Item[], keyFor: (item: Item) => unknown) {
@@ -292,6 +301,7 @@ function analyzeT3Evidence(registry: Registry, input: Evidence, now: number, { i
         ...previous,
         id: binding.id,
         attemptId: binding.attemptId,
+        t3AttemptId: t3AttemptId(binding.childThreadId, binding.childRunId),
         state,
         kind: boundKind,
         sliceRef: previous?.sliceRef ?? binding.sliceRef,

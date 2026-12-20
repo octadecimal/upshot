@@ -246,6 +246,7 @@ test('default reconcileT3Observations stays bound-only and read-only while attac
   const bound = present(present(evidence.projects[0]).assignments[0]);
   assert.equal(bound.id, 'task-a');
   assert.equal(bound.sessionKey, sha256('t3:worker'));
+  assert.equal(bound.t3AttemptId, 't3-' + sha256('t3:worker:worker-run').slice(0, 24));
   assert.equal(bound.worktreeKey, sha256(realpathSync.native(linked)));
   assert.equal(existsSync(join(registry.store, 'observations')), false, 'default reconcile must write zero files');
 

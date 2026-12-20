@@ -512,6 +512,39 @@ run files older than 7 days; `Interrupt` settles open turns to `cancelled`; and
 `codex-hook`-only run files older than 7 days without touching Upshot, T3,
 Claude, or Antigravity run files.
 
+## Follow independent local T3 sessions
+
+On Windows the live dashboard can check an already running T3 Code desktop
+server every 30 seconds, even with no tabs open. This is off by default.
+Before enabling it, review what the reader uses. It checks the T3 home's
+local server record and environment ID, lists threads by registered Git
+root and asks for thread status, checkout and run IDs with zero messages.
+The CLI can return titles and errors too. Upshot discards raw output and
+keeps only live samples in memory. It never starts T3 or asks a model.
+
+Run these commands from the active plugin folder on this PC.
+
+```text
+node tools/upshot.mjs dashboard t3-sync status
+node tools/upshot.mjs dashboard t3-sync enable
+node tools/upshot.mjs dashboard t3-sync disable
+```
+
+The private setting survives restart. Changes apply to a running dashboard.
+None of these commands starts it. Status reports the last successful poll
+of this server run and flags a failed read without showing its output.
+For failures check that T3 Code (Beta) is installed under
+`%LOCALAPPDATA%/Programs/t3code` and running on IPv4 loopback with the
+same local `T3CODE_HOME` (default `~/.t3`). Linked machines are excluded.
+
+Running shows a safe checkout label or “T3 session”. Coverage stays incomplete.
+Large lists rotate through a bounded sample. Unconfirmed activity expires
+within a minute. A missing session does not establish an outcome. A waiting
+parent can be omitted when child activity is uncertain. A primary checkout
+hook may appear alongside a T3 session because the two may share no identifier.
+Turning this off removes live samples without changing hooks, stored report
+ages, history or manual publication. The demo and CLI snapshots never poll.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing

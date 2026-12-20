@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 
 import { type Ending, LAUNCHED, readEnding } from "../ending/index.ts";
 
+export { localWindowsPath, t3Launch, type ThreadCommand } from "./t3.ts";
 export { findProgram, type FoundProgram, type MissingProgram } from "./find.ts";
 
 /** How long the browser opener has to report a failure. It may then live as long as the browser it became. */
