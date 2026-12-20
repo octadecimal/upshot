@@ -720,8 +720,8 @@ Upshot writes these, and the developer never receives them:
   project IDs and generations, and revocation state in a private app file.
   Reports use RFC 9180 authenticated HPKE. The receiver retains a
   correlation key for each approved project generation. Sender copies,
-  session keys and latest incoming reports stay
-  in memory. The sender uses only the pinned private Tailscale HTTPS origin.
+  session keys and latest incoming reports stay in memory. The sender uses
+  only the pinned private Tailscale HTTPS origin.
   A project offer shares a hash of the origin host and repository path.
   Someone who guesses the name can check the hash. The original Git URL,
   local checkout path and credentials stay local. Either PC can revoke

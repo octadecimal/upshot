@@ -105,8 +105,8 @@ Rules:
 
 Added CLI pairing, project approval and offline revocation for two installations
 using the owner-only device listener. Added private registration generations
-and a reset for restored installations. Synthetic reports exercise the encrypted
-channel independently of the combined dashboard.
+and a reset for restored installations. Synthetic reports exercise the
+authenticated HPKE channel independently of the combined dashboard.
 
 Rules:
 - Bind each sharing grant to both approved registration generations and the matching origin fingerprint. A new registration always gets a fresh generation.
