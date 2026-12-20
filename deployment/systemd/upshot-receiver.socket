@@ -9,7 +9,7 @@ Accept=no
 Backlog=64
 # Check again at every start, including activation on boot.
 ExecStartPre=:/bin/sh -ec '\
-    read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start && test "$first" -gt 1023 || exit 65; \
+    first=$(/usr/bin/cat /proc/sys/net/ipv4/ip_unprivileged_port_start) && test "$first" -gt 1023 || exit 65; \
     state=/var/lib/upshot-receiver; \
     options=$(/usr/bin/findmnt -n -o OPTIONS --mountpoint "$state") || exit 66; \
     for option in rw nosuid nodev noexec; do \

@@ -98,7 +98,7 @@ for option in rw nodev nosuid noexec; do
 done
 size=$(df -B1 --output=size "$state" | tail -n 1)
 (( size > 0 && size <= 268435456 )) || refuse "State mount exceeds its budget."
-read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start
+first=$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start)
 (( first > 1023 )) || refuse "The host permits unprivileged use of the device port."
 for port in 1023 18240; do
     listening=$(ss -H -ltn "sport = :$port")
