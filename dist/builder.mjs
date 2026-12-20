@@ -4444,16 +4444,20 @@ const balanceSchema = object({
 	source: string(),
 	resetAt: number().nullish(),
 	expiresAt: number().nullish(),
-	remaining: number().optional(),
-	unit: string().optional()
+	remaining: number().optional().catch(void 0),
+	unit: string().optional().catch(void 0)
 });
 const holdSchema = object({
 	...windowKey,
 	id: string(),
 	expiresAt: number(),
-	amount: number().nullable(),
-	unit: string().nullable()
-});
+	amount: unknown().optional(),
+	unit: unknown().optional()
+}).transform((hold) => ({
+	...hold,
+	amount: hold.amount,
+	unit: hold.unit
+}));
 const usageSchema = object({
 	...windowKey,
 	startedAt: number(),
@@ -5423,7 +5427,7 @@ const valuesSchema = object({
 	pool: array(string()).optional()
 });
 function runCapacity(registry, [action, ...rest], now) {
-	const flags = action === void 0 ? void 0 : capacityOptions[action];
+	const flags = action !== void 0 && Object.hasOwn(capacityOptions, action) ? capacityOptions[action] : void 0;
 	if (!flags) throw new Error("Invalid dashboard capacity command.");
 	const parsed = parseArgs({
 		args: rest,

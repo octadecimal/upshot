@@ -1,3 +1,5 @@
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -5,7 +7,7 @@ import { test } from "node:test";
 
 import { z } from "zod";
 
-import { findProgram, runProgram } from "../../server/programs/index.ts";
+import { findProgram, gitRegistrationRoot, runGitBuffer, runGitText, runProgram } from "../../server/programs/index.ts";
 import { newHome } from "./fixtures.ts";
 import { isRunning, npmProgramShim, npmShim, until } from "./provider-fixture.ts";
 
@@ -149,4 +151,42 @@ test("a program that was cut off before it began is not started", async () => {
 test("a program that prints without end is cut off", async () => {
   const { ended } = await run('const more = () => process.stdout.write("x".repeat(65536), more); more()');
   assert.equal(ended, "cut-off");
+});
+
+test("dashboard Git calls enforce offline arguments and bounded deadlines", t => {
+  const stalled = Object.assign(new Error("Git stalled"), { code: "ETIMEDOUT" });
+  const start = t.mock.method(childProcess, "execFileSync", () => { throw stalled; });
+  syncBuiltinESMExports();
+  t.after(() => { start.mock.restore(); syncBuiltinESMExports(); });
+  const folder = newHome();
+  for (const run of [
+    () => runGitText(folder, ["status"]),
+    () => runGitBuffer(folder, ["status"]),
+    () => gitRegistrationRoot(folder),
+    () => runGitText(folder, ["status"], [], { timeout: 50 }),
+    () => runGitBuffer(folder, ["status"], undefined, [], { timeout: 1e9 }),
+  ]) assert.throws(run, { code: "ETIMEDOUT" });
+  const calls = start.mock.calls.map(({ arguments: args }) => z.tuple([
+    z.literal("git"), z.array(z.string()), z.object({
+      timeout: z.number().positive().max(3000),
+      killSignal: z.literal("SIGKILL"),
+      env: z.object({ GIT_NO_LAZY_FETCH: z.literal("1"), GIT_TERMINAL_PROMPT: z.literal("0") }),
+    }),
+  ]).parse(args));
+  assert.deepEqual(calls.map(([, , options]) => options.timeout), [3000, 3000, 3000, 50, 3000]);
+  for (const [, args] of calls) {
+    assert.ok(args.includes("protocol.allow=never"));
+    assert.ok(args.includes("--no-optional-locks"));
+  }
+});
+
+test("the offline runner terminates a stalled Git executable that ignores SIGTERM", { skip: process.platform === "win32" }, t => {
+  const folder = folderWith({ git: `#!${process.execPath}\nprocess.on("SIGTERM", () => {});\nsetInterval(() => {}, 1000);\n` });
+  const previous = process.env["PATH"];
+  process.env["PATH"] = folder;
+  t.after(() => {
+    if (previous === undefined) delete process.env["PATH"];
+    else process.env["PATH"] = previous;
+  });
+  assert.throws(() => runGitText(folder, ["status"], [], { timeout: 250 }), { code: "ETIMEDOUT" });
 });

@@ -1,41 +1,43 @@
+import type { ObservedAttempt } from "../../server/library/observations.ts";
+import { decode, field, list, numberValue, present, record, textValue } from './assertions.mts';
 import { strict as assert } from 'node:assert';
-import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
-import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../dist/cli.mjs';
-import { mergeAttempt, publishObservation, readObservations, sanitizeAttempt } from '../dist/cli.mjs';
-import { openRegistry } from '../dist/cli.mjs';
-import { buildDashboardSnapshot } from '../dist/cli.mjs';
+import { reconcileAssignment, routeAssignments } from '../../../tools/routing/assignments.mjs';
+import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../../../dist/cli.mjs';
+import { mergeAttempt, publishObservation, readObservations, sanitizeAttempt } from '../../../dist/cli.mjs';
+import { openRegistry } from '../../../dist/cli.mjs';
+import { buildDashboardSnapshot } from '../../../dist/cli.mjs';
 
-const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../../../tools/upshot.mjs', import.meta.url));
 
-function setup(t) {
+function setup(t: TestContext) {
   const scratch = mkdtempSync(join(temporaryDirectory(), 'upshot-dashboard-'));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const home = join(scratch, 'home');
   mkdirSync(home);
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
-  const run = (...args) => promisify(execFile)(process.execPath, [cli, 'dashboard', ...args], { cwd: scratch, env });
-  const command = (...args) => {
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  const run = (...args: string[]) => promisify(execFile)(process.execPath, [cli, 'dashboard', ...args], { cwd: scratch, env });
+  const command = (...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', ...args], {
       cwd: scratch, env, encoding: 'utf8',
     });
     return { code: status, stdout, stderr };
   };
-  const json = (...args) => {
+  const json = (...args: string[]) => {
     const result = command(...args);
     assert.equal(result.code, 0, result.stderr);
-    return JSON.parse(result.stdout);
+    return decode(result.stdout);
   };
-  function project(name) {
+  function project(name: string) {
     const root = join(scratch, name);
-    cpSync(new URL('./fixtures/slice-browser/', import.meta.url), root, { recursive: true });
+    cpSync(new URL('../../../tests/fixtures/slice-browser/', import.meta.url), root, { recursive: true });
     execFileSync('git', ['init', '-q', root]);
     return realpathSync.native(root);
   }
@@ -46,8 +48,8 @@ test('Codex quota enriches persisted work only through an exact subscription and
   const { json, project, scratch } = setup(t);
   const now = Date.now();
   const pool = 'codex-chatgpt:demo:codex';
-  const publish = (name, poolIds) => {
-    const { id } = json('register', project(name));
+  const publish = (name: string, poolIds: string[]) => {
+    const id = textValue(field(json('register', project(name)), "id"));
     const file = join(scratch, name + '.json');
     writeFileSync(file, JSON.stringify({
       version: 1, projectId: id, runId: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', observedAt: now,
@@ -69,45 +71,45 @@ test('Codex quota enriches persisted work only through an exact subscription and
     rateLimitsByLimitId: { codex: bucket, codex_extra: { limitId: 'codex_extra' } },
     privateAccount: 'private-account-identifier',
   } }));
-  const { snapshot } = json('snapshot', '--codex-capacity', file);
+  const snapshot = field(json('snapshot', '--codex-capacity', file), "snapshot");
   const work = snapshot;
-  const projectsFor = row => snapshot.projects.filter(project => project.poolIds.includes(row.id));
-  const shared = work.pools.filter(row => row.groupId === pool);
-  assert.deepEqual(shared.map(row => [row.window, row.remaining, row.unit]),
+  const projectsFor = (row: unknown) => list(field(snapshot, "projects")).filter(project => list(field(project, "poolIds")).includes(field(row, "id")));
+  const shared = list(field(work, "pools")).filter(row => field(row, "groupId") === pool);
+  assert.deepEqual(shared.map(row => [field(row, "window"), field(row, "remaining"), field(row, "unit")]),
     [['300 min', 0, '%'], ['10080 min', 60, '%']]);
-  for (const row of shared) assert.deepEqual(projectsFor(row).map(entry => entry.name).sort(), ['Alpha', 'Beta']);
-  const idle = work.pools.find(row => row.groupId === 'codex-chatgpt:demo:codex_extra');
-  assert.equal(idle.remaining, null);
+  for (const row of shared) assert.deepEqual(projectsFor(row).map(entry => field(entry, "name")).sort(), ['Alpha', 'Beta']);
+  const idle = list(field(work, "pools")).find(row => field(row, "groupId") === 'codex-chatgpt:demo:codex_extra');
+  assert.equal(field(idle, "remaining"), null);
   assert.deepEqual(projectsFor(idle), []);
-  const task = name => snapshot.projects.find(entry => entry.name === name).tasks[0];
-  assert.equal(task('Alpha').subscription, 'Codex ChatGPT');
-  assert.equal(task('Other').subscription, undefined);
-  assert.equal(task('Unbound').subscription, undefined);
+  const task = (name: string) => field(field(list(field(snapshot, "projects")).find(entry => field(entry, "name") === name), "tasks"), 0);
+  assert.equal(field(task('Alpha'), "subscription"), 'Codex ChatGPT');
+  assert.equal(field(task('Other'), "subscription"), undefined);
+  assert.equal(field(task('Unbound'), "subscription"), undefined);
   assert.doesNotMatch(JSON.stringify(snapshot), /private-account-identifier/);
-  assert.deepEqual(json('snapshot', '--codex-capacity', file).snapshot.pools, snapshot.pools);
+  assert.deepEqual(field(json('snapshot', '--codex-capacity', file), "snapshot", "pools"), field(snapshot, "pools"));
   const override = join(scratch, 'override-capacity.json');
   writeFileSync(override, JSON.stringify({ version: 1, projects: [] }));
-  assert.deepEqual(json('snapshot', '--observations', override, '--codex-capacity', file).snapshot.pools, []);
+  assert.deepEqual(field(json('snapshot', '--observations', override, '--codex-capacity', file), "snapshot", "pools"), []);
 
   const past = now - 600_000;
   bucket.primary.resetsAt = Math.floor(now / 1000) - 1;
   writeFileSync(file, JSON.stringify({ version: 1, subscription: 'demo', observedAt: past,
     result: { rateLimits: bucket } }));
-  const expired = json('snapshot', '--codex-capacity', file).snapshot.pools.filter(row => row.groupId === pool);
-  assert.deepEqual(expired.map(row => [row.remaining, row.stale]), [[null, true], [60, false]]);
+  const expired = list(field(json('snapshot', '--codex-capacity', file), "snapshot", "pools")).filter(row => field(row, "groupId") === pool);
+  assert.deepEqual(expired.map(row => [field(row, "remaining"), field(row, "stale")]), [[null, true], [60, false]]);
 
   const staleFile = join(scratch, 'stale-capacity.json');
   writeFileSync(staleFile, JSON.stringify({ version: 1, subscription: 'expired', observedAt: past - 3_600_000,
     result: { rateLimits: bucket } }));
-  const stale = json('snapshot', '--codex-capacity', staleFile).snapshot.pools
-    .filter(row => row.groupId === 'codex-chatgpt:expired:codex');
-  assert.deepEqual(stale.map(row => [row.remaining, row.stale, row.observedAt]),
+  const stale = list(field(json('snapshot', '--codex-capacity', staleFile), "snapshot", "pools"))
+    .filter(row => field(row, "groupId") === 'codex-chatgpt:expired:codex');
+  assert.deepEqual(stale.map(row => [field(row, "remaining"), field(row, "stale"), field(row, "observedAt")]),
     Array.from({ length: 2 }, () => [null, true, new Date(past - 3_600_000).toISOString()]));
 });
 
 test('default refresh merges independent publications without reviving or refreshing unchecked work', async (t) => {
   const { command, json, project, scratch, home, run } = setup(t);
-  const { id } = json('register', project('demo'));
+  const id = textValue(field(json('register', project('demo')), "id"));
   const now = Date.now();
   const stale = now - 3_600_000;
   const runA = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
@@ -115,7 +117,7 @@ test('default refresh merges independent publications without reviving or refres
   const active = { id: 'task-a', attemptId: 'attempt-a', state: 'started', title: 'Active worker',
     modelId: 'Demo', harness: 'Demo', childHandle: 'raw-child-handle', prompt: 'private prompt' };
   const old = { id: 'task-b', attemptId: 'attempt-b', state: 'started', title: 'Unchecked worker' };
-  const publish = (runId, observedAt, assignments, projectId = id) => {
+  const publish = (runId: string, observedAt: number, assignments: unknown[], projectId = id) => {
     const file = join(scratch, runId + '.json');
     writeFileSync(file, JSON.stringify({ version: 1, runId, projectId, observedAt, assignments }));
     return file;
@@ -123,19 +125,19 @@ test('default refresh merges independent publications without reviving or refres
   const first = publish(runA, stale, [active, old]);
   const second = publish(runB, now, [{ id: 'task-c', attemptId: 'attempt-c', state: 'pending' }]);
   await Promise.all([run('publish', first), run('publish', second)]);
-  assert.deepEqual(json('snapshot').snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
+  assert.deepEqual(field(json('snapshot'), "snapshot", "activeCount"), { coverage: 'incomplete', verified: 1 });
   json('publish', publish(runA, now, [active]));
-  let snapshot = json('snapshot').snapshot;
-  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 2 });
-  assert.equal(snapshot.projects[0].tasks.find(task => task.title === old.title).activityEvidence, 'stale');
+  let snapshot = field(json('snapshot'), "snapshot");
+  assert.deepEqual(field(snapshot, "activeCount"), { coverage: 'incomplete', verified: 2 });
+  assert.equal(field(list(field(field(snapshot, "projects"), 0, "tasks")).find(task => field(task, "title") === old.title), "activityEvidence"), 'stale');
 
   json('publish', publish(runA, now, [{ ...active, state: 'completed' }]));
   json('publish', publish(runA, now + 1, [active]));
   json('publish', publish(runB, now + 1, [active]));
-  snapshot = json('snapshot').snapshot;
-  assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
-  assert.deepEqual(snapshot.projects[0].tasks.filter(task => task.title === active.title)
-    .map(task => task.status), ['completed']);
+  snapshot = field(json('snapshot'), "snapshot");
+  assert.deepEqual(field(snapshot, "activeCount"), { coverage: 'incomplete', verified: 1 });
+  assert.deepEqual(list(field(field(snapshot, "projects"), 0, "tasks")).filter(task => field(task, "title") === active.title)
+    .map(task => field(task, "status")), ['completed']);
   const stored = readFileSync(join(home, '.upshot-dashboard', 'observations', id, runA + '.json'), 'utf8');
   assert.doesNotMatch(stored, /raw-child-handle|private prompt/);
   assert.equal(command('publish', publish(runA, now, [], 'unregistered')).code, 2);
@@ -145,18 +147,18 @@ test('default refresh merges independent publications without reviving or refres
   const snapshots = await Promise.all([run('publish', newUpdate), ...Array.from({ length: 4 },
     () => run('snapshot'))]);
   for (const result of snapshots.slice(1)) {
-    const { activeCount } = JSON.parse(result.stdout).snapshot;
-    assert.equal(activeCount.coverage, 'incomplete');
-    assert.ok([1, 2].includes(activeCount.verified));
+    const activeCount = field(decode(result.stdout), "snapshot", "activeCount");
+    assert.equal(field(activeCount, "coverage"), 'incomplete');
+    assert.ok([1, 2].includes(numberValue(field(activeCount, "verified"))));
   }
-  assert.deepEqual(json('snapshot').snapshot.activeCount, { coverage: 'incomplete', verified: 2 });
+  assert.deepEqual(field(json('snapshot'), "snapshot", "activeCount"), { coverage: 'incomplete', verified: 2 });
 
   const override = join(scratch, 'override.json');
   writeFileSync(override, JSON.stringify({ version: 1, projects: [{ id, observedAt: now, assignments: [] }] }));
-  assert.deepEqual(json('snapshot', '--observations', override).snapshot.activeCount,
+  assert.deepEqual(field(json('snapshot', '--observations', override), "snapshot", "activeCount"),
     { coverage: 'complete', verified: 0 });
   json('remove', id);
-  assert.deepEqual(json('snapshot').snapshot.projects, []);
+  assert.deepEqual(field(json('snapshot'), "snapshot", "projects"), []);
 });
 
 test('reports complete, missing, partial and stale active-count coverage in one refresh', (t) => {
@@ -186,9 +188,9 @@ test('reports complete, missing, partial and stale active-count coverage in one 
     { coverage: 'incomplete', verified: 0 },
     { coverage: 'incomplete', verified: 1 },
   ]);
-  assert.deepEqual(snapshot.projects[1].progress, { completed: 2, total: 9, inProgress: 3 });
-  assert.equal(snapshot.projects[3].tasks[0].activityEvidence, 'stale');
-  assert.equal(snapshot.projects[3].sources.assignmentsObservedAt, '2026-12-15T09:30:00.000Z');
+  assert.deepEqual(present(snapshot.projects[1]).progress, { completed: 2, total: 9, inProgress: 3 });
+  assert.equal(present(present(snapshot.projects[3]).tasks[0]).activityEvidence, 'stale');
+  assert.equal(present(snapshot.projects[3]).sources.assignmentsObservedAt, '2026-12-15T09:30:00.000Z');
   const idle = buildDashboardSnapshot(entries.slice(0, 1), evidence, undefined, now);
   assert.deepEqual(idle.activeCount, { coverage: 'complete', verified: 0 });
 });
@@ -201,11 +203,11 @@ test('registers a canonical Git root once and removes only its registration', (t
   const before = readFileSync(plan);
   assert.equal(command('register', join(root, 'docs')).code, 2);
   const entry = json('register', root, '--name', 'Atlas');
-  assert.equal(entry.path, root);
+  assert.equal(field(entry, "path"), root);
   assert.deepEqual(json('register', root), entry);
   assert.deepEqual(json('list'), [entry]);
   assert.equal(command('remove', unregistered).code, 2);
-  assert.deepEqual(json('remove', entry.id), entry);
+  assert.deepEqual(json('remove', textValue(field(entry, "id"))), entry);
   assert.deepEqual(json('list'), []);
   assert.deepEqual(readFileSync(plan), before);
 });
@@ -218,17 +220,17 @@ test('Windows path aliases find one registered root and refresh its plans', { sk
   assert.notEqual(alternate, root);
 
   const entry = json('register', alternate, '--name', 'Atlas');
-  assert.equal(entry.path, root);
+  assert.equal(field(entry, "path"), root);
   assert.deepEqual(json('register', root.toUpperCase()), entry);
   assert.deepEqual(json('list'), [entry]);
   assert.equal(command('snapshot', '--project', unregistered).code, 2);
-  assert.equal(json('snapshot', '--project', alternate).snapshot.projects[0].sources.plans, 'available');
+  assert.equal(field(json('snapshot', '--project', alternate), "snapshot", "projects", 0, "sources", "plans"), 'available');
   assert.deepEqual(json('remove', root.toUpperCase()), entry);
 
   json('register', alternate);
   renameSync(root, join(scratch, 'Moved Atlas'));
-  assert.equal(json('snapshot', '--project', root).snapshot.projects[0].sources.plans, 'unavailable');
-  assert.equal(json('remove', root).id, entry.id);
+  assert.equal(field(json('snapshot', '--project', root), "snapshot", "projects", 0, "sources", "plans"), 'unavailable');
+  assert.equal(field(json('remove', root), "id"), textValue(field(entry, "id")));
   assert.deepEqual(json('list'), []);
 });
 
@@ -236,9 +238,9 @@ test('Linux keeps Git roots with distinct path casing separate', { skip: process
   const { command, json, project } = setup(t);
   const upper = json('register', project('Atlas'));
   const lower = json('register', project('atlas'));
-  assert.notEqual(upper.id, lower.id);
-  assert.equal(command('snapshot', '--project', upper.path.toUpperCase()).code, 2);
-  assert.equal(json('snapshot', '--project', lower.path).snapshot.projectId, lower.id);
+  assert.notEqual(field(upper, "id"), field(lower, "id"));
+  assert.equal(command('snapshot', '--project', textValue(field(upper, "path")).toUpperCase()).code, 2);
+  assert.equal(field(field(json('snapshot', '--project', textValue(field(lower, "path"))), "snapshot"), "projectId"), field(lower, "id"));
 });
 
 test('refreshes registered projects into the same snapshot with or without a browser', (t) => {
@@ -261,17 +263,17 @@ test('refreshes registered projects into the same snapshot with or without a bro
     requests: [{ id: 'task', attemptId: 'one', task: { authorized: true, role: 'worker', bounded: true,
       requiredCapabilities: ['edit'] } }],
   });
-  const attempt = reconcileAssignment(assignments[0], { attemptId: 'one', state: 'started',
+  const attempt = reconcileAssignment(present(assignments[0]), { attemptId: 'one', state: 'started',
     actualModelId: 'observed-model', childHandle: 'private-handle' });
   const evidence = join(scratch, 'evidence.json');
   writeFileSync(evidence, JSON.stringify({
     version: 1,
     projects: [
-      { id: a.id, observedAt: now, assignments: [attempt], candidates,
+      { id: field(a, "id"), observedAt: now, assignments: [attempt], candidates,
         tasks: [{ id: 'task', sliceRef: 'saved-workspaces/4', startedAt: now - 60_000 }],
         decisions,
         decision: { title: 'Review the preview', checklist: ['Open a saved workspace'] } },
-      { id: b.id, observedAt: now - 7_200_000, assignments: [{ ...attempt, poolIds: ['shared'] }],
+      { id: field(b, "id"), observedAt: now - 7_200_000, assignments: [{ ...attempt, poolIds: ['shared'] }],
         githubRepo: 'javascript:alert(1)' },
       { id: neighbor, assignments: [{ ...attempt, actualModelId: 'neighbor-secret' }] },
     ],
@@ -286,36 +288,36 @@ test('refreshes registered projects into the same snapshot with or without a bro
     },
   }));
   assert.equal(command('snapshot', '--project', neighbor).code, 2);
-  const result = json('snapshot', '--project', a.id, '--observations', evidence);
-  const { snapshot } = result;
-  assert.equal(snapshot.projectId, a.id);
-  assert.equal(snapshot.projects.length, 2);
-  assert.equal(snapshot.pools.length, 2);
-  assert.equal(snapshot.pools[0].remaining, 0);
-  assert.equal(snapshot.pools[1].remaining, null);
-  assert.equal(snapshot.pools[1].stale, true);
-  const selected = snapshot.projects.find(({ id }) => id === a.id);
-  assert.equal(selected.name, label);
-  assert.equal(selected.tasks[0].model, 'observed-model');
-  assert.equal(selected.tasks[0].rationale, 'only-eligible-route');
-  assert.equal(selected.tasks[0].sliceRef, 'saved-workspaces/4');
-  assert.equal(selected.decision.title, 'Review the preview');
-  assert.equal(snapshot.projects.find(({ id }) => id === b.id).sources.assignments, 'stale');
+  const result = json('snapshot', '--project', textValue(field(a, "id")), '--observations', evidence);
+  const snapshot = field(result, "snapshot");
+  assert.equal(field(snapshot, "projectId"), field(a, "id"));
+  assert.equal(field(snapshot, "projects", "length"), 2);
+  assert.equal(field(snapshot, "pools", "length"), 2);
+  assert.equal(field(field(snapshot, "pools"), 0, "remaining"), 0);
+  assert.equal(field(field(snapshot, "pools"), 1, "remaining"), null);
+  assert.equal(field(field(snapshot, "pools"), 1, "stale"), true);
+  const selected = list(field(snapshot, "projects")).find(project => field(project, "id") === field(a, "id"));
+  assert.equal(field(selected, "name"), label);
+  assert.equal(field(field(selected, "tasks"), 0, "model"), 'observed-model');
+  assert.equal(field(field(selected, "tasks"), 0, "rationale"), 'only-eligible-route');
+  assert.equal(field(field(selected, "tasks"), 0, "sliceRef"), 'saved-workspaces/4');
+  assert.equal(field(selected, "decision", "title"), 'Review the preview');
+  assert.equal(field(field(list(field(snapshot, "projects")).find(project => field(project, "id") === field(b, "id")), "sources"), "assignments"), 'stale');
   assert.doesNotMatch(JSON.stringify(result), /neighbor-secret|private-handle|javascript:/);
-  const browserless = json('snapshot', '--project', a.id, '--observations', evidence);
-  assert.ok(!browserless.sessionDir);
-  assert.deepEqual({ ...browserless.snapshot, observedAt: snapshot.observedAt }, snapshot);
-  assert.equal(json('snapshot').snapshot.projects[0].sources.assignments, 'unavailable');
-  json('remove', b.id);
-  assert.equal(json('snapshot').snapshot.projects.length, 1);
+  const browserless = json('snapshot', '--project', textValue(field(a, "id")), '--observations', evidence);
+  assert.ok(!field(browserless, "sessionDir"));
+  assert.deepEqual({ ...record(field(browserless, "snapshot")), observedAt: field(snapshot, "observedAt") }, snapshot);
+  assert.equal(field(json('snapshot'), "snapshot", "projects", 0, "sources", "assignments"), 'unavailable');
+  json('remove', textValue(field(b, "id")));
+  assert.equal(field(json('snapshot'), "snapshot", "projects", "length"), 1);
 });
 
 test('ad-hoc session schema validation, per-record timestamps, sequence ordering, and sticky terminal attempts', (t) => {
   const { home, json, project } = setup(t);
-  const { id: projectId } = json('register', project('alpha'));
+  const projectId = textValue(field(json('register', project('alpha')), "id"));
   const registry = openRegistry(home);
   const now = Date.parse('2026-12-18T12:00:00Z');
-  const sha = text => createHash('sha256').update(text).digest('hex');
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
   const validSessionKey = sha('t3:thread-1');
   const validWorktreeKey = sha('/tmp/wt-1');
 
@@ -469,6 +471,7 @@ test('ad-hoc session schema validation, per-record timestamps, sequence ordering
 
   const read = readObservations(registry.store, registry.list(), now);
   const projectObs = read.projects[0];
+  assert.ok(projectObs);
   assert.equal(projectObs.observedAt, now);
   assert.deepEqual(
     projectObs.assignments.map(a => [a.attemptId, a.firstObservedAt, a.observedAt, a.sequence]),
@@ -496,12 +499,13 @@ test('ad-hoc session schema validation, per-record timestamps, sequence ordering
     }],
   }, now);
   const afterSticky = readObservations(registry.store, registry.list(), now).projects[0];
-  assert.equal(afterSticky.assignments.find(a => a.attemptId === 'zzz-turn-1').state, 'completed');
+  assert.ok(afterSticky);
+  assert.equal(present(afterSticky.assignments.find(a => a.attemptId === 'zzz-turn-1')).state, 'completed');
 });
 
 test('concurrent same-run-file publishObservation serializes via lockfile and recovers stale locks', async (t) => {
   const { home, json, project, run, scratch } = setup(t);
-  const { id: projectId } = json('register', project('lock-demo'));
+  const projectId = textValue(field(json('register', project('lock-demo')), "id"));
   const runId = '22222222-2222-4222-8222-222222222222';
   const now = Date.now();
 
@@ -515,16 +519,16 @@ test('concurrent same-run-file publishObservation serializes via lockfile and re
 
   // Launch 8 concurrent publishers targeting the exact same runId file (including one stale revival attempt).
   const files = Array.from({ length: 8 }, (_, idx) => {
-    const file = join(scratch, `concurrent-${idx}.json`);
+    const file = join(scratch, `concurrent-${String(idx)}.json`);
     const assignments = [
       {
-        id: `session-${idx}`,
-        attemptId: `att-${idx}`,
+        id: `session-${String(idx)}`,
+        attemptId: `att-${String(idx)}`,
         state: 'started',
         kind: 'session',
         source: 't3',
         sequence: idx,
-        title: `Session ${idx}`,
+        title: `Session ${String(idx)}`,
       },
       ...(idx === 3 ? [{ id: 'done-task', attemptId: 'done-att', state: 'started', kind: 'session', source: 't3' }] : []),
     ];
@@ -536,10 +540,10 @@ test('concurrent same-run-file publishObservation serializes via lockfile and re
 
   const registry = openRegistry(home);
   const read = readObservations(registry.store, registry.list(), Date.now());
-  const byAttempt = new Map(read.projects[0].assignments.map(a => [a.attemptId, a]));
+  const byAttempt = new Map(present(read.projects[0]).assignments.map(a => [a.attemptId, a]));
   assert.equal(byAttempt.get('done-att')?.state, 'completed', 'terminal state must stay sticky');
   for (let idx = 0; idx < 8; idx += 1) {
-    assert.equal(byAttempt.get(`att-${idx}`)?.state, 'started', `missing concurrent update att-${idx}`);
+    assert.equal(byAttempt.get(`att-${String(idx)}`)?.state, 'started', `missing concurrent update att-${String(idx)}`);
   }
   const lockPath = join(home, '.upshot-dashboard', 'observations', projectId, runId + '.lock');
   assert.equal(existsSync(lockPath), false, 'lockfile must be cleaned up after release');
@@ -556,12 +560,12 @@ test('concurrent same-run-file publishObservation serializes via lockfile and re
   json('publish', afterStaleFile);
   assert.equal(existsSync(lockPath), false);
   const afterStaleRead = readObservations(registry.store, registry.list(), Date.now());
-  assert.ok(afterStaleRead.projects[0].assignments.some(a => a.attemptId === 'att-stale'));
+  assert.ok(present(afterStaleRead.projects[0]).assignments.some(a => a.attemptId === 'att-stale'));
 });
 
 test('session-only run files bound historical retention to 200 entries while preserving live turns and Upshot runs', (t) => {
   const { home, json, project } = setup(t);
-  const { id: projectId } = json('register', project('retention-demo'));
+  const projectId = textValue(field(json('register', project('retention-demo')), "id"));
   const registry = openRegistry(home);
   const now = Date.parse('2026-12-18T12:00:00Z');
   const eightDaysAgo = now - 8 * 24 * 60 * 60 * 1000;
@@ -572,7 +576,7 @@ test('session-only run files bound historical retention to 200 entries while pre
   const assignments = [];
   for (let i = 0; i < 100; i += 1) {
     assignments.push({
-      id: `stale-${i}`,
+      id: `stale-${String(i)}`,
       attemptId: `stale-att-${String(i).padStart(3, '0')}`,
       state: 'started',
       kind: 'session',
@@ -616,7 +620,7 @@ test('session-only run files bound historical retention to 200 entries while pre
   });
   for (let i = 0; i < 20; i += 1) {
     assignments.push({
-      id: `done-${i}`,
+      id: `done-${String(i)}`,
       attemptId: `done-att-${String(i).padStart(3, '0')}`,
       state: 'completed',
       kind: 'session',
@@ -627,11 +631,11 @@ test('session-only run files bound historical retention to 200 entries while pre
   }
 
   publishObservation(registry, { version: 1, projectId, runId: sessionRunId, observedAt: now, assignments }, now);
-  const stored = JSON.parse(readFileSync(
+  const stored = decode(readFileSync(
     join(home, '.upshot-dashboard', 'observations', projectId, sessionRunId + '.json'), 'utf8',
   ));
-  assert.equal(stored.assignments.length, 202, 'expected 2 live + 200 most recent historical attempts');
-  const ids = new Set(stored.assignments.map(a => a.attemptId));
+  assert.equal(field(stored, "assignments", "length"), 202, 'expected 2 live + 200 most recent historical attempts');
+  const ids = new Set(list(field(stored, "assignments")).map(a => field(a, "attemptId")));
   assert.equal(ids.has('sup-att-live'), true);
   assert.equal(ids.has('second-live-att'), true);
   assert.equal(ids.has('done-att-019'), true);
@@ -642,8 +646,8 @@ test('session-only run files bound historical retention to 200 entries while pre
   // Non-session Upshot run files are never pruned even beyond 200 entries.
   const upshotRunId = '44444444-4444-4444-8444-444444444444';
   const upshotAssignments = Array.from({ length: 225 }, (_, i) => ({
-    id: `slice-${i}`,
-    attemptId: `slice-att-${i}`,
+    id: `slice-${String(i)}`,
+    attemptId: `slice-att-${String(i)}`,
     state: 'completed',
     observedAt: now - 100_000 + i,
     firstObservedAt: now - 100_000 + i,
@@ -651,10 +655,10 @@ test('session-only run files bound historical retention to 200 entries while pre
   publishObservation(registry, {
     version: 1, projectId, runId: upshotRunId, observedAt: now, assignments: upshotAssignments,
   }, now);
-  const storedUpshot = JSON.parse(readFileSync(
+  const storedUpshot = decode(readFileSync(
     join(home, '.upshot-dashboard', 'observations', projectId, upshotRunId + '.json'), 'utf8',
   ));
-  assert.equal(storedUpshot.assignments.length, 225, 'Upshot non-session run files must never be pruned');
+  assert.equal(field(storedUpshot, "assignments", "length"), 225, 'Upshot non-session run files must never be pruned');
 });
 
 test('dashboard publish --worktree attaches linked-worktree worktreeKey only for true linked worktrees of projectId', (t) => {
@@ -666,7 +670,7 @@ test('dashboard publish --worktree attaches linked-worktree worktreeKey only for
   mkdirSync(mainRepo, { recursive: true });
   mkdirSync(otherRepo, { recursive: true });
 
-  const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+  const runGit = (cwd: string, args: string[]) => execFileSync('git', ['-C', cwd, ...args], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
   });
   for (const dir of [mainRepo, otherRepo]) {
@@ -689,7 +693,7 @@ test('dashboard publish --worktree attaches linked-worktree worktreeKey only for
   // Publishing with --worktree pointing to linkedWt attaches worktreeKey while preserving explicit worktreeKey.
   const file1 = join(scratch, 'pub-linked.json');
   writeFileSync(file1, JSON.stringify({
-    version: 1, projectId: entry.id, runId, observedAt: now,
+    version: 1, projectId: textValue(field(entry, "id")), runId, observedAt: now,
     assignments: [
       { id: 't1', attemptId: 'a1', state: 'started', title: 'Derived wt' },
       { id: 't2', attemptId: 'a2', state: 'started', title: 'Explicit wt', worktreeKey: explicitKey },
@@ -700,40 +704,40 @@ test('dashboard publish --worktree attaches linked-worktree worktreeKey only for
   // Publishing with --worktree pointing to primary checkout, another repo's linked worktree, or UNC omits worktreeKey.
   const file2 = join(scratch, 'pub-primary.json');
   writeFileSync(file2, JSON.stringify({
-    version: 1, projectId: entry.id, runId, observedAt: now,
+    version: 1, projectId: textValue(field(entry, "id")), runId, observedAt: now,
     assignments: [{ id: 't3', attemptId: 'a3', state: 'started', title: 'Primary' }],
   }));
   json('publish', file2, '--worktree', mainRepo);
 
   const file3 = join(scratch, 'pub-other.json');
   writeFileSync(file3, JSON.stringify({
-    version: 1, projectId: entry.id, runId, observedAt: now,
+    version: 1, projectId: textValue(field(entry, "id")), runId, observedAt: now,
     assignments: [{ id: 't4', attemptId: 'a4', state: 'started', title: 'Other repo' }],
   }));
   json('publish', file3, '--worktree', otherWt);
 
   const file4 = join(scratch, 'pub-unc.json');
   writeFileSync(file4, JSON.stringify({
-    version: 1, projectId: entry.id, runId, observedAt: now,
+    version: 1, projectId: textValue(field(entry, "id")), runId, observedAt: now,
     assignments: [{ id: 't5', attemptId: 'a5', state: 'started', title: 'UNC' }],
   }));
   json('publish', file4, '--worktree', '\\\\server\\share\\wt');
 
-  const stored = JSON.parse(readFileSync(
-    join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json'), 'utf8',
+  const stored = decode(readFileSync(
+    join(home, '.upshot-dashboard', 'observations', textValue(field(entry, "id")), runId + '.json'), 'utf8',
   ));
-  const byId = new Map(stored.assignments.map(a => [a.id, a]));
-  assert.equal(byId.get('t1').worktreeKey, expectedKey);
-  assert.equal(byId.get('t2').worktreeKey, explicitKey);
-  assert.equal(byId.get('t3').worktreeKey, undefined);
-  assert.equal(byId.get('t4').worktreeKey, undefined);
-  assert.equal(byId.get('t5').worktreeKey, undefined);
+  const byId = new Map(list(field(stored, "assignments")).map(a => [field(a, "id"), a]));
+  assert.equal(field(byId.get('t1'), "worktreeKey"), expectedKey);
+  assert.equal(field(byId.get('t2'), "worktreeKey"), explicitKey);
+  assert.equal(field(byId.get('t3'), "worktreeKey"), undefined);
+  assert.equal(field(byId.get('t4'), "worktreeKey"), undefined);
+  assert.equal(field(byId.get('t5'), "worktreeKey"), undefined);
 });
 
 test('dashboard snapshot includes passive linked worktrees without leaking paths or inflating activeCount', (t) => {
   const { json, project, scratch } = setup(t);
   const root = project('atlas');
-  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], {
     env: {
       ...process.env,
       GIT_AUTHOR_NAME: 'Test User',
@@ -755,24 +759,24 @@ test('dashboard snapshot includes passive linked worktrees without leaking paths
   const evidence = join(scratch, 'empty-evidence.json');
   writeFileSync(evidence, JSON.stringify({
     version: 1,
-    projects: [{ id: entry.id, observedAt: now, assignments: [] }],
+    projects: [{ id: textValue(field(entry, "id")), observedAt: now, assignments: [] }],
   }));
 
   const result = json('snapshot', '--observations', evidence);
-  const [proj] = result.snapshot.projects;
-  assert.equal(proj.sources.worktrees, 'available');
-  assert.equal(proj.worktrees.length, 1);
-  assert.equal(proj.worktrees[0].label, 'atlas-wt-feature');
-  assert.equal(proj.worktrees[0].branch, 'feat/worktree-check');
-  assert.equal(proj.worktrees[0].dirty, true);
-  assert.equal(proj.worktrees[0].ahead, 0);
-  assert.equal(proj.worktrees[0].behind, 0);
-  assert.deepEqual(proj.activeCount, { coverage: 'complete', verified: 0 });
-  assert.deepEqual(result.snapshot.activeCount, { coverage: 'complete', verified: 0 });
-  assert.deepEqual(result.snapshot.pools, []);
+  const proj = present(list(field(result, "snapshot", "projects"))[0]);
+  assert.equal(field(proj, "sources", "worktrees"), 'available');
+  assert.equal(field(proj, "worktrees", "length"), 1);
+  assert.equal(field(field(proj, "worktrees"), 0, "label"), 'atlas-wt-feature');
+  assert.equal(field(field(proj, "worktrees"), 0, "branch"), 'feat/worktree-check');
+  assert.equal(field(field(proj, "worktrees"), 0, "dirty"), true);
+  assert.equal(field(field(proj, "worktrees"), 0, "ahead"), 0);
+  assert.equal(field(field(proj, "worktrees"), 0, "behind"), 0);
+  assert.deepEqual(field(proj, "activeCount"), { coverage: 'complete', verified: 0 });
+  assert.deepEqual(field(result, "snapshot", "activeCount"), { coverage: 'complete', verified: 0 });
+  assert.deepEqual(field(result, "snapshot", "pools"), []);
 
-  assert.equal(JSON.stringify(result.snapshot).includes(root), false);
-  assert.equal(JSON.stringify(result.snapshot).includes(linked), false, 'snapshot JSON must not leak raw worktree path');
+  assert.equal(JSON.stringify(field(result, "snapshot")).includes(root), false);
+  assert.equal(JSON.stringify(field(result, "snapshot")).includes(linked), false, 'snapshot JSON must not leak raw worktree path');
 });
 
 test('dashboard t3-publish CLI persists unbound sessions concurrently without lost updates or privacy leaks', async (t) => {
@@ -780,14 +784,14 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
   const root = project('t3-cli-demo');
   const entry = json('register', root, '--name', 'T3 Demo');
   const now = Date.now();
-  const stamp = time => new Date(time).toISOString();
-  const sha = text => createHash('sha256').update(text).digest('hex');
+  const stamp = (time: number) => new Date(time).toISOString();
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
   // Launch 6 concurrent `dashboard t3-publish FILE` processes targeting the same registered project.
   const files = Array.from({ length: 6 }, (_, idx) => {
-    const file = join(scratch, `t3-input-${idx}.json`);
-    const threadId = `cli-thread-${idx}`;
-    const runId = `cli-run-${idx}`;
+    const file = join(scratch, `t3-input-${String(idx)}.json`);
+    const threadId = `cli-thread-${String(idx)}`;
+    const runId = `cli-run-${String(idx)}`;
     writeFileSync(file, JSON.stringify({
       version: 1,
       bindings: [],
@@ -800,7 +804,7 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
           activeRunId: runId,
           latestRunId: runId,
           status: 'running',
-          title: `SECRET_CLI_TITLE_${idx}`,
+          title: `SECRET_CLI_TITLE_${String(idx)}`,
         },
         recentRuns: [{
           runId,
@@ -812,7 +816,7 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
           completedAt: null,
         }],
         checkedAt: now - 1000,
-        items: [{ text: `SECRET_CLI_PROMPT_${idx}` }],
+        items: [{ text: `SECRET_CLI_PROMPT_${String(idx)}` }],
       }],
     }));
     return file;
@@ -820,72 +824,72 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
 
   const results = await Promise.all(files.map(file => run('t3-publish', file)));
   for (const res of results) {
-    const parsed = JSON.parse(res.stdout);
-    assert.equal(parsed.version, 1);
-    assert.equal(parsed.projectsUpdated, 1);
-    assert.equal(parsed.sessionsPublished, 1);
+    const parsed = decode(res.stdout);
+    assert.equal(field(parsed, "version"), 1);
+    assert.equal(field(parsed, "projectsUpdated"), 1);
+    assert.equal(field(parsed, "sessionsPublished"), 1);
     assert.doesNotMatch(res.stdout, /SECRET_CLI_|cli-thread-|cli-run-/);
   }
 
   // Every concurrent session survived without lost updates and integrates cleanly into snapshot.
-  const { snapshot } = json('snapshot');
-  const proj = snapshot.projects.find(item => item.id === entry.id);
-  assert.equal(proj.sources.assignments, 'partial');
-  assert.deepEqual(proj.activeCount, { coverage: 'incomplete', verified: 6 });
-  const taskIds = new Set(proj.tasks.map(task => task.id));
+  const snapshot = field(json('snapshot'), "snapshot");
+  const proj = list(field(snapshot, "projects")).find(item => field(item, "id") === textValue(field(entry, "id")));
+  assert.equal(field(proj, "sources", "assignments"), 'partial');
+  assert.deepEqual(field(proj, "activeCount"), { coverage: 'incomplete', verified: 6 });
+  const taskIds = new Set(list(field(proj, "tasks")).map(task => field(task, "id")));
   for (let idx = 0; idx < 6; idx += 1) {
-    const expectedId = 't3-' + sha(`t3:cli-thread-${idx}`).slice(0, 16);
-    assert.equal(taskIds.has(expectedId), true, `missing concurrent t3-publish session ${idx}`);
+    const expectedId = 't3-' + sha(`t3:cli-thread-${String(idx)}`).slice(0, 16);
+    assert.equal(taskIds.has(expectedId), true, `missing concurrent t3-publish session ${String(idx)}`);
   }
-  for (const task of proj.tasks) {
-    assert.equal(task.kind, 'session');
-    assert.equal(task.role, 'Session');
-    assert.equal(task.source, 't3');
-    assert.equal(task.harness, 'T3');
-    assert.equal(task.sessionKey, undefined);
-    assert.equal(task.worktreeKey, undefined);
-    assert.equal(task.sequence, undefined);
+  for (const task of list(field(proj, "tasks"))) {
+    assert.equal(field(task, "kind"), 'session');
+    assert.equal(field(task, "role"), 'Session');
+    assert.equal(field(task, "source"), 't3');
+    assert.equal(field(task, "harness"), 'T3');
+    assert.equal(field(task, "sessionKey"), undefined);
+    assert.equal(field(task, "worktreeKey"), undefined);
+    assert.equal(field(task, "sequence"), undefined);
   }
   const snapshotText = JSON.stringify(snapshot);
   assert.doesNotMatch(snapshotText, /SECRET_CLI_|cli-thread-|cli-run-/);
   assert.equal(snapshotText.includes(root), false, 'snapshot JSON must never contain raw repository root path');
 
   // Lockfile cleaned up and invalid invocation returns exit code 2.
-  const runHex = sha('upshot-t3-sessions-v1:' + entry.id).slice(0, 32);
+  const runHex = sha('upshot-t3-sessions-v1:' + textValue(field(entry, "id"))).slice(0, 32);
   const expectedRunId = [
     runHex.slice(0, 8),
     runHex.slice(8, 12),
     '5' + runHex.slice(13, 16),
-    ((parseInt(runHex[16], 16) & 0x3) | 0x8).toString(16) + runHex.slice(17, 20),
+    ((parseInt(present(runHex[16]), 16) & 0x3) | 0x8).toString(16) + runHex.slice(17, 20),
     runHex.slice(20, 32),
   ].join('-');
-  assert.equal(existsSync(join(home, '.upshot-dashboard', 'observations', entry.id, expectedRunId + '.lock')), false);
+  assert.equal(existsSync(join(home, '.upshot-dashboard', 'observations', textValue(field(entry, "id")), expectedRunId + '.lock')), false);
   assert.equal(command('t3-publish').code, 2);
   assert.equal(command('t3-publish', join(scratch, 'missing.json')).code, 2);
 });
 
 test('dashboard hooks status, enable, and disable manage multi-harness hooks.json with script gating, env precedence, and unsafe-file protection', (t) => {
   const { home, scratch } = setup(t);
-  const runHooks = (args, extraEnv = {}) => {
-    const env = { ...process.env, HOME: home, USERPROFILE: home, ...extraEnv };
+  const runHooks = (args: string[], extraEnv: NodeJS.ProcessEnv = {}) => {
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, ...extraEnv };
     for (const key of ['UPSHOT_CLAUDE_ACTIVITY_HOOK', 'UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK', 'UPSHOT_CODEX_ACTIVITY_HOOK', 'CODEX_HOME']) {
-      if (!Object.hasOwn(extraEnv, key)) delete env[key];
+      if (!Object.hasOwn(extraEnv, key)) Reflect.deleteProperty(env, key);
     }
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', 'hooks', ...args], {
       cwd: scratch, env, encoding: 'utf8', windowsHide: true,
     });
     return { code: status, stdout, stderr };
   };
-  const jsonHooks = (args, extraEnv = {}) => {
+  const jsonHooks = (args: string[], extraEnv: NodeJS.ProcessEnv = {}) => {
     const result = runHooks(args, extraEnv);
     assert.equal(result.code, 0, result.stderr);
-    return JSON.parse(result.stdout);
+    return decode(result.stdout);
   };
 
   // Default state is all-disabled with claude, antigravity, and codex scripts all available.
   const initialStatus = jsonHooks(['status']);
-  assert.equal(initialStatus.envOverrideActive, false);
-  assert.deepEqual(initialStatus.harnesses.claude, {
+  assert.equal(field(initialStatus, "envOverrideActive"), false);
+  assert.deepEqual(field(initialStatus, "harnesses", "claude"), {
     harness: 'claude',
     configured: false,
     envVar: 'UPSHOT_CLAUDE_ACTIVITY_HOOK',
@@ -894,7 +898,7 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
     scriptAvailable: true,
     envOverrideActive: false,
   });
-  assert.deepEqual(initialStatus.harnesses.antigravity, {
+  assert.deepEqual(field(initialStatus, "harnesses", "antigravity"), {
     harness: 'antigravity',
     configured: false,
     envVar: 'UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK',
@@ -903,38 +907,38 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
     scriptAvailable: true,
     envOverrideActive: false,
   });
-  assert.equal(initialStatus.harnesses.codex.configured, false);
-  assert.equal(initialStatus.harnesses.codex.scriptAvailable, true);
-  assert.equal(initialStatus.harnesses.codex.registered, false);
-  assert.equal(initialStatus.harnesses.codex.targetExists, false);
-  assert.equal(initialStatus.harnesses.codex.commandCurrent, false);
-  assert.match(initialStatus.harnesses.codex.trustNote, /\/hooks/);
+  assert.equal(field(field(initialStatus, "harnesses"), "codex", "configured"), false);
+  assert.equal(field(field(initialStatus, "harnesses"), "codex", "scriptAvailable"), true);
+  assert.equal(field(field(initialStatus, "harnesses"), "codex", "registered"), false);
+  assert.equal(field(field(initialStatus, "harnesses"), "codex", "targetExists"), false);
+  assert.equal(field(field(initialStatus, "harnesses"), "codex", "commandCurrent"), false);
+  assert.match(textValue(field(field(initialStatus, "harnesses"), "codex", "trustNote")), /\/hooks/);
   assert.equal(existsSync(join(home, '.codex')), false);
   assert.deepEqual(jsonHooks(['status', '--harness', 'all']), initialStatus);
-  assert.deepEqual(jsonHooks(['status', '--harness', 'claude']), initialStatus.harnesses.claude);
-  assert.deepEqual(jsonHooks(['status', '--harness', 'antigravity']), initialStatus.harnesses.antigravity);
-  assert.deepEqual(jsonHooks(['status', '--harness', 'codex']), initialStatus.harnesses.codex);
+  assert.deepEqual(jsonHooks(['status', '--harness', 'claude']), field(initialStatus, "harnesses", "claude"));
+  assert.deepEqual(jsonHooks(['status', '--harness', 'antigravity']), field(initialStatus, "harnesses", "antigravity"));
+  assert.deepEqual(jsonHooks(['status', '--harness', 'codex']), field(initialStatus, "harnesses", "codex"));
 
   const hooksFile = join(home, '.upshot-dashboard', 'hooks.json');
   assert.equal(existsSync(hooksFile), false);
 
   // Bare enable enables claude and antigravity, and skips codex when ~/.codex is absent without creating ~/.codex.
   const bareEnabled = jsonHooks(['enable']);
-  assert.equal(bareEnabled.envOverrideActive, false);
-  assert.equal(bareEnabled.harnesses.claude.configured, true);
-  assert.equal(bareEnabled.harnesses.claude.effective, true);
-  assert.equal(bareEnabled.harnesses.antigravity.configured, true);
-  assert.equal(bareEnabled.harnesses.antigravity.scriptAvailable, true);
-  assert.equal(bareEnabled.harnesses.antigravity.effective, true);
-  assert.equal(bareEnabled.harnesses.codex.configured, false);
-  assert.equal(bareEnabled.harnesses.codex.scriptAvailable, true);
-  assert.equal(bareEnabled.harnesses.codex.registered, false);
-  assert.equal(bareEnabled.harnesses.codex.skipped, true);
-  assert.equal(bareEnabled.harnesses.codex.reason, 'codex-home-absent');
-  assert.match(bareEnabled.harnesses.codex.note, /--harness codex/i);
+  assert.equal(field(bareEnabled, "envOverrideActive"), false);
+  assert.equal(field(field(bareEnabled, "harnesses"), "claude", "configured"), true);
+  assert.equal(field(field(bareEnabled, "harnesses"), "claude", "effective"), true);
+  assert.equal(field(field(bareEnabled, "harnesses"), "antigravity", "configured"), true);
+  assert.equal(field(field(bareEnabled, "harnesses"), "antigravity", "scriptAvailable"), true);
+  assert.equal(field(field(bareEnabled, "harnesses"), "antigravity", "effective"), true);
+  assert.equal(field(field(bareEnabled, "harnesses"), "codex", "configured"), false);
+  assert.equal(field(field(bareEnabled, "harnesses"), "codex", "scriptAvailable"), true);
+  assert.equal(field(field(bareEnabled, "harnesses"), "codex", "registered"), false);
+  assert.equal(field(field(bareEnabled, "harnesses"), "codex", "skipped"), true);
+  assert.equal(field(field(bareEnabled, "harnesses"), "codex", "reason"), 'codex-home-absent');
+  assert.match(textValue(field(field(bareEnabled, "harnesses"), "codex", "note")), /--harness codex/i);
   assert.equal(existsSync(join(home, '.codex')), false);
-  assert.match(bareEnabled.note, /--harness codex/i);
-  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+  assert.match(textValue(field(bareEnabled, "note")), /--harness codex/i);
+  assert.deepEqual(decode(readFileSync(hooksFile, 'utf8')), {
     version: 1,
     claudeActivity: true,
     antigravityActivity: true,
@@ -943,43 +947,43 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
 
   // Per-harness env precedence: "0" force-disables over hooks.json: true; "1" enables over hooks.json: false.
   const statusZero = jsonHooks(['status', '--harness', 'claude'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' });
-  assert.equal(statusZero.configured, true);
-  assert.equal(statusZero.envOverride, '0');
-  assert.equal(statusZero.effective, false);
-  assert.equal(statusZero.envOverrideActive, true);
-  assert.match(statusZero.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
+  assert.equal(field(statusZero, "configured"), true);
+  assert.equal(field(statusZero, "envOverride"), '0');
+  assert.equal(field(statusZero, "effective"), false);
+  assert.equal(field(statusZero, "envOverrideActive"), true);
+  assert.match(textValue(field(statusZero, "note")), /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
 
   const statusAgZero = jsonHooks(['status', '--harness', 'antigravity'], { UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK: '0' });
-  assert.equal(statusAgZero.configured, true);
-  assert.equal(statusAgZero.envOverride, '0');
-  assert.equal(statusAgZero.scriptAvailable, true);
-  assert.equal(statusAgZero.effective, false);
-  assert.equal(statusAgZero.envOverrideActive, true);
-  assert.match(statusAgZero.note, /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="0"/);
+  assert.equal(field(statusAgZero, "configured"), true);
+  assert.equal(field(statusAgZero, "envOverride"), '0');
+  assert.equal(field(statusAgZero, "scriptAvailable"), true);
+  assert.equal(field(statusAgZero, "effective"), false);
+  assert.equal(field(statusAgZero, "envOverrideActive"), true);
+  assert.match(textValue(field(statusAgZero, "note")), /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="0"/);
 
   const statusCodexOne = jsonHooks(['status', '--harness', 'codex'], { UPSHOT_CODEX_ACTIVITY_HOOK: '1' });
-  assert.equal(statusCodexOne.configured, false);
-  assert.equal(statusCodexOne.envOverride, '1');
-  assert.equal(statusCodexOne.scriptAvailable, true);
-  assert.equal(statusCodexOne.effective, true);
-  assert.equal(statusCodexOne.envOverrideActive, true);
-  assert.match(statusCodexOne.note, /UPSHOT_CODEX_ACTIVITY_HOOK="1"/);
+  assert.equal(field(statusCodexOne, "configured"), false);
+  assert.equal(field(statusCodexOne, "envOverride"), '1');
+  assert.equal(field(statusCodexOne, "scriptAvailable"), true);
+  assert.equal(field(statusCodexOne, "effective"), true);
+  assert.equal(field(statusCodexOne, "envOverrideActive"), true);
+  assert.match(textValue(field(statusCodexOne, "note")), /UPSHOT_CODEX_ACTIVITY_HOOK="1"/);
 
   const enabledUnderZero = jsonHooks(['enable', '--harness', 'claude'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' });
-  assert.equal(enabledUnderZero.configured, true);
-  assert.equal(enabledUnderZero.envOverride, '0');
-  assert.equal(enabledUnderZero.effective, false);
-  assert.equal(enabledUnderZero.envOverrideActive, true);
-  assert.match(enabledUnderZero.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
+  assert.equal(field(enabledUnderZero, "configured"), true);
+  assert.equal(field(enabledUnderZero, "envOverride"), '0');
+  assert.equal(field(enabledUnderZero, "effective"), false);
+  assert.equal(field(enabledUnderZero, "envOverrideActive"), true);
+  assert.match(textValue(field(enabledUnderZero, "note")), /UPSHOT_CLAUDE_ACTIVITY_HOOK="0"/);
 
   // Disable under UPSHOT_CLAUDE_ACTIVITY_HOOK="1" persists false for claude while preserving antigravityActivity: true.
   const disabledUnderOne = jsonHooks(['disable', '--harness', 'claude'], { UPSHOT_CLAUDE_ACTIVITY_HOOK: '1' });
-  assert.equal(disabledUnderOne.configured, false);
-  assert.equal(disabledUnderOne.envOverride, '1');
-  assert.equal(disabledUnderOne.effective, true);
-  assert.equal(disabledUnderOne.envOverrideActive, true);
-  assert.match(disabledUnderOne.note, /UPSHOT_CLAUDE_ACTIVITY_HOOK="1"/);
-  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+  assert.equal(field(disabledUnderOne, "configured"), false);
+  assert.equal(field(disabledUnderOne, "envOverride"), '1');
+  assert.equal(field(disabledUnderOne, "effective"), true);
+  assert.equal(field(disabledUnderOne, "envOverrideActive"), true);
+  assert.match(textValue(field(disabledUnderOne, "note")), /UPSHOT_CLAUDE_ACTIVITY_HOOK="1"/);
+  assert.deepEqual(decode(readFileSync(hooksFile, 'utf8')), {
     version: 1,
     claudeActivity: false,
     antigravityActivity: true,
@@ -988,12 +992,12 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
 
   // Disable antigravity under UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1" persists false and warns explicitly.
   const agDisabledUnderOne = jsonHooks(['disable', '--harness', 'antigravity'], { UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK: '1' });
-  assert.equal(agDisabledUnderOne.configured, false);
-  assert.equal(agDisabledUnderOne.envOverride, '1');
-  assert.equal(agDisabledUnderOne.effective, true);
-  assert.equal(agDisabledUnderOne.envOverrideActive, true);
-  assert.match(agDisabledUnderOne.note, /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1"/);
-  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+  assert.equal(field(agDisabledUnderOne, "configured"), false);
+  assert.equal(field(agDisabledUnderOne, "envOverride"), '1');
+  assert.equal(field(agDisabledUnderOne, "effective"), true);
+  assert.equal(field(agDisabledUnderOne, "envOverrideActive"), true);
+  assert.match(textValue(field(agDisabledUnderOne, "note")), /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1"/);
+  assert.deepEqual(decode(readFileSync(hooksFile, 'utf8')), {
     version: 1,
     claudeActivity: false,
     antigravityActivity: false,
@@ -1003,16 +1007,16 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   // Legacy Claude-only hooks.json reads cleanly with omitted harness keys defaulting to false.
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true }) + '\n', { mode: 0o600 });
   const legacyStatus = jsonHooks(['status']);
-  assert.equal(legacyStatus.harnesses.claude.configured, true);
-  assert.equal(legacyStatus.harnesses.antigravity.configured, false);
-  assert.equal(legacyStatus.harnesses.codex.configured, false);
+  assert.equal(field(field(legacyStatus, "harnesses"), "claude", "configured"), true);
+  assert.equal(field(field(legacyStatus, "harnesses"), "antigravity", "configured"), false);
+  assert.equal(field(field(legacyStatus, "harnesses"), "codex", "configured"), false);
 
   // Non-boolean harness key fails closed to all-false.
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, codexActivity: 'yes' }) + '\n', { mode: 0o600 });
   const badTypeStatus = jsonHooks(['status']);
-  assert.equal(badTypeStatus.harnesses.claude.configured, false);
-  assert.equal(badTypeStatus.harnesses.antigravity.configured, false);
-  assert.equal(badTypeStatus.harnesses.codex.configured, false);
+  assert.equal(field(field(badTypeStatus, "harnesses"), "claude", "configured"), false);
+  assert.equal(field(field(badTypeStatus, "harnesses"), "antigravity", "configured"), false);
+  assert.equal(field(field(badTypeStatus, "harnesses"), "codex", "configured"), false);
 
   // Unsafe POSIX permissions fail closed on status.
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: true, codexActivity: true }) + '\n', { mode: 0o600 });
@@ -1020,18 +1024,18 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   if (enforcePosixPermissions) {
     chmodSync(hooksFile, 0o644);
     const unsafePermStatus = jsonHooks(['status']);
-    assert.equal(unsafePermStatus.harnesses.claude.configured, false);
-    assert.equal(unsafePermStatus.harnesses.antigravity.configured, false);
-    assert.equal(unsafePermStatus.harnesses.codex.configured, false);
+    assert.equal(field(field(unsafePermStatus, "harnesses"), "claude", "configured"), false);
+    assert.equal(field(field(unsafePermStatus, "harnesses"), "antigravity", "configured"), false);
+    assert.equal(field(field(unsafePermStatus, "harnesses"), "codex", "configured"), false);
     chmodSync(hooksFile, 0o600);
   }
 
   // Disable cleanly without override.
   const disabledAll = jsonHooks(['disable']);
-  assert.equal(disabledAll.envOverrideActive, false);
-  assert.equal(disabledAll.harnesses.claude.configured, false);
-  assert.equal(disabledAll.harnesses.antigravity.configured, false);
-  assert.equal(disabledAll.harnesses.codex.configured, false);
+  assert.equal(field(disabledAll, "envOverrideActive"), false);
+  assert.equal(field(field(disabledAll, "harnesses"), "claude", "configured"), false);
+  assert.equal(field(field(disabledAll, "harnesses"), "antigravity", "configured"), false);
+  assert.equal(field(field(disabledAll, "harnesses"), "codex", "configured"), false);
 
   // Hardlinked hooks.json fails closed on status and is rejected on write.
   rmSync(hooksFile);
@@ -1039,7 +1043,7 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   writeFileSync(external, JSON.stringify({ version: 1, claudeActivity: true }));
   linkSync(external, hooksFile);
   const hardlinkStatus = jsonHooks(['status']);
-  assert.equal(hardlinkStatus.harnesses.claude.configured, false);
+  assert.equal(field(field(hardlinkStatus, "harnesses"), "claude", "configured"), false);
   assert.equal(runHooks(['enable']).code, 2);
   assert.equal(runHooks(['disable']).code, 2);
   rmSync(hooksFile);
@@ -1057,9 +1061,10 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   // Hooks-stripped ZIP refuses explicit enable and persists no true flags on bare enable.
   assert.throws(() => setActivityHooks(store, true, { harness: 'claude', env: {}, pluginRoot: strippedPluginRoot }), /not installed/i);
   const strippedRes = setActivityHooks(store, true, { harness: 'all', env: {}, pluginRoot: strippedPluginRoot });
-  assert.equal(strippedRes.harnesses.claude.scriptAvailable, false);
-  assert.equal(strippedRes.harnesses.antigravity.scriptAvailable, false);
-  assert.equal(strippedRes.harnesses.codex.scriptAvailable, false);
+  assert.ok("harnesses" in strippedRes);
+  assert.equal(present(strippedRes.harnesses.claude).scriptAvailable, false);
+  assert.equal(present(strippedRes.harnesses.antigravity).scriptAvailable, false);
+  assert.equal(present(strippedRes.harnesses.codex).scriptAvailable, false);
   assert.equal(existsSync(hooksFile), false);
 
   // Per-harness enable/disable preserves untouched harness flags, and setClaudeActivityHook stays compatible.
@@ -1068,19 +1073,21 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
   setActivityHooks(store, true, { harness: 'codex', env: {}, pluginRoot: fullPluginRoot });
   assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: false, antigravityActivity: true, codexActivity: true });
   const claudeWrap = setClaudeActivityHook(store, true, {}, { pluginRoot: fullPluginRoot });
+  assert.ok("configured" in claudeWrap);
   assert.equal(claudeWrap.configured, true);
   assert.equal(claudeWrap.effective, true);
   assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: true, antigravityActivity: true, codexActivity: true });
 
   // Running bare enable from a hooks-stripped plugin root preserves already-enabled flags in shared hooks.json.
   const strippedPreserved = setActivityHooks(store, true, { harness: 'all', env: {}, pluginRoot: strippedPluginRoot });
+  assert.ok("harnesses" in strippedPreserved);
   assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: true, antigravityActivity: true, codexActivity: true });
-  assert.equal(strippedPreserved.harnesses.claude.configured, true);
-  assert.equal(strippedPreserved.harnesses.claude.scriptAvailable, false);
-  assert.equal(strippedPreserved.harnesses.claude.effective, false);
-  assert.equal(strippedPreserved.harnesses.claude.skipped, true);
-  assert.match(strippedPreserved.harnesses.claude.note, /left unchanged \(already enabled in hooks\.json\)/);
-  assert.doesNotMatch(strippedPreserved.harnesses.claude.note, /left disabled/i);
+  assert.equal(present(strippedPreserved.harnesses.claude).configured, true);
+  assert.equal(present(strippedPreserved.harnesses.claude).scriptAvailable, false);
+  assert.equal(present(strippedPreserved.harnesses.claude).effective, false);
+  assert.equal(present(strippedPreserved.harnesses.claude).skipped, true);
+  assert.match(present(present(strippedPreserved.harnesses.claude).note), /left unchanged \(already enabled in hooks\.json\)/);
+  assert.doesNotMatch(present(present(strippedPreserved.harnesses.claude).note), /left disabled/i);
 
   setActivityHooks(store, false, { harness: 'antigravity', env: {}, pluginRoot: fullPluginRoot });
   assert.deepEqual(readHooksConfig(store), { version: 1, claudeActivity: true, antigravityActivity: false, codexActivity: true });
@@ -1089,6 +1096,7 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
     env: { UPSHOT_CODEX_ACTIVITY_HOOK: '0' },
     pluginRoot: fullPluginRoot,
   });
+  assert.ok("configured" in codexEnvStatus);
   assert.equal(codexEnvStatus.configured, true);
   assert.equal(codexEnvStatus.envOverride, '0');
   assert.equal(codexEnvStatus.effective, false);
@@ -1098,12 +1106,13 @@ test('dashboard hooks status, enable, and disable manage multi-harness hooks.jso
     env: { UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK: '1' },
     pluginRoot: fullPluginRoot,
   });
+  assert.ok("configured" in agEnvOneFull);
   assert.equal(agEnvOneFull.configured, false);
   assert.equal(agEnvOneFull.envOverride, '1');
   assert.equal(agEnvOneFull.scriptAvailable, true);
   assert.equal(agEnvOneFull.effective, true);
   assert.equal(agEnvOneFull.envOverrideActive, true);
-  assert.match(agEnvOneFull.note, /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1"/);
+  assert.match(present(agEnvOneFull.note), /UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK="1"/);
 
   // Invalid subcommand, invalid --harness value, or extra argument fails with code 2.
   assert.equal(runHooks(['unknown']).code, 2);
@@ -1116,7 +1125,7 @@ test('mergeAttempt carries forward omitted descriptive and correlation fields wh
   const { project } = setup(t);
   const root = project('carry-demo');
   const now = Date.parse('2026-12-19T00:00:00Z');
-  const sha = text => createHash('sha256').update(text).digest('hex');
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
   const sessionKey = sha('session-1');
   const worktreeKey = sha('worktree-1');
 
@@ -1145,7 +1154,7 @@ test('mergeAttempt carries forward omitted descriptive and correlation fields wh
   assert.equal(planAttempt.source, undefined, 'source is only allowed on kind: "session"');
 
   // Concise terminal update carries forward all omitted descriptive/correlation fields while explicit values win.
-  const attempts = new Map();
+  const attempts = new Map<string, ObservedAttempt>();
   mergeAttempt(attempts, { ...planAttempt, firstObservedAt: now - 30_000 });
   const conciseComplete = sanitizeAttempt({
     id: 'plan-task',
@@ -1157,6 +1166,7 @@ test('mergeAttempt carries forward omitted descriptive and correlation fields wh
   mergeAttempt(attempts, { ...conciseComplete, firstObservedAt: now - 1000 });
 
   const merged = attempts.get('plan-att-1');
+  assert.ok(merged);
   assert.equal(merged.state, 'completed');
   assert.equal(merged.startedAt, now - 30_000);
   assert.equal(merged.endedAt, now - 1000);
@@ -1183,8 +1193,8 @@ test('mergeAttempt carries forward omitted descriptive and correlation fields wh
     title: 'Stale title',
   }, now, now);
   mergeAttempt(attempts, { ...delayed, firstObservedAt: now });
-  assert.equal(attempts.get('plan-att-1').state, 'completed');
-  assert.equal(attempts.get('plan-att-1').title, 'Draft architecture plan');
+  assert.equal(present(attempts.get('plan-att-1')).state, 'completed');
+  assert.equal(present(attempts.get('plan-att-1')).title, 'Draft architecture plan');
 
   // Snapshot maps kind: "plan" to role: "Planning" and keeps it at Tier 1.
   const snapshot = buildDashboardSnapshot(
@@ -1193,20 +1203,20 @@ test('mergeAttempt carries forward omitted descriptive and correlation fields wh
     'proj-1',
     now,
   );
-  assert.equal(snapshot.projects[0].tasks[0].role, 'Planning');
-  assert.equal(snapshot.projects[0].tasks[0].title, 'Draft architecture plan');
-  assert.equal(snapshot.projects[0].tasks[0].startedAt, new Date(now - 30_000).toISOString());
-  assert.equal(snapshot.projects[0].tasks[0].endedAt, new Date(now - 1000).toISOString());
+  assert.equal(present(present(snapshot.projects[0]).tasks[0]).role, 'Planning');
+  assert.equal(present(present(snapshot.projects[0]).tasks[0]).title, 'Draft architecture plan');
+  assert.equal(present(present(snapshot.projects[0]).tasks[0]).startedAt, new Date(now - 30_000).toISOString());
+  assert.equal(present(present(snapshot.projects[0]).tasks[0]).endedAt, new Date(now - 1000).toISOString());
 });
 
 test('single-line dashboard publish CLI supports Implementation, Planning, and Review with carry-forward, strict validation, and Tier-3 deduplication', (t) => {
   const { command, home, json, scratch } = setup(t);
-  const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+  const runGit = (cwd: string, args: string[]) => execFileSync('git', ['-C', cwd, ...args], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
   });
-  const initRepo = (name) => {
+  const initRepo = (name: string) => {
     const dir = join(scratch, name);
-    cpSync(new URL('./fixtures/slice-browser/', import.meta.url), dir, { recursive: true });
+    cpSync(new URL('../../../tests/fixtures/slice-browser/', import.meta.url), dir, { recursive: true });
     runGit(dir, ['init', '-b', 'main']);
     runGit(dir, ['config', 'user.email', 'test@example.com']);
     runGit(dir, ['config', 'user.name', 'Test User']);
@@ -1235,8 +1245,8 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
   const tEnd = now - 2_000;
 
   // Helper to run publish with a specific cwd.
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
-  const publishIn = (cwd, ...args) => {
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  const publishIn = (cwd: string, ...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', 'publish', ...args], {
       cwd, env, encoding: 'utf8', windowsHide: true,
     });
@@ -1246,7 +1256,7 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
   // 1. Implementation slice started via single-line flags with --worktree and repeatable --pool.
   const implStart = json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'slice-impl',
     '--attempt', 'slice-impl-att-1',
@@ -1262,21 +1272,21 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
     '--pool', 'pool-alpha',
     '--pool', 'pool-beta',
   );
-  assert.equal(implStart.published, true);
-  assert.equal(implStart.projectId, entry.id);
-  assert.equal(implStart.runId, runId);
+  assert.equal(field(implStart, "published"), true);
+  assert.equal(field(implStart, "projectId"), textValue(field(entry, "id")));
+  assert.equal(field(implStart, "runId"), runId);
 
   // Heartbeat without --started-at preserves original startedAt and all descriptive metadata.
   const implBeat = json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'slice-impl',
     '--attempt', 'slice-impl-att-1',
     '--state', 'started',
     '--observed-at', String(tBeat),
   );
-  assert.equal(implBeat.published, true);
+  assert.equal(field(implBeat, "published"), true);
 
   // 2. Planning attempt (--kind plan) resolving project from --worktree (linked) and deduplicating Tier-3 hook bar.
   const planStart = json(
@@ -1292,14 +1302,14 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
     '--worktree', linkedWt,
     '--observed-at', String(tStart),
   );
-  assert.equal(planStart.published, true);
-  assert.equal(planStart.projectId, entry.id);
+  assert.equal(field(planStart, "published"), true);
+  assert.equal(field(planStart, "projectId"), textValue(field(entry, "id")));
 
   // Seed an active Tier-3 claude-hook session in the same linked worktree.
   const hookFile = join(scratch, 'hook-session.json');
   writeFileSync(hookFile, JSON.stringify({
     version: 1,
-    projectId: entry.id,
+    projectId: textValue(field(entry, "id")),
     runId: hookRunId,
     observedAt: tBeat,
     assignments: [{
@@ -1317,13 +1327,13 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
   json('publish', hookFile);
 
   // Active Tier-1 assignments suppress the Tier-3 hook session in the same linked worktree.
-  const snapActive = json('snapshot').snapshot;
-  const projActive = snapActive.projects.find(p => p.id === entry.id);
-  assert.equal(projActive.tasks.some(task => task.kind === 'session'), false, 'Tier-3 hook bar must be deduplicated');
-  const activePlan = projActive.tasks.find(task => task.role === 'Planning');
+  const snapActive = field(json('snapshot'), "snapshot");
+  const projActive = list(field(snapActive, "projects")).find(p => field(p, "id") === textValue(field(entry, "id")));
+  assert.equal(list(field(projActive, "tasks")).some(task => field(task, "kind") === 'session'), false, 'Tier-3 hook bar must be deduplicated');
+  const activePlan = list(field(projActive, "tasks")).find(task => field(task, "role") === 'Planning');
   assert.ok(activePlan, 'expected Planning task in snapshot');
-  assert.equal(activePlan.title, 'Author reliability plan');
-  assert.equal(activePlan.startedAt, new Date(tStart).toISOString());
+  assert.equal(field(activePlan, "title"), 'Author reliability plan');
+  assert.equal(field(activePlan, "startedAt"), new Date(tStart).toISOString());
 
   // 3. Review attempt (--kind review) with same-repo primary checkout --worktree (accepted without worktreeKey).
   const reviewStart = json(
@@ -1341,12 +1351,12 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
     '--worktree', mainRepo,
     '--observed-at', String(tStart),
   );
-  assert.equal(reviewStart.published, true);
+  assert.equal(field(reviewStart, "published"), true);
 
   // Concise terminal updates preserve startedAt, sliceRef, title, modelId, harness, worktreeKey, and poolIds.
   json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'slice-impl',
     '--attempt', 'slice-impl-att-1',
@@ -1356,7 +1366,7 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
   );
   json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'plan-author',
     '--attempt', 'plan-author-att-1',
@@ -1365,7 +1375,7 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
   );
   json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'review-slice-4',
     '--attempt', 'review-slice-4-att-1',
@@ -1384,42 +1394,42 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
     '--observed-at', String(tBeat),
   );
   assert.equal(cwdPublish.code, 0, cwdPublish.stderr);
-  assert.equal(JSON.parse(cwdPublish.stdout).published, true);
+  assert.equal(field(decode(cwdPublish.stdout), "published"), true);
 
-  const storedRun = JSON.parse(readFileSync(
-    join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json'), 'utf8',
+  const storedRun = decode(readFileSync(
+    join(home, '.upshot-dashboard', 'observations', textValue(field(entry, "id")), runId + '.json'), 'utf8',
   ));
-  const storedById = new Map(storedRun.assignments.map(a => [a.id, a]));
+  const storedById = new Map(list(field(storedRun, "assignments")).map(a => [field(a, "id"), a]));
   const storedImpl = storedById.get('slice-impl');
-  assert.equal(storedImpl.state, 'completed');
-  assert.equal(storedImpl.startedAt, tStart);
-  assert.equal(storedImpl.endedAt, tEnd);
-  assert.equal(storedImpl.sliceRef, 'saved-workspaces/4');
-  assert.equal(storedImpl.title, 'Implement single-line publish');
-  assert.equal(storedImpl.modelId, 'model-impl');
-  assert.equal(storedImpl.actualModelId, 'model-impl-v2');
-  assert.equal(storedImpl.harness, 'harness-impl');
-  assert.equal(storedImpl.worktreeKey, expectedLinkedKey);
-  assert.deepEqual(storedImpl.poolIds, ['pool-alpha', 'pool-beta']);
+  assert.equal(field(storedImpl, "state"), 'completed');
+  assert.equal(field(storedImpl, "startedAt"), tStart);
+  assert.equal(field(storedImpl, "endedAt"), tEnd);
+  assert.equal(field(storedImpl, "sliceRef"), 'saved-workspaces/4');
+  assert.equal(field(storedImpl, "title"), 'Implement single-line publish');
+  assert.equal(field(storedImpl, "modelId"), 'model-impl');
+  assert.equal(field(storedImpl, "actualModelId"), 'model-impl-v2');
+  assert.equal(field(storedImpl, "harness"), 'harness-impl');
+  assert.equal(field(storedImpl, "worktreeKey"), expectedLinkedKey);
+  assert.deepEqual(field(storedImpl, "poolIds"), ['pool-alpha', 'pool-beta']);
 
   const storedPlan = storedById.get('plan-author');
-  assert.equal(storedPlan.kind, 'plan');
-  assert.equal(storedPlan.state, 'completed');
-  assert.equal(storedPlan.startedAt, tStart);
-  assert.equal(storedPlan.endedAt, tEnd);
-  assert.equal(storedPlan.worktreeKey, expectedLinkedKey);
+  assert.equal(field(storedPlan, "kind"), 'plan');
+  assert.equal(field(storedPlan, "state"), 'completed');
+  assert.equal(field(storedPlan, "startedAt"), tStart);
+  assert.equal(field(storedPlan, "endedAt"), tEnd);
+  assert.equal(field(storedPlan, "worktreeKey"), expectedLinkedKey);
 
   const storedReview = storedById.get('review-slice-4');
-  assert.equal(storedReview.kind, 'review');
-  assert.equal(storedReview.state, 'completed');
-  assert.equal(storedReview.worktreeKey, undefined, 'primary checkout --worktree must not attach worktreeKey');
+  assert.equal(field(storedReview, "kind"), 'review');
+  assert.equal(field(storedReview, "state"), 'completed');
+  assert.equal(field(storedReview, "worktreeKey"), undefined, 'primary checkout --worktree must not attach worktreeKey');
 
   const storedCwd = storedById.get('cwd-no-wt');
-  assert.equal(storedCwd.worktreeKey, undefined, 'omitting --worktree must never auto-attach process.cwd()');
+  assert.equal(field(storedCwd, "worktreeKey"), undefined, 'omitting --worktree must never auto-attach process.cwd()');
 
-  const snapAfter = json('snapshot').snapshot;
-  const projAfter = snapAfter.projects.find(p => p.id === entry.id);
-  const roles = new Set(projAfter.tasks.map(t => t.role));
+  const snapAfter = field(json('snapshot'), "snapshot");
+  const projAfter = list(field(snapAfter, "projects")).find(p => field(p, "id") === textValue(field(entry, "id")));
+  const roles = new Set(list(field(projAfter, "tasks")).map(t => field(t, "role")));
   assert.equal(roles.has('Implementation'), true);
   assert.equal(roles.has('Planning'), true);
   assert.equal(roles.has('Review'), true);
@@ -1433,17 +1443,17 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
     '--state', 'started',
   );
   assert.equal(skipped.code, 0, skipped.stderr);
-  assert.deepEqual(JSON.parse(skipped.stdout), { published: false, skipped: true, reason: 'unregistered' });
+  assert.deepEqual(decode(skipped.stdout), { published: false, skipped: true, reason: 'unregistered' });
 
   // 5. Fail-loud validation: every malformed flag exits 2 naming the flag and writes nothing.
-  const runFilePath = join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json');
+  const runFilePath = join(home, '.upshot-dashboard', 'observations', textValue(field(entry, "id")), runId + '.json');
   const beforeInvalid = readFileSync(runFilePath, 'utf8');
-  const baseValid = ['publish', '--project', entry.id, '--run', runId, '--id', 'bad-check', '--attempt', 'bad-att', '--state', 'started'];
-  const invalidCases = [
-    [['publish', '--project', entry.id, '--run', 'not-a-uuid', '--id', 't1', '--attempt', 'a1', '--state', 'started'], /--run/],
-    [['publish', '--project', entry.id, '--run', runId, '--id', 'bad id', '--attempt', 'a1', '--state', 'started'], /--id/],
-    [['publish', '--project', entry.id, '--run', runId, '--id', 't1', '--attempt', 'bad attempt', '--state', 'started'], /--attempt/],
-    [['publish', '--project', entry.id, '--run', runId, '--id', 't1', '--attempt', 'a1', '--state', 'bogus'], /--state/],
+  const baseValid = ['publish', '--project', textValue(field(entry, "id")), '--run', runId, '--id', 'bad-check', '--attempt', 'bad-att', '--state', 'started'];
+  const invalidCases: [string[], RegExp][] = [
+    [['publish', '--project', textValue(field(entry, "id")), '--run', 'not-a-uuid', '--id', 't1', '--attempt', 'a1', '--state', 'started'], /--run/],
+    [['publish', '--project', textValue(field(entry, "id")), '--run', runId, '--id', 'bad id', '--attempt', 'a1', '--state', 'started'], /--id/],
+    [['publish', '--project', textValue(field(entry, "id")), '--run', runId, '--id', 't1', '--attempt', 'bad attempt', '--state', 'started'], /--attempt/],
+    [['publish', '--project', textValue(field(entry, "id")), '--run', runId, '--id', 't1', '--attempt', 'a1', '--state', 'bogus'], /--state/],
     [[...baseValid, '--kind', 'session'], /--kind/],
     [[...baseValid, '--kind', 'unknown'], /--kind/],
     [[...baseValid, '--slice', 'NOT_A_SLICE'], /--slice/],
@@ -1469,8 +1479,8 @@ test('single-line dashboard publish CLI supports Implementation, Planning, and R
   ];
   for (const [args, pattern] of invalidCases) {
     const res = command(...args);
-    assert.equal(res.code, 2, `expected exit 2 for ${args.join(' ')}`);
-    assert.match(res.stderr, pattern, `expected ${pattern} in stderr for ${args.join(' ')}: ${res.stderr}`);
+    assert.equal(res.code, 2, `expected exit 2 for ${present(args).join(' ')}`);
+    assert.match(res.stderr, present(pattern), `expected ${String(pattern)} in stderr for ${present(args).join(' ')}: ${res.stderr}`);
   }
   assert.equal(readFileSync(runFilePath, 'utf8'), beforeInvalid, 'malformed publish flags must produce zero writes');
 
@@ -1499,7 +1509,7 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
   // Finding 2: a late started update after completed Implementation must not pollute omitted fields.
   json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'impl-only',
     '--attempt', 'impl-only-att-1',
@@ -1509,7 +1519,7 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
   );
   json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'impl-only',
     '--attempt', 'impl-only-att-1',
@@ -1521,27 +1531,27 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
     '--observed-at', String(tBase + 4_000),
   );
 
-  const runFilePath = join(home, '.upshot-dashboard', 'observations', entry.id, runId + '.json');
-  const storedAfterLate = JSON.parse(readFileSync(runFilePath, 'utf8'));
-  const implRecord = storedAfterLate.assignments.find(a => a.attemptId === 'impl-only-att-1');
-  assert.equal(implRecord.state, 'completed');
-  assert.equal(implRecord.kind, undefined, 'stale started must not turn Implementation into Review');
-  assert.equal(implRecord.sliceRef, undefined, 'stale started must not backfill sliceRef');
-  assert.equal(implRecord.modelId, undefined, 'stale started must not backfill modelId');
-  assert.equal(implRecord.startedAt, undefined, 'stale started must not backfill startedAt');
-  assert.equal(implRecord.endedAt, tBase);
+  const runFilePath = join(home, '.upshot-dashboard', 'observations', textValue(field(entry, "id")), runId + '.json');
+  const storedAfterLate = decode(readFileSync(runFilePath, 'utf8'));
+  const implRecord = list(field(storedAfterLate, "assignments")).find(a => field(a, "attemptId") === 'impl-only-att-1');
+  assert.equal(field(implRecord, "state"), 'completed');
+  assert.equal(field(implRecord, "kind"), undefined, 'stale started must not turn Implementation into Review');
+  assert.equal(field(implRecord, "sliceRef"), undefined, 'stale started must not backfill sliceRef');
+  assert.equal(field(implRecord, "modelId"), undefined, 'stale started must not backfill modelId');
+  assert.equal(field(implRecord, "startedAt"), undefined, 'stale started must not backfill startedAt');
+  assert.equal(field(implRecord, "endedAt"), tBase);
 
-  const snap = json('snapshot').snapshot;
-  const task = snap.projects.find(p => p.id === entry.id).tasks.find(item => item.title === 'Impl');
-  assert.equal(task.role, 'Implementation');
-  assert.equal(task.sliceRef, undefined);
-  assert.equal(task.model, undefined);
-  assert.equal(task.startedAt, null);
+  const snap = field(json('snapshot'), "snapshot");
+  const task = list(field(list(field(snap, "projects")).find(p => field(p, "id") === textValue(field(entry, "id"))), "tasks")).find(item => field(item, "title") === 'Impl');
+  assert.equal(field(task, "role"), 'Implementation');
+  assert.equal(field(task, "sliceRef"), undefined);
+  assert.equal(field(task, "model"), undefined);
+  assert.equal(field(task, "startedAt"), null);
 
   // Finding 3: single-line flag mode rejects endedAt earlier than carried-forward startedAt with zero writes.
   json(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'bounded-task',
     '--attempt', 'bounded-att-1',
@@ -1553,7 +1563,7 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
 
   const explicitBadEnd = command(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'bounded-task',
     '--attempt', 'bounded-att-1',
@@ -1567,7 +1577,7 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
 
   const implicitBadEnd = command(
     'publish',
-    '--project', entry.id,
+    '--project', textValue(field(entry, "id")),
     '--run', runId,
     '--id', 'bounded-task',
     '--attempt', 'bounded-att-1',
@@ -1580,7 +1590,7 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
 
   // Combined timeline-v2 + carry-forward regression: post-terminal ciGreenAt preserves carried-forward metadata
   // while terminal state stays sticky and stale non-terminal fields are not backfilled.
-  const combinedAttempts = new Map();
+  const combinedAttempts = new Map<string, ObservedAttempt>();
   mergeAttempt(combinedAttempts, {
     id: 'combo-task',
     attemptId: 'combo-att-1',
@@ -1611,6 +1621,7 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
     firstObservedAt: tBase - 1_000,
   });
   const combo = combinedAttempts.get('combo-att-1');
+  assert.ok(combo);
   assert.equal(combo.state, 'completed');
   assert.equal(combo.kind, undefined, 'post-terminal stale started must not overwrite omitted Implementation kind');
   assert.equal(combo.startedAt, tBase - 20_000);
@@ -1627,56 +1638,56 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   const hooksFile = join(home, '.upshot-dashboard', 'hooks.json');
   const codexHome = join(home, '.codex');
   const codexHooksFile = join(codexHome, 'hooks.json');
-  const runHooks = (args, extraEnv = {}) => {
-    const env = { ...process.env, HOME: home, USERPROFILE: home, ...extraEnv };
+  const runHooks = (args: string[], extraEnv: NodeJS.ProcessEnv = {}) => {
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, ...extraEnv };
     for (const key of ['UPSHOT_CLAUDE_ACTIVITY_HOOK', 'UPSHOT_ANTIGRAVITY_ACTIVITY_HOOK', 'UPSHOT_CODEX_ACTIVITY_HOOK', 'CODEX_HOME']) {
-      if (!Object.hasOwn(extraEnv, key)) delete env[key];
+      if (!Object.hasOwn(extraEnv, key)) Reflect.deleteProperty(env, key);
     }
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', 'hooks', ...args], {
       cwd: scratch, env, encoding: 'utf8', windowsHide: true,
     });
     return { code: status, stdout, stderr };
   };
-  const jsonHooks = (args, extraEnv = {}) => {
+  const jsonHooks = (args: string[], extraEnv: NodeJS.ProcessEnv = {}) => {
     const res = runHooks(args, extraEnv);
     assert.equal(res.code, 0, res.stderr);
-    return JSON.parse(res.stdout);
+    return decode(res.stdout);
   };
 
   // Disable when ~/.codex is absent clears hooks.json without creating ~/.codex.
   const disableAbsent = jsonHooks(['disable', '--harness', 'codex']);
-  assert.equal(disableAbsent.configured, false);
-  assert.equal(disableAbsent.registered, false);
+  assert.equal(field(disableAbsent, "configured"), false);
+  assert.equal(field(disableAbsent, "registered"), false);
   assert.equal(existsSync(codexHome), false);
   assert.equal(existsSync(codexHooksFile), false);
 
   // Explicit --harness codex creates ~/.codex (0o700 on POSIX), registers all 4 events, and returns trustRequired + trustNote.
   const enabledCodex = jsonHooks(['enable', '--harness', 'codex']);
-  assert.equal(enabledCodex.configured, true);
-  assert.equal(enabledCodex.effective, true);
-  assert.equal(enabledCodex.registered, true);
-  assert.equal(enabledCodex.targetExists, true);
-  assert.equal(enabledCodex.commandCurrent, true);
-  assert.equal(enabledCodex.trustRequired, true);
-  assert.match(enabledCodex.trustNote, /\/hooks/);
-  assert.match(enabledCodex.trustNote, /\[features\] hooks/);
-  assert.match(enabledCodex.note, /\/hooks/);
+  assert.equal(field(enabledCodex, "configured"), true);
+  assert.equal(field(enabledCodex, "effective"), true);
+  assert.equal(field(enabledCodex, "registered"), true);
+  assert.equal(field(enabledCodex, "targetExists"), true);
+  assert.equal(field(enabledCodex, "commandCurrent"), true);
+  assert.equal(field(enabledCodex, "trustRequired"), true);
+  assert.match(textValue(field(enabledCodex, "trustNote")), /\/hooks/);
+  assert.match(textValue(field(enabledCodex, "trustNote")), /\[features\] hooks/);
+  assert.match(textValue(field(enabledCodex, "note")), /\/hooks/);
   assert.equal(existsSync(codexHome), true);
   const enforcePosixPerms = process.platform !== 'win32';
   if (enforcePosixPerms) {
     assert.equal(lstatSync(codexHome).mode & 0o777, 0o700);
   }
-  const writtenCodexHooks = JSON.parse(readFileSync(codexHooksFile, 'utf8'));
-  assert.deepEqual(Object.keys(writtenCodexHooks.hooks).sort(), ['Interrupt', 'SessionEnd', 'Stop', 'UserPromptSubmit']);
-  assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, true);
+  const writtenCodexHooks = decode(readFileSync(codexHooksFile, 'utf8'));
+  assert.deepEqual(Object.keys(record(field(writtenCodexHooks, "hooks"))).sort(), ['Interrupt', 'SessionEnd', 'Stop', 'UserPromptSubmit']);
+  assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), true);
 
   // Read-only status reports registered, targetExists, commandCurrent, and trustNote cleanly.
   const st = jsonHooks(['status', '--harness', 'codex']);
-  assert.equal(st.registered, true);
-  assert.equal(st.scriptAvailable, true);
-  assert.equal(st.targetExists, true);
-  assert.equal(st.commandCurrent, true);
-  assert.match(st.trustNote, /\/hooks/);
+  assert.equal(field(st, "registered"), true);
+  assert.equal(field(st, "scriptAvailable"), true);
+  assert.equal(field(st, "targetExists"), true);
+  assert.equal(field(st, "commandCurrent"), true);
+  assert.match(textValue(field(st, "trustNote")), /\/hooks/);
 
   // Bare enable when ~/.codex exists registers Codex alongside Claude without disturbing unrelated user hooks.
   writeFileSync(codexHooksFile, JSON.stringify({
@@ -1686,23 +1697,23 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
     },
   }, null, 2) + '\n', { mode: 0o600 });
   const bareWithCodexHome = jsonHooks(['enable']);
-  assert.equal(bareWithCodexHome.harnesses.claude.configured, true);
-  assert.equal(bareWithCodexHome.harnesses.codex.configured, true);
-  assert.equal(bareWithCodexHome.harnesses.codex.registered, true);
-  assert.equal(bareWithCodexHome.harnesses.codex.trustRequired, true);
-  const mergedCodex = JSON.parse(readFileSync(codexHooksFile, 'utf8'));
-  assert.equal(mergedCodex.keepKey, 'hello');
-  assert.equal(mergedCodex.hooks.UserPromptSubmit.length, 2);
-  assert.equal(mergedCodex.hooks.UserPromptSubmit[0].hooks[0].command, 'echo user-only');
+  assert.equal(field(field(bareWithCodexHome, "harnesses"), "claude", "configured"), true);
+  assert.equal(field(field(bareWithCodexHome, "harnesses"), "codex", "configured"), true);
+  assert.equal(field(field(bareWithCodexHome, "harnesses"), "codex", "registered"), true);
+  assert.equal(field(field(bareWithCodexHome, "harnesses"), "codex", "trustRequired"), true);
+  const mergedCodex = decode(readFileSync(codexHooksFile, 'utf8'));
+  assert.equal(field(mergedCodex, "keepKey"), 'hello');
+  assert.equal(field(field(mergedCodex, "hooks"), "UserPromptSubmit", "length"), 2);
+  assert.equal(field(field(mergedCodex, "hooks"), "UserPromptSubmit", 0, "hooks", 0, "command"), 'echo user-only');
 
   // Clean disable removes only Upshot entries, preserves user hooks & top-level keys, and sets codexActivity: false.
   const cleanDisabled = jsonHooks(['disable', '--harness', 'codex']);
-  assert.equal(cleanDisabled.configured, false);
-  assert.equal(cleanDisabled.registered, false);
-  assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
-  const afterCleanDisable = JSON.parse(readFileSync(codexHooksFile, 'utf8'));
-  assert.equal(afterCleanDisable.keepKey, 'hello');
-  assert.deepEqual(afterCleanDisable.hooks, {
+  assert.equal(field(cleanDisabled, "configured"), false);
+  assert.equal(field(cleanDisabled, "registered"), false);
+  assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
+  const afterCleanDisable = decode(readFileSync(codexHooksFile, 'utf8'));
+  assert.equal(field(afterCleanDisable, "keepKey"), 'hello');
+  assert.deepEqual(field(afterCleanDisable, "hooks"), {
     UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'echo user-only' }] }],
   });
 
@@ -1711,24 +1722,24 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   const malformedEnable = runHooks(['enable', '--harness', 'codex']);
   assert.equal(malformedEnable.code, 2);
   assert.match(malformedEnable.stderr, /Malformed JSON/i);
-  assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+  assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
 
   // Bare enable with malformed ~/.codex/hooks.json still enables other available harnesses (claude and antigravity), leaves codexActivity: false, reports registrationError, and exits 2.
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false, antigravityActivity: false, codexActivity: false }) + '\n', { mode: 0o600 });
   const bareEnableMalformedCodex = runHooks(['enable']);
   assert.equal(bareEnableMalformedCodex.code, 2);
-  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+  assert.deepEqual(decode(readFileSync(hooksFile, 'utf8')), {
     version: 1,
     claudeActivity: true,
     antigravityActivity: true,
     codexActivity: false,
   });
-  const bareEnableBody = JSON.parse(bareEnableMalformedCodex.stdout);
-  assert.equal(bareEnableBody.harnesses.claude.configured, true);
-  assert.equal(bareEnableBody.harnesses.antigravity.configured, true);
-  assert.equal(bareEnableBody.harnesses.codex.configured, false);
-  assert.ok(bareEnableBody.registrationError);
-  assert.ok(bareEnableBody.harnesses.codex.registrationError);
+  const bareEnableBody = decode(bareEnableMalformedCodex.stdout);
+  assert.equal(field(field(bareEnableBody, "harnesses"), "claude", "configured"), true);
+  assert.equal(field(field(bareEnableBody, "harnesses"), "antigravity", "configured"), true);
+  assert.equal(field(field(bareEnableBody, "harnesses"), "codex", "configured"), false);
+  assert.ok(field(bareEnableBody, "registrationError"));
+  assert.ok(field(field(bareEnableBody, "harnesses"), "codex", "registrationError"));
   assert.match(bareEnableMalformedCodex.stderr, /Malformed JSON/i);
 
   // Disable with CODEX_HOME set and malformed hooks.json clears hooks.json first and references $CODEX_HOME/hooks.json (never raw path).
@@ -1739,21 +1750,21 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: false, codexActivity: true }) + '\n', { mode: 0o600 });
   const customEnvDisable = runHooks(['disable', '--harness', 'codex'], { CODEX_HOME: customCodexHome });
   assert.equal(customEnvDisable.code, 2);
-  assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
-  const customDisableBody = JSON.parse(customEnvDisable.stdout);
-  assert.match(customDisableBody.note, /\$CODEX_HOME\/hooks\.json/);
-  assert.equal(customDisableBody.note.includes('~/.codex/hooks.json'), false);
-  assert.equal(customDisableBody.note.includes(customCodexHome), false);
+  assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
+  const customDisableBody = decode(customEnvDisable.stdout);
+  assert.match(textValue(field(customDisableBody, "note")), /\$CODEX_HOME\/hooks\.json/);
+  assert.equal(textValue(field(customDisableBody, "note")).includes('~/.codex/hooks.json'), false);
+  assert.equal(textValue(field(customDisableBody, "note")).includes(customCodexHome), false);
 
   // Non-object hooks and non-array event entries fail BEFORE persisting codexActivity: true, and status reports registrationError.
   for (const broken of ['{"hooks":[]}', '{"hooks":{"Stop":"bad"}}']) {
     writeFileSync(codexHooksFile, broken, { mode: 0o600 });
     const failRes = runHooks(['enable', '--harness', 'codex']);
     assert.equal(failRes.code, 2);
-    assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+    assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
     const badStatus = jsonHooks(['status', '--harness', 'codex']);
-    assert.equal(badStatus.registered, false);
-    assert.ok(badStatus.registrationError);
+    assert.equal(field(badStatus, "registered"), false);
+    assert.ok(field(badStatus, "registrationError"));
   }
 
   // Disable write-ordering: ALWAYS clears ~/.upshot-dashboard/hooks.json FIRST before failing on malformed/unsafe ~/.codex/hooks.json, exits 2 with deregistrationError + manual-cleanup note.
@@ -1762,13 +1773,13 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   writeFileSync(codexHooksFile, rawMalformed, { mode: 0o600 });
   const failDisableCodex = runHooks(['disable', '--harness', 'codex']);
   assert.equal(failDisableCodex.code, 2);
-  assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false, 'hooks.json must be cleared first');
-  assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).claudeActivity, true, 'untouched harness flag preserved');
+  assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false, 'hooks.json must be cleared first');
+  assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "claudeActivity"), true, 'untouched harness flag preserved');
   assert.equal(readFileSync(codexHooksFile, 'utf8'), rawMalformed, 'malformed ~/.codex/hooks.json must be left untouched');
-  const failDisableBody = JSON.parse(failDisableCodex.stdout);
-  assert.equal(failDisableBody.configured, false);
-  assert.ok(failDisableBody.deregistrationError);
-  assert.match(failDisableBody.note, /manually/i);
+  const failDisableBody = decode(failDisableCodex.stdout);
+  assert.equal(field(failDisableBody, "configured"), false);
+  assert.ok(field(failDisableBody, "deregistrationError"));
+  assert.match(textValue(field(failDisableBody, "note")), /manually/i);
 
   // Same strict disable write-ordering on bare `disable` with a hardlinked ~/.codex/hooks.json.
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: false, codexActivity: true }) + '\n', { mode: 0o600 });
@@ -1778,16 +1789,16 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   linkSync(externalCodex, codexHooksFile);
   const failDisableAll = runHooks(['disable']);
   assert.equal(failDisableAll.code, 2);
-  assert.deepEqual(JSON.parse(readFileSync(hooksFile, 'utf8')), {
+  assert.deepEqual(decode(readFileSync(hooksFile, 'utf8')), {
     version: 1,
     claudeActivity: false,
     antigravityActivity: false,
     codexActivity: false,
   });
-  const failDisableAllBody = JSON.parse(failDisableAll.stdout);
-  assert.ok(failDisableAllBody.deregistrationError);
-  assert.ok(failDisableAllBody.harnesses.codex.deregistrationError);
-  assert.match(failDisableAllBody.note, /manually/i);
+  const failDisableAllBody = decode(failDisableAll.stdout);
+  assert.ok(field(failDisableAllBody, "deregistrationError"));
+  assert.ok(field(field(failDisableAllBody, "harnesses"), "codex", "deregistrationError"));
+  assert.match(textValue(field(failDisableAllBody, "note")), /manually/i);
   rmSync(codexHooksFile);
 
   // Symlinked and POSIX group/world-writable ~/.codex/hooks.json are refused on enable & disable (after clearing hooks.json).
@@ -1800,11 +1811,11 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   }
   if (symlinked) {
     assert.equal(runHooks(['enable', '--harness', 'codex']).code, 2);
-    assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+    assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
     writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false, antigravityActivity: false, codexActivity: true }) + '\n', { mode: 0o600 });
     const symDisable = runHooks(['disable', '--harness', 'codex']);
     assert.equal(symDisable.code, 2);
-    assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+    assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
     rmSync(codexHooksFile);
   }
 
@@ -1812,11 +1823,11 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
     writeFileSync(codexHooksFile, '{"hooks":{}}\n', { mode: 0o600 });
     chmodSync(codexHooksFile, 0o664);
     assert.equal(runHooks(['enable', '--harness', 'codex']).code, 2);
-    assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+    assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
     writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false, antigravityActivity: false, codexActivity: true }) + '\n', { mode: 0o600 });
     const permDisable = runHooks(['disable', '--harness', 'codex']);
     assert.equal(permDisable.code, 2);
-    assert.equal(JSON.parse(readFileSync(hooksFile, 'utf8')).codexActivity, false);
+    assert.equal(field(decode(readFileSync(hooksFile, 'utf8')), "codexActivity"), false);
     chmodSync(codexHooksFile, 0o600);
   }
 
@@ -1840,10 +1851,11 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   const absentCodexHome = join(scratch, 'no-codex-here');
   writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false, antigravityActivity: false, codexActivity: false }) + '\n', { mode: 0o600 });
   const quoteRes = setActivityHooks(store, true, { harness: 'all', env: { CODEX_HOME: absentCodexHome }, pluginRoot: quoteRoot });
-  assert.equal(quoteRes.harnesses.claude.configured, true);
-  assert.equal(quoteRes.harnesses.codex.configured, false);
-  assert.equal(quoteRes.harnesses.codex.skipped, true);
-  assert.equal(quoteRes.harnesses.codex.reason, 'codex-home-absent');
+  assert.ok("harnesses" in quoteRes);
+  assert.equal(present(quoteRes.harnesses.claude).configured, true);
+  assert.equal(present(quoteRes.harnesses.codex).configured, false);
+  assert.equal(present(quoteRes.harnesses.codex).skipped, true);
+  assert.equal(present(quoteRes.harnesses.codex).reason, 'codex-home-absent');
   assert.equal(existsSync(absentCodexHome), false);
   assert.equal(readHooksConfig(store).claudeActivity, true);
   assert.equal(readHooksConfig(store).codexActivity, false);

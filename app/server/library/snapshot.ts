@@ -579,9 +579,11 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
 const windowKey = { poolId: z.string(), window: z.string().nullable() };
 const balanceSchema = z.object({
   ...windowKey, observedAt: z.number(), source: z.string(), resetAt: z.number().nullish(),
-  expiresAt: z.number().nullish(), remaining: z.number().optional(), unit: z.string().optional(),
+  expiresAt: z.number().nullish(), remaining: z.number().optional().catch(undefined), unit: z.string().optional().catch(undefined),
 });
-const holdSchema = z.object({ ...windowKey, id: z.string(), expiresAt: z.number(), amount: z.number().nullable(), unit: z.string().nullable() });
+// Unquantified holds are still active commitments. The quota evaluator treats their amount as unknown.
+const holdSchema = z.object({ ...windowKey, id: z.string(), expiresAt: z.number(), amount: z.unknown().optional(), unit: z.unknown().optional() })
+  .transform(hold => ({ ...hold, amount: hold.amount, unit: hold.unit }));
 const usageSchema = z.object({ ...windowKey, startedAt: z.number(), endedAt: z.number(), amount: z.number(), unit: z.string() });
 
 function checkedRows<T>(values: readonly unknown[], schema: z.ZodType<T>): T[] {

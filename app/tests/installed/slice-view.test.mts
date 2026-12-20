@@ -1,38 +1,91 @@
+import { field, invoke, present } from './assertions.mts';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { buildSliceSnapshot, renderSliceBrowser, sliceViewCode } from '../dist/cli.mjs';
-import { loadPlans } from '../tools/plans/cli.mjs';
+import { buildSliceSnapshot, renderSliceBrowser, sliceViewCode } from '../../../dist/cli.mjs';
+import { loadPlans } from '../../../tools/plans/cli.mjs';
 
-const codeUrl = 'data:text/javascript;base64,' + Buffer.from(sliceViewCode, 'utf8').toString('base64');
+const codeUrl = 'data:text/javascript;base64,' + Buffer.from(present(sliceViewCode), 'utf8').toString('base64');
 const {
   buildScopedGraph, computeDependencyChain, computePlanProgress, describeSliceTag, filterSlices,
-  groupBoardLanes, matchesSliceQuery, mountSliceView, normalizeSliceSnapshot,
-} = await import(codeUrl);
+  groupBoardLanes,
+} = await import('../../slice-view/slice-view.ts');
+const installedSliceView: unknown = await import(codeUrl);
 
-const sliceCssPath = fileURLToPath(new URL('../assets/slice-browser/slice-view.css', import.meta.url));
-const fixtureRepo = fileURLToPath(new URL('./fixtures/slice-browser/', import.meta.url));
+const sliceCssPath = fileURLToPath(new URL('../../../assets/slice-browser/slice-view.css', import.meta.url));
+const fixtureRepo = fileURLToPath(new URL('../../../tests/fixtures/slice-browser/', import.meta.url));
+
+interface MockDocument {
+  visibilityState: string;
+  body: MockNode | null;
+  activeElement: MockNode | null;
+  createElement(tag: string): MockNode;
+  createElementNS(ns: string, tag: string): MockNode;
+  querySelector(): null;
+  addEventListener(): void;
+  removeEventListener(): void;
+}
+
+interface MockNode {
+  children: MockNode[];
+  parentNode: MockNode | null;
+  ownerDocument: MockDocument | null;
+  scrollTop: number;
+  scrollLeft: number;
+  textContent: string;
+  tagName: string;
+  id: string;
+  value: string;
+  hidden: boolean;
+  focused: boolean;
+  readonly classList: { contains(name: string): boolean };
+  readonly style: { getPropertyValue(key: string): string };
+  getAttribute(key: string): string | null;
+  replaceChildren(...items: (MockNode | string)[]): void;
+  append(...items: (MockNode | string)[]): void;
+  dispatch(type: string, event?: Record<string, unknown>): void;
+  click(): void;
+}
+
+interface MockViewOptions {
+  planFilter?: string;
+  inspectorEl?: MockNode;
+  openOnly?: boolean;
+  onSelect?: (ref: string) => void;
+}
+
+function mountSliceView(root: MockNode, snapshot: unknown, options?: MockViewOptions) {
+  const handle = invoke(installedSliceView, "mountSliceView", root, snapshot, options);
+  return {
+    setView: (view: string) => invoke(handle, "setView", view),
+    select: (ref: string, jump?: boolean) => invoke(handle, "select", ref, jump),
+    update: (next: unknown, changes: MockViewOptions) => invoke(handle, "update", next, changes),
+    renderInspector: () => invoke(handle, "renderInspector"),
+  };
+}
 
 function createMockDom() {
-  let doc = null;
+  let doc: MockDocument | null = null;
 
-  function resetDetachedSubtree(target) {
+  function resetDetachedSubtree(target: MockNode) {
     target.scrollTop = 0;
     target.scrollLeft = 0;
-    if (doc && doc.activeElement === target) {
+    if (doc?.activeElement === target) {
       doc.activeElement = doc.body;
     }
     for (const child of target.children) resetDetachedSubtree(child);
   }
 
-  function makeNode(tag, ns = null) {
-    const attrs = new Map();
-    const styles = new Map();
-    const listeners = new Map();
-    const classes = new Set();
+  function makeNode(tag: string, ns: string | null = null): MockNode {
+    const attrs = new Map<string, string>();
+    const styles = new Map<string, string>();
+    const listeners = new Map<string, ((event: Record<string, unknown>) => void)[]>();
+    const classes = new Set<string>();
     let focused = false;
+    let parentNode: MockNode | null = null;
+    let ownerDocument: MockDocument | null = null;
     const node = {
       tagName: tag.toUpperCase(),
       namespaceURI: ns,
@@ -52,12 +105,14 @@ function createMockDom() {
       selectionStart: 0,
       selectionEnd: 0,
       textContent: '',
-      children: [],
-      parentNode: null,
-      ownerDocument: null,
+      children: Array<MockNode>(),
+      get parentNode(): MockNode | null { return parentNode; },
+      set parentNode(value: MockNode | null) { parentNode = value; },
+      get ownerDocument(): MockDocument | null { return ownerDocument; },
+      set ownerDocument(value: MockDocument | null) { ownerDocument = value; },
       get isConnected() {
         if (!doc) return false;
-        let cur = node;
+        let cur: MockNode | null = node;
         while (cur) {
           if (cur === doc.body) return true;
           cur = cur.parentNode;
@@ -69,12 +124,12 @@ function createMockDom() {
         focused = true;
         if (doc) doc.activeElement = node;
       },
-      setSelectionRange(start, end) {
+      setSelectionRange(start: number, end: number) {
         node.selectionStart = start;
         node.selectionEnd = end;
       },
-      contains(target) {
-        let cur = target;
+      contains(target: MockNode) {
+        let cur: MockNode | null = target;
         while (cur) {
           if (cur === node) return true;
           cur = cur.parentNode;
@@ -84,18 +139,18 @@ function createMockDom() {
       get className() { return [...classes].join(' '); },
       set className(val) {
         classes.clear();
-        for (const part of String(val || '').split(/\s+/).filter(Boolean)) classes.add(part);
+        for (const part of val.split(/\s+/).filter(Boolean)) classes.add(part);
       },
       classList: {
-        add(...names) { for (const n of names) classes.add(n); },
-        remove(...names) { for (const n of names) classes.delete(n); },
-        toggle(name, force) {
-          const on = force === undefined ? !classes.has(name) : Boolean(force);
+        add(...names: string[]) { for (const n of names) classes.add(n); },
+        remove(...names: string[]) { for (const n of names) classes.delete(n); },
+        toggle(name: string, force?: boolean) {
+          const on = force ?? !classes.has(name);
           if (on) classes.add(name);
           else classes.delete(name);
           return on;
         },
-        contains(name) { return classes.has(name); },
+        contains(name: string) { return classes.has(name); },
       },
       style: {
         flexGrow: '',
@@ -105,38 +160,38 @@ function createMockDom() {
         paddingRight: '',
         gridArea: '',
         height: '',
-        setProperty(k, v) { styles.set(k, String(v)); },
-        getPropertyValue(k) { return styles.get(k) ?? ''; },
+        setProperty(k: string, v: string) { styles.set(k, v); },
+        getPropertyValue(k: string) { return styles.get(k) ?? ''; },
       },
-      setAttribute(k, v) {
+      setAttribute(k: string, v: unknown) {
         const s = String(v);
         attrs.set(k, s);
         if (k === 'class') node.className = s;
         if (k === 'id') node.id = s;
         if (k === 'value') node.value = s;
       },
-      getAttribute(k) { return attrs.get(k) ?? null; },
-      addEventListener(type, fn) {
+      getAttribute(k: string) { return attrs.get(k) ?? null; },
+      addEventListener(type: string, fn: (event: Record<string, unknown>) => void) {
         if (!listeners.has(type)) listeners.set(type, []);
-        listeners.get(type).push(fn);
+        present(listeners.get(type)).push(fn);
       },
-      dispatch(type, event = {}) {
+      dispatch(type: string, event: Record<string, unknown> = {}) {
         for (const fn of listeners.get(type) ?? []) fn({ target: node, ...event });
       },
       click() { node.dispatch('click'); },
-      closest(selector) {
-        let cur = node;
+      closest(selector: string) {
+        let cur: MockNode | null = node;
         while (cur) {
           if (matches(cur, selector)) return cur;
           cur = cur.parentNode;
         }
         return null;
       },
-      append(...items) {
+      append(...items: (MockNode | string)[]) {
         for (const item of items) {
           if (typeof item === 'string') {
             node.textContent += item;
-          } else if (item && typeof item === 'object') {
+          } else {
             if (item.parentNode) {
               const prevIdx = item.parentNode.children.indexOf(item);
               if (prevIdx >= 0) item.parentNode.children.splice(prevIdx, 1);
@@ -147,10 +202,10 @@ function createMockDom() {
           }
         }
       },
-      prepend(...items) {
+      prepend(...items: (MockNode | string)[]) {
         const nodes = [];
         for (const item of items) {
-          if (item && typeof item === 'object') {
+          if (typeof item !== 'string') {
             if (item.parentNode) {
               const prevIdx = item.parentNode.children.indexOf(item);
               if (prevIdx >= 0) item.parentNode.children.splice(prevIdx, 1);
@@ -162,7 +217,7 @@ function createMockDom() {
         }
         node.children.unshift(...nodes);
       },
-      replaceChildren(...items) {
+      replaceChildren(...items: (MockNode | string)[]) {
         for (const child of node.children) {
           child.parentNode = null;
           resetDetachedSubtree(child);
@@ -171,7 +226,7 @@ function createMockDom() {
         node.textContent = '';
         node.append(...items);
       },
-      replaceWith(other) {
+      replaceWith(other: MockNode) {
         if (!node.parentNode) return;
         const idx = node.parentNode.children.indexOf(node);
         if (idx >= 0) {
@@ -189,17 +244,17 @@ function createMockDom() {
         resetDetachedSubtree(node);
       },
       get lastElementChild() { return node.children[node.children.length - 1] ?? null; },
-      querySelector(selector) { return findAll(node, selector)[0] ?? null; },
-      querySelectorAll(selector) { return findAll(node, selector); },
+      querySelector(selector: string) { return findAll(node, selector)[0] ?? null; },
+      querySelectorAll(selector: string) { return findAll(node, selector); },
     };
     return node;
   }
 
-  function matches(node, selector) {
+  function matches(node: MockNode, selector: string) {
     if (selector.startsWith('[')) {
-      const m = selector.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
+      const m = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(selector);
       if (!m) return false;
-      const val = node.getAttribute(m[1]);
+      const val = node.getAttribute(present(m[1]));
       return m[2] === undefined ? val !== null : val === m[2];
     }
     if (selector.startsWith('.')) return node.classList.contains(selector.slice(1));
@@ -207,7 +262,7 @@ function createMockDom() {
     return node.tagName.toLowerCase() === selector.toLowerCase();
   }
 
-  function findAll(root, selector, acc = []) {
+  function findAll(root: MockNode, selector: string, acc: MockNode[] = []): MockNode[] {
     for (const child of root.children) {
       if (matches(child, selector)) acc.push(child);
       findAll(child, selector, acc);
@@ -215,7 +270,7 @@ function createMockDom() {
     return acc;
   }
 
-  function collectText(node) {
+  function collectText(node: MockNode): string {
     return [node.textContent, ...node.children.map(collectText)].filter(Boolean).join(' ');
   }
 
@@ -223,23 +278,24 @@ function createMockDom() {
     visibilityState: 'visible',
     body: null,
     activeElement: null,
-    createElement(tag) {
+    createElement(tag: string) {
       const n = makeNode(tag);
       n.ownerDocument = doc;
       return n;
     },
-    createElementNS(ns, tag) {
+    createElementNS(ns: string, tag: string) {
       const n = makeNode(tag, ns);
       n.ownerDocument = doc;
       return n;
     },
     querySelector() { return null; },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener() { return; },
+    removeEventListener() { return; },
   };
-  doc.body = doc.createElement('body');
-  doc.activeElement = doc.body;
-  return { doc, findAll, collectText };
+  const body = doc.createElement('body');
+  doc.body = body;
+  doc.activeElement = body;
+  return { doc: { ...doc, body }, findAll, collectText };
 }
 
 function makeRichSnapshot() {
@@ -328,37 +384,39 @@ function makeRichSnapshot() {
 }
 
 test('slice-view.js exports mountSliceView and helpers without a DOM and stays zero-import, zero-fetch, script-safe, and token-complete', () => {
-  assert.equal(typeof mountSliceView, 'function');
-  assert.equal(typeof computePlanProgress, 'function');
-  assert.equal(typeof filterSlices, 'function');
-  assert.equal(typeof groupBoardLanes, 'function');
-  assert.equal(typeof buildScopedGraph, 'function');
-  assert.equal(typeof computeDependencyChain, 'function');
+  assert.equal(typeof field(installedSliceView, "mountSliceView"), 'function');
+  assert.equal(typeof field(installedSliceView, "computePlanProgress"), 'function');
+  assert.equal(typeof field(installedSliceView, "filterSlices"), 'function');
+  assert.equal(typeof field(installedSliceView, "groupBoardLanes"), 'function');
+  assert.equal(typeof field(installedSliceView, "buildScopedGraph"), 'function');
+  assert.equal(typeof field(installedSliceView, "computeDependencyChain"), 'function');
 
   const source = sliceViewCode;
+  assert.ok(source);
   assert.doesNotMatch(source, /\bimport\b/, 'slice-view.js must stay zero-import for standalone embedding');
   assert.doesNotMatch(source, /\bfetch\s*\(/, 'slice-view.js must not call fetch');
   assert.doesNotMatch(source, /<\/script/i, 'slice-view.js must contain no closing script literal');
 
   const css = readFileSync(sliceCssPath, 'utf8');
-  const whereRootMatch = css.match(/:where\(:root\)\s*\{([^}]+)\}/);
+  const whereRootMatch = /:where\(:root\)\s*\{([^}]+)\}/.exec(css);
   assert.ok(whereRootMatch, 'slice-view.css must declare fallback tokens inside :where(:root)');
   const whereRootBlock = whereRootMatch[1];
+  assert.ok(whereRootBlock);
   for (const token of [
     '--bg:', '--surface:', '--panel:', '--elev:', '--edge:', '--edge-strong:',
     '--ink:', '--sub:', '--dim:', '--mint:', '--amber:', '--sky:', '--violet:', '--rose:',
   ]) {
     assert.ok(whereRootBlock.includes(token), `slice-view.css :where(:root) must define fallback token ${token}`);
   }
-  const containerMatch = css.match(/\.upshot-slices\s*,\s*\.slice-insp\s*\{([^}]+)\}/);
+  const containerMatch = /\.upshot-slices\s*,\s*\.slice-insp\s*\{([^}]+)\}/.exec(css);
   assert.ok(containerMatch, 'slice-view.css must style .upshot-slices, .slice-insp');
-  assert.doesNotMatch(containerMatch[1], /--(?:bg|surface|panel|elev|edge|ink|sub|dim|mint|amber|sky|violet|rose)\s*:/,
+  assert.doesNotMatch(present(containerMatch[1]), /--(?:bg|surface|panel|elev|edge|ink|sub|dim|mint|amber|sky|violet|rose)\s*:/,
     'slice-view.css must not override inherited Shell C tokens on .upshot-slices, .slice-insp');
 });
 
 test('renderSliceBrowser embeds slice-view.js safely with no unescaped closing script tags', () => {
   const loaded = loadPlans(fixtureRepo);
-  assert.equal(loaded.error, undefined);
+  assert.ok(!("error" in loaded));
   const snapshot = buildSliceSnapshot(loaded, { project: 'Atlas' });
   const html = renderSliceBrowser(snapshot);
   assert.match(html, /mountSliceView/);
@@ -380,6 +438,7 @@ test('computePlanProgress calculates per-plan merged/total, inProgress, blocked,
   assert.equal(progress.summary.allOptionLabel, 'All plans (2 open)');
 
   const rel = progress.byPlan.get('release-24');
+  assert.ok(rel);
   assert.equal(rel.merged, 2);
   assert.equal(rel.total, 5);
   assert.equal(rel.inProgress, 1);
@@ -388,6 +447,7 @@ test('computePlanProgress calculates per-plan merged/total, inProgress, blocked,
   assert.equal(rel.optionLabel, 'Release 2.4 (2/5 merged)');
 
   const done = progress.byPlan.get('legacy-done');
+  assert.ok(done);
   assert.equal(done.pct, 100);
   assert.equal(done.open, 0);
 });
@@ -428,11 +488,11 @@ test('filterSlices honors plan isolation, Open only default, Include merged, sta
   assert.deepEqual(byTitle.slices.map(s => s.ref), ['release-24/3']);
 
   // Tag descriptors match Study 02 badges.
-  assert.deepEqual(describeSliceTag(snap.slices[0]), { label: 'Merged', toneClass: 't-merg' });
-  assert.deepEqual(describeSliceTag(snap.slices[2]), { label: 'In progress', toneClass: 't-prog' });
-  assert.deepEqual(describeSliceTag(snap.slices[3]), { label: 'Blocked', toneClass: 't-blk' });
-  assert.deepEqual(describeSliceTag(snap.slices[5]), { label: 'Ready', toneClass: 't-auth' });
-  assert.deepEqual(describeSliceTag(snap.slices[4]), { label: 'Proposed', toneClass: 't-prop' });
+  assert.deepEqual(describeSliceTag(present(snap.slices[0])), { label: 'Merged', toneClass: 't-merg' });
+  assert.deepEqual(describeSliceTag(present(snap.slices[2])), { label: 'In progress', toneClass: 't-prog' });
+  assert.deepEqual(describeSliceTag(present(snap.slices[3])), { label: 'Blocked', toneClass: 't-blk' });
+  assert.deepEqual(describeSliceTag(present(snap.slices[5])), { label: 'Ready', toneClass: 't-auth' });
+  assert.deepEqual(describeSliceTag(present(snap.slices[4])), { label: 'Proposed', toneClass: 't-prop' });
 });
 
 test('groupBoardLanes collapses Merged by default in Open only and groups Not kept / Superseded without empty columns', () => {
@@ -441,9 +501,9 @@ test('groupBoardLanes collapses Merged by default in Open only and groups Not ke
   // release-24 has NO not kept / superseded slices -> exactly 3 lanes, no empty archived column.
   const relBoard = groupBoardLanes(snap, { planFilter: 'release-24', openOnly: true });
   assert.deepEqual(relBoard.lanes.map(l => l.id), ['in progress', 'authorized', 'proposed']);
-  assert.equal(relBoard.lanes[0].slices.length, 1);
-  assert.equal(relBoard.lanes[1].slices.length, 1);
-  assert.equal(relBoard.lanes[2].slices.length, 1);
+  assert.equal(present(relBoard.lanes[0]).slices.length, 1);
+  assert.equal(present(relBoard.lanes[1]).slices.length, 1);
+  assert.equal(present(relBoard.lanes[2]).slices.length, 1);
   assert.equal(relBoard.merged.count, 2);
   assert.equal(relBoard.merged.totalInPlan, 2);
   assert.equal(relBoard.merged.expanded, false);
@@ -455,8 +515,8 @@ test('groupBoardLanes collapses Merged by default in Open only and groups Not ke
   // saved-views has both superseded and not kept -> grouped into one archived lane.
   const savedBoard = groupBoardLanes(snap, { planFilter: 'saved-views', openOnly: true });
   assert.deepEqual(savedBoard.lanes.map(l => l.id), ['in progress', 'authorized', 'proposed', 'archived']);
-  assert.equal(savedBoard.lanes[3].label, 'Not kept / Superseded');
-  assert.deepEqual(savedBoard.lanes[3].slices.map(s => s.ref), ['saved-views/4', 'saved-views/3']);
+  assert.equal(present(savedBoard.lanes[3]).label, 'Not kept / Superseded');
+  assert.deepEqual(present(savedBoard.lanes[3]).slices.map(s => s.ref), ['saved-views/4', 'saved-views/3']);
 });
 
 test('buildScopedGraph scopes to selected plan or active plans, computes external badges, and handles cycles safely', () => {
@@ -469,9 +529,10 @@ test('buildScopedGraph scopes to selected plan or active plans, computes externa
   assert.deepEqual(savedGraph.edges, [{ from: 'saved-views/1', to: 'saved-views/2', resolved: false }]);
   assert.deepEqual(savedGraph.independent, ['saved-views/3', 'saved-views/4']);
   const ext = savedGraph.externalDepsByRef.get('saved-views/1');
+  assert.ok(ext);
   assert.equal(ext.length, 1);
-  assert.equal(ext[0].target, 'release-24/1');
-  assert.equal(ext[0].resolved, true);
+  assert.equal(present(ext[0]).target, 'release-24/1');
+  assert.equal(present(ext[0]).resolved, true);
 
   // Under All plans + Open only: hides completed-only plan legacy-done while keeping active plans connected.
   const activeGraph = buildScopedGraph(snap, { planFilter: 'all', openOnly: true });
@@ -532,14 +593,16 @@ test('mountSliceView standalone mode renders plan selector, docked right-rail in
 
   // Standalone plan selector is visible and docked split inspector is present in List, Board, and Graph.
   const planWrap = findAll(root, '.slice-plan-wrap')[0];
+  assert.ok(planWrap);
   assert.equal(planWrap.hidden, false);
   const layout = findAll(root, '.slice-layout')[0];
+  assert.ok(layout);
   assert.ok(layout.classList.contains('slice-split'));
   const inspector = findAll(root, '.slice-inspector')[0];
   assert.ok(inspector);
 
   // Per-plan progress bar sets CSSOM --w without inline style attributes.
-  const progFills = findAll(root, '.prog-bar').map(b => b.children[0].style.getPropertyValue('--w'));
+  const progFills = findAll(root, '.prog-bar').map(b => present(b.children[0]).style.getPropertyValue('--w'));
   assert.ok(progFills.includes('40%'));
 
   // Switch to Board and Graph -> docked right-rail inspector stays in .slice-split (never moved below).
@@ -553,12 +616,12 @@ test('mountSliceView standalone mode renders plan selector, docked right-rail in
   // Selecting release-24/3 highlights its full transitive chain (release-24/1 upstream, release-24/4 downstream) and dims unrelated nodes.
   assert.equal(handle.select('release-24/3'), true);
   const nodeByRef = new Map(findAll(root, '.g-node').map(n => [n.getAttribute('data-ref'), n]));
-  assert.equal(nodeByRef.get('release-24/3').getAttribute('aria-pressed'), 'true');
-  assert.equal(nodeByRef.get('release-24/1').classList.contains('chain-upstream'), true);
-  assert.equal(nodeByRef.get('release-24/4').classList.contains('chain-downstream'), true);
-  assert.equal(nodeByRef.get('release-24/1').classList.contains('dimmed'), false);
-  assert.equal(nodeByRef.get('release-24/4').classList.contains('dimmed'), false);
-  assert.equal(nodeByRef.get('saved-views/2').classList.contains('dimmed'), true);
+  assert.equal(present(nodeByRef.get('release-24/3')).getAttribute('aria-pressed'), 'true');
+  assert.equal(present(nodeByRef.get('release-24/1')).classList.contains('chain-upstream'), true);
+  assert.equal(present(nodeByRef.get('release-24/4')).classList.contains('chain-downstream'), true);
+  assert.equal(present(nodeByRef.get('release-24/1')).classList.contains('dimmed'), false);
+  assert.equal(present(nodeByRef.get('release-24/4')).classList.contains('dimmed'), false);
+  assert.equal(present(nodeByRef.get('saved-views/2')).classList.contains('dimmed'), true);
 
   // Dependents / Depends-on use .fact-list inside .slice-facts with zero misaligned default bullets.
   assert.ok(findAll(inspector, '.slice-facts').length === 1);
@@ -571,7 +634,7 @@ test('mountSliceView preserves search, user merged toggle, mode, selection, and 
   const { doc, findAll, collectText } = createMockDom();
   const root = doc.createElement('section');
   const externalInspector = doc.createElement('aside');
-  const selectedByUser = [];
+  const selectedByUser: string[] = [];
   const snap = makeRichSnapshot();
 
   const handle = mountSliceView(root, snap, {
@@ -587,21 +650,24 @@ test('mountSliceView preserves search, user merged toggle, mode, selection, and 
 
   // Type a quick search query, switch to Board, expand Merged lane locally, and scroll a lane.
   const searchInput = findAll(root, '.slice-search')[0];
+  assert.ok(searchInput);
   searchInput.value = 'export';
   searchInput.dispatch('input', { target: searchInput });
 
   handle.setView('board');
   const mergedBanner = findAll(root, '.merged-banner')[0];
+  assert.ok(mergedBanner);
   assert.equal(mergedBanner.getAttribute('aria-expanded'), 'false');
   mergedBanner.click();
-  assert.equal(findAll(root, '.merged-banner')[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(present(findAll(root, '.merged-banner')[0]).getAttribute('aria-expanded'), 'true');
 
   const authLaneList = findAll(root, '.lane-list').find(el => el.getAttribute('data-lane') === 'authorized');
+  assert.ok(authLaneList);
   authLaneList.scrollTop = 148;
 
   // Periodic background poll passes same options (openOnly: true, planFilter: 'release-24') -> must preserve everything!
   const nextSnap = structuredClone(snap);
-  nextSnap.slices.find(s => s.ref === 'release-24/4').summary = 'Updated streaming export summary.';
+  present(nextSnap.slices.find(s => s.ref === 'release-24/4')).summary = 'Updated streaming export summary.';
   handle.update(nextSnap, {
     planFilter: 'release-24',
     inspectorEl: externalInspector,
@@ -611,8 +677,9 @@ test('mountSliceView preserves search, user merged toggle, mode, selection, and 
 
   assert.equal(findAll(root, '.slice-search')[0], searchInput, 'search input node stays mounted across update()');
   assert.equal(searchInput.value, 'export');
-  assert.equal(findAll(root, '.merged-banner')[0].getAttribute('aria-expanded'), 'true', 'user Merged expansion preserved across poll');
+  assert.equal(present(findAll(root, '.merged-banner')[0]).getAttribute('aria-expanded'), 'true', 'user Merged expansion preserved across poll');
   const authLaneAfter = findAll(root, '.lane-list').find(el => el.getAttribute('data-lane') === 'authorized');
+  assert.ok(authLaneAfter);
   assert.equal(authLaneAfter.scrollTop, 148, 'lane scrollTop preserved across update()');
 
   // Programmatic select() targeting a merged slice auto-reveals it without firing onSelect.
@@ -625,11 +692,11 @@ test('mountSliceView preserves search, user merged toggle, mode, selection, and 
   assert.equal(selectedByUser.length, 0, 'programmatic select() must not invoke onSelect');
   assert.equal(findAll(root, '[data-ref="release-24/1"]').length, 1, 'select() auto-reveals merged slice');
   assert.match(collectText(externalInspector), /release-24\/1/);
-  assert.equal(findAll(externalInspector, '.insp-title')[0].focused, true, 'jump=true focuses inspector title');
+  assert.equal(present(findAll(externalInspector, '.insp-title')[0]).focused, true, 'jump=true focuses inspector title');
 
   // Clicking a slice row invokes onSelect and redraws inspector even if Shell C previously cleared it.
   externalInspector.replaceChildren();
-  findAll(root, '[data-ref="release-24/1"]')[0].click();
+  present(findAll(root, '[data-ref="release-24/1"]')[0]).click();
   assert.deepEqual(selectedByUser, ['release-24/1']);
   assert.match(collectText(externalInspector), /Shared search index/);
 
@@ -653,11 +720,12 @@ test('standalone slice-view mobile inspector sheet opens on tap and closes via b
 
   // Search input carries mobile keyboard hints.
   const searchInput = findAll(root, '.slice-search')[0];
+  assert.ok(searchInput);
   assert.equal(searchInput.getAttribute('autocapitalize'), 'none');
   assert.equal(searchInput.getAttribute('enterkeyhint'), 'search');
 
   // Tapping a slice row opens the standalone mobile inspector sheet.
-  findAll(root, '[data-ref="release-24/3"]')[0].click();
+  present(findAll(root, '[data-ref="release-24/3"]')[0]).click();
   assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
   assert.equal(backdrop.classList.contains('mobile-inspector-open'), true);
 
@@ -666,20 +734,20 @@ test('standalone slice-view mobile inspector sheet opens on tap and closes via b
   assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
 
   // Tapping again then clicking backdrop dismisses sheet.
-  findAll(root, '[data-ref="release-24/4"]')[0].click();
+  present(findAll(root, '[data-ref="release-24/4"]')[0]).click();
   assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
   backdrop.click();
   assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
 
   // Pressing Escape inside standalone view dismisses sheet.
-  findAll(root, '[data-ref="release-24/4"]')[0].click();
+  present(findAll(root, '[data-ref="release-24/4"]')[0]).click();
   assert.equal(sheet.classList.contains('mobile-inspector-open'), true);
   root.dispatch('keydown', { key: 'Escape' });
   assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
 
   // Switching to Board closes any open sheet.
-  findAll(root, '[data-ref="release-24/4"]')[0].click();
-  findAll(root, '[data-mode="board"]')[0].click();
+  present(findAll(root, '[data-ref="release-24/4"]')[0]).click();
+  present(findAll(root, '[data-mode="board"]')[0]).click();
   assert.equal(sheet.classList.contains('mobile-inspector-open'), false);
 
   // When mounted with external inspectorEl (Shell C), standalone sheet chrome is omitted.

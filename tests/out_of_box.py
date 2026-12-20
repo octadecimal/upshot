@@ -1183,7 +1183,7 @@ def with_coverage(env: Mapping[str, str], folder: str) -> dict[str, str]:
 def helpers_part(narrow: Narrow, problems: list[str]) -> None:
     heading("The helpers")
     node = narrow.node
-    preview = ["tests/preview-companion.test.cts", "tests/preview-server-edges.test.cts"]
+    preview = ["app/tests/installed/preview-companion.test.mts", "app/tests/installed/preview-server-edges.test.mts"]
     with tempfile.TemporaryDirectory() as folder:
         env = with_coverage(narrow.env, folder)
         settle(problems, run_step("preview", [node, "--test", *preview], env, ROOT))
@@ -1201,12 +1201,12 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         settle(problems, run_step("plan tools: render the slice browser", command, env, sample,
                                   check=lambda view: None if 'id="slice-snapshot"' in view else "missing slice browser"))
         command = [
-            node, "--test", "tests/dashboard-capacity-store.test.mts",
-            "tests/dashboard-integration.test.mts", "tests/plan-history.test.mts", "tests/t3-dashboard.test.mts",
+            node, "--test", "app/tests/installed/dashboard-capacity-store.test.mts",
+            "app/tests/installed/dashboard-integration.test.mts", "app/tests/installed/plan-history.test.mts",
         ]
         settle(problems, run_step("plan tools: dashboard integration", command, env, ROOT))
         command = [
-            node, "--test", "tests/work-dashboard.test.mts", "tests/slice-view.test.mts",
+            node, "--test", "app/tests/installed/work-dashboard.test.mts", "app/tests/installed/slice-view.test.mts",
         ]
         settle(problems, run_step("plan tools: snapshots and standalone slices", command, env, ROOT))
         settle(problems, *unreached_problems("plan tools", node_helpers("plan tools"), loaded_scripts(Path(folder))))
@@ -1265,7 +1265,7 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
                 problems,
                 run_step(
                     "hook: activity tests",
-                    [node, "--test", "tests/claude-activity-hook.test.cts", "tests/antigravity-activity-hook.test.cts", "tests/codex-activity-hook.test.cts"],
+                    [node, "--test", "app/tests/installed/claude-activity-hook.test.mts", "app/tests/installed/antigravity-activity-hook.test.mts", "app/tests/installed/codex-activity-hook.test.mts"],
                     hook_env,
                     ROOT,
                 ),
@@ -1279,7 +1279,7 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
     settle(problems, run_step("python helper tests", [*next(iter(narrow.launchers.values())), *tests], narrow.env, ROOT))
     with tempfile.TemporaryDirectory() as folder:
         env = with_coverage(narrow.env, folder)
-        command = [node, "tests/tool-exports.test.mts"]
+        command = [node, "app/tests/installed/tool-exports.test.mts"]
         settle(problems, run_step("plan and routing imports", command, env, ROOT))
         reached = loaded_scripts(Path(folder))
         for step in ("capacity", "local learning", "assignment selection", "plan and routing imports"):

@@ -1,7 +1,7 @@
 export interface Pool { id: string; windows?: readonly string[] | null; sharedPoolId?: string | null; parentPoolId?: string | null }
 export interface Limit { poolId: string; window: string | null }
 export type Observation = Limit & { observedAt: number; source: string; resetAt?: number | null | undefined; expiresAt?: number | null | undefined; remaining?: number | undefined; unit?: string | undefined };
-type Reservation = Limit & { id: string; expiresAt: number; amount: number | null; unit: string | null };
+type Reservation = Limit & { id: string; expiresAt: number; amount: unknown; unit: unknown };
 type Measurement = Limit & { startedAt: number; endedAt: number; amount: number; unit: string; source?: string };
 export interface CapacityInput { now: number; maxAgeMs: number; pools: readonly Pool[]; observations?: readonly Observation[]; reservations?: readonly Reservation[]; usage?: readonly Measurement[] }
 type CapacityEvidence = Required<Pick<CapacityInput, "observations" | "reservations" | "usage">> & Pick<CapacityInput, "now" | "maxAgeMs">;
@@ -151,7 +151,7 @@ function readLimit(limit: Limit, { now, maxAgeMs, observations, reservations, us
   const unit = balance?.unit ?? null;
   const active = activeReservations(reservations, now);
   const reserved = active.every(entry => entry.unit === unit && amount(entry.amount))
-    ? active.reduce((total, entry) => total + (entry.amount ?? 0), 0) : null;
+    ? active.reduce((total, entry) => total + (amount(entry.amount) ? entry.amount : 0), 0) : null;
   const remaining = balance?.remaining ?? null;
   let available: number | null = null;
   if (remaining === 0) available = 0;

@@ -1,7 +1,7 @@
 # Privacy policy
 
 Last changed: December 20, 2026 (UTC), for the dashboard inbox, task preview
-guidance, and the built dashboard, plan and routing tools.
+guidance, bounded offline dashboard Git reads, and the built plan and routing tools.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at

@@ -89,3 +89,40 @@ test("insights take their learning store from the caller", async () => {
   const { learning } = await buildDashboardInsights([], home, 1, { openLearningStore });
   assert.deepEqual([opened, learning.enabled, learning.error], [[home], true, null]);
 });
+
+test("capacity rejects inherited action names with the command diagnostic", async () => {
+  for (const action of ["constructor", "toString", "__proto__"]) {
+    const result = await runDashboard(["capacity", action]);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /^Invalid dashboard capacity command\./);
+  }
+});
+
+test("snapshot carries unquantified holds and later rejections into quota decisions", () => {
+  const now = Date.parse("2026-12-19T12:00:00Z");
+  const poolId = "claude-subscription:team";
+  const limit = { poolId, window: "five_hour" };
+  const telemetry = { ...limit, source: "telemetry", observedAt: now - 5000, remaining: 80, unit: "%" };
+  const hold = { ...limit, id: "active", expiresAt: now + 60_000 };
+  const capacity = { pools: [{ id: poolId, windows: [limit.window] }], observations: [telemetry] };
+  const overlay = { version: 1, workspacePoolIds: [poolId], projects: [] };
+  for (const reservation of [hold, { ...hold, amount: "bad", unit: "%" }]) {
+    const [storedPool] = buildDashboardSnapshot([], {
+      ...overlay, capacity: { ...capacity, reservations: [reservation] },
+    }, undefined, now).pools;
+    assert.deepEqual([storedPool?.remaining, storedPool?.reserved, storedPool?.available], [80, null, null]);
+
+    const [projectPool] = buildDashboardSnapshot([project], {
+      ...overlay, capacity, projects: [{ id: project.id, observedAt: now, assignments: [
+        { id: "task", state: "started", reservations: [reservation] },
+      ] }],
+    }, undefined, now).pools;
+    assert.deepEqual([projectPool?.remaining, projectPool?.reserved, projectPool?.available], [80, null, null]);
+  }
+  const [rejected] = buildDashboardSnapshot([], {
+    ...overlay, capacity: { ...capacity, observations: [
+      telemetry, { ...limit, source: "rejection", observedAt: now - 1000, remaining: null, unit: null },
+    ] },
+  }, undefined, now).pools;
+  assert.deepEqual([rejected?.remaining, rejected?.available], [0, 0]);
+});

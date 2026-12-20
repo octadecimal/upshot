@@ -211,7 +211,7 @@ def run_problems(node: str, env: Mapping[str, str] | None) -> list[str]:
                 "dashboard --version": ([str(folder / "tools" / "upshot.mjs"), "dashboard", "--version"],
                                              f"Upshot dashboard {record['version']} (build {record['build']}"),
                 "the server and the worker": (["--input-type=module", "-e", PROBE, str(folder / "dist")], record["build"]),
-                "plan and routing imports": ([str(ROOT / "tests" / "tool-exports.test.mts"), str(folder)], "fail 0"),
+                "plan and routing imports": ([str(ROOT / "app" / "tests" / "installed" / "tool-exports.test.mts"), str(folder)], "fail 0"),
             }
             for label, (arguments, expected) in commands.items():
                 print(f"-- built files: {label}, from {folder}")

@@ -1,21 +1,27 @@
-const assert = require('node:assert/strict');
-const { execFileSync, spawn, spawnSync } = require('node:child_process');
-const { createHash } = require('node:crypto');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const test = require('node:test');
+import { decode, field, invoke, list, present, textValue } from './assertions.mts';
+import { strict as assert } from 'node:assert';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(__dirname, '..');
+const loadModule = createRequire(import.meta.url);
+const testFolder = fileURLToPath(new URL('../../../tests/', import.meta.url));
+
+const pluginRoot = path.resolve(testFolder, '..');
 const hookScript = path.join(pluginRoot, 'scripts', 'codex-activity-hook.cjs');
 const cliScript = path.join(pluginRoot, 'tools', 'upshot.mjs');
-const hook = require(hookScript);
+const hook: unknown = loadModule(hookScript);
 
-function sha256(text) {
+function sha256(text: string) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function runGit(cwd, args) {
+function runGit(cwd: string, args: string[]) {
   return execFileSync('git', ['-C', cwd, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -23,7 +29,7 @@ function runGit(cwd, args) {
   });
 }
 
-function initRepo(dir, branch = 'main') {
+function initRepo(dir: string, branch = 'main') {
   fs.mkdirSync(dir, { recursive: true });
   runGit(dir, ['init', '-b', branch]);
   runGit(dir, ['config', 'user.email', 'test@example.com']);
@@ -34,16 +40,16 @@ function initRepo(dir, branch = 'main') {
   return fs.realpathSync.native(dir);
 }
 
-function setupEnv(t) {
+function setupEnv(t: TestContext) {
   const scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'upshot-codex-hook-')));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   const home = path.join(scratch, 'home');
   fs.mkdirSync(home, { recursive: true });
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
-  delete env.UPSHOT_CODEX_ACTIVITY_HOOK;
-  delete env.CODEX_HOME;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env['UPSHOT_CODEX_ACTIVITY_HOOK'];
+  delete env['CODEX_HOME'];
 
-  const dashboard = (...args) => {
+  const dashboard = (...args: string[]) => {
     const res = spawnSync(process.execPath, [cliScript, 'dashboard', ...args], {
       cwd: scratch,
       env,
@@ -51,7 +57,7 @@ function setupEnv(t) {
       windowsHide: true,
     });
     assert.equal(res.status, 0, res.stderr);
-    return JSON.parse(res.stdout);
+    return decode(res.stdout);
   };
 
   return { scratch, home, env, dashboard };
@@ -63,9 +69,9 @@ test('default-off fast exit runs in <5ms in-process with zero writes, zero Git c
   const entry = dashboard('register', repo, '--name', 'Demo');
 
   // Warm up V8 JIT once, then measure the in-process fast-exit gate.
-  assert.equal(hook.isCodexActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), false);
   const start = process.hrtime.bigint();
-  const enabled = hook.isCodexActivityEnabled(home, env);
+  const enabled = invoke(hook, 'isCodexActivityEnabled', home, env);
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
   assert.equal(enabled, false);
   assert.ok(elapsedMs < 5, `expected <5ms fast-exit gate, measured ${elapsedMs.toFixed(3)}ms`);
@@ -90,7 +96,7 @@ test('default-off fast exit runs in <5ms in-process with zero writes, zero Git c
   assert.equal(res.status, 0);
   assert.equal(res.stdout, '');
   assert.equal(res.stderr, '');
-  const obsDir = path.join(home, '.upshot-dashboard', 'observations', entry.id);
+  const obsDir = path.join(home, '.upshot-dashboard', 'observations', textValue(field(entry, 'id')));
   assert.equal(fs.existsSync(obsDir), false);
 
   // Disabled fast-exit must not load scripts/activity-hook-core.cjs.
@@ -108,7 +114,7 @@ test('default-off fast exit runs in <5ms in-process with zero writes, zero Git c
     { cwd: scratch, env, encoding: 'utf8', windowsHide: true },
   );
   assert.equal(coreProbe.status, 0, coreProbe.stderr);
-  assert.deepEqual(JSON.parse(coreProbe.stdout), { enabled: false, loadedCore: false });
+  assert.deepEqual(decode(coreProbe.stdout), { enabled: false, loadedCore: false });
 });
 
 test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail closed; env precedence applies', (t) => {
@@ -119,24 +125,24 @@ test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail 
 
   // Malformed JSON fails closed.
   fs.writeFileSync(hooksFile, '{not valid json', { mode: 0o600 });
-  assert.equal(hook.isCodexActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), false);
 
   // Wrong version fails closed.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 2, codexActivity: true }), { mode: 0o600 });
-  assert.equal(hook.isCodexActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), false);
 
   // Non-boolean harness key in multi-harness hooks.json fails closed; valid multi-harness schema enables cleanly.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, codexActivity: true, claudeActivity: 'yes' }), { mode: 0o600 });
-  assert.equal(hook.isCodexActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), false);
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false, antigravityActivity: false, codexActivity: true }), { mode: 0o600 });
-  assert.equal(hook.isCodexActivityEnabled(home, env), true);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), true);
 
   // Hardlinked file fails closed.
   fs.unlinkSync(hooksFile);
   const external = path.join(scratch, 'external-hooks.json');
   fs.writeFileSync(external, JSON.stringify({ version: 1, codexActivity: true }), { mode: 0o600 });
   fs.linkSync(external, hooksFile);
-  assert.equal(hook.isCodexActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), false);
   fs.unlinkSync(hooksFile);
 
   // Symlinked file fails closed (where OS supports file symlinks).
@@ -148,25 +154,25 @@ test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail 
     // Platform without file symlink privilege.
   }
   if (symlinked) {
-    assert.equal(hook.isCodexActivityEnabled(home, env), false);
+    assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), false);
     fs.unlinkSync(hooksFile);
   }
 
   // Unsafe POSIX permissions fail closed.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, codexActivity: true }), { mode: 0o600 });
-  assert.equal(hook.isCodexActivityEnabled(home, env), true);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), true);
   const enforcePosixMode = process.platform !== 'win32';
   if (enforcePosixMode) {
     fs.chmodSync(hooksFile, 0o644);
-    assert.equal(hook.isCodexActivityEnabled(home, env), false);
+    assert.equal(invoke(hook, 'isCodexActivityEnabled', home, env), false);
     fs.chmodSync(hooksFile, 0o600);
   }
 
   // Precedence: "0" force-disables over hooks.json: true; "1" enables over hooks.json: false.
-  assert.equal(hook.isCodexActivityEnabled(home, { ...env, UPSHOT_CODEX_ACTIVITY_HOOK: '0' }), false);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, { ...env, UPSHOT_CODEX_ACTIVITY_HOOK: '0' }), false);
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, codexActivity: false }), { mode: 0o600 });
-  assert.equal(hook.isCodexActivityEnabled(home, { ...env, UPSHOT_CODEX_ACTIVITY_HOOK: '1' }), true);
-  assert.equal(hook.isCodexActivityEnabled(home, { ...env, UPSHOT_CODEX_ACTIVITY_HOOK: 'maybe' }), false);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, { ...env, UPSHOT_CODEX_ACTIVITY_HOOK: '1' }), true);
+  assert.equal(invoke(hook, 'isCodexActivityEnabled', home, { ...env, UPSHOT_CODEX_ACTIVITY_HOOK: 'maybe' }), false);
 });
 
 test('unregistered, non-Git, ambiguous, and UNC directories exit 0 with zero writes', async (t) => {
@@ -187,12 +193,12 @@ test('unregistered, non-Git, ambiguous, and UNC directories exit 0 with zero wri
 
   const now = Date.parse('2026-12-18T12:00:00Z');
   for (const cwd of [unregisteredRepo, plainDir, linked2, '\\\\server\\share\\repo', '//server/share/repo']) {
-    const res = await hook.handleHookPayload(JSON.stringify({
+    const res = await invoke(hook, 'handleHookPayload', JSON.stringify({
       hook_event_name: 'UserPromptSubmit',
       session_id: 'codex-skip',
       cwd,
     }), { homeDir: home, env, now });
-    assert.equal(res.handled, false, `expected skip for ${cwd}`);
+    assert.equal(field(res, "handled"), false, `expected skip for ${cwd}`);
   }
   assert.equal(fs.existsSync(path.join(home, '.upshot-dashboard', 'observations')), false);
 });
@@ -232,7 +238,7 @@ test('oversized, malformed, and stalled stdin exit 0 cleanly within bounded time
   assert.equal(resBad.stderr, '');
 
   const start = Date.now();
-  const stalledExit = await new Promise((resolve, reject) => {
+  const stalledExit = await new Promise<{ code: number | null; elapsed: number; stdout: string; stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, [hookScript], {
       cwd: scratch,
       env,
@@ -241,8 +247,8 @@ test('oversized, malformed, and stalled stdin exit 0 cleanly within bounded time
     });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
+    child.stdout.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
     child.on('error', reject);
     child.on('close', code => resolve({ code, stdout, stderr, elapsed: Date.now() - start }));
     child.stdin.write('{"hook_event_name":"UserPromptSubmit"');
@@ -250,7 +256,7 @@ test('oversized, malformed, and stalled stdin exit 0 cleanly within bounded time
   assert.equal(stalledExit.code, 0);
   assert.equal(stalledExit.stdout, '');
   assert.equal(stalledExit.stderr, '');
-  assert.ok(stalledExit.elapsed < 5000, `stalled stdin took too long: ${stalledExit.elapsed}ms`);
+  assert.ok(stalledExit.elapsed < 5000, `stalled stdin took too long: ${String(stalledExit.elapsed)}ms`);
   assert.equal(fs.existsSync(path.join(home, '.upshot-dashboard', 'observations')), false);
 });
 
@@ -265,9 +271,9 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
   runGit(mainRepo, ['worktree', 'add', '--detach', detachedWt]);
   const entry = dashboard('register', mainRepo, '--name', 'Main');
 
-  const { readObservations } = await import('../tools/dashboard/observations.mjs');
-  const { openRegistry } = await import('../tools/dashboard/registry.mjs');
-  const { buildDashboardSnapshot } = await import('../dist/cli.mjs');
+  const { readObservations } = await import('../../../dist/cli.mjs');
+  const { openRegistry } = await import('../../../dist/cli.mjs');
+  const { buildDashboardSnapshot } = await import('../../../dist/cli.mjs');
 
   const t0 = Date.parse('2026-12-18T12:00:00Z');
   const sessionA = 'raw-codex-session-id-alpha';
@@ -277,16 +283,16 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
 
   // Stop and Interrupt before any UserPromptSubmit are no-ops.
   for (const eventName of ['Stop', 'Interrupt']) {
-    const noop = await hook.handleHookPayload(JSON.stringify({
+    const noop = await invoke(hook, 'handleHookPayload', JSON.stringify({
       hook_event_name: eventName,
       session_id: sessionA,
       cwd: mainRepo,
     }), { homeDir: home, env, now: t0 });
-    assert.equal(noop.handled, false);
+    assert.equal(field(noop, "handled"), false);
   }
 
   // Turn 1: UserPromptSubmit in primary checkout (no worktreeKey).
-  const turn1 = await hook.handleHookPayload(JSON.stringify({
+  const turn1 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionA,
     cwd: mainRepo,
@@ -296,79 +302,79 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
     last_assistant_message: 'TOP_SECRET_ASSISTANT_REPLY',
     turn_id: 'raw-secret-turn-id-1',
   }), { homeDir: home, env, now: t0 + 1000 });
-  assert.equal(turn1.handled, true);
-  assert.equal(turn1.attemptId, `codex-${hashA}-t000001`);
+  assert.equal(field(turn1, "handled"), true);
+  assert.equal(field(turn1, "attemptId"), `codex-${hashA}-t000001`);
 
   // Seed an >7-day codex-hook file and verify Stop settles Turn 1 and prunes it opportunistically.
-  const obsDir = path.join(home, '.upshot-dashboard', 'observations', entry.id);
+  const obsDir = path.join(home, '.upshot-dashboard', 'observations', textValue(field(entry, 'id')));
   const eightDaysAgo = t0 - 8 * 24 * 60 * 60 * 1000;
   const oldCodexForStop = path.join(obsDir, '00000000-0000-4000-8000-000000000001.json');
   fs.writeFileSync(oldCodexForStop, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '00000000-0000-4000-8000-000000000001', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '00000000-0000-4000-8000-000000000001', observedAt: eightDaysAgo,
     assignments: [{ id: 'codex-old-stop', attemptId: 'codex-old-stop-t000001', state: 'completed', kind: 'session', source: 'codex-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
 
-  const stop1 = await hook.handleHookPayload(JSON.stringify({
+  const stop1 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'Stop',
     session_id: sessionA,
     cwd: mainRepo,
     last_assistant_message: 'ANOTHER_SECRET_ASSISTANT_REPLY',
   }), { homeDir: home, env, now: t0 + 2000 });
-  assert.equal(stop1.handled, true);
-  assert.equal(stop1.pruned, 1);
+  assert.equal(field(stop1, "handled"), true);
+  assert.equal(field(stop1, "pruned"), 1);
   assert.equal(fs.existsSync(oldCodexForStop), false, 'Stop must opportunistically prune >7-day codex-hook-only files');
 
   // Turn 2: UserPromptSubmit -> Interrupt settles Turn 2 to cancelled!
-  const turn2 = await hook.handleHookPayload(JSON.stringify({
+  const turn2 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionA,
     cwd: mainRepo,
     model: 'invalid model with spaces',
   }), { homeDir: home, env, now: t0 + 3000 });
-  assert.equal(turn2.attemptId, `codex-${hashA}-t000002`);
+  assert.equal(field(turn2, "attemptId"), `codex-${hashA}-t000002`);
 
-  const intr2 = await hook.handleHookPayload(JSON.stringify({
+  const intr2 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'Interrupt',
     session_id: sessionA,
     cwd: mainRepo,
   }), { homeDir: home, env, now: t0 + 3500 });
-  assert.equal(intr2.handled, true);
-  assert.equal(intr2.event, 'Interrupt');
+  assert.equal(field(intr2, "handled"), true);
+  assert.equal(field(intr2, "event"), 'Interrupt');
 
   // Turn 3 -> missed Stop -> Turn 4 UserPromptSubmit settles Turn 3 to cancelled!
-  const turn3 = await hook.handleHookPayload(JSON.stringify({
+  const turn3 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionA,
     cwd: mainRepo,
     model: 'gpt-5.4-codex',
   }), { homeDir: home, env, now: t0 + 4000 });
-  assert.equal(turn3.attemptId, `codex-${hashA}-t000003`);
+  assert.equal(field(turn3, "attemptId"), `codex-${hashA}-t000003`);
 
-  const turn4 = await hook.handleHookPayload(JSON.stringify({
+  const turn4 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionA,
     cwd: mainRepo,
     model: 'gpt-5.4',
   }), { homeDir: home, env, now: t0 + 4500 });
-  assert.equal(turn4.attemptId, `codex-${hashA}-t000004`);
+  assert.equal(field(turn4, "attemptId"), `codex-${hashA}-t000004`);
 
   // Concurrent Session B inside linked worktree (populates worktreeKey) + detached HEAD fallback title.
-  const turnB = await hook.handleHookPayload(JSON.stringify({
+  const turnB = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionB,
     cwd: linkedWt,
     model: 'gpt-5.4-codex',
     prompt: 'ANOTHER_SECRET_CODEX_PROMPT',
   }), { homeDir: home, env, now: t0 + 4600 });
-  assert.equal(turnB.handled, true);
-  assert.equal(turnB.attemptId, `codex-${hashB}-t000001`);
+  assert.equal(field(turnB, "handled"), true);
+  assert.equal(field(turnB, "attemptId"), `codex-${hashB}-t000001`);
 
-  const turnDetached = await hook.handleHookPayload(JSON.stringify({
+  const turnDetached = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: 'raw-detached-codex-session',
     cwd: detachedWt,
   }), { homeDir: home, env, now: t0 + 4700 });
-  assert.equal(turnDetached.handled, true);
+  assert.equal(field(turnDetached, "handled"), true);
 
   // Verify stored files contain zero prompt, transcript_path, last_assistant_message, turn_id, raw session IDs, or paths.
   const storedRaw = fs.readdirSync(obsDir)
@@ -393,24 +399,25 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
   // Verify readObservations + snapshot parity.
   const registry = openRegistry(home);
   const obs = readObservations(registry.store, registry.list(), t0 + 5000);
-  const projectObs = obs.projects[0];
+  const projectObs = present(obs.projects[0]);
   const byAttempt = new Map(projectObs.assignments.map(a => [a.attemptId, a]));
 
-  assert.equal(byAttempt.get(`codex-${hashA}-t000001`).state, 'completed');
-  assert.equal(byAttempt.get(`codex-${hashA}-t000001`).modelId, 'gpt-5.4-codex');
-  assert.equal(byAttempt.get(`codex-${hashA}-t000001`).worktreeKey, undefined);
-  assert.equal(byAttempt.get(`codex-${hashA}-t000002`).state, 'cancelled');
-  assert.equal(byAttempt.get(`codex-${hashA}-t000002`).endedAt, t0 + 3500);
-  assert.equal(byAttempt.get(`codex-${hashA}-t000002`).modelId, undefined);
-  assert.equal(byAttempt.get(`codex-${hashA}-t000003`).state, 'cancelled');
-  assert.equal(byAttempt.get(`codex-${hashA}-t000003`).endedAt, t0 + 4500);
-  assert.equal(byAttempt.get(`codex-${hashA}-t000004`).state, 'started');
-  assert.equal(byAttempt.get(`codex-${hashA}-t000004`).sequence, 4);
-  assert.equal(byAttempt.get(`codex-${hashA}-t000004`).harness, 'codex');
-  assert.equal(byAttempt.get(`codex-${hashA}-t000004`).source, 'codex-hook');
-  assert.equal(byAttempt.get(`codex-${hashA}-t000004`).title, 'Codex · feature/codex-sync');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000001`)).state, 'completed');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000001`)).modelId, 'gpt-5.4-codex');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000001`)).worktreeKey, undefined);
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000002`)).state, 'cancelled');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000002`)).endedAt, t0 + 3500);
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000002`)).modelId, undefined);
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000003`)).state, 'cancelled');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000003`)).endedAt, t0 + 4500);
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000004`)).state, 'started');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000004`)).sequence, 4);
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000004`)).harness, 'codex');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000004`)).source, 'codex-hook');
+  assert.equal(present(byAttempt.get(`codex-${hashA}-t000004`)).title, 'Codex · feature/codex-sync');
 
   const attemptB = byAttempt.get(`codex-${hashB}-t000001`);
+  assert.ok(attemptB);
   assert.equal(attemptB.state, 'started');
   assert.equal(attemptB.worktreeKey, sha256(linkedCanonical));
   assert.equal(attemptB.title, 'Codex · wt/codex-fix');
@@ -422,17 +429,19 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
 
   const snap = buildDashboardSnapshot(registry.list(), obs, undefined, t0 + 5000);
   const projSnap = snap.projects[0];
+  assert.ok(projSnap);
   assert.equal(projSnap.activeCount.coverage, 'incomplete');
   assert.equal(projSnap.activeCount.verified, 3);
   const taskA = projSnap.tasks.find(task => task.id === `codex-${hashA}`);
+  assert.ok(taskA);
   assert.equal(taskA.kind, 'session');
   assert.equal(taskA.role, 'Session');
   assert.equal(taskA.source, 'codex-hook');
   assert.equal(taskA.harness, 'codex');
   assert.equal(taskA.model, 'gpt-5.4');
-  assert.equal(taskA.sessionKey, undefined);
-  assert.equal(taskA.worktreeKey, undefined);
-  assert.equal(taskA.sequence, undefined);
+  assert.equal(field(taskA, 'sessionKey'), undefined);
+  assert.equal(field(taskA, 'worktreeKey'), undefined);
+  assert.equal(field(taskA, 'sequence'), undefined);
 
   // Seed >7-day-old codex-hook-only, Upshot, T3, claude-hook, and antigravity-hook run files before SessionEnd.
   const oldCodexFile = path.join(obsDir, '11111111-1111-4111-8111-111111111111.json');
@@ -441,34 +450,34 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
   const oldClaudeFile = path.join(obsDir, '44444444-4444-4444-8444-444444444444.json');
   const oldAntigravityFile = path.join(obsDir, '55555555-5555-4555-8555-555555555555.json');
   fs.writeFileSync(oldCodexFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '11111111-1111-4111-8111-111111111111', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '11111111-1111-4111-8111-111111111111', observedAt: eightDaysAgo,
     assignments: [{ id: 'codex-old', attemptId: 'codex-old-t000001', state: 'completed', kind: 'session', source: 'codex-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldUpshotFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '22222222-2222-4222-8222-222222222222', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '22222222-2222-4222-8222-222222222222', observedAt: eightDaysAgo,
     assignments: [{ id: 'slice-1', attemptId: 'slice-att-1', state: 'completed', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldT3File, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '33333333-3333-4333-8333-333333333333', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '33333333-3333-4333-8333-333333333333', observedAt: eightDaysAgo,
     assignments: [{ id: 't3-old', attemptId: 't3-old-1', state: 'completed', kind: 'session', source: 't3', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldClaudeFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '44444444-4444-4444-8444-444444444444', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '44444444-4444-4444-8444-444444444444', observedAt: eightDaysAgo,
     assignments: [{ id: 'claude-old', attemptId: 'claude-old-t000001', state: 'completed', kind: 'session', source: 'claude-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldAntigravityFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '55555555-5555-4555-8555-555555555555', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '55555555-5555-4555-8555-555555555555', observedAt: eightDaysAgo,
     assignments: [{ id: 'antigravity-old', attemptId: 'antigravity-old-t000001', state: 'completed', kind: 'session', source: 'antigravity-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
 
   // SessionEnd settles turn 4 to completed and prunes ONLY oldCodexFile.
-  const endA = await hook.handleHookPayload(JSON.stringify({
+  const endA = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'SessionEnd',
     session_id: sessionA,
     cwd: mainRepo,
   }), { homeDir: home, env, now: t0 + 6000 });
-  assert.equal(endA.handled, true);
-  assert.equal(endA.pruned, 1);
+  assert.equal(field(endA, "handled"), true);
+  assert.equal(field(endA, "pruned"), 1);
   assert.equal(fs.existsSync(oldCodexFile), false, '>7-day codex-hook-only file must be pruned');
   assert.equal(fs.existsSync(oldUpshotFile), true, 'Upshot run file must never be pruned');
   assert.equal(fs.existsSync(oldT3File), true, 'T3 run file must never be pruned');
@@ -476,20 +485,22 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
   assert.equal(fs.existsSync(oldAntigravityFile), true, 'antigravity-hook run file must never be pruned by codex-hook');
 
   // Repeating SessionEnd after turn 4 is already settled preserves endedAt.
-  const endA2 = await hook.handleHookPayload(JSON.stringify({
+  const endA2 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'SessionEnd',
     session_id: sessionA,
     cwd: mainRepo,
   }), { homeDir: home, env, now: t0 + 9000 });
-  assert.equal(endA2.handled, true);
+  assert.equal(field(endA2, "handled"), true);
   const afterEnd = readObservations(registry.store, registry.list(), t0 + 10_000).projects[0];
+  assert.ok(afterEnd);
   const turn4After = afterEnd.assignments.find(a => a.attemptId === `codex-${hashA}-t000004`);
+  assert.ok(turn4After);
   assert.equal(turn4After.state, 'completed');
   assert.equal(turn4After.endedAt, t0 + 6000);
 });
 
-test('spawned Codex hook publishes via stdin under env override and deduplicates under active Tier 1 worktreeKey', async (t) => {
-  const { scratch, home, env, dashboard } = setupEnv(t);
+test('spawned Codex hook publishes via stdin under env override and deduplicates under active Tier 1 worktreeKey', (t) => {
+  const { scratch, env, dashboard } = setupEnv(t);
   const mainRepo = initRepo(path.join(scratch, 'spawn-main'), 'main');
   const linkedWt = path.join(scratch, 'spawn-wt');
   runGit(mainRepo, ['worktree', 'add', '-b', 'wt-spawn-codex', linkedWt]);
@@ -513,26 +524,26 @@ test('spawned Codex hook publishes via stdin under env override and deduplicates
   assert.equal(submit.stdout, '');
   assert.equal(submit.stderr, '');
 
-  const snapBefore = dashboard('snapshot').snapshot;
-  assert.equal(snapBefore.projects[0].activeCount.verified, 1);
-  assert.equal(snapBefore.projects[0].tasks[0].source, 'codex-hook');
-  assert.equal(snapBefore.projects[0].tasks[0].harness, 'codex');
+  const snapBefore = field(dashboard('snapshot'), 'snapshot');
+  assert.equal(field(field(snapBefore, "projects"), 0, "activeCount", "verified"), 1);
+  assert.equal(field(field(snapBefore, "projects"), 0, "tasks", 0, "source"), 'codex-hook');
+  assert.equal(field(field(snapBefore, "projects"), 0, "tasks", 0, "harness"), 'codex');
   assert.doesNotMatch(JSON.stringify(snapBefore), /NEVER_PERSIST_CODEX_PROMPT|spawned-codex-sess-1/);
 
   // Active Tier 1 Upshot assignment in the same linked worktree suppresses the Tier 3 codex-hook bar.
   const pubFile = path.join(scratch, 'upshot-pub.json');
   fs.writeFileSync(pubFile, JSON.stringify({
     version: 1,
-    projectId: entry.id,
+    projectId: textValue(field(entry, 'id')),
     runId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     observedAt: Date.now(),
     assignments: [{ id: 'slice-task', attemptId: 'slice-att-1', state: 'started', title: 'Codex Slice work' }],
   }));
   dashboard('publish', pubFile, '--worktree', linkedWt);
 
-  const snapDedup = dashboard('snapshot').snapshot;
-  assert.equal(snapDedup.projects[0].activeCount.verified, 1);
-  assert.deepEqual(snapDedup.projects[0].tasks.map(task => task.title), ['Codex Slice work']);
+  const snapDedup = field(dashboard('snapshot'), 'snapshot');
+  assert.equal(field(field(snapDedup, "projects"), 0, "activeCount", "verified"), 1);
+  assert.deepEqual(list(field(field(snapDedup, "projects"), 0, "tasks")).map(task => field(task, "title")), ['Codex Slice work']);
 
   const stop = spawnSync(process.execPath, [hookScript], {
     cwd: scratch,
@@ -558,7 +569,7 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
     inspectCodexHooks,
     isUpshotCodexHookEntry,
     registerCodexHooks,
-  } = await import('../dist/cli.mjs');
+  } = await import('../../../dist/cli.mjs');
 
   // Anchored ownership matcher accepts exact Upshot entries and rejects user wrapper scripts.
   assert.equal(isUpshotCodexHookEntry({ type: 'command', command: 'node "/opt/upshot/scripts/codex-activity-hook.cjs"' }), true);
@@ -644,24 +655,24 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
   assert.equal(reg.commandCurrent, true);
   assert.equal(reg.trustRequired, true);
 
-  const afterReg = JSON.parse(fs.readFileSync(codexHooksFile, 'utf8'));
-  assert.deepEqual(afterReg.customTopLevel, { keep: true });
-  assert.deepEqual(afterReg.hooks.PreToolUse, [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre-tool' }] }]);
+  const afterReg = decode(fs.readFileSync(codexHooksFile, 'utf8'));
+  assert.deepEqual(field(afterReg, "customTopLevel"), { keep: true });
+  assert.deepEqual(field(afterReg, "hooks", "PreToolUse"), [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre-tool' }] }]);
   const expectedCurCmd = `node "${path.join(fs.realpathSync.native(curRoot), 'scripts', 'codex-activity-hook.cjs').replace(/\\/g, '/')}"`;
   // Stale Upshot entry in Group 0 is replaced IN PLACE without shifting Group 1's index.
-  assert.equal(afterReg.hooks.UserPromptSubmit.length, 2);
-  assert.deepEqual(afterReg.hooks.UserPromptSubmit[0], {
+  assert.equal(field(field(afterReg, "hooks"), "UserPromptSubmit", "length"), 2);
+  assert.deepEqual(field(field(afterReg, "hooks"), "UserPromptSubmit", 0), {
     matcher: 'keep-me',
     hooks: [
       { type: 'command', command: 'echo user-hook' },
       { type: 'command', command: expectedCurCmd },
     ],
   });
-  assert.deepEqual(afterReg.hooks.UserPromptSubmit[1], {
+  assert.deepEqual(field(field(afterReg, "hooks"), "UserPromptSubmit", 1), {
     hooks: [{ type: 'command', command: `bash -c 'node "${staleOldPath}"'` }],
   });
   for (const ev of ['Stop', 'Interrupt', 'SessionEnd']) {
-    assert.deepEqual(afterReg.hooks[ev], [{ hooks: [{ type: 'command', command: expectedCurCmd }] }]);
+    assert.deepEqual(field(afterReg, "hooks", ev), [{ hooks: [{ type: 'command', command: expectedCurCmd }] }]);
   }
 
   // Inspect now reports registered=true, targetExists=true, commandCurrent=true.
@@ -690,12 +701,12 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
   };
   fs.writeFileSync(codexHooksFile, JSON.stringify(orderSeed, null, 2) + '\n', { mode: 0o600 });
   registerCodexHooks({ homeDir: home, env, pluginRoot: curRoot, createCodexHome: true });
-  const afterInPlace = JSON.parse(fs.readFileSync(codexHooksFile, 'utf8'));
-  assert.deepEqual(afterInPlace.hooks.UserPromptSubmit, [
+  const afterInPlace = decode(fs.readFileSync(codexHooksFile, 'utf8'));
+  assert.deepEqual(field(afterInPlace, "hooks", "UserPromptSubmit"), [
     { hooks: [{ type: 'command', command: expectedCurCmd }] },
     { hooks: [{ type: 'command', command: 'echo user-after' }] },
   ]);
-  assert.deepEqual(afterInPlace.hooks.Stop, [
+  assert.deepEqual(field(afterInPlace, "hooks", "Stop"), [
     { hooks: [{ type: 'command', command: expectedCurCmd }] },
     { hooks: [{ type: 'command', command: 'echo stop-user-after' }] },
   ]);
@@ -717,19 +728,19 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
   const dereg = deregisterCodexHooks({ homeDir: home, env });
   assert.equal(dereg.ok, true);
   assert.equal(dereg.changed, true);
-  const afterDereg = JSON.parse(fs.readFileSync(codexHooksFile, 'utf8'));
-  assert.deepEqual(afterDereg.customTopLevel, { keep: true });
-  assert.deepEqual(afterDereg.hooks.PreToolUse, [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre-tool' }] }]);
-  assert.equal(afterDereg.hooks.UserPromptSubmit.length, 2);
-  assert.deepEqual(afterDereg.hooks.UserPromptSubmit[0], {
+  const afterDereg = decode(fs.readFileSync(codexHooksFile, 'utf8'));
+  assert.deepEqual(field(afterDereg, "customTopLevel"), { keep: true });
+  assert.deepEqual(field(afterDereg, "hooks", "PreToolUse"), [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre-tool' }] }]);
+  assert.equal(field(field(afterDereg, "hooks"), "UserPromptSubmit", "length"), 2);
+  assert.deepEqual(field(field(afterDereg, "hooks"), "UserPromptSubmit", 0), {
     matcher: 'keep-me',
     hooks: [{ type: 'command', command: 'echo user-hook' }],
   });
-  assert.equal(Object.prototype.hasOwnProperty.call(afterDereg.hooks, 'Stop'), false);
-  assert.equal(Object.prototype.hasOwnProperty.call(afterDereg.hooks, 'Interrupt'), false);
-  assert.equal(Object.prototype.hasOwnProperty.call(afterDereg.hooks, 'SessionEnd'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(field(afterDereg, "hooks"), 'Stop'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(field(afterDereg, "hooks"), 'Interrupt'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(field(afterDereg, "hooks"), 'SessionEnd'), false);
   for (const ev of CODEX_HOOK_EVENTS) {
-    const entries = (afterDereg.hooks[ev] || []).flatMap(g => g.hooks || []);
+    const entries = list(field(afterDereg, "hooks", ev) ?? []).flatMap(group => list(field(group, "hooks") ?? []));
     assert.equal(entries.some(isUpshotCodexHookEntry), false);
   }
 
@@ -737,9 +748,9 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
   fs.writeFileSync(codexHooksFile, '{corrupted', { mode: 0o600 });
   const badDereg = deregisterCodexHooks({ homeDir: home, env });
   assert.equal(badDereg.ok, false);
-  assert.match(badDereg.manualCleanupNote, /\$CODEX_HOME\/hooks\.json/);
-  assert.equal(badDereg.manualCleanupNote.includes('~/.codex/hooks.json'), false);
-  assert.equal(badDereg.manualCleanupNote.includes(codexHome), false);
+  assert.match(present(badDereg.manualCleanupNote), /\$CODEX_HOME\/hooks\.json/);
+  assert.equal(present(badDereg.manualCleanupNote).includes('~/.codex/hooks.json'), false);
+  assert.equal(present(badDereg.manualCleanupNote).includes(codexHome), false);
 
   // Absent Codex home skips BEFORE validating plugin-root shell metacharacters (e.g. apostrophe) on createCodexHome: false.
   const quoteRoot = path.join(scratch, "team's-plugin");

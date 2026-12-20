@@ -235,25 +235,26 @@ const OFFLINE_GIT = [
 ];
 const GIT_BUFFER = 32 * 1024 * 1024;
 
-function gitEnvironment(offline: boolean): NodeJS.ProcessEnv {
+const GIT_DEADLINE = 3000;
+
+function gitEnvironment(): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
-  if (offline) {
-    env["GIT_NO_LAZY_FETCH"] = "1";
-    env["GIT_OPTIONAL_LOCKS"] = "0";
-    env["GIT_TERMINAL_PROMPT"] = "0";
-  }
+  env["GIT_NO_LAZY_FETCH"] = "1";
+  env["GIT_OPTIONAL_LOCKS"] = "0";
+  env["GIT_TERMINAL_PROMPT"] = "0";
   return env;
 }
 
 function gitOptions(input: Buffer | undefined, options: GitOptions): ExecFileSyncOptions {
   const { maxBuffer = GIT_BUFFER, timeout } = options;
   return {
-    env: gitEnvironment(true),
+    env: gitEnvironment(),
     ...(input === undefined ? {} : { input }),
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
     windowsHide: true,
     maxBuffer,
-    ...(timeout !== undefined && Number.isFinite(timeout) && timeout > 0 ? { timeout } : {}),
+    killSignal: "SIGKILL",
+    timeout: timeout !== undefined && Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, GIT_DEADLINE) : GIT_DEADLINE,
   };
 }
 
@@ -268,7 +269,5 @@ export function runGitBuffer(root: string, args: readonly string[], input?: Buff
 
 /** Identifies the registration root using only Git's checkout metadata. */
 export function gitRegistrationRoot(path: string): string {
-  return execFileSync("git", ["-C", path, "rev-parse", "--show-toplevel"], {
-    env: gitEnvironment(false), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true,
-  });
+  return runGitText(path, ["rev-parse", "--show-toplevel"], [], { maxBuffer: 1024 * 1024 });
 }

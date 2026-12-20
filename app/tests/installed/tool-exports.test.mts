@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
-const expected = new Map([
+const expected = new Map<string, string[]>([
   ["tools/dashboard/cli.mjs", ["runDashboard"]],
   ["tools/dashboard/observations.mjs", ["publishObservation", "readObservations"]],
   ["tools/dashboard/plan-history.mjs", ["readPlanHistory"]],
@@ -131,10 +131,10 @@ const expected = new Map([
     ]
   ]
 ]);
-const ROOT = process.argv[2] ?? join(import.meta.dirname, "..");
+const ROOT = process.argv[2] ?? join(import.meta.dirname, "../../..");
 
-function documentedModules(folder) {
-  const paths = new Set();
+function documentedModules(folder: string): Set<string> {
+  const paths = new Set<string>();
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     if (entry.isDirectory() && entry.name !== "plans") {
@@ -149,20 +149,33 @@ function documentedModules(folder) {
 
 test("every documented plan and routing path has a named export contract", () => {
   for (const folder of ["docs", "references"]) {
-    for (const path of documentedModules(join(import.meta.dirname, "..", folder))) assert.ok(expected.has(path), path);
+    for (const path of documentedModules(join(import.meta.dirname, "../../..", folder))) assert.ok(expected.has(path), path);
   }
 });
 
 for (const [path, names] of expected) {
   test(path, async () => {
-    const module = await import(pathToFileURL(join(ROOT, path)).href);
+    const module: unknown = await import(pathToFileURL(join(ROOT, path)).href);
+    assert.ok(module && typeof module === "object");
     assert.deepEqual(Object.keys(module).sort(), names);
-    for (const name of names) assert.notEqual(module[name], undefined, name);
+    for (const name of names) assert.notEqual(field(module, name), undefined, name);
   });
 }
 
+function field(value: unknown, key: string): unknown {
+  if (value === null || typeof value !== "object") return undefined;
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
+function call(value: unknown, key: string, arg: unknown): unknown {
+  const operation = field(value, key);
+  assert.equal(typeof operation, "function");
+  if (typeof operation !== "function") throw new Error(`Missing export ${key}`);
+  return Reflect.apply(operation, value, [arg]);
+}
+
 test("the installed selector preserves the diagnostic for invalid capabilities", async () => {
-  const { selectAssignment } = await import(pathToFileURL(join(ROOT, "tools/routing/selector.mjs")).href);
+  const selector: unknown = await import(pathToFileURL(join(ROOT, "tools/routing/selector.mjs")).href);
   const input = {
     task: { authorized: true, requiredCapabilities: false },
     candidates: [{
@@ -171,18 +184,19 @@ test("the installed selector preserves the diagnostic for invalid capabilities",
     }],
     capacity: { now: 0 }
   };
-  assert.throws(() => selectAssignment(input), {
+  assert.throws(() => call(selector, "selectAssignment", input), {
     name: "TypeError",
     message: "required.filter is not a function"
   });
 });
 
 test("the installed ledger preserves the diagnostics for null release evidence", async t => {
-  const { openOwnershipLedger } = await import(pathToFileURL(join(ROOT, "tools/routing/recovery.mjs")).href);
+  const recovery: unknown = await import(pathToFileURL(join(ROOT, "tools/routing/recovery.mjs")).href);
   function ledger() {
     const directory = mkdtempSync(join(tmpdir(), "upshot-release-contract-"));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
-    return openOwnershipLedger(directory);
+    const store = call(recovery, "openOwnershipLedger", directory);
+    return { id: field(store, "id"), change: (request: unknown) => call(store, "change", request) };
   }
   const source = ledger();
   const destination = ledger();
@@ -196,10 +210,10 @@ test("the installed ledger preserves the diagnostics for null release evidence",
     live: { ...live, initialOwner: { owner: "first", attempt: assignment.attemptId, source: "dispatch" } } });
   const to = { store: destination.id, owner: "second" };
   const stopped = { ...assignment, state: "completed" };
-  const release = { operation: "release", owner: "first", expected: first.token, assignment: stopped, to,
+  const release = { operation: "release", owner: "first", expected: field(first, "token"), assignment: stopped, to,
     authority: { ...authority, owner: "first", operation: "release" },
     live: { ...live, outgoing: { owner: "first", attempt: assignment.attemptId, state: "stopped", source: "harness" },
-      release: { source: "original-release-message", token: first.token, to } } };
+      release: { source: "original-release-message", token: field(first, "token"), to } } };
   const explicitRelease = { name: "Error", message: "Expected an explicit release to the new owner for this checkpoint" };
   assert.throws(() => source.change({ ...release, to: null }), explicitRelease);
   assert.throws(() => source.change({ ...release, live: { ...release.live, release: null } }), explicitRelease);

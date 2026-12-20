@@ -108,7 +108,7 @@ const valuesSchema = z.object({
 type Values = z.infer<typeof valuesSchema>;
 
 function runCapacity(registry: Registry, [action, ...rest]: readonly string[], now: number) {
-  const flags = action === undefined ? undefined : capacityOptions[action];
+  const flags = action !== undefined && Object.hasOwn(capacityOptions, action) ? capacityOptions[action] : undefined;
   if (!flags) {
     throw new Error('Invalid dashboard capacity command.');
   }

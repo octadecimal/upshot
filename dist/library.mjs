@@ -137,7 +137,7 @@ function readLimit(limit, { now, maxAgeMs, observations, reservations, usage }) 
 	const balance = limit.window == null ? null : chooseBalance(observations, now, maxAgeMs);
 	const unit = balance?.unit ?? null;
 	const active = activeReservations(reservations, now);
-	const reserved = active.every((entry) => entry.unit === unit && amount(entry.amount)) ? active.reduce((total, entry) => total + (entry.amount ?? 0), 0) : null;
+	const reserved = active.every((entry) => entry.unit === unit && amount(entry.amount)) ? active.reduce((total, entry) => total + (amount(entry.amount) ? entry.amount : 0), 0) : null;
 	const remaining = balance?.remaining ?? null;
 	let available = null;
 	if (remaining === 0) available = 0;

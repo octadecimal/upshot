@@ -314,19 +314,18 @@ const OFFLINE_GIT = [
 	"core.pager=cat"
 ];
 const GIT_BUFFER = 33554432;
-function gitEnvironment(offline) {
+const GIT_DEADLINE = 3e3;
+function gitEnvironment() {
 	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
-	if (offline) {
-		env["GIT_NO_LAZY_FETCH"] = "1";
-		env["GIT_OPTIONAL_LOCKS"] = "0";
-		env["GIT_TERMINAL_PROMPT"] = "0";
-	}
+	env["GIT_NO_LAZY_FETCH"] = "1";
+	env["GIT_OPTIONAL_LOCKS"] = "0";
+	env["GIT_TERMINAL_PROMPT"] = "0";
 	return env;
 }
 function gitOptions(input, options) {
 	const { maxBuffer = GIT_BUFFER, timeout } = options;
 	return {
-		env: gitEnvironment(true),
+		env: gitEnvironment(),
 		...input === void 0 ? {} : { input },
 		stdio: [
 			input === void 0 ? "ignore" : "pipe",
@@ -335,7 +334,8 @@ function gitOptions(input, options) {
 		],
 		windowsHide: true,
 		maxBuffer,
-		...timeout !== void 0 && Number.isFinite(timeout) && timeout > 0 ? { timeout } : {}
+		killSignal: "SIGKILL",
+		timeout: timeout !== void 0 && Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, GIT_DEADLINE) : GIT_DEADLINE
 	};
 }
 function runGitText(root, args, config = [], options = {}) {
@@ -363,21 +363,7 @@ function runGitBuffer(root, args, input, config = [], options = {}) {
 	});
 }
 function gitRegistrationRoot(path) {
-	return execFileSync("git", [
-		"-C",
-		path,
-		"rev-parse",
-		"--show-toplevel"
-	], {
-		env: gitEnvironment(false),
-		encoding: "utf8",
-		stdio: [
-			"ignore",
-			"pipe",
-			"ignore"
-		],
-		windowsHide: true
-	});
+	return runGitText(path, ["rev-parse", "--show-toplevel"], [], { maxBuffer: 1048576 });
 }
 
 export { runProgram as a, startServerProcess as c, LAUNCHED as d, announceEnding as f, runGitText as i, findProgram as l, openBrowser as n, runPython as o, runGitBuffer as r, runRegistryTool as s, gitRegistrationRoot as t, EXIT_CODES as u };

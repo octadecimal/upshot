@@ -20,10 +20,19 @@ const put = (place: SettingsHome, general: General, revision: string | null) => 
 const prefsOf = (home: string) => prefsSchema.parse(readUiPrefs(join(home, ".upshot-dashboard"))).prefs;
 
 test("v3.5.0 accepts ui-prefs.json after every setting changed, with Plan as the default view", async () => {
-  const reader = readFileSync(new URL("../../../tests/fixtures/v3.5.0/ui-prefs.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  // `git show v3.5.0:tools/dashboard/ui-prefs.mjs` has this hash. Who changes the reader keeps a copy of that one here.
-  assert.equal(createHash("sha256").update(reader).digest("hex"), V350);
-
+  const reader = new URL("../../../tests/fixtures/v3.5.0/ui-prefs.mjs", import.meta.url);
+  const registry = new URL("./registry.mjs", reader);
+  for (const [file, hash] of [
+    [reader, V350],
+    [registry, "dda3bcb27fb6bf5bf28d60ba05f2b676fe71cc1de990ff2e3093711bc2c4cc28"],
+  ] as const) {
+    const text = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+    assert.equal(createHash("sha256").update(text).digest("hex"), hash);
+  }
+  const legacy: unknown = await import(reader.href);
+  const { readUiPrefs: legacyReader } = z.object({
+    readUiPrefs: z.function({ input: [z.string()], output: prefsSchema }),
+  }).parse(legacy);
   const place = await openSettingsHome();
   let { revision } = await get(place);
   for (const timeZone of ["utc", "local"] as const) {
@@ -32,7 +41,7 @@ test("v3.5.0 accepts ui-prefs.json after every setting changed, with Plan as the
         const saved = await put(place, { timeZone, openOnly, view }, revision);
         assert.deepEqual(saved.general, { timeZone, openOnly, view });
         revision = saved.revision;
-        const prefs = prefsOf(place.home);
+        const prefs = legacyReader(join(place.home, ".upshot-dashboard")).prefs;
         assert.deepEqual([prefs.timeZoneMode, prefs.defaultOpenOnly], [timeZone, openOnly]);
         if (view !== "plan") assert.equal(prefs.defaultView, view);
       }
@@ -40,7 +49,7 @@ test("v3.5.0 accepts ui-prefs.json after every setting changed, with Plan as the
   }
   const { general } = await put(place, { timeZone: "utc", openOnly: false, view: "plan" }, revision);
   // 3.5 goes on with the last view that it knows, and 4.0 with Plan.
-  assert.equal(prefsOf(place.home).defaultView, "timeline");
+  assert.equal(legacyReader(join(place.home, ".upshot-dashboard")).prefs.defaultView, "timeline");
   assert.equal(general.view, "plan");
   assert.deepEqual((await get(place)).general, general);
 });
