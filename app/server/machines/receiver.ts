@@ -390,10 +390,15 @@ export class Receiver {
       return [{ grant: grant.id, peer: peerId(sender.key), name: sender.label, status: activity, lastContact: this.#reportSeen.get(grant.id) ?? null }];
     });
     if (!explicit) return listed;
-    return [...listed, ...explicit.senders.filter(id => !listed.some(row => row.peer === id)).map(id => ({
-      grant: id, peer: id, name: peers.find(peer => peerId(peer.key) === id)?.label ?? "Expected sender",
-      status: "awaiting activity", lastContact: null,
-    }))];
+    const missing = explicit.senders.filter(id => !listed.some(row => row.peer === id)).map(id => {
+      const sender = peers.find(peer => peer.role === "receive" && peerId(peer.key) === id);
+      const revoked = sender && grants.some(grant => grant.peer === sender.key && grant.revoked &&
+        (grant.receiver?.id === project || (grant.receiver === null && grant.sender.fingerprint === explicit.fingerprint)));
+      const status = sender === undefined ? "pairing required" : sender.revoked ? "sender revoked"
+        : revoked ? "grant revoked" : "grant required";
+      return { grant: id, peer: id, name: sender?.label ?? "Expected sender", status, lastContact: null };
+    });
+    return [...listed, ...missing];
   }
 
   activity(project: string, refresh = true) {

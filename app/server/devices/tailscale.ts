@@ -16,7 +16,7 @@ export interface Network {
 
 const PORT = "8443";
 const HTTPS = "--https=" + PORT;
-const MISSING = "Install Tailscale on your PC, then try again.";
+const MISSING = "Install Tailscale, then try again.";
 const DENIED = "Tailscale denied the request. Check your permissions and try again.";
 const INVALID = "Could not read Tailscale status. Check Tailscale and try again.";
 const LATE = "Tailscale did not answer in time. Check the connection and try again.";
@@ -79,12 +79,15 @@ function json(text: string): unknown {
 
 export async function inspect(network: Network, signal: AbortSignal, receiver?: { adminPort: number; devicePort: number }) {
   const raw = json(await call(network, ["status", "--json"], signal));
-  if (z.object({ BackendState: z.string() }).parse(raw).BackendState !== "Running") throw new Refused("Sign in to Tailscale on this PC.");
+  if (z.object({ BackendState: z.string() }).parse(raw).BackendState !== "Running") throw new Refused(receiver ? "Sign in to Tailscale on the receiver." : "Sign in to Tailscale on this PC.");
   const { Self, User, CertDomains } = status.parse(raw);
   const owner = User?.[String(Self.UserID)]?.LoginName;
-  if (Self.Tags?.length || !owner || Self.UserID === 0) throw new Refused("This PC is tagged or has no owner. Use a PC with your own Tailscale login.");
+  if (Self.Tags?.length || !owner || Self.UserID === 0) {
+    throw new Refused(receiver ? "The receiver is tagged or has no owner. Use an untagged host with your own Tailscale login."
+      : "This PC is tagged or has no owner. Use a PC with your own Tailscale login.");
+  }
   const dns = Self.DNSName.replace(/\.$/, "");
-  if (!dnsName.safeParse(dns).success || !CertDomains?.includes(dns)) throw new Refused("Enable HTTPS names in Tailscale for this PC.");
+  if (!dnsName.safeParse(dns).success || !CertDomains?.includes(dns)) throw new Refused(receiver ? "Enable HTTPS names in Tailscale for the receiver." : "Enable HTTPS names in Tailscale for this PC.");
   const account = machine.parse({ dns, owner });
   const keyExpiry = receiver ? z.iso.datetime({ offset: true }).nullish().parse(Self.KeyExpiry) ?? null : null;
   const keyExpired = receiver && (Self.Expired === true || (keyExpiry !== null && Date.parse(keyExpiry) <= Date.now()));

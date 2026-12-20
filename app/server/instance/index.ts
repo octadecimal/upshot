@@ -18,6 +18,11 @@ const recordSchema = z.object({
   run: z.object({ id: z.string(), pid: z.int().positive(), control: z.string() }).nullable(),
 });
 
+/** A damaged record still marks a home that was already used by a dashboard. */
+export function hasServerRecord(folder: PrivateFolder): boolean {
+  return folder.read(FILE) !== null;
+}
+
 /** Where the last server listened, and what a command needs to reach the one that runs now. */
 export type ServerRecord = z.infer<typeof recordSchema>;
 

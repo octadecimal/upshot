@@ -5,7 +5,8 @@ report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
 built plan and routing tools, the local cross-machine activity report, and
-opt-in machine pairing, project grants, combined dashboard activity and the private VPS receiver.
+opt-in machine pairing, project grants, combined dashboard activity and the
+private VPS receiver.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -559,8 +560,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
     Replies already sent keep the device name.
 
 - **Private VPS receiver.** The dedicated receiver account reads Tailscale node
-  and Serve status and probes its own verified HTTPS address. The program
-  never applies or removes the external rule. It keeps the configured ports,
+  and Serve status and probes its own verified HTTPS address. It repeats those
+  checks while private access is enabled. The program never applies or removes
+  the external rule. It keeps the configured ports,
   pinned owner and Serve target, project labels and fingerprints, expected sender
   identities, grants and hashed viewer tokens in that account’s private state.
   Reports and combined activity stay in server memory. Paired browsers receive

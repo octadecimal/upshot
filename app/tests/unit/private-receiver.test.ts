@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync } from "node:fs";
 import { test } from "node:test";
 
 import { run } from "../../cli/index.ts";
 import { findServer } from "../../cli/server/index.ts";
+import { openDatabase } from "../../server/database/index.ts";
 import { type Network } from "../../server/devices/index.ts";
 import { openIdentity } from "../../server/identity/index.ts";
-import { readRecord, RECEIVER_FILE } from "../../server/instance/index.ts";
+import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
+import { startServer } from "../../server/listener/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
 import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
@@ -47,6 +49,56 @@ test("activation checks the actual listening inode, configured port and account"
   assert.throws(() => deviceSocket("/var/lib/upshot", 800, { ...activation, env: { ...activation.env, LISTEN_FDS: "2" } }), /one systemd/);
 });
 
+test("a receiver refuses PC records without changing mode or inspecting Tailscale", async () => {
+  const network: Network = {
+    originOf: () => origin,
+    program: () => assert.fail("A wrong-mode home must not inspect Tailscale."),
+    probe: () => assert.fail("A wrong-mode home must not probe Tailscale."),
+  };
+  const options = { built: build, adminPort: 8231, devicePort: 800, network, socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
+  for (const seed of ["server", "damaged server", "phone access", "sharing", "sharing label"] as const) {
+    const home = newHome();
+    const folder = openPrivateFolder(home, { create: true });
+    let stateFile: string;
+    switch (seed) {
+      case "server":
+        stateFile = "server.json";
+        writeRecord(folder, { port: 8230, run: null });
+        break;
+      case "damaged server":
+        stateFile = "server.json";
+        folder.write(stateFile, "{");
+        break;
+      case "phone access": {
+        stateFile = "dashboard.sqlite";
+        const database = openDatabase(folder.path);
+        try { database.write("devices", sql => sql.prepare("INSERT INTO phone_access VALUES (1, ?)").run(JSON.stringify("blocked"))); }
+        finally { database.close(); }
+        break;
+      }
+      case "sharing":
+      case "sharing label":
+        stateFile = "machines.json";
+        new MachineStore(home).change(state => {
+          state.label = "Fixture PC";
+          if (seed === "sharing") state.peers.push({
+            key: openIdentity(openPrivateFolder(newHome(), { create: true })).publicKey,
+            label: "Fixture sender", role: "receive", origin, relationship: "a1648d27-7543-41fe-8f3c-33207aa319e5",
+            revoked: false, notify: false,
+          });
+        });
+        break;
+    }
+    const before: Buffer = readFileSync(folder.file(stateFile));
+    await assert.rejects(async () => {
+      const unexpected = await startReceiver({ ...options, home });
+      await unexpected.stop();
+    }, /dedicated home|separate dedicated account/, seed);
+    assert.equal(folder.read(RECEIVER_FILE), null);
+    assert.deepEqual(readFileSync(folder.file(stateFile)), before);
+  }
+});
+
 test("a private receiver keeps viewer, sender and command access separate and merges two consented installations", async t => {
   const home = newHome();
   const bind = createServer();
@@ -57,6 +109,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await new Promise<void>((resolve, reject) => { bind.close(error => error ? reject(error) : resolve()); });
   const checked: string[] = [];
   let login = owner;
+  let backend = "Running";
   let tags: string[] = [];
   let funnel = false;
   let allowed = true;
@@ -70,7 +123,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
       checked.push(args.join(" "));
       if (!allowed) throw new Error("denied");
       switch (args.join(" ")) {
-        case "status --json": return JSON.stringify({ BackendState: "Running", Self: { DNSName: "receiver.example.ts.net.", UserID: 1, Tags: tags, KeyExpiry: expires },
+        case "status --json": return JSON.stringify({ BackendState: backend, Self: { DNSName: "receiver.example.ts.net.", UserID: 1, Tags: tags, KeyExpiry: expires },
           User: { "1": { LoginName: login } }, CertDomains: ["receiver.example.ts.net"] });
         case "serve status --json": return JSON.stringify({
           ...(target === null ? {} : { TCP: { "8443": { HTTPS: true } }, Web: { [host]: { Handlers: { "/": { Proxy: target } } } } }),
@@ -112,6 +165,9 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/command/ticket" }), false);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: { ...controls, "x-forwarded-for": "127.0.0.1" } })).statusCode, 403);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: localHeaders })).statusCode, 401);
+  backend = "NeedsLogin";
+  assert.match((await configure(preview)).problem ?? "", /sign in.*receiver/i);
+  backend = "Running";
   login = "different@example.test";
   assert.match((await configure(preview)).problem ?? "", /owner/);
   login = owner;
@@ -143,6 +199,9 @@ test("a private receiver keeps viewer, sender and command access separate and me
     const { code } = await command({ action: "viewer-code" });
     assert.ok(code);
     assert.equal((await pair(code, name, { ...headers, "tailscale-user-login": "other@example.test" })).statusCode, 403);
+    const wrong = await pair(code === "AAAAAA" ? "BBBBBB" : "AAAAAA", name);
+    assert.equal(wrong.statusCode, 403);
+    assert.match(wrong.body, /check the code on the receiver/i);
     const viewer = await pair(code, name);
     assert.equal(viewer.statusCode, 200);
     tokens.push(signInSchema.parse(viewer.json()).token);
@@ -202,7 +261,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.equal(overview?.name, "overview");
     const row = sections.find(section => section.name === `project:${project}`);
     assert.ok(row && "tasks" in row.data);
-    return { count: overview.data.activeCount, tasks: row.data.tasks };
+    return { count: overview.data.activeCount, tasks: row.data.tasks, sources: row.data.sharing?.sources };
   };
   assert.deepEqual((await active()).count, { coverage: "incomplete", verified: 0 });
   assert.deepEqual(await Promise.all([send(0), send(1)]), [true, true]);
@@ -231,19 +290,29 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await arrived.promise;
   try {
     await command({ action: "revoke", id: left.grant });
+    const revoked = await active();
+    assert.deepEqual(revoked.count, { coverage: "incomplete", verified: 1 });
+    assert.equal(revoked.sources?.find(source => source.name === "Desktop")?.status, "grant revoked");
   } finally {
     pauseDesktop = undefined;
     continueSend.resolve(undefined);
   }
   assert.equal(await late, false);
   assert.equal(await send(0), false);
-  assert.equal((await active()).count.verified, 1);
+  const incomplete = await active();
+  assert.deepEqual(incomplete.count, { coverage: "incomplete", verified: 1 });
+  assert.equal(incomplete.sources?.find(source => source.name === "Desktop")?.status, "grant required");
+  const desktop = senders[0];
+  assert.ok(desktop);
+  await command({ action: "revoke", id: peerId(desktop.key.publicKey) });
+  assert.equal((await active()).sources?.find(source => source.name === "Desktop")?.status, "sender revoked");
   const remaining = senders[1];
   assert.ok(remaining);
   assert.equal((await command({ action: "project-expect", id: project, senders: [peerId(remaining.key.publicKey)] })).error, undefined);
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 1 });
   await command({ action: "project-remove", id: project });
-  const recreated = await command(addition);
+  const recreated = await command({ ...addition, senders: [peerId(remaining.key.publicKey)] });
+  assert.ok(recreated.project);
   assert.notEqual(recreated.project, project);
   assert.equal(await send(1), false);
   const stream = await readStream(site, token);
@@ -264,6 +333,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
   expires = "2000-01-01T00:00:00Z";
   assert.match((await status()).access.problem ?? "", /expired/);
   expires = null;
+  workingProbe = false;
+  const failed = await status();
+  assert.equal(failed.access.address, null);
+  assert.match(failed.access.problem ?? "", /self-probe/);
+  workingProbe = true;
   assert.equal((await status()).access.address, origin);
   target = local;
   assert.equal((await status()).access.address, null);
@@ -277,9 +351,39 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.ok(checked.every(cmd => cmd === "status --json" || cmd === "serve status --json"));
   assert.equal((await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build })).code, 1);
   await site.stop();
+  await assert.rejects(startServer({ home, folder: build }), /configured for the private receiver/);
+  for (const args of [["status"], ["reset", "--confirm"]]) {
+    const wrong = await run(["dashboard", "machines", ...args], { home, folder: build });
+    assert.equal(wrong.code, 1);
+    assert.match(wrong.stderr, /use dashboard receiver/i);
+  }
+  for (const change of [{ adminPort: adminPort === 8232 ? 8233 : 8232 }, { devicePort: 801 }]) {
+    await assert.rejects(startReceiver({ ...options, ...change }), /ports differ/);
+  }
+  const occupant = createServer();
+  await new Promise<void>((resolve, reject) => { occupant.once("error", reject).listen(adminPort, "127.0.0.1", resolve); });
+  try {
+    await assert.rejects(startReceiver(options), { code: "EADDRINUSE" });
+    assert.ok(occupant.listening);
+  } finally {
+    await new Promise<void>(resolve => { occupant.close(() => { resolve(); }); });
+  }
+  const keyPath = privateDir.file("installation-key.pem");
+  const heldKey = privateDir.file("fixture-held-key.pem");
+  renameSync(keyPath, heldKey);
+  mkdirSync(keyPath);
+  try {
+    const interrupted = await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build });
+    assert.equal(interrupted.code, 1);
+    await assert.rejects(startReceiver(options), /previous sharing reset is incomplete/);
+  } finally {
+    rmdirSync(keyPath);
+    renameSync(heldKey, keyPath);
+  }
   const reset = await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build });
   assert.equal(reset.code, 0, reset.stderr);
   site = await startReceiver(options);
+  assert.equal((await admin()).address, local);
   const afterReset = await status();
   assert.notEqual(afterReset.machines.identity, receiverIdentity);
   assert.deepEqual(afterReset.projects, []);

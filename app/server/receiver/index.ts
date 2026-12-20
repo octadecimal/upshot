@@ -11,7 +11,7 @@ import { type Network, Pairing } from "../devices/index.ts";
 import { openEvents } from "../events/index.ts";
 import { emptyBody, noBody, Problem, route, routeWithoutSession } from "../http/index.ts";
 import { openIdentity, randomText } from "../identity/index.ts";
-import { readRecord, takeLock, writeRecord } from "../instance/index.ts";
+import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { createServer } from "../listener/index.ts";
 import { openLog } from "../log/index.ts";
 import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, sharingStatus } from "../machines/index.ts";
@@ -77,12 +77,13 @@ export async function startReceiver(options: Options) {
     if (resetOutstanding(folder)) throw new Error("The previous sharing reset is incomplete.");
     const config = loadReceiver(folder, requested);
     const store = new MachineStore(home);
-    if (store.read().receiverProjects === undefined && readRecord(folder)) throw new Error("Use a dedicated home without PC dashboard state.");
-    store.change(state => {
-      if (state.receiverProjects === undefined && (state.peers.length || state.grants.length || state.correlations.length)) {
-        throw new Error("Use a dedicated home without PC machine sharing state.");
-      }
-    });
+    const saved = store.read();
+    if (hasServerRecord(folder) && (!receiverConfigured(folder) || saved.receiverProjects === undefined)) {
+      throw new Error("Use a dedicated home without PC dashboard state.");
+    }
+    if (saved.receiverProjects === undefined && (saved.label !== null || saved.peers.length || saved.grants.length || saved.correlations.length)) {
+      throw new Error("Use a dedicated home without PC machine sharing state.");
+    }
     const database = opened = openDatabase(folder.path);
     stop.add("database", () => database.close());
     if (database.read(sql => sql.prepare("SELECT settings FROM phone_access").get())) {
@@ -94,7 +95,7 @@ export async function startReceiver(options: Options) {
     const identity = openIdentity(folder);
     const sections = new SectionStore(now);
     const receiver = new Receiver(store, identity, now);
-    const paired = new Pairing(database, now, () => undefined);
+    const paired = new Pairing(database, now, () => undefined, "the receiver");
     const refresh = combinedView(store, receiver, sections, now);
     const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {
       receiver.disconnect();

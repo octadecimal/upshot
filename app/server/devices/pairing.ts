@@ -29,13 +29,15 @@ export class Pairing {
   readonly #changed: () => void;
   readonly #active = new Map<string, Active>();
   #state: State = { kind: "idle" };
+  readonly #codePlace: string;
   #tries = 0;
   #timer: NodeJS.Timeout | undefined;
 
-  constructor(database: Database, now: () => number, changed: () => void) {
+  constructor(database: Database, now: () => number, changed: () => void, codePlace = "your PC") {
     this.#database = database;
     this.#now = now;
     this.#changed = changed;
+    this.#codePlace = codePlace;
   }
 
   get state(): State {
@@ -66,7 +68,7 @@ export class Pairing {
     if (state.kind !== "active") throw new Problem(404, "not-found", "This server has nothing at that address.");
     if (!timingSafeEqual(digest(state.code), digest(code))) {
       if (++this.#tries >= 5) this.#set({ kind: "cancelled" });
-      throw new Problem(403, "wrong-code", "That code did not match. Check the code on your PC.");
+      throw new Problem(403, "wrong-code", `That code did not match. Check the code on ${this.#codePlace}.`);
     }
     const token = randomText();
     const now = this.#now();
