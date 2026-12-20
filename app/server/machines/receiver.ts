@@ -64,7 +64,7 @@ export class Receiver {
     if (!this.#budget(known ? client + "/admission" : "unverified", known ? 240 : 60)) throw new Refused("Machine requests exceeded their limit.");
     if (!authentic(address, input)) throw new Refused("Machine pairing or proof refused.");
     if (input.hello.server !== this.#identity.publicKey) return refusal(this.#identity, address, input);
-    const pairing = scope.kind === "pair" && this.#invite?.origin === address && this.#invite.until > now && (!peer || (peer.revoked && !peer.notify));
+    const pairing = scope.kind === "pair" && this.#invite?.origin === address && this.#invite.until > now && (!peer || peer.revoked);
     if (!known && !pairing && scope.kind !== "peer") throw new Refused("Machine pairing or proof refused.");
     const scopeKey = JSON.stringify(scope);
     const sessions = [...this.#sessions.values()];
@@ -111,7 +111,7 @@ export class Receiver {
       }
       const old = state.peers.findIndex(peer => peer.key === key);
       const previous = state.peers[old];
-      if (previous && (!previous.revoked || previous.notify || previous.acknowledge)) throw new Refused("The old relationship must be revoked before pairing again.");
+      if (previous && (!previous.revoked || previous.relationship === message.relationship)) throw new Refused("The old relationship must be revoked before pairing again.");
       if (!previous && state.peers.length >= PEER_LIMIT) throw new Refused("The receiver's machine limit is full.");
       const { relationship } = message;
       const paired = { key, label: message.label, role: "receive", origin: address, revoked: false, notify: false, relationship } as const;

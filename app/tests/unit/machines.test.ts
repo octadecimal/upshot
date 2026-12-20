@@ -295,7 +295,7 @@ test("transient origin reads pause both ends without losing approvals or correla
       writeFileSync(config, "[broken");
       assert.equal(await fixture.sender.sendReport(grant, payload), false);
       await fixture.sender.poll();
-      assert.deepEqual(fixture.receiver.latest(), []);
+      assert.equal(fixture.receiver.latest().length, project === local ? 0 : 1);
       assert.equal(fixture.a.read().grants[0]?.revoked, false);
       assert.equal(fixture.b.read().grants[0]?.revoked, false);
       assert.equal(fixture.a.read().correlations[0]?.key, key);
@@ -327,6 +327,26 @@ test("a proven session is consumed before opening its one permitted envelope", a
   await assert.rejects(fixture.receiver.exchange(destination, malformed));
   const valid = await session.seal("request", 1, { action: "check" });
   await assert.rejects(fixture.receiver.exchange(destination, valid), /expired|replayed/i);
+});
+
+test("a fresh invitation recovers when neither pairing confirmation reached the sender", async t => {
+  const f = pairedFixture(t);
+  const lost: Transport = async (address, path, body, signal) => {
+    const result = await f.transport(address, path, body, signal);
+    if (path === paths.exchange) throw new Error("Fixture lost the response.");
+    return result;
+  };
+  const sender = new Sender(f.b, f.senderKey, lost, f.now);
+  t.after(() => sender.close());
+  await assert.rejects(sender.pair(f.receiver.invite(destination, "Office"), "Laptop"), /lost the response/i);
+  assert.equal(f.a.read().peers.length, 1);
+  assert.equal(f.b.read().peers.length, 0);
+  f.a.revoke(peerId(f.senderKey.publicKey));
+  const before = f.a.read().peers[0]?.relationship;
+  await f.pair();
+  assert.notEqual(f.a.read().peers[0]?.relationship, before);
+  assert.equal(f.a.read().peers[0]?.relationship, f.b.read().peers[0]?.relationship);
+  assert.deepEqual(f.a.read().grants, []);
 });
 
 test("receiver caps pending grants per peer and reclaims acknowledged revocations", async t => {

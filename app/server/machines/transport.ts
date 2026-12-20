@@ -62,6 +62,7 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
     if (!endpoints.has(path)) throw new Error("Unknown machine endpoint.");
     const payload = Buffer.from(JSON.stringify(body));
     if (payload.length > LIMIT) throw new Error("Machine request is too large.");
+    const expires = performance.now() + timeout;
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
     deadline.throwIfAborted();
     let cancel: (() => void) | undefined;
@@ -69,7 +70,6 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
       return await new Promise((resolve, reject) => {
         const chunks: Buffer[] = [];
         let total = 0;
-        let connection: Connection | undefined;
         let sent = false;
         let ended = false;
         let verified = false;
@@ -77,17 +77,17 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
           if (ended) return;
           ended = true;
           reject(new Error("The private receiver did not answer. Check its HTTPS address, Tailscale and machine sharing status."));
-          connection?.close();
+          connection.close();
         };
         cancel = failed;
         deadline.addEventListener("abort", failed, { once: true });
-        connection = connect(new URL(path, address), address, payload.length, deadline, {
+        const connection = connect(new URL(path, address), address, payload.length, deadline, {
           secured: remote => {
             try {
               deadline.throwIfAborted();
-              if (!remote || !tailnetAddress(remote) || !ready()) { failed(); return; }
+              if (!remote || !tailnetAddress(remote) || !ready() || performance.now() >= expires) { failed(); return; }
               sent = true;
-              connection?.send(payload);
+              connection.send(payload);
             } catch { failed(); }
           },
           status: code => {

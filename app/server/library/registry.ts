@@ -148,7 +148,7 @@ export function openRegistry(home = homedir()) {
     const input = readLocalJson(join(directory, name));
     if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
     const entry = registrationSchema.safeParse(input).data;
-    if (entry === undefined || resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
+    if (!entry?.path || resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
       throw new Error('Invalid dashboard registration.');
     }
     return entry;
