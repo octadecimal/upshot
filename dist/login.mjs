@@ -7,8 +7,9 @@ import fs, { appendFileSync, lstatSync, mkdtempSync, realpathSync, statSync } fr
 import { basename, dirname, join, relative } from "node:path";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { rm } from "node:fs/promises";
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomInt, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { connect } from "node:net";
 
 // server/private-folder/index.ts
 const PARTS = [".upshot-dashboard", "app"];
@@ -547,6 +548,46 @@ function openIdentity(folder) {
 	const identity = new Identity();
 	folder.write(FILE$2, identity.toPem());
 	return identity;
+}
+
+// server/port/index.ts
+const HOST = "127.0.0.1";
+const ATTEMPTS = 20;
+const LOOK_DEADLINE = 1e3;
+function randomPort() {
+	return randomInt(2e4, 3e4);
+}
+async function listenOnFreePort(listen, saved, pickPort = randomPort) {
+	for (let attempt = 1, port = saved ?? pickPort(); attempt <= ATTEMPTS; attempt += 1, port = pickPort()) {
+		if (await isAnswered(port)) continue;
+		try {
+			await listen(port);
+			return port;
+		} catch (error) {
+			if (!(error instanceof Error && "code" in error && (error.code === "EADDRINUSE" || error.code === "EACCES"))) throw error;
+		}
+	}
+	throw Object.assign(/* @__PURE__ */ new Error("Every port that the dashboard's server tried is taken."), { code: "EADDRINUSE" });
+}
+async function isAnswered(port, timeout = LOOK_DEADLINE) {
+	const { promise, resolve } = Promise.withResolvers();
+	const socket = connect({
+		host: HOST,
+		port
+	});
+	socket.on("connect", () => {
+		resolve(true);
+	});
+	socket.on("error", (error) => {
+		resolve(!("code" in error && error.code === "ECONNREFUSED"));
+	});
+	const deadline = setTimeout(() => {
+		resolve(true);
+	}, timeout);
+	const answered = await promise;
+	clearTimeout(deadline);
+	socket.destroy();
+	return answered;
 }
 
 // shared/settings.ts
@@ -3400,4 +3441,4 @@ function problemOf(folder, state) {
 	return isGone(state.node) ? "node-missing" : null;
 }
 
-export { randomText as $, optionSchema as A, readLegacyServer as At, generalSchema as B, addChecks as C, writeRecord as Ct, openLog as D, isDemoHome as Dt, noLog as E, createDemoHome as Et, pairRequest as F, readingRemovalSchema as G, learningForgetSchema as H, phoneStatus as I, routingCheckSchema as J, readingsSchema as K, serverSectionSchema as L, DatabaseRefused as M, replace as Mt, openDatabase as N, Problem as O, removeDemoHome as Ot, devicesSectionSchema as P, openIdentity as Q, DEFAULT_GENERAL as R, routeWithoutSession as S, readRecord as St, codeOf as T, clearDemoHome as Tt, learningResetSchema as U, learningChangeSchema as V, readingChangeSchema as W, routingValuesSchema as X, routingClearSchema as Y, Identity as Z, storageRefusal as _, hasFailed as _t, LoginRefused as a, problemSchema as at, noBody as b, nameOf as bt, Quota as c, randomTextSchema as ct, seedInbox as d, installBuild as dt, readIdentity as et, findCheckout as f, judge as ft, Refused as g, changeState as gt, checkAnswerable as h, tryEach as ht, turnOn as i, TICKET_NAME as it, questionTextSchema as j, removeFile as jt, inboxSectionSchema as k, openPrivateFolder as kt, ReaderStore as l, sessionSchema as lt, Inbox as m, messagesOf as mt, loginEntry as n, SESSION_ENDED as nt, addReadings as o, proofRequestSchema as ot, planReader as p, removeInstalled as pt, routingChangeSchema as q, readStartup as r, SIGNED_OUT$1 as rt, openQuota as s, proofSchema as st, describeUnavailable as t, SERVER_STOPPING as tt, openInbox as u, signInRequestSchema as ut, addRoutes as v, readState as vt, refuseUnreadable as w, takeLock as wt, route as x, readBuild as xt, emptyBody as y, buildOf as yt, generalChangeSchema as z };
+export { listenOnFreePort as $, optionSchema as A, isDemoHome as At, generalSchema as B, addChecks as C, nameOf as Ct, openLog as D, takeLock as Dt, noLog as E, writeRecord as Et, pairRequest as F, replace as Ft, readingRemovalSchema as G, learningForgetSchema as H, phoneStatus as I, routingCheckSchema as J, readingsSchema as K, serverSectionSchema as L, DatabaseRefused as M, openPrivateFolder as Mt, openDatabase as N, readLegacyServer as Nt, Problem as O, clearDemoHome as Ot, devicesSectionSchema as P, removeFile as Pt, isAnswered as Q, DEFAULT_GENERAL as R, routeWithoutSession as S, buildOf as St, codeOf as T, readRecord as Tt, learningResetSchema as U, learningChangeSchema as V, readingChangeSchema as W, routingValuesSchema as X, routingClearSchema as Y, HOST as Z, storageRefusal as _, messagesOf as _t, LoginRefused as a, SESSION_ENDED as at, noBody as b, hasFailed as bt, Quota as c, problemSchema as ct, seedInbox as d, randomTextSchema as dt, Identity as et, findCheckout as f, sessionSchema as ft, Refused as g, removeInstalled as gt, checkAnswerable as h, judge as ht, turnOn as i, SERVER_STOPPING as it, questionTextSchema as j, removeDemoHome as jt, inboxSectionSchema as k, createDemoHome as kt, ReaderStore as l, proofRequestSchema as lt, Inbox as m, installBuild as mt, loginEntry as n, randomText as nt, addReadings as o, SIGNED_OUT$1 as ot, planReader as p, signInRequestSchema as pt, routingChangeSchema as q, readStartup as r, readIdentity as rt, openQuota as s, TICKET_NAME as st, describeUnavailable as t, openIdentity as tt, openInbox as u, proofSchema as ut, addRoutes as v, tryEach as vt, refuseUnreadable as w, readBuild as wt, route as x, readState as xt, emptyBody as y, changeState as yt, generalChangeSchema as z };

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { A as readerProviderSchema, C as describeReaderProblem, F as lineSchema, H as describeBuild, I as planNameSchema, L as providerSchema, M as windowName, R as sliceRefSchema, S as READER_PROVIDERS, V as readBuildInfo, j as scopeSchema, r as pathCleaner, s as isRegistered, z as textSchema } from "./builder.mjs";
 import { existsSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
-import { $ as randomText, A as optionSchema, At as readLegacyServer, Dt as isDemoHome, E as noLog, Et as createDemoHome, I as phoneStatus, N as openDatabase, Ot as removeDemoHome, St as readRecord, _ as storageRefusal, _t as hasFailed, at as problemSchema, bt as nameOf$1, c as Quota, ct as randomTextSchema, dt as installBuild, et as readIdentity, f as findCheckout, ft as judge, g as Refused, gt as changeState, h as checkAnswerable, ht as tryEach, i as turnOn, it as TICKET_NAME, j as questionTextSchema, jt as removeFile, kt as openPrivateFolder, lt as sessionSchema, m as Inbox, mt as messagesOf, n as loginEntry, p as planReader, pt as removeInstalled, r as readStartup, st as proofSchema, t as describeUnavailable, tt as SERVER_STOPPING, vt as readState, wt as takeLock, xt as readBuild, yt as buildOf } from "./login.mjs";
+import { A as optionSchema, At as isDemoHome, Ct as nameOf$1, Dt as takeLock, E as noLog, I as phoneStatus, Mt as openPrivateFolder, N as openDatabase, Nt as readLegacyServer, Pt as removeFile, Q as isAnswered, St as buildOf, Tt as readRecord, _ as storageRefusal, _t as messagesOf, bt as hasFailed, c as Quota, ct as problemSchema, dt as randomTextSchema, f as findCheckout, ft as sessionSchema, g as Refused, gt as removeInstalled, h as checkAnswerable, ht as judge, i as turnOn, it as SERVER_STOPPING, j as questionTextSchema, jt as removeDemoHome, kt as createDemoHome, m as Inbox, mt as installBuild, n as loginEntry, nt as randomText, p as planReader, r as readStartup, rt as readIdentity, st as TICKET_NAME, t as describeUnavailable, ut as proofSchema, vt as tryEach, wt as readBuild, xt as readState, yt as changeState } from "./login.mjs";
 import { parseArgs } from "node:util";
 import { a as startServerProcess, s as EXIT_CODES, t as openBrowser } from "./programs.mjs";
 import { basename, join, resolve } from "node:path";
@@ -213,10 +213,13 @@ async function unlessStopping(request) {
 async function waitFor(deadline, look) {
 	const end = performance.now() + deadline;
 	for (;;) {
-		const result = await look();
+		const remaining = end - performance.now();
+		if (remaining <= 0) return null;
+		const result = await look(remaining);
 		if (result !== null) return result;
-		if (performance.now() >= end) return null;
-		await setTimeout$1(LOOK_AGAIN$1);
+		const left = end - performance.now();
+		if (left <= 0) return null;
+		await setTimeout$1(Math.min(LOOK_AGAIN$1, left));
 	}
 }
 async function hasStopped(home) {
@@ -238,44 +241,12 @@ function noAnswerFrom({ address, pid }) {
 	return `Something holds ${address}/ and does not answer. The dashboard's server was process ${String(pid)}. End it if it still runs, then try again.`;
 }
 
-// cli/server/legacy.ts
-const record = object({
-	type: literal("server-started"),
-	host: literal("127.0.0.1"),
-	url_host: _enum(["localhost", "127.0.0.1"]),
-	port: int().min(1).max(65535),
-	url: string()
-});
-const STOPPED = object({ status: literal("stopping") });
-const PROBLEM = "Could not confirm that the 3.x dashboard stopped. Stop it with the old plugin and try again. Nothing started.";
-async function stopLegacy(home) {
-	try {
-		const text = readLegacyServer(home);
-		if (text === null) return null;
-		const info = record.parse(JSON.parse(text));
-		const key = new URL(info.url).searchParams.get("key");
-		if (!key || !/^[a-f0-9]{64}$/.test(key) || info.url !== `http://${info.url_host}:${String(info.port)}/?key=${key}`) return PROBLEM;
-		const connection = new Loopback(info.port);
-		try {
-			const answer = await connection.stopLegacy(key);
-			if (answer.status !== 202 || !STOPPED.safeParse(answer.body).success) return PROBLEM;
-		} finally {
-			connection.close();
-		}
-		return await waitFor(3e3, () => Promise.resolve(readLegacyServer(home) === null ? true : null)) ? null : PROBLEM;
-	} catch {
-		return PROBLEM;
-	}
-}
-
 // cli/server/bring-up.ts
 const START_DEADLINE = 15e3;
 const LAUNCHER_DEADLINE = 4e4;
 const START_AGAIN = 1e3;
 async function bringUp(context, { force, launched = false, use }) {
 	const { home, folder } = context;
-	const problem = await stopLegacy(home);
-	if (problem !== null) return { problem };
 	const own = openPrivateFolder(home, { create: true });
 	const plugin = readBuild(folder);
 	const begin = Date.now();
@@ -391,6 +362,55 @@ function notStarted(code, own) {
 	}
 }
 
+// cli/server/legacy.ts
+const record = object({
+	type: literal("server-started"),
+	host: literal("127.0.0.1"),
+	url_host: _enum(["localhost", "127.0.0.1"]),
+	port: int().min(1).max(65535),
+	url: string()
+});
+const stopping = object({ status: literal("stopping") });
+const INVALID = "The 3.x dashboard record at ~/.upshot-dashboard/preview/state/server-info is unreadable or invalid. After checking that the old dashboard is stopped, rename the record and try again. Nothing started.";
+const BUSY = "The 3.x dashboard may still be running. Stop it with the old plugin or restart this PC, then try again. Nothing started.";
+async function stopLegacy(home) {
+	let port;
+	let key;
+	try {
+		const text = readLegacyServer(home);
+		if (text === null) return null;
+		const info = record.parse(JSON.parse(text));
+		port = info.port;
+		key = new URL(info.url).searchParams.get("key") ?? "";
+		if (!/^[a-f0-9]{64}$/.test(key) || info.url !== `http://${info.url_host}:${String(port)}/?key=${key}`) return INVALID;
+	} catch {
+		return INVALID;
+	}
+	const connection = new Loopback(port);
+	try {
+		const answer = await connection.stopLegacy(key);
+		const accepted = stopping.safeParse(answer.body).success;
+		if (!accepted && [
+			200,
+			404,
+			405
+		].includes(answer.status)) return null;
+		if (answer.status !== 202 || !accepted) return BUSY;
+	} catch (error) {
+		return error instanceof NoAnswer && error.reason === "refused" ? null : BUSY;
+	} finally {
+		connection.close();
+	}
+	try {
+		return await waitFor(3e3, async (remaining) => {
+			if (readLegacyServer(home) !== null || await isAnswered(port, remaining)) return null;
+			return true;
+		}) ? null : BUSY;
+	} catch {
+		return BUSY;
+	}
+}
+
 // cli/dashboard/index.ts
 const ticketSchema = object({ ticket: randomTextSchema });
 const dashboardCommand = (args, context) => {
@@ -424,6 +444,8 @@ function openWith(args, context) {
 	}, noOpen === true ? () => Promise.resolve(false) : openBrowser);
 }
 async function open$1(context, force, show) {
+	const problem = await stopLegacy(context.home);
+	if (problem !== null) return failed(problem);
 	const ready = await bringUp(context, {
 		force,
 		use: (server) => unlessGone(() => server.tell("/api/command/ticket", ticketSchema))
@@ -1275,6 +1297,8 @@ const startupCommand = (args, context) => {
 	}
 };
 async function enable(context, force) {
+	const problem = await stopLegacy(context.home);
+	if (problem !== null) return failed(problem);
 	const own = openPrivateFolder(context.home, { create: true });
 	const entry = context.login ?? loginEntry(own, context.home);
 	if (entry.unavailable !== null) return failed(describeUnavailable(entry.unavailable));

@@ -4,13 +4,12 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { homedir, userInfo } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { t as require_fastify } from "./fastify.mjs";
-import { $ as randomText, B as generalSchema, C as addChecks, Ct as writeRecord, D as openLog, Dt as isDemoHome, E as noLog, F as pairRequest, G as readingRemovalSchema, H as learningForgetSchema, J as routingCheckSchema, K as readingsSchema, L as serverSectionSchema, Mt as replace, N as openDatabase, O as Problem, Ot as removeDemoHome, P as devicesSectionSchema, Q as openIdentity, R as DEFAULT_GENERAL, S as routeWithoutSession, St as readRecord, T as codeOf, Tt as clearDemoHome, U as learningResetSchema, V as learningChangeSchema, W as readingChangeSchema, X as routingValuesSchema, Y as routingClearSchema, Z as Identity, a as LoginRefused, b as noBody, d as seedInbox, i as turnOn, jt as removeFile, k as inboxSectionSchema, kt as openPrivateFolder, l as ReaderStore, n as loginEntry, nt as SESSION_ENDED, o as addReadings, ot as proofRequestSchema, pt as removeInstalled, q as routingChangeSchema, r as readStartup, rt as SIGNED_OUT, s as openQuota, st as proofSchema, u as openInbox, ut as signInRequestSchema, v as addRoutes, vt as readState, w as refuseUnreadable, wt as takeLock, x as route, y as emptyBody, z as generalChangeSchema } from "./login.mjs";
+import { $ as listenOnFreePort, At as isDemoHome, B as generalSchema, C as addChecks, D as openLog, Dt as takeLock, E as noLog, Et as writeRecord, F as pairRequest, Ft as replace, G as readingRemovalSchema, H as learningForgetSchema, J as routingCheckSchema, K as readingsSchema, L as serverSectionSchema, Mt as openPrivateFolder, N as openDatabase, O as Problem, Ot as clearDemoHome, P as devicesSectionSchema, Pt as removeFile, R as DEFAULT_GENERAL, S as routeWithoutSession, T as codeOf, Tt as readRecord, U as learningResetSchema, V as learningChangeSchema, W as readingChangeSchema, X as routingValuesSchema, Y as routingClearSchema, Z as HOST, a as LoginRefused, at as SESSION_ENDED, b as noBody, d as seedInbox, et as Identity, gt as removeInstalled, i as turnOn, jt as removeDemoHome, k as inboxSectionSchema, l as ReaderStore, lt as proofRequestSchema, n as loginEntry, nt as randomText, o as addReadings, ot as SIGNED_OUT, pt as signInRequestSchema, q as routingChangeSchema, r as readStartup, s as openQuota, tt as openIdentity, u as openInbox, ut as proofSchema, v as addRoutes, w as refuseUnreadable, x as route, xt as readState, y as emptyBody, z as generalChangeSchema } from "./login.mjs";
 import { B as timeSchema, F as lineSchema, L as providerSchema, N as countSchema$1, O as quotaSectionSchema, P as hashSchema, V as readBuildInfo, a as overviewSectionSchema, c as readRegistrations, d as versionKey, f as readPlan, i as overviewOf, l as storeFolder, n as readPlanSet, o as projectSectionSchema, p as isSameSource, s as isRegistered, v as planDocumentSchema, x as planTextQuerySchema } from "./builder.mjs";
 import { _ as normalizePoolId, g as listCapacity, h as describePoolIdentity, i as buildDashboardInsights, m as clearCapacity, n as readUiPrefs, r as writeUiPrefs, s as parseRoutingPreferences, t as openLearningStore, w as canonicalPath, y as saveCapacity } from "./library.mjs";
 import { Worker } from "node:worker_threads";
 import { i as scanSchema, n as messageSchema, t as builtProjectSchema } from "./protocol.mjs";
 import fs, { existsSync, lstatSync, mkdirSync, realpathSync, watch, writeFileSync } from "node:fs";
-import { connect } from "node:net";
 import { request as request$1 } from "node:https";
 import { n as runProgram, o as findProgram, s as EXIT_CODES } from "./programs.mjs";
 import { once } from "node:events";
@@ -1936,46 +1935,6 @@ function openDataCore({ home, build, version, runId = randomUUID(), workerFile =
 	};
 }
 const WORKER$1 = join(import.meta.dirname, "worker.mjs");
-
-// server/port/index.ts
-const HOST = "127.0.0.1";
-const ATTEMPTS = 20;
-const LOOK_DEADLINE = 1e3;
-function randomPort() {
-	return randomInt(2e4, 3e4);
-}
-async function listenOnFreePort(listen, saved, pickPort = randomPort) {
-	for (let attempt = 1, port = saved ?? pickPort(); attempt <= ATTEMPTS; attempt += 1, port = pickPort()) {
-		if (await isAnswered(port)) continue;
-		try {
-			await listen(port);
-			return port;
-		} catch (error) {
-			if (!(error instanceof Error && "code" in error && (error.code === "EADDRINUSE" || error.code === "EACCES"))) throw error;
-		}
-	}
-	throw Object.assign(/* @__PURE__ */ new Error("Every port that the dashboard's server tried is taken."), { code: "EADDRINUSE" });
-}
-async function isAnswered(port) {
-	const { promise, resolve } = Promise.withResolvers();
-	const socket = connect({
-		host: HOST,
-		port
-	});
-	socket.on("connect", () => {
-		resolve(true);
-	});
-	socket.on("error", (error) => {
-		resolve(!("code" in error && error.code === "ECONNREFUSED"));
-	});
-	const deadline = setTimeout(() => {
-		resolve(true);
-	}, LOOK_DEADLINE);
-	const answered = await promise;
-	clearTimeout(deadline);
-	socket.destroy();
-	return answered;
-}
 
 // server/devices/pairing.ts
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
