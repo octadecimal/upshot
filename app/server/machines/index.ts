@@ -1,0 +1,118 @@
+import { z } from "zod";
+
+import { hashSchema } from "../../shared/values.ts";
+import { type AreaContext, Problem, routeWithoutSession } from "../http/index.ts";
+import type { Identity } from "../identity/index.ts";
+import { Receiver } from "./receiver.ts";
+import { Sender } from "./sender.ts";
+import { MachineStore, peerId } from "./state.ts";
+import { contact, type Transport } from "./transport.ts";
+import { envelope, label, opening, origin, paths, selection } from "./wire.ts";
+
+export { Receiver, Sender, MachineStore, peerId };
+export { resetOutstanding } from "./state.ts";
+export { type Transport } from "./transport.ts";
+export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
+export { consent, invitation, paths } from "./wire.ts";
+
+const project = z.string().min(1).max(4096);
+const revokeId = z.union([hashSchema, z.uuid()]);
+export const admin = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("status") }),
+  z.strictObject({ action: z.literal("invite"), label }),
+  z.strictObject({ action: z.literal("pair"), code: z.string().regex(/^[\w-]{1,1024}$/), label }),
+  z.strictObject({ action: z.literal("offer"), receiver: hashSchema, project, fingerprint: hashSchema }),
+  z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project }),
+  z.strictObject({ action: z.literal("revoke"), id: revokeId }),
+]);
+
+export const sharingStatus = z.strictObject({
+  identity: hashSchema.nullable(),
+  label: label.nullable(),
+  peers: z.array(z.strictObject({
+    id: hashSchema, label, role: z.enum(["send", "receive"]), origin, revoked: z.boolean(), notify: z.boolean(),
+    contact: z.number().nullable().optional(),
+    grants: z.array(z.strictObject({
+      id: z.uuid(), sender: selection, receiver: selection.nullable(), revoked: z.boolean(), notify: z.boolean(),
+      status: z.string().optional(),
+    })),
+  })),
+});
+
+export const adminResult = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("ok") }),
+  z.strictObject({ kind: z.literal("status"), state: sharingStatus }),
+  z.strictObject({ kind: z.literal("invitation"), code: z.string(), identity: hashSchema }),
+  z.strictObject({ kind: z.literal("offer"), grant: z.uuid() }),
+  z.strictObject({ kind: z.literal("error"), message: z.string() }),
+]);
+
+export function openMachines(context: AreaContext & { identity: Identity; transport?: Transport }, address: () => string | null) {
+  if (context.data.isDemo) return { localRoutes: [], senderRoutes: [] };
+  const { now, identity, stop, data } = context;
+  const store = new MachineStore(data.home);
+  const receiver = new Receiver(store, identity, now);
+  const sender = new Sender(store, identity, context.transport ?? contact, now);
+  sender.start();
+  const refresh = setInterval(() => {
+    try { receiver.refresh(); } catch { /* Unsafe state is inaccessible to all senders. */ }
+  }, 15_000).unref();
+  stop.add("streams", () => {
+    clearInterval(refresh);
+    return sender.close();
+  });
+  function online() {
+    const result = origin.safeParse(address());
+    if (!result.success) throw new Error("Turn on verified, owner-only phone access before using this PC as a machine receiver.");
+    return result.data;
+  }
+  function authenticated<Result>(execute: (address: string) => Result): Result {
+    try { return execute(online()); }
+    catch { throw new Problem(403, "machine-refused", "This machine request could not be authenticated or its scope was refused."); }
+  }
+  const senderRoutes = [
+    routeWithoutSession({
+      method: "POST", path: paths.hello, audience: "machine-sender", access: "machine-proof", body: opening,
+      handle: ({ body }) => authenticated(origin => receiver.start(origin, body)),
+    }),
+    routeWithoutSession({
+      method: "POST", path: paths.exchange, audience: "machine-sender", access: "machine-proof", body: envelope,
+      handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body)),
+    }),
+  ];
+  const localRoutes = [routeWithoutSession({
+    method: "POST", path: "/api/command/machines", access: "command", body: admin,
+    async handle({ body }): Promise<z.infer<typeof adminResult>> {
+      try {
+        switch (body.action) {
+          case "invite": return { kind: "invitation", code: receiver.invite(online(), body.label), identity: peerId(identity.publicKey) };
+          case "pair": await sender.pair(body.code, body.label); break;
+          case "offer": return { kind: "offer", grant: sender.offer(body.receiver, body.project, body.fingerprint) };
+          case "approve": receiver.approve(body.grant, body.project); break;
+          case "revoke": sender.revoke(body.id); receiver.refresh(); break;
+          case "status": {
+            receiver.refresh();
+            const status = store.status();
+            const saved = store.read();
+            const peers = status.peers.map(peer => {
+              const key = saved.peers.find(one => peerId(one.key) === peer.id)?.key;
+              return {
+                ...peer, contact: peer.role === "send" ? sender.contact(peer.id)?.at ?? null : (key ? receiver.seen(key) : null),
+                grants: peer.grants.map(grant => {
+                  const contact = sender.contact(grant.id);
+                  const status = receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required" : undefined;
+                  return { ...grant, status };
+                }),
+              };
+            });
+            return { kind: "status", state: { ...status, identity: peerId(identity.publicKey), peers } };
+          }
+        }
+        return { kind: "ok" };
+      } catch (error) {
+        return { kind: "error", message: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "Machine sharing refused the requested change." };
+      }
+    },
+  })];
+  return { localRoutes, senderRoutes, receiver, sender };
+}

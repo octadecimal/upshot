@@ -3,8 +3,9 @@
 Last changed: December 20, 2026 (UTC), for Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
-offline dashboard Git reads, the plan fallback for diverged checkouts, and the
-built plan and routing tools, and the local cross-machine activity report.
+offline dashboard Git reads, the plan fallback for diverged checkouts, the
+built plan and routing tools, the local cross-machine activity report, and
+opt-in machine pairing and project grants.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -559,7 +560,10 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
 
 ## What reaches a network
 
-These actions may reach a network through your accounts or tools. The [live dashboard](#the-live-dashboard) describes optional quota readers and private phone access.
+These actions may reach a network through your accounts or tools.
+The [live dashboard](#the-live-dashboard) describes optional quota readers
+and phone access. Opt-in machine sharing sends approved data to your
+private receiver as described under [Files on your machine](#files-on-your-machine).
 
 1. **Your conversation.** What the agent
    reads while following a skill, such as your request, files, diffs, command
@@ -707,6 +711,25 @@ Upshot writes these, and the developer never receives them:
   than file contents. The ledger stays local. An explicit portable export can
   include a manually selected release record addressed to another ledger.
 - `~/.upshot-dashboard/projects/` holds explicit local registrations.
+  Each new registration has a private random generation. Approval initializes
+  it for older registrations so removing and registering the same path again
+  cannot restore sharing.
+- **Machine sharing.** This is off by default. The receiver issues a private
+  invitation with its HTTPS address, public installation key and one-time
+  secret. Both computers retain approved relationships, display names,
+  project IDs and generations, and revocation state in a private app file.
+  The receiver retains a correlation key for each approved project
+  generation. Sender copies, session keys and latest incoming reports stay
+  in memory. The sender uses only the pinned private Tailscale HTTPS origin.
+  A project offer shares a hash of the origin host and repository path.
+  Someone who guesses the name can check the hash. The original Git URL,
+  local checkout path and credentials stay local. Either PC can revoke
+  access offline and exchange revocations on future authenticated contact.
+  A backup can roll back revocations. Keep private dashboard state out of
+  images and run the offline sharing reset before reconnecting a restored PC.
+  The channel is separate from device and local T3 sampling permissions.
+  This version exercises the channel with test fixtures. The combined
+  dashboard will connect it to the local activity reader.
 - `~/.upshot-dashboard/capacity/` holds versioned sanitized provider capacity
   readings saved through `dashboard capacity save` (for Codex, Claude,
   Antigravity, or manual readings). Files are keyed by provider and a SHA-256

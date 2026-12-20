@@ -80,8 +80,9 @@ one that does.
   `index.ts`, one module may start programs, and the server and commands have only the
   following ways to make connections. One module, `app/cli/loopback/`, lets a command ask the server on
   the same machine, and one, `app/server/port/`, lets the server see whether a port of
-  that machine is taken. Only `app/server/devices/tailscale.ts` may make an HTTPS request,
-  to check this PC’s own Tailscale address. A comment cannot turn a rule off.
+  that machine is taken. The HTTPS callers are `app/server/devices/tailscale.ts`
+  for this PC’s Serve check and `app/server/machines/transport.ts` for the
+  pinned machine receiver. A comment cannot turn a rule off.
 - `npm run build` writes a build to `app/.build/`, which Git ignores.
   `npm run build -- --dist` replaces `dist/`. Only a slice or release that
   [AGENTS.md](../AGENTS.md#application-code) names commits that. A release

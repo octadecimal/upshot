@@ -1,0 +1,156 @@
+import { createHash, randomUUID } from "node:crypto";
+
+import { z } from "zod";
+
+import { randomTextSchema } from "../../shared/sign-in.ts";
+import { openDatabase } from "../database/index.ts";
+import { Identity } from "../identity/index.ts";
+import { openRegistry } from "../library/index.ts";
+import { takeLock } from "../lock/index.ts";
+import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
+import { label, origin, publicKey, selection } from "./wire.ts";
+
+const FILE = "machines.json";
+const peer = z.strictObject({
+  key: publicKey, label, role: z.enum(["send", "receive"]), origin, relationship: z.uuid(),
+  revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
+});
+const grant = z.strictObject({
+  id: z.uuid(), peer: publicKey, sender: selection, receiver: selection.nullable(),
+  revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
+});
+const state = z.strictObject({
+  version: z.literal(1), resetting: z.boolean(), label: label.nullable(),
+  peers: z.array(peer).max(64), grants: z.array(grant).max(512),
+  correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
+}).superRefine((value, context) => {
+  const active = value.peers.filter(one => !one.revoked);
+  if ((active.some(one => one.role === "send") && active.length !== 1) ||
+      new Set(value.peers.map(one => one.key)).size !== value.peers.length ||
+      new Set(value.grants.map(one => one.id)).size !== value.grants.length ||
+      new Set(value.correlations.map(one => one.project.generation)).size !== value.correlations.length ||
+      value.grants.some(one => !value.peers.some(peer => peer.key === one.peer) ||
+        (one.receiver !== null && one.receiver.fingerprint !== one.sender.fingerprint))) {
+    context.addIssue({ code: "custom", message: "Inconsistent sharing state." });
+  }
+});
+
+export type State = z.infer<typeof state>;
+export type Peer = z.infer<typeof peer>;
+export type Grant = z.infer<typeof grant>;
+export const peerId = (key: string) => createHash("sha256").update(key).digest("hex");
+
+export function resetOutstanding(folder: PrivateFolder): boolean {
+  try {
+    const json = folder.read(FILE);
+    return json !== null && z.object({ resetting: z.literal(true) }).safeParse(JSON.parse(json)).success;
+  } catch { return false; }
+}
+
+function empty(): State {
+  return { version: 1, resetting: false, label: null, peers: [], grants: [], correlations: [] };
+}
+
+export class MachineStore {
+  readonly home: string;
+
+  constructor(home: string) { this.home = home; }
+
+  read(): State {
+    try {
+      const json = openPrivateFolder(this.home, { create: false })?.read(FILE);
+      const value = json == null ? empty() : state.parse(JSON.parse(json));
+      if (value.resetting) throw new Error("resetting");
+      return value;
+    } catch {
+      throw new Error("Machine sharing state is unreadable or its reset is incomplete. Stop the dashboard and use the offline reset.");
+    }
+  }
+
+  change<Result>(work: (value: State) => Result): Result {
+    const folder = openPrivateFolder(this.home, { create: true });
+    const release = takeLock(folder, "machines.lock");
+    if (!release) throw new Error("Machine sharing settings are changing. Try again.");
+    try {
+      const value = this.read();
+      const before = JSON.stringify(value);
+      const result = work(value);
+      const after = JSON.stringify(state.parse(value));
+      if (after !== before) folder.write(FILE, after);
+      return result;
+    } finally { release(); }
+  }
+
+  reset(): void {
+    const folder = openPrivateFolder(this.home, { create: true });
+    const launcher = takeLock(folder, "launcher.lock");
+    if (!launcher) throw new Error("Stop the dashboard and its launcher before resetting machine sharing.");
+    try {
+      const offline = takeLock(folder);
+      if (!offline) throw new Error("Stop the dashboard before resetting machine sharing.");
+      try { this.#reset(folder); }
+      finally { offline(); }
+    } finally { launcher(); }
+  }
+
+  #reset(folder: PrivateFolder): void {
+    const release = takeLock(folder, "machines.lock");
+    if (!release) throw new Error("Machine sharing settings are changing. Try again.");
+    try {
+      // A crash partway through never leaves the old grants usable.
+      folder.write(FILE, JSON.stringify({ ...empty(), resetting: true }));
+      folder.write("installation-key.pem", new Identity().toPem());
+      openRegistry(this.home).rotateGenerations();
+      const database = openDatabase(folder.path);
+      try { database.write("devices", sql => sql.exec("DELETE FROM phones")); }
+      finally { database.close(); }
+      folder.write(FILE, JSON.stringify(empty()));
+    } finally { release(); }
+  }
+
+  status() {
+    const value = this.read();
+    const grouping = value.peers.map(peer => ({
+      id: peerId(peer.key), label: peer.label, role: peer.role, origin: peer.origin, revoked: peer.revoked, notify: peer.notify,
+      grants: value.grants.filter(grant => grant.peer === peer.key).map(({ id, sender, receiver, revoked, notify }) => ({ id, sender, receiver, revoked, notify })),
+    }));
+    return { label: value.label, peers: grouping };
+  }
+
+  revoke(id: string): void {
+    this.change(value => {
+      const peer = value.peers.find(one => peerId(one.key) === id);
+      if (peer) {
+        revokePeer(value, peer, true);
+        return;
+      }
+      const grant = value.grants.find(one => one.id === id);
+      if (!grant) throw new Error("Choose a machine or project grant from machine sharing status.");
+      revokeGrant(grant, true);
+    });
+  }
+}
+
+export function revokeGrant(grant: Grant, local: boolean) {
+  if (grant.revoked) return;
+  grant.revoked = true;
+  grant.notify = local;
+}
+
+export function revokePeer(state: State, peer: Peer, local: boolean) {
+  if (!peer.revoked) {
+    peer.revoked = true;
+    peer.notify = local;
+  }
+  for (const grant of state.grants) {
+    if (grant.peer === peer.key) {
+      revokeGrant(grant, false);
+      grant.notify = false;
+      delete grant.acknowledge;
+    }
+  }
+}
+
+export function newGrant(peer: Peer, project: Grant["sender"]): Grant {
+  return { id: randomUUID(), peer: peer.key, sender: project, receiver: null, revoked: false, notify: false };
+}

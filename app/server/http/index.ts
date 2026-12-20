@@ -10,7 +10,7 @@ import type { CleanStop } from "../stop/index.ts";
 import { Problem } from "./problem.ts";
 
 /** Which listener a route is on. A route that does not say so is for the PC only. */
-export type Audience = "pc" | "pc-and-phone";
+export type Audience = "pc" | "pc-and-phone" | "machine-sender";
 
 /**
  * What a request must show before its route runs.
@@ -19,7 +19,7 @@ export type Audience = "pc" | "pc-and-phone";
  * - `open`: nothing, for the two routes that a browser needs before it has a token.
  * - `page`: nothing, for the app's own files, which hold no data.
  */
-export type Access = "session" | "command" | "open" | "page";
+export type Access = "session" | "command" | "open" | "page" | "machine-proof";
 
 declare module "fastify" {
   interface FastifyContextConfig {
@@ -96,7 +96,7 @@ export function route<Body>(
 
 /** A route without a session. `open` is for proving and signing in, and `command` for Upshot's own commands. */
 export function routeWithoutSession<Body>(
-  description: Description<Body> & { access: "open" | "command"; handle: (input: Input<Body>) => unknown },
+  description: Description<Body> & { access: "open" | "command" | "machine-proof"; handle: (input: Input<Body>) => unknown },
 ): Route {
   return define(description, description.access, description.handle);
 }

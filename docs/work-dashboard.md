@@ -554,6 +554,51 @@ hook may appear alongside a T3 session because the two may share no identifier.
 Turning this off removes live samples without changing hooks, stored report
 ages, history or manual publication. The demo and CLI snapshots never poll.
 
+## Pair machines and approve projects
+
+Machine sharing starts off. The `dashboard machines` commands are available
+in builds with machine pairing. For a source checkout, run `npm run build`
+in `app/`, then use `node build/run.ts dashboard machines …` there. This
+part establishes the connection. The combined Running view comes separately.
+
+1. On the receiver, turn on the existing owner-only phone access. On both
+   PCs, start the dashboard and register the project. Use matching standard
+   SSH or HTTPS fetch URLs for `origin`. Use `dashboard machines fingerprint
+   PROJECT` on both PCs to compare their fingerprints.
+2. On the receiver, run `dashboard machines invite "Office"`. On the
+   sender, run `dashboard machines pair "Laptop"`. Paste the invitation into
+   the hidden prompt within two minutes. Keep invitations out of chat, logs,
+   URLs and command arguments. Compare the receiver identity shown on both
+   PCs and check the sender identity using its local `machines status`.
+3. On the sender, run `dashboard machines offer PROJECT`. Review the field,
+   audience and retention notice and confirm the destination and fingerprint.
+   The receiver's `machines status` lists the pending grant. Compare the
+   sender identity and project fingerprint, then run `dashboard machines
+   approve GRANT PROJECT` on the receiver and confirm the displayed values.
+   Repeat this step for each project. The grant binds both registrations.
+
+`dashboard machines status` shows the pinned peers and individual grants.
+An outage pauses sharing. After reconnect, the PCs check their pinned
+identities and existing grants again. An incompatible feed shows “update
+required.” A changed peer identity requires fresh pairing. If origins differ,
+check for an alias, fork or rename and match the URLs before requesting fresh
+approval. A removed registration invalidates its grant even if the path is
+registered again with the same project ID.
+
+Use `dashboard machines revoke ID` on either PC. Give it the grant ID to
+revoke one project or the machine identity to revoke that peer. The local
+decision takes effect offline and is sent when the pinned peer next answers.
+Revoke the active sending relationship before selecting another destination
+or becoming a receiver. Revoke all active receiving relationships before
+becoming a sender.
+
+Exclude private dashboard state from images and clones. Before reconnecting
+a restored PC, keep it offline, stop the dashboard and its launcher, then run
+`dashboard machines reset --confirm`. This rotates the installation identity
+and project generations and clears grants, correlation keys, sessions and
+device pairings. Revoke the old identity on the other computers. Pair again
+and grant each project afresh.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing
