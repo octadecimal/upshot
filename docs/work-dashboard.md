@@ -680,7 +680,8 @@ Use `receiver stop` or stop the foreground process with SIGTERM. Check
 status after restarting or upgrading to a verified package. Keep current
 private state, including revocations, across upgrades and rollbacks. If
 state is incompatible, keep the service offline until you can use a
-compatible build or reset offline and pair afresh. On removal, block
+compatible build or use `receiver reset --confirm` while stopped and pair
+senders and browsers afresh. On removal, block
 access first, stop the receiver and its socket activation, verify the
 operator's rule cleanup, and remove the dedicated package and private
 state when you no longer need them.

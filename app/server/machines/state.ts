@@ -6,6 +6,7 @@ import { hashSchema } from "../../shared/values.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
 import { openDatabase } from "../database/index.ts";
 import { Identity } from "../identity/index.ts";
+import { receiverConfigured } from "../instance/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { takeLock } from "../lock/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
@@ -113,14 +114,16 @@ export class MachineStore {
     const release = takeLock(folder, "machines.lock");
     if (!release) throw new Error("Machine sharing settings are changing. Try again.");
     try {
+      const receiver = receiverConfigured(folder);
+      const cleared = receiver ? { ...empty(), receiverProjects: [] } : empty();
       // A crash partway through never leaves the old grants usable.
-      folder.write(FILE, JSON.stringify({ ...empty(), resetting: true }));
+      folder.write(FILE, JSON.stringify({ ...cleared, resetting: true }));
       folder.write("installation-key.pem", new Identity().toPem());
-      openRegistry(this.home).rotateGenerations();
+      if (!receiver) openRegistry(this.home).rotateGenerations();
       const database = openDatabase(folder.path);
       try { database.write("devices", sql => sql.exec("DELETE FROM phones")); }
       finally { database.close(); }
-      folder.write(FILE, JSON.stringify(empty()));
+      folder.write(FILE, JSON.stringify(cleared));
     } finally { release(); }
   }
 

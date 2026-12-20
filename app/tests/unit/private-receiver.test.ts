@@ -275,6 +275,15 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal((await status()).access.address, null);
   assert.equal(checked.length, reads);
   assert.ok(checked.every(cmd => cmd === "status --json" || cmd === "serve status --json"));
+  assert.equal((await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build })).code, 1);
+  await site.stop();
+  const reset = await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build });
+  assert.equal(reset.code, 0, reset.stderr);
+  site = await startReceiver(options);
+  const afterReset = await status();
+  assert.notEqual(afterReset.machines.identity, receiverIdentity);
+  assert.deepEqual(afterReset.projects, []);
+  assert.deepEqual((await command({ action: "viewer-list" })).viewers, []);
   assert.deepEqual(readdirSync(home), [".upshot-dashboard"]);
 });
 

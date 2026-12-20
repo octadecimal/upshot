@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import type { z } from "zod";
 
 import { receiverConfigured } from "../../server/instance/index.ts";
-import { consent, REPORT_CONSENT } from "../../server/machines/index.ts";
+import { consent, MachineStore, REPORT_CONSENT } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessRequest, accessStatus, ports, receiverCommandBody, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import { describeBuild } from "../../shared/build-info.ts";
@@ -13,7 +13,7 @@ import { findServer, hasStopped, nothing, statusSchema } from "../server/index.t
 
 export const privateReceiver: Command = (args, context) => execute(args, context);
 
-const HELP = "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-expect PROJECT_ID SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.";
+const HELP = "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, reset --confirm, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-expect PROJECT_ID SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.";
 
 async function execute(args: readonly string[], { home, folder }: CommandContext) {
   const [action, first, second, third, fourth] = args;
@@ -34,6 +34,10 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
   }
   const privateFolder = openPrivateFolder(home, { create: false });
   if (!privateFolder || !receiverConfigured(privateFolder)) return failed("This home has no private receiver configuration.");
+  if (action === "reset" && first === "--confirm" && args.length === 2) {
+    new MachineStore(home).reset();
+    return succeeded("The receiver identity, projects, machine grants and viewer pairings were reset. Revoke the old identity on its peers and pair afresh.");
+  }
   const found = await findServer(home);
   if (found.state !== "running") return action === "status" && args.length === 1
     ? succeeded("The private receiver is stopped or unreachable.") : failed("Start the private receiver before using its admin commands.");
