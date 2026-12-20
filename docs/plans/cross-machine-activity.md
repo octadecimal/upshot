@@ -7,8 +7,8 @@ Requested Dec 20, 2026. No slice is authorized.
 [Planning index](../plans.md)
 
 **Goal** See both machines' work on the desktop, laptop or phone, including
-two workers on the same slice. Choose the desktop or a private VPS to host
-the combined view.
+two workers on the same slice. Manage sharing and choose the desktop or a
+private VPS to host the combined view from Settings → Machines.
 
 ## Why
 
@@ -30,6 +30,9 @@ running local T3 environment. Its samples alone cannot bind a slice.
    over the same tailnet (user, Dec 20, 2026).
 4. Also support a VPS as the master server for both computers
    (user, Dec 20, 2026). Keep the desktop option.
+5. Use Settings → Machines for routine administration. Add or remove
+   machines, generate pairing codes, check health and last contact, manage
+   project access, select a plan source and switch hosts (user, Dec 20, 2026).
 
 ## Proposed approach
 
@@ -49,12 +52,14 @@ Enable [device access](../work-dashboard.md) separately on the receiver.
 Use its owner-only Tailscale Serve listener for private HTTPS on the same
 tailnet. Browser pairing never authorizes export or vice versa.
 Neither changes registrations, login, readers, hooks or Serve settings.
-Leave Git plan selection and upstream fallback untouched. No new layout or
-approved mockup. No routing, task control, remote inbox or history sync.
+Leave Git plan selection and upstream fallback untouched. Add Machines
+beside Devices in the existing Settings layout. Keep owner administration
+off the device listener. No routing, task control, remote inbox or history sync.
 
 Slices 1 and 2 can start together using synthetic reports. Slice 3 connects
 them for desktop hosting. Slice 4 adds VPS hosting and Slice 5 adds optional
-plan summaries. Each slice updates [privacy](../../PRIVACY.md) and its date
+plan summaries. Slice 6 puts those controls in Settings and keeps the CLI
+for setup and recovery. Each slice updates [privacy](../../PRIVACY.md) and its date
 for its changes. Document setup, failure states and removal in the dashboard
 guide. Use synthetic homes and clocks and stub all off-machine requests,
 Tailscale and browser launches. No live provisioning or deployment.
@@ -154,8 +159,9 @@ New registrations stay private. No repeated pairing after normal restarts.
   changed generation invalidates an existing grant before it can resume.
 - A issues a short-lived, single-use invitation with its exact HTTPS origin,
   public identity and random secret. Transfer privately to B's hidden
-  prompt, outside chat, URLs, arguments and logs. Verify TLS and A's
-  installation proof. Confirm the peer identities and matching project
+  prompt or masked Machines field (Slice 6), outside chat, URLs, arguments
+  and logs. Verify TLS and A's installation proof. Confirm the peer
+  identities and matching project
   fingerprints locally on both PCs before sending any activity.
 - Before sending a fingerprint, explain that a guessed repository name
   can be checked against it. Show the destination, fields, retention and
@@ -326,7 +332,14 @@ with project labels and reported references, even without a plan tree.
   Refuse conflicting modes. Start a receiver core with `SectionStore` and the Slice 3
   merge function instead of `openDataCore`. Never scan checkouts, run Git,
   require repository credentials, poll T3, start quota readers or open a
-  browser. Exclude inbox, settings, startup and plan-text routes and controls.
+  browser. Exclude inbox, startup, plan text and all general PC settings.
+  Slice 6 adds only a restricted loopback administration page.
+- Document a preflight for sharing a trusted VPS with another app. Check
+  spare CPU, memory and disk under load, service limits, account and file
+  isolation, tailnet policy and conflicts on loopback and Serve port 8443.
+  Cap resource use and keep both dashboard listeners out of public proxies.
+  Leave the other app and its network rules untouched. Use a separate host
+  if isolation, trust or capacity is uncertain.
 - Require an untagged VPS signed in under the same Tailscale owner as the
   senders and viewers. Preserve Serve preview and confirmation, login,
   HTTPS name, proxy target and self-probe checks. Refuse public access,
@@ -338,11 +351,11 @@ with project labels and reported references, even without a plan tree.
   Surface node key expiry when known, loss of login and failed reachability
   checks. Document reauthentication and rechecking owner and Serve before
   resuming. Never disable key expiry automatically.
-- Keep administration on the authenticated loopback command interface
-  from a private terminal on the host. Extend the CLI beyond phone on,
+- Until Slice 6, administer only through the authenticated loopback command
+  interface from a private terminal on the host. Extend the CLI beyond phone on,
   off and status to issue or cancel a one-use browser code and list or
   revoke devices via `Pairing`. Keep its expiry, attempt limits and session
-  invalidation. Display secrets only in the interactive terminal. Use
+  invalidation. Print codes only to an interactive terminal. Use
   separate Slice 2 invitations and commands for sender grants. Only the
   device listener accepts paired viewers and authenticated reports.
 - Implement Slice 2's explicit receiver project. Confirm a local label
@@ -374,8 +387,9 @@ and one attributed to laptop in the second. Race waits, resets, terminal
 reports, retries and independent disconnects. Revoke one sender mid-send,
 recreate a project and switch receivers both ways. Pause halfway and
 check the missing PC and incomplete count. Simulate node key expiry,
-reauthentication and a rolling upgrade. Check old credentials
-fail, unaffected grants survive and standalone operation is unchanged.
+reauthentication, a rolling upgrade and a shared host with occupied ports.
+Check old credentials fail, unaffected grants survive and standalone
+operation is unchanged.
 
 ### Slice 5: Show optional plan summaries on the VPS
 
@@ -425,6 +439,67 @@ activity, an unreadable or oversized plan set, a deleted slice and exact
 reattachment after recovery. Check summary-only revocation leaves activity
 intact and project removal clears both. Seed private text in every excluded
 field and inspect wire payloads, logs, storage and browser sections.
+
+### Slice 6: Manage sharing in Settings → Machines
+
+- **Status:** proposed
+- **Depends on:** Slice 5
+
+**Outcome** Give owners the controls in Decision 5. Use the same services
+and stored grants as the CLI, including Slice 5's exclusive source selection.
+This slice owns the Settings page, owner routes and VPS browser sign-in.
+
+**Changes for members** Open Machines on each PC to see its role, peers,
+last authenticated contact and projects. Manage a headless receiver from
+a trusted PC over SSH. Paired browsers and phones get no admin access.
+
+- Choose standalone, host on this desktop or send to a receiver.
+  Show the destination and prerequisites. Link to device access setup when
+  needed. On the receiver, create or cancel a single-use machine code with
+  visible expiry. Enter it on the sender. Show both identities. Add projects
+  during pairing or later with Slice 2's disclosures and approval at both
+  ends for each grant. Keep browser codes separate in Devices on PCs.
+  On the VPS offer viewer pairing and removal separately from senders.
+- Show who still needs to approve a request. Label connections as connected,
+  retrying, offline, update required or trust lost. Distinguish no contact yet and
+  failed reads from idle work. Explain expired codes, mismatches and safe
+  retries. Show each grant and its plan source. Desktop hosting uses its
+  checkout. On the VPS offer off or one approved PC per project, show
+  summary freshness and require separate consent on both ends.
+- Confirm removal with affected projects and summaries. Allow either end
+  to revoke one grant or the machine offline. Guide host changes and
+  rollback through Slice 4's steps at each installation, including fresh
+  approvals and viewer pairing. Show pending cleanup and missing sources
+  after interruptions. Reject stale edits and refresh from authoritative
+  state after conflicts or uncertain writes. Never enable a second destination.
+- Require an authenticated local PC session for PC controls. On the VPS
+  allow only the admin page and assets, proof, ticket exchange, session
+  checks, sign-out, Machines and viewer management on loopback for the UI.
+  Keep command routes separately authenticated. Exclude admin data and
+  actions from paired views, shared streams and sender routes.
+- Document a host-key-verified [SSH local forward](https://man.openbsd.org/ssh.1#L)
+  from a trusted PC to the live VPS listener. Bind `127.0.0.1` at both ends
+  using the same port reported by the VPS command so exact Host and Origin
+  checks still apply. Stop on bind failure or changed port. Keep rejecting
+  proxy headers. Open the forwarded address in a fresh private browser
+  session. Verify the receiver's proof against the identity and run shown
+  in the private terminal before exchanging a ticket.
+- Let the authenticated VPS CLI issue a single-use, 30-second admin ticket
+  interactively. Enter it in a masked field. Issue a short-lived, memory-only
+  admin session bound to that run. Bypass the PC client's saved sign-in and
+  offline cache. Never expose the command key to the browser. Keep secrets
+  out of URLs, logs and persistent browser storage. Clear access on sign-out,
+  expiry, restart or lost connection. Require a fresh sign-in to reconnect.
+  Keep CLI recovery available if forwarding fails.
+
+**Verify** With synthetic homes and a stubbed tunnel, start pairing in the
+CLI and finish in the UI and vice versa. Withhold one approval, switch sources,
+revoke offline, interrupt a host change and resume. Race two tabs and a
+CLI edit. Test a busy or reused port, wrong server, expired or replayed
+ticket, lost tunnel and preexisting PC sign-in. Check stored credentials
+stay isolated and every forbidden route rejects direct requests. Exercise
+keyboard-only use, focus after dialogs, screen-reader status and errors,
+non-color health labels and narrow screens.
 
 ## Considered and set aside
 
