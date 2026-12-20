@@ -34,7 +34,11 @@ test("activation checks the actual listening inode, configured port and account"
     platform: "linux", pid: 45, uid: 1000, accountHome: "/var/lib/upshot",
     env: { HOME: "/var/lib/upshot", LISTEN_PID: "45", LISTEN_FDS: "1" },
     privateHome: () => true, link: () => "socket:[456]",
-    read: (path: string) => path.endsWith("port_start") ? "1024" : "0: 0100007F:0320 00000000:0000 0A 0:0 0:0 0 0 0 456",
+    read: (path: string) => {
+      if (path.endsWith("port_start")) return "1024";
+      if (path.endsWith("/status")) return "CapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapAmb:\t0000000000000000";
+      return "0: 0100007F:0320 00000000:0000 0A 0:0 0:0 0 0 0 456";
+    },
   };
   assert.equal(deviceSocket("/var/lib/upshot", 800, activation), 3);
   assert.throws(() => deviceSocket("/var/lib/upshot", 801, activation), /loopback/);

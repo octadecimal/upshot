@@ -5,6 +5,8 @@ import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters } from "../fra
 import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { PanelRow, QuietCard, WorkRow } from "./rows.tsx";
 import { PAGE } from "../page/index.ts";
+import { endSignIn } from "../sign-in/index.tsx";
+import { Button } from "../ui/index.ts";
 import { type RunningWork, runningWork } from "./tasks.ts";
 
 function useWork(projectId: string | null): RunningWork {
@@ -53,7 +55,10 @@ export function RunningScreen() {
     .map(wait => ({ ...wait, project: one.name })));
   return (
     <Screen title="Running" top={isPhone && !PAGE.isReceiver ? <RunningTabs current="/running" /> : null}>
-      {isPhone || PAGE.isReceiver ? <ProjectFilter countOf={countOf} path="/running" /> : null}
+      {PAGE.isReceiver ? <div className="mb-3 flex max-w-3xl flex-wrap items-center justify-between gap-3">
+        <ProjectFilter countOf={countOf} path="/running" />
+        <Button onClick={() => { void endSignIn(); }}>Sign out</Button>
+      </div> : isPhone ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
         <MachineStatus projectId={project} />
         {quiet.length + running.length + waiting.length + machineWaits.length === 0 ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} /></div> : null}

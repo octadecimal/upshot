@@ -34,7 +34,10 @@ export function deviceSocket(home: string, port: number, host: Activation = acti
     const firstUnprivileged = Number(host.read("/proc/sys/net/ipv4/ip_unprivileged_port_start").trim());
     const inode = /^socket:\[(\d+)\]$/.exec(host.link("/proc/self/fd/3"))?.[1];
     const local = "0100007F:" + port.toString(16).padStart(4, "0").toUpperCase();
+    const capabilities = host.read("/proc/self/status");
     verified = Boolean(inode) && Number.isInteger(firstUnprivileged) && port < firstUnprivileged &&
+      /^CapPrm:\s+0+$/m.test(capabilities) && /^CapEff:\s+0+$/m.test(capabilities) &&
+      /^CapAmb:\s+0+$/m.test(capabilities) &&
       host.read("/proc/self/net/tcp").split("\n").some(row => {
         const fields = row.trim().split(/\s+/);
         return fields[1] === local && fields[3] === "0A" && fields[9] === inode;

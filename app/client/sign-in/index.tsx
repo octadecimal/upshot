@@ -68,7 +68,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
   }
   if (connection === "updated") return <OldPage />;
   if (connection === "unreachable") {
-    return <Problem title="The dashboard is not answering" onRetry={tryAgain}>{PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped."} <HowToOpen /></Problem>;
+    return <Problem title="The dashboard is not answering" onRetry={tryAgain}>{PAGE.isReceiver ? "Check your private network connection." : PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped."} <HowToOpen /></Problem>;
   }
   return <p className="p-6" role="status">Opening the dashboard</p>;
 }
@@ -102,6 +102,7 @@ function Alone({ children }: { children: ReactNode }) {
 }
 
 function HowToOpen() {
+  if (PAGE.isReceiver) return "Ask the receiver operator if you need a new pairing code.";
   if (PAGE.isPhoneListener) return "Open it again from the dashboard on your PC.";
   return <>On this PC, run <OpenCommand /> to open it.</>;
 }

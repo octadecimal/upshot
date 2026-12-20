@@ -24,7 +24,7 @@ export function PairPhone() {
   const [error, setError] = useState("");
   const pair = async () => {
     if (busy) return;
-    if (code.length !== 6) { setError("Enter all six characters shown by the operator."); return; }
+    if (code.length !== 6) { setError(PAGE.isReceiver ? "Enter all six characters from the private terminal." : "Enter all six characters shown on the PC."); return; }
     setBusy(true);
     setError("");
     try {
@@ -32,7 +32,8 @@ export function PairPhone() {
       startLive();
     } catch (problem) {
       if (problem instanceof ConnectionProblem && problem.reason === "refused") {
-        setError(problem.code === "not-found" ? "That code expired or was used. Ask for a new pairing code." : problem.message);
+        const newCode = PAGE.isReceiver ? "Ask the receiver operator for a new code." : "Ask for a new code on your PC.";
+        setError(problem.code === "not-found" ? "That code expired or was used. " + newCode : problem.message);
       } else {
         setError("Can’t reach your PC. Check Tailscale and try again.");
       }
