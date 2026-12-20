@@ -61,8 +61,9 @@ in its original channel and preserve the pending question verbatim.
    - **Confirmed decisions with dates:** each accepted decision with its approval
      source, date, rationale, exceptions, and any superseded revision.
    - **Recommendations, when present:** each material recommendation with its
-     rationale. For feasibility work, carry a durable pointer to the trial or
-     observation and the baseline, conditions, results and limits needed to judge it.
+     rationale. For feasibility evidence from brainstorming or a dedicated study,
+     carry a durable pointer to the trial or observation and the baseline,
+     conditions, results and limits needed to judge it.
    - **Rejected alternatives and why:** options considered and set aside with the
      deciding tradeoffs, so the fresh planner does not relitigate them.
    - **Discovered files and evidence:** relevant repository paths, observed

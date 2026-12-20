@@ -184,8 +184,9 @@ unless the intended outcome changes. Decompose independent subsystems into testa
 them in detail. For plans, distinguish prerequisites to start from the order
 of integration, as [planning with plans](planning-with-plans.md#3-writing-the-plan) describes.
 
-When feasibility work informs the plan, record whether it adopts, defers or
-rejects each material recommendation and why, with its supporting evidence.
+When feasibility evidence informs the plan, carry it forward from brainstorming,
+informal trials or dedicated studies. Record whether the plan adopts, defers
+or rejects each material recommendation and why, with its supporting evidence.
 For adopted recommendations, state the mechanism, what it must achieve and how
 the work will check it. Capture unresolved choices with the affected work and
 when each needs an answer. Use the plan's existing prose and acceptance

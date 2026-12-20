@@ -45,9 +45,10 @@ before your first question.
    free-text answers, disagreement, skipping or parking a choice. Use examples,
    arithmetic or boundary cases to explain the consequences. Distinguish
    preferences from rules the system must uphold.
-   When a feasibility study informs a choice, record what was tried, the actual
-   baseline, conditions, results and limits. Keep confirmed decisions,
-   evidence-backed recommendations, rejected alternatives and unresolved
+   Brainstorming can itself produce feasibility evidence through a prototype,
+   comparison or informal trial. When that evidence informs a choice, record
+   what was tried, the actual baseline, conditions, results and limits. Keep
+   confirmed decisions, recommendations, rejected alternatives and unresolved
    questions distinct as the discussion proceeds.
 3. Keep architecture and domain choices in text when that suffices. Use
    [UI mockup previews](../../references/ui-previews.md) when seeing the
