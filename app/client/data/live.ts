@@ -44,6 +44,8 @@ export class LiveData {
   #savedAt = 0;
   /** How far the server's clock is ahead of this one, or the moment at which the demo's clock stands. */
   #ahead = 0;
+  #clockAnchor = { server: 0, tick: 0 };
+  #expiry: Timer;
   #standsAt: number | null = null;
   #clock: Timer;
   #retry: Timer;
@@ -106,6 +108,7 @@ export class LiveData {
   forget(): void {
     this.#close();
     clearInterval(this.#clock);
+    clearTimeout(this.#expiry);
     clearTimeout(this.#hiding);
     clearTimeout(this.#saving);
     this.#clock = this.#saving = undefined;
@@ -174,13 +177,15 @@ export class LiveData {
 
   #goLive(sections: readonly Section[], isDemo: boolean, build: string): void {
     replaceAll(sections);
-    show({ stream: "live", isDemo, isUpdated: this.#source.build !== null && build !== this.#source.build, refusal: null, contactAt: this.#now(), now: this.#now() });
+    show({ stream: "live", isDemo, isUpdated: this.#source.build !== null && build !== this.#source.build, refusal: null, contactAt: this.#now(), now: this.#now(), activityNow: this.#activityNow() });
+    this.#scheduleExpiry();
     this.#saveSoon();
     this.#answered(undefined);
   }
 
   #change(section: Section): void {
     replaceOne(section);
+    this.#scheduleExpiry();
     this.#saveSoon();
   }
 
@@ -245,6 +250,7 @@ export class LiveData {
 
   #setClock(serverTime: number, at: number, isDemo: boolean): void {
     this.#ahead = serverTime - at;
+    this.#clockAnchor = { server: serverTime, tick: performance.now() };
     this.#standsAt = isDemo ? serverTime : null;
   }
 
@@ -252,9 +258,33 @@ export class LiveData {
     return this.#standsAt ?? Date.now() + this.#ahead;
   }
 
+  #activityNow(): number {
+    const { server, tick } = this.#clockAnchor;
+    return this.#standsAt ?? Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+  }
+
+  #scheduleExpiry(): void {
+    clearTimeout(this.#expiry);
+    if (this.#standsAt !== null) return;
+    const now = this.#activityNow();
+    let next = Infinity;
+    for (const { data } of currentSections()) {
+      if (!("sharing" in data) || !data.sharing) continue;
+      const { waits, sources, receiver } = data.sharing;
+      for (const row of data.tasks ?? []) {
+        if (row.machineExpiresAt !== undefined && row.machineExpiresAt > now) next = Math.min(next, row.machineExpiresAt);
+      }
+      for (const value of [...waits, ...sources, ...data.tasks ?? [], ...receiver ? [receiver] : []]) {
+        if (value.expiresAt !== undefined && value.expiresAt > now) next = Math.min(next, value.expiresAt);
+      }
+    }
+    if (Number.isFinite(next)) this.#expiry = setTimeout(() => { this.#tick(); }, Math.max(1, next - now));
+  }
+
   /** Lets ages grow, and lets go of data that is a day old. */
   #tick(): void {
-    show({ now: this.#now() });
+    show({ now: this.#now(), activityNow: this.#activityNow() });
+    this.#scheduleExpiry();
     if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
     this.#heardAt = null;
     replaceAll([]);

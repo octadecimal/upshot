@@ -3,7 +3,7 @@ import { stdin, stderr } from "node:process";
 import { z } from "zod";
 
 import { readIdentity } from "../../server/identity/index.ts";
-import { admin, adminResult, consent, invitation, MachineStore, peerId, projectFingerprint, sharingStatus } from "../../server/machines/index.ts";
+import { admin, adminResult, consent, invitation, MachineStore, peerId, projectFingerprint, REPORT_CONSENT, sharingStatus } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { type Command, type CommandContext, failed, succeeded } from "../command/index.ts";
 import { findServer } from "../server/index.ts";
@@ -113,7 +113,7 @@ async function configure(args: readonly string[], { home }: CommandContext) {
     if (!receiver) return failed("Pair this PC with a receiver first.");
     const fingerprint = projectFingerprint(home, first);
     await confirm(consent + "\nDestination: " + receiver.label + " at " + receiver.origin + "\nProject fingerprint: " + fingerprint);
-    const result = await send(home, admin.parse({ action, receiver: receiver.id, project: first, fingerprint }));
+    const result = await send(home, admin.parse({ action, receiver: receiver.id, project: first, fingerprint, consentVersion: REPORT_CONSENT }));
     return result.kind === "offer" ? succeeded("Waiting for receiver approval of grant " + result.grant + ".") : failed("The project offer was refused.");
   }
   if (args.length === 3 && first && second && action === "approve") {
@@ -123,8 +123,8 @@ async function configure(args: readonly string[], { home }: CommandContext) {
     if (!sender || !grant) return failed("Choose a pending grant from machine sharing status.");
     const fingerprint = projectFingerprint(home, second);
     if (fingerprint !== grant.sender.fingerprint) return failed("The origin fingerprints differ. Check both origin URLs and request fresh approval.");
-    await confirm("Sender: " + sender.label + "\nSender identity: " + sender.id + "\nMatching project fingerprint: " + fingerprint);
-    await send(home, admin.parse({ action, grant: first, project: second }));
+    await confirm(consent + "\nSender: " + sender.label + "\nSender identity: " + sender.id + "\nMatching project fingerprint: " + fingerprint);
+    await send(home, admin.parse({ action, grant: first, project: second, consentVersion: REPORT_CONSENT }));
     return succeeded("Project grant approved.");
   }
   if (args.length === 2 && first && action === "revoke") {

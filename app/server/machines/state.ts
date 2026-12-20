@@ -8,7 +8,7 @@ import { Identity } from "../identity/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { takeLock } from "../lock/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
-import { label, origin, publicKey, selection } from "./wire.ts";
+import { label, origin, publicKey, REPORT_CONSENT, selection } from "./wire.ts";
 
 const FILE = "machines.json";
 export const PEER_LIMIT = 32;
@@ -20,7 +20,7 @@ const peer = z.strictObject({
 });
 const grant = z.strictObject({
   id: z.uuid(), peer: publicKey, sender: selection, receiver: selection.nullable(),
-  approval: z.uuid().nullable(),
+  approval: z.uuid().nullable(), consentVersion: z.literal(REPORT_CONSENT).optional(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
 const state = z.strictObject({

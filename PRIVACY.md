@@ -5,7 +5,7 @@ report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
 built plan and routing tools, the local cross-machine activity report, and
-opt-in machine pairing and project grants.
+opt-in machine pairing, project grants and combined dashboard activity.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -730,8 +730,16 @@ Upshot writes these, and the developer never receives them:
   A backup can roll back revocations. Keep private dashboard state out of
   images and run the offline sharing reset before reconnecting a restored PC.
   The channel is separate from device and local T3 sampling permissions.
-  This version exercises the channel with test fixtures. The combined
-  dashboard will connect it to the local activity reader.
+  Current grants carry plan and slice references, worker roles, states,
+  timestamps, read health, and project-scoped keys for exact matches.
+  A separately enabled local T3 reader can contribute verified run samples.
+  The receiver shows shared activity and machine labels to its local and
+  paired browsers. A browser can cache a signed-in view as described above.
+  Cached work stops counting as current at its original expiry. Received
+  reports never enter the receiver's activity log or local
+  observations. The receiver drops current reports within one minute without
+  fresh contact and keeps matching terminal evidence in memory for at most
+  one hour. Revoking a grant clears these records.
 - `~/.upshot-dashboard/capacity/` holds versioned sanitized provider capacity
   readings saved through `dashboard capacity save` (for Codex, Claude,
   Antigravity, or manual readings). Files are keyed by provider and a SHA-256

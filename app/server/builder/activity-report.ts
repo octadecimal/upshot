@@ -70,18 +70,21 @@ function assignmentOf(
   const t3Key = record.t3AttemptId === undefined ? undefined : activityKey(key, "t3-attempt", record.t3AttemptId);
   const execution: Execution = record.executionEnvironment === undefined ? { source: "unknown" }
     : { source: "environment", key: activityKey(key, "environment", record.executionEnvironment) };
-  const match = { assignmentKey, ...(t3Key === undefined ? {} : { t3Key }), execution, observedAt };
-  if (state === "completed" || state === "cancelled" || state === "failed") return { kind: "suppression", ...match };
-  if (reset !== undefined && firstObservedAt <= reset) return undefined;
+  const match = { assignmentKey, runKey: activityKey(key, "coordinator-run", run), ...(t3Key === undefined ? {} : { t3Key }), execution, observedAt };
+  if (state === "completed" || state === "cancelled" || state === "failed") {
+    const ended = record.endedAt ?? observedAt;
+    return now - ended < BINDING_AFTER_EXPIRY_MS ? { kind: "suppression", ...match, observedAt: ended } : undefined;
+  }
+  const retired = reset !== undefined && firstObservedAt <= reset;
   if (state !== "reserved" && state !== "pending" && state !== "started") return undefined;
   const reference = scopeOf(record);
   const role = record.kind === "plan" ? "planning" : record.kind === "review" ? "review" : "implementation";
-  if (age < ASSIGNMENT_FRESH_MS) return {
+  if (!retired && age < ASSIGNMENT_FRESH_MS) return {
     kind: "current", ...match, reference, role, state, firstObservedAt,
     ...(startedAt !== undefined && startedAt <= observedAt ? { startedAt } : {}),
   };
   if (state === "started" && t3Key !== undefined && reference.kind !== "project") {
-    return { kind: "binding", ...match, t3Key, reference, role };
+    return { kind: "binding", ...match, t3Key, reference, role, firstObservedAt };
   }
   return undefined;
 }
@@ -111,6 +114,10 @@ function joinSamples(assignments: ActivityAssignment[], samples: ActivitySample[
 
 /** Reads local publications and samples only. A received report is never an input to this reader. */
 export function readActivityReport(input: LocalActivity): ActivityReport {
+  return readLocalActivity(input).report;
+}
+
+export function readLocalActivity(input: LocalActivity): { report: ActivityReport; ids: Map<string, string> } {
   const { store, grantId, correlationKey: key } = input;
   const now = countSchema.parse(input.now);
   if (key.byteLength !== CORRELATION_BYTES) throw new Error("Invalid activity correlation key.");
@@ -119,20 +126,25 @@ export function readActivityReport(input: LocalActivity): ActivityReport {
   const project = readObservationRuns(store, projectId, now);
   const assignments: ActivityAssignment[] = [];
   const transitions: ActivityTransition[] = [];
+  const ids = new Map<string, string>();
   for (const run of project.runs) {
     const resets = new Map<string, number>();
     const runKey = activityKey(key, "coordinator-run", run.runId);
     for (const [sliceRef, events] of Map.groupBy(run.reports, row => row.sliceRef)) {
-      const latest = events.sort((a, b) => a.at - b.at || Number(a.state === "reset") - Number(b.state === "reset")).at(-1);
+      const latest = events.toSorted((a, b) => a.at - b.at || Number(a.state === "reset") - Number(b.state === "reset")).at(-1);
       if (!latest) continue;
-      const lastReset = events.findLast(({ state }) => state === "reset");
-      if (lastReset) resets.set(sliceRef, lastReset.at);
-      transitions.push({ runKey, ...latest, ...(lastReset && { lastResetAt: lastReset.at }) });
+      const lastReset = events.reduce<ActivityTransition["at"] | undefined>((last, event) =>
+        event.state === "reset" ? Math.max(last ?? 0, event.at) : last, undefined);
+      if (lastReset !== undefined) resets.set(sliceRef, lastReset);
+      transitions.push({ runKey, ...latest, ...(lastReset !== undefined && { lastResetAt: lastReset }) });
     }
     for (const record of run.assignments) {
       const reset = record.sliceRef === undefined ? undefined : resets.get(record.sliceRef);
       const row = assignmentOf(key, run.runId, record, reset, now);
-      if (row) assignments.push(row);
+      if (row) {
+        assignments.push(row);
+        ids.set(row.assignmentKey, record.id);
+      }
     }
   }
 
@@ -143,19 +155,28 @@ export function readActivityReport(input: LocalActivity): ActivityReport {
     const checked = sampleSchema.safeParse(row).data;
     return checked ? [checked] : [];
   });
-  for (const { attemptId, observedAt, state, executionEnvironment } of currentActivitySamples(checkedSamples, input.checkouts, now)) {
+  const environments = new Map<string, number>();
+  for (const { attemptId, observedAt, state, executionEnvironment, crossEnvironmentParent, sessionKey } of
+    currentActivitySamples(checkedSamples, input.checkouts, now)) {
     const t3Key = activityKey(key, "t3-attempt", attemptId);
+    if (executionEnvironment !== undefined) {
+      const environment = activityKey(key, "environment", executionEnvironment);
+      environments.set(environment, Math.max(observedAt, environments.get(environment) ?? 0));
+    }
+    // A foreign delegation sample can confirm an exact assignment, but cannot create independent work.
+    if (!crossEnvironmentParent) ids.set(t3Key, "t3-" + sessionKey.slice(0, 16));
     const execution: ActivitySample["execution"] = executionEnvironment === undefined ? { source: "reporter" }
       : { source: "environment", key: activityKey(key, "environment", executionEnvironment) };
     const identity = JSON.stringify([t3Key, execution]);
     if (observedAt > (samples.get(identity)?.observedAt ?? -1)) {
-      samples.set(identity, { t3Key, execution, observedAt, state });
+      samples.set(identity, { t3Key, execution, observedAt, state, ...(crossEnvironmentParent && { boundOnly: true }) });
     }
   }
-  return activityReportSchema.parse({
-    version: 1, grantId, assignments, transitions,
+  const report = activityReportSchema.parse({
+    version: 1, grantId, assignments, transitions, environments: [...environments].map(([key, observedAt]) => ({ key, observedAt })),
     samples: joinSamples(assignments, [...samples.values()]),
     readHealth: project.assignmentsReadFailed ? "partial" : "ok",
     sampleHealth: suppliedSamples.length === checkedSamples.length ? sampleHealth : "failed",
   });
+  return { report, ids };
 }

@@ -4,9 +4,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { writeManifest } from "../../build/manifest.ts";
+import { buildNode } from "../../build/node.ts";
 import { run } from "../../cli/index.ts";
+import { openDataCore } from "../../server/data/index.ts";
 import { Identity, openIdentity } from "../../server/identity/index.ts";
-import { openRegistry, runGitText } from "../../server/library/index.ts";
+import { openRegistry, publishObservation, runGitText } from "../../server/library/index.ts";
 import { takeLock } from "../../server/lock/index.ts";
 import { MachineStore, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
 import { begin } from "../../server/machines/channel.ts";
@@ -49,7 +52,9 @@ test("machine sharing is disabled in a fresh installation", async () => {
 const destination = "https://office.example.ts.net:8443";
 const ssh = "git@CODE.example.test:Team/Atlas.git";
 const https = "https://user:password@code.example.test/Team/Atlas";
-const payload = { fixture: "fixture-only", current: true };
+const payload = (grantId: string) => ({
+  version: 1 as const, grantId, readHealth: "ok" as const, sampleHealth: "disabled" as const, assignments: [], samples: [], transitions: [], environments: [],
+});
 
 function pairedFixture(t: TestContext, versions?: number[]) {
   const left = newHome();
@@ -133,17 +138,17 @@ test("pinning, approvals, encrypted scoped reports and restart use fresh proof",
   const grant = await fixture.approve("atlas");
   assert.equal(fixture.receiver.expected(grant.local.id)[0]?.name, "Laptop");
   assert.ok(fixture.sender.correlation(grant.grant));
-  assert.equal(await fixture.sender.sendReport(grant.grant, payload), true);
-  assert.deepEqual(fixture.receiver.latest().map(row => row.snapshot), [payload]);
+  assert.equal(await fixture.sender.sendReport(grant.grant, payload(grant.grant)), true);
+  assert.deepEqual(fixture.receiver.latest().map(row => row.snapshot), [payload(grant.grant)]);
   const sent = JSON.stringify(fixture.captured);
-  assert.ok(!sent.includes("fixture-only") && !sent.includes(decoded.secret) && !sent.includes("Team/Atlas"));
+  assert.ok(!sent.includes("sampleHealth") && !sent.includes(decoded.secret) && !sent.includes("Team/Atlas"));
   const last = envelope.parse(fixture.captured.at(-1));
   await assert.rejects(fixture.receiver.exchange(destination, last), /expired|replayed/i);
   await fixture.restart();
   await assert.rejects(fixture.receiver.exchange(destination, last), /expired|replayed/i);
   assert.deepEqual(fixture.receiver.latest(), []);
   await fixture.sender.poll();
-  assert.equal(await fixture.sender.sendReport(grant.grant, payload), true);
+  assert.equal(await fixture.sender.sendReport(grant.grant, payload(grant.grant)), true);
   assert.equal(fixture.receiver.latest().length, 1);
 });
 
@@ -160,8 +165,8 @@ test("offline project and machine revocations survive restart and never resurrec
   fixture.offline(false);
   await fixture.sender.poll();
   assert.equal(fixture.a.read().grants.some(one => one.id === first.grant), false);
-  assert.equal(await fixture.sender.sendReport(first.grant, payload), false);
-  assert.equal(await fixture.sender.sendReport(second.grant, payload), true);
+  assert.equal(await fixture.sender.sendReport(first.grant, payload(first.grant)), false);
+  assert.equal(await fixture.sender.sendReport(second.grant, payload(second.grant)), true);
   const registry = openRegistry(fixture.left);
   fixture.offline(true);
   registry.remove(second.local.id);
@@ -169,7 +174,7 @@ test("offline project and machine revocations survive restart and never resurrec
   await fixture.restart();
   fixture.offline(false);
   await fixture.sender.poll();
-  assert.equal(await fixture.sender.sendReport(second.grant, payload), false);
+  assert.equal(await fixture.sender.sendReport(second.grant, payload(second.grant)), false);
   assert.deepEqual(fixture.receiver.expected(second.local.id), []);
   fixture.a.revoke(peerId(fixture.senderKey.publicKey));
   await fixture.sender.poll();
@@ -188,14 +193,14 @@ test("revoking while a report is in flight cancels it and leaves the other proje
     entered.resolve(undefined);
     await hold.promise;
   });
-  const sending = fixture.sender.sendReport(first.grant, payload);
+  const sending = fixture.sender.sendReport(first.grant, payload(first.grant));
   await entered.promise;
   fixture.sender.revoke(first.grant);
   fixture.pending();
   hold.resolve(undefined);
   assert.equal(await sending, false);
   assert.deepEqual(fixture.receiver.latest(), []);
-  assert.equal(await fixture.sender.sendReport(second.grant, payload), true);
+  assert.equal(await fixture.sender.sendReport(second.grant, payload(second.grant)), true);
 });
 
 test("mixed feed versions and a changed key cannot resume export", async t => {
@@ -204,10 +209,10 @@ test("mixed feed versions and a changed key cannot resume export", async t => {
   const { grant, local } = await fixture.approve("atlas");
   assert.equal(fixture.sender.contact(grant)?.status, "update-required");
   assert.equal(fixture.receiver.expected(local.id)[0]?.status, "update required");
-  assert.equal(await fixture.sender.sendReport(grant, payload), false);
+  assert.equal(await fixture.sender.sendReport(grant, payload(grant)), false);
   await fixture.restart([1, 2]);
   await fixture.sender.poll();
-  assert.equal(await fixture.sender.sendReport(grant, payload), true);
+  assert.equal(await fixture.sender.sendReport(grant, payload(grant)), true);
   const wrong = new Receiver(fixture.a, new Identity(), fixture.now);
   const changeKey: Transport = (address, path, body) => Promise.resolve(path === paths.hello
     ? wrong.start(address, opening.parse(body)) : wrong.exchange(address, envelope.parse(body)));
@@ -215,7 +220,7 @@ test("mixed feed versions and a changed key cannot resume export", async t => {
   t.after(() => sender.close());
   assert.equal(await sender.poll(), false);
   assert.equal(sender.contact(peerId(fixture.receiverKey.publicKey))?.status, "pairing required");
-  assert.equal(await sender.sendReport(grant, payload), false);
+  assert.equal(await sender.sendReport(grant, payload(grant)), false);
 });
 
 test("a sender cannot switch roles or destinations until it revokes, and old invitations expire", async t => {
@@ -264,13 +269,13 @@ test("each sender has distinct permissions and shares only the receiver's projec
   await other.pair(fixture.receiver.invite(destination, "Office"), "Spare");
   const second = other.offer(peerId(fixture.receiverKey.publicKey), otherProject.id, originFingerprint(ssh));
   await other.poll();
-  assert.equal(await other.sendReport(first.grant, payload), false);
-  assert.equal(await other.sendReport(second, payload), false);
+  assert.equal(await other.sendReport(first.grant, payload(first.grant)), false);
+  assert.equal(await other.sendReport(second, payload(second)), false);
   fixture.receiver.approve(second, first.local.id);
   await other.poll();
   assert.equal(other.correlation(second), fixture.sender.correlation(first.grant));
-  assert.equal(await other.sendReport(second, payload), true);
-  assert.equal(await fixture.sender.sendReport(first.grant, payload), true);
+  assert.equal(await other.sendReport(second, payload(second)), true);
+  assert.equal(await fixture.sender.sendReport(first.grant, payload(first.grant)), true);
   assert.equal(fixture.receiver.latest().length, 2);
   fixture.a.revoke(first.grant);
   assert.deepEqual(fixture.receiver.latest().map(row => row.grant), [second]);
@@ -293,7 +298,7 @@ test("transient origin reads pause both ends without losing approvals or correla
     const before = readFileSync(config);
     try {
       writeFileSync(config, "[broken");
-      assert.equal(await fixture.sender.sendReport(grant, payload), false);
+      assert.equal(await fixture.sender.sendReport(grant, payload(grant)), false);
       await fixture.sender.poll();
       assert.equal(fixture.receiver.latest().length, project === local ? 0 : 1);
       assert.equal(fixture.a.read().grants[0]?.revoked, false);
@@ -302,7 +307,7 @@ test("transient origin reads pause both ends without losing approvals or correla
     } finally { writeFileSync(config, before); }
     await fixture.sender.poll();
     assert.equal(fixture.sender.correlation(grant), key);
-    assert.equal(await fixture.sender.sendReport(grant, payload), true);
+    assert.equal(await fixture.sender.sendReport(grant, payload(grant)), true);
   }
   const senderRegistry = openRegistry(fixture.right);
   fixture.offline(true);
@@ -448,4 +453,131 @@ test("HTTPS machine transport restricts destination, wire size, response and dea
   t.after(() => { clearTimeout(keepAlive); });
   await assert.rejects(machineTransport(connect, 10)(destination, paths.hello, {}, new AbortController().signal));
   assert.equal(closes, 6);
+});
+
+test("current project approval delivers an activity snapshot and reports oversize as partial", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  const report = { version: 1, grantId: grant, readHealth: "ok", sampleHealth: "disabled", assignments: [], samples: [], transitions: [], environments: [] } satisfies ReturnType<typeof payload>;
+  assert.equal(await fixture.sender.sendReport(grant, { ...report, assignments: [], samples: [], transitions: [], environments: [] }), true);
+  assert.deepEqual(fixture.receiver.latest()[0]?.snapshot, report);
+  const samples = Array.from({ length: 600 }, (_, index) => ({
+    t3Key: index.toString(16).padStart(64, "0"), observedAt: fixture.now(), state: "started" as const, execution: { source: "reporter" as const },
+  }));
+  assert.equal(await fixture.sender.sendReport(grant, { ...report, assignments: [], samples, sampleHealth: "ok", transitions: [] }), true);
+  assert.equal(fixture.receiver.latest()[0]?.snapshot.readHealth, "partial");
+});
+
+test("pairing-era grants and timestamps outside tolerance cannot start real reporting", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  fixture.b.change(state => {
+    const row = state.grants.find(row => row.id === grant);
+    if (row) delete row.consentVersion;
+  });
+  assert.equal(await fixture.sender.sendReport(grant, payload(grant)), false);
+  assert.deepEqual(fixture.receiver.latest(), []);
+  fixture.b.change(state => {
+    const row = state.grants.find(row => row.id === grant);
+    if (row) row.consentVersion = 1;
+  });
+  const skewed = new Sender(fixture.b, fixture.senderKey, fixture.transport, () => fixture.now() + 5_001);
+  assert.equal(await skewed.sendReport(grant, payload(grant)), false);
+  assert.deepEqual(fixture.receiver.latest(), []);
+  assert.equal(await fixture.sender.sendReport(grant, payload(grant)), true);
+  fixture.advance(60_001);
+  assert.deepEqual(fixture.receiver.latest(), []);
+  assert.equal(fixture.receiver.expected(fixture.a.read().grants[0]?.receiver?.id ?? "")[0]?.status, "offline");
+});
+
+test("approved snapshots join local work across two homes without a shared plan file", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant, local, remote } = await fixture.approve("atlas");
+  const built = join(newHome(), "built");
+  mkdirSync(built);
+  await buildNode(built, []);
+  const info = writeManifest(built);
+  for (const home of [fixture.left, fixture.right]) {
+    runGitText(join(home, "atlas"), ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+      "commit", "--allow-empty", "-m", "Initial local checkout"]);
+  }
+  const core = (home: string) => openDataCore({ home, now: fixture.now, build: info.build, version: "4.1.0",
+    workerFile: join(built, "worker.mjs") });
+  const desktop = core(fixture.left);
+  const laptop = core(fixture.right);
+  t.after(async () => { await Promise.all([desktop.close(), laptop.close()]); });
+  const publish = (home: string, projectId: string, id: string) => {
+    const observedAt = fixture.now();
+    publishObservation(openRegistry(home), { version: 1, projectId, runId: randomUUID(), observedAt,
+      assignments: [{ id, attemptId: "first", state: "started", title: id, sliceRef: "sync/28", startedAt: observedAt - 1_000 }] }, observedAt);
+  };
+  publish(fixture.left, local.id, "desktop-task");
+  publish(fixture.right, remote.id, "laptop-task");
+  const sender = new Sender(fixture.b, fixture.senderKey, fixture.transport, fixture.now, undefined, laptop.activityReport);
+  t.after(() => sender.close());
+  desktop.followMachines?.({ receiver: fixture.receiver, sender: fixture.sender });
+  laptop.followMachines?.({ receiver: new Receiver(fixture.b, fixture.senderKey, fixture.now), sender });
+  const tasks = (side: ReturnType<typeof core>, id: string) => {
+    const data = side.sections.get(`project:${id}`)?.data;
+    return data && "state" in data ? data.tasks ?? [] : [];
+  };
+  await Promise.all([desktop.refresh(), laptop.refresh()]);
+  assert.equal(tasks(desktop, local.id).length, 1);
+  assert.equal(await sender.poll(), true);
+  assert.equal(fixture.receiver.latest()[0]?.snapshot.grantId, grant);
+  await desktop.refresh();
+  const joined = tasks(desktop, local.id);
+  assert.equal(joined.length, 2);
+  assert.equal(joined.filter(task => task.sliceRef === "sync/28").length, 2);
+  assert.equal(tasks(laptop, remote.id).length, 1);
+  const localView = () => {
+    const section = laptop.sections.get(`project:${remote.id}`)?.data;
+    return section && "sharing" in section ? section.sharing : undefined;
+  };
+  await laptop.refresh();
+  assert.equal(localView()?.localOnly, true);
+  assert.equal(localView()?.receiver?.origin, destination);
+
+  fixture.offline(true);
+  assert.equal(await sender.poll(), false);
+  await laptop.refresh();
+  assert.equal(localView()?.receiver, null);
+  fixture.advance(40_000);
+  await desktop.refresh();
+  assert.equal(tasks(desktop, local.id).length, 2);
+  fixture.advance(21_000);
+  await desktop.refresh();
+  assert.equal(tasks(desktop, local.id).length, 1);
+});
+
+test("scheduled machine reports survive a single dropped polling interval", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: fixture.now() });
+  const sender = new Sender(fixture.b, fixture.senderKey, fixture.transport, fixture.now, undefined, (_project, id) => payload(id));
+  t.after(() => sender.close());
+  const poll = t.mock.method(sender, "poll");
+  const tick = (ms: number) => {
+    const before = poll.mock.callCount();
+    fixture.advance(ms);
+    t.mock.timers.tick(ms);
+    assert.equal(poll.mock.callCount(), before + 1, `the scheduler polls by ${String(fixture.now() - 100_000)} ms`);
+  };
+  sender.start();
+  tick(0);
+  assert.equal(await sender.poll(), true);
+  assert.equal(fixture.receiver.latest()[0]?.snapshot.grantId, grant);
+
+  fixture.offline(true);
+  tick(20_000);
+  assert.equal(await sender.poll(), false);
+  fixture.offline(false);
+  tick(20_000);
+  assert.equal(await sender.poll(), true);
+  fixture.advance(20_000);
+  assert.equal(fixture.receiver.latest()[0]?.seen, 140_000);
 });

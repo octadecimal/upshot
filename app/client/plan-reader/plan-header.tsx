@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { isRunning } from "../../shared/timeline/index.ts";
+import { taskMachineLabel } from "../../shared/project.ts";
 import type { PlanSource, PlanVersion } from "../../shared/plan.ts";
 import { linkTo, useIsPhone } from "../frame/index.ts";
 import { Icon } from "../ui/index.ts";
@@ -20,6 +22,10 @@ export function PlanHeader({ view, versions, isRead }: { view: View; versions: r
   const { document } = view.outline;
   const state = document.state === null ? null : STATES[document.state];
   const merged = document.slices.filter((slice) => slice.state === "merged").length;
+  const refs = new Set(view.project.slices.filter(slice => slice.plan === view.address.plan).map(slice => slice.ref));
+  const machines = [...new Set(view.project.tasks.filter(task => isRunning(task)
+    && (task.planKey === view.address.plan || (task.sliceRef !== null && refs.has(task.sliceRef))))
+    .map(taskMachineLabel).filter(label => label !== null))];
   return (
     <header className="flex flex-col gap-2">
       {isPhone ? null : <p className="text-xs text-sub">{view.project.name} <span aria-hidden="true" className="text-dim">›</span> <Link className="hover:text-ink hover:underline" to={linkTo("/plans", { project: view.project.id })}>Plans</Link></p>}
@@ -35,6 +41,7 @@ export function PlanHeader({ view, versions, isRead }: { view: View; versions: r
             {merged} of {document.slices.length} {document.slices.length === 1 ? "slice" : "slices"} merged
           </span>
         )}
+        {machines.map(machine => <bdi key={machine}>{machine}</bdi>)}
         <span>About {minutesToRead(document)} min</span>
         {isRead ? <span className="inline-flex items-center gap-1 text-mint"><Icon name="check" />Read</span> : null}
       </p>

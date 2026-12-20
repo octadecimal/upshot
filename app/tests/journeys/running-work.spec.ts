@@ -101,7 +101,7 @@ test("a list that may lack tasks says which project was not read, and never that
   await openRunning(page, demo);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "No running task is known" })).toBeVisible();
-  await expect(main).toContainText("Project unavailable: Grove. Tasks for these projects are missing.");
+  await expect(main).toContainText("Project unavailable: Grove. Some activity may be missing.");
   await expect(main).toContainText("Relay. Only reported tasks are shown.");
   await expect(main).not.toContainText("could not be read.");
   await expect(main).toContainText("2 more tasks began and have not reported for an hour or more.");
@@ -267,4 +267,20 @@ built("a task that an agent reports shows with its checkpoint, and goes when it 
   await publish("--state", "completed");
   await expect(row).toBeHidden({ timeout: 15_000 });
   expect(await page.evaluate("window.isSamePage")).toBe(true);
+});
+
+served("combined activity shows both machines and expires in a disconnected browser @smoke", async ({ page, startDemo }) => {
+  const demo = await startDemo({ scenario: "combined", isDemo: false });
+  await page.clock.install({ time: new Date(demo.data.now()) });
+  await openRunning(page, demo);
+  const running = group(page, /^Running/);
+  await expect(running).toContainText("Desktop");
+  await expect(running).toContainText("Laptop");
+  await expect(group(page, /^Machine waits/)).toContainText("worker-sync/28");
+  await expect(page.getByRole("main")).toContainText("Spare PC · Atlas · offline · Last contact");
+  await page.context().setOffline(true);
+  await page.clock.fastForward(61_000);
+  await expect(running).not.toContainText("Desktop");
+  await expect(running).not.toContainText("Laptop");
+  await expect(group(page, /^Machine waits/)).toHaveCount(0);
 });

@@ -16,7 +16,7 @@ const execution = z.discriminatedUnion("source", [
   z.strictObject({ source: z.literal("reporter") }),
   z.strictObject({ source: z.literal("environment"), key: hashSchema }),
 ]);
-const match = { assignmentKey: hashSchema, t3Key: hashSchema.optional(), execution, observedAt: countSchema };
+const match = { assignmentKey: hashSchema, runKey: hashSchema, t3Key: hashSchema.optional(), execution, observedAt: countSchema };
 const role = z.enum(["implementation", "planning", "review"]);
 const currentState = z.enum(["reserved", "pending", "started"]);
 const assignments = z.discriminatedUnion("kind", [
@@ -25,13 +25,13 @@ const assignments = z.discriminatedUnion("kind", [
     firstObservedAt: countSchema, startedAt: countSchema.optional(),
   }),
   z.strictObject({
-    kind: z.literal("binding"), ...match, t3Key: hashSchema,
+    kind: z.literal("binding"), ...match, t3Key: hashSchema, firstObservedAt: countSchema,
     reference: z.union([reference.options[1], reference.options[2]]), role,
   }),
   z.strictObject({ kind: z.literal("suppression"), ...match }),
 ]);
 const sample = z.strictObject({
-  t3Key: hashSchema, observedAt: countSchema, state: currentState.exclude(["reserved"]),
+  t3Key: hashSchema, observedAt: countSchema, boundOnly: z.literal(true).optional(), state: currentState.exclude(["reserved"]),
   execution: z.union([execution.options[1], execution.options[2]]),
 });
 const transition = z.strictObject({
@@ -43,11 +43,12 @@ export const sampleHealthSchema = z.enum(["disabled", "unread", "ok", "failed"])
 export const activityReportSchema = z.strictObject({
   version: z.literal(1), grantId: grant, readHealth: z.enum(["ok", "partial"]),
   sampleHealth: sampleHealthSchema,
+  environments: z.array(z.strictObject({ key: hashSchema, observedAt: countSchema })),
   assignments: z.array(assignments), samples: z.array(sample), transitions: z.array(transition),
-}).refine(report => report.assignments.every(row => row.kind !== "current" || (row.firstObservedAt <= row.observedAt
-  && (row.startedAt === undefined || row.startedAt <= row.observedAt)))
+}).refine(report => report.assignments.every(row => row.kind === "suppression" || (row.firstObservedAt <= row.observedAt
+  && (row.kind !== "current" || row.startedAt === undefined || row.startedAt <= row.observedAt)))
   && report.transitions.every(row => row.lastResetAt === undefined || row.lastResetAt <= row.at), "Invalid activity evidence time")
-  .refine(report => report.sampleHealth === "ok" || report.sampleHealth === "failed" || report.samples.length === 0,
+  .refine(report => report.sampleHealth === "ok" || report.sampleHealth === "failed" || (report.samples.length === 0 && report.environments.length === 0),
     "Sampling must run before a report can include samples");
 
 export type ActivityReport = z.infer<typeof activityReportSchema>;

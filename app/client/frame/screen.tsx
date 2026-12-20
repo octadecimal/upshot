@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect } from "react";
 
+import { useIsConnected, useProjects } from "../data/index.ts";
 import { IconButton } from "../ui/index.ts";
 import { ConnectionBanner, ConnectionLink } from "./connection.tsx";
 import { PARENTS, useGoBack, useIsPhone, usePath } from "./links.ts";
@@ -25,6 +26,7 @@ export function Screen({ title, place = null, actions = null, top = null, bottom
     return (
       <main className="flex flex-1 flex-col gap-3 px-3.5 pt-3 pb-7">
         <h1 className="sr-only" tabIndex={-1}>{title}</h1>
+        <LocalOnly />
         {top}
         <div className="flex-1">{children}</div>
         {bottom}
@@ -36,6 +38,7 @@ export function Screen({ title, place = null, actions = null, top = null, bottom
       <div className="sticky top-0 z-10 bg-bg pt-[env(safe-area-inset-top)]">
         <ConnectionBanner />
         <PhoneTitle actions={actions} place={place} title={title} />
+        <LocalOnly />
         {top === null ? null : <div className="px-4 pb-2">{top}</div>}
       </div>
       <div className="flex-1 px-4 pt-1.5 pb-7">{children}</div>
@@ -66,5 +69,18 @@ function PhoneTitle({ title, place, actions }: { title: string; place: string | 
       </div>
       {actions}
     </header>
+  );
+}
+
+function LocalOnly() {
+  const projects = useProjects();
+  const connected = useIsConnected();
+  const sender = projects.find(project => project.sharing?.localOnly)?.sharing;
+  if (!sender) return null;
+  return (
+    <p className="px-2 py-1 text-compact text-sub phone:px-4">
+      <b>Local only</b>
+      {connected && sender.receiver ? <> · <a className="underline underline-offset-2" href={sender.receiver.origin}>Open combined dashboard</a></> : null}
+    </p>
   );
 }

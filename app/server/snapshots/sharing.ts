@@ -1,0 +1,122 @@
+import type { MachineWait, ProjectSection, ProjectSharing, Task } from "../../shared/project.ts";
+import { isClosed, isRunning } from "../../shared/timeline/index.ts";
+import { reportAge, REPORT_CLOCK_TOLERANCE, type Receiver, type Sender } from "../machines/index.ts";
+import type { readLocalActivity } from "../builder/index.ts";
+import { type ActivitySource, CombinedActivity, type CombinedWork } from "./combined.ts";
+
+export interface MachineActivity {
+  receiver: Pick<Receiver, "activity">;
+  sender: Pick<Sender, "destination">;
+}
+
+type LocalActivity = ReturnType<typeof readLocalActivity>;
+const LOCAL_ID = "local-observations";
+const MINUTE = 60_000;
+
+export function sharedProject(
+  project: ProjectSection, machines: MachineActivity, combined: CombinedActivity,
+  now: number, read: (grant: string, key: Uint8Array) => LocalActivity,
+): ProjectSection {
+  const destination = machines.sender.destination();
+  const { localName, sources, reports, key } = machines.receiver.activity(project.id);
+  if (!sources.length && destination === undefined) {
+    combined.collect([], now, performance.now());
+    return project;
+  }
+
+  const tick = performance.now();
+  const remote = new Map(reports.map(report => [report.grant, report]));
+  const input: ActivitySource[] = reports.map(report => ({
+    id: report.grant, name: report.name, report: report.snapshot,
+    deadline: Math.ceil(now + MINUTE - reportAge(report, now, tick)), clockTolerance: REPORT_CLOCK_TOLERANCE,
+  }));
+  const allowed = new Set([LOCAL_ID, ...sources.map(row => row.grant)]);
+  combined.forgetRevoked(allowed);
+  const local = key === undefined ? undefined : read(LOCAL_ID, key);
+  if (local) input.push({ id: LOCAL_ID, name: localName, report: local.report, deadline: Infinity });
+
+  const { work, waits } = combined.collect(input, now, tick, null);
+  if (local?.report.readHealth !== "ok") {
+    waits.push(...localWaits(project, now, localName).filter(wait =>
+      !waits.some(current => current.machine === localName && current.sliceRef === wait.sliceRef)));
+  }
+  const sharing: ProjectSharing = { localOnly: destination !== undefined, receiver: destination ?? null, waits, localWaitsProjected: true,
+    sources: sources.map(({ grant, name, status, lastContact }) => {
+      const current = remote.get(grant);
+      const expiresAt = current ? Math.ceil(now + MINUTE - reportAge(current, now, tick)) : undefined;
+      return { name, lastContact, expiresAt, status: current ? health(current.snapshot) : status };
+    }),
+  };
+  if (local && health(local.report) !== "current") {
+    sharing.sources.unshift({ name: localName, status: health(local.report), lastContact: null });
+  }
+
+  const existing = project.tasks ?? [];
+  const ids = local?.ids ?? new Map<string, string>();
+  const owned = new Set(ids.values());
+  const localById = new Map(existing.map(row => [row.id, row]));
+  const localMatches = Map.groupBy(work.filter(row => row.source === LOCAL_ID), row => ids.get(row.key));
+  const slices = project.state === "available" ? project.slices : [];
+  const active = work.flatMap(row => {
+    const sliceRef = row.reference.kind === "slice" ? row.reference.key : null;
+    const slice = slices.find(slice => slice.ref === sliceRef);
+    if (slice && (slice.state === "merged" || isClosed(slice))) return [];
+    const existingId = row.source === LOCAL_ID ? ids.get(row.key) : undefined;
+    const localTask = existingId !== undefined && localMatches.get(existingId)?.length === 1
+      ? localById.get(existingId) : undefined;
+    return [taskOf(row, localTask, slice?.title)];
+  });
+  const tasks = [...existing.flatMap(row => {
+    if (owned.has(row.id) && row.active) return [];
+    if (!local || !row.active) return [row];
+    const reported = row.reportedAt === null ? null : Date.parse(row.reportedAt);
+    const expiresAt = reported === null ? 0 : reported + (row.source === "t3" ? MINUTE : 60 * MINUTE);
+    return expiresAt > now ? [{ ...row, expiresAt }] : [];
+  }), ...active];
+  if (project.state === "unavailable") return { ...project, sharing, tasks };
+  const coverage = local && sharing.sources.every(row => row.status === "current")
+    && (project.activeCount.coverage === "complete" || (project.sources.assignments === "available" && !project.sources.assignmentsReadFailed))
+    ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
+  return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length } };
+}
+
+/** A project may have local wait evidence before it has a usable sharing key. */
+export function localWaits(project: ProjectSection, now: number, machine: string): MachineWait[] {
+  if (project.state !== "available") return [];
+  const reports = Map.groupBy(project.reports ?? [], row => row.sliceRef);
+  return [...reports].flatMap(([sliceRef, history]) => {
+    const latest = history.at(-1);
+    if (!latest) return [];
+    const { state, at } = latest;
+    const expiresAt = at + 60 * MINUTE;
+    return expiresAt <= now || (state !== "ci" && state !== "approval" && state !== "dependency") ? [] : [{
+      id: `local-wait:${sliceRef}`, sliceRef, machine, state, at, expiresAt,
+    }];
+  });
+}
+
+function health(report: ActivitySource["report"]): string {
+  if (report.readHealth === "partial") return "incomplete report";
+  if (report.sampleHealth === "failed") return "T3 read failed";
+  if (report.sampleHealth === "unread") return "T3 read pending";
+  return "current";
+}
+
+const ROLE = { implementation: "Implementation", review: "Review", planning: "Planning", session: "Session" } as const;
+function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string | undefined): Task {
+  const reference = row.reference.kind === "project" ? null : row.reference.key;
+  const role = ROLE[row.role];
+  const task = local ?? {
+    id: row.source + ":" + row.key, title: sliceTitle ?? (reference ?? (role === "Session" ? "T3 session" : role)), role,
+    source: row.role === "session" ? "t3" : null, sliceRef: row.reference.kind === "slice" ? row.reference.key : null,
+    note: null, noteAt: null, quietSince: null, endedAt: null, prOpenedAt: null, ciGreenAt: null,
+    harness: null, model: null, subscription: null, rationale: null, learning: null, poolIds: [],
+  };
+  return { ...task, role, state: row.state, active: true, evidence: "current", machine: row.machine, reporter: row.reporter, machineGroup: row.group,
+    machineExpiresAt: row.machineExpiresAt === undefined ? undefined : Math.floor(row.machineExpiresAt),
+    ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md" }),
+    expiresAt: Number.isFinite(row.expiresAt) ? Math.max(0, Math.floor(row.expiresAt)) : undefined,
+    reportedAt: new Date(row.observedAt).toISOString(),
+    startedAt: local?.startedAt ?? (row.startedAt === undefined ? null : new Date(row.startedAt).toISOString()),
+  };
+}

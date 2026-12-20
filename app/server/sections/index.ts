@@ -34,6 +34,16 @@ export class SectionStore {
     else before.confirmedAt = at;
   }
 
+  /** Updates independently refreshed data without clearing the local scan's stale mark. */
+  updateStale(content: SectionContent): void {
+    const before = this.#held.get(content.name);
+    if (!before?.section.stale) { this.set(content); return; }
+    const section = sectionSchema.parse({ ...content, revision: this.#nextRevision(content.name),
+      changedAt: this.#time(), stale: before.section.stale });
+    const data = JSON.stringify(section.data);
+    if (data !== before.data) this.#publish({ section, data, confirmedAt: before.confirmedAt });
+  }
+
   /** Keeps the last good data of a section that cannot be read now, and marks its age. */
   markStale(name: SectionName, reason: NonNullable<Stale>["reason"]): void {
     const held = this.#held.get(name);

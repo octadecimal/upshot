@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
+import type { ActivityReport } from "../../shared/activity-report.ts";
 import type { PlanDocument, PlanSource } from "../../shared/plan.ts";
 import { ActivityLog } from "../activity/index.ts";
 import { isRegistered } from "../builder/index.ts";
@@ -9,7 +10,7 @@ import { openPrivateFolder } from "../private-folder/index.ts";
 import { addReadings, ReaderStore } from "../quota/index.ts";
 import { SectionStore } from "../sections/index.ts";
 import type { Cli, T3Sync } from "../t3-sync/index.ts";
-import { type FolderWatcher, Snapshots } from "../snapshots/index.ts";
+import { type FolderWatcher, type MachineActivity, Snapshots } from "../snapshots/index.ts";
 
 export { type DemoCoreOptions, openDemoCore } from "./demo.ts";
 
@@ -32,6 +33,8 @@ export interface DataCore {
   /** Whether the data is invented. Nothing may then be read or started for it. */
   isDemo: boolean;
   sync?: T3Sync;
+  activityReport?: (project: string, grant: string, key: Uint8Array) => ActivityReport;
+  followMachines?: (machines: MachineActivity) => void;
   /** The current state, and every change to it. */
   sections: SectionStore;
   /** The app's one database, which the areas of later slices share. */
@@ -77,6 +80,8 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
     home,
     isDemo: false,
     sync: snapshots.sync,
+    activityReport: (project, grant, key) => snapshots.localActivity(project, grant, key).report,
+    followMachines: machines => { snapshots.followMachines(machines); },
     sections,
     database,
     plan: (projectId, plan, source) => snapshots.plan(projectId, plan, source),

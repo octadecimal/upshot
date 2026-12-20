@@ -7,13 +7,14 @@ import { Receiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
 import { MachineStore, peerId } from "./state.ts";
 import { contact, type Transport } from "./transport.ts";
-import { envelope, label, opening, origin, paths, selection } from "./wire.ts";
+import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } from "./wire.ts";
 
 export { Receiver, Sender, MachineStore, peerId };
+export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
 export { resetOutstanding } from "./state.ts";
 export { type Transport } from "./transport.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
-export { consent, invitation, paths } from "./wire.ts";
+export { consent, invitation, paths, REPORT_CONSENT } from "./wire.ts";
 
 const project = z.string().min(1).max(4096);
 const revokeId = z.union([hashSchema, z.uuid()]);
@@ -21,8 +22,8 @@ export const admin = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
   z.strictObject({ action: z.literal("invite"), label }),
   z.strictObject({ action: z.literal("pair"), code: z.string().regex(/^[\w-]{1,1024}$/), label }),
-  z.strictObject({ action: z.literal("offer"), receiver: hashSchema, project, fingerprint: hashSchema }),
-  z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project }),
+  z.strictObject({ action: z.literal("offer"), receiver: hashSchema, project, fingerprint: hashSchema, consentVersion: z.literal(REPORT_CONSENT) }),
+  z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project, consentVersion: z.literal(REPORT_CONSENT) }),
   z.strictObject({ action: z.literal("revoke"), id: revokeId }),
 ]);
 
@@ -52,7 +53,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   const { now, identity, stop, data } = context;
   const store = new MachineStore(data.home);
   const receiver = new Receiver(store, identity, now);
-  const sender = new Sender(store, identity, context.transport ?? contact, now);
+  const sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport);
+  data.followMachines?.({ receiver, sender });
   sender.start();
   const refresh = setInterval(() => {
     try { receiver.refresh(); } catch { /* Unsafe state is inaccessible to all senders. */ }
@@ -102,7 +104,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
                 problem: outbound?.status === "pairing required" ? "Pinned identity could not be verified. Check the receiver and pair again if its identity changed." : outbound?.status === "offline" ? "Receiver offline" : undefined,
                 grants: peer.grants.map(grant => {
                   const contact = sender.contact(grant.id);
-                  const status = receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required"
+                  const status = contact?.status === "consent-required" ? "renew project approval"
+                    : receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required"
                     : receiver.paused(grant.id) || contact?.status === "project-unavailable" ? "project unavailable" : undefined;
                   return { ...grant, status };
                 }),

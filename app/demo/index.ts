@@ -1,5 +1,6 @@
 import type { PlanDocument } from "../shared/plan.ts";
-import { overviewOf, type ProjectSection } from "../shared/project.ts";
+import { overviewOf, type AvailableProject, type ProjectSection } from "../shared/project.ts";
+import { isRunning } from "../shared/timeline/index.ts";
 import type { SectionContent, SectionName } from "../shared/sections.ts";
 import { indexText } from "./describe.ts";
 import { busyInbox, quietInbox } from "./inbox.ts";
@@ -14,7 +15,7 @@ export type { DemoReader } from "./project.ts";
  * What the demo can show. `busy` is the phone study, `quiet` is its day on which nothing needs the person,
  * `timeline` is the Timeline study, `trouble` has data that cannot be read, and `empty` has no project.
  */
-export const DEMO_SCENARIOS = ["busy", "quiet", "timeline", "trouble", "empty"] as const;
+export const DEMO_SCENARIOS = ["busy", "combined", "quiet", "timeline", "trouble", "empty"] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
 export interface Demo {
@@ -34,6 +35,7 @@ const NO_DEVICES: SectionContent = { name: "devices", data: { devices: [] } };
 /** Invented data for every screen and state. It is the same in every run. */
 export function buildDemo(scenario: DemoScenario, reader: DemoReader): Demo {
   switch (scenario) {
+    case "combined": return phoneDemo(false, reader, true);
     case "busy":
     case "quiet":
       return phoneDemo(scenario === "quiet", reader);
@@ -57,7 +59,7 @@ export function buildDemo(scenario: DemoScenario, reader: DemoReader): Demo {
   }
 }
 
-function phoneDemo(quiet: boolean, reader: DemoReader): Demo {
+function phoneDemo(quiet: boolean, reader: DemoReader, combined = false): Demo {
   const now = PHONE_NOW;
   const decided = syncPlan("Defines what happens for each kind of conflict. The later change wins, and an edit brings a deleted record back.");
   const atlas = demoProject({ number: 0xa1, name: "Atlas", now, plans: atlasPlans(quiet), worktreePlans: [{ plan: decided, branch: "sync-3" }] }, reader);
@@ -73,7 +75,7 @@ function phoneDemo(quiet: boolean, reader: DemoReader): Demo {
     projectOf: (plan) => documents.find((document) => document.plan === plan)?.projectId ?? "",
     conflictRules: { document: { ...earlierSync, projectId: atlas.section.id, source: { kind: "default" } }, text: seen },
   });
-  return demoOf(now, projects.map(({ section }) => section), documents, [
+  return demoOf(now, projects.map(({ section }) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), documents, [
     { name: "quota", data: phoneQuota(now) }, { name: "inbox", data: inbox }, { name: "devices", data: pairedDevices(now) },
   ]);
 }
@@ -82,5 +84,20 @@ function demoOf(now: number, projects: readonly ProjectSection[], documents: Pla
   return {
     now, documents, stale: [],
     sections: [...projects.map((data): SectionContent => ({ name: `project:${data.id}`, data })), { name: "overview", data: overviewOf(projects) }, ...others],
+  };
+}
+
+function machinesDemo(section: AvailableProject, now: number): AvailableProject {
+  const expiresAt = now + 60_000;
+  const tasks = section.tasks.map(task => isRunning(task) ? { ...task, machine: "Desktop", expiresAt } : task);
+  const current = tasks.find(task => task.sliceRef !== null && isRunning(task) && task.quietSince === null);
+  if (current) tasks.push({ ...current, id: "demo-laptop-review", role: "Review", machine: "Laptop", note: null, noteAt: null });
+  return { ...section, tasks,
+    sharing: { localOnly: false, receiver: null, waits: [
+      { id: "demo-laptop-wait", machine: "Laptop", sliceRef: "worker-sync/28", state: "ci", at: now - 20_000, expiresAt },
+    ],
+      sources: [{ name: "Laptop", status: "current", lastContact: now, expiresAt: now + 60_000 },
+        { name: "Spare PC", status: "offline", lastContact: now - 120_000 }] },
+    activeCount: { ...section.activeCount, coverage: "incomplete" },
   };
 }
