@@ -266,10 +266,11 @@ it needs into the brief, or name them as
    user's consent.
 2. **The sanitized, consent-scoped Adversary Review Brief:** assembled as
    [design checkpoint](design-checkpoint.md#resume-and-hand-off) defines,
-   containing only the consented goal, relevant constraints, and confirmed
-   decisions — strictly excluding private notes, credentials, raw brainstorming
-   transcripts, and any provider-restricted brainstorming material outside
-   consent.
+   with only consented material. Include the goal, relevant constraints,
+   confirmed decisions, and a summary of material feasibility recommendations,
+   supporting evidence and unresolved choices. Use these source inputs to check the
+   draft for omissions. Exclude private notes, credentials, raw brainstorming
+   transcripts, and provider-restricted brainstorming material outside consent.
 3. That the task is read-only, reports only to the coordinator, is capped at 1
    review round, and uses the [Plan-review rubric](#plan-review-rubric) and its
    report form.

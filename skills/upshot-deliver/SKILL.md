@@ -104,8 +104,10 @@ and continue unaffected work. Use existing authorization to run in-scope
 comparisons of the proposed and actual baseline paths with the same representative
 inputs, environment and success measures. Before replacing the default, have the
 current decision owner decide within their authority and record the results,
-tradeoffs and decision in the checkpoint or an in-scope plan section. Apply the
-current merge policy to the resulting change.
+tradeoffs and decision in the checkpoint or an in-scope plan section. Summarize
+that evidence and decision in the existing PR description within the permitted
+disclosure scope. Include any rule that follows in `Promote` where it applies.
+Apply the current merge policy to the resulting change.
 
 ## 2. Verify and prepare the PR
 

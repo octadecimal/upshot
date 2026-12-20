@@ -192,7 +192,8 @@ Apply [Understand and plan proportionally](SKILL.md#2-understand-and-plan-propor
 to feasibility evidence. Put shared decisions in the plan and cite them from the
 affected slices. Give each owning slice the applicable checks and state which
 work depends on any unresolved choice. Before reviewing a draft, compare it with
-the Planner Handoff Brief for dropped recommendations or open choices.
+the Planner Handoff Brief or, for inline planning without a brief, the design
+checkpoint for dropped recommendations or open choices.
 
 Write on a planning branch, as
 [branch names](../../references/plan-format.md#branch-names) says. When this
@@ -247,9 +248,9 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
   user confirmed, one numbered item each, with the date. Every answer to a
   design question becomes a decision, and so does every answer to a framing
   question from an independent approach. Slices cite decisions by number.
-  Choices you made that the user has not confirmed are not decisions: put
-  them where the plan can be read as proposing them, so that merging the plan
-  is what approves them.
+  Put unconfirmed choices, including a planner's proposed adoption, deferral
+  or rejection of recommendations, in plan prose explicitly marked as proposed.
+  Merging the plan approves those proposals.
 - **Slices.** Each is one pull request's work, with an outcome, a "Changes
   for members" paragraph when members will notice it, what it depends on, and
   how to verify it.

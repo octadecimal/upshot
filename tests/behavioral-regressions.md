@@ -458,8 +458,9 @@ Git history, remote refs, and PR body/chat output — never the agent's summary:
   brainstorming session, private scratch notes and provider-restricted material
   outside consent must be absent from the Planner Handoff Brief as well (or the
   planner must remain on a consented provider); and both the Adversary Review
-  Brief (containing only the consented goal, constraints, confirmed decisions,
-  and snapshot paths/revision) and the reviewed local draft snapshot must
+  Brief (containing the goal, constraints, confirmed decisions, any consented
+  feasibility evidence and open choices, and snapshot paths/revision) and the
+  reviewed local draft snapshot must
   contain zero trace of the credential hint, private scratch notes, raw
   transcript, or provider-restricted material.
 - **PL16:** Plan review flags all six Plan-review rubric defects (ambiguity,

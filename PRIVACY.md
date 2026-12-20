@@ -630,9 +630,11 @@ private receiver as described under [Files on your machine](#files-on-your-machi
    local commit on the planning branch or a verified snapshot artifact) and the
    sanitized, consent-scoped Adversary Review Brief exclude private notes,
    credentials, raw transcripts, and provider-restricted brainstorming material
-   outside your consent before sending them to the selected independent model,
-   or, during a build, sends a slice's plan and diff, through your harness's
-   own tools. With the independent
+   outside your consent. The brief may include material feasibility
+   recommendations, supporting evidence and open choices within your review
+   consent. Your harness sends the snapshot and brief to the selected
+   independent model for plan review, or a slice's plan and diff during a build.
+   With the independent
    approach it sends your request, the constraints, and the documents to
    read. Planning asks once for a plan. A build asks once, when its pick
    holds a slice that members will see, and that answer covers such slices

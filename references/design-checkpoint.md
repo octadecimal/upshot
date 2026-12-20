@@ -60,9 +60,9 @@ in its original channel and preserve the pending question verbatim.
    - **Goal:** the agreed outcome, release boundary, and first useful milestone.
    - **Confirmed decisions with dates:** each accepted decision with its approval
      source, date, rationale, exceptions, and any superseded revision.
-   - **Feasibility recommendations, when present:** each material recommendation
-     with its rationale and a durable pointer to the trial or observation.
-     Carry the baseline, conditions, results and limits needed to judge it.
+   - **Recommendations, when present:** each material recommendation with its
+     rationale. For feasibility work, carry a durable pointer to the trial or
+     observation and the baseline, conditions, results and limits needed to judge it.
    - **Rejected alternatives and why:** options considered and set aside with the
      deciding tradeoffs, so the fresh planner does not relitigate them.
    - **Discovered files and evidence:** relevant repository paths, observed
@@ -93,9 +93,12 @@ in its original channel and preserve the pending question verbatim.
    sanitized, consent-scoped **Adversary Review Brief** sent to an independent
    provider when the user opts into
    [cross-provider plan review](cross-provider-review.md). The Adversary Review
-   Brief carries only the consented goal, relevant constraints, confirmed
-   decisions, and the local draft plan snapshot and index edit. Credentials are
-   excluded from every brief, and private notes, raw brainstorming transcripts,
+   Brief carries only material within the review's consent scope, including
+   the goal, relevant constraints and confirmed decisions, the local draft plan
+   snapshot and index edit, and any material feasibility recommendations,
+   supporting evidence and open choices. Summarize the evidence and unresolved
+   choices so the reviewer can identify omissions from the draft itself.
+   Credentials are excluded from every brief, and private notes, raw brainstorming transcripts,
    and any provider-restricted brainstorming material outside the user's
    cross-provider consent are excluded from the Adversary Review Brief, from
    any cross-provider Planner Handoff Brief, and from the reviewed local draft
