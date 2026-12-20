@@ -9,7 +9,7 @@ import { type Network } from "../../server/devices/index.ts";
 import { openIdentity } from "../../server/identity/index.ts";
 import { readRecord, RECEIVER_FILE } from "../../server/instance/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
-import { MachineStore, originFingerprint, peerId, REPORT_CONSENT, Sender } from "../../server/machines/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
@@ -89,6 +89,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   site = await startReceiver(options);
   t.after(() => site.stop());
   await assert.rejects(startReceiver(options), /launcher/);
+  const pc = await run(["dashboard", "--no-open"], { home, folder: build });
+  assert.match(pc.stderr, /configured for the private receiver/);
   const admin = async () => {
     const found = await findServer(home);
     assert.equal(found.state, "running");
@@ -155,10 +157,12 @@ test("a private receiver keeps viewer, sender and command access separate and me
   }
   const receiverIdentity = (await status()).machines.identity;
   assert.ok(receiverIdentity);
+  let pauseDesktop: (() => Promise<void>) | undefined;
   const senders = ["Desktop", "Laptop"].map(name => {
     const senderHome = newHome();
     const key = openIdentity(openPrivateFolder(senderHome, { create: true }));
     const sender = new Sender(new MachineStore(senderHome), key, async (_origin, url, payload) => {
+      if (name === "Desktop" && url === paths.exchange) await pauseDesktop?.();
       const answer = await site.device.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: JSON.stringify(payload) });
       if (answer.statusCode !== 200) throw new Error("Receiver refused the message");
       return answer.json();
@@ -217,7 +221,21 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal((await active()).count.verified, 1);
   const left = grants[0];
   assert.ok(left);
-  await command({ action: "revoke", id: left.grant });
+  const arrived = Promise.withResolvers<undefined>();
+  const continueSend = Promise.withResolvers<undefined>();
+  pauseDesktop = () => {
+    arrived.resolve(undefined);
+    return continueSend.promise;
+  };
+  const late = send(0);
+  await arrived.promise;
+  try {
+    await command({ action: "revoke", id: left.grant });
+  } finally {
+    pauseDesktop = undefined;
+    continueSend.resolve(undefined);
+  }
+  assert.equal(await late, false);
   assert.equal(await send(0), false);
   assert.equal((await active()).count.verified, 1);
   const remaining = senders[1];
@@ -235,8 +253,12 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await command({ action: "viewer-revoke", id: phone.id });
   await stream.ended;
   assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 401);
+  const another = tokens[0];
+  assert.ok(another);
+  const driftStream = await readStream(site, another);
   allowed = false;
   assert.equal((await status()).access.address, null);
+  await driftStream.ended;
   assert.equal((await pair("AAAAAA")).statusCode, 421);
   allowed = true;
   expires = "2000-01-01T00:00:00Z";
