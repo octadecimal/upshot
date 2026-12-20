@@ -209,56 +209,17 @@ out of shared skills and provider-neutral references.
 
 ### Slice 3: Recommend independent review at the build pick
 
-- **Status:** in progress
+- **Status:** merged in #275
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-19.
+Build offers independent review as the recommended optional choice and names
+the proposed providers and expected coverage per slice.
 
-**Outcome** Give Build one explicit recommendation for Decision 2.
-Leave Planning and review dispatch unchanged.
+Rules:
 
-**Changes for members** When an independent provider can review at least
-one picked slice members will see, Build names the proposed reviewer
-providers and expected coverage per slice.
-It asks once for the whole build, including later additions, with these
-choices in order.
-
-1. **Yes, review eligible slices (recommended).** A named independent
-   provider reads the plan and diff to catch missed cases while work continues.
-2. **No, skip cross-provider review for this build.** No review material
-   is sent.
-
-Put the wording in [During a build](../../references/cross-provider-review.md#during-a-build).
-Point to it from the reachability check that Build already reads before
-asking. Link the [first eligible added pick](../../skills/upshot-build/references/adding-slices.md)
-to the same check. Leave the [Build skill](../../skills/upshot-build/SKILL.md)
-body untouched. At `a0ada96` it is
-35,111 bytes with CRLF, already over 24,000. The split and CI guard in
-[the reliability plan](antigravity-plugin-reliability.md) are still proposed.
-
-Preserve the existing boundaries.
-
-- Ask once per run, including a handed-off pick. Defer for contributor-only
-  picks until the first slice members will see. Name partial coverage.
-  For an ordinary pick with no confirmed independent route, skip the
-  question, explain once and continue. Preserve explicit-request handling.
-- Require affirmative consent. Never treat silence or the first position
-  as yes. Keep the answer across added picks and resumes. Recheck the
-  actual authors' model providers before sending anything. A yes covers
-  only the named providers within the approved limits. Use another named
-  provider only when covered and independent. Otherwise record “not run”
-  with the reason. Never send to an unnamed third provider or ask again.
-- Keep reviews read-only. A pending or failed review holds up no work,
-  testing or merge. A verified finding can still require a fix. Preserve
-  the finish report. The recipients, material and opt-in described in
-  [PRIVACY.md](../../PRIVACY.md) stay the same, so this slice leaves it alone.
-
-**Verify** Extend [behavior scenarios](../../tests/scenarios.md) BD8 and
-BD17 to check the first choice, reason, explicit no and one question.
-Replay BD17 with a decline followed by an added pick and resume. Expect
-no dispatch or second offer. Add a contributor-only start followed by a
-partly covered pick, then a changed author that rules out the reviewer.
-Try a second eligible provider both inside and outside consent. Expect
-one offer, review only inside consent and “not run” otherwise. Check BD15
-for unavailable review, XP-C for a late review, and XP-B and PL1 for
-unchanged planning choices. Run package checks for shared prose.
+- Ask once per run when a member-visible pick has confirmed review coverage.
+- Keep affirmative consent within the named providers and approved limits
+  across added picks and resumes. Recheck independence against actual authors
+  before sending review material.
+- Continue while reviews run. Record a review as "not run" with its reason
+  when no approved independent route remains.
