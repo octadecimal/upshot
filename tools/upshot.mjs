@@ -10,7 +10,7 @@ process.exitCode = result.code;
 
 /** The commands of the 4.0 dashboard, whose built files are in dist/. */
 function isBuilt([command, subcommand]) {
-  if (command !== "dashboard") return command === "inbox" || command === "quota";
+  if (command !== "dashboard") return command === "inbox" || command === "quota" || command === "worktrees";
   return subcommand === undefined || subcommand.startsWith("-") ||
     ["serve", "status", "stop", "startup", "sign-out", "phone", "quota", "next"].includes(subcommand);
 }

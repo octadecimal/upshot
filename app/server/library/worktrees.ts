@@ -107,11 +107,16 @@ function normalizePathWithoutFs(rawPath: string) {
   return normalize(rawPath).replace(/[\\/]+$/, '');
 }
 
-export function parseWorktreePorcelainZ(raw: unknown): WorktreeStanza[] {
+/** Dashboard reads are best effort. Inventory also needs every field and record boundary intact. */
+export function parseWorktreePorcelainZ(raw: unknown, strict = false): WorktreeStanza[] {
+  if (strict && (typeof raw !== "string" || !raw.endsWith("\0\0") || raw.includes("\ufffd"))) {
+    throw new Error("Incomplete worktree list.");
+  }
   if (typeof raw !== 'string' || !raw) return [];
   const stanzas = [];
   let current: WorktreeStanza | null = null;
-  for (const token of raw.split('\0')) {
+  for (const token of raw.replace(/\0$/, "").split('\0')) {
+    if (strict && !current && !token.startsWith("worktree ")) throw new Error("Missing worktree header.");
     if (token === '') {
       if (current) {
         stanzas.push(current);
@@ -120,6 +125,7 @@ export function parseWorktreePorcelainZ(raw: unknown): WorktreeStanza[] {
       continue;
     }
     if (token.startsWith('worktree ')) {
+      if (strict && current) throw new Error("Missing worktree separator.");
       if (current) stanzas.push(current);
       current = {
         path: token.slice('worktree '.length),
@@ -134,17 +140,25 @@ export function parseWorktreePorcelainZ(raw: unknown): WorktreeStanza[] {
     }
     if (!current) continue;
     if (token.startsWith('HEAD ')) {
+      if (strict && current.headOid !== null) throw new Error("Duplicate HEAD.");
       current.headOid = token.slice('HEAD '.length);
     } else if (token.startsWith('branch ')) {
+      if (strict && current.branchRef !== null) throw new Error("Duplicate branch.");
       current.branchRef = token.slice('branch '.length);
     } else if (token === 'detached') {
+      if (strict && current.detached) throw new Error("Duplicate detached flag.");
       current.detached = true;
     } else if (token === 'bare') {
+      if (strict && current.bare) throw new Error("Duplicate bare flag.");
       current.bare = true;
     } else if (token === 'locked' || token.startsWith('locked ')) {
+      if (strict && current.locked) throw new Error("Duplicate lock.");
       current.locked = true;
     } else if (token === 'prunable' || token.startsWith('prunable ')) {
+      if (strict && current.prunable) throw new Error("Duplicate prune flag.");
       current.prunable = true;
+    } else if (strict) {
+      throw new Error("Unknown worktree field.");
     }
   }
   if (current) stanzas.push(current);
