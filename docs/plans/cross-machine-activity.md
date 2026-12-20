@@ -6,13 +6,13 @@ Requested Dec 20, 2026. No slice is authorized.
 
 [Planning index](../plans.md)
 
-**Goal** Open one dashboard on the PC or a paired device and see work on both
-machines, including two workers on the same slice.
+**Goal** See both machines' work on the desktop, laptop or phone, including
+two workers on the same slice.
 
 ## Why
 
-Machine A could see slice 28 in progress but showed its phase as Unknown.
-Machine B had a running T3 worker bound to that slice. Git supplies plan
+The laptop could see slice 28 in progress but showed its phase as Unknown.
+The desktop had a running T3 worker bound to that slice. Git supplies plan
 state. A current assignment supplies the phase. The
 [local reader](activity-freshness.md) shipped in #296 checks only the
 running local T3 environment. Its samples alone cannot bind a slice.
@@ -24,21 +24,29 @@ running local T3 environment. Its samples alone cannot bind a slice.
    servers is acceptable if necessary (user, Dec 20, 2026).
 2. Remember approved machines and projects and reconnect automatically
    until revoked (user, Dec 20, 2026).
+3. Prefer the always-on desktop as receiver. The laptop sends activity.
+   The laptop and phone open the desktop's combined view as paired clients
+   over the same tailnet (user, Dec 20, 2026).
 
 ## Proposed approach
 
-Choose either PC as A and open its dashboard for the combined view.
-B's live server sends local activity for approved projects to A. Both
+In the proposed setup A is the desktop and B is the laptop. B's live
+server sends local activity for approved projects to A. Both
 servers run in the background with no open browser required. Reuse the
 existing optional start-at-login service and reconnect when both servers
 are running. Turning B off leaves A usable. A must be up for a combined view.
 
-Use A's existing owner-only Tailscale Serve listener, already enabled by
-the member for [device access](../work-dashboard.md). This makes private
-HTTPS a prerequisite. Sharing starts off and requires separate consent on
-each PC. Leave registration, phone access, login and reader settings,
-hooks, Git plan selection and upstream fallback untouched. No new layout or approved
-mockup. No routing, task control, remote inbox or history sync.
+Open A's local dashboard on the desktop. Pair the laptop browser and phone
+separately with A's private HTTPS address. B's local URL still shows only
+B's work. Authorizing export gives the laptop no browser access. Pairing
+a browser gives it no permission to export.
+
+Sharing requires the member to enable [device access](../work-dashboard.md)
+on A first. Use its owner-only Tailscale Serve listener for private HTTPS.
+Sharing starts off and requires separate consent on each PC. Pairing never
+adds or removes projects or changes device access, login, readers or hooks.
+Leave Git plan selection and upstream fallback untouched. No new layout or
+approved mockup. No routing, task control, remote inbox or history sync.
 
 Slices 1 and 2 can start together using synthetic reports. Slice 3 joins
 their results and enables the commands and routes. Each slice updates
@@ -79,10 +87,16 @@ reader and coordinator publication contract.
   `plan/id`. For planning without a slice, allow an explicit plan key. Leave
   missing bindings at project level and unknown execution hosts unattributed.
   Never infer either from a title, path, branch, PR or plan status.
+- Read coordinator transitions separately from assignments. Apply the
+  local builder's reset rules before export. For each affected slice
+  include only its key, opaque coordinator run key, latest effective state
+  and time, plus the last effective reset time even after another event.
+  A wait never refreshes assignment evidence.
 - Use a strict versioned allowlist of grant ID, opaque correlation
   keys, execution source, role, state, plan or slice key, original evidence
-  times and read health. Include only current work, its binding context
-  and short-lived suppression records for finished attempts. Drop messages, titles,
+  times, coordinator transitions and read health. Include only current work,
+  its binding context and short-lived suppression records for finished
+  attempts. Drop messages, titles,
   paths, Git URLs, raw IDs, credentials, logs, notes, quotas and plan text.
   Never forward received work. Keep session evidence separate.
 
@@ -113,6 +127,11 @@ New registrations stay private. No repeated pairing after normal restarts.
   the grant to both selections and that identity. Recheck before sending
   and accepting. Worktrees share one identity. For aliases or renames,
   explain the mismatch locally and require matching origins and reapproval.
+- Bind each end to a private random registration generation. The registry
+  writer creates a fresh one on every new registration, even when the
+  server is down and the path yields the same project ID. Preserve it on
+  ordinary updates. Initialize legacy entries at approval. A missing or
+  changed generation invalidates an existing grant before it can resume.
 - A issues a short-lived, single-use invitation with its exact HTTPS origin,
   public identity and random secret. Transfer privately to B's hidden
   prompt, outside chat, URLs, arguments and logs. Verify TLS and A's
@@ -155,6 +174,8 @@ New registrations stay private. No repeated pairing after normal restarts.
 project, version and audience, reused invitations, replay, oversize input,
 timeouts and damaged storage. Restart both PCs and replay the last session.
 Test SSH against HTTPS, multiple remotes and clones, aliases and renames.
+Stop each server in turn, remove and re-register the same path offline,
+then restart. The old approval must fail even with an identical project ID.
 Revoke one of two projects offline and during a send, then revoke the peer.
 Prove only still-approved projects resume and disabled sharing sends nothing.
 Add no listener, Serve rule or privileges for a paired phone.
@@ -164,7 +185,7 @@ Add no listener, Serve rule or privileges for a paired phone.
 - **Status:** proposed
 - **Depends on:** Slice 1, Slice 2
 
-**Outcome** For Decisions 1 and 2, connect B's live server to the channel
+**Outcome** For Decisions 1 to 3, connect B's live server to the channel
 and combine reports in `Snapshots` after local projection. This needs both
 the evidence contract and authenticated channel. Own the shared project
 view and client.
@@ -182,6 +203,10 @@ is folded into its slice. A disconnected source shows its last contact.
   workers retain their phases. Use existing `stageOf` precedence for the
   slice (implementation, review, planning), preserving waits, resets and
   closed slices. Unmatched sessions never drive a slice phase.
+- Scope remote resets and waits to the approved project, source, owning
+  run and slice. A reset retires that source's older evidence even after a
+  later wait. Never erase or mask unrelated local work. Withdraw remote
+  waits on resume, omission, expiry or revocation.
 - A verified terminal report wins over older evidence. Send only the
   matching keys and end time for suppression while an old report could
   still count (at most one hour). Suppress lingering samples for that run
@@ -199,10 +224,14 @@ is folded into its slice. A disconnected source shows its last contact.
   on expiry even during a stalled rebuild.
 
 **Verify** With two synthetic homes, fake clocks and a stubbed network,
-start A's slice 28 at Unknown. Send B's bound worker and see its live
-phase and machine on PC and phone. Add A's concurrent worker, then replay
-B's report. Expect two workers, two labels and one slice. Disconnect B,
-keep A's worker, then remove A's evidence and expect Unknown. Exercise
+reproduce the original gap. B's local slice 28 is Unknown while A has a
+bound worker. Open A's view from the paired laptop and phone and see the
+desktop worker and phase. Then run a bound worker only on B and verify
+all three views show the laptop. Add A's concurrent worker and replay B's
+report. Expect two workers, two labels and one slice. Disconnect B,
+keep A's worker, then remove A's evidence and expect Unknown. Reset B's
+slice and report a CI wait. Verify the pre-reset worker stays retired,
+an independent A worker stays visible and the wait expires offline. Exercise
 different concurrent phases, a remote finish with a lingering local sample,
 sleep, skew, automatic reconnect with browsers closed, selective revocation,
 stale browser views, missing plans, legacy bindings without a verified host
