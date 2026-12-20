@@ -39,6 +39,7 @@ export const receiverCommandBody = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("invite-cancel") }),
   z.strictObject({ action: z.literal("revoke"), id: z.union([hashSchema, z.uuid()]) }),
   z.strictObject({ action: z.literal("project-add"), label, fingerprint: hashSchema, senders: z.array(hashSchema).min(1).max(32) }),
+  z.strictObject({ action: z.literal("project-expect"), id: hashSchema, senders: z.array(hashSchema).min(1).max(32) }),
   z.strictObject({ action: z.literal("project-remove"), id: hashSchema }),
   z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project: hashSchema, fingerprint: hashSchema, consentVersion: z.literal(REPORT_CONSENT) }),
 ]);
@@ -169,6 +170,7 @@ export async function startReceiver(options: Options) {
               case "invite-cancel": receiver.cancelInvite(); break;
               case "revoke": store.revoke(body.id); break;
               case "project-add": return { project: receiver.addProject(body.label, body.fingerprint, body.senders) };
+              case "project-expect": receiver.expectSenders(body.id, body.senders); break;
               case "project-remove": receiver.removeProject(body.id); break;
               case "approve": receiver.approve(body.grant, body.project, body.fingerprint); break;
             }

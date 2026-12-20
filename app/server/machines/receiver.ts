@@ -39,6 +39,13 @@ interface Session { channel: Channel | null; client: string; scope: string; unve
 
 export class Refused extends Error {}
 
+function requireSenders(state: State, ids: readonly string[]): void {
+  const paired = new Set(state.peers.filter(peer => !peer.revoked && peer.role === "receive").map(peer => peerId(peer.key)));
+  if (new Set(ids).size !== ids.length || ids.some(id => !paired.has(id))) {
+    throw new Error("Choose distinct identities of paired senders.");
+  }
+}
+
 /** Receiver-side sessions and reports never outlive this server. */
 export class Receiver {
   #invite: { origin: string; secret: string; until: number } | null = null;
@@ -80,13 +87,25 @@ export class Receiver {
       if (projects.some(project => project.fingerprint === fingerprint || project.label === label)) {
         throw new Error("A project already uses this fingerprint or label.");
       }
-      if (senders.some(id => !state.peers.some(peer => !peer.revoked && peer.role === "receive" && peerId(peer.key) === id))) {
-        throw new Error("Choose the identities of paired senders.");
-      }
+      requireSenders(state, senders);
       const id = randomBytes(32).toString("hex");
       projects.push({ id, generation: randomUUID(), fingerprint, label, senders });
       return id;
     });
+  }
+
+  expectSenders(id: string, senders: string[]): void {
+    this.#store.change(state => {
+      const project = state.receiverProjects?.find(project => project.id === id);
+      if (!project) throw new Error("Choose a receiver project from status.");
+      requireSenders(state, senders);
+      const removed = new Set(project.senders.filter(sender => !senders.includes(sender)));
+      for (const grant of state.grants) {
+        if (removed.has(peerId(grant.peer)) && grant.sender.fingerprint === project.fingerprint) revokeGrant(grant, true);
+      }
+      project.senders = senders;
+    });
+    this.refresh();
   }
 
   removeProject(id: string): void {

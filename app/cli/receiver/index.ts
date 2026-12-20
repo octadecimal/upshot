@@ -13,7 +13,7 @@ import { findServer, hasStopped, nothing, statusSchema } from "../server/index.t
 
 export const privateReceiver: Command = (args, context) => execute(args, context);
 
-const HELP = "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.";
+const HELP = "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-expect PROJECT_ID SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.";
 
 async function execute(args: readonly string[], { home, folder }: CommandContext) {
   const [action, first, second, third, fourth] = args;
@@ -75,6 +75,7 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
   if (action === "preview") return failed("Review outbound restrictions. Other VPS processes may reach tailnet services as its owner. Then use dashboard receiver preview OWNER --acknowledge-outbound.", 2);
   const command = receiverCommandBody.safeParse(
     action === "project-add" ? { action, label: first, fingerprint: second, senders: args.slice(3) }
+      : action === "project-expect" ? { action, id: first, senders: args.slice(2) }
       : action === "approve" && fourth === "--confirm-consent" && args.length === 5
         ? { action, grant: first, project: second, fingerprint: third, consentVersion: REPORT_CONSENT }
         : args.length === 1 ? { action }

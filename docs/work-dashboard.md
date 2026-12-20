@@ -659,7 +659,10 @@ units are a separate milestone.
    `dashboard receiver approve GRANT PROJECT_ID FINGERPRINT --confirm-consent`.
    Running shows missing coverage until each approved PC reports.
 
-Use `receiver revoke ID` for a sender or one grant and
+Use `receiver project-expect PROJECT_ID SENDER_ID...` to set the expected
+senders for an existing project. The list replaces the prior list and
+revokes grants for the identities it drops. Each new sender still requires
+its own approval. Use `receiver revoke ID` for a sender or one grant and
 `receiver project-remove ID` for a project. Recreating a project gives
 it a fresh identity. Viewer access requires a separate revocation.
 A disconnected copy can show recent data until its original expiry.
