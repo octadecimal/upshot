@@ -2,13 +2,15 @@
 
 **Status:** proposed
 
-Requested Dec 20, 2026. No slice is authorized.
+Requested Dec 20, 2026. Merging this plan authorizes no build, host
+changes or deployment.
 
 [Planning index](../plans.md)
 
 **Goal** See both machines' work on the desktop, laptop or phone, including
 two workers on the same slice. Manage sharing and choose the desktop or a
-private VPS to host the combined view from Settings → Machines.
+private VPS to host the combined view from Settings → Machines. Prepare
+the existing shared VPS and verify that it can safely run the receiver.
 
 ## Why
 
@@ -33,6 +35,9 @@ running local T3 environment. Its samples alone cannot bind a slice.
 5. Use Settings → Machines for routine administration. Add or remove
    machines, generate pairing codes, check health and last contact, manage
    project access, select a plan source and switch hosts (user, Dec 20, 2026).
+6. Include setting up the existing shared VPS. Use a dedicated service
+   account, resource limits and private Tailscale access. Check capacity
+   at peak load before deployment (user, Dec 20, 2026).
 
 ## Proposed approach
 
@@ -57,14 +62,18 @@ beside Devices using its existing layout and interaction patterns. No mockup
 has been approved. Keep administration off the device listener. No routing,
 task control, remote inbox or history sync.
 
-Slices 1 and 2 can start together using synthetic reports. Slice 3 connects
-them for desktop hosting. Then Slice 6 (PC settings) and Slice 4 (VPS hosting)
-can start together. Slice 5 adds optional summaries to Slice 4. Slice 7 joins
-Slices 5 and 6 for VPS administration. Keep the CLI for setup and recovery.
+Slices 1, 2 and 8 can start together with fixtures. Slice 3 connects
+Slices 1 and 2 for desktop hosting. Then Slice 6 (PC settings) and Slice 4
+(VPS hosting) can start together. Slice 5 adds optional summaries to Slice 4.
+Slice 7 joins Slices 5 and 6 for VPS administration. Keep the CLI for
+setup and recovery.
+Slice 8 owns systemd integration and checks the packaged Slice 4 receiver
+before Slice 8 merges. It needs neither summaries nor the Settings UI.
 Each slice updates [privacy](../../PRIVACY.md) and its date
 for its changes. Document setup, failure states and removal in the dashboard
-guide. Use synthetic homes and clocks and stub all off-machine requests,
-Tailscale and browser launches. No live provisioning or deployment.
+guide. For all slice tests use synthetic homes and clocks and stub all
+off-machine requests, Tailscale and browser launches. Keep real host work
+outside builds, CI and releases. It has its own [setup milestone](#shared-vps-setup).
 
 ## Slices
 
@@ -334,7 +343,7 @@ with project labels and reported references, even without a plan tree.
 - Add an explicit foreground receiver command for a dedicated unprivileged
   account with its own private home. Document installing and upgrading
   the packaged build without a checkout or agent harness, checking versions,
-  optional operator-managed startup, restart, status, stop and removal.
+  restart, status, stop and removal. Slice 8 supplies unattended startup.
   Reuse the instance lock, private identity, database and clean shutdown.
   Refuse conflicting modes. Start a receiver core with `SectionStore` and the Slice 3
   merge function instead of `openDataCore`. Never scan checkouts, run Git,
@@ -343,20 +352,24 @@ with project labels and reported references, even without a plan tree.
   Slice 7 adds only a restricted loopback administration page. Allow a
   stable operator-selected loopback port. Fail on collision without
   silently switching ports.
-- Document a preflight for sharing a trusted VPS with another app. Check
-  spare CPU, memory and disk under load, service limits, account and file
-  isolation, tailnet policy and conflicts on loopback and Serve port 8443.
-  Measure idle and peak receiver use with synthetic workloads. Document
-  the load, results and suggested service limits with headroom for the
-  other app. Keep both dashboard listeners out of public proxies.
-  Leave the other app and its network rules untouched. Use a separate host
-  if isolation, trust or capacity is uncertain.
 - Require an untagged VPS signed in under the same Tailscale owner as the
   senders and viewers. Preserve Serve preview and confirmation, login,
   HTTPS name, proxy target and self-probe checks. Stop setup on a wrong or
   missing owner, tagged node, Funnel, public exposure or collision. Never
   retag, change node ownership or replace another service's configuration.
-  No public bind. If Serve permission is missing, explain and stay offline.
+  Keep both listeners on loopback and out of public proxies.
+- Add an explicit VPS mode for an operator-managed
+  [Serve rule](https://tailscale.com/docs/reference/tailscale-cli/serve).
+  Accept a dedicated systemd listening socket for the device port, distinct
+  from admin. Preview the exact mapping to that socket while 8443 is free.
+  An administrator rechecks availability and applies only that rule.
+  Confirm and pin the expected owner, name and target after a fresh
+  inspection and successful self-probe.
+  Never adopt an unexplained rule. The receiver only reads status. Recheck
+  on restart and periodically. Denied reads, drift or failed proof close
+  access and streams. On disable, persist the local block immediately and
+  report any outstanding operator cleanup. Never write or retry deleting
+  an external rule. Leave PC behavior unchanged.
 - At setup, explain that other processes on the VPS may also reach tailnet
   services as its owner. Require acknowledgement and review of outbound
   restrictions before enabling access. Leave network policy unchanged.
@@ -401,7 +414,9 @@ reports, retries and independent disconnects. Revoke one sender mid-send,
 recreate a project and switch receivers both ways. Pause halfway and
 check the missing PC and incomplete count. Simulate node key expiry,
 reauthentication, a rolling upgrade and a shared host with occupied ports
-or Funnel enabled. Verify setup stops without changing other services.
+or Funnel enabled. Test the external rule through confirmation, interrupted
+setup, lost permissions, disable and restart with no Serve writes. Reject
+an unexpected socket or admin target. Check other services stay unchanged.
 Check old credentials fail, unaffected grants survive and standalone
 operation is unchanged.
 
@@ -540,6 +555,78 @@ and resume with the old host offline. Stub SSH and test wrong keys, busy
 or reused ports, changed runs, expired or replayed tickets, throttling,
 tunnel loss and a preexisting PC sign-in. Check every forbidden route
 directly on both listeners.
+
+### Slice 8: Prepare an isolated systemd service
+
+- **Status:** proposed
+
+**Outcome** Deliver reusable Linux setup files and a tested installation
+and rollback procedure for Decisions 4 and 6. Start with a fixture that
+accepts Slice 4's foreground command, admin port and device socket.
+
+**Changes for members** Operators can prepare a shared host, check the
+receiver's resource budget and later start it without a login session.
+
+- Supply reviewable systemd service and socket units and repeatable account
+  and directory setup. Stage them disabled. Refuse conflicting users,
+  paths, ports or units. Use a dedicated non-login account with its own
+  private home matching the account database and `HOME`. Run admin commands
+  as that user. Keep code, units and a verified, versioned Node runtime
+  administrator-owned. Follow the [requirements](../../README.md#requirements)
+  without changing global tools. Isolate writable state and keep credentials
+  and private data out of logs, examples and other accounts.
+- Give the account no sudo, Tailscale operator rights or access to other
+  apps' secrets. Verify read-only status checks under the actual service
+  restrictions. Have systemd reserve the loopback device socket across
+  crashes on a port verified unavailable to unprivileged binders. Require
+  the operator to remove and verify the exact recorded mapping before
+  releasing the socket. Never reset Serve or remove a changed rule.
+- Set and verify effective
+  [resource limits](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
+  for CPU, memory and tasks. Bound restarts, state and log growth. Measure
+  idle, startup and peak demand with two synthetic senders, reconnects
+  and concurrent viewers. Record the workload, results, chosen limits and
+  safety margin. Include disk space for upgrades and rollback.
+
+**Verify** On disposable Linux with systemd, test install twice, partial
+failure, missing runtime, occupied ports, permission failures and ineffective
+limits. Before merging, run the packaged Slice 4 receiver through boot,
+crash, restart, upgrade, rollback and removal. Verify isolation, identity
+and revocations survive, the socket stays protected while mapped, and
+unrelated services and rules remain intact. Use no real host or tailnet.
+
+## Shared VPS setup
+
+After Slice 8 and **explicit authorization to prepare the host**, perform
+the setup on the existing VPS. Keep host identifiers, credentials and
+measurement records private. This milestone affects only this installation.
+
+1. Recheck the observed 2 vCPUs, 4 GB RAM, missing Node runtime, untagged
+   same-owner login and free Serve port. Verify host identity, trust,
+   outbound policy, both loopback ports, HTTPS and account isolation.
+   Leave existing apps, deployments, proxies, firewall and tailnet policy
+   untouched.
+2. Observe normal production and development deployment bursts together
+   using host metrics. Never trigger a deployment or stress the shared host.
+   Record peak CPU, memory pressure, disk use and app health. Require room
+   for the measured receiver budget and an explicit reserve for existing
+   services. If the evidence is incomplete or the host cannot safely fit
+   the service, stop before changes and retain desktop hosting.
+3. Apply Slice 8's account, private directories, runtime and disabled units.
+   Verify ownership, permissions, runtime, unit configuration and read-only
+   status as the service user. Record the exact changes and capacity decision.
+   Accept only with existing services healthy and no new listener or mapping.
+   On failure undo only setup-owned changes, preserving private state.
+
+**Deployment requires separate approval** for the exact receiver build and
+passing capacity check. Recheck conditions, install and start the receiver,
+confirm the private mapping and prove owner-only access, restart recovery
+and effective limits before pairing real clients. Monitor both workloads.
+On degradation, disable access, remove and verify only the owned rule,
+then stop and disable the units and recheck existing services. If cleanup
+is uncertain, prevent reactivation, keep the socket reserved and report
+the remaining rule. Use Slice 4's host switch procedure to return to
+desktop hosting.
 
 ## Considered and set aside
 
