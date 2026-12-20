@@ -5,23 +5,11 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import type { PlanContent, PlanSource, PlanVersion } from "../../shared/plan.ts";
-import { hashSchema, planNameSchema } from "../../shared/values.ts";
-import { runGitText, safePlanSource } from "../library/index.ts";
+import { planNameSchema } from "../../shared/values.ts";
+import { runGitText, safePlanSource, type VerifiedWorktree } from "../library/index.ts";
 import { hashOf, normalText, type PlanFile, readPlan } from "./blocks.ts";
 
 /** A linked worktree of the same repository, as the worktree inventory found and checked it. */
-export const worktreeFolderSchema = z.object({
-  id: hashSchema,
-  branch: z.string().nullable(),
-  path: z.string(),
-  headOid: z.string().nullable(),
-  defaultOid: z.string().nullable(),
-  ahead: z.number().nullable(),
-  dirty: z.boolean().nullable(),
-  filterArgs: z.array(z.string()),
-});
-export type WorktreeFolder = z.infer<typeof worktreeFolderSchema>;
-
 export const loadedPlansSchema = z.object({ indexText: z.string(), plans: z.array(z.object({ name: planNameSchema, text: z.string() })) });
 export type LoadedPlans = z.infer<typeof loadedPlansSchema>;
 
@@ -40,7 +28,7 @@ const COMMITS = "500";
  * Every version of every plan, with its text as blocks: the project's own, then those that a linked worktree
  * changed. A version is listed once, under the first place that has its text.
  */
-export function readVersions(own: LoadedPlans | null, worktrees: readonly WorktreeFolder[], defaultPlans: LoadedPlans | null): VersionedPlans {
+export function readVersions(own: LoadedPlans | null, worktrees: readonly VerifiedWorktree[], defaultPlans: LoadedPlans | null): VersionedPlans {
   const found: VersionedPlans = { versions: [], contents: new Map() };
   const listed = new Set<string>();
   const onDefault = new Map(defaultPlans?.plans.map(({ name, text }) => [name, normalText(text)]));
@@ -91,7 +79,7 @@ function readOnce(key: string, file: PlanFile, indexText: string): PlanContent {
 }
 
 /** The plans that a worktree's branch, or its uncommitted files, changed since the branch left the default branch. */
-function changedPlans(worktree: WorktreeFolder): { indexText: string; files: PlanFile[] } {
+function changedPlans(worktree: VerifiedWorktree): { indexText: string; files: PlanFile[] } {
   const none = { indexText: "", files: [] };
   const { path, headOid, defaultOid, ahead, dirty, filterArgs } = worktree;
   if (headOid === null || defaultOid === null || (ahead === 0 && dirty === false)) return none;
@@ -122,11 +110,11 @@ function changedPlans(worktree: WorktreeFolder): { indexText: string; files: Pla
 }
 
 /** The texts that plans got on the default branch after the worktree's branch left it. A squash merge puts the branch's own text here. */
-function mergedTexts({ path, headOid, defaultOid }: WorktreeFolder, safe: string[]): Set<string> {
+function mergedTexts({ path, headOid, defaultOid }: VerifiedWorktree, safe: string[]): Set<string> {
   const log = runGitText(path, [
     "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "--no-ext-diff", `--max-count=${COMMITS}`, `${String(headOid)}..${String(defaultOid)}`, "--", PLANS,
   ], safe, TIMEOUT);
-  return new Set(Array.from(String(log).matchAll(/^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) /gm), ([, id = ""]) => id));
+  return new Set(Array.from(log.matchAll(/^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) /gm), ([, id = ""]) => id));
 }
 
 function blobId(text: string, length: number): string {

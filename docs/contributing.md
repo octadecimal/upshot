@@ -29,10 +29,7 @@ python tests/built_files.py check
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python tests/baseline_lines.py check
-node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
-node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs tests/antigravity-activity-hook.test.cjs tests/codex-activity-hook.test.cjs
-node --test tests/work-dashboard.test.mjs tests/plan-history.test.mjs tests/slice-view.test.mjs tests/dashboard-capacity-store.test.mjs tests/dashboard-integration.test.mjs
-node --test tests/tool-exports.test.mjs
+node --test "app/tests/installed/*.test.mts"
 (cd tests/fixtures/sample-repo && node --test)
 node app/cli/entry.ts plans check
 node tools/upshot.mjs plans check

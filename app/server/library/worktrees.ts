@@ -4,14 +4,15 @@ import { join, normalize } from 'node:path';
 import {
   COMMIT_OID,
   isLocalPath,
+  inspectLocalGitRoot,
   resolveCommit,
   resolveDefaultRef,
   resolveDisabledFilterConfigArgs,
   resolveRemoteCommit,
   revListCounts,
-  runGitText,
-} from './plan-source.mjs';
-import { canonicalPath } from './registry.mjs';
+} from './plan-source.ts';
+import { runGitText, type GitOptions } from '../programs/index.ts';
+import { canonicalPath } from './registry.ts';
 
 export const MAX_WORKTREES = 32;
 const DEFAULT_GIT_TIMEOUT_MS = 3_000;
@@ -21,10 +22,58 @@ const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/g;
 const ZERO_OID = /^0+$/;
 const DRIVE_ROOT = /^[a-zA-Z]:$/;
 
-const sha256 = value => createHash('sha256').update(value).digest('hex');
-const unavailable = () => ({ worktrees: [], sources: { worktrees: 'unavailable' } });
+interface WorktreeStanza {
+  path: string;
+  headOid: string | null;
+  branchRef: string | null;
+  detached: boolean;
+  bare: boolean;
+  locked: boolean;
+  prunable: boolean;
+}
 
-function sanitizeLabel(rawPath) {
+export interface VerifiedWorktree {
+  id: string;
+  branch: string | null;
+  path: string;
+  headOid: string | null;
+  defaultOid: string | null;
+  ahead: number | null;
+  dirty: boolean | null;
+  filterArgs: string[];
+}
+
+interface Checkout {
+  top: string;
+  gitDir: string;
+  commonDir: string;
+  headOid?: string | null;
+}
+
+type CheckoutCheck = { ok: true; timedOut: false; info: Checkout } | { ok: false; timedOut: boolean; info: null };
+
+interface Dependencies {
+  canonicalPath: typeof canonicalPath;
+  lstatSync: typeof lstatSync;
+  runGitText: typeof runGitText;
+  resolveDisabledFilterConfigArgs: typeof resolveDisabledFilterConfigArgs;
+  resolveCommit: typeof resolveCommit;
+  resolveRemoteCommit: typeof resolveRemoteCommit;
+  resolveDefaultRef: typeof resolveDefaultRef;
+  revListCounts: typeof revListCounts;
+}
+
+interface WorktreeOptions extends Partial<Dependencies> {
+  maxWorktrees?: number;
+  timeoutMs?: number;
+  gitRoot?: ReturnType<typeof inspectLocalGitRoot>;
+  onWorktree?: ((worktree: VerifiedWorktree) => void) | undefined;
+}
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const unavailable = (): { worktrees: []; sources: { worktrees: 'unavailable' } } => ({ worktrees: [], sources: { worktrees: 'unavailable' } });
+
+function sanitizeLabel(rawPath: unknown) {
   if (typeof rawPath !== 'string' || !rawPath) return 'worktree';
   const trimmedPath = rawPath.replace(/[\\/]+$/, '');
   const segments = trimmedPath.split(/[\\/]+/).filter(Boolean);
@@ -37,31 +86,31 @@ function sanitizeLabel(rawPath) {
   return cleaned;
 }
 
-function sanitizeBranch(rawRef, detached) {
+function sanitizeBranch(rawRef: unknown, detached: boolean) {
   if (detached || typeof rawRef !== 'string' || !rawRef) return null;
   const stripped = rawRef.startsWith('refs/heads/') ? rawRef.slice('refs/heads/'.length) : rawRef;
   const cleaned = stripped.replace(CONTROL_CHARS, '').trim().slice(0, MAX_BRANCH_LENGTH).trim();
   return cleaned || null;
 }
 
-function validHeadOid(rawOid) {
+function validHeadOid(rawOid: unknown) {
   if (typeof rawOid !== 'string') return null;
   const oid = rawOid.trim().toLowerCase();
   if (!COMMIT_OID.test(oid) || ZERO_OID.test(oid)) return null;
   return oid;
 }
 
-function normalizePathWithoutFs(rawPath) {
+function normalizePathWithoutFs(rawPath: string) {
   if (/^[\\/]{2}/.test(rawPath)) {
     return rawPath.replace(/[\\/]+$/, '');
   }
   return normalize(rawPath).replace(/[\\/]+$/, '');
 }
 
-export function parseWorktreePorcelainZ(raw) {
+export function parseWorktreePorcelainZ(raw: unknown): WorktreeStanza[] {
   if (typeof raw !== 'string' || !raw) return [];
   const stanzas = [];
-  let current = null;
+  let current: WorktreeStanza | null = null;
   for (const token of raw.split('\0')) {
     if (token === '') {
       if (current) {
@@ -102,7 +151,7 @@ export function parseWorktreePorcelainZ(raw) {
   return stanzas;
 }
 
-function inspectGitCheckout(dir, deps, gitOptions) {
+function inspectGitCheckout(dir: string, deps: Dependencies, gitOptions: GitOptions): CheckoutCheck {
   if (!isLocalPath(dir)) return { ok: false, timedOut: false, info: null };
   let raw;
   try {
@@ -110,7 +159,8 @@ function inspectGitCheckout(dir, deps, gitOptions) {
       'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir',
     ], [], gitOptions);
   } catch (error) {
-    const timedOut = Boolean(error && (error.code === 'ETIMEDOUT' || error.signal === 'SIGTERM'));
+    const timedOut = error instanceof Error && (('code' in error && error.code === 'ETIMEDOUT')
+      || ('signal' in error && error.signal === 'SIGTERM'));
     return { ok: false, timedOut, info: null };
   }
   const lines = raw.trimEnd().split(/\r?\n/);
@@ -132,7 +182,7 @@ function inspectGitCheckout(dir, deps, gitOptions) {
   }
 }
 
-function resolveProjectDefaultOid(root, deps, gitOptions, knownHeadOid) {
+function resolveProjectDefaultOid(root: string, deps: Dependencies, gitOptions: GitOptions, knownHeadOid?: string | null) {
   const rootHeadOid = knownHeadOid !== undefined
     ? knownHeadOid
     : deps.resolveCommit(root, 'HEAD', gitOptions);
@@ -169,7 +219,7 @@ function resolveProjectDefaultOid(root, deps, gitOptions, knownHeadOid) {
  * read-only, fail-closed Git plumbing and display-safe output fields. `options.onWorktree` receives what
  * the output leaves out about each verified worktree: its path, full commit and the filter settings to use there.
  */
-export function inspectProjectWorktrees(root, options = {}) {
+export function inspectProjectWorktrees(root: unknown, options: WorktreeOptions = {}) {
   const deps = {
     canonicalPath: options.canonicalPath ?? canonicalPath,
     lstatSync: options.lstatSync ?? lstatSync,
@@ -180,11 +230,11 @@ export function inspectProjectWorktrees(root, options = {}) {
     resolveDefaultRef: options.resolveDefaultRef ?? resolveDefaultRef,
     revListCounts: options.revListCounts ?? revListCounts,
   };
-  const maxWorktrees = Number.isSafeInteger(options.maxWorktrees) && options.maxWorktrees > 0
+  const maxWorktrees = options.maxWorktrees !== undefined && Number.isSafeInteger(options.maxWorktrees) && options.maxWorktrees > 0
     ? options.maxWorktrees
     : MAX_WORKTREES;
   const gitOptions = {
-    timeout: Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    timeout: options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
       ? options.timeoutMs
       : DEFAULT_GIT_TIMEOUT_MS,
   };
@@ -192,11 +242,11 @@ export function inspectProjectWorktrees(root, options = {}) {
   // Reject non-local / UNC roots before any canonicalPath() or lstatSync() call.
   if (!isLocalPath(root)) return unavailable();
 
-  let canonicalRoot;
-  let rootCheck;
-  const hasCustomDeps = Boolean(options.canonicalPath || options.lstatSync || options.runGitText);
+  let canonicalRoot: string;
+  let rootCheck: CheckoutCheck;
+  const hasCustomDeps = options.canonicalPath !== undefined || options.lstatSync !== undefined || options.runGitText !== undefined;
   if (options.gitRoot !== undefined && !hasCustomDeps) {
-    if (!options.gitRoot || options.gitRoot.top !== root) return unavailable();
+    if (options.gitRoot?.top !== root) return unavailable();
     canonicalRoot = root;
     rootCheck = { ok: true, timedOut: false, info: options.gitRoot };
   } else {
@@ -207,7 +257,7 @@ export function inspectProjectWorktrees(root, options = {}) {
     }
     if (!isLocalPath(canonicalRoot) || canonicalRoot !== root) return unavailable();
     const rootStat = deps.lstatSync(canonicalRoot, { throwIfNoEntry: false });
-    if (!rootStat || !rootStat.isDirectory()) return unavailable();
+    if (!rootStat?.isDirectory()) return unavailable();
     if (!deps.lstatSync(join(canonicalRoot, '.git'), { throwIfNoEntry: false })) return unavailable();
 
     rootCheck = inspectGitCheckout(canonicalRoot, deps, gitOptions);
@@ -233,10 +283,10 @@ export function inspectProjectWorktrees(root, options = {}) {
 
   const stanzas = parseWorktreePorcelainZ(rawPorcelain);
   const linkedStanzas = [];
-  const cachedChecks = new Map();
+  const cachedChecks = new Map<WorktreeStanza, CheckoutCheck>();
   let checkedFirstNonBare = false;
 
-  function resolveKnownOrInspectCheckout(stanzaPath) {
+  function resolveKnownOrInspectCheckout(stanzaPath: string): CheckoutCheck {
     if (!isLocalPath(stanzaPath)) return { ok: false, timedOut: false, info: null };
     try {
       if (deps.canonicalPath(stanzaPath) === canonicalRoot) {
@@ -275,7 +325,7 @@ export function inspectProjectWorktrees(root, options = {}) {
     if (local && !stanza.prunable) {
       try {
         const stat = deps.lstatSync(stanza.path, { throwIfNoEntry: false });
-        if (stat && stat.isDirectory()) {
+        if (stat?.isDirectory()) {
           const canon = deps.canonicalPath(stanza.path);
           if (isLocalPath(canon)) canonicalWorktreePath = canon;
         }
@@ -308,13 +358,13 @@ export function inspectProjectWorktrees(root, options = {}) {
     const { stanza, local, canonicalWorktreePath, id, label } = candidate;
     const headOid = validHeadOid(stanza.headOid);
     const head = headOid ? headOid.slice(0, 8) : null;
-    const detached = Boolean(stanza.detached);
+    const detached = stanza.detached;
     const branch = sanitizeBranch(stanza.branchRef, detached);
-    const locked = Boolean(stanza.locked);
-    let prunable = Boolean(stanza.prunable);
-    let dirty = null;
-    let ahead = null;
-    let behind = null;
+    const locked = stanza.locked;
+    let prunable = stanza.prunable;
+    let dirty: boolean | null = null;
+    let ahead: number | null = null;
+    let behind: number | null = null;
 
     if (!local) {
       return { id, label, branch, head, detached, locked, prunable, dirty, ahead, behind };
@@ -338,16 +388,14 @@ export function inspectProjectWorktrees(root, options = {}) {
     }
 
     const gitEntryStat = deps.lstatSync(join(canonicalWorktreePath, '.git'), { throwIfNoEntry: false });
-    if (!gitEntryStat || !gitEntryStat.isFile()) {
+    if (!gitEntryStat?.isFile()) {
       prunable = true;
       return { id, label, branch, head, detached, locked, prunable, dirty, ahead, behind };
     }
 
-    const check = cachedChecks.has(stanza)
-      ? cachedChecks.get(stanza)
-      : canonicalWorktreePath === canonicalRoot
-        ? rootCheck
-        : inspectGitCheckout(canonicalWorktreePath, deps, gitOptions);
+    const check = cachedChecks.get(stanza) ?? (canonicalWorktreePath === canonicalRoot
+      ? rootCheck
+      : inspectGitCheckout(canonicalWorktreePath, deps, gitOptions));
 
     if (!check.ok) {
       return { id, label, branch, head, detached, locked, prunable, dirty, ahead, behind };

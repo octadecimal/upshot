@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "tsBuildInfoFile": "../../node_modules/.cache/types/installed-tests.tsbuildinfo"
+  },
+  "include": ["*.mts"],
+  "references": [{ "path": "../../cli" }, { "path": "../../slice-view" }]
+}

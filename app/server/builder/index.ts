@@ -1,11 +1,9 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 
-import { z } from "zod";
-
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
-import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity } from "../library/index.ts";
-import { loadedPlansSchema, readVersions, type WorktreeFolder, worktreeFolderSchema } from "../plans/index.ts";
+import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
+import { loadedPlansSchema, readVersions } from "../plans/index.ts";
 import type { PlanSet } from "../../shared/project.ts";
 import type { BuiltProject, Request, Scan } from "../protocol/index.ts";
 import { inspectInputs } from "./inputs.ts";
@@ -47,15 +45,15 @@ export function scan(home: string, now: number): Scan {
 interface Evidence {
   version: 1;
   projects: unknown[];
-  capacity?: unknown;
+  capacity?: NonNullable<ReturnType<typeof readPersistedCapacity>>;
   workspacePoolIds?: string[];
 }
 
 function capacityEvidence(store: string, now: number): Evidence {
   try {
-    const capacity: unknown = readPersistedCapacity(store, now);
+    const capacity = readPersistedCapacity(store, now);
     if (capacity === null) return { version: 1, projects: [] };
-    const { pools } = z.object({ pools: z.array(z.object({ id: z.string() })) }).parse(capacity);
+    const { pools } = capacity;
     return { version: 1, projects: [], capacity, workspacePoolIds: pools.map(({ id }) => id) };
   } catch {
     return { version: 1, projects: [] };
@@ -65,10 +63,10 @@ function capacityEvidence(store: string, now: number): Evidence {
 /** What Git said about a project the last time it was asked. Reports change far more often than plans do. */
 interface GitFacts {
   inputs: string;
-  parts: Map<string, unknown>;
-  plans: unknown;
-  defaultPlans: unknown;
-  worktrees: WorktreeFolder[];
+  parts: Partial<SnapshotMemory>;
+  plans: LoadedPlans | null;
+  defaultPlans: LoadedPlans | null;
+  worktrees: VerifiedWorktree[];
   /** The plan texts of the last answer. */
   contents: Map<string, PlanContent>;
 }
@@ -98,18 +96,23 @@ function buildProject({ home, registration, now, fresh, known }: ProjectRequest,
   const entry = { id, name, path };
   const inputs = inspectInputs(home, registration).git;
   const before = remembered.get(id);
-  const facts = !fresh && before?.inputs === inputs ? before : { inputs, parts: new Map<string, unknown>(), plans: null, defaultPlans: null, worktrees: [], contents: new Map<string, PlanContent>() };
+  const facts: GitFacts = !fresh && before?.inputs === inputs ? before : { inputs, parts: {}, plans: null, defaultPlans: null, worktrees: [], contents: new Map<string, PlanContent>() };
   const store = storeFolder(home);
-  const { projects } = z.object({ projects: z.array(z.unknown()) }).parse(readObservations(store, [entry], now));
-  const snapshot: unknown = buildDashboardSnapshot([entry], { ...capacityEvidence(store, now), workspacePoolIds: [], projects }, id, now, {
+  const { projects } = readObservations(store, [entry], now);
+  const snapshot = buildDashboardSnapshot([entry], { ...capacityEvidence(store, now), workspacePoolIds: [], projects }, id, now, {
     buildInfo: BUILD_INFO,
     taskDetails: true,
-    onPlans: (plans: unknown, defaultPlans: unknown) => { facts.plans = plans; facts.defaultPlans = defaultPlans; },
-    onWorktree: (worktree: unknown) => { facts.worktrees.push(worktreeFolderSchema.parse(worktree)); },
-    remember: (part: string, read: () => unknown) => {
-      if (!facts.parts.has(part)) facts.parts.set(part, read());
+    onPlans: (plans, defaultPlans) => { facts.plans = plans; facts.defaultPlans = defaultPlans; },
+    onWorktree: (worktree) => { facts.worktrees.push(worktree); },
+    remember: <Part extends keyof SnapshotMemory>(part: Part, read: () => SnapshotMemory[Part]) => {
+      if (!Object.hasOwn(facts.parts, part)) {
+        const value = read();
+        facts.parts[part] = value;
+        return structuredClone(value);
+      }
       // The builder writes into what it gets, so each snapshot has its own copy.
-      return structuredClone(facts.parts.get(part));
+      const value = facts.parts[part];
+      return value === undefined ? read() : structuredClone(value);
     },
   });
   const sent = before?.contents;

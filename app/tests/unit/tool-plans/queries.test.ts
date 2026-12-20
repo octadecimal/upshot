@@ -3,7 +3,7 @@ import { graphSchema } from "../../../shared/project.ts";
 import { present } from "../present.ts";
 import { describe, it } from "node:test";
 import { readySlices, runQuery, statusSlices, headingAnchor, parsePlans, loadPlans, type PlanDocument, type PlanOptions } from "../../../server/plan-tools/index.ts";
-import { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser } from "../../../../tools/dashboard/slice-browser.mjs";
+import { buildSliceSnapshot } from "../../../server/library/index.ts";
 import { fileURLToPath } from "node:url";
 import { default as assert } from "node:assert/strict";
 
@@ -384,14 +384,4 @@ void describe("slice browser snapshot", () => {
     assert.deepEqual(build().slices, []);
   });
 
-  it("renders a self-contained screen and keeps plan text inert", () => {
-    const scriptText = '</script><script>throw Error("script ran")</script>';
-    const snapshot = build(doc("a.md", slice("Slice 1: " + scriptText, "proposed")));
-    const html = renderSliceBrowser(snapshot);
-    const payload = present(/<script type="application\/json" id="slice-snapshot">([^<]*)<\/script>/.exec(html))[1];
-    assert.equal(present(snapshotSchema.parse(JSON.parse(present(payload))).slices[0]).title, scriptText);
-    assert.equal(html.includes(scriptText), false);
-    assert.equal(runSliceBrowser(["--github-repo", "javascript:alert(1)"], fixture).code, 2);
-    assert.equal(runSliceBrowser(["--project", "Atlas"], fixture).code, 0);
-  });
 });

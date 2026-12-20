@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { dependencyChain, dependencyGraph, nextInGraph } from "../../client/plans/graph.ts";
 import { planNamed, richPlans, slice } from "./plans-fixture.ts";
 
-/* The first three are ported from `tests/slice-view.test.mjs`, which tests the 3.x views. */
+/* The first three are ported from `tests/slice-view.test.mts`, which tests the 3.x views. */
 
 test("a plan's graph has its own links, and names what it waits for in other plans", () => {
   const graph = dependencyGraph(richPlans(), { plan: "saved-views.md", showsMerged: false });

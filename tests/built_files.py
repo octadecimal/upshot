@@ -34,13 +34,13 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 RECORD = "build.json"
 # Built modules that may start a program. A slice that adds one names it here and says which program.
-# `library.mjs` holds the libraries in `tools/`, which start Git. `programs.mjs` holds app/server/programs: it
-# starts the dashboard's own server with the same Node.js, the system's browser opener, for a provider whose quota
+# `programs.mjs` holds app/server/programs. It starts local Git,
+# the dashboard's own server with the same Node.js, the system's browser opener, for a provider whose quota
 # the member turned on `codex app-server`, `claude -p /usage` or `agy usage --json`, for starting at login the
 # `pythonw.exe` that `login.mjs` found, for phone access `tailscale status` and `tailscale serve`,
 # and the Windows programs below. `launcher.mjs` starts the installed copy's
 # server with the same Node.js, and nothing else.
-MAY_START_PROGRAMS: frozenset[str] = frozenset({"launcher.mjs", "library.mjs", "programs.mjs"})
+MAY_START_PROGRAMS: frozenset[str] = frozenset({"launcher.mjs", "programs.mjs"})
 # Each Windows program that a built module may name. Those of `programs.mjs` are started from the system folder by
 # their full path: the browser opener, the registry tool for the login entry, and what ends a provider's program.
 # `login.mjs` looks for Python's `pythonw.exe` on the search path, and it is started by the path where it was found.
@@ -211,7 +211,7 @@ def run_problems(node: str, env: Mapping[str, str] | None) -> list[str]:
                 "dashboard --version": ([str(folder / "tools" / "upshot.mjs"), "dashboard", "--version"],
                                              f"Upshot dashboard {record['version']} (build {record['build']}"),
                 "the server and the worker": (["--input-type=module", "-e", PROBE, str(folder / "dist")], record["build"]),
-                "plan and routing imports": ([str(ROOT / "tests" / "tool-exports.test.mjs"), str(folder)], "fail 0"),
+                "plan and routing imports": ([str(ROOT / "app" / "tests" / "installed" / "tool-exports.test.mts"), str(folder)], "fail 0"),
             }
             for label, (arguments, expected) in commands.items():
                 print(f"-- built files: {label}, from {folder}")

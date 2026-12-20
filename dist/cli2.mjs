@@ -1,12 +1,12 @@
 import "./rolldown-runtime.mjs";
 import { C as object, E as string, O as tuple, S as number, T as strictObject, f as array, g as int, p as boolean, u as _enum, y as literal } from "./zod.mjs";
 import { homedir } from "node:os";
-import { A as readerProviderSchema, C as describeReaderProblem, F as lineSchema, H as describeBuild, I as planNameSchema, L as providerSchema, M as windowName, R as sliceRefSchema, S as READER_PROVIDERS, V as readBuildInfo, j as scopeSchema, r as pathCleaner, s as isRegistered, z as textSchema } from "./builder.mjs";
+import { At as scopeSchema, Bt as readBuildInfo, Ft as planNameSchema, It as providerSchema, Lt as sliceRefSchema, Pt as lineSchema, Rt as textSchema, St as describeReaderProblem, Vt as describeBuild, jt as windowName, kt as readerProviderSchema, r as pathCleaner, s as isRegistered, xt as READER_PROVIDERS } from "./builder.mjs";
 import { existsSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { A as optionSchema, At as isDemoHome, Ct as nameOf$1, Dt as takeLock, E as noLog, I as phoneStatus, Mt as openPrivateFolder, N as openDatabase, Nt as readLegacyServer, Pt as removeFile, Q as isAnswered, St as buildOf, Tt as readRecord, _ as storageRefusal, _t as messagesOf, bt as hasFailed, c as Quota, ct as problemSchema, dt as randomTextSchema, f as findCheckout, ft as sessionSchema, g as Refused, gt as removeInstalled, h as checkAnswerable, ht as judge, i as turnOn, it as SERVER_STOPPING, j as questionTextSchema, jt as removeDemoHome, kt as createDemoHome, m as Inbox, mt as installBuild, n as loginEntry, nt as randomText, p as planReader, r as readStartup, rt as readIdentity, st as TICKET_NAME, t as describeUnavailable, ut as proofSchema, vt as tryEach, wt as readBuild, xt as readState, yt as changeState } from "./login.mjs";
 import { parseArgs } from "node:util";
-import { a as startServerProcess, s as EXIT_CODES, t as openBrowser } from "./programs.mjs";
+import { c as startServerProcess, n as openBrowser, u as EXIT_CODES } from "./programs.mjs";
 import { basename, join, resolve } from "node:path";
 import { Agent, request } from "node:http";
 import { Duplex } from "node:stream";

@@ -8,3 +8,4 @@ export type { RouteLimits, SelectorPreferences } from "./preferences.ts";
 export { attachProfile, modelFamily, MODEL_PROVIDERS, profileFor, PROFILE_KEYS, PROFILES } from "./profiles.ts";
 export { openOwnershipLedger, ownershipManifestSchema, ownershipRecordSchema, ownershipReleaseDigest } from "./recovery.ts";
 export { selectAssignment, type Candidate, type SelectorCapacity, type Task } from "./selector.ts";
+export { codexCapacity, codexBuckets } from "./codex-capacity.ts";

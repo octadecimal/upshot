@@ -1,0 +1,274 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+
+import { z } from 'zod';
+
+import { gitRegistrationRoot, runGitText } from '../programs/index.ts';
+
+export interface RegistryEntry {
+  id: string;
+  path: string;
+  name: string;
+}
+
+export type Registry = ReturnType<typeof openRegistry>;
+
+const registrationSchema = z.object({ version: z.literal(1), id: z.string(), path: z.string(), name: z.string() });
+const entryName = /^[a-f0-9]{64}\.json$/;
+const idFor = (path: string) => createHash('sha256').update(path).digest('hex');
+export const canonicalPath = realpathSync.native;
+
+function statIfPresent(path: string) {
+  return lstatSync(path, { throwIfNoEntry: false });
+}
+
+export function privateDirectory(path: string, create: true): string;
+export function privateDirectory(path: string, create?: boolean): string | null;
+export function privateDirectory(path: string, create = false): string | null {
+  if (create && !statIfPresent(path)) mkdirSync(path, { mode: 0o700, recursive: true });
+  const status = statIfPresent(path);
+  if (!status) {
+    if (create) throw new Error('Unsafe dashboard directory.');
+    return null;
+  }
+  if (!status.isDirectory() || (process.platform !== 'win32' && (status.mode & 0o077) !== 0)) {
+    throw new Error('Unsafe dashboard directory.');
+  }
+  return path;
+}
+
+export function readLocalJson(path: string): unknown {
+  const status = lstatSync(path);
+  if (!status.isFile() || status.nlink !== 1) throw new Error('Expected a regular local dashboard file.');
+  const contents = readFileSync(path, 'utf8');
+  try {
+    return JSON.parse(contents);
+  } catch {
+    throw new Error('Invalid local dashboard JSON.');
+  }
+}
+
+const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+function pauseMs(ms: number) {
+  Atomics.wait(sleepCell, 0, 0, ms);
+}
+
+export function writePrivate(path: string, content: string | Buffer) {
+  const existing = statIfPresent(path);
+  if (existing && (!existing.isFile() || existing.nlink !== 1
+    || (process.platform !== 'win32' && (existing.mode & 0o077) !== 0))) {
+    throw new Error('Expected a regular private local dashboard file.');
+  }
+  const pending = path + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(pending, content, { mode: 0o600, flag: 'wx' });
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        renameSync(pending, path);
+        break;
+      } catch (error) {
+        const code = error instanceof Error && 'code' in error ? error.code : undefined;
+        const transient = process.platform === 'win32' && (code === 'EPERM' || code === 'EBUSY');
+        if (!transient || attempt >= 4) throw error;
+        pauseMs(10 * (2 ** attempt));
+      }
+    }
+  } finally {
+    rmSync(pending, { force: true });
+  }
+}
+
+function isUncPath(path: string) {
+  return path.startsWith('\\\\') || /^[\\/]{2}/.test(path);
+}
+
+function gitPaths(input: unknown) {
+  if (typeof input !== 'string' || !input.trim()) return null;
+  if (isUncPath(input)) throw new Error('Expected a local path.');
+  const requested = resolve(input);
+  if (isUncPath(requested)) throw new Error('Expected a local path.');
+  let path;
+  try {
+    path = canonicalPath(requested);
+  } catch {
+    return null;
+  }
+  if (isUncPath(path)) throw new Error('Expected a local path.');
+  const status = statIfPresent(path);
+  if (!status?.isDirectory()) return null;
+  let output;
+  try {
+    output = runGitText(path, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'], [], { maxBuffer: 1024 * 1024 });
+  } catch {
+    return null;
+  }
+  const [rawTop, rawGitDir, rawCommon] = output.trimEnd().split(/\r?\n/);
+  if (!rawTop || !rawGitDir || !rawCommon) return null;
+  if (isUncPath(rawTop) || isUncPath(rawGitDir) || isUncPath(rawCommon)) return null;
+  try {
+    const top = canonicalPath(rawTop);
+    const gitDir = canonicalPath(rawGitDir);
+    const common = canonicalPath(rawCommon);
+    if (isUncPath(top) || isUncPath(gitDir) || isUncPath(common)) return null;
+    return { top, gitDir, common, isLinkedWorktree: gitDir !== common };
+  } catch {
+    return null;
+  }
+}
+
+function repositoryRoot(input: string) {
+  const requested = resolve(input);
+  if (requested.startsWith('\\\\')) throw new Error('Expected a local Git repository root.');
+  const path = canonicalPath(requested);
+  if (path.startsWith('\\\\') || !lstatSync(path).isDirectory() || !statIfPresent(join(path, '.git'))) {
+    throw new Error('Expected a local Git repository root.');
+  }
+  let top;
+  try {
+    top = gitRegistrationRoot(path).replace(/\r?\n$/, '');
+  } catch {
+    throw new Error('Could not verify the local Git repository root.');
+  }
+  if (canonicalPath(top) !== path) throw new Error('Expected a local Git repository root.');
+  return path;
+}
+
+export function openRegistry(home = homedir()) {
+  const store = join(canonicalPath(home), '.upshot-dashboard');
+  const directory = join(store, 'projects');
+
+  function list(): RegistryEntry[] {
+    if (!privateDirectory(store) || !privateDirectory(directory)) return [];
+    return readdirSync(directory).filter(name => entryName.test(name)).sort().map(name => {
+      const input = readLocalJson(join(directory, name));
+      if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
+      const entry = registrationSchema.safeParse(input).data;
+      if (entry === undefined) throw new Error('Invalid dashboard registration.');
+      if (resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
+        throw new Error('Invalid dashboard registration.');
+      }
+      return { id: entry.id, path: entry.path, name: entry.name };
+    });
+  }
+
+  function find(input: string, entries = list()) {
+    // Match the stored path first so a missing root can still be removed.
+    const requested = resolve(input);
+    const entry = entries.find(({ id, path }) => id === input || path === requested);
+    if (entry) return entry;
+    if (process.platform === 'win32' && entries.length && !requested.startsWith('\\\\')) {
+      // Resolve only the explicitly requested alias before matching it to the registry.
+      let canonical: string | undefined;
+      try {
+        canonical = canonicalPath(requested);
+      } catch {
+        // An unavailable alias has no match.
+      }
+      const alias = entries.find(({ path }) => path === canonical);
+      if (alias) return alias;
+    }
+    throw new Error('Project is not registered. Use a registered ID or path.');
+  }
+
+  function register(input: string, name?: string) {
+    const path = repositoryRoot(input);
+    const existing = list().find(entry => entry.path === path);
+    if (existing) return existing;
+    const label = name?.trim();
+    const entry = { id: idFor(path), path, name: label === '' || label === undefined ? basename(path) : label };
+    privateDirectory(store, true);
+    privateDirectory(directory, true);
+    writePrivate(join(directory, entry.id + '.json'), JSON.stringify({ version: 1, ...entry }));
+    return entry;
+  }
+
+  function resolveProject(input = process.cwd()) {
+    const target = gitPaths(input);
+    if (!target) return { registered: false, ambiguous: false, project: null };
+    const entries = list();
+    const exact = entries.find(entry => {
+      try {
+        return canonicalPath(entry.path) === target.top;
+      } catch {
+        return entry.path === target.top;
+      }
+    });
+    if (exact) return { registered: true, ambiguous: false, project: exact };
+    const matches = entries.filter(entry => {
+      try {
+        const entryCanonical = canonicalPath(entry.path);
+        const info = gitPaths(entryCanonical);
+        return info?.top === entryCanonical && info.common === target.common;
+      } catch {
+        return false;
+      }
+    });
+    const [match] = matches;
+    if (matches.length === 1 && match) return { registered: true, ambiguous: false, project: match };
+    if (matches.length > 1) return { registered: false, ambiguous: true, project: null, matches };
+    return { registered: false, ambiguous: false, project: null };
+  }
+
+  function inspectWorktree(input: unknown, expectedProjectId?: unknown) {
+    if (typeof input !== 'string' || !input.trim()) {
+      return { ok: false, reason: 'invalid' };
+    }
+    if (isUncPath(input)) return { ok: false, reason: 'unc' };
+    const requested = resolve(input);
+    if (isUncPath(requested)) return { ok: false, reason: 'unc' };
+    let target;
+    try {
+      target = gitPaths(requested);
+    } catch {
+      return { ok: false, reason: 'unc' };
+    }
+    if (!target) return { ok: false, reason: 'not-git' };
+    if (expectedProjectId !== undefined) {
+      if (typeof expectedProjectId !== 'string' || !expectedProjectId) {
+        return { ok: false, reason: 'different-repo' };
+      }
+      const entry = list().find(item => item.id === expectedProjectId);
+      if (!entry || isUncPath(entry.path)) return { ok: false, reason: 'different-repo' };
+      let entryCanonical;
+      let entryInfo;
+      try {
+        entryCanonical = canonicalPath(entry.path);
+        entryInfo = gitPaths(entryCanonical);
+      } catch {
+        return { ok: false, reason: 'different-repo' };
+      }
+      if (entryInfo?.top !== entryCanonical || entryInfo.common !== target.common) {
+        return { ok: false, reason: 'different-repo' };
+      }
+      return {
+        ok: true,
+        isLinkedWorktree: target.isLinkedWorktree,
+        worktreeKey: target.isLinkedWorktree ? idFor(target.top) : undefined,
+      };
+    }
+    return { ok: true, isLinkedWorktree: target.isLinkedWorktree, worktreeKey: undefined };
+  }
+
+  function linkedWorktreeKey(input: unknown, expectedProjectId: unknown) {
+    if (typeof expectedProjectId !== 'string' || !expectedProjectId) return undefined;
+    const result = inspectWorktree(input, expectedProjectId);
+    return result.ok ? result.worktreeKey : undefined;
+  }
+
+  function remove(input: string) {
+    const entry = find(input);
+    unlinkSync(join(directory, entry.id + '.json'));
+    return entry;
+  }
+
+  return { store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove };
+}
+
+export function linkedWorktreeKey(input: unknown, expectedProjectId: unknown, registryOrHome: Registry | string = homedir()) {
+  if (typeof input !== 'string' || !input.trim() || isUncPath(input)) return undefined;
+  const registry = typeof registryOrHome === 'string' ? openRegistry(registryOrHome) : registryOrHome;
+  return registry.linkedWorktreeKey(input, expectedProjectId);
+}

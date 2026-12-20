@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 
-import { saveCapacity } from "../../../tools/dashboard/capacity-store.mjs";
+import { saveCapacity } from "../../server/library/index.ts";
 import { type Database, openDatabase } from "../../server/database/index.ts";
 import { noLog } from "../../server/log/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";

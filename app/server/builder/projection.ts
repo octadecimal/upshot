@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { type AvailableProject, graphSchema, milestoneSchema, planSchema, type PlanSet, projectSectionSchema, sliceSchema, sourcesSchema, taskSchema, worktreeSchema } from "../../shared/project.ts";
 import { type QuotaPool, quotaPoolSchema, type QuotaSection, quotaSectionSchema, quotaWindowSchema } from "../../shared/quota.ts";
+import type { DashboardSnapshot, SliceSnapshot } from "../library/index.ts";
 import type { Report } from "../protocol/index.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
 import { timeSchema } from "../../shared/values.ts";
@@ -12,29 +13,11 @@ import { timeSchema } from "../../shared/values.ts";
  */
 
 type Fields = Readonly<Record<string, unknown>>;
-const fieldsSchema = z.record(z.string(), z.unknown());
-const rowsSchema = z.array(fieldsSchema);
 
 /** Takes only the contract's fields and gives each missing one its empty value. */
 function pick<Shape extends z.ZodRawShape>(schema: z.ZodObject<Shape>, fields: Fields): z.infer<z.ZodObject<Shape>> {
   return schema.parse(Object.fromEntries(Object.keys(schema.shape).map((name) => [name, fields[name] ?? null])));
 }
-
-const planSetSchema = z.object({ plans: rowsSchema, slices: rowsSchema, problems: z.array(z.string()), graph: graphSchema });
-const snapshotSchema = z.object({
-  projects: z.tuple([z.object({
-    tasks: rowsSchema,
-    progress: z.unknown(),
-    activeCount: z.unknown(),
-    decision: fieldsSchema.optional(),
-    sources: fieldsSchema,
-    slices: planSetSchema.nullable(),
-    milestones: rowsSchema,
-    worktrees: rowsSchema,
-    poolIds: z.array(z.string()),
-  })]),
-  pools: rowsSchema,
-});
 
 export interface Projection {
   section: AvailableProject;
@@ -53,19 +36,20 @@ export interface ProjectFacts {
 }
 
 /** Turns a 3.x snapshot of one project into its section. It throws when the snapshot does not fit the contracts. */
-export function projectOf(snapshot: unknown, { id, name, planVersions, noPlansFolder, folders }: ProjectFacts): Projection {
-  const { projects: [project], pools } = snapshotSchema.parse(snapshot);
+export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions, noPlansFolder, folders }: ProjectFacts): Projection {
+  const { projects: [project], pools } = snapshot;
+  if (!project || snapshot.projects.length !== 1) throw new Error("Expected one dashboard project.");
   const clean = pathRemover(folders);
-  const groups = new Map(pools.map((pool) => [pool["id"], z.string().parse(pool["groupId"])]));
+  const groups = new Map(pools.map((pool) => [pool.id, pool.groupId]));
   const poolIds = (ids: readonly string[]) => [...new Set(ids.map((pool) => groups.get(pool) ?? pool))];
 
   const tasks = project.tasks.map((task) => pick(taskSchema, {
     ...clean(task, "title", "subscription", "rationale", "note"),
-    learning: task["learning"] === undefined ? null : filled(clean(fieldsSchema.parse(task["learning"]), "summary", "detail"), "detail"),
-    state: task["status"],
-    evidence: task["activityEvidence"],
-    reportedAt: task["assignmentObservedAt"],
-    poolIds: poolIds(z.array(z.string()).parse(task["poolIds"])),
+    learning: task.learning === undefined ? null : filled(clean(task.learning, "summary", "detail"), "detail"),
+    state: task.status,
+    evidence: task.activityEvidence,
+    reportedAt: task.assignmentObservedAt,
+    poolIds: poolIds(task.poolIds),
   }));
   const decision = project.decision === undefined ? null : filled(clean(project.decision, "title", "detail"), "detail");
   const section = projectSectionSchema.parse({
@@ -78,12 +62,12 @@ export function projectOf(snapshot: unknown, { id, name, planVersions, noPlansFo
     sources: pick(sourcesSchema, {
       ...project.sources,
       // Plans that are not there although their branch is named were looked for in that branch itself.
-      noPlans: project.sources["plans"] === "unavailable" && (typeof project.sources["plansRef"] === "string" || noPlansFolder),
+      noPlans: project.sources.plans === "unavailable" && (typeof project.sources.plansRef === "string" || noPlansFolder),
     }),
     planVersions,
     ...planSetOf(project.slices ?? { plans: [], slices: [], problems: [], graph: { columns: [], independent: [], edges: [], cycles: [] } }),
     tasks,
-    milestones: project.milestones.map((milestone) => pick(milestoneSchema, clean(milestone, "label"))),
+    milestones: project.milestones.map((milestone) => pick(milestoneSchema, clean({ ...milestone }, "label"))),
     worktrees: project.worktrees.map((worktree) => pick(worktreeSchema, worktree)),
     poolIds: poolIds(project.poolIds),
   });
@@ -92,13 +76,12 @@ export function projectOf(snapshot: unknown, { id, name, planVersions, noPlansFo
 }
 
 /** The plans and slices of a 3.x slice list. */
-export function planSetOf(list: unknown): PlanSet {
-  const { plans, slices, problems, graph } = planSetSchema.parse(list);
+export function planSetOf({ plans, slices, problems, graph }: Pick<SliceSnapshot, "plans" | "slices" | "problems" | "graph">): PlanSet {
   return {
     plans: plans.map((plan) => pick(planSchema, plan)),
-    slices: slices.map((slice) => pick(sliceSchema, { ...slice, url: slice["planUrl"] })),
+    slices: slices.map((slice) => pick(sliceSchema, { ...slice, url: slice.planUrl })),
     problems,
-    graph,
+    graph: graphSchema.parse(graph),
   };
 }
 
@@ -115,22 +98,21 @@ function reportsOf(tasks: readonly Fields[]): Report[] {
 }
 
 /** Joins the 3.x list, which has one row for each window, into one pool for each allowance. */
-function poolsOf(rows: readonly Fields[]): QuotaPool[] {
+function poolsOf(rows: DashboardSnapshot["pools"]): QuotaPool[] {
   const pools = new Map<string, QuotaPool>();
   for (const row of rows) {
-    const pool = pick(quotaPoolSchema, { ...row, id: row["groupId"], windows: [] });
+    const pool = pick(quotaPoolSchema, { ...row, id: row.groupId, windows: [] });
     const known = pools.get(pool.id) ?? pool;
     pools.set(pool.id, known);
     // 3.x stores a reset in any year. One that cannot be written as a date must not cost the other readings.
-    const resetAt = timeSchema.safeParse(row["resetAt"]).data;
-    known.windows.push(pick(quotaWindowSchema, { ...row, resetAt, stale: row["stale"] === true }));
+    const resetAt = timeSchema.safeParse(row.resetAt).data;
+    known.windows.push(pick(quotaWindowSchema, { ...row, resetAt, stale: row.stale === true }));
   }
   return [...pools.values()].sort((a, b) => a.id < b.id ? -1 : 1);
 }
 
 /** The quota section of a 3.x snapshot that holds no project. */
-export function quotaOf(snapshot: unknown): QuotaSection {
-  const { pools, capacitySource } = z.object({ pools: rowsSchema, capacitySource: z.unknown() }).parse(snapshot);
+export function quotaOf({ pools, capacitySource }: DashboardSnapshot): QuotaSection {
   return quotaSectionSchema.parse({ coverage: capacitySource, pools: poolsOf(pools) });
 }
 

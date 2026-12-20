@@ -5,7 +5,7 @@ import { allocation, coverageOf, nameOf, recentWork, runningTasks, worktreeSumma
 import type { QuotaPool } from "../../shared/quota.ts";
 import { project, task } from "./plans-fixture.ts";
 
-/* The cases about coverage and worktrees are ported from `tests/work-dashboard.test.mjs`. */
+/* The cases about coverage and worktrees are ported from `tests/work-dashboard.test.mts`. */
 
 const NOW = Date.UTC(2026, 11, 19, 14, 32);
 const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();

@@ -1,61 +1,42 @@
-import { execFileSync } from 'node:child_process';
 import { lstatSync, readdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { loadPlans } from '../plans/cli.mjs';
-import { canonicalPath } from './registry.mjs';
+import { loadPlans, type PlanDocument } from '../plan-tools/index.ts';
+import { runGitBuffer, runGitText, type GitOptions } from '../programs/index.ts';
+import { canonicalPath } from './registry.ts';
 
 const DEFAULT_BRANCH_NAMES = new Set(['main', 'master']);
-const MAX_GIT_BUFFER = 32 * 1024 * 1024;
 export const COMMIT_OID = /^[0-9a-f]{40,64}$/;
 const REGULAR_BLOB_MODES = new Set(['100644', '100755']);
 const DISALLOWED_MODES = new Set(['120000', '160000']);
-export const BASE_GIT_ARGS = [
-  '--no-optional-locks',
-  '-c', 'core.fsmonitor=false',
-  '-c', 'protocol.allow=never',
-  '-c', 'core.pager=cat',
-];
 
-export const isLocalPath = value => typeof value === 'string' && value.length > 0
+export const isLocalPath = (value: unknown): value is string => typeof value === 'string' && value.length > 0
   && isAbsolute(value) && !/^[\\/]{2}/.test(value);
 
-export function sanitizedGitEnv() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
-  env.GIT_NO_LAZY_FETCH = '1';
-  env.GIT_OPTIONAL_LOCKS = '0';
-  env.GIT_TERMINAL_PROMPT = '0';
-  return env;
+export interface LoadedPlans {
+  indexText: string;
+  plans: PlanDocument[];
 }
 
-export function runGitText(root, args, extraConfigArgs = [], options = {}) {
-  const execOptions = {
-    env: sanitizedGitEnv(),
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    windowsHide: true,
-    maxBuffer: options.maxBuffer ?? MAX_GIT_BUFFER,
-  };
-  if (Number.isFinite(options.timeout) && options.timeout > 0) {
-    execOptions.timeout = options.timeout;
-  }
-  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], execOptions);
+export interface HistoryAnchor {
+  commitOid: string;
+  source: string;
 }
 
-export function runGitBuffer(root, args, input, extraConfigArgs = [], options = {}) {
-  const execOptions = {
-    env: sanitizedGitEnv(),
-    input,
-    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'],
-    windowsHide: true,
-    maxBuffer: options.maxBuffer ?? MAX_GIT_BUFFER,
-  };
-  if (Number.isFinite(options.timeout) && options.timeout > 0) {
-    execOptions.timeout = options.timeout;
-  }
-  return execFileSync('git', [...BASE_GIT_ARGS, ...extraConfigArgs, '-C', root, ...args], execOptions);
+export interface PlanSources {
+  plansRef?: string;
+  plansBehindRef?: string;
+  plansCheckoutBehind?: number;
 }
 
-function isValidRemoteRef(ref) {
+export interface ProjectPlans {
+  loaded: LoadedPlans | null;
+  sources: PlanSources;
+  historyAnchor: HistoryAnchor | null;
+}
+
+type RemotePlans = { status: 'error' | 'missing' | 'refused' } | { status: 'ok'; loaded: LoadedPlans };
+
+function isValidRemoteRef(ref: unknown): ref is string {
   if (typeof ref !== 'string' || !ref.startsWith('refs/remotes/')) return false;
   if (ref.includes('..') || ref.includes('@{') || /[\s\x00-\x1f\x7f-\x9f~^:?*[\\]/.test(ref)) return false;
   const rest = ref.slice('refs/remotes/'.length);
@@ -65,17 +46,17 @@ function isValidRemoteRef(ref) {
   return !parts.some(part => !part || part === '.' || part.startsWith('.') || part.endsWith('.') || part.endsWith('.lock'));
 }
 
-function shortRemoteRef(ref) {
+function shortRemoteRef(ref: string) {
   return ref.slice('refs/remotes/'.length);
 }
 
-function remoteBranchName(ref) {
+function remoteBranchName(ref: string) {
   const rest = shortRemoteRef(ref);
   const slash = rest.indexOf('/');
   return slash > 0 ? rest.slice(slash + 1) : '';
 }
 
-export function resolveCommit(root, rev, options = {}) {
+export function resolveCommit(root: string, rev: string, options: GitOptions = {}) {
   try {
     const oid = runGitText(root, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], [], options).replace(/\r?\n$/, '');
     return COMMIT_OID.test(oid) ? oid : null;
@@ -84,12 +65,12 @@ export function resolveCommit(root, rev, options = {}) {
   }
 }
 
-export function resolveRemoteCommit(root, ref, options = {}) {
+export function resolveRemoteCommit(root: string, ref: unknown, options: GitOptions = {}) {
   if (!isValidRemoteRef(ref)) return null;
   return resolveCommit(root, ref, options);
 }
 
-export function revListCounts(root, left, right, options = {}) {
+export function revListCounts(root: string, left: string, right: string, options: GitOptions = {}) {
   try {
     const out = runGitText(root, ['rev-list', '--left-right', '--count', `${left}...${right}`], [], options).trim();
     const match = /^(\d+)\s+(\d+)$/.exec(out);
@@ -103,12 +84,12 @@ export function revListCounts(root, left, right, options = {}) {
   }
 }
 
-export function inspectLocalGitRoot(root, options = {}) {
+export function inspectLocalGitRoot(root: unknown, options: GitOptions = {}) {
   if (!isLocalPath(root)) return null;
   try {
     if (canonicalPath(root) !== root) return null;
     const rootStat = lstatSync(root, { throwIfNoEntry: false });
-    if (!rootStat || !rootStat.isDirectory()) return null;
+    if (!rootStat?.isDirectory()) return null;
     if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) return null;
     const raw = runGitText(root, [
       'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir',
@@ -129,11 +110,11 @@ export function inspectLocalGitRoot(root, options = {}) {
   }
 }
 
-function verifyRootAndHead(root) {
+function verifyRootAndHead(root: string) {
   return inspectLocalGitRoot(root)?.headOid ?? null;
 }
 
-function readOptionalGitLine(root, args, options = {}) {
+function readOptionalGitLine(root: string, args: string[], options: GitOptions = {}) {
   try {
     return runGitText(root, args, [], options).replace(/\r?\n$/, '');
   } catch {
@@ -141,7 +122,7 @@ function readOptionalGitLine(root, args, options = {}) {
   }
 }
 
-export function resolveDefaultRef(root, headOid, options = {}) {
+export function resolveDefaultRef(root: string, headOid: string, options: GitOptions = {}) {
   const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], options);
   const originHeadOid = resolveRemoteCommit(root, originHeadRaw, options);
   const validOriginHead = originHeadOid ? originHeadRaw : null;
@@ -157,22 +138,21 @@ export function resolveDefaultRef(root, headOid, options = {}) {
   let defaultRef = null;
   let defaultOid = null;
 
-  if (validOriginHead) {
+  if (validOriginHead && originHeadOid) {
     defaultRef = validOriginHead;
     defaultOid = originHeadOid;
     const expectedOriginRef = DEFAULT_BRANCH_NAMES.has(currentBranch) ? `refs/remotes/origin/${currentBranch}` : null;
-    if (expectedOriginRef && validUpstream === expectedOriginRef && validUpstream !== validOriginHead) {
+    if (expectedOriginRef && upstreamOid && validUpstream === expectedOriginRef && validUpstream !== validOriginHead) {
       const vsUpstream = revListCounts(root, headOid, upstreamOid, options);
       const vsOriginHead = revListCounts(root, headOid, originHeadOid, options);
       const originHeadBranch = remoteBranchName(validOriginHead);
       const originVsUpstream = DEFAULT_BRANCH_NAMES.has(originHeadBranch)
         ? revListCounts(root, originHeadOid, upstreamOid, options)
         : null;
-      const headCleanlyOnUpstream = vsUpstream !== null && vsUpstream.left === 0
-        && vsOriginHead !== null && vsOriginHead.right === 0;
+      const headCleanlyOnUpstream = vsUpstream?.left === 0
+        && vsOriginHead?.right === 0;
       const originHeadIsOlderRenamed = originHeadBranch !== currentBranch
-        && originVsUpstream !== null
-        && originVsUpstream.left === 0
+        && originVsUpstream?.left === 0
         && originVsUpstream.right >= 0;
       if (headCleanlyOnUpstream || originHeadIsOlderRenamed) {
         defaultRef = validUpstream;
@@ -207,14 +187,15 @@ export function resolveDefaultRef(root, headOid, options = {}) {
   };
 }
 
-export function resolveDisabledFilterConfigArgs(root, options = {}) {
+export function resolveDisabledFilterConfigArgs(root: string, options: GitOptions = {}) {
   let raw;
   try {
     raw = runGitText(root, [
       'config', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process|smudge|required)$',
     ], [], options);
   } catch (error) {
-    if (error && error.status === 1 && !error.signal && !error.code) {
+    if (error instanceof Error && 'status' in error && error.status === 1
+      && (!('signal' in error) || !error.signal) && (!('code' in error) || !error.code)) {
       return { ok: true, args: [] };
     }
     return { ok: false, args: [] };
@@ -237,7 +218,7 @@ export function resolveDisabledFilterConfigArgs(root, options = {}) {
   return { ok: true, args };
 }
 
-function isPlansTreeClean(root) {
+function isPlansTreeClean(root: string) {
   try {
     const filters = resolveDisabledFilterConfigArgs(root);
     if (!filters.ok) return false;
@@ -254,7 +235,7 @@ function isPlansTreeClean(root) {
   }
 }
 
-function parseLsTree(buffer) {
+function parseLsTree(buffer: Buffer) {
   const text = buffer.toString('utf8');
   if (!text) return [];
   const trimmed = text.endsWith('\0') ? text.slice(0, -1) : text;
@@ -267,20 +248,21 @@ function parseLsTree(buffer) {
     const meta = record.slice(0, tab);
     const path = record.slice(tab + 1);
     const match = /^([0-7]{6}) (blob|tree|commit) ([0-9a-f]{40,64})$/.exec(meta);
-    if (!match || !path) return null;
-    entries.push({ mode: match[1], type: match[2], oid: match[3], path });
+    const [, mode, type, oid] = match ?? [];
+    if (!mode || !type || !oid || !path) return null;
+    entries.push({ mode, type, oid, path });
   }
   return entries;
 }
 
-function inspectPathEntry(root, commitOid, targetPath) {
+function inspectPathEntry(root: string, commitOid: string, targetPath: string) {
   const entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', targetPath]));
   if (entries === null) return { error: true };
   const exact = entries.find(entry => entry.path === targetPath);
   return { error: false, entry: exact ?? null };
 }
 
-function readBlobs(root, uniqueOids) {
+function readBlobs(root: string, uniqueOids: string[]): Map<string, string> | null {
   if (uniqueOids.length === 0) return new Map();
   const input = Buffer.from(uniqueOids.join('\n') + '\n', 'utf8');
   const buf = runGitBuffer(root, ['cat-file', '--batch'], input);
@@ -291,7 +273,7 @@ function readBlobs(root, uniqueOids) {
     if (nl < 0) return null;
     const header = buf.subarray(offset, nl).toString('utf8');
     const match = /^([0-9a-f]{40,64}) blob (\d+)$/.exec(header);
-    if (!match || match[1] !== expectedOid) return null;
+    if (match?.[1] !== expectedOid) return null;
     const size = Number(match[2]);
     if (!Number.isSafeInteger(size) || size < 0) return null;
     const contentStart = nl + 1;
@@ -304,15 +286,17 @@ function readBlobs(root, uniqueOids) {
   return blobs;
 }
 
-export function readDefaultPlanTexts(root, historyAnchor) {
-  let commitOid = historyAnchor?.commitOid;
+export function readDefaultPlanTexts(root: string, historyAnchor: HistoryAnchor | null): LoadedPlans | null {
+  let commitOid = historyAnchor?.commitOid ?? null;
   if (!commitOid && readOptionalGitLine(root, ['remote']) === '') {
     commitOid = resolveCommit(root, 'refs/heads/main') ?? resolveCommit(root, 'refs/heads/master');
   }
-  return commitOid ? readRemoteRefPlans(root, commitOid).loaded ?? null : null;
+  if (!commitOid) return null;
+  const remote = readRemoteRefPlans(root, commitOid);
+  return remote.status === 'ok' ? remote.loaded : null;
 }
 
-function readRemoteRefPlans(root, commitOid) {
+function readRemoteRefPlans(root: string, commitOid: string): RemotePlans {
   let entries;
   try {
     entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', 'docs/plans.md', 'docs/plans/']));
@@ -388,7 +372,7 @@ function readRemoteRefPlans(root, commitOid) {
   return { status: 'ok', loaded: { indexText, plans } };
 }
 
-export function safePlanSource(path) {
+export function safePlanSource(path: unknown) {
   if (!isLocalPath(path) || canonicalPath(path) !== path) return false;
   for (const components of [['docs'], ['docs', 'plans']]) {
     if (!lstatSync(join(path, ...components)).isDirectory()) return false;
@@ -401,18 +385,18 @@ export function safePlanSource(path) {
   });
 }
 
-function loadWorkingTreePlans(root) {
+function loadWorkingTreePlans(root: string): LoadedPlans | null {
   try {
     if (!safePlanSource(root)) return null;
     const loaded = loadPlans(root);
-    if (loaded.error) return null;
+    if ('error' in loaded) return null;
     return loaded;
   } catch {
     return null;
   }
 }
 
-function resolveLocalHistoryAnchor(root, headOid) {
+function resolveLocalHistoryAnchor(root: string, headOid: string): HistoryAnchor | null {
   const hasRemoteRef = readOptionalGitLine(
     root,
     ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes'],
@@ -430,7 +414,7 @@ function resolveLocalHistoryAnchor(root, headOid) {
  * network access or repository writes. Also returns a verified default-branch `historyAnchor`
  * for passive Git plan-history inspection, or `null` when no verified default-branch commit exists.
  */
-export function loadProjectPlans(root, { gitRoot } = {}) {
+export function loadProjectPlans(root: unknown, { gitRoot }: { gitRoot?: ReturnType<typeof inspectLocalGitRoot> } = {}): ProjectPlans {
   if (!isLocalPath(root)) return { loaded: null, sources: {}, historyAnchor: null };
   try {
     if (canonicalPath(root) !== root) return { loaded: null, sources: {}, historyAnchor: null };
@@ -439,7 +423,7 @@ export function loadProjectPlans(root, { gitRoot } = {}) {
   }
 
   const headOid = gitRoot !== undefined
-    ? (gitRoot && gitRoot.top === root ? gitRoot.headOid : null)
+    ? (gitRoot?.top === root ? gitRoot.headOid : null)
     : verifyRootAndHead(root);
   if (!headOid) {
     return { loaded: loadWorkingTreePlans(root), sources: {}, historyAnchor: null };

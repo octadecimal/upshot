@@ -67,3 +67,15 @@ export async function run(args: readonly string[], changes: Partial<CommandConte
   }
   return failed(`${describeBuild(readBuildInfo(context.folder))} does not have \`upshot ${args.join(" ")}\`.`, 2);
 }
+
+export {
+  CAPACITY_PRUNE_AGE_MS, CODEX_HOOK_EVENTS, DEFAULT_UI_PREFS, MAX_WORKTREES, buildDashboardInsights, buildDashboardSnapshot,
+  buildSliceSnapshot, canonicalPath, clearCapacity, clearPlanHistoryCache, deregisterCodexHooks, describePoolIdentity,
+  getPlanHistoryCacheStats, inspectCodexHooks, inspectProjectWorktrees, isUpshotCodexHookEntry, linkedWorktreeKey, listCapacity, loadProjectPlans,
+  mergeAttempt, mergeCapacityEvidence, normalizePoolId, openRegistry, parseAuthorizedOnUtc, parseGitLogRawZ,
+  parseWorktreePorcelainZ, prSetKey, privateDirectory, publishObservation, publishT3Sessions, readHooksConfig,
+  readLocalJson, readObservations, readPersistedCapacity, readPlanHistory, readUiPrefs, reconcileT3Observations,
+  registerCodexHooks, renderSliceBrowser, resolveDisabledFilterConfigArgs, resolveHooksStatus, runDashboard,
+  runSliceBrowser, sanitizeAttempt, sanitizeMilestone, saveCapacity, setActivityHooks, setClaudeActivityHook,
+  sliceViewCode, summarizeLearningOutcomes, validateUiPrefs, writePrivate, writeUiPrefs,
+} from "../server/library/index.ts";

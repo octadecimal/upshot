@@ -1,3 +1,4 @@
+import { decode, field, list, present, textValue } from './assertions.mts';
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -6,7 +7,7 @@ import {
 } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -19,50 +20,50 @@ import {
   normalizePoolId,
   readPersistedCapacity,
   saveCapacity,
-} from '../tools/dashboard/capacity-store.mjs';
+} from '../../../dist/cli.mjs';
 import {
   DEFAULT_UI_PREFS,
   readUiPrefs,
   validateUiPrefs,
   writeUiPrefs,
-} from '../tools/dashboard/ui-prefs.mjs';
-import { sanitizeAttempt } from '../tools/dashboard/observations.mjs';
-import { openRegistry } from '../tools/dashboard/registry.mjs';
+} from '../../../dist/cli.mjs';
+import { sanitizeAttempt } from '../../../dist/cli.mjs';
+import { openRegistry } from '../../../dist/cli.mjs';
 import {
   buildDashboardInsights,
   buildDashboardSnapshot,
   summarizeLearningOutcomes,
-} from '../tools/dashboard/snapshot.mjs';
-import { openLearningStore } from '../tools/routing/learning.mjs';
-import { PROFILES } from '../tools/routing/profiles.mjs';
+} from '../../../dist/cli.mjs';
+import { openLearningStore } from '../../../tools/routing/learning.mjs';
+import { PROFILES } from '../../../tools/routing/profiles.mjs';
 
-const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../../../tools/upshot.mjs', import.meta.url));
 const isPosix = process.platform !== 'win32';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 16, 18, 0, 0);
 const RESET_SEC = Math.floor(NOW / 1000) + 7200;
 
-function setup(t) {
+function setup(t: TestContext) {
   const scratch = mkdtempSync(join(temporaryDirectory(), 'upshot-cap-store-'));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const home = join(scratch, 'home');
   mkdirSync(home);
   const env = { ...process.env, HOME: home, USERPROFILE: home };
-  const command = (...args) => {
+  const command = (...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'dashboard', ...args], {
       cwd: scratch, env, encoding: 'utf8',
     });
     return { code: status, stdout, stderr };
   };
-  const json = (...args) => {
+  const json = (...args: string[]) => {
     const result = command(...args);
     assert.equal(result.code, 0, result.stderr);
-    return JSON.parse(result.stdout);
+    return decode(result.stdout);
   };
-  function project(name) {
+  function project(name: string) {
     const root = join(scratch, name);
-    cpSync(new URL('./fixtures/slice-browser/', import.meta.url), root, { recursive: true });
+    cpSync(new URL('../../../tests/fixtures/slice-browser/', import.meta.url), root, { recursive: true });
     execFileSync('git', ['init', '-q', root]);
     return realpathSync.native(root);
   }
@@ -140,7 +141,7 @@ test('capacity-store saves, strips secrets, lists, and clears all four provider 
   const claudeSaved = saveCapacity(registry.store, 'claude', claudePayload('acct-a'), NOW);
   assert.equal(claudeSaved.provider, 'claude');
   assert.equal(claudeSaved.scope, 'acct-a');
-  assert.equal(claudeSaved.pools[0].id, 'claude-subscription:acct-a');
+  assert.equal(present(claudeSaved.pools[0]).id, 'claude-subscription:acct-a');
 
   const agSaved = saveCapacity(registry.store, 'antigravity', antigravityPayload('acct-a'), NOW);
   assert.equal(agSaved.provider, 'antigravity');
@@ -164,7 +165,7 @@ test('capacity-store saves, strips secrets, lists, and clears all four provider 
   }, NOW);
   assert.equal(manualSaved.provider, 'manual');
   assert.equal(manualSaved.scope, 'acct-b');
-  assert.equal(manualSaved.pools[0].id, 'claude-subscription:acct-b');
+  assert.equal(present(manualSaved.pools[0]).id, 'claude-subscription:acct-b');
   assert.deepEqual(manualSaved.observations.map(o => [o.window, o.remaining, o.source]), [
     ['five_hour', 55, 'user'],
     ['seven_day', 70, 'user'],
@@ -196,7 +197,8 @@ test('capacity-store saves, strips secrets, lists, and clears all four provider 
   const listed = listCapacity(registry.store, NOW);
   assert.equal(listed.length, 4);
   const codexRow = listed.find(r => r.provider === 'codex' && r.scope === 'demo');
-  assert.equal(codexRow.observations.find(o => o.window === '300 min').remaining, 90);
+  assert.ok(codexRow);
+  assert.equal(field(codexRow.observations.find(o => field(o, "window") === '300 min'), "remaining"), 90);
 
   // Scoped clear removes only targeted record.
   assert.equal(clearCapacity(registry.store, { provider: 'claude', scope: 'acct-a' }, NOW).cleared, 1);
@@ -214,9 +216,9 @@ test('capacity-store saves, strips secrets, lists, and clears all four provider 
 test('capacity-store rejects invalid providers, canonical windows, bounds, and path traversal scopes', (t) => {
   const { registry } = setup(t);
   assert.throws(() => saveCapacity(registry.store, 'unknown', codexPayload(), NOW), /provider/i);
-  assert.throws(() => saveCapacity(registry.store, 'codex', codexPayload('../escape'), NOW), /Invalid Codex/i);
+  assert.throws(() => saveCapacity(registry.store, 'codex', codexPayload('../../../escape'), NOW), /Invalid Codex/i);
   assert.throws(() => saveCapacity(registry.store, 'manual', {
-    version: 1, scope: '../escape', targetProvider: 'other', observedAt: NOW,
+    version: 1, scope: '../../../escape', targetProvider: 'other', observedAt: NOW,
     windows: [{ window: 'daily', remaining: 50 }],
   }, NOW), /scope/i);
   // Invalid canonical window names per provider
@@ -281,10 +283,12 @@ test('capacity-store retains 1h-7d stale readings and prunes files older than 7 
   const listed = listCapacity(registry.store, NOW);
   assert.equal(listed.length, 2);
   const staleEntry = listed.find(r => r.scope === 'stale-acct');
+  assert.ok(staleEntry);
   assert.equal(staleEntry.stale, true);
 
   // Snapshot renders the 2-day-old reading as dated stale evidence (remaining: null, stale: true).
   const persisted = readPersistedCapacity(registry.store, NOW);
+  assert.ok(persisted);
   const snapshot = buildDashboardSnapshot([], {
     version: 1,
     projects: [],
@@ -312,7 +316,7 @@ test('capacity-store and ui-prefs reject symlinks, hardlinks, and unsafe POSIX p
   saveCapacity(registry.store, 'codex', codexPayload('demo'), NOW);
   const capDir = join(registry.store, 'capacity');
   const [storedName] = readdirSync(capDir);
-  const storedPath = join(capDir, storedName);
+  const storedPath = join(capDir, present(storedName));
 
   // Hardlink rejection on capacity file: reads and target writes reject, snapshot degrades gracefully, clear recovers
   const hardlinkPath = join(scratch, 'hardlink-cap.json');
@@ -376,7 +380,7 @@ test('capacity-store and ui-prefs reject symlinks, hardlinks, and unsafe POSIX p
   // Revision conflict detection
   assert.throws(
     () => writeUiPrefs(registry.store, { refreshIntervalSec: 300 }, '0'.repeat(64)),
-    error => error.code === 'REVISION_CONFLICT' && error.currentRevision === written.revision,
+    error => field(error, "code") === 'REVISION_CONFLICT' && field(error, "currentRevision") === written.revision,
   );
   // Closed allowlist validation
   assert.throws(() => validateUiPrefs({ refreshIntervalSec: 15 }), /refreshIntervalSec/i);
@@ -435,7 +439,7 @@ test('pool normalization keeps distinct accounts separate, merges duplicates saf
   const merged = mergeCapacityEvidence(duplicateCapacity);
   assert.equal(merged.pools.length, 3);
   assert.deepEqual(
-    merged.pools.find(p => p.id === 'claude-subscription:acct-a').windows,
+    present(merged.pools.find(p => p.id === 'claude-subscription:acct-a')).windows,
     ['five_hour', 'seven_day'],
   );
 
@@ -462,8 +466,11 @@ test('pool normalization keeps distinct accounts separate, merges duplicates saf
     ['seven_day', 40, 'claude'],
   ]);
   const agA = snapshot.pools.find(p => p.groupId === 'antigravity:acct-a:gemini');
+  assert.ok(agA);
   const agB = snapshot.pools.find(p => p.groupId === 'antigravity:acct-b:gemini');
+  assert.ok(agB);
   const agC = snapshot.pools.find(p => p.groupId === 'antigravity:acct-c:claude_gpt');
+  assert.ok(agC);
   assert.equal(agA.remaining, 80);
   assert.equal(agA.name, 'Antigravity · Gemini Models');
   assert.equal(agA.provider, 'antigravity');
@@ -552,8 +559,8 @@ test('sanitizeAttempt retains validated subscription, rationale, and learning wh
     rationale: 'B'.repeat(400),
     learning: { summary: 'C'.repeat(160), detail: 'D'.repeat(401) },
   }, NOW - 1000, NOW);
-  assert.equal(partialLearning.subscription.length, 80);
-  assert.equal(partialLearning.rationale.length, 400);
+  assert.equal(present(partialLearning.subscription).length, 80);
+  assert.equal(present(partialLearning.rationale).length, 400);
   assert.deepEqual(partialLearning.learning, { summary: 'C'.repeat(160) });
 });
 
@@ -562,12 +569,12 @@ test('summarizeLearningOutcomes computes 95% Wilson CI, host separation, single-
   // Group 1 (host: null): model-a 10/10 vs model-b 2/10 -> non-overlapping -> preferred model-a
   for (let idx = 0; idx < 10; idx += 1) {
     outcomes.push({
-      projectId: 'proj-alpha', taskId: `a-${idx}`, role: 'worker', taskClass: 'implementation',
+      projectId: 'proj-alpha', taskId: `a-${String(idx)}`, role: 'worker', taskClass: 'implementation',
       difficulty: 'routine', modelRevision: 'openai:gpt-a', result: 'accepted', attempts: 1, rework: 0,
       firstPassAccepted: true,
     });
     outcomes.push({
-      projectId: 'proj-alpha', taskId: `b-${idx}`, role: 'worker', taskClass: 'implementation',
+      projectId: 'proj-alpha', taskId: `b-${String(idx)}`, role: 'worker', taskClass: 'implementation',
       difficulty: 'routine', modelRevision: 'anthropic:claude-b',
       result: idx < 2 ? 'accepted' : 'rejected', attempts: 1, rework: 0, firstPassAccepted: idx < 2,
     });
@@ -609,27 +616,33 @@ test('summarizeLearningOutcomes computes 95% Wilson CI, host separation, single-
   // Distinct groups for host: null, host: 'codex', host: 'antigravity', and review
   assert.equal(summary.groups.length, 4);
   const gNull = summary.groups.find(g => g.role === 'worker' && g.host === null);
+  assert.ok(gNull);
   assert.equal(gNull.preferredModelRevision, 'openai:gpt-a');
   assert.equal(gNull.reason, 'higher-first-pass-acceptance');
   const candA = gNull.candidates.find(c => c.modelRevision === 'openai:gpt-a');
+  assert.ok(candA);
   const candB = gNull.candidates.find(c => c.modelRevision === 'anthropic:claude-b');
+  assert.ok(candB);
   assert.equal(candA.samples, 10);
   assert.equal(candA.firstPassAccepted, 10);
-  assert.ok(candA.interval.lower > candB.interval.upper);
+  assert.ok(present(candA.interval).lower > present(candB.interval).upper);
 
   // Single-candidate groups separated by host
   const gCodex = summary.groups.find(g => g.host === 'codex');
+  assert.ok(gCodex);
   const gAg = summary.groups.find(g => g.host === 'antigravity');
+  assert.ok(gAg);
   assert.equal(gCodex.reason, 'fewer-than-two-candidates');
   assert.equal(gAg.reason, 'fewer-than-two-candidates');
   assert.equal(gCodex.preferredModelRevision, null);
 
   // Cancellations / infrastructure failures only -> interval: null
   const gCancel = summary.groups.find(g => g.role === 'review');
-  assert.equal(gCancel.candidates[0].samples, 0);
-  assert.equal(gCancel.candidates[0].cancellations, 1);
-  assert.equal(gCancel.candidates[0].infrastructureFailures, 1);
-  assert.equal(gCancel.candidates[0].interval, null);
+  assert.ok(gCancel);
+  assert.equal(present(gCancel.candidates[0]).samples, 0);
+  assert.equal(present(gCancel.candidates[0]).cancellations, 1);
+  assert.equal(present(gCancel.candidates[0]).infrastructureFailures, 1);
+  assert.equal(present(gCancel.candidates[0]).interval, null);
 });
 
 test('buildDashboardInsights reads learning DB, handles corrupt DB rows, merges routing, rejects symlinked project prefs, and exposes profiles', async (t) => {
@@ -676,18 +689,20 @@ test('buildDashboardInsights reads learning DB, handles corrupt DB rows, merges 
   assert.deepEqual(insights.learning.projectIds, [{ projectId: 'atlas-learning', count: 1 }]);
 
   assert.deepEqual(insights.routing.personalRaw, personalObj);
-  assert.match(insights.routing.personalRevision, /^[a-f0-9]{64}$/);
+  assert.match(present(insights.routing.personalRevision), /^[a-f0-9]{64}$/);
   assert.equal(insights.routing.personalError, null);
-  assert.equal(insights.routing.personal.strategy, 'conserve');
+  assert.equal(present(insights.routing.personal).strategy, 'conserve');
 
   const atlasRouting = insights.routing.projects.find(p => p.id === atlas.id);
+  assert.ok(atlasRouting);
   assert.equal(atlasRouting.projectError, null);
   assert.deepEqual(atlasRouting.effective.limits, { allowMetered: false, maxCost: { amount: 2, currency: 'USD' } });
-  assert.deepEqual(atlasRouting.effective.preferences.project.allow, [{ host: 'codex' }]);
+  assert.deepEqual(present(atlasRouting.effective.preferences.project).allow, [{ host: 'codex' }]);
 
   const groveRouting = insights.routing.projects.find(p => p.id === grove.id);
+  assert.ok(groveRouting);
   assert.equal(groveRouting.project, null);
-  assert.match(groveRouting.projectError, /symlink|hardlink/i);
+  assert.match(present(groveRouting.projectError), /symlink|hardlink/i);
 
   assert.deepEqual(insights.profiles, PROFILES.map(row => ({ ...row })));
 
@@ -701,7 +716,7 @@ test('buildDashboardInsights reads learning DB, handles corrupt DB rows, merges 
   assert.equal(corruptInsights.learning.totalOutcomes, 0);
   assert.ok(typeof corruptInsights.learning.error === 'string' && corruptInsights.learning.error.length > 0);
   // Routing and profiles still succeed even when learning DB has a corrupt row
-  assert.equal(corruptInsights.routing.personal.strategy, 'conserve');
+  assert.equal(present(corruptInsights.routing.personal).strategy, 'conserve');
   assert.equal(corruptInsights.profiles.length, PROFILES.length);
 });
 
@@ -729,7 +744,7 @@ test('CLI supports capacity save/list/clear, isolates --insights opt-in, and sep
 
   json('capacity', 'save', '--provider', 'claude', claudeFile);
   json('capacity', 'save', '--provider', 'antigravity', agFile);
-  assert.equal(json('capacity', 'list').length, 2);
+  assert.equal(list(json('capacity', 'list')).length, 2);
 
   // Set personal routing prefs so we can verify --insights opt-in isolation
   mkdirSync(join(home, '.upshot-routing'), { recursive: true });
@@ -740,32 +755,32 @@ test('CLI supports capacity save/list/clear, isolates --insights opt-in, and sep
   // Ordinary snapshot includes persisted capacity but NEVER includes personal insights
   assert.match(command('snapshot', '--stage').stderr, /upshot dashboard serve/);
   const ordinary = json('snapshot');
-  assert.equal(ordinary.snapshot.insights, undefined);
-  assert.ok(ordinary.snapshot.pools.some(p => p.groupId === 'claude-subscription:acct-a' && p.remaining === 65));
-  assert.ok(ordinary.snapshot.pools.some(p => p.groupId === 'antigravity:acct-a:gemini' && p.remaining === 85));
+  assert.equal(field(ordinary, "snapshot", "insights"), undefined);
+  assert.ok(list(field(ordinary, "snapshot", "pools")).some(p => field(p, "groupId") === 'claude-subscription:acct-a' && field(p, "remaining") === 65));
+  assert.ok(list(field(ordinary, "snapshot", "pools")).some(p => field(p, "groupId") === 'antigravity:acct-a:gemini' && field(p, "remaining") === 85));
   assert.doesNotMatch(JSON.stringify(ordinary), /private-sub-marker/);
 
   // Explicit --insights opts in to insights on CLI snapshot
   const withInsights = json('snapshot', '--insights');
-  assert.equal(withInsights.snapshot.insights.routing.personal.strategy, 'quality');
-  assert.equal(withInsights.snapshot.insights.profiles.length, PROFILES.length);
+  assert.equal(field(field(withInsights, "snapshot"), "insights", "routing", "personal", "strategy"), 'quality');
+  assert.equal(field(field(withInsights, "snapshot"), "insights", "profiles", "length"), PROFILES.length);
 
   // Live --observations merges persisted capacity while replacing matching (provider, scope)
   const liveObs = join(scratch, 'live-obs.json');
   writeFileSync(liveObs, JSON.stringify({
     version: 1,
-    projects: [{ id: atlas.id, observedAt: now, assignments: [] }],
+    projects: [{ id: field(atlas, "id"), observedAt: now, assignments: [] }],
   }));
   const liveMerged = json('snapshot', '--observations', liveObs);
-  assert.ok(liveMerged.snapshot.pools.some(p => p.groupId === 'claude-subscription:acct-a' && p.remaining === 65));
-  assert.ok(liveMerged.snapshot.pools.some(p => p.groupId === 'antigravity:acct-a:gemini' && p.remaining === 85));
+  assert.ok(list(field(liveMerged, "snapshot", "pools")).some(p => field(p, "groupId") === 'claude-subscription:acct-a' && field(p, "remaining") === 65));
+  assert.ok(list(field(liveMerged, "snapshot", "pools")).some(p => field(p, "groupId") === 'antigravity:acct-a:gemini' && field(p, "remaining") === 85));
 
   // Explicit --synthetic isolates demo snapshot from persisted capacity and rejects --insights
   assert.match(command('snapshot', '--synthetic').stderr, /Use --demo/);
   const synthetic = json('snapshot', '--observations', liveObs, '--demo');
-  assert.deepEqual(synthetic.snapshot.pools, []);
-  assert.equal(synthetic.snapshot.capacitySource, 'unavailable');
-  assert.equal(synthetic.snapshot.insights, undefined);
+  assert.deepEqual(field(synthetic, "snapshot", "pools"), []);
+  assert.equal(field(synthetic, "snapshot", "capacitySource"), 'unavailable');
+  assert.equal(field(synthetic, "snapshot", "insights"), undefined);
   assert.equal(command('snapshot', '--observations', liveObs, '--synthetic', '--insights').code, 2);
 
   // --codex-capacity on snapshot stays non-mutating
@@ -775,16 +790,16 @@ test('CLI supports capacity save/list/clear, isolates --insights opt-in, and sep
     result: { rateLimitsByLimitId: { codex: { limitId: 'codex', primary: { usedPercent: 20, windowDurationMins: 300, resetsAt: resetSec } } } },
   }));
   const withCodexOverlay = json('snapshot', '--codex-capacity', codexFile);
-  assert.ok(withCodexOverlay.snapshot.pools.some(p => p.groupId === 'codex-chatgpt:demo:codex' && p.remaining === 80));
-  assert.ok(withCodexOverlay.snapshot.pools.some(p => p.groupId === 'claude-subscription:acct-a' && p.remaining === 65));
+  assert.ok(list(field(withCodexOverlay, "snapshot", "pools")).some(p => field(p, "groupId") === 'codex-chatgpt:demo:codex' && field(p, "remaining") === 80));
+  assert.ok(list(field(withCodexOverlay, "snapshot", "pools")).some(p => field(p, "groupId") === 'claude-subscription:acct-a' && field(p, "remaining") === 65));
   // Codex was NOT persisted by snapshot --codex-capacity
-  assert.equal(json('capacity', 'list').length, 2);
+  assert.equal(list(json('capacity', 'list')).length, 2);
 
   // CLI capacity clear
-  assert.equal(json('capacity', 'clear', '--provider', 'claude', '--scope', 'acct-a').cleared, 1);
-  assert.equal(json('capacity', 'list').length, 1);
-  assert.equal(json('capacity', 'clear', '--all').cleared, 1);
-  assert.equal(json('capacity', 'list').length, 0);
+  assert.equal(field(json('capacity', 'clear', '--provider', 'claude', '--scope', 'acct-a'), "cleared"), 1);
+  assert.equal(list(json('capacity', 'list')).length, 1);
+  assert.equal(field(json('capacity', 'clear', '--all'), "cleared"), 1);
+  assert.equal(list(json('capacity', 'list')).length, 0);
 });
 
 test('buildDashboardSnapshot stays pure and HOME-free and plans commands never load node:sqlite', (t) => {
@@ -794,7 +809,7 @@ test('buildDashboardSnapshot stays pure and HOME-free and plans commands never l
   const pure = buildDashboardSnapshot([], { version: 1, projects: [] }, undefined, NOW);
   assert.deepEqual(pure.pools, []);
   assert.equal(pure.capacitySource, 'unavailable');
-  assert.equal(pure.insights, undefined);
+  assert.equal(field(pure, "insights"), undefined);
 
   // Merging two non-persisted sources combines window lists without throwing.
   const combined = mergeCapacityEvidence(
@@ -810,13 +825,13 @@ test('buildDashboardSnapshot stays pure and HOME-free and plans commands never l
     },
   );
   assert.equal(combined.pools.length, 1);
-  assert.deepEqual(combined.pools[0].windows, ['five_hour', 'seven_day']);
+  assert.deepEqual(present(combined.pools[0]).windows, ['five_hour', 'seven_day']);
   assert.equal(combined.observations.length, 2);
 
   // Verify plans commands do not eagerly load tools/routing/learning.mjs or node:sqlite.
   const coverageDir = join(scratch, 'cov');
   mkdirSync(coverageDir);
-  const sampleRepo = fileURLToPath(new URL('./fixtures/sample-repo/', import.meta.url));
+  const sampleRepo = fileURLToPath(new URL('../../../tests/fixtures/sample-repo/', import.meta.url));
   const check = spawnSync(process.execPath, [cli, 'plans', 'check'], {
     cwd: sampleRepo,
     env: { ...process.env, NODE_V8_COVERAGE: coverageDir },
@@ -825,8 +840,8 @@ test('buildDashboardSnapshot stays pure and HOME-free and plans commands never l
   assert.equal(check.status, 0, check.stderr);
   const loadedUrls = readdirSync(coverageDir)
     .filter(name => name.endsWith('.json'))
-    .flatMap(name => JSON.parse(readFileSync(join(coverageDir, name), 'utf8')).result ?? [])
-    .map(entry => entry.url ?? '');
+    .flatMap(name => list(field(decode(readFileSync(join(coverageDir, name), 'utf8')), "result")))
+    .map(entry => textValue(field(entry, 'url')));
   assert.ok(!loadedUrls.some(url => url.includes('learning.mjs') || url.includes('sqlite')),
     `Unexpected sqlite/learning load during plans check: ${loadedUrls.filter(u => u.includes('learning') || u.includes('sqlite')).join(', ')}`);
 });
@@ -853,25 +868,26 @@ test('corrupt, future-version, or unsafe capacity files do not break listCapacit
 
   const listed = listCapacity(registry.store, now);
   assert.equal(listed.length, 1);
-  assert.equal(listed[0].scope, 'acct-a');
+  assert.equal(present(listed[0]).scope, 'acct-a');
 
   const persisted = readPersistedCapacity(registry.store, now);
   assert.ok(persisted);
   assert.deepEqual(persisted.pools.map(p => p.id), ['claude-subscription:acct-a']);
 
-  const snap = json('snapshot').snapshot;
-  assert.equal(snap.projects.length, 1);
-  assert.equal(snap.projects[0].sources.plans, 'available');
-  assert.ok(snap.pools.some(p => p.groupId === 'claude-subscription:acct-a' && p.remaining === 75));
+  const snap = field(json('snapshot'), "snapshot");
+  assert.equal(field(snap, "projects", "length"), 1);
+  assert.equal(field(field(snap, "projects"), 0, "sources", "plans"), 'available');
+  assert.ok(list(field(snap, "pools")).some(p => field(p, "groupId") === 'claude-subscription:acct-a' && field(p, "remaining") === 75));
 
   // Even an unsafe hardlinked capacity file does not crash dashboard snapshot; capacity clear --all recovers it
   const validName = readdirSync(capDir).find(name => name.startsWith('claude-'));
+  assert.ok(validName);
   const hardlinkPath = join(scratch, 'external-link.json');
   linkSync(join(capDir, validName), hardlinkPath);
-  const degraded = json('snapshot').snapshot;
-  assert.equal(degraded.projects.length, 1);
-  assert.equal(degraded.projects[0].sources.plans, 'available');
-  assert.equal(json('capacity', 'clear', '--all').cleared, 3);
+  const degraded = field(json('snapshot'), "snapshot");
+  assert.equal(field(degraded, "projects", "length"), 1);
+  assert.equal(field(field(degraded, "projects"), 0, "sources", "plans"), 'available');
+  assert.equal(field(json('capacity', 'clear', '--all'), "cleared"), 3);
   assert.equal(listCapacity(registry.store, now).length, 0);
   rmSync(hardlinkPath);
 });
@@ -919,7 +935,7 @@ test('clearCapacity clears opaque-scope manual readings by targeted pool provide
   const afterPartial = readPersistedCapacity(registry.store, NOW);
   assert.ok(afterPartial);
   assert.deepEqual(afterPartial.pools.map(p => p.id), ['antigravity:acct-a:gemini']);
-  assert.deepEqual(afterPartial.observations.map(o => [o.poolId, o.remaining]), [['antigravity:acct-a:gemini', 85]]);
+  assert.deepEqual(afterPartial.observations.map(o => [o.poolId, o["remaining"]]), [['antigravity:acct-a:gemini', 85]]);
 
   // Removing the last remaining pool deletes the manual file
   assert.equal(clearCapacity(registry.store, { provider: 'antigravity', scope: 'acct-a' }, NOW).cleared, 1);

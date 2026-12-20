@@ -1,10 +1,12 @@
+import type { ObservedAttempt } from "../../server/library/observations.ts";
+import { present } from './assertions.mts';
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir as tempRoot } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import {
   clearPlanHistoryCache,
@@ -12,22 +14,22 @@ import {
   parseAuthorizedOnUtc,
   prSetKey,
   readPlanHistory,
-} from '../tools/dashboard/plan-history.mjs';
-import { loadProjectPlans } from '../tools/dashboard/plan-source.mjs';
+} from '../../../dist/cli.mjs';
+import { loadProjectPlans } from '../../../dist/cli.mjs';
 import {
   mergeAttempt,
   publishObservation,
   readObservations,
   sanitizeAttempt,
   sanitizeMilestone,
-} from '../tools/dashboard/observations.mjs';
-import { openRegistry } from '../tools/dashboard/registry.mjs';
-import { buildSliceSnapshot } from '../tools/dashboard/slice-browser.mjs';
-import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
+} from '../../../dist/cli.mjs';
+import { openRegistry } from '../../../dist/cli.mjs';
+import { buildSliceSnapshot } from '../../../dist/cli.mjs';
+import { buildDashboardSnapshot } from '../../../dist/cli.mjs';
 
-const cliPath = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
+const cliPath = fileURLToPath(new URL('../../../tools/upshot.mjs', import.meta.url));
 
-function git(cwd, args, extraEnv = {}) {
+function git(cwd: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}) {
   return execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
@@ -43,7 +45,7 @@ function git(cwd, args, extraEnv = {}) {
   });
 }
 
-function commitAt(cwd, message, isoDate, extraEnv = {}) {
+function commitAt(cwd: string, message: string, isoDate: string, extraEnv: NodeJS.ProcessEnv = {}) {
   git(cwd, ['add', '-A']);
   git(cwd, ['commit', '-q', '-m', message], {
     GIT_AUTHOR_DATE: isoDate,
@@ -53,7 +55,7 @@ function commitAt(cwd, message, isoDate, extraEnv = {}) {
   return git(cwd, ['rev-parse', 'HEAD']).trim();
 }
 
-function initRepo(t, name = 'atlas') {
+function initRepo(t: TestContext, name = 'atlas') {
   const scratch = mkdtempSync(join(tempRoot(), 'upshot-plan-history-'));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const root = join(scratch, name);
@@ -65,7 +67,7 @@ function initRepo(t, name = 'atlas') {
   return { scratch, root: realpathSync.native(root) };
 }
 
-function writeFiles(root, files) {
+function writeFiles(root: string, files: Record<string, string>) {
   for (const [rel, content] of Object.entries(files)) {
     const full = join(root, rel);
     mkdirSync(join(full, '..'), { recursive: true });
@@ -288,29 +290,34 @@ test('derives exact plan and slice lifecycle timestamps across ##/### headings, 
     now,
   );
   const project = snapshot.projects[0];
-  const plansByName = new Map(project.slices.plans.map(p => [p.name, p]));
-  const slicesByRef = new Map(project.slices.slices.map(s => [s.ref, s]));
+  assert.ok(project);
+  const plansByName = new Map(present(project.slices).plans.map(p => [p.name, p]));
+  const slicesByRef = new Map(present(project.slices).slices.map(s => [s.ref, s]));
 
   // Atlas Core plan + slices
   const atlasPlan = plansByName.get('atlas-core.md');
+  assert.ok(atlasPlan);
   assert.equal(atlasPlan.state, 'complete');
   assert.equal(atlasPlan.startedAt, '2026-12-01T10:00:00.000Z');
   assert.equal(atlasPlan.completedAt, '2026-12-08T12:00:00.000Z');
   assert.equal('mergePr' in atlasPlan, false);
 
   const s1 = slicesByRef.get('atlas-core/1');
+  assert.ok(s1);
   assert.equal(s1.authorizedAt, '2026-12-02T11:30:00.000Z');
   assert.equal(s1.startedAt, '2026-12-03T09:15:00.000Z');
   assert.equal(s1.mergedAt, '2026-12-05T16:45:00.000Z');
   assert.equal(s1.mergePr, 43);
 
   const s2 = slicesByRef.get('atlas-core/2');
+  assert.ok(s2);
   assert.equal(s2.authorizedAt, '2026-12-02T11:30:00.000Z');
   assert.equal(s2.startedAt, '2026-12-06T08:00:00.000Z');
   assert.equal(s2.mergedAt, '2026-12-07T18:20:00.000Z');
   assert.equal(s2.mergePr, 44);
 
   const s3 = slicesByRef.get('atlas-core/3');
+  assert.ok(s3);
   assert.equal(s3.state, 'not kept');
   assert.equal(s3.authorizedAt, null);
   assert.equal(s3.startedAt, null);
@@ -319,16 +326,18 @@ test('derives exact plan and slice lifecycle timestamps across ##/### headings, 
 
   // Grove Archive (not kept + superseded only) uses its verified **Status:** complete commit timestamp.
   const grovePlan = plansByName.get('grove-archive.md');
+  assert.ok(grovePlan);
   assert.equal(grovePlan.state, 'complete');
   assert.equal(grovePlan.startedAt, '2026-12-01T10:00:00.000Z');
   assert.equal(grovePlan.completedAt, '2026-12-09T13:10:00.000Z');
 
   // Relay Auto (active plan where all non-not-kept slices are verified merged) falls back to max(slice.mergedAt).
   const relayPlan = plansByName.get('relay-auto.md');
+  assert.ok(relayPlan);
   assert.equal(relayPlan.state, 'active');
   assert.equal(relayPlan.completedAt, '2026-12-10T15:05:00.000Z');
-  assert.equal(slicesByRef.get('relay-auto/1').mergedAt, '2026-12-10T15:05:00.000Z');
-  assert.equal(slicesByRef.get('relay-auto/1').mergePr, 52);
+  assert.equal(present(slicesByRef.get('relay-auto/1')).mergedAt, '2026-12-10T15:05:00.000Z');
+  assert.equal(present(slicesByRef.get('relay-auto/1')).mergePr, 52);
 
   // Milestones are chronological, deduplicated, and standardized to canonical plan filenames.
   assert.deepEqual(
@@ -444,9 +453,13 @@ test('feature-branch commits ahead of origin/main and dirty working-tree edits n
 
   const now = Date.parse('2026-12-18T12:00:00Z');
   const branchSnap = buildDashboardSnapshot([{ id: 'atlas', name: 'Atlas', path: cloneRoot }], null, 'atlas', now).projects[0];
-  const branchS1 = branchSnap.slices.slices.find(s => s.ref === 'atlas/1');
-  const branchS2 = branchSnap.slices.slices.find(s => s.ref === 'atlas/2');
-  const branchPlan = branchSnap.slices.plans[0];
+  assert.ok(branchSnap);
+  const branchS1 = present(branchSnap.slices).slices.find(s => s.ref === 'atlas/1');
+  assert.ok(branchS1);
+  const branchS2 = present(branchSnap.slices).slices.find(s => s.ref === 'atlas/2');
+  assert.ok(branchS2);
+  const branchPlan = present(branchSnap.slices).plans[0];
+  assert.ok(branchPlan);
 
   assert.equal(branchS1.mergedAt, '2026-12-10T10:00:00.000Z');
   assert.equal(branchS1.mergePr, 10);
@@ -496,9 +509,10 @@ test('feature-branch commits ahead of origin/main and dirty working-tree edits n
   const dirtyLoaded = loadProjectPlans(local.root);
   assert.equal(dirtyLoaded.historyAnchor, null);
   const dirtySnap = buildDashboardSnapshot([{ id: 'local', name: 'Local', path: local.root }], null, 'local', now).projects[0];
-  assert.equal(dirtySnap.slices.slices[0].mergedAt, null);
-  assert.equal(dirtySnap.slices.slices[0].mergePr, 77);
-  assert.equal(dirtySnap.slices.plans[0].completedAt, null);
+  assert.ok(dirtySnap);
+  assert.equal(present(present(dirtySnap.slices).slices[0]).mergedAt, null);
+  assert.equal(present(present(dirtySnap.slices).slices[0]).mergePr, 77);
+  assert.equal(present(present(dirtySnap.slices).plans[0]).completedAt, null);
   assert.deepEqual(dirtySnap.milestones, []);
 });
 
@@ -566,9 +580,13 @@ test('shallow clone, non-Git directory, missing partial-clone blobs, and timeout
   const shallowRoot = realpathSync.native(shallowDir);
   const now = Date.parse('2026-12-18T12:00:00Z');
   const shallowSnap = buildDashboardSnapshot([{ id: 'grove', name: 'Grove', path: shallowRoot }], null, 'grove', now).projects[0];
-  const shallowS1 = shallowSnap.slices.slices.find(s => s.ref === 'grove/1');
-  const shallowS2 = shallowSnap.slices.slices.find(s => s.ref === 'grove/2');
-  const shallowEmptyPlan = shallowSnap.slices.plans.find(p => p.name === 'empty-done.md');
+  assert.ok(shallowSnap);
+  const shallowS1 = present(shallowSnap.slices).slices.find(s => s.ref === 'grove/1');
+  assert.ok(shallowS1);
+  const shallowS2 = present(shallowSnap.slices).slices.find(s => s.ref === 'grove/2');
+  assert.ok(shallowS2);
+  const shallowEmptyPlan = present(shallowSnap.slices).plans.find(p => p.name === 'empty-done.md');
+  assert.ok(shallowEmptyPlan);
 
   assert.equal(shallowS1.mergePr, 21);
   assert.equal(shallowS1.mergedAt, null);
@@ -588,10 +606,11 @@ test('shallow clone, non-Git directory, missing partial-clone blobs, and timeout
   });
   const nonGitRoot = realpathSync.native(nonGit);
   const nonGitSnap = buildDashboardSnapshot([{ id: 'ng', name: 'NonGit', path: nonGitRoot }], null, 'ng', now).projects[0];
-  assert.equal(nonGitSnap.slices.slices.find(s => s.ref === 'grove/1').mergePr, 21);
-  assert.equal(nonGitSnap.slices.slices.find(s => s.ref === 'grove/1').mergedAt, null);
-  assert.equal(nonGitSnap.slices.slices.find(s => s.ref === 'grove/2').authorizedAt, '2026-12-14T00:00:00.000Z');
-  assert.equal(nonGitSnap.slices.plans.find(p => p.name === 'empty-done.md').completedAt, null);
+  assert.ok(nonGitSnap);
+  assert.equal(present(present(nonGitSnap.slices).slices.find(s => s.ref === 'grove/1')).mergePr, 21);
+  assert.equal(present(present(nonGitSnap.slices).slices.find(s => s.ref === 'grove/1')).mergedAt, null);
+  assert.equal(present(present(nonGitSnap.slices).slices.find(s => s.ref === 'grove/2')).authorizedAt, '2026-12-14T00:00:00.000Z');
+  assert.equal(present(present(nonGitSnap.slices).plans.find(p => p.name === 'empty-done.md')).completedAt, null);
 
   // 3. Timed-out Git call degrades cleanly to empty history without throwing.
   const headOid = git(origin, ['rev-parse', 'HEAD']).trim();
@@ -599,9 +618,7 @@ test('shallow clone, non-Git directory, missing partial-clone blobs, and timeout
   const timedOut = readPlanHistory(originRoot, headOid, {
     runGitTextImpl: () => 'false\n',
     runGitBufferImpl: () => {
-      const err = new Error('Command timed out');
-      err.code = 'ETIMEDOUT';
-      throw err;
+      throw Object.assign(new Error('Command timed out'), { code: 'ETIMEDOUT' });
     },
   });
   assert.equal(timedOut.plans.size, 0);
@@ -654,13 +671,13 @@ test('in-memory LRU cache avoids rescanning unchanged commitOid across repeat sn
   const first = buildDashboardSnapshot([{ id: 'p1', name: 'Atlas', path: root }], null, 'p1', now);
   assert.equal(getPlanHistoryCacheStats().misses, 1);
   assert.equal(getPlanHistoryCacheStats().hits, 0);
-  assert.equal(first.projects[0].slices.slices[0].mergedAt, '2026-12-12T10:00:00.000Z');
+  assert.equal(present(present(present(first.projects[0]).slices).slices[0]).mergedAt, '2026-12-12T10:00:00.000Z');
 
   // Second snapshot against unchanged commitOid hits cache.
   const second = buildDashboardSnapshot([{ id: 'p1', name: 'Atlas', path: root }], null, 'p1', now + 60_000);
   assert.equal(getPlanHistoryCacheStats().misses, 1);
   assert.equal(getPlanHistoryCacheStats().hits, 1);
-  assert.equal(second.projects[0].slices.slices[0].mergedAt, '2026-12-12T10:00:00.000Z');
+  assert.equal(present(present(present(second.projects[0]).slices).slices[0]).mergedAt, '2026-12-12T10:00:00.000Z');
 
   // Advancing HEAD causes a cache miss and reads the new commit.
   writeFiles(root, {
@@ -670,7 +687,7 @@ test('in-memory LRU cache avoids rescanning unchanged commitOid across repeat sn
   const third = buildDashboardSnapshot([{ id: 'p1', name: 'Atlas', path: root }], null, 'p1', now + 120_000);
   assert.equal(getPlanHistoryCacheStats().misses, 2);
   assert.equal(getPlanHistoryCacheStats().hits, 1);
-  assert.equal(third.projects[0].slices.plans[0].completedAt, '2026-12-13T10:00:00.000Z');
+  assert.equal(present(present(present(third.projects[0]).slices).plans[0]).completedAt, '2026-12-13T10:00:00.000Z');
 });
 
 test('monotonic preservation across partial, post-terminal, and retry attempts plus independent milestone sanitization', (t) => {
@@ -766,19 +783,21 @@ test('monotonic preservation across partial, post-terminal, and retry attempts p
   }, now);
 
   const stored = readObservations(registry.store, [entry], now);
-  const storedAttempt2 = stored.projects[0].assignments.find(a => a.attemptId === 'attempt-2');
+  const storedAttempt2 = present(stored.projects[0]).assignments.find(a => a.attemptId === 'attempt-2');
+  assert.ok(storedAttempt2);
   assert.equal(storedAttempt2.state, 'completed');
   assert.equal(storedAttempt2.startedAt, tRetryStart);
   assert.equal(storedAttempt2.ciGreenAt, tCiGreen);
 
   const snapFromStore = buildDashboardSnapshot([entry], stored, entry.id, now);
   const projFromStore = snapFromStore.projects[0];
+  assert.ok(projFromStore);
   // Slice startedAt aggregates earliest attempt startedAt across retries (t1 < Git commit).
-  assert.equal(projFromStore.slices.slices[0].startedAt, '2026-12-16T09:00:00.000Z');
-  assert.equal(projFromStore.slices.plans[0].startedAt, '2026-12-16T09:00:00.000Z');
+  assert.equal(present(present(projFromStore.slices).slices[0]).startedAt, '2026-12-16T09:00:00.000Z');
+  assert.equal(present(present(projFromStore.slices).plans[0]).startedAt, '2026-12-16T09:00:00.000Z');
   // Projected task preserves both prOpenedAt from attempt-1 and ciGreenAt from post-terminal attempt-2.
-  assert.equal(projFromStore.tasks[0].prOpenedAt, '2026-12-16T09:30:00.000Z');
-  assert.equal(projFromStore.tasks[0].ciGreenAt, '2026-12-16T11:45:00.000Z');
+  assert.equal(present(projFromStore.tasks[0]).prOpenedAt, '2026-12-16T09:30:00.000Z');
+  assert.equal(present(projFromStore.tasks[0]).ciGreenAt, '2026-12-16T11:45:00.000Z');
   // Milestones include both pr-opened (from retried attempt-1) and ci-green (from attempt-2).
   assert.deepEqual(
     projFromStore.milestones.map(m => ({ kind: m.kind, at: m.at, plan: m.plan, sliceRef: m.sliceRef })),
@@ -829,8 +848,9 @@ test('monotonic preservation across partial, post-terminal, and retry attempts p
 
   const directSnap = buildDashboardSnapshot([entry], overlayInput, entry.id, now);
   const directProj = directSnap.projects[0];
-  assert.equal(directProj.tasks[0].prOpenedAt, undefined);
-  assert.equal(directProj.tasks[0].ciGreenAt, undefined);
+  assert.ok(directProj);
+  assert.equal(present(directProj.tasks[0]).prOpenedAt, undefined);
+  assert.equal(present(directProj.tasks[0]).ciGreenAt, undefined);
   assert.deepEqual(
     directProj.milestones.map(m => ({ kind: m.kind, at: m.at, plan: m.plan, sliceRef: m.sliceRef, prNumber: m.prNumber, label: m.label })),
     [
@@ -858,12 +878,12 @@ test('monotonic preservation across partial, post-terminal, and retry attempts p
   // Unit check sanitizeAttempt & mergeAttempt & sanitizeMilestone directly.
   assert.equal(sanitizeMilestone({ kind: 'pr-opened', at: now + 1 }, now), null);
   assert.equal(sanitizeAttempt({ id: 't', attemptId: 'a', state: 'started', prOpenedAt: now + 5 }, now, now).prOpenedAt, undefined);
-  const map = new Map();
+  const map = new Map<string, ObservedAttempt>();
   mergeAttempt(map, { id: 't', attemptId: 'a', state: 'completed', observedAt: tCompleted, firstObservedAt: t1, startedAt: t1, prOpenedAt: tPrOpen });
   mergeAttempt(map, { id: 't', attemptId: 'a', state: 'completed', observedAt: tCiGreen, firstObservedAt: tCiGreen, ciGreenAt: tCiGreen });
-  assert.equal(map.get('a').startedAt, t1);
-  assert.equal(map.get('a').prOpenedAt, tPrOpen);
-  assert.equal(map.get('a').ciGreenAt, tCiGreen);
+  assert.equal(present(map.get('a')).startedAt, t1);
+  assert.equal(present(map.get('a')).prOpenedAt, tPrOpen);
+  assert.equal(present(map.get('a')).ciGreenAt, tCiGreen);
 });
 
 test('buildSliceSnapshot remains backwards-compatible without history and omits plan mergePr', () => {
@@ -898,20 +918,20 @@ test('buildSliceSnapshot remains backwards-compatible without history and omits 
     }],
   }, { project: 'Atlas' });
 
-  assert.equal(snap.plans[0].state, 'active');
-  assert.equal(snap.plans[0].startedAt, '2026-12-15T00:00:00.000Z');
-  assert.equal(snap.plans[0].completedAt, null);
-  assert.equal('mergePr' in snap.plans[0], false);
+  assert.equal(present(snap.plans[0]).state, 'active');
+  assert.equal(present(snap.plans[0]).startedAt, '2026-12-15T00:00:00.000Z');
+  assert.equal(present(snap.plans[0]).completedAt, null);
+  assert.equal('mergePr' in present(snap.plans[0]), false);
 
-  assert.equal(snap.slices[0].mergePr, 12);
-  assert.equal(snap.slices[0].mergedAt, null);
-  assert.equal(snap.slices[0].startedAt, null);
-  assert.equal(snap.slices[1].authorizedAt, '2026-12-15T00:00:00.000Z');
-  assert.equal(snap.slices[1].mergePr, null);
-  assert.equal(snap.slices[2].authorizedAt, null);
-  assert.equal(snap.slices[2].startedAt, null);
-  assert.equal(snap.slices[2].mergedAt, null);
-  assert.equal(snap.slices[2].mergePr, null);
+  assert.equal(present(snap.slices[0]).mergePr, 12);
+  assert.equal(present(snap.slices[0]).mergedAt, null);
+  assert.equal(present(snap.slices[0]).startedAt, null);
+  assert.equal(present(snap.slices[1]).authorizedAt, '2026-12-15T00:00:00.000Z');
+  assert.equal(present(snap.slices[1]).mergePr, null);
+  assert.equal(present(snap.slices[2]).authorizedAt, null);
+  assert.equal(present(snap.slices[2]).startedAt, null);
+  assert.equal(present(snap.slices[2]).mergedAt, null);
+  assert.equal(present(snap.slices[2]).mergePr, null);
 });
 
 test('git log disables log.showSignature, enables log.showRoot, and clears diff.orderFile', (t) => {
@@ -1015,8 +1035,11 @@ test('git log disables log.showSignature, enables log.showRoot, and clears diff.
     now,
   );
   const project = snapshot.projects[0];
-  const plan = project.slices.plans[0];
-  const slice = project.slices.slices[0];
+  assert.ok(project);
+  const plan = present(project.slices).plans[0];
+  assert.ok(plan);
+  const slice = present(project.slices).slices[0];
+  assert.ok(slice);
 
   assert.equal(existsSync(gpgMarker), false, 'gpg.program must never execute');
   assert.equal(plan.startedAt, '2026-12-01T10:00:00.000Z');
@@ -1179,32 +1202,35 @@ test('never fabricates completedAt or plan-finished when verified default-branch
       .replace('**Status:** active', '**Status:** complete'),
   });
   const dirtyProj = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: cloneRoot }], null, 'p', now).projects[0];
-  const dirtyPlans = new Map(dirtyProj.slices.plans.map(p => [p.name, p]));
-  assert.equal(dirtyPlans.get('atlas.md').completedAt, null, 'uncommitted drop of slice 2 must not fabricate completedAt');
-  assert.equal(dirtyPlans.get('grove.md').completedAt, null, 'reopened plan edited locally to complete must not reuse old completedAt');
-  assert.equal(dirtyPlans.get('relay.md').completedAt, null, 'reopened dropped-only plan edited locally to complete must not reuse old completedAt');
+  assert.ok(dirtyProj);
+  const dirtyPlans = new Map(present(dirtyProj.slices).plans.map(p => [p.name, p]));
+  assert.equal(present(dirtyPlans.get('atlas.md')).completedAt, null, 'uncommitted drop of slice 2 must not fabricate completedAt');
+  assert.equal(present(dirtyPlans.get('grove.md')).completedAt, null, 'reopened plan edited locally to complete must not reuse old completedAt');
+  assert.equal(present(dirtyPlans.get('relay.md')).completedAt, null, 'reopened dropped-only plan edited locally to complete must not reuse old completedAt');
   assert.equal(dirtyProj.milestones.some(m => m.kind === 'plan-finished'), false);
 
   // Also test Case (a) & (c) committed on a feature branch ahead of origin/main.
   git(cloneRoot, ['checkout', '-q', '-b', 'local-drop-and-complete']);
   commitAt(cloneRoot, 'docs: drop slice 2 and mark complete locally', '2026-12-06T10:00:00Z');
   const featureProj = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: cloneRoot }], null, 'p', now).projects[0];
-  const featurePlans = new Map(featureProj.slices.plans.map(p => [p.name, p]));
-  assert.equal(featurePlans.get('atlas.md').completedAt, null, 'feature-branch drop of slice 2 must not fabricate completedAt');
-  assert.equal(featurePlans.get('grove.md').completedAt, null, 'feature-branch complete on reopened plan must not reuse old completedAt');
-  assert.equal(featurePlans.get('relay.md').completedAt, null, 'feature-branch complete on reopened dropped-only plan must not reuse old completedAt');
+  assert.ok(featureProj);
+  const featurePlans = new Map(present(featureProj.slices).plans.map(p => [p.name, p]));
+  assert.equal(present(featurePlans.get('atlas.md')).completedAt, null, 'feature-branch drop of slice 2 must not fabricate completedAt');
+  assert.equal(present(featurePlans.get('grove.md')).completedAt, null, 'feature-branch complete on reopened plan must not reuse old completedAt');
+  assert.equal(present(featurePlans.get('relay.md')).completedAt, null, 'feature-branch complete on reopened dropped-only plan must not reuse old completedAt');
   assert.equal(featureProj.milestones.some(m => m.kind === 'plan-finished'), false);
 
   // Case (b): Older feature branch cut before origin/main added Atlas Slice 2 and reopened Grove/Relay.
   git(cloneRoot, ['checkout', '-q', '-b', 'older-feature', 'origin/older-cut']);
   const olderProj = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: cloneRoot }], null, 'p', now).projects[0];
-  const olderPlans = new Map(olderProj.slices.plans.map(p => [p.name, p]));
-  assert.equal(olderPlans.get('atlas.md').completedAt, null, 'older branch missing slice 2 on main must not report finished');
-  assert.equal(olderPlans.get('grove.md').completedAt, null, 'older branch before main reopened grove must not report finished');
-  assert.equal(olderPlans.get('relay.md').completedAt, null, 'older branch before main reopened relay must not report finished');
+  assert.ok(olderProj);
+  const olderPlans = new Map(present(olderProj.slices).plans.map(p => [p.name, p]));
+  assert.equal(present(olderPlans.get('atlas.md')).completedAt, null, 'older branch missing slice 2 on main must not report finished');
+  assert.equal(present(olderPlans.get('grove.md')).completedAt, null, 'older branch before main reopened grove must not report finished');
+  assert.equal(present(olderPlans.get('relay.md')).completedAt, null, 'older branch before main reopened relay must not report finished');
   assert.equal(olderProj.milestones.some(m => m.kind === 'plan-finished'), false);
   // Verified mergedAt on Slice 1 still survives cleanly.
-  assert.equal(olderProj.slices.slices.find(s => s.ref === 'atlas/1').mergedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(present(present(olderProj.slices).slices.find(s => s.ref === 'atlas/1')).mergedAt, '2026-12-01T10:00:00.000Z');
 });
 
 test('preserves mergedAt across status typo fixes and same-commit renames, isolates delete/re-add, and picks highest mergePr', (t) => {
@@ -1388,23 +1414,24 @@ test('preserves mergedAt across status typo fixes and same-commit renames, isola
 
   const now = Date.parse('2026-12-18T12:00:00Z');
   const projAtT3 = buildDashboardSnapshot([{ id: 'p', name: 'Atlas', path: root }], null, 'p', now).projects[0];
-  const plansAtT4 = new Map(projAtT3.slices.plans.map(p => [p.name, p]));
-  const slicesAtT4 = new Map(projAtT3.slices.slices.map(s => [s.ref, s]));
+  assert.ok(projAtT3);
+  const plansAtT4 = new Map(present(projAtT3.slices).plans.map(p => [p.name, p]));
+  const slicesAtT4 = new Map(present(projAtT3.slices).slices.map(s => [s.ref, s]));
 
   // Typo fix preserved original T1 mergedAt and highest PR number (#9 over #4).
-  assert.equal(slicesAtT4.get('typo-plan/1').mergedAt, '2026-12-01T10:00:00.000Z');
-  assert.equal(slicesAtT4.get('typo-plan/1').mergePr, 9);
-  assert.equal(plansAtT4.get('typo-plan.md').completedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(present(slicesAtT4.get('typo-plan/1')).mergedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(present(slicesAtT4.get('typo-plan/1')).mergePr, 9);
+  assert.equal(present(plansAtT4.get('typo-plan.md')).completedAt, '2026-12-01T10:00:00.000Z');
 
   // Same-commit rename preserved original T1 createdAt, Slice 1 mergedAt, and Slice 2 startedAt.
-  assert.equal(plansAtT4.get('rename-new.md').startedAt, '2026-12-01T10:00:00.000Z');
-  assert.equal(slicesAtT4.get('rename-new/1').mergedAt, '2026-12-01T10:00:00.000Z');
-  assert.equal(slicesAtT4.get('rename-new/1').mergePr, 31);
-  assert.equal(slicesAtT4.get('rename-new/2').startedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(present(plansAtT4.get('rename-new.md')).startedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(present(slicesAtT4.get('rename-new/1')).mergedAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(present(slicesAtT4.get('rename-new/1')).mergePr, 31);
+  assert.equal(present(slicesAtT4.get('rename-new/2')).startedAt, '2026-12-01T10:00:00.000Z');
 
   // Unrelated same-commit D+A started fresh at T4.
-  assert.equal(plansAtT4.get('fresh-plan.md').startedAt, '2026-12-04T10:00:00.000Z');
-  assert.equal(slicesAtT4.get('fresh-plan/1').mergedAt, '2026-12-04T10:00:00.000Z');
+  assert.equal(present(plansAtT4.get('fresh-plan.md')).startedAt, '2026-12-04T10:00:00.000Z');
+  assert.equal(present(slicesAtT4.get('fresh-plan/1')).mergedAt, '2026-12-04T10:00:00.000Z');
 
   // Verify delete/re-add isolation directly at commit 3's OID: ephemeral.md gets T3 (not stale T1).
   const t3Oid = git(root, ['rev-parse', 'HEAD~1']).trim();
@@ -1412,5 +1439,5 @@ test('preserves mergedAt across status typo fixes and same-commit renames, isola
   const ephemeralHist = histAtT3.plans.get('ephemeral.md');
   assert.ok(ephemeralHist);
   assert.equal(ephemeralHist.createdAt, '2026-12-03T10:00:00.000Z');
-  assert.equal(ephemeralHist.slices.get('1').mergedByPrSet.get('1'), '2026-12-03T10:00:00.000Z');
+  assert.equal(present(ephemeralHist.slices.get('1')).mergedByPrSet.get('1'), '2026-12-03T10:00:00.000Z');
 });

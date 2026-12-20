@@ -1,14 +1,22 @@
-/**
- * The 3.x libraries in `tools/`, which every module of the server reaches through this one. They are JavaScript,
- * so a caller takes what they return as `unknown` and checks it. The Git calls among them are the only programs
- * they start. They become part of the built file `library.mjs`.
- */
-export { clearCapacity, describePoolIdentity, listCapacity, normalizePoolId, readPersistedCapacity, saveCapacity } from "../../../tools/dashboard/capacity-store.mjs";
-export { readObservations } from "../../../tools/dashboard/observations.mjs";
-export { isLocalPath, loadProjectPlans, runGitText, safePlanSource } from "../../../tools/dashboard/plan-source.mjs";
-export { canonicalPath, openRegistry, privateDirectory, readLocalJson } from "../../../tools/dashboard/registry.mjs";
-export { buildSliceSnapshot } from "../../../tools/dashboard/slice-browser.mjs";
-export { buildDashboardInsights, buildDashboardSnapshot } from "../../../tools/dashboard/snapshot.mjs";
-export { readUiPrefs, writeUiPrefs } from "../../../tools/dashboard/ui-prefs.mjs";
-export { parseWorktreePorcelainZ } from "../../../tools/dashboard/worktrees.mjs";
-export { allowanceCost, antigravityGroupFor, antigravityRoutingEvidence, codexRoutingEvidence, openLearningStore, parseRoutingPreferences } from "../routing/index.ts";
+export {
+  clearCapacity, describePoolIdentity, listCapacity, mergeCapacityEvidence, normalizePoolId, readPersistedCapacity,
+  saveCapacity, CAPACITY_PRUNE_AGE_MS,
+} from "./capacity-store.ts";
+export { runDashboard } from "./cli.ts";
+export { CODEX_HOOK_EVENTS, deregisterCodexHooks, inspectCodexHooks, isUpshotCodexHookEntry, registerCodexHooks } from "./codex-hooks.ts";
+export { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from "./hooks-config.ts";
+export { mergeAttempt, publishObservation, readObservations, sanitizeAttempt, sanitizeMilestone } from "./observations.ts";
+export { clearPlanHistoryCache, getPlanHistoryCacheStats, parseAuthorizedOnUtc, parseGitLogRawZ, prSetKey, readPlanHistory } from "./plan-history.ts";
+export { isLocalPath, loadProjectPlans, resolveDisabledFilterConfigArgs, safePlanSource, type LoadedPlans } from "./plan-source.ts";
+export { canonicalPath, linkedWorktreeKey, openRegistry, privateDirectory, readLocalJson, writePrivate } from "./registry.ts";
+export { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser, type SliceSnapshot } from "./slice-browser.ts";
+export { sliceViewCode } from "./slice-view-code.ts";
+export { buildDashboardInsights, buildDashboardSnapshot, summarizeLearningOutcomes, type DashboardSnapshot, type SnapshotMemory } from "./snapshot.ts";
+export { publishT3Sessions, reconcileT3Observations } from "./t3-reconciliation.ts";
+export { DEFAULT_UI_PREFS, readUiPrefs, validateUiPrefs, writeUiPrefs } from "./ui-prefs.ts";
+export { inspectProjectWorktrees, MAX_WORKTREES, parseWorktreePorcelainZ, type VerifiedWorktree } from "./worktrees.ts";
+export { runGitText } from "../programs/index.ts";
+export {
+  allowanceCost, antigravityGroupFor, antigravityRoutingEvidence, codexRoutingEvidence, openLearningStore,
+  parseRoutingPreferences,
+} from "../routing/index.ts";

@@ -1968,7 +1968,7 @@ and open the session. Use only the synthetic fixture for shared previews.
 
 ## Connected work dashboard
 
-Use the synthetic [integration test](dashboard-integration.test.mjs) and
+Use the synthetic integration test in `app/tests/installed/dashboard-integration.test.mts` and
 [dashboard guide](../docs/work-dashboard.md) with a temporary home directory.
 Run the browser trial in a dedicated companion session.
 
@@ -2043,7 +2043,7 @@ without targeting another process.
   preserve the ignored fixture data. Report which owner can resolve the
   blocker before a retry.
 
-The [preview edge suite](preview-server-edges.test.cjs) exercises the real
+The preview edge suite in `app/tests/installed/preview-server-edges.test.mts` exercises the real
 Node lifecycle controls in PC1, PC2 and PC7 on Windows and Ubuntu.
 It uses named local outcomes for closure and abandonment and checks exit,
 an unrelated listener, files, branch refs and worktree registration. Use the

@@ -1,20 +1,21 @@
+import { decode, field, list, present, textValue } from './assertions.mts';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as tempRoot } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import test from 'node:test';
+import * as url from 'node:url';
+import test, { type TestContext } from 'node:test';
 
-import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
-import { resolveDisabledFilterConfigArgs } from '../tools/dashboard/plan-source.mjs';
-import { inspectProjectWorktrees, MAX_WORKTREES, parseWorktreePorcelainZ } from '../tools/dashboard/worktrees.mjs';
+import { buildDashboardSnapshot } from '../../../dist/cli.mjs';
+import { resolveDisabledFilterConfigArgs } from '../../../dist/cli.mjs';
+import { inspectProjectWorktrees, MAX_WORKTREES, parseWorktreePorcelainZ } from '../../../dist/cli.mjs';
 
-import { canonicalPath, linkedWorktreeKey, openRegistry } from '../tools/dashboard/registry.mjs';
-import { runDashboard } from '../tools/dashboard/cli.mjs';
+import { canonicalPath, linkedWorktreeKey, openRegistry } from '../../../dist/cli.mjs';
+import { runDashboard } from '../../../dist/cli.mjs';
 
-function runGit(cwd, args, { input, env } = {}) {
+function runGit(cwd: string, args: readonly string[], { input, env }: { input?: string; env?: NodeJS.ProcessEnv } = {}) {
   const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
   return execFileSync('git', ['-C', cwd, ...args], {
     env: {
@@ -33,7 +34,7 @@ function runGit(cwd, args, { input, env } = {}) {
   });
 }
 
-function writePlanTree(root, plans, { crlf = false } = {}) {
+function writePlanTree(root: string, plans: { slug: string; title: string; sliceTitle: string; sliceStatus?: string; extraBody?: string }[], { crlf = false } = {}) {
   const nl = crlf ? '\r\n' : '\n';
   mkdirSync(join(root, 'docs', 'plans'), { recursive: true });
   const rows = plans.map(({ slug, title }) => `| [${title}](plans/${slug}.md) | active |`).join(nl);
@@ -63,13 +64,13 @@ function writePlanTree(root, plans, { crlf = false } = {}) {
   }
 }
 
-function makeTempDir(t, prefix = 'upshot-plan-source-') {
+function makeTempDir(t: TestContext, prefix = 'upshot-plan-source-') {
   const dir = realpathSync.native(mkdtempSync(join(tempRoot(), prefix)));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
 
-function initRemoteAndClone(t, { defaultBranch = 'main', partial = false } = {}) {
+function initRemoteAndClone(t: TestContext, { defaultBranch = 'main', partial = false } = {}) {
   const scratch = makeTempDir(t);
   const bare = join(scratch, 'origin.git');
   const seed = join(scratch, 'seed');
@@ -88,7 +89,7 @@ function initRemoteAndClone(t, { defaultBranch = 'main', partial = false } = {})
   runGit(seed, ['remote', 'add', 'origin', bare]);
   runGit(seed, ['push', '-u', 'origin', defaultBranch]);
 
-  const cloneUrl = partial ? pathToFileURL(bare).href : bare;
+  const cloneUrl = partial ? url.pathToFileURL(bare).href : bare;
   const cloneArgs = partial
     ? ['clone', '--filter=blob:none', cloneUrl, clone]
     : ['clone', cloneUrl, clone];
@@ -129,16 +130,17 @@ test('clean default checkout behind origin/main reads fresh plans from local Git
   const now = Date.parse('2026-12-17T12:00:00Z');
   const snapshot = buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, now);
   const project = snapshot.projects[0];
+  assert.ok(project);
 
   assert.equal(project.sources.plans, 'available');
   assert.equal(project.sources.plansRef, 'origin/main');
   assert.equal(project.sources.plansCheckoutBehind, 1);
   assert.equal(project.sources.plansBehindRef, undefined);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'beta.md']);
-  assert.equal(project.slices.plans[1].title, 'Beta — freshness · ✓');
-  assert.equal(project.slices.slices.find(s => s.ref === 'beta/1').title, 'Fresh remote slice — UTF-8');
-  assert.equal(project.progress.completed, 1);
-  assert.equal(project.progress.inProgress, 1);
+  assert.deepEqual(present(project.slices).plans.map(plan => plan.name), ['alpha.md', 'beta.md']);
+  assert.equal(present(present(project.slices).plans[1]).title, 'Beta — freshness · ✓');
+  assert.equal(present(present(project.slices).slices.find(s => s.ref === 'beta/1')).title, 'Fresh remote slice — UTF-8');
+  assert.equal(present(project.progress).completed, 1);
+  assert.equal(present(project.progress).inProgress, 1);
   assert.deepEqual(readFileSync(indexPath), indexBefore, '.git/index must remain byte-identical');
 });
 
@@ -162,12 +164,13 @@ test('partial clone with missing remote plan blob runs no lazy fetch and falls b
 
   const snapshot = buildDashboardSnapshot([{ id: 'p1', name: 'Partial', path: clone }], null, undefined, Date.now());
   const project = snapshot.projects[0];
+  assert.ok(project);
 
   assert.equal(project.sources.plans, 'available');
   assert.equal(project.sources.plansRef, undefined);
   assert.equal(project.sources.plansCheckoutBehind, 1);
   assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md']);
+  assert.deepEqual(present(project.slices).plans.map(plan => plan.name), ['alpha.md']);
   assert.throws(
     () => runGit(clone, ['cat-file', '-e', missingBlobOid], { env: { GIT_NO_LAZY_FETCH: '1' } }),
     'snapshot must not lazy-fetch missing blob',
@@ -189,50 +192,50 @@ test('dirty plans, untracked draft with status.showUntrackedFiles=no, ahead, det
   const originalIndex = readFileSync(join(clone, 'docs', 'plans.md'), 'utf8');
   writeFileSync(join(clone, 'docs', 'plans.md'), originalIndex + '\n', 'utf8');
   let project = buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md']);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md']);
   writeFileSync(join(clone, 'docs', 'plans.md'), originalIndex, 'utf8');
 
   // 2. Untracked docs/plans/draft.md even when status.showUntrackedFiles=no keeps working tree.
   runGit(clone, ['config', 'status.showUntrackedFiles', 'no']);
   const draftPath = join(clone, 'docs', 'plans', 'draft.md');
   writeFileSync(draftPath, '# Draft\n\n**Status:** proposed\n\n### Slice 1: Draft slice\n\n- **Status:** proposed\n', 'utf8');
-  project = buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.ok(project.slices.plans.some(plan => plan.name === 'draft.md'));
+  project = present(buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
+  assert.ok(present(present(project).slices).plans.some(plan => plan.name === 'draft.md'));
   rmSync(draftPath);
   runGit(clone, ['config', '--unset', 'status.showUntrackedFiles']);
 
   // 3. Non-default branch behind origin/main keeps working tree.
   runGit(clone, ['checkout', '-b', 'topic']);
-  project = buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md']);
+  project = present(buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md']);
 
   // 4. Detached HEAD behind origin/main keeps working tree.
   runGit(clone, ['checkout', '--detach', 'HEAD']);
-  project = buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
+  project = present(buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
 
   // 5. Ahead > 0 on main keeps working tree.
   runGit(clone, ['checkout', 'main']);
   writeFileSync(join(clone, 'local.txt'), 'local commit\n', 'utf8');
   runGit(clone, ['add', 'local.txt']);
   runGit(clone, ['commit', '-m', 'chore: local commit']);
-  project = buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md']);
+  project = present(buildDashboardSnapshot([{ id: 'p1', name: 'Demo', path: clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md']);
 });
 
 test('default-branch resolution handles unset origin/HEAD on feature and stale origin/HEAD -> origin/master on main', (t) => {
@@ -253,11 +256,11 @@ test('default-branch resolution handles unset origin/HEAD on feature and stale o
   runGit(envA.clone, ['symbolic-ref', '-d', 'refs/remotes/origin/HEAD']);
 
   let project = buildDashboardSnapshot([{ id: 'a', name: 'A', path: envA.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, undefined);
-  assert.equal(project.sources.plansBehindRef, undefined);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md']);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, undefined);
+  assert.equal(present(project).sources.plansBehindRef, undefined);
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md']);
 
   // Case B: stale origin/HEAD -> origin/master while on main behind origin/main resolves origin/main.
   const envB = initRemoteAndClone(t, { defaultBranch: 'master' });
@@ -279,26 +282,26 @@ test('default-branch resolution handles unset origin/HEAD on feature and stale o
     'refs/remotes/origin/master',
   );
 
-  project = buildDashboardSnapshot([{ id: 'b', name: 'B', path: envB.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, undefined);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'renamed.md']);
+  project = present(buildDashboardSnapshot([{ id: 'b', name: 'B', path: envB.clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, undefined);
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md', 'renamed.md']);
 
   // Case C: dangling origin/HEAD while on main behind origin/main ignores dangling ref and resolves origin/main.
   runGit(envB.clone, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/does-not-exist']);
-  project = buildDashboardSnapshot([{ id: 'c', name: 'C', path: envB.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'renamed.md']);
+  project = present(buildDashboardSnapshot([{ id: 'c', name: 'C', path: envB.clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md', 'renamed.md']);
 });
 
 test('remote plans exceeding 1 MiB load completely without ENOBUFS', (t) => {
   const { seed, clone } = initRemoteAndClone(t);
   const largeParagraph = 'A'.repeat(4096);
-  const largeBody = Array.from({ length: 300 }, (_, i) => `Paragraph ${i}: ${largeParagraph}`).join('\n\n');
+  const largeBody = Array.from({ length: 300 }, (_, i) => `Paragraph ${String(i)}: ${largeParagraph}`).join('\n\n');
   writePlanTree(seed, [
     { slug: 'alpha', title: 'Alpha plan', sliceTitle: 'Initial slice' },
     { slug: 'large', title: 'Large remote plan', sliceTitle: 'Big payload slice', extraBody: `**Outcome** Large plan.\n\n${largeBody}` },
@@ -309,11 +312,12 @@ test('remote plans exceeding 1 MiB load completely without ENOBUFS', (t) => {
   runGit(clone, ['fetch', 'origin']);
 
   const project = buildDashboardSnapshot([{ id: 'big', name: 'Big', path: clone }], null, undefined, Date.now()).projects[0];
+  assert.ok(project);
   assert.equal(project.sources.plans, 'available');
   assert.equal(project.sources.plansRef, 'origin/main');
   assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'large.md']);
-  assert.equal(project.slices.slices.find(s => s.ref === 'large/1').title, 'Big payload slice');
+  assert.deepEqual(present(project.slices).plans.map(plan => plan.name), ['alpha.md', 'large.md']);
+  assert.equal(present(present(project.slices).slices.find(s => s.ref === 'large/1')).title, 'Big payload slice');
 });
 
 test('remote ref refuses 120000 symlink and 160000 gitlink, and reports missing docs/plans.md with plansRef', (t) => {
@@ -326,11 +330,11 @@ test('remote ref refuses 120000 symlink and 160000 gitlink, and reports missing 
   runGit(envSym.clone, ['fetch', 'origin']);
 
   let project = buildDashboardSnapshot([{ id: 's', name: 'Sym', path: envSym.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.slices, null);
-  assert.equal(project.sources.plans, 'unavailable');
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, undefined);
-  assert.equal(project.sources.plansBehindRef, undefined);
+  assert.equal(present(project).slices, null);
+  assert.equal(present(project).sources.plans, 'unavailable');
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, undefined);
+  assert.equal(present(project).sources.plansBehindRef, undefined);
 
   // 2. Gitlink (160000) in docs/plans/ on remote ref refuses the tree.
   const envLink = initRemoteAndClone(t);
@@ -340,10 +344,10 @@ test('remote ref refuses 120000 symlink and 160000 gitlink, and reports missing 
   runGit(envLink.seed, ['push', 'origin', 'main']);
   runGit(envLink.clone, ['fetch', 'origin']);
 
-  project = buildDashboardSnapshot([{ id: 'g', name: 'Gitlink', path: envLink.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.slices, null);
-  assert.equal(project.sources.plans, 'unavailable');
-  assert.equal(project.sources.plansRef, undefined);
+  project = present(buildDashboardSnapshot([{ id: 'g', name: 'Gitlink', path: envLink.clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).slices, null);
+  assert.equal(present(project).sources.plans, 'unavailable');
+  assert.equal(present(project).sources.plansRef, undefined);
 
   // 3. Missing docs/plans.md on remote ref returns unavailable with plansRef and plansCheckoutBehind.
   const envMissing = initRemoteAndClone(t);
@@ -352,28 +356,28 @@ test('remote ref refuses 120000 symlink and 160000 gitlink, and reports missing 
   runGit(envMissing.seed, ['push', 'origin', 'main']);
   runGit(envMissing.clone, ['fetch', 'origin']);
 
-  project = buildDashboardSnapshot([{ id: 'm', name: 'Missing', path: envMissing.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.slices, null);
-  assert.equal(project.sources.plans, 'unavailable');
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, undefined);
+  project = present(buildDashboardSnapshot([{ id: 'm', name: 'Missing', path: envMissing.clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).slices, null);
+  assert.equal(present(project).sources.plans, 'unavailable');
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, undefined);
 
   // 4. Symlink (120000) at docs/plans directory itself on remote ref refuses the tree without setting plansRef.
   const envDirSym = initRemoteAndClone(t);
   runGit(envDirSym.seed, ['rm', '-r', 'docs/plans']);
-  const dirTargetOid = runGit(envDirSym.seed, ['hash-object', '-w', '--stdin'], { input: '../outside' }).trim();
+  const dirTargetOid = runGit(envDirSym.seed, ['hash-object', '-w', '--stdin'], { input: '../../../outside' }).trim();
   runGit(envDirSym.seed, ['update-index', '--add', '--cacheinfo', `120000,${dirTargetOid},docs/plans`]);
   runGit(envDirSym.seed, ['commit', '-m', 'test: symlink docs/plans dir']);
   runGit(envDirSym.seed, ['push', 'origin', 'main']);
   runGit(envDirSym.clone, ['fetch', 'origin']);
 
-  project = buildDashboardSnapshot([{ id: 'ds', name: 'DirSym', path: envDirSym.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.slices, null);
-  assert.equal(project.sources.plans, 'unavailable');
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, undefined);
-  assert.equal(project.sources.plansBehindRef, undefined);
+  project = present(buildDashboardSnapshot([{ id: 'ds', name: 'DirSym', path: envDirSym.clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).slices, null);
+  assert.equal(present(project).sources.plans, 'unavailable');
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, undefined);
+  assert.equal(present(project).sources.plansBehindRef, undefined);
 });
 
 test('git status never invokes core.fsmonitor daemons/scripts or clean filters on touched plan files', (t) => {
@@ -390,7 +394,7 @@ test('git status never invokes core.fsmonitor daemons/scripts or clean filters o
   // 1. Built-in core.fsmonitor=true must not start fsmonitor--daemon or create .git/fsmonitor--daemon.
   runGit(clone, ['config', 'core.fsmonitor', 'true']);
   let project = buildDashboardSnapshot([{ id: 'fm1', name: 'FM1', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansRef, 'origin/main');
   assert.equal(existsSync(join(clone, '.git', 'fsmonitor--daemon')), false);
 
   // 2. External core.fsmonitor script and filter.<x>.clean script must not execute when a tracked plan is touched.
@@ -409,9 +413,9 @@ test('git status never invokes core.fsmonitor daemons/scripts or clean filters o
   const future = new Date(Date.now() + 180_000);
   utimesSync(join(clone, 'docs', 'plans.md'), future, future);
 
-  project = buildDashboardSnapshot([{ id: 'fm2', name: 'FM2', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
+  project = present(buildDashboardSnapshot([{ id: 'fm2', name: 'FM2', path: clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
   assert.equal(existsSync(fsMarker), false, 'core.fsmonitor script must not execute');
   assert.equal(existsSync(filterMarker), false, 'filter.spy.clean script must not execute');
 });
@@ -434,10 +438,10 @@ test('ignored draft plans, skip-worktree, and assume-unchanged edits keep the wo
   const draftPath = join(clone, 'docs', 'plans', 'excluded-draft.md');
   writeFileSync(draftPath, '# Excluded draft\n\n**Status:** proposed\n\n### Slice 1: Local draft\n\n- **Status:** proposed\n', 'utf8');
   let project = buildDashboardSnapshot([{ id: 'ig', name: 'Ignored', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.ok(project.slices.plans.some(plan => plan.name === 'excluded-draft.md'));
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
+  assert.ok(present(present(project).slices).plans.some(plan => plan.name === 'excluded-draft.md'));
   rmSync(draftPath);
   writeFileSync(excludePath, '', 'utf8');
 
@@ -446,22 +450,22 @@ test('ignored draft plans, skip-worktree, and assume-unchanged edits keep the wo
   const originalPlan = readFileSync(planPath, 'utf8');
   runGit(clone, ['update-index', '--skip-worktree', 'docs/plans/alpha.md']);
   writeFileSync(planPath, originalPlan.replace('Initial slice', 'Local skip-worktree edit'), 'utf8');
-  project = buildDashboardSnapshot([{ id: 'sw', name: 'SkipWT', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.equal(project.slices.slices.find(s => s.ref === 'alpha/1').title, 'Local skip-worktree edit');
+  project = present(buildDashboardSnapshot([{ id: 'sw', name: 'SkipWT', path: clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
+  assert.equal(present(present(project.slices).slices.find(s => s.ref === 'alpha/1')).title, 'Local skip-worktree edit');
   runGit(clone, ['update-index', '--no-skip-worktree', 'docs/plans/alpha.md']);
   writeFileSync(planPath, originalPlan, 'utf8');
 
   // 3. Plan file marked --assume-unchanged must keep the working tree.
   runGit(clone, ['update-index', '--assume-unchanged', 'docs/plans/alpha.md']);
   writeFileSync(planPath, originalPlan.replace('Initial slice', 'Local assume-unchanged edit'), 'utf8');
-  project = buildDashboardSnapshot([{ id: 'au', name: 'AssumeUnch', path: clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, undefined);
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.equal(project.sources.plansBehindRef, 'origin/main');
-  assert.equal(project.slices.slices.find(s => s.ref === 'alpha/1').title, 'Local assume-unchanged edit');
+  project = present(buildDashboardSnapshot([{ id: 'au', name: 'AssumeUnch', path: clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, undefined);
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.equal(present(project).sources.plansBehindRef, 'origin/main');
+  assert.equal(present(present(project.slices).slices.find(s => s.ref === 'alpha/1')).title, 'Local assume-unchanged edit');
   runGit(clone, ['update-index', '--no-assume-unchanged', 'docs/plans/alpha.md']);
   writeFileSync(planPath, originalPlan, 'utf8');
 });
@@ -489,10 +493,10 @@ test('stale origin/HEAD equal to origin/main after rename and forks tracking ups
   );
 
   let project = buildDashboardSnapshot([{ id: 'eq', name: 'Eq', path: envSame.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'same-commit.md']);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md', 'same-commit.md']);
 
   // 2. Fork where local main tracks upstream/main while clean and behind origin/main (origin/HEAD set and unset).
   const envFork = initRemoteAndClone(t);
@@ -513,17 +517,17 @@ test('stale origin/HEAD equal to origin/main after rename and forks tracking ups
   assert.equal(runGit(envFork.clone, ['rev-parse', '--symbolic-full-name', '@{u}']).trim(), 'refs/remotes/upstream/main');
 
   // With origin/HEAD set:
-  project = buildDashboardSnapshot([{ id: 'fk1', name: 'Fork1', path: envFork.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'fork-plan.md']);
+  project = present(buildDashboardSnapshot([{ id: 'fk1', name: 'Fork1', path: envFork.clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md', 'fork-plan.md']);
 
   // With origin/HEAD unset:
   runGit(envFork.clone, ['symbolic-ref', '-d', 'refs/remotes/origin/HEAD']);
-  project = buildDashboardSnapshot([{ id: 'fk2', name: 'Fork2', path: envFork.clone }], null, undefined, Date.now()).projects[0];
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'fork-plan.md']);
+  project = present(buildDashboardSnapshot([{ id: 'fk2', name: 'Fork2', path: envFork.clone }], null, undefined, Date.now()).projects[0]);
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md', 'fork-plan.md']);
 });
 
 test('up-to-date, remote-less, and non-Git directories stay unchanged, GIT_* env vars are isolated, and sliceRef is strictly validated', (t) => {
@@ -532,10 +536,10 @@ test('up-to-date, remote-less, and non-Git directories stay unchanged, GIT_* env
 
   // 1. Up-to-date clone omits all freshness fields.
   let project = buildDashboardSnapshot([{ id: 'up', name: 'Up', path: clone }], null, undefined, now).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(Object.hasOwn(project.sources, 'plansRef'), false);
-  assert.equal(Object.hasOwn(project.sources, 'plansCheckoutBehind'), false);
-  assert.equal(Object.hasOwn(project.sources, 'plansBehindRef'), false);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(Object.hasOwn(present(project).sources, 'plansRef'), false);
+  assert.equal(Object.hasOwn(present(project).sources, 'plansCheckoutBehind'), false);
+  assert.equal(Object.hasOwn(present(project).sources, 'plansBehindRef'), false);
 
   // 2. Remote-less Git repo omits all freshness fields.
   const noRemote = join(scratch, 'no-remote');
@@ -544,21 +548,21 @@ test('up-to-date, remote-less, and non-Git directories stay unchanged, GIT_* env
   writePlanTree(noRemote, [{ slug: 'solo', title: 'Solo plan', sliceTitle: 'Solo slice' }]);
   runGit(noRemote, ['add', '.']);
   runGit(noRemote, ['commit', '-m', 'chore: solo']);
-  project = buildDashboardSnapshot([{ id: 'nr', name: 'NoRemote', path: realpathSync.native(noRemote) }], null, undefined, now).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(Object.hasOwn(project.sources, 'plansRef'), false);
-  assert.equal(Object.hasOwn(project.sources, 'plansCheckoutBehind'), false);
-  assert.equal(Object.hasOwn(project.sources, 'plansBehindRef'), false);
+  project = present(buildDashboardSnapshot([{ id: 'nr', name: 'NoRemote', path: realpathSync.native(noRemote) }], null, undefined, now).projects[0]);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(Object.hasOwn(present(project).sources, 'plansRef'), false);
+  assert.equal(Object.hasOwn(present(project).sources, 'plansCheckoutBehind'), false);
+  assert.equal(Object.hasOwn(present(project).sources, 'plansBehindRef'), false);
 
   // 3. Non-Git directory falls back unchanged with no freshness fields.
   const nonGit = join(scratch, 'plain-dir');
   mkdirSync(nonGit);
   writePlanTree(nonGit, [{ slug: 'plain', title: 'Plain plan', sliceTitle: 'Plain slice' }]);
-  project = buildDashboardSnapshot([{ id: 'ng', name: 'NonGit', path: realpathSync.native(nonGit) }], null, undefined, now).projects[0];
-  assert.equal(project.sources.plans, 'available');
-  assert.equal(Object.hasOwn(project.sources, 'plansRef'), false);
-  assert.equal(Object.hasOwn(project.sources, 'plansCheckoutBehind'), false);
-  assert.equal(Object.hasOwn(project.sources, 'plansBehindRef'), false);
+  project = present(buildDashboardSnapshot([{ id: 'ng', name: 'NonGit', path: realpathSync.native(nonGit) }], null, undefined, now).projects[0]);
+  assert.equal(present(project).sources.plans, 'available');
+  assert.equal(Object.hasOwn(present(project).sources, 'plansRef'), false);
+  assert.equal(Object.hasOwn(present(project).sources, 'plansCheckoutBehind'), false);
+  assert.equal(Object.hasOwn(present(project).sources, 'plansBehindRef'), false);
 
   // 4. Inherited GIT_* env vars are stripped/isolated during remote-ref reads.
   writePlanTree(seed, [
@@ -571,24 +575,24 @@ test('up-to-date, remote-less, and non-Git directories stay unchanged, GIT_* env
   runGit(clone, ['fetch', 'origin']);
 
   const savedEnv = {
-    GIT_DIR: process.env.GIT_DIR,
-    GIT_WORK_TREE: process.env.GIT_WORK_TREE,
-    GIT_INDEX_FILE: process.env.GIT_INDEX_FILE,
+    GIT_DIR: process.env["GIT_DIR"],
+    GIT_WORK_TREE: process.env["GIT_WORK_TREE"],
+    GIT_INDEX_FILE: process.env["GIT_INDEX_FILE"],
   };
   try {
-    process.env.GIT_DIR = join(scratch, 'bogus.git');
-    process.env.GIT_WORK_TREE = scratch;
-    process.env.GIT_INDEX_FILE = join(scratch, 'bogus-index');
-    project = buildDashboardSnapshot([{ id: 'iso', name: 'Iso', path: clone }], null, undefined, now).projects[0];
+    process.env["GIT_DIR"] = join(scratch, 'bogus.git');
+    process.env["GIT_WORK_TREE"] = scratch;
+    process.env["GIT_INDEX_FILE"] = join(scratch, 'bogus-index');
+    project = present(buildDashboardSnapshot([{ id: 'iso', name: 'Iso', path: clone }], null, undefined, now).projects[0]);
   } finally {
     for (const [key, value] of Object.entries(savedEnv)) {
-      if (value === undefined) delete process.env[key];
+      if (value === undefined) Reflect.deleteProperty(process.env, key);
       else process.env[key] = value;
     }
   }
-  assert.equal(project.sources.plansRef, 'origin/main');
-  assert.equal(project.sources.plansCheckoutBehind, 1);
-  assert.deepEqual(project.slices.plans.map(plan => plan.name), ['alpha.md', 'isolated.md']);
+  assert.equal(present(project).sources.plansRef, 'origin/main');
+  assert.equal(present(project).sources.plansCheckoutBehind, 1);
+  assert.deepEqual(present(present(project).slices).plans.map(plan => plan.name), ['alpha.md', 'isolated.md']);
 
   // 5. Strict sliceRef validation: preserves valid unloaded sliceRef, omits malformed/control-char strings.
   const evidence = {
@@ -603,20 +607,20 @@ test('up-to-date, remote-less, and non-Git directories stay unchanged, GIT_* env
       ],
       tasks: [
         { id: 't-malformed', title: 'Bad ref', sliceRef: 'not a ref\u0007' },
-        { id: 't-traversal', title: 'Traversal ref', sliceRef: '../escape/1' },
+        { id: 't-traversal', title: 'Traversal ref', sliceRef: '../../../escape/1' },
       ],
     }],
   };
   const snap = buildDashboardSnapshot([{ id: 'ng', name: 'NonGit', path: realpathSync.native(nonGit) }], evidence, undefined, now);
-  const byTitle = new Map(snap.projects[0].tasks.map(task => [task.title, task]));
-  assert.equal(byTitle.get('Plain slice').sliceRef, 'plain/1');
-  assert.equal(byTitle.get('Valid unloaded').sliceRef, 'future-plan/2a');
-  assert.equal(byTitle.get('Bad ref').sliceRef, undefined);
-  assert.equal(byTitle.get('Traversal ref').sliceRef, undefined);
+  const byTitle = new Map(present(snap.projects[0]).tasks.map(task => [task.title, task]));
+  assert.equal(present(byTitle.get('Plain slice')).sliceRef, 'plain/1');
+  assert.equal(present(byTitle.get('Valid unloaded')).sliceRef, 'future-plan/2a');
+  assert.equal(present(byTitle.get('Bad ref')).sliceRef, undefined);
+  assert.equal(present(byTitle.get('Traversal ref')).sliceRef, undefined);
 });
 
 test('docs/work-dashboard.md and PRIVACY.md except local read-only Git instead of claiming no external CLI', () => {
-  for (const rel of ['../docs/work-dashboard.md', '../PRIVACY.md']) {
+  for (const rel of ['../../../docs/work-dashboard.md', '../../../PRIVACY.md']) {
     const content = readFileSync(new URL(rel, import.meta.url), 'utf8');
     assert.doesNotMatch(content, /\bno external CLIs?\b/i, `${rel} must not claim no external CLI unconditionally`);
     assert.match(content, /local read-only Git/i, `${rel} must document local read-only Git`);
@@ -626,8 +630,8 @@ test('docs/work-dashboard.md and PRIVACY.md except local read-only Git instead o
 
 test('dashboard resolve maps roots, subdirectories, and linked worktrees without mutating registrations, and remove refuses worktree paths', async () => {
   const scratch = canonicalPath(mkdtempSync(join(tempRoot(), 'upshot-resolve-')));
-  const prevHome = process.env.HOME;
-  const prevUserProfile = process.env.USERPROFILE;
+  const prevHome = process.env["HOME"];
+  const prevUserProfile = process.env["USERPROFILE"];
   try {
     const home = join(scratch, 'home');
     const mainRepo = join(scratch, 'repo-main');
@@ -642,12 +646,12 @@ test('dashboard resolve maps roots, subdirectories, and linked worktrees without
     mkdirSync(otherRepo, { recursive: true });
     mkdirSync(nonGit, { recursive: true });
 
-    const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+    const runGit = (cwd: string, args: readonly string[]) => execFileSync('git', ['-C', cwd, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       windowsHide: true,
     });
-    const initRepo = (dir) => {
+    const initRepo = (dir: string) => {
       runGit(dir, ['init', '-b', 'main']);
       runGit(dir, ['config', 'user.email', 'test@example.com']);
       runGit(dir, ['config', 'user.name', 'Test User']);
@@ -723,18 +727,18 @@ test('dashboard resolve maps roots, subdirectories, and linked worktrees without
     assert.equal(ambiguous.ambiguous, true);
     assert.equal(ambiguous.project, null);
     assert.deepEqual(
-      ambiguous.matches.map(m => m.id).sort(),
+      present(ambiguous.matches).map(m => m.id).sort(),
       [mainEntry.id, wtEntry.id].sort(),
     );
 
     // CLI subcommand `upshot dashboard resolve [PATH]` returns exit code 0 JSON without mutating registrations.
-    process.env.HOME = home;
-    process.env.USERPROFILE = home;
+    process.env["HOME"] = home;
+    process.env["USERPROFILE"] = home;
     const res = await runDashboard(['resolve', wtTwo]);
     assert.equal(res.code, 0);
-    const parsed = JSON.parse(res.stdout);
-    assert.equal(parsed.registered, false);
-    assert.equal(parsed.ambiguous, true);
+    const parsed = decode(res.stdout);
+    assert.equal(field(parsed, "registered"), false);
+    assert.equal(field(parsed, "ambiguous"), true);
     assert.equal(registry.list().length, 2);
 
     // Case 1: Stale inner registration inside an enclosing repo must not match outer repo.
@@ -766,10 +770,10 @@ test('dashboard resolve maps roots, subdirectories, and linked worktrees without
       project: mainEntry,
     });
   } finally {
-    if (prevHome === undefined) delete process.env.HOME;
-    else process.env.HOME = prevHome;
-    if (prevUserProfile === undefined) delete process.env.USERPROFILE;
-    else process.env.USERPROFILE = prevUserProfile;
+    if (prevHome === undefined) delete process.env["HOME"];
+    else process.env["HOME"] = prevHome;
+    if (prevUserProfile === undefined) delete process.env["USERPROFILE"];
+    else process.env["USERPROFILE"] = prevUserProfile;
     rmSync(scratch, { recursive: true, force: true });
   }
 });
@@ -787,7 +791,7 @@ test('linkedWorktreeKey classifies linked worktrees via gitDir !== gitCommonDir 
     mkdirSync(mainRepo, { recursive: true });
     mkdirSync(otherRepo, { recursive: true });
 
-    const runGit = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], {
+    const runGit = (cwd: string, args: readonly string[]) => execFileSync('git', ['-C', cwd, ...args], {
       encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
     });
     for (const dir of [mainRepo, otherRepo]) {
@@ -833,7 +837,7 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
   const scratch = canonicalPath(mkdtempSync(join(tempRoot(), 'upshot-dedup-')));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const now = Date.parse('2026-12-18T12:00:00Z');
-  const sha = text => createHash('sha256').update(text).digest('hex');
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
   const sBoundActive = sha('t3:bound-active');
   const sBoundDone = sha('t3:bound-done');
   const sBoundStale = sha('t3:bound-stale');
@@ -979,8 +983,11 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
 
   const snap = buildDashboardSnapshot(entries, evidence, undefined, now);
   const dedupProj = snap.projects.find(p => p.id === 'p-dedup');
+  assert.ok(dedupProj);
   const staleProj = snap.projects.find(p => p.id === 'p-stale');
+  assert.ok(staleProj);
   const cleanProj = snap.projects.find(p => p.id === 'p-clean');
+  assert.ok(cleanProj);
 
   // Coverage enforcement: p-dedup degrades to partial/incomplete despite assignmentsComplete: true;
   // p-stale remains stale/incomplete; p-clean without sessions stays available/complete.
@@ -1014,6 +1021,7 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
 
   // Verify antigravity-hook and codex-hook project cleanly without internal correlation fields.
   const agTask = dedupProj.tasks.find(task => task.title === 'Antigravity primary');
+  assert.ok(agTask);
   assert.equal(agTask.kind, 'session');
   assert.equal(agTask.role, 'Session');
   assert.equal(agTask.source, 'antigravity-hook');
@@ -1023,6 +1031,7 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
   assert.equal(Object.hasOwn(agTask, 'sequence'), false);
 
   const codexTask = dedupProj.tasks.find(task => task.title === 'Codex primary');
+  assert.ok(codexTask);
   assert.equal(codexTask.kind, 'session');
   assert.equal(codexTask.role, 'Session');
   assert.equal(codexTask.source, 'codex-hook');
@@ -1034,6 +1043,7 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
   // Session task projection includes opaque id, kind: 'session', role: 'Session', allowlisted source only,
   // and omits sessionKey, worktreeKey, sequence.
   const t3Task = dedupProj.tasks.find(task => task.title === 'T3 new ad-hoc run');
+  assert.ok(t3Task);
   assert.equal(t3Task.id, 't3-new-after-done');
   assert.equal(t3Task.kind, 'session');
   assert.equal(t3Task.role, 'Session');
@@ -1043,6 +1053,7 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
   assert.equal(Object.hasOwn(t3Task, 'sequence'), false);
 
   const otherSess = dedupProj.tasks.find(task => task.title === 'Other session');
+  assert.ok(otherSess);
   assert.equal(otherSess.id, 'other-sess');
   assert.equal(otherSess.kind, 'session');
   assert.equal(otherSess.role, 'Session');
@@ -1050,6 +1061,7 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
 
   // Non-session tasks stay structurally identical (no id, kind, source, sessionKey, worktreeKey, sequence).
   const upshotTask = dedupProj.tasks.find(task => task.title === 'Planned slice 1');
+  assert.ok(upshotTask);
   assert.equal(upshotTask.role, 'Implementation');
   assert.equal(Object.hasOwn(upshotTask, 'id'), false);
   assert.equal(Object.hasOwn(upshotTask, 'kind'), false);
@@ -1075,6 +1087,7 @@ test('snapshot deduplication, session projection, and incomplete-coverage enforc
     undefined,
     now,
   ).projects[0];
+  assert.ok(suppressedOnly);
   assert.equal(suppressedOnly.tasks.length, 1);
   assert.equal(suppressedOnly.sources.assignments, 'partial');
   assert.equal(suppressedOnly.activeCount.coverage, 'incomplete');
@@ -1124,6 +1137,7 @@ test('passive worktree inventory reports clean, dirty, detached, locked, prunabl
     now,
   );
   const project = snapshot.projects[0];
+  assert.ok(project);
 
   assert.equal(project.sources.worktrees, 'available');
   assert.equal(Object.hasOwn(project.sources, 'worktreesTruncated'), false);
@@ -1140,9 +1154,10 @@ test('passive worktree inventory reports clean, dirty, detached, locked, prunabl
 
   const byLabel = new Map(project.worktrees.map(wt => [wt.label, wt]));
   const clean = byLabel.get('wt clean space');
+  assert.ok(clean);
   assert.match(clean.id, /^[a-f0-9]{64}$/);
   assert.equal(clean.branch, 'feat/clean');
-  assert.match(clean.head, /^[a-f0-9]{8}$/);
+  assert.match(present(clean.head), /^[a-f0-9]{8}$/);
   assert.equal(clean.detached, false);
   assert.equal(clean.locked, false);
   assert.equal(clean.prunable, false);
@@ -1151,22 +1166,26 @@ test('passive worktree inventory reports clean, dirty, detached, locked, prunabl
   assert.equal(clean.behind, 1);
 
   const dirty = byLabel.get('wt-dirty');
+  assert.ok(dirty);
   assert.equal(dirty.branch, 'feat/dirty');
   assert.equal(dirty.dirty, true);
   assert.equal(dirty.ahead, 2);
   assert.equal(dirty.behind, 1);
 
   const detached = byLabel.get('wt-detached');
+  assert.ok(detached);
   assert.equal(detached.branch, null);
   assert.equal(detached.detached, true);
-  assert.match(detached.head, /^[a-f0-9]{8}$/);
+  assert.match(present(detached.head), /^[a-f0-9]{8}$/);
   assert.equal(detached.dirty, false);
 
   const locked = byLabel.get('wt-locked');
+  assert.ok(locked);
   assert.equal(locked.locked, true);
   assert.equal(locked.dirty, false);
 
   const missing = byLabel.get('wt-missing');
+  assert.ok(missing);
   assert.equal(missing.prunable, true);
   assert.equal(missing.dirty, null);
 
@@ -1224,26 +1243,26 @@ test('passive worktree inventory handles non-Git fallback, 32-worktree cap, GIT_
   runGit(wtLocal, ['commit', '-m', 'topic commit']);
 
   const savedEnv = {
-    GIT_DIR: process.env.GIT_DIR,
-    GIT_WORK_TREE: process.env.GIT_WORK_TREE,
-    GIT_INDEX_FILE: process.env.GIT_INDEX_FILE,
+    GIT_DIR: process.env["GIT_DIR"],
+    GIT_WORK_TREE: process.env["GIT_WORK_TREE"],
+    GIT_INDEX_FILE: process.env["GIT_INDEX_FILE"],
   };
   let localInv;
   try {
-    process.env.GIT_DIR = join(scratch, 'bogus.git');
-    process.env.GIT_WORK_TREE = scratch;
-    process.env.GIT_INDEX_FILE = join(scratch, 'bogus-index');
+    process.env["GIT_DIR"] = join(scratch, 'bogus.git');
+    process.env["GIT_WORK_TREE"] = scratch;
+    process.env["GIT_INDEX_FILE"] = join(scratch, 'bogus-index');
     localInv = inspectProjectWorktrees(realpathSync.native(localRepo));
   } finally {
     for (const [k, v] of Object.entries(savedEnv)) {
-      if (v === undefined) delete process.env[k];
+      if (v === undefined) Reflect.deleteProperty(process.env, k);
       else process.env[k] = v;
     }
   }
   assert.equal(localInv.sources.worktrees, 'available');
   assert.equal(localInv.worktrees.length, 1);
-  assert.equal(localInv.worktrees[0].ahead, 1);
-  assert.equal(localInv.worktrees[0].behind, 0);
+  assert.equal(present(localInv.worktrees[0]).ahead, 1);
+  assert.equal(present(localInv.worktrees[0]).behind, 0);
 
   // 3. 32-worktree cap sets worktreesTruncated and worktreesTotal and inspects at most MAX_WORKTREES entries.
   const canonicalLocal = realpathSync.native(localRepo);
@@ -1269,8 +1288,8 @@ test('passive worktree inventory handles non-Git fallback, 32-worktree cap, GIT_
   assert.equal(capped.sources.worktreesTruncated, true);
   assert.equal(capped.sources.worktreesTotal, syntheticTotal);
   assert.equal(capped.worktrees.length, MAX_WORKTREES);
-  assert.equal(capped.worktrees[0].label, 'missing-wt-01');
-  assert.equal(capped.worktrees[MAX_WORKTREES - 1].label, `missing-wt-${String(MAX_WORKTREES).padStart(2, '0')}`);
+  assert.equal(present(capped.worktrees[0]).label, 'missing-wt-01');
+  assert.equal(present(capped.worktrees[MAX_WORKTREES - 1]).label, `missing-wt-${String(MAX_WORKTREES).padStart(2, '0')}`);
 });
 
 test('passive worktree inventory security: rejects unrelated repo replacement, UNC worktrees before fs calls, and fail-closed filter config errors', (t) => {
@@ -1316,15 +1335,15 @@ test('passive worktree inventory security: rejects unrelated repo replacement, U
   const result = inspectProjectWorktrees(clone);
   const byLabel = new Map(result.worktrees.map(wt => [wt.label, wt]));
 
-  assert.equal(byLabel.get('wt-replaced').dirty, null);
-  assert.equal(byLabel.get('wt-replaced').prunable, true);
+  assert.equal(present(byLabel.get('wt-replaced')).dirty, null);
+  assert.equal(present(byLabel.get('wt-replaced')).prunable, true);
   assert.equal(existsSync(unrelatedFilterMarker), false, 'unrelated repo filter must never execute');
 
-  assert.equal(byLabel.get('wt-filtered').dirty, false);
+  assert.equal(present(byLabel.get('wt-filtered')).dirty, false);
   assert.equal(existsSync(wtFilterMarker), false, 'worktree filter.clean must never execute');
   assert.equal(existsSync(wtFsmonMarker), false, 'worktree core.fsmonitor must never execute');
 
-  assert.equal(byLabel.get('wt-broken-config').dirty, null);
+  assert.equal(present(byLabel.get('wt-broken-config')).dirty, null);
 
   // 4. UNC worktree paths in porcelain output are rejected BEFORE lstatSync/canonicalPath,
   //    and resolveDisabledFilterConfigArgs returning ok:false skips git status completely.
@@ -1338,17 +1357,23 @@ test('passive worktree inventory security: rejects unrelated repo replacement, U
     `worktree ${wtFiltered}\0HEAD ${headOid}\0branch refs/heads/feat/filtered\0`,
   ].join('\0') + '\0\0';
 
-  const fsTouchedPaths = [];
-  const gitCalls = [];
+  const fsTouchedPaths: string[] = [];
+  const gitCalls: { dir: string; cmd: string | undefined }[] = [];
   const hardened = inspectProjectWorktrees(clone, {
-    canonicalPath(p) {
-      fsTouchedPaths.push(`canonical:${p}`);
-      return realpathSync.native(p);
-    },
-    lstatSync(p, opts) {
-      fsTouchedPaths.push(`lstat:${p}`);
-      return lstatSync(p, opts);
-    },
+    canonicalPath: new Proxy(realpathSync.native, {
+      apply(target, self: unknown, args: unknown[]) {
+        fsTouchedPaths.push('canonical:' + String(args[0]));
+        const result: unknown = Reflect.apply(target, self, args);
+        return result;
+      },
+    }),
+    lstatSync: new Proxy(lstatSync, {
+      apply(target, self: unknown, args: unknown[]) {
+        fsTouchedPaths.push(`lstat:${String(args[0])}`);
+        const result: unknown = Reflect.apply(target, self, args);
+        return result;
+      },
+    }),
     runGitText(dir, args) {
       gitCalls.push({ dir, cmd: args[0] });
       if (args[0] === 'worktree') return porcelain;
@@ -1372,21 +1397,21 @@ test('passive worktree inventory security: rejects unrelated repo replacement, U
     'git status must not be invoked when resolveDisabledFilterConfigArgs returns ok:false',
   );
   const hardenedByLabel = new Map(hardened.worktrees.map(wt => [wt.label, wt]));
-  assert.equal(hardenedByLabel.get('wt-unc-win').dirty, null);
-  assert.equal(hardenedByLabel.get('wt-unc-win').ahead, null);
-  assert.equal(hardenedByLabel.get('wt-unc-win').behind, null);
-  assert.equal(hardenedByLabel.get('wt-unc-posix').dirty, null);
-  assert.equal(hardenedByLabel.get('wt-unc-posix').ahead, null);
-  assert.equal(hardenedByLabel.get('wt-unc-posix').behind, null);
-  assert.equal(hardenedByLabel.get('wt-filtered').dirty, null);
+  assert.equal(present(hardenedByLabel.get('wt-unc-win')).dirty, null);
+  assert.equal(present(hardenedByLabel.get('wt-unc-win')).ahead, null);
+  assert.equal(present(hardenedByLabel.get('wt-unc-win')).behind, null);
+  assert.equal(present(hardenedByLabel.get('wt-unc-posix')).dirty, null);
+  assert.equal(present(hardenedByLabel.get('wt-unc-posix')).ahead, null);
+  assert.equal(present(hardenedByLabel.get('wt-unc-posix')).behind, null);
+  assert.equal(present(hardenedByLabel.get('wt-filtered')).dirty, null);
   assert.doesNotMatch(JSON.stringify(hardened), /evil-host/);
 });
 
 test('dashboard snapshot includes package upshotVersion', () => {
-  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const pkg = decode(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
   const now = Date.parse('2026-12-18T12:00:00Z');
   const snapshot = buildDashboardSnapshot([], null, undefined, now);
-  assert.equal(snapshot.upshotVersion, pkg.version);
+  assert.equal(snapshot.upshotVersion, field(pkg, "version"));
 });
 
 test('dashboard snapshot exposes plan/slice lifecycle fields and chronologically sorted milestones', (t) => {
@@ -1447,12 +1472,13 @@ test('dashboard snapshot exposes plan/slice lifecycle fields and chronologically
     now,
   );
   const project = snapshot.projects[0];
-  assert.equal(project.slices.plans[0].state, 'active');
-  assert.equal(project.slices.plans[0].startedAt, '2026-12-17T06:30:00.000Z');
-  assert.equal(project.slices.plans[0].completedAt, '2026-12-17T08:00:00.000Z');
-  assert.equal(project.slices.slices[0].startedAt, '2026-12-17T06:30:00.000Z');
-  assert.equal(project.slices.slices[0].mergedAt, '2026-12-17T08:00:00.000Z');
-  assert.equal(project.slices.slices[0].mergePr, 18);
+  assert.ok(project);
+  assert.equal(present(present(project.slices).plans[0]).state, 'active');
+  assert.equal(present(present(project.slices).plans[0]).startedAt, '2026-12-17T06:30:00.000Z');
+  assert.equal(present(present(project.slices).plans[0]).completedAt, '2026-12-17T08:00:00.000Z');
+  assert.equal(present(present(project.slices).slices[0]).startedAt, '2026-12-17T06:30:00.000Z');
+  assert.equal(present(present(project.slices).slices[0]).mergedAt, '2026-12-17T08:00:00.000Z');
+  assert.equal(present(present(project.slices).slices[0]).mergePr, 18);
   assert.deepEqual(
     project.milestones.map(m => [m.kind, m.at, m.plan, m.sliceRef]),
     [
@@ -1464,21 +1490,29 @@ test('dashboard snapshot exposes plan/slice lifecycle fields and chronologically
   );
 });
 
-test('synthetic timeline has verified project-local lifecycle events', async () => {
-  const fixture = JSON.parse(readFileSync(new URL('./fixtures/work-dashboard.json', import.meta.url), 'utf8'));
+test('synthetic timeline has verified project-local lifecycle events', () => {
+  const fixture = decode(readFileSync(new URL('../../../tests/fixtures/work-dashboard.json', import.meta.url), 'utf8'));
   for (const id of ['atlas', 'grove', 'relay']) {
-    const project = fixture.projects.find(p => p.id === id);
-    assert.ok(project.slices?.plans.length && project.milestones?.length);
+    const project = list(field(fixture, 'projects')).find(project => field(project, 'id') === id);
+    const slices = field(project, 'slices');
+    const plans = list(field(slices, 'plans'));
+    const milestones = list(field(project, 'milestones'));
+    assert.ok(plans.length && milestones.length);
     let last = 0;
-    for (const event of project.milestones) {
-      assert.ok(Date.parse(event.at) >= last && Date.parse(event.at) <= Date.parse(fixture.observedAt));
-      last = Date.parse(event.at);
-      assert.ok(project.slices.plans.some(plan => plan.name === event.plan));
-      if (event.sliceRef) assert.ok(project.slices.slices.some(s => s.ref === event.sliceRef && s.plan === event.plan));
+    for (const event of milestones) {
+      const at = Date.parse(textValue(field(event, 'at')));
+      assert.ok(at >= last && at <= Date.parse(textValue(field(fixture, 'observedAt'))));
+      last = at;
+      const planName = field(event, 'plan');
+      const sliceRef = field(event, 'sliceRef');
+      assert.ok(plans.some(plan => field(plan, 'name') === planName));
+      if (sliceRef) {
+        assert.ok(list(field(slices, 'slices')).some(slice => field(slice, 'ref') === sliceRef && field(slice, 'plan') === planName));
+      }
     }
-    for (const slice of project.slices.slices.filter(s => s.state === 'merged')) {
-      assert.ok(Date.parse(slice.startedAt) <= Date.parse(slice.mergedAt));
-      assert.deepEqual(slice.prs, [{ number: slice.mergePr, url: null }]);
+    for (const slice of list(field(slices, 'slices')).filter(slice => field(slice, 'state') === 'merged')) {
+      assert.ok(Date.parse(textValue(field(slice, 'startedAt'))) <= Date.parse(textValue(field(slice, 'mergedAt'))));
+      assert.deepEqual(field(slice, 'prs'), [{ number: field(slice, 'mergePr'), url: null }]);
     }
   }
 });

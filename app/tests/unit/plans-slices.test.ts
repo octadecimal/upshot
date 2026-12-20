@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { boardLanes, defaultSlice, filterSlices, planProgress, sliceStatus } from "../../client/plans/slices.ts";
 import { richPlans, slice } from "./plans-fixture.ts";
 
-/* Ported from `tests/slice-view.test.mjs`, which tests the 3.x views. */
+/* Ported from `tests/slice-view.test.mts`, which tests the 3.x views. */
 
 const refs = (slices: readonly { ref: string }[]) => slices.map(({ ref }) => ref);
 const open = { plan: null, showsMerged: false, status: null, query: "" };

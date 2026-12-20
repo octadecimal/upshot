@@ -4,22 +4,57 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
-import { publishObservation, readObservations } from '../tools/dashboard/observations.mjs';
-import { openRegistry } from '../tools/dashboard/registry.mjs';
-import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
-import { codexCapacity } from '../tools/dashboard/codex-capacity.mjs';
-import { publishT3Sessions, reconcileT3Observations } from '../tools/dashboard/t3-reconciliation.mjs';
+import { test, type TestContext } from 'node:test';
+
+import { buildDashboardSnapshot, openRegistry, publishObservation, publishT3Sessions, readObservations, reconcileT3Observations } from '../../server/library/index.ts';
+import { codexCapacity } from '../../server/routing/index.ts';
+
+interface Thread {
+  threadId: string;
+  projectId?: string;
+  worktreePath?: string | null;
+  parentThreadId?: string;
+  relationshipToParent?: string;
+  activeRunId?: string | null;
+  latestRunId?: string;
+  status?: string;
+  title?: string;
+  environmentId?: string;
+  delegatedFrom?: { threadId: string; environmentId: string };
+  pendingBackgroundTasks?: { kind: string; childThreadId: string }[];
+}
+interface Run {
+  runId: string;
+  status: string;
+  requestedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  model?: string;
+  executedModel?: string;
+}
+interface Read {
+  thread: Thread;
+  recentRuns: Run[];
+  checkedAt: number;
+  items?: { text: string }[];
+  environmentId?: string;
+}
+
+function present<T>(item: T | undefined): T {
+  assert.notEqual(item, undefined);
+  if (item === undefined) throw new Error('Expected a fixture row.');
+  return item;
+}
 
 const now = Date.parse('2026-12-16T08:00:00Z');
 const checked = now - 1000;
 const stale = now - 3_600_000;
-const stamp = time => new Date(time).toISOString();
+const stamp = (time: number) => new Date(time).toISOString();
 
-function setup(t) {
+function setup(t: TestContext) {
   const dir = mkdtempSync(join(temporaryDirectory(), 'upshot-t3-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const git = (root, ...args) => execFileSync('git', ['-C', root, ...args], { stdio: 'ignore' });
+  const git = (root: string, ...args: string[]) => execFileSync('git', ['-C', root, ...args], { stdio: 'ignore' });
   const root = join(dir, 'root');
   const unrelated = join(dir, 'unrelated');
   const linked = join(dir, 'linked');
@@ -35,19 +70,20 @@ function setup(t) {
   return { registry, entry, root, linked, unrelated };
 }
 
-function fixture(root, linked) {
+function fixture(root: string, linked: string) {
   const binding = { id: 'task-a', attemptId: 'attempt-a', coordinatorThreadId: 'coordinator',
     childThreadId: 'worker', childRunId: 'worker-run', sliceRef: 'demo/1' };
-  const coordinator = { threadId: 'coordinator', projectId: 't3-project', worktreePath: root,
+  const coordinator: Thread = { threadId: 'coordinator', projectId: 't3-project', worktreePath: root,
     pendingBackgroundTasks: [{ kind: 'subagent', childThreadId: 'worker' }] };
-  const worker = { threadId: 'worker', projectId: 't3-project', worktreePath: linked,
+  const worker: Thread = { threadId: 'worker', projectId: 't3-project', worktreePath: linked,
     parentThreadId: 'coordinator', relationshipToParent: 'subagent', activeRunId: 'worker-run',
     latestRunId: 'worker-run', status: 'running', title: 'Private thread title' };
-  const run = { runId: 'worker-run', status: 'running', model: 'Demo', executedModel: 'Demo-worker',
+  const run: Run = { runId: 'worker-run', status: 'running', model: 'Demo', executedModel: 'Demo-worker',
     requestedAt: stamp(now - 4000), startedAt: stamp(now - 3000), completedAt: null };
+  const reads: Read[] = [{ thread: coordinator, recentRuns: [], checkedAt: checked },
+    { thread: worker, recentRuns: [run], checkedAt: checked, items: [{ text: 'Private prompt' }] }];
   const input = { version: 1, bindings: [binding], projects: [{ id: 't3-project', workspaceRoot: root }],
-    reads: [{ thread: coordinator, recentRuns: [], checkedAt: checked },
-      { thread: worker, recentRuns: [run], checkedAt: checked, items: [{ text: 'Private prompt' }] }] };
+    reads };
   return { input, binding, worker, coordinator, run };
 }
 
@@ -55,7 +91,7 @@ test('a linked worker updates the same published attempt without counting its co
   const { registry, entry, root, linked } = setup(t);
   const { input, worker } = fixture(root, linked);
   worker.worktreePath = null;
-  input.projects[0].workspaceRoot = linked;
+  present(input.projects[0]).workspaceRoot = linked;
   publishObservation(registry, {
     version: 1, projectId: entry.id, runId: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
     observedAt: stale, assignments: [
@@ -64,30 +100,30 @@ test('a linked worker updates the same published attempt without counting its co
     ],
   }, now);
   const evidence = reconcileT3Observations(registry, input, now);
-  const [project] = evidence.projects;
+  const project = present(evidence.projects[0]);
   assert.equal(project.assignmentsComplete, false);
   assert.deepEqual(project.assignments.map(row => [row.attemptId, row.observedAt]),
     [['attempt-a', checked], ['unchecked', stale]]);
-  assert.deepEqual(project.assignments[0].poolIds, ['demo-pool']);
-  assert.equal(project.assignments[0].actualModelId, 'Demo-worker');
+  assert.deepEqual(present(project.assignments[0]).poolIds, ['demo-pool']);
+  assert.equal(present(project.assignments[0]).actualModelId, 'Demo-worker');
   assert.doesNotMatch(JSON.stringify(evidence), /Private|worker-run|coordinator/);
-  evidence.capacity = {
+  const capacity = {
     maxAgeMs: 3_600_000,
     pools: [{ id: 'demo-pool', windows: ['daily'] }],
     observations: [{ poolId: 'demo-pool', window: 'daily', remaining: 37, unit: '%',
       source: 'telemetry', observedAt: now }],
   };
-  const snapshot = buildDashboardSnapshot([entry], evidence, undefined, now);
+  const snapshot = buildDashboardSnapshot([entry], { ...evidence, capacity }, undefined, now);
   assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
-  assert.equal(snapshot.pools[0].remaining, 37);
+  assert.equal(present(snapshot.pools[0]).remaining, 37);
 });
 
 test('unregistered Git identity, ambiguous ownership and unbound runs stay unknown', t => {
   const { registry, entry, root, linked, unrelated } = setup(t);
   const valid = fixture(root, linked);
   valid.input.bindings.push({ ...valid.binding });
-  assert.equal(reconcileT3Observations(registry, valid.input, now).projects[0].assignments.length, 1);
-  const fixtures = [
+  assert.equal(present(reconcileT3Observations(registry, valid.input, now).projects[0]).assignments.length, 1);
+  const fixtures: ((value: ReturnType<typeof fixture>) => void)[] = [
     ({ worker }) => { worker.worktreePath = unrelated; },
     ({ input, binding }) => input.bindings.push({ ...binding, attemptId: 'different-attempt' }),
     ({ input, binding }) => input.bindings.push({ ...binding, coordinatorThreadId: 'other-owner' }),
@@ -98,7 +134,7 @@ test('unregistered Git identity, ambiguous ownership and unbound runs stay unkno
       worker.relationshipToParent = 'fork';
       coordinator.pendingBackgroundTasks = [];
     },
-    ({ input }) => { input.reads[1].checkedAt = stale; },
+    ({ input }) => { present(input.reads[1]).checkedAt = stale; },
     ({ worker }) => { worker.worktreePath = join(linked, 'missing'); },
   ];
   for (const change of fixtures) {
@@ -120,7 +156,7 @@ test('a confirmed terminal run settles only its matching attempt and replay cann
   worker.activeRunId = null;
   run.completedAt = stamp(checked);
   const evidence = reconcileT3Observations(registry, input, now);
-  const [observed] = evidence.projects[0].assignments;
+  const observed = present(present(evidence.projects[0]).assignments[0]);
   assert.equal(observed.state, 'completed');
   assert.equal(observed.endedAt, checked);
   publishObservation(registry, {
@@ -128,7 +164,7 @@ test('a confirmed terminal run settles only its matching attempt and replay cann
     observedAt: checked, assignments: [observed],
   }, now);
   const replay = reconcileT3Observations(registry, fixture(root, linked).input, now);
-  assert.equal(replay.projects[0].assignments[0].state, 'completed');
+  assert.equal(present(present(replay.projects[0]).assignments[0]).state, 'completed');
 });
 
 test('attempt IDs are scoped to each registered Git project', t => {
@@ -152,7 +188,7 @@ test('a late host observation of an older attempt cannot replace a published ret
     observedAt: checked - 1, assignments: [{ id: 'task-a', attemptId: 'retry', state: 'completed' }],
   }, now);
   const evidence = reconcileT3Observations(registry, input, now);
-  assert.deepEqual(evidence.projects[0].assignments.map(row => row.attemptId), ['attempt-a', 'retry']);
+  assert.deepEqual(present(evidence.projects[0]).assignments.map(row => row.attemptId), ['attempt-a', 'retry']);
   assert.deepEqual(buildDashboardSnapshot([entry], evidence, undefined, now).activeCount,
     { coverage: 'incomplete', verified: 0 });
 });
@@ -175,21 +211,21 @@ test('reconciled T3 work combines with Codex capacity in one snapshot', t => {
       },
     },
   }, now);
-  evidence.capacity = capacity;
-  evidence.workspacePoolIds = capacity.pools.map(item => item.id);
-  const snapshot = buildDashboardSnapshot([entry], evidence, undefined, now);
+  const snapshot = buildDashboardSnapshot([entry], {
+    ...evidence, capacity, workspacePoolIds: capacity.pools.map(item => item.id),
+  }, undefined, now);
   assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
-  assert.equal(snapshot.projects[0].tasks[0].subscription, 'Codex ChatGPT');
+  assert.equal(present(present(snapshot.projects[0]).tasks[0]).subscription, 'Codex ChatGPT');
   assert.deepEqual(snapshot.pools.map(row => [row.groupId, row.remaining]), [
     [pool, 75],
     ['codex-chatgpt:demo:codex_extra', null],
   ]);
 });
 
-const sha256 = value => createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 test('default reconcileT3Observations stays bound-only and read-only while attaching sessionKey and linked worktreeKey', t => {
-  const { registry, entry, root, linked } = setup(t);
+  const { registry, root, linked } = setup(t);
   const { input } = fixture(root, linked);
   input.reads.push({
     thread: {
@@ -206,8 +242,8 @@ test('default reconcileT3Observations stays bound-only and read-only while attac
 
   const evidence = reconcileT3Observations(registry, input, now);
   assert.equal(evidence.projects.length, 1);
-  assert.equal(evidence.projects[0].assignments.length, 1);
-  const [bound] = evidence.projects[0].assignments;
+  assert.equal(present(evidence.projects[0]).assignments.length, 1);
+  const bound = present(present(evidence.projects[0]).assignments[0]);
   assert.equal(bound.id, 'task-a');
   assert.equal(bound.sessionKey, sha256('t3:worker'));
   assert.equal(bound.worktreeKey, sha256(realpathSync.native(linked)));
@@ -216,13 +252,13 @@ test('default reconcileT3Observations stays bound-only and read-only while attac
   // Bound worker in Git primary checkout gets sessionKey but omits worktreeKey.
   const primary = fixture(root, root);
   const primaryEvidence = reconcileT3Observations(registry, primary.input, now);
-  assert.equal(primaryEvidence.projects[0].assignments[0].sessionKey, sha256('t3:worker'));
-  assert.equal(primaryEvidence.projects[0].assignments[0].worktreeKey, undefined);
+  assert.equal(present(present(primaryEvidence.projects[0]).assignments[0]).sessionKey, sha256('t3:worker'));
+  assert.equal(present(present(primaryEvidence.projects[0]).assignments[0]).worktreeKey, undefined);
 });
 
 test('reconcileT3Observations with includeUnbound emits active and terminal ad-hoc sessions without disk writes or privacy leaks', t => {
   const { registry, entry, root, linked, unrelated } = setup(t);
-  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const rootBranch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD').trim();
   const branchWt = join(root, '..', 'branch-wt');
   git(root, 'worktree', 'add', '-b', 'feat/ad-hoc-ui', branchWt);
@@ -313,10 +349,10 @@ test('reconcileT3Observations with includeUnbound emits active and terminal ad-h
   const evidence = reconcileT3Observations(registry, input, now, { includeUnbound: true });
   assert.equal(existsSync(join(registry.store, 'observations')), false, 'includeUnbound overlay must write zero files');
   assert.equal(evidence.projects.length, 1);
-  const byId = new Map(evidence.projects[0].assignments.map(a => [a.id, a]));
+  const byId = new Map(present(evidence.projects[0]).assignments.map(a => [a.id, a]));
   assert.equal(byId.size, 3);
 
-  const primaryRec = byId.get('t3-' + sha256('t3:adhoc-primary').slice(0, 16));
+  const primaryRec = present(byId.get('t3-' + sha256('t3:adhoc-primary').slice(0, 16)));
   assert.equal(primaryRec.attemptId, 't3-' + sha256('t3:adhoc-primary:run-p1').slice(0, 24));
   assert.equal(primaryRec.kind, 'session');
   assert.equal(primaryRec.source, 't3');
@@ -332,13 +368,13 @@ test('reconcileT3Observations with includeUnbound emits active and terminal ad-h
   assert.equal(primaryRec.startedAt, now - 8000);
   assert.equal(primaryRec.title, `T3 \u00b7 ${rootBranch}`);
 
-  const detachedRec = byId.get('t3-' + sha256('t3:adhoc-detached-wt').slice(0, 16));
+  const detachedRec = present(byId.get('t3-' + sha256('t3:adhoc-detached-wt').slice(0, 16)));
   assert.equal(detachedRec.state, 'completed');
   assert.equal(detachedRec.endedAt, now - 3000);
   assert.equal(detachedRec.worktreeKey, sha256(realpathSync.native(linked)));
   assert.equal(detachedRec.title, 'T3 \u00b7 linked');
 
-  const branchRec = byId.get('t3-' + sha256('t3:adhoc-branch-wt').slice(0, 16));
+  const branchRec = present(byId.get('t3-' + sha256('t3:adhoc-branch-wt').slice(0, 16)));
   assert.equal(branchRec.state, 'pending');
   assert.equal(branchRec.worktreeKey, sha256(realpathSync.native(branchWt)));
   assert.equal(branchRec.title, 'T3 \u00b7 feat/ad-hoc-ui');
@@ -357,19 +393,19 @@ test('reconcileT3Observations with includeUnbound emits active and terminal ad-h
       checkedAt: checked,
     }],
   }, now, { includeUnbound: true });
-  assert.equal(detachedPrimary.projects[0].assignments[0].title, 'T3 session');
+  assert.equal(present(present(detachedPrimary.projects[0]).assignments[0]).title, 'T3 session');
 
   // Verify snapshot projection and strict privacy (no raw titles, paths, thread IDs, run IDs, or prompts).
   const snapshot = buildDashboardSnapshot([entry], evidence, undefined, now);
-  assert.equal(snapshot.projects[0].sources.assignments, 'partial');
+  assert.equal(present(snapshot.projects[0]).sources.assignments, 'partial');
   assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 2 });
-  for (const task of snapshot.projects[0].tasks) {
+  for (const task of present(snapshot.projects[0]).tasks) {
     assert.equal(task.kind, 'session');
     assert.equal(task.role, 'Session');
     assert.equal(task.source, 't3');
-    assert.equal(task.sessionKey, undefined);
-    assert.equal(task.worktreeKey, undefined);
-    assert.equal(task.sequence, undefined);
+    assert.equal(Object.hasOwn(task, "sessionKey"), false);
+    assert.equal(Object.hasOwn(task, "worktreeKey"), false);
+    assert.equal(Object.hasOwn(task, "sequence"), false);
   }
   const serialized = JSON.stringify({ evidence, snapshot });
   for (const forbidden of [
@@ -389,7 +425,7 @@ test('unbound discovery excludes bound runs, waiting bound coordinators, and rep
   coordinator.status = 'waiting';
   coordinator.activeRunId = 'coord-run';
   coordinator.latestRunId = 'coord-run';
-  input.reads[0].recentRuns = [{
+  present(input.reads[0]).recentRuns = [{
     runId: 'coord-run', status: 'waiting', model: 'Demo',
     requestedAt: stamp(now - 5000), startedAt: stamp(now - 4500), completedAt: null,
   }];
@@ -434,7 +470,7 @@ test('unbound discovery excludes bound runs, waiting bound coordinators, and rep
   );
 
   const evidence = reconcileT3Observations(registry, input, now, { includeUnbound: true });
-  const rootProject = evidence.projects.find(p => p.id === entry.id);
+  const rootProject = present(evidence.projects.find(p => p.id === entry.id));
   const rootIds = new Set(rootProject.assignments.map(a => a.id));
   assert.equal(rootIds.has('task-a'), true, 'bound Tier 1 worker must be present');
   assert.equal(rootIds.has('t3-' + sha256('t3:worker').slice(0, 16)), false, 'bound worker excluded by (a)');
@@ -456,13 +492,13 @@ test('unbound discovery excludes bound runs, waiting bound coordinators, and rep
   postBound.worker.activeRunId = 'worker-run-2';
   postBound.worker.latestRunId = 'worker-run-2';
   postBound.worker.status = 'running';
-  postBound.input.reads[1].recentRuns = [
+  present(postBound.input.reads[1]).recentRuns = [
     { runId: 'worker-run', status: 'completed', requestedAt: stamp(now - 20_000), startedAt: stamp(now - 20_000), completedAt: stamp(now - 10_000) },
     { runId: 'worker-run-2', status: 'running', model: 'Demo', requestedAt: stamp(now - 5000), startedAt: stamp(now - 4000), completedAt: null },
   ];
 
   const postEvidence = reconcileT3Observations(registry, postBound.input, now, { includeUnbound: true });
-  const postAssignments = postEvidence.projects.find(p => p.id === entry.id).assignments;
+  const postAssignments = present(postEvidence.projects.find(p => p.id === entry.id)).assignments;
   const newAdHocId = 't3-' + sha256('t3:worker').slice(0, 16);
   const adhoc = postAssignments.find(a => a.id === newAdHocId);
   assert.ok(adhoc, 'newer run in previously bound thread must be emitted as ad-hoc session');
@@ -470,7 +506,7 @@ test('unbound discovery excludes bound runs, waiting bound coordinators, and rep
   assert.equal(adhoc.state, 'started');
 
   const snapshot = buildDashboardSnapshot([entry], postEvidence, undefined, now);
-  const adhocTask = snapshot.projects[0].tasks.find(task => task.id === newAdHocId);
+  const adhocTask = present(snapshot.projects[0]).tasks.find(task => task.id === newAdHocId);
   assert.ok(adhocTask, 'snapshot deduplication must keep post-bound ad-hoc run visible');
   assert.equal(adhocTask.active, true);
   assert.deepEqual(snapshot.activeCount, { coverage: 'incomplete', verified: 1 });
@@ -491,8 +527,8 @@ test('publishT3Sessions advances sequence across same-ms turns, clears newly-bou
   let run1Id = 'r-1';
   let run2Id = 'r-2';
   for (let i = 0; i < 100; i += 1) {
-    const a = `turn-a-${i}`;
-    const b = `turn-b-${i}`;
+    const a = `turn-a-${String(i)}`;
+    const b = `turn-b-${String(i)}`;
     if (sha256(`t3:${threadId}:${b}`).slice(0, 24) < sha256(`t3:${threadId}:${a}`).slice(0, 24)) {
       run1Id = a;
       run2Id = b;
@@ -557,7 +593,7 @@ test('publishT3Sessions advances sequence across same-ms turns, clears newly-bou
   assert.equal(res2.sessionsPublished, 1);
   assert.equal(res2.sessionsCleared, 1);
 
-  const stored = readObservations(registry.store, registry.list(), now).projects[0];
+  const stored = present(readObservations(registry.store, registry.list(), now).projects[0]);
   const multiId = 't3-' + sha256('t3:' + threadId).slice(0, 16);
   const multiTurns = stored.assignments.filter(a => a.id === multiId);
   assert.deepEqual(multiTurns.map(a => [a.sequence, a.state]), [[1, 'completed'], [2, 'started']]);
@@ -567,10 +603,10 @@ test('publishT3Sessions advances sequence across same-ms turns, clears newly-bou
   // Ordinary snapshot sees Turn 2 as active, zero ghost for soon-bound, and ephemeral-thread ages out after 1 hour.
   const later = now + 200_000;
   const snapshotLater = buildDashboardSnapshot([entry], readObservations(registry.store, registry.list(), later), undefined, later);
-  const multiTask = snapshotLater.projects[0].tasks.find(task => task.id === multiId);
+  const multiTask = present(present(snapshotLater.projects[0]).tasks.find(task => task.id === multiId));
   assert.equal(multiTask.status, 'started');
   assert.equal(multiTask.activityEvidence, 'current');
-  const ephemeralTask = snapshotLater.projects[0].tasks.find(task => task.id === 't3-' + sha256('t3:ephemeral-thread').slice(0, 16));
+  const ephemeralTask = present(present(snapshotLater.projects[0]).tasks.find(task => task.id === 't3-' + sha256('t3:ephemeral-thread').slice(0, 16)));
   assert.equal(ephemeralTask.activityEvidence, 'stale', 'omitted thread must retain prior observedAt and age out after 1h');
 
   // Linked worktree classification uses gitDir !== gitCommonDir even when the linked worktree itself is registered.
@@ -592,9 +628,9 @@ test('publishT3Sessions advances sequence across same-ms turns, clears newly-bou
     ],
   }, now);
   assert.equal(resLinked.sessionsPublished, 2);
-  const linkedObs = readObservations(registry.store, [linkedEntry], now).projects[0].assignments;
-  const inLinkedRec = linkedObs.find(a => a.id === 't3-' + sha256('t3:in-linked').slice(0, 16));
-  const inPrimaryRec = linkedObs.find(a => a.id === 't3-' + sha256('t3:in-primary').slice(0, 16));
+  const linkedObs = present(readObservations(registry.store, [linkedEntry], now).projects[0]).assignments;
+  const inLinkedRec = present(linkedObs.find(a => a.id === 't3-' + sha256('t3:in-linked').slice(0, 16)));
+  const inPrimaryRec = present(linkedObs.find(a => a.id === 't3-' + sha256('t3:in-primary').slice(0, 16)));
   assert.equal(inLinkedRec.worktreeKey, sha256(realpathSync.native(linked)));
   assert.equal(inPrimaryRec.worktreeKey, undefined);
 });

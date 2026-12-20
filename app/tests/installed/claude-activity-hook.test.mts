@@ -1,21 +1,27 @@
-const assert = require('node:assert/strict');
-const { execFileSync, spawn, spawnSync } = require('node:child_process');
-const { createHash } = require('node:crypto');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const test = require('node:test');
+import { decode, field, invoke, list, present, textValue } from './assertions.mts';
+import { strict as assert } from 'node:assert';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(__dirname, '..');
+const loadModule = createRequire(import.meta.url);
+const testFolder = fileURLToPath(new URL('../../../tests/', import.meta.url));
+
+const pluginRoot = path.resolve(testFolder, '..');
 const hookScript = path.join(pluginRoot, 'scripts', 'claude-activity-hook.cjs');
 const cliScript = path.join(pluginRoot, 'tools', 'upshot.mjs');
-const hook = require(hookScript);
+const hook: unknown = loadModule(hookScript);
 
-function sha256(text) {
+function sha256(text: string) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function runGit(cwd, args) {
+function runGit(cwd: string, args: string[]) {
   return execFileSync('git', ['-C', cwd, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -23,7 +29,7 @@ function runGit(cwd, args) {
   });
 }
 
-function initRepo(dir, branch = 'main') {
+function initRepo(dir: string, branch = 'main') {
   fs.mkdirSync(dir, { recursive: true });
   runGit(dir, ['init', '-b', branch]);
   runGit(dir, ['config', 'user.email', 'test@example.com']);
@@ -34,16 +40,16 @@ function initRepo(dir, branch = 'main') {
   return fs.realpathSync.native(dir);
 }
 
-function setupEnv(t) {
+function setupEnv(t: TestContext) {
   const scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'upshot-claude-hook-')));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   const home = path.join(scratch, 'home');
   fs.mkdirSync(home, { recursive: true });
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
-  delete env.UPSHOT_CLAUDE_ACTIVITY_HOOK;
-  delete env.CODEX_HOME;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env['UPSHOT_CLAUDE_ACTIVITY_HOOK'];
+  delete env['CODEX_HOME'];
 
-  const dashboard = (...args) => {
+  const dashboard = (...args: string[]) => {
     const res = spawnSync(process.execPath, [cliScript, 'dashboard', ...args], {
       cwd: scratch,
       env,
@@ -51,7 +57,7 @@ function setupEnv(t) {
       windowsHide: true,
     });
     assert.equal(res.status, 0, res.stderr);
-    return JSON.parse(res.stdout);
+    return decode(res.stdout);
   };
 
   return { scratch, home, env, dashboard };
@@ -63,9 +69,9 @@ test('default-off fast exit runs in <5ms in-process with zero writes and zero Gi
   const entry = dashboard('register', repo, '--name', 'Demo');
 
   // Warm up V8 JIT once, then measure the in-process fast-exit gate.
-  assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), false);
   const start = process.hrtime.bigint();
-  const enabled = hook.isClaudeActivityEnabled(home, env);
+  const enabled = invoke(hook, 'isClaudeActivityEnabled', home, env);
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
   assert.equal(enabled, false);
   assert.ok(elapsedMs < 5, `expected <5ms fast-exit gate, measured ${elapsedMs.toFixed(3)}ms`);
@@ -90,7 +96,7 @@ test('default-off fast exit runs in <5ms in-process with zero writes and zero Gi
   assert.equal(res.status, 0);
   assert.equal(res.stdout, '');
   assert.equal(res.stderr, '');
-  const obsDir = path.join(home, '.upshot-dashboard', 'observations', entry.id);
+  const obsDir = path.join(home, '.upshot-dashboard', 'observations', textValue(field(entry, 'id')));
   assert.equal(fs.existsSync(obsDir), false);
 
   // Disabled fast-exit must not load scripts/activity-hook-core.cjs.
@@ -108,7 +114,7 @@ test('default-off fast exit runs in <5ms in-process with zero writes and zero Gi
     { cwd: scratch, env, encoding: 'utf8', windowsHide: true },
   );
   assert.equal(coreProbe.status, 0, coreProbe.stderr);
-  assert.deepEqual(JSON.parse(coreProbe.stdout), { enabled: false, loadedCore: false });
+  assert.deepEqual(decode(coreProbe.stdout), { enabled: false, loadedCore: false });
 });
 
 test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail closed; env precedence applies', (t) => {
@@ -119,24 +125,24 @@ test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail 
 
   // Malformed JSON fails closed.
   fs.writeFileSync(hooksFile, '{not valid json', { mode: 0o600 });
-  assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), false);
 
   // Wrong version fails closed.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 2, claudeActivity: true }), { mode: 0o600 });
-  assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), false);
 
   // Non-boolean harness key in multi-harness hooks.json fails closed; valid multi-harness schema enables cleanly.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, codexActivity: 'yes' }), { mode: 0o600 });
-  assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), false);
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true, antigravityActivity: false, codexActivity: false }), { mode: 0o600 });
-  assert.equal(hook.isClaudeActivityEnabled(home, env), true);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), true);
 
   // Hardlinked file fails closed.
   fs.unlinkSync(hooksFile);
   const external = path.join(scratch, 'external-hooks.json');
   fs.writeFileSync(external, JSON.stringify({ version: 1, claudeActivity: true }), { mode: 0o600 });
   fs.linkSync(external, hooksFile);
-  assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), false);
   fs.unlinkSync(hooksFile);
 
   // Symlinked file fails closed (where OS supports file symlinks).
@@ -148,25 +154,25 @@ test('hooks.json symlink, hardlink, malformed JSON, and unsafe permissions fail 
     // Platform without file symlink privilege.
   }
   if (symlinked) {
-    assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+    assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), false);
     fs.unlinkSync(hooksFile);
   }
 
   // Unsafe POSIX permissions fail closed.
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: true }), { mode: 0o600 });
-  assert.equal(hook.isClaudeActivityEnabled(home, env), true);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), true);
   const enforcePosixMode = process.platform !== 'win32';
   if (enforcePosixMode) {
     fs.chmodSync(hooksFile, 0o644);
-    assert.equal(hook.isClaudeActivityEnabled(home, env), false);
+    assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, env), false);
     fs.chmodSync(hooksFile, 0o600);
   }
 
   // Precedence: "0" force-disables over hooks.json: true; "1" enables over hooks.json: false.
-  assert.equal(hook.isClaudeActivityEnabled(home, { ...env, UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' }), false);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, { ...env, UPSHOT_CLAUDE_ACTIVITY_HOOK: '0' }), false);
   fs.writeFileSync(hooksFile, JSON.stringify({ version: 1, claudeActivity: false }), { mode: 0o600 });
-  assert.equal(hook.isClaudeActivityEnabled(home, { ...env, UPSHOT_CLAUDE_ACTIVITY_HOOK: '1' }), true);
-  assert.equal(hook.isClaudeActivityEnabled(home, { ...env, UPSHOT_CLAUDE_ACTIVITY_HOOK: 'maybe' }), false);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, { ...env, UPSHOT_CLAUDE_ACTIVITY_HOOK: '1' }), true);
+  assert.equal(invoke(hook, 'isClaudeActivityEnabled', home, { ...env, UPSHOT_CLAUDE_ACTIVITY_HOOK: 'maybe' }), false);
 });
 
 test('unregistered, non-Git, ambiguous, and UNC directories exit 0 with zero writes', async (t) => {
@@ -188,12 +194,12 @@ test('unregistered, non-Git, ambiguous, and UNC directories exit 0 with zero wri
 
   const now = Date.parse('2026-12-18T12:00:00Z');
   for (const cwd of [unregisteredRepo, plainDir, linked2, '\\\\server\\share\\repo', '//server/share/repo']) {
-    const res = await hook.handleHookPayload(JSON.stringify({
+    const res = await invoke(hook, 'handleHookPayload', JSON.stringify({
       hook_event_name: 'UserPromptSubmit',
       session_id: 'sess-skip',
       cwd,
     }), { homeDir: home, env, now });
-    assert.equal(res.handled, false, `expected skip for ${cwd}`);
+    assert.equal(field(res, "handled"), false, `expected skip for ${cwd}`);
   }
   assert.equal(fs.existsSync(path.join(home, '.upshot-dashboard', 'observations')), false);
 });
@@ -236,7 +242,7 @@ test('oversized, malformed, and stalled stdin exit 0 cleanly within bounded time
 
   // Stalled stdin pipe exits 0 within bounded deadline (500ms hook read timeout).
   const start = Date.now();
-  const stalledExit = await new Promise((resolve, reject) => {
+  const stalledExit = await new Promise<{ code: number | null; elapsed: number; stdout: string; stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, [hookScript], {
       cwd: scratch,
       env,
@@ -245,8 +251,8 @@ test('oversized, malformed, and stalled stdin exit 0 cleanly within bounded time
     });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
+    child.stdout.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
     child.on('error', reject);
     child.on('close', code => resolve({ code, stdout, stderr, elapsed: Date.now() - start }));
     // Deliberately write partial data and keep stdin open without ending it.
@@ -255,7 +261,7 @@ test('oversized, malformed, and stalled stdin exit 0 cleanly within bounded time
   assert.equal(stalledExit.code, 0);
   assert.equal(stalledExit.stdout, '');
   assert.equal(stalledExit.stderr, '');
-  assert.ok(stalledExit.elapsed < 5000, `stalled stdin took too long: ${stalledExit.elapsed}ms`);
+  assert.ok(stalledExit.elapsed < 5000, `stalled stdin took too long: ${String(stalledExit.elapsed)}ms`);
   assert.equal(fs.existsSync(path.join(home, '.upshot-dashboard', 'observations')), false);
 });
 
@@ -270,9 +276,9 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   runGit(mainRepo, ['worktree', 'add', '--detach', detachedWt]);
   const entry = dashboard('register', mainRepo, '--name', 'Main');
 
-  const { readObservations } = await import('../tools/dashboard/observations.mjs');
-  const { openRegistry } = await import('../tools/dashboard/registry.mjs');
-  const { buildDashboardSnapshot } = await import('../tools/dashboard/snapshot.mjs');
+  const { readObservations } = await import('../../../dist/cli.mjs');
+  const { openRegistry } = await import('../../../dist/cli.mjs');
+  const { buildDashboardSnapshot } = await import('../../../dist/cli.mjs');
 
   const t0 = Date.parse('2026-12-18T12:00:00Z');
   const sessionA = 'raw-claude-session-id-alpha';
@@ -281,15 +287,15 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   const hashB = sha256('claude-hook:' + sessionB).slice(0, 16);
 
   // Stop before any UserPromptSubmit is a no-op.
-  const noopStop = await hook.handleHookPayload(JSON.stringify({
+  const noopStop = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'Stop',
     session_id: sessionA,
     cwd: mainRepo,
   }), { homeDir: home, env, now: t0 });
-  assert.equal(noopStop.handled, false);
+  assert.equal(field(noopStop, "handled"), false);
 
   // Turn 1: UserPromptSubmit in primary checkout (no worktreeKey).
-  const turn1 = await hook.handleHookPayload(JSON.stringify({
+  const turn1 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionA,
     cwd: mainRepo,
@@ -298,54 +304,54 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
     transcript_path: '/Users/secret/transcript.jsonl',
     tool_input: { secret: 'nope' },
   }), { homeDir: home, env, now: t0 + 1000 });
-  assert.equal(turn1.handled, true);
-  assert.equal(turn1.attemptId, `claude-${hashA}-t000001`);
+  assert.equal(field(turn1, "handled"), true);
+  assert.equal(field(turn1, "attemptId"), `claude-${hashA}-t000001`);
 
   // Turn 1 Stop settles to completed.
-  const stop1 = await hook.handleHookPayload(JSON.stringify({
+  const stop1 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'Stop',
     session_id: sessionA,
     cwd: mainRepo,
   }), { homeDir: home, env, now: t0 + 2000 });
-  assert.equal(stop1.handled, true);
+  assert.equal(field(stop1, "handled"), true);
 
   // Turn 2: UserPromptSubmit -> missed Stop -> Turn 3 UserPromptSubmit (settles Turn 2 to cancelled!).
-  const turn2 = await hook.handleHookPayload(JSON.stringify({
+  const turn2 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionA,
     cwd: mainRepo,
     model: 'invalid model with spaces',
   }), { homeDir: home, env, now: t0 + 3000 });
-  assert.equal(turn2.attemptId, `claude-${hashA}-t000002`);
+  assert.equal(field(turn2, "attemptId"), `claude-${hashA}-t000002`);
 
-  const turn3 = await hook.handleHookPayload(JSON.stringify({
+  const turn3 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionA,
     cwd: mainRepo,
     model: 'claude-opus-4-6',
   }), { homeDir: home, env, now: t0 + 4000 });
-  assert.equal(turn3.attemptId, `claude-${hashA}-t000003`);
+  assert.equal(field(turn3, "attemptId"), `claude-${hashA}-t000003`);
 
   // Concurrent Session B inside linked worktree (populates worktreeKey) + detached HEAD fallback title check.
-  const turnB = await hook.handleHookPayload(JSON.stringify({
+  const turnB = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: sessionB,
     cwd: linkedWt,
     model: 'claude-sonnet-4-6',
     prompt: 'ANOTHER_SECRET_PROMPT',
   }), { homeDir: home, env, now: t0 + 4500 });
-  assert.equal(turnB.handled, true);
-  assert.equal(turnB.attemptId, `claude-${hashB}-t000001`);
+  assert.equal(field(turnB, "handled"), true);
+  assert.equal(field(turnB, "attemptId"), `claude-${hashB}-t000001`);
 
-  const turnDetached = await hook.handleHookPayload(JSON.stringify({
+  const turnDetached = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: 'raw-detached-session',
     cwd: detachedWt,
   }), { homeDir: home, env, now: t0 + 4600 });
-  assert.equal(turnDetached.handled, true);
+  assert.equal(field(turnDetached, "handled"), true);
 
   // Verify stored files contain zero prompt text, transcript paths, raw session IDs, or raw filesystem paths.
-  const obsDir = path.join(home, '.upshot-dashboard', 'observations', entry.id);
+  const obsDir = path.join(home, '.upshot-dashboard', 'observations', textValue(field(entry, 'id')));
   const storedRaw = fs.readdirSync(obsDir)
     .filter(name => name.endsWith('.json'))
     .map(name => fs.readFileSync(path.join(obsDir, name), 'utf8'))
@@ -365,21 +371,22 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   // Verify readObservations + snapshot parity.
   const registry = openRegistry(home);
   const obs = readObservations(registry.store, registry.list(), t0 + 5000);
-  const projectObs = obs.projects[0];
+  const projectObs = present(obs.projects[0]);
   const byAttempt = new Map(projectObs.assignments.map(a => [a.attemptId, a]));
 
-  assert.equal(byAttempt.get(`claude-${hashA}-t000001`).state, 'completed');
-  assert.equal(byAttempt.get(`claude-${hashA}-t000001`).modelId, 'claude-sonnet-4-6');
-  assert.equal(byAttempt.get(`claude-${hashA}-t000001`).worktreeKey, undefined);
-  assert.equal(byAttempt.get(`claude-${hashA}-t000002`).state, 'cancelled');
-  assert.equal(byAttempt.get(`claude-${hashA}-t000002`).endedAt, t0 + 4000);
-  assert.equal(byAttempt.get(`claude-${hashA}-t000002`).modelId, undefined);
-  assert.equal(byAttempt.get(`claude-${hashA}-t000003`).state, 'started');
-  assert.equal(byAttempt.get(`claude-${hashA}-t000003`).sequence, 3);
-  assert.equal(byAttempt.get(`claude-${hashA}-t000003`).harness, 'claude-code');
-  assert.equal(byAttempt.get(`claude-${hashA}-t000003`).title, 'Claude Code · feature/auth');
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000001`)).state, 'completed');
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000001`)).modelId, 'claude-sonnet-4-6');
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000001`)).worktreeKey, undefined);
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000002`)).state, 'cancelled');
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000002`)).endedAt, t0 + 4000);
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000002`)).modelId, undefined);
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000003`)).state, 'started');
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000003`)).sequence, 3);
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000003`)).harness, 'claude-code');
+  assert.equal(present(byAttempt.get(`claude-${hashA}-t000003`)).title, 'Claude Code · feature/auth');
 
   const attemptB = byAttempt.get(`claude-${hashB}-t000001`);
+  assert.ok(attemptB);
   assert.equal(attemptB.state, 'started');
   assert.equal(attemptB.worktreeKey, sha256(linkedCanonical));
   assert.equal(attemptB.title, 'Claude Code · wt/fix-bug');
@@ -392,17 +399,19 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   // Snapshot projects all 3 concurrent sessions cleanly and keeps coverage incomplete.
   const snap = buildDashboardSnapshot(registry.list(), obs, undefined, t0 + 5000);
   const projSnap = snap.projects[0];
+  assert.ok(projSnap);
   assert.equal(projSnap.activeCount.coverage, 'incomplete');
   assert.equal(projSnap.activeCount.verified, 3);
   const taskA = projSnap.tasks.find(task => task.id === `claude-${hashA}`);
+  assert.ok(taskA);
   assert.equal(taskA.kind, 'session');
   assert.equal(taskA.role, 'Session');
   assert.equal(taskA.source, 'claude-hook');
   assert.equal(taskA.harness, 'claude-code');
   assert.equal(taskA.model, 'claude-opus-4-6');
-  assert.equal(taskA.sessionKey, undefined);
-  assert.equal(taskA.worktreeKey, undefined);
-  assert.equal(taskA.sequence, undefined);
+  assert.equal(field(taskA, 'sessionKey'), undefined);
+  assert.equal(field(taskA, 'worktreeKey'), undefined);
+  assert.equal(field(taskA, 'sequence'), undefined);
 
   // Seed >7-day-old claude-hook-only, Upshot non-session, T3, antigravity-hook, and codex-hook run files before SessionEnd.
   const eightDaysAgo = t0 - 8 * 24 * 60 * 60 * 1000;
@@ -412,34 +421,34 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   const oldAntigravityFile = path.join(obsDir, '44444444-4444-4444-8444-444444444444.json');
   const oldCodexFile = path.join(obsDir, '55555555-5555-4555-8555-555555555555.json');
   fs.writeFileSync(oldClaudeFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '11111111-1111-4111-8111-111111111111', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '11111111-1111-4111-8111-111111111111', observedAt: eightDaysAgo,
     assignments: [{ id: 'claude-old', attemptId: 'claude-old-t000001', state: 'completed', kind: 'session', source: 'claude-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldUpshotFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '22222222-2222-4222-8222-222222222222', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '22222222-2222-4222-8222-222222222222', observedAt: eightDaysAgo,
     assignments: [{ id: 'slice-1', attemptId: 'slice-att-1', state: 'completed', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldT3File, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '33333333-3333-4333-8333-333333333333', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '33333333-3333-4333-8333-333333333333', observedAt: eightDaysAgo,
     assignments: [{ id: 't3-old', attemptId: 't3-old-1', state: 'completed', kind: 'session', source: 't3', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldAntigravityFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '44444444-4444-4444-8444-444444444444', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '44444444-4444-4444-8444-444444444444', observedAt: eightDaysAgo,
     assignments: [{ id: 'antigravity-old', attemptId: 'antigravity-old-t000001', state: 'completed', kind: 'session', source: 'antigravity-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
   fs.writeFileSync(oldCodexFile, JSON.stringify({
-    version: 1, projectId: entry.id, runId: '55555555-5555-4555-8555-555555555555', observedAt: eightDaysAgo,
+    version: 1, projectId: textValue(field(entry, 'id')), runId: '55555555-5555-4555-8555-555555555555', observedAt: eightDaysAgo,
     assignments: [{ id: 'codex-old', attemptId: 'codex-old-t000001', state: 'completed', kind: 'session', source: 'codex-hook', observedAt: eightDaysAgo, firstObservedAt: eightDaysAgo }],
   }), { mode: 0o600 });
 
   // SessionEnd settles turn 3 to completed and prunes ONLY oldClaudeFile.
-  const endA = await hook.handleHookPayload(JSON.stringify({
+  const endA = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'SessionEnd',
     session_id: sessionA,
     cwd: mainRepo,
   }), { homeDir: home, env, now: t0 + 6000 });
-  assert.equal(endA.handled, true);
-  assert.equal(endA.pruned, 1);
+  assert.equal(field(endA, "handled"), true);
+  assert.equal(field(endA, "pruned"), 1);
   assert.equal(fs.existsSync(oldClaudeFile), false, '>7-day claude-hook-only file must be pruned');
   assert.equal(fs.existsSync(oldUpshotFile), true, 'Upshot run file must never be pruned');
   assert.equal(fs.existsSync(oldT3File), true, 'T3 run file must never be pruned');
@@ -447,14 +456,16 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
   assert.equal(fs.existsSync(oldCodexFile), true, 'codex-hook run file must never be pruned by claude-hook');
 
   // Repeating SessionEnd after turn 3 is already settled is idempotent (preserves endedAt).
-  const endA2 = await hook.handleHookPayload(JSON.stringify({
+  const endA2 = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'SessionEnd',
     session_id: sessionA,
     cwd: mainRepo,
   }), { homeDir: home, env, now: t0 + 9000 });
-  assert.equal(endA2.handled, true);
+  assert.equal(field(endA2, "handled"), true);
   const afterEnd = readObservations(registry.store, registry.list(), t0 + 10_000).projects[0];
+  assert.ok(afterEnd);
   const turn3After = afterEnd.assignments.find(a => a.attemptId === `claude-${hashA}-t000003`);
+  assert.ok(turn3After);
   assert.equal(turn3After.state, 'completed');
   assert.equal(turn3After.endedAt, t0 + 6000);
 });
@@ -469,22 +480,22 @@ test('linked worktree registered directly still populates worktreeKey via gitDir
   dashboard('register', linkedWt, '--name', 'LinkedDirect');
 
   const now = Date.parse('2026-12-18T12:00:00Z');
-  const res = await hook.handleHookPayload(JSON.stringify({
+  const res = await invoke(hook, 'handleHookPayload', JSON.stringify({
     hook_event_name: 'UserPromptSubmit',
     session_id: 'sess-linked-direct',
     cwd: linkedWt,
   }), { homeDir: home, env, now });
-  assert.equal(res.handled, true);
+  assert.equal(field(res, "handled"), true);
 
-  const { readObservations } = await import('../tools/dashboard/observations.mjs');
-  const { openRegistry } = await import('../tools/dashboard/registry.mjs');
+  const { readObservations } = await import('../../../dist/cli.mjs');
+  const { openRegistry } = await import('../../../dist/cli.mjs');
   const registry = openRegistry(home);
   const obs = readObservations(registry.store, registry.list(), now);
-  assert.equal(obs.projects[0].assignments[0].worktreeKey, sha256(linkedCanonical));
+  assert.equal(present(present(obs.projects[0]).assignments[0]).worktreeKey, sha256(linkedCanonical));
 });
 
-test('spawned hook process publishes via stdin under env override and deduplicates under active Tier 1 worktreeKey', async (t) => {
-  const { scratch, home, env, dashboard } = setupEnv(t);
+test('spawned hook process publishes via stdin under env override and deduplicates under active Tier 1 worktreeKey', (t) => {
+  const { scratch, env, dashboard } = setupEnv(t);
   const mainRepo = initRepo(path.join(scratch, 'spawn-main'), 'main');
   const linkedWt = path.join(scratch, 'spawn-wt');
   runGit(mainRepo, ['worktree', 'add', '-b', 'wt-spawn', linkedWt]);
@@ -510,26 +521,26 @@ test('spawned hook process publishes via stdin under env override and deduplicat
   assert.equal(submit.stderr, '');
 
   // Snapshot shows the active claude-hook session with harness "claude-code".
-  const snapBefore = dashboard('snapshot').snapshot;
-  assert.equal(snapBefore.projects[0].activeCount.verified, 1);
-  assert.equal(snapBefore.projects[0].tasks[0].source, 'claude-hook');
-  assert.equal(snapBefore.projects[0].tasks[0].harness, 'claude-code');
+  const snapBefore = field(dashboard('snapshot'), 'snapshot');
+  assert.equal(field(field(snapBefore, "projects"), 0, "activeCount", "verified"), 1);
+  assert.equal(field(field(snapBefore, "projects"), 0, "tasks", 0, "source"), 'claude-hook');
+  assert.equal(field(field(snapBefore, "projects"), 0, "tasks", 0, "harness"), 'claude-code');
   assert.doesNotMatch(JSON.stringify(snapBefore), /NEVER_PERSIST_THIS_PROMPT|spawned-sess-1/);
 
   // Publish an active Tier 1 Upshot assignment in the same linked worktree via --worktree: Tier 3 is suppressed.
   const pubFile = path.join(scratch, 'upshot-pub.json');
   fs.writeFileSync(pubFile, JSON.stringify({
     version: 1,
-    projectId: entry.id,
+    projectId: textValue(field(entry, 'id')),
     runId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     observedAt: Date.now(),
     assignments: [{ id: 'slice-task', attemptId: 'slice-att-1', state: 'started', title: 'Slice work' }],
   }));
   dashboard('publish', pubFile, '--worktree', linkedWt);
 
-  const snapDedup = dashboard('snapshot').snapshot;
-  assert.equal(snapDedup.projects[0].activeCount.verified, 1);
-  assert.deepEqual(snapDedup.projects[0].tasks.map(task => task.title), ['Slice work']);
+  const snapDedup = field(dashboard('snapshot'), 'snapshot');
+  assert.equal(field(field(snapDedup, "projects"), 0, "activeCount", "verified"), 1);
+  assert.deepEqual(list(field(field(snapDedup, "projects"), 0, "tasks")).map(task => field(task, "title")), ['Slice work']);
 
   // Stop settles the spawned hook session cleanly via stdin.
   const stop = spawnSync(process.execPath, [hookScript], {

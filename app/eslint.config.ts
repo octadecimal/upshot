@@ -13,7 +13,7 @@ const UNSEEN = [
 export default defineConfig(
   globalIgnores([".build/", ".build-partial/", "test-results/"]),
   {
-    files: ["**/*.ts", "**/*.tsx"],
+    files: ["**/*.ts", "**/*.tsx", "**/*.mts"],
     extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
     plugins: { upshot: { rules: { boundaries } } },
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
