@@ -1034,62 +1034,28 @@ Rules:
 
 ### Slice 17: Cutover to the new dashboard
 
-- **Status:** in progress
+- **Status:** merged in #271
 - **Merge:** on green
 - **Depends on:** Slice 7, Slice 9, Slice 10, Slice 13, Slice 14, and Slice 16
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`upshot dashboard` opens the live app. The old page and launcher are gone.
+Projects, work, capacity and preferences carry forward, and the install guide
+covers a return to 3.5. The dashboard shows the same waiting state across
+views and counts a question's age from when it was first asked.
 
-**Outcome** `upshot dashboard` opens the new app, the 3.x page and its server code
-are gone, and a member can return to 3.5.
+Rules:
 
-**Changes for members** Asking for the dashboard opens one live page that keeps its
-address. It shows the new Timeline, quotas, questions, plans and settings. Starting
-at login, reading provider quota and phone access are each off until turned on.
-Projects, history, preferences and learning carry over. The old refresh interval and
-staged demo files are gone.
-
-The slice covers:
-
-- `dashboard serve`, `status` and `stop` use the new server, and `startup`, `phone`
-  and `quota` move under `dashboard`. `--open` stays. `--synthetic` becomes `--demo`,
-  and the old name still works with a notice. `next` goes.
-- `serve` first stops a running 3.x dashboard server. The new code reads that server's
-  record and sends its keyed stop request, because an installed copy has no 3.x
-  scripts to run. If the old server does not stop, it says so and starts nothing.
-- `dashboard snapshot` still prints JSON for chat. `--stage` goes, with a message
-  that names `serve`. `register`, `publish`, `capacity`, `hooks` and `t3-publish`
-  keep their behavior.
-- Remove `assets/work-dashboard/`, the staging code, the old API and launcher, and
-  the dashboard parts of the mockup preview server. Both of its scripts load
-  `tools/dashboard/build-hash.cjs` only to compare dashboard builds, so that use goes,
-  then the file. The mockup preview itself keeps working, with its tests.
-- Going back: `dashboard phone off`, `dashboard startup disable` and `dashboard stop`,
-  then install 3.5, which reads the same files. The install guide gives the steps for
-  each host.
-- `ready` becomes true in `build.json`. `AGENTS.md`, the contributor guide and the
-  repository's release skill say that a release rebuilds `dist/` after it bumps the
-  version.
-- `docs/work-dashboard.md` is rewritten for the new app, and the old capacity steps
-  that it replaces go. The privacy page's 4.0 section joins the main text.
-  `docs/install.md`, the README, the site, `AGENTS.md`, the scenarios and the
-  directory review text follow.
-- New README and site images, captured from demo data by a script.
-- The two mockup files of this plan go, with the `Mockup:` lines here and in the old
-  Timeline plan that still link them. Git keeps them.
-- `dist/` is rebuilt.
-
-**Verify** An upgrade test starts with a home written by v3.5.0 and a running 3.x
-server, runs `serve`, and checks that the old server stopped and every project,
-preference, capacity reading and observation is present. It runs from the plugin and
-from an installed copy. A return test runs v3.5.0's commands and server on the home
-that 4.0 used, with Plan as the saved view, and gets the same projects, preferences
-and work. A release test bumps the version without a rebuild and fails. Every `plans`
-command gives unchanged output on the sample repository. The built package passes the
-out-of-the-box run, the `npx` job and the ZIP test. All journeys run against the
-built files. A paired phone session answers a question end to end. No link or
-document names a removed file.
+- Launch through the built dashboard command. `serve` prints a one-use link
+  unless asked to open it. Use `--demo` for invented data. Keep `snapshot`
+  for chat and the standalone `slices` browser separate from the live app.
+- If the private 3.x record exists, validate it and send only the keyed
+  loopback stop request. Start nothing until shutdown is confirmed. Never
+  signal a process from that record.
+- Keep the shared stores readable by 3.5. Test both directions and the
+  earlier preview database in temporary homes. Phone access uses a separate
+  port from 30000 through 32767.
+- Keep `dist/` ready. Rebuild it after a release version bump. Capture
+  documentation images from the built demo only.
 
 ### Slice 18: Agents ask through the dashboard
 
