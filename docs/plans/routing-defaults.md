@@ -1,9 +1,9 @@
 # Routing defaults
 
-**Status:** proposed
+**Status:** active
 
 Proposed on Dec 19, 2026 after a review of the defaults Upshot ships.
-No slice is authorized.
+Slice 3 merged in #275. Slices 1 and 2 remain proposed and deferred.
 
 [Planning index](../plans.md)
 
@@ -41,6 +41,11 @@ on every question but never says which answer to recommend for review.
    default only if the evidence supports it (user, Dec 19, 2026).
 2. Recommend cross-provider review more strongly when an independent
    provider is reachable. Keep it optional (user, Dec 19, 2026).
+   Build asks once per run when an independent provider can review at
+   least one slice members will see. Before asking, name the providers
+   and show which slices each can review. Carry affirmative consent
+   forward only within those limits
+   ([#275](https://github.com/octadecimal/upshot/pull/275)).
 3. Build only Slice 3 for now. Defer Slices 1 and 2, as
    [explained below](#why-slices-1-and-2-are-deferred). This puts off the
    trial in Decision 1 (user, Dec 19, 2026).
