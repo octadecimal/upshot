@@ -86,9 +86,13 @@ reader and coordinator publication contract.
 - For a legacy assignment with an exact slice binding, keep its verified
   phase even if the machine is unknown. A unique exact T3 attempt match
   against a verified local run can establish the worker's machine. Otherwise
-  show which PC reported it and leave execution unknown. When the binding
-  is stale but nonterminal, count the exact live sample once as running and
-  label its phase “last reported”. Never renew the assignment clock.
+  show which PC reported it and leave execution unknown.
+- For one hour after a started assignment expires, its coordinator may
+  still send the verified binding alone, even without a local sample.
+  Include only opaque match keys, reference, role and original evidence
+  time. Stop on reset, terminal state or revocation. Only an exact current
+  sample can use this context. Count that sample once and label its phase
+  “last reported”. The binding never renews activity or sets a current phase.
 - Bind only a verified assignment with the original task, attempt and exact
   `plan/id`. For planning without a slice, allow an explicit plan key. Leave
   missing bindings at project level and unknown execution hosts unattributed.
@@ -101,9 +105,9 @@ reader and coordinator publication contract.
   A wait never refreshes assignment evidence.
 - Use a strict versioned allowlist of grant ID, opaque correlation
   keys, execution source, role, state, plan or slice key, original evidence
-  times, coordinator transitions and read health. Include only current work,
-  its binding context and short-lived suppression records for finished
-  attempts. Drop messages, titles, paths, Git URLs, raw IDs, credentials,
+  times, coordinator transitions and read health. Distinguish current work,
+  binding-only records and suppression records for finished attempts.
+  Drop messages, titles, paths, Git URLs, raw IDs, credentials,
   logs, notes, quotas and plan text.
   Never forward received work. Keep session evidence separate.
 
@@ -127,15 +131,23 @@ one or more projects on both. Check status, add another project by mutual
 approval or revoke any project or the whole relationship from either PC.
 New registrations stay private. No repeated pairing after normal restarts.
 
-- Resolve one registration and Git common directory on each end. Use
-  `origin`'s sole fetch URL, ignoring other remotes. Match a fingerprint
+- Persist one role per installation. Reject simultaneous sending and
+  receiving or a second destination even for different projects. Require
+  local revocation before switching. List expected senders per project,
+  including pending and offline ones. Revocation removes that sender from
+  the expected set without affecting other grants.
+- Define a receiver project by ID, generation and origin fingerprint.
+  Resolve it from a PC registration here, with an explicit receiver record
+  in Slice 4. A sender always uses a registration. Resolve one Git common
+  directory per registration. Use `origin`'s sole fetch URL, ignoring
+  other remotes. Match a fingerprint
   of lowercase host and case-preserved repository path across standard
   SSH and HTTPS forms, stripping credentials and a trailing `.git`.
   Reject missing, ambiguous or unequal identities, including forks. Bind
   the grant to both selections and that identity. Recheck before sending
   and accepting. Worktrees share one identity. For aliases or renames,
   explain the mismatch locally and require matching origins and reapproval.
-- Bind each end to a private random registration generation. The registry
+- Bind each registration to a private random generation. The registry
   writer creates a fresh one on every new registration, even when the
   server is down and the path yields the same project ID. Preserve it on
   ordinary updates. Initialize legacy entries at approval. A missing or
@@ -145,8 +157,10 @@ New registrations stay private. No repeated pairing after normal restarts.
   prompt, outside chat, URLs, arguments and logs. Verify TLS and A's
   installation proof. Confirm the peer identities and matching project
   fingerprints locally on both PCs before sending any activity.
-- Show B's owner the destination, fields, retention and audience including
-  A's paired devices. Approve export separately from local `t3-sync`.
+- Before sending a fingerprint, explain that a guessed repository name
+  can be checked against it. Show the destination, fields, retention and
+  audience, including paired devices and possible access by host admins
+  or the hosting provider. Approve export separately from local `t3-sync`.
   Offer T3 samples only with both permissions. Bind the project's environment
   digest to the authenticated sender only when its local reader verifies
   its target. With sampling off or outside T3, share approved assignment
@@ -170,12 +184,16 @@ New registrations stay private. No repeated pairing after normal restarts.
   phone and command tokens grant no publishing rights. A sender cannot read or
   control A. Restrict B to the verified tailnet origin on port 8443 and
   fixed paths. Refuse redirects, public exposure and changed identities.
-  Bound request size, rate, time and retries. Keep only the latest report.
+  Bound request size, rate, time and retries. Isolate sessions, sequences,
+  rate limits and latest reports by project and authenticated sender.
   Permit `node:https` only in one additional sender module in
   `app/build/boundaries.ts`. Keep the outbound global bans in
   `app/eslint.config.ts` and extend the boundary, HTTP and device tests.
 - On startup and after outages, retry with bounded backoff. Require fresh
-  mutual proof of pinned keys and current grants before sharing. Bind each
+  mutual proof of pinned keys and current grants before sharing. Authenticate
+  supported versions and capabilities together. Select the highest common
+  supported version per feed. Without one, stop that feed, show “update
+  required” on both ends and never fall back to weaker checks. Bind each
   report to a fresh session, grant generation and increasing sequence.
   Reject replay across reconnects. Send fresh snapshots only, never a backlog.
   Temporary outages pause sharing. Changed peer keys require new pairing.
@@ -183,8 +201,13 @@ New registrations stay private. No repeated pairing after normal restarts.
   affected rows immediately on the revoking PC. Check current grants again
   before applying in-flight work. Notify the other PC when reachable.
   Unregistering or changing repository identity invalidates that project's
-  grant. A revoked generation can never reconnect, even after restart or
-  re-registration. Restoring access requires explicit fresh approval.
+  grant. Persist revocations across restart and re-registration. Restoring
+  access requires explicit fresh approval.
+- Exclude private dashboard state from clones and images. A restored
+  backup can roll back revocations undetectably. Provide an offline reset
+  before reconnecting a restored host. Rotate installation identity and
+  project generations, discard grants, keys, sessions and device pairings,
+  revoke old trust on peers and require new approvals.
 
 **Verify** Stub every off-machine call. Test wrong owner, origin, key,
 project, version and audience, reused invitations, replay, oversize input,
@@ -193,7 +216,9 @@ Test SSH against HTTPS, multiple remotes and clones, aliases and renames.
 Stop each server in turn, remove and re-register the same path offline,
 then restart. The old approval must fail even with an identical project ID.
 Revoke one of two projects offline and during a send, then revoke the peer.
-Prove only still-approved projects resume and disabled sharing sends nothing.
+Test mixed versions, a second destination, conflicting roles and offline
+reset after restore. Prove only still-approved projects resume and disabled
+sharing sends nothing.
 Add no listener, Serve rule or privileges for a paired phone.
 
 ### Slice 3: Combine live work on PC and paired devices
@@ -209,6 +234,8 @@ contract and authenticated channel. Own the shared project view and client.
 **Changes for members** Running identifies each worker's machine. Existing
 plan and slice details list every active machine, including when one task
 is folded into its slice. A disconnected source shows its last contact.
+Label a sender's own view “Local only” and link to the verified receiver's
+HTTPS origin without credentials. Hide the link when trust is lost.
 
 - Reuse each server's own local reports and already consented T3 samples.
   Preserve Windows target checks, zero messages, cancellation and waiting
@@ -217,16 +244,18 @@ is folded into its slice. A disconnected source shows its last contact.
   a slice, keep B's verified work and machine label in project-level Running
   and counts. Extend the shared section and overview to carry activity even
   when local projection returns only an unavailable reason. Never show idle
-  or invent a plan. When the exact reference resolves, attach the same
-  row once without changing its expiry or count.
+  or invent a plan. Show unresolved waits separately at project level with
+  source and reference. They never count as running. On exact resolution,
+  attach each row once without changing its expiry or count.
 - Derive reporter labels from authenticated identities. Match execution
   to a unique verified environment or exact local run using Slice 1's keys.
   Fold duplicate samples into the assignment once. Conflicting bindings
   stay unverified. Unmatched sessions never drive a slice phase.
 - Scope waits and resets to project, source, owning run and slice. A reset
   retires that group's older evidence even after a later wait. Withdraw waits
-  on resume, omission, expiry or revocation. Apply `stageOf` within each
-  group first. Preserve closed and merged slices. Otherwise show running
+  on resume, omission, expiry or revocation. Only a resolved slice can
+  supply closed or merged precedence. For open slices apply `stageOf`
+  within each group. Show running
   phases in implementation, review, planning order ahead of another group's
   wait. Keep each worker's phase and each outstanding wait visible.
 - Bind assignment ownership to the authenticated reporting installation
@@ -238,10 +267,12 @@ is folded into its slice. A disconnected source shows its last contact.
   its uniquely matched lingering samples across sources. A conflicting
   ownership claim cannot cancel another worker. Never suppress a retry or
   let a sample or expired binding assert completion.
-- Send a full snapshot every 30 seconds per project. Withdraw omitted rows
-  without inferring completion. Track partial reads and offline coverage
-  separately per project. Never claim a complete count from partial data.
-  Keep received data out of observations and `ActivityLog`.
+- Send a full snapshot every 20 seconds per project. Merge the latest
+  snapshot per sender with independent expiry. Withdraw omitted rows
+  without inferring completion. Distinguish a reported read failure from
+  lost contact. Coverage stays incomplete until every expected source
+  has a fresh, complete read. Keep received data out of observations and
+  `ActivityLog`.
 - Bound clock skew to five seconds at authentication and refresh. Reject
   larger skew, future evidence beyond tolerance or reports over a minute
   old. Age evidence from its source time, counting transit conservatively.
@@ -264,11 +295,14 @@ different concurrent phases, a remote finish with a lingering local sample,
 sleep, skew, automatic reconnect with browsers closed, selective revocation,
 stale browser views, missing plans, legacy bindings without a verified host
 and local-only operation. No disconnect or missing sample implies success.
+Drop one send within a minute and verify still-current work remains visible.
+Let A's assignment expire while B samples its run. Check the label, then
+remove the match or age out the binding and expect an unbound session.
 
 Test A on a divergent branch with an old or missing index, only nested
 mockups and no readable plans, or an unknown slice. Check visibility and
-reattachment with and without a verified local Git fallback. This slice
-neither requires nor changes that fallback.
+reattachment of workers and waits with and without a local Git fallback.
+This slice neither requires nor changes that fallback.
 
 ### Slice 4: Host the combined view on a private VPS
 
@@ -285,10 +319,11 @@ each browser to the VPS for a read-only view. Running works immediately
 with project labels and reported references, even without a plan tree.
 
 - Add an explicit foreground receiver command for a dedicated unprivileged
-  account with its own private home. Document optional operator-managed
-  service startup, restart, status, stop and removal. Reuse the instance
-  lock, private identity, database and clean shutdown. Refuse conflicting
-  modes. Start a receiver data core with `SectionStore` and the Slice 3
+  account with its own private home. Document installing and upgrading
+  the packaged build without a checkout or agent harness, checking versions,
+  optional operator-managed startup, restart, status, stop and removal.
+  Reuse the instance lock, private identity, database and clean shutdown.
+  Refuse conflicting modes. Start a receiver core with `SectionStore` and the Slice 3
   merge function instead of `openDataCore`. Never scan checkouts, run Git,
   require repository credentials, poll T3, start quota readers or open a
   browser. Exclude inbox, settings, startup and plan-text routes and controls.
@@ -297,6 +332,12 @@ with project labels and reported references, even without a plan tree.
   HTTPS name, proxy target and self-probe checks. Refuse public access,
   tagged or ownerless nodes, collisions and changed ownership. No public
   bind. If the account lacks Serve permission, explain and stay offline.
+- At setup, explain that the VPS may reach other tailnet services as its
+  owner. Require the operator to acknowledge this and review outbound
+  restrictions before enabling access. Leave network policy unchanged.
+  Surface node key expiry when known, loss of login and failed reachability
+  checks. Document reauthentication and rechecking owner and Serve before
+  resuming. Never disable key expiry automatically.
 - Keep administration on the authenticated loopback command interface
   from a private terminal on the host. Extend the CLI beyond phone on,
   off and status to issue or cancel a one-use browser code and list or
@@ -304,23 +345,23 @@ with project labels and reported references, even without a plan tree.
   invalidation. Display secrets only in the interactive terminal. Use
   separate Slice 2 invitations and commands for sender grants. Only the
   device listener accepts paired viewers and authenticated reports.
-- Replace A's registration check with an explicitly created receiver
-  project. Confirm a local label and the first sender's origin fingerprint
-  on both ends. Store a random project ID, fresh generation and pinned
+- Implement Slice 2's explicit receiver project. Confirm a local label
+  and the first sender's origin fingerprint on both ends.
+  Store a random project ID, fresh generation and pinned
   fingerprint. Each additional sender independently confirms the same
   fingerprint and passes Slice 2's local registration checks. Bind each
   grant to both generations, pinned identities and project. Validate on
   every exchange. Reject label-only matches, duplicate identities and
   forks. Removing and recreating a project invalidates all old grants.
-- Keep separate sessions, sequences, snapshots, request limits
-  and expiry per sender and project. Serialize updates to the combined
-  section and overview. A late rebuild cannot restore revoked rows or
+- Serialize updates to the combined section and overview. A late
+  rebuild cannot restore revoked rows or
   overwrite another sender's snapshot. Clear only the removed grant's
   contributions and recompute joins, counts and coverage. After restart
   show unknown coverage until fresh evidence arrives from each source.
-- To change receivers, disable old exports locally, revoke the previous
-  grants and viewer access at the old receiver when reachable, then pair
-  and approve afresh. Never copy secrets or silently redirect exports.
+- To change receivers, disable old exports locally and revoke previous
+  grants and viewer access at the old receiver when reachable. List the
+  expected senders at the destination before accepting activity, then pair
+  and approve afresh. Never copy secrets or redirect exports.
   Document offline expiry and pending cleanup. Roll back the same way.
 
 **Verify** With three synthetic homes, no repository on the VPS and
@@ -331,7 +372,9 @@ workers concurrently, then one coordinator on desktop and its exact
 laptop sample in both arrival orders. Expect two workers in the first case
 and one attributed to laptop in the second. Race waits, resets, terminal
 reports, retries and independent disconnects. Revoke one sender mid-send,
-recreate a project and switch receivers both ways. Check old credentials
+recreate a project and switch receivers both ways. Pause halfway and
+check the missing PC and incomplete count. Simulate node key expiry,
+reauthentication and a rolling upgrade. Check old credentials
 fail, unaffected grants survive and standalone operation is unchanged.
 
 ### Slice 5: Show optional plan summaries on the VPS
@@ -347,8 +390,8 @@ and 4). This slice owns summary consent, validation and presentation.
 plan status. See the source and last successful read. Keep seeing live work
 when the source sleeps or when sharing plan summaries is off.
 
-- Leave summaries off by default. Show the fields, destination, audience and
-  retention before separate approval on the source and VPS. Bind permission
+- Leave summaries off by default. Repeat Slice 2's disclosure for these
+  fields before separate approval on the source and VPS. Bind permission
   to one active activity grant and a fresh summary generation. Refuse a
   competing source. To switch, atomically retire the old generation and
   clear its data before accepting a newly approved source. Never elect an
@@ -365,17 +408,19 @@ when the source sleeps or when sharing plan summaries is off.
   shared view keyed by references. Label rows with their keys, omit text,
   comments and unavailable actions, and attach work only on exact matches.
   Plan status alone never creates a worker or proves a phase.
-- While enabled, schedule a fresh source read every 30 seconds, bypassing
+- While enabled, schedule a fresh source read every 20 seconds, bypassing
   the one-minute snapshot cache. Apply Slice 3's clock checks
   and expire the tree one minute from the successful source read. Neither
-  activity nor retries renew it. On read failure, missing index, omission,
-  expiry or restart, show unavailable or stale coverage and move live rows
+  activity nor retries renew it. A lost send leaves the deadline intact.
+  On explicit read failure, missing index, withdrawal, expiry or restart,
+  show unavailable or stale coverage and move live rows
   to project level. A valid empty read clears the tree. On summary revoke
   from either end, grant loss or reassignment, clear it and reject delayed
   updates under the old generation. Apply offline revocation as in Slice 2.
 
 **Verify** Exercise different plans on the two PCs, disabled sharing,
-concurrent source offers, reassignment during a send, expiry with continuing
+concurrent source offers, reassignment during a send, a lost update followed
+by recovery before expiry, explicit read failure, expiry with continuing
 activity, an unreadable or oversized plan set, a deleted slice and exact
 reattachment after recovery. Check summary-only revocation leaves activity
 intact and project removal clears both. Seed private text in every excluded
