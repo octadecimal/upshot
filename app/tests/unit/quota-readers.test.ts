@@ -218,36 +218,88 @@ test("Codex's answer counts also when it does not end by itself", async () => {
 
 // ---- Antigravity ----
 
-const left = (remainingPercent: unknown, resetsAt: unknown = SOON) => ({ remainingPercent, resetsAt });
-const GROUPS = { groups: { gemini: { five_hour: left(100), weekly: left(0, LATER) }, claude_gpt: { weekly: left(55, LATER) } } };
+const agyBucket = (window: string, remaining_fraction: unknown, reset_time: unknown = "2026-12-23T19:20:55Z") => ({
+  id: `gemini-${window}`, name: "Limit Remaining", description: "Models share this limit.", window, remaining_fraction, reset_time,
+});
+const disabled = { id: "3p-5h", name: "Five Hour Limit Remaining", description: "The weekly limit is used up.", window: "5h", remaining_fraction: 1, disabled: true };
+const group = (buckets: unknown[], name = "Gemini Models") => ({ name, description: "Models within this group", buckets });
+const usageReply = (groups: unknown[], status = "SUCCESS", name = "usage") => ({
+  conversation_id: "",
+  status,
+  response: "Gemini Models\tWeekly Limit Remaining\t22%\t2026-12-23T19:20:55Z",
+  duration_seconds: 0,
+  num_turns: 0,
+  usage: { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 0 },
+  command: { name, data: { description: "Within each group, models share limits.", groups } },
+});
+const weekly = agyBucket("weekly", 0.21607163548469543);
+const gemini = group([weekly, agyBucket("5h", 0.9823728799819946, "2026-12-20T02:46:50Z")]);
+const claudeWeekly = { ...agyBucket("weekly", 0, "2026-12-23T19:25:12Z"), id: "3p-weekly" };
+const GROUPS = usageReply([
+  gemini,
+  group([claudeWeekly, disabled], "Claude and GPT models"),
+]);
+const withBuckets = (...buckets: unknown[]) => usageReply([group(buckets)]);
 const settings = (fakes: FakeProviders, text: string) => {
   const file = join(fakes.home, ".gemini", "antigravity-cli", "settings.json");
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
 };
 
-test("Antigravity's groups are read in the form that its provider page states", async () => {
+test("Antigravity reads the limits from agy usage and omits disabled buckets", async () => {
   const fakes = fakeProviders();
   fakes.set("antigravity", { version: "agy version 1.6.1", reply: GROUPS });
-  assert.deepEqual(windowsOf(await read("antigravity", fakes)), [["antigravity:home:gemini", "five_hour 100", "weekly 0"], ["antigravity:home:claude_gpt", "weekly 55"]]);
+  const outcome = await read("antigravity", fakes);
+  assert.ok("reading" in outcome, JSON.stringify(outcome));
+  assert.deepEqual(outcome.reading.pools.map(({ id, windows }) => ({ id, windows })), [
+    { id: "antigravity:home:gemini", windows: [
+      { window: "weekly", remaining: 21.607163548469543, resetAt: Date.parse("2026-12-23T19:20:55Z") },
+      { window: "five_hour", remaining: 98.23728799819946, resetAt: Date.parse("2026-12-20T02:46:50Z") },
+    ] },
+    { id: "antigravity:home:claude_gpt", windows: [
+      { window: "weekly", remaining: 0, resetAt: Date.parse("2026-12-23T19:25:12Z") },
+    ] },
+  ]);
   assert.deepEqual(fakes.starts("antigravity").map(({ args }) => args), [["usage", "--json"]]);
+});
+
+test("Antigravity ignores a passed reset on a disabled bucket", async () => {
+  const fakes = fakeProviders();
+  const reply = usageReply([
+    gemini,
+    group([claudeWeekly, { ...disabled, reset_time: "2026-12-19T22:15:29Z" }], "Claude and GPT models"),
+  ]);
+  fakes.set("antigravity", { version: "1.6.1", reply });
+  assert.deepEqual(windowsOf(await read("antigravity", fakes)), [
+    ["antigravity:home:gemini", "weekly 21.607163548469543", "five_hour 98.23728799819946"],
+    ["antigravity:home:claude_gpt", "weekly 0"],
+  ]);
 });
 
 for (const [what, reply] of [
   ["rows", [{ group: "Gemini", remaining: "40%" }]],
   ["a text", "Gemini models: 40% left"],
-  ["no group", { groups: {} }],
-  ["a group that is not known", { groups: { other: { weekly: left(10) } } }],
-  ["a group without a limit", { groups: { gemini: {} } }],
-  ["another limit", { groups: { gemini: { weekly: left(10), monthly: left(10) } } }],
-  ["a count", { groups: { gemini: { weekly: { remaining: 12, resetsAt: SOON } } } }],
-  ["a field that is not known", { groups: { gemini: { weekly: { ...left(10), isPaused: true } } } }],
-  ["a percentage that is a text", { groups: { gemini: { weekly: left("10") } } }],
-  ["a reset that has passed", { groups: { gemini: { weekly: left(10, 5) } } }],
-  ["a reset in milliseconds", { groups: { gemini: { weekly: left(10, LATER * 1000) } } }],
-  ["a reset that no date has", { groups: { gemini: { weekly: left(10, 9_000_000_000_000) } } }],
-  ["a session that ends after days", { groups: { gemini: { five_hour: left(10, LATER) } } }],
-  ["a week that ends after eight days", { groups: { gemini: { weekly: left(10, NOW / 1000 + 8 * 86_400) } } }],
+  ["the old guessed format", { groups: { gemini: { weekly: { remainingPercent: 10, resetsAt: LATER } } } }],
+  ["an unsuccessful status", usageReply([group([weekly])], "ERROR")],
+  ["another command", usageReply([group([weekly])], "SUCCESS", "other")],
+  ["no group", usageReply([])],
+  ["a group that is not known", usageReply([group([weekly], "Other")])],
+  ["the same group twice", usageReply([group([weekly]), group([weekly])])],
+  ["a group without a limit", withBuckets()],
+  ["a group with only disabled limits", withBuckets(disabled)],
+  ["another limit", withBuckets(weekly, agyBucket("monthly", 0.1))],
+  ["the same window twice", withBuckets(weekly, { ...weekly, disabled: true })],
+  ["a count", withBuckets({ ...weekly, remaining_fraction: undefined, remaining: 12 })],
+  ["a field that is not known", withBuckets({ ...weekly, isPaused: true })],
+  ["a fraction that is text", withBuckets(agyBucket("weekly", "0.1"))],
+  ["a negative fraction", withBuckets(agyBucket("weekly", -0.1))],
+  ["a fraction above one", withBuckets(agyBucket("weekly", 1.1))],
+  ["a missing reset", withBuckets({ ...weekly, reset_time: undefined })],
+  ["a reset that has passed", withBuckets(agyBucket("weekly", 0.1, "2026-12-19T22:15:29Z"))],
+  ["a reset in milliseconds", withBuckets(agyBucket("weekly", 0.1, LATER * 1000))],
+  ["a reset that no date has", withBuckets(agyBucket("weekly", 0.1, "2026-12-32T19:20:55Z"))],
+  ["a session that ends after days", withBuckets(agyBucket("5h", 0.1))],
+  ["a week that ends after eight days", withBuckets(agyBucket("weekly", 0.1, "2026-12-27T22:15:30Z"))],
 ] as const) {
   test(`Antigravity gives no reading when it answers with ${what}`, async () => {
     const fakes = fakeProviders();
