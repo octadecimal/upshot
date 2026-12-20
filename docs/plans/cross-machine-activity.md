@@ -100,116 +100,19 @@ Rules:
 
 ### Slice 2: Remember a machine and its approved projects
 
-- **Status:** in progress
+- **Status:** merged in #303
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added CLI pairing, project approval and offline revocation for two installations
+using the owner-only device listener. Added private registration generations
+and a reset for restored installations. Synthetic reports exercise the encrypted
+channel independently of the combined dashboard.
 
-**Outcome** Establish a revocable, one-way channel for Decisions 1 and 2.
-This slice owns local commands, private storage, listener access and
-transport. Here A is the desktop receiver and B is the laptop sender.
-Test with fixture payloads before connecting the activity reader.
-
-**Changes for members** Pair the PCs once, name them distinctly and approve
-one or more projects on both. Check status, add another project by mutual
-approval or revoke any project or the whole relationship from either PC.
-New registrations stay private. No repeated pairing after normal restarts.
-
-- Persist one role per installation. Reject simultaneous sending and
-  receiving or a second destination even for different projects. Require
-  local revocation before switching. List expected senders per project,
-  including pending and offline ones. Revocation removes that sender from
-  the expected set without affecting other grants.
-- Define a receiver project by ID, generation and origin fingerprint.
-  Resolve it from a PC registration here, with an explicit receiver record
-  in Slice 4. A sender always uses a registration. Resolve one Git common
-  directory per registration. Use `origin`'s sole fetch URL, ignoring
-  other remotes. Match a fingerprint
-  of lowercase host and case-preserved repository path across standard
-  SSH and HTTPS forms, stripping credentials and a trailing `.git`.
-  Reject missing, ambiguous or unequal identities, including forks. Bind
-  the grant to both selections and that identity. Recheck before sending
-  and accepting. Worktrees share one identity. For aliases or renames,
-  explain the mismatch locally and require matching origins and reapproval.
-- Bind each registration to a private random generation. The registry
-  writer creates a fresh one on every new registration, even when the
-  server is down and the path yields the same project ID. Preserve it on
-  ordinary updates. Initialize legacy entries at approval. A missing or
-  changed generation invalidates an existing grant before it can resume.
-- A issues a short-lived, single-use invitation with its exact HTTPS origin,
-  public identity and random secret. Transfer privately to B's hidden
-  prompt or masked Machines field (Slice 6), outside chat, URLs, arguments
-  and logs. Verify TLS and A's installation proof. Confirm the peer
-  identities and matching project fingerprints locally on both PCs
-  before sending any activity.
-- Before sending a fingerprint, explain that a guessed repository name
-  can be checked against it. Show the destination, fields, retention and
-  audience, including paired devices and possible access by host admins
-  or the hosting provider. Approve export separately from local `t3-sync`.
-  Offer T3 samples only with both permissions. Bind the project's environment
-  digest to the authenticated sender only when its local reader verifies
-  its target. With sampling off or outside T3, share approved assignment
-  reports without inferring execution from the reporting PC.
-- Store pinned identities, direction, labels and individual grants atomically
-  in the app's private storage on both PCs. Keep private keys local. Discard
-  invitation secrets after pairing. Keep authentication, encryption and
-  revocation independent per sender and project grant. Fail closed on unsafe
-  or damaged state. Hold activity and session keys in memory only.
-  Use an established authenticated encryption protocol for reports so a
-  displaced proxy cannot read them.
-- Generate one random correlation key per receiver project generation.
-  Deliver it only inside each approved grant's protected channel, keeping
-  sender copies in memory. This lets the receiver compare exact attempts
-  across grants. The key grants no authority to publish, read reports or
-  impersonate another sender. Scope all joins to that generation. Destroy
-  the key when the project is removed.
-- Add explicit sender access to the device listener's route filter and
-  HTTP checks for pairing, authentication and write-only reporting. Retain
-  owner, origin and host checks. Accept only that project's grant. Browser,
-  phone and command tokens grant no publishing rights. Limit status in
-  authenticated acknowledgements to the sender's own grant, scoped to its
-  peer, project and generation. No dashboard reads or control. Reserve
-  peer lists and other grants for the receiver owner.
-  Restrict B to the verified tailnet origin on port 8443 and
-  fixed paths. Refuse redirects, public exposure and changed identities.
-  Bound request size, rate, time and retries. Isolate sessions, sequences,
-  rate limits and latest reports by project and authenticated sender.
-  Permit `node:https` only in one additional sender module in
-  `app/build/boundaries.ts`. Keep the outbound global bans in
-  `app/eslint.config.ts` and extend the boundary, HTTP and device tests.
-- On startup and after outages, retry with bounded backoff. Require fresh
-  mutual proof of pinned keys and current grants before sharing. Authenticate
-  supported versions and capabilities together. Select the highest common
-  supported version per feed. Without one, stop that feed, show “update
-  required” on both ends and never fall back to weaker checks. Bind each
-  report to a fresh session, grant generation and increasing sequence.
-  Reject replay across reconnects. Send fresh snapshots only, never a backlog.
-  Temporary outages pause sharing. Changed peer keys require new pairing.
-- Commit revocation locally even while offline. Cancel sends and clear
-  affected rows immediately on the revoking PC. Check current grants again
-  before applying in-flight work. Persist pending notifications only for
-  this installation's own revocations until acknowledged by the pinned
-  peer. Retry on contact without restoring export rights.
-  Unregistering or changing repository identity invalidates that project's
-  grant. Persist revocations across restart and re-registration. Restoring
-  access requires explicit fresh approval.
-- Exclude private dashboard state from clones and images. A restored
-  backup can roll back revocations undetectably. Provide an offline reset
-  before reconnecting a restored host. Rotate installation identity and
-  project generations, discard grants, keys, sessions and device pairings,
-  revoke old trust on peers and require new approvals.
-
-**Verify** Stub every off-machine call. Test wrong owner, origin, key,
-project, version and audience, reused invitations, replay, oversize input,
-timeouts and damaged storage. Restart both PCs and replay the last session.
-Test SSH against HTTPS, multiple remotes and clones, aliases and renames.
-Stop each server in turn, remove and re-register the same path offline,
-then restart. The old approval must fail even with an identical project ID.
-Revoke one of two projects offline and during a send, then revoke the peer.
-Test mixed versions, a second destination, conflicting roles and offline
-reset after restore. Prove only still-approved projects resume and disabled
-sharing sends nothing.
-Add no listener, Serve rule or privileges for a paired phone.
+Rules:
+- Bind each sharing grant to both approved registration generations and the matching origin fingerprint. A new registration always gets a fresh generation.
+- Keep machine publishing on its own authenticated, write-only routes. Existing browser and local command sessions grant no publishing authority.
+- Keep sessions, reports and sender correlation keys in memory. Scope receiver correlations to one project generation.
+- Commit revocations locally and exchange them with the pinned peer on contact. Reset a restored installation offline before using it again.
 
 ### Slice 3: Combine live work on PC and paired devices
 
