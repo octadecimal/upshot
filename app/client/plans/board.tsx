@@ -56,7 +56,7 @@ function Card({ slice, view: { project } }: { slice: Slice; view: View }) {
     <SliceLink className="flex flex-col gap-1 rounded-lg border border-edge bg-panel px-2.5 py-2 -outline-offset-2 hover:border-edge-strong aria-[current=true]:border-mint phone:text-[0.9375rem]" slice={slice.ref}>
       <span className="font-mono text-xs text-dim">{slice.ref}</span>{" "}
       <span className="font-medium">{slice.title}</span>{" "}
-      <StatusTag slice={slice} tasks={project.tasks} />
+      <StatusTag project={project} slice={slice} />
     </SliceLink>
   );
 }

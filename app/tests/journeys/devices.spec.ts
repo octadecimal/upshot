@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, type Page } from "@playwright/test";
 
+import { idOf } from "../../demo/project.ts";
+import { type AgentSession, Inbox } from "../../server/inbox/index.ts";
 import { opened } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound } from "./checks.ts";
 import { serveBrowser, test } from "./demo-site.ts";
@@ -49,6 +53,22 @@ test("pair on the private network, see a live change and lose access on removal 
   await opened(page);
   const token = await page.evaluate("JSON.parse(localStorage.getItem('upshot.sign-in')).token");
   expect(urls.some((url) => url.includes(code) || url.includes(String(token)))).toBe(false);
+  const inbox = new Inbox(demo.data.database, demo.data.now);
+  const agent: AgentSession = { id: randomUUID(), provider: "claude" };
+  inbox.addSession(agent, randomUUID());
+  inbox.ask(agent, { projectId: idOf(0xa1), plan: "sync.md", sliceRef: "sync/3", text: "Which record should we keep?", detail: null, options: [], allowText: true, answerIn: "dashboard" });
+  await page.goto(new URL("/needs-you", demo.address).href);
+  await page.getByRole("link", { name: /Which record should we keep/ }).click();
+  await page.getByRole("textbox", { name: "Your answer" }).fill("Keep both records.");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByRole("region", { name: "Your reply" })).toContainText("Keep both records.");
+  const taken = inbox.take(agent, null).replies;
+  expect(taken).toMatchObject([{ reply: { body: { note: "Keep both records." } } }]);
+  expect(inbox.take(agent, null).replies).toEqual([]);
+  for (const { reply } of taken) inbox.finish(agent, reply.id, "Both saved.");
+  await expect(page.getByRole("region", { name: "What the agent did" })).toContainText("Both saved.");
+  await page.goto(new URL("/needs-you", demo.address).href);
+  await opened(page);
   const overview = demo.data.sections.get("overview");
   if (overview?.name !== "overview") throw new Error("No overview");
   demo.data.sections.set({ name: "overview", data: { ...overview.data, activeCount: { coverage: "complete", verified: 33 } } });

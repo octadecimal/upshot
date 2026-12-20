@@ -35,8 +35,8 @@ resuming a workflow. Invoke skills as the provider file states.
 ## Choose the entry point
 
 For a dashboard, project view, registration, or refresh request, follow
-the [read-only dashboard guide](../../docs/work-dashboard.md). Use the
-same snapshot in chat when the browser is unavailable.
+the [dashboard guide](../../docs/work-dashboard.md). Open the live app for a
+dashboard request. Use `dashboard snapshot` for chat or when a browser is unavailable.
 
 Resolve current intent, including on resume, before starting a workflow. Honor
 explicit skill calls. Plan calls that ask to explore use Brainstorm's guidance

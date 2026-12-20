@@ -4,7 +4,7 @@ const PROCESSES = /(?:processes|quota)\.spec\.ts/;
 const SIGN_IN = /sign-in\.spec\.ts/;
 /** The sign-in rests on browser behavior, so it is tested in Firefox too. On Windows, only where Playwright's own copy was asked for. */
 const hasFirefox = process.platform !== "win32" || process.env["PLAYWRIGHT_BROWSERS_PATH"] !== undefined;
-const chromium = process.platform === "win32" ? { channel: "msedge" } : {};
+const chromium = process.platform === "win32" && process.env["PLAYWRIGHT_BROWSERS_PATH"] === undefined ? { channel: "msedge" } : {};
 
 /**
  * Browser journeys over a fresh build in `.build/`. Windows uses its installed Edge, so nothing is
@@ -14,6 +14,9 @@ export default defineConfig({
   testDir: "journeys",
   outputDir: "../test-results",
   forbidOnly: process.env["CI"] !== undefined,
+  // Hosted Windows runners sometimes stall all workers for 40–60 seconds about ten minutes into a job.
+  // Give setup time to recover. The list reporter still reports a test that needed the retry as flaky.
+  ...(process.platform === "win32" && process.env["CI"] !== undefined ? { timeout: 90_000, retries: 1 } : {}),
   fullyParallel: true,
   reporter: "list",
   projects: [

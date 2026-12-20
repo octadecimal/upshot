@@ -115,12 +115,10 @@ The other rules on this page stay true until the slice that changes them merges:
   there are at most 800. The same test holds a budget for `app/` and `dist/`. Only
   the user's review raises a limit.
 - `dist/` holds built files, and nobody edits them by hand. Only Slices 1, 7, 17, 19
-  and 20 and the releases from 4.0.0 on commit a build. A 3.x release leaves `dist/`
-  alone, and it ships the last preview build.
-- The preview for a dashboard change is `dashboard serve`, until
-  [Slice 17](docs/plans/dashboard-4.md#slice-17-cutover-to-the-new-dashboard).
-  Work on the 4.0 app previews with `dashboard next --demo` once Slice 4 adds
-  it, never with a member's data.
+  and 20 and releases commit a build. A release rebuilds `dist/` after the
+  version bump with `npm run build -- --dist` in `app/`.
+- Preview the dashboard with `dashboard serve --demo` from the committed build
+  or `npm run demo` in `app/` after a fresh build. Never use a member's data.
 
 ## Validation
 
@@ -145,5 +143,5 @@ The other rules on this page stay true until the slice that changes them merges:
 - Skills and references are prose. Verify a changed decision with the
   [behavior scenarios](tests/scenarios.md), not only with the package tests.
 - Whenever a change is made to the dashboard, run
-  `node tools/upshot.mjs dashboard serve` and include a clickable link to the
+  `node tools/upshot.mjs dashboard serve --demo` and include a clickable link to the
   preview URL in the reply so the user can inspect it directly.

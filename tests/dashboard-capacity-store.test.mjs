@@ -737,13 +737,13 @@ test('CLI supports capacity save/list/clear, isolates --insights opt-in, and sep
     version: 1, strategy: 'quality', pin: { subscriptionId: 'private-sub-marker' },
   }));
 
-  // Ordinary snapshot includes persisted capacity but NEVER includes personal insights (stdout or staged HTML)
-  const ordinary = json('snapshot', '--stage');
+  // Ordinary snapshot includes persisted capacity but NEVER includes personal insights
+  assert.match(command('snapshot', '--stage').stderr, /upshot dashboard serve/);
+  const ordinary = json('snapshot');
   assert.equal(ordinary.snapshot.insights, undefined);
   assert.ok(ordinary.snapshot.pools.some(p => p.groupId === 'claude-subscription:acct-a' && p.remaining === 65));
   assert.ok(ordinary.snapshot.pools.some(p => p.groupId === 'antigravity:acct-a:gemini' && p.remaining === 85));
-  const stagedHtml = readFileSync(join(ordinary.sessionDir, 'content', 'dashboard.html'), 'utf8');
-  assert.doesNotMatch(stagedHtml, /private-sub-marker/);
+  assert.doesNotMatch(JSON.stringify(ordinary), /private-sub-marker/);
 
   // Explicit --insights opts in to insights on CLI snapshot
   const withInsights = json('snapshot', '--insights');
@@ -761,7 +761,8 @@ test('CLI supports capacity save/list/clear, isolates --insights opt-in, and sep
   assert.ok(liveMerged.snapshot.pools.some(p => p.groupId === 'antigravity:acct-a:gemini' && p.remaining === 85));
 
   // Explicit --synthetic isolates demo snapshot from persisted capacity and rejects --insights
-  const synthetic = json('snapshot', '--observations', liveObs, '--synthetic');
+  assert.match(command('snapshot', '--synthetic').stderr, /Use --demo/);
+  const synthetic = json('snapshot', '--observations', liveObs, '--demo');
   assert.deepEqual(synthetic.snapshot.pools, []);
   assert.equal(synthetic.snapshot.capacitySource, 'unavailable');
   assert.equal(synthetic.snapshot.insights, undefined);

@@ -8,9 +8,9 @@ Upshot is a plugin for coding agents. Compare designs, split a feature into pull
 
 <p align="center"><a href="#get-started">Get started</a> · <a href="#build-in-parallel">Parallel builds</a> · <a href="#test-driven-development">TDD</a> · <a href="#choose-models-automatically">Model selection</a> · <a href="#all-16-skills">Skills</a> · <a href="#documentation">Documentation</a></p>
 
-[![Atlas Command Center dashboard showing active tasks in the telemetry strip, segmented Codex, Claude, and Google AI capacity gauges, an interactive Timeline, and the sticky Routing inspector where Astra took over empty-state review from Fable](assets/readme/atlas-project.png)](assets/readme/atlas-project.png)
+[![Timeline in the demo. Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it.](assets/readme/atlas-project.png)](assets/readme/atlas-project.png)
 
-*Command Center dashboard with sample data. Gemini builds CSV export and tests Search filters while Astra reviews Empty states after Fable reached its limit.*
+*The demo shows a question about conflicting edits. Answer it from Timeline or find it in Needs you.*
 
 We used Upshot to plan and coordinate its own 3.0 build. Of the 16 slices in the [plan](docs/plans/upshot-routing.md), nine could start independently. Follow the [dashboard PR](https://github.com/octadecimal/upshot/pull/106) and the [merged PR history](https://github.com/octadecimal/upshot/pulls?q=is%3Apr+is%3Amerged).
 <a name="how-it-works"></a>
@@ -163,15 +163,15 @@ The incoming coordinator checks that the prior owner has stopped before starting
 
 > Register this repository and show me the dashboard.
 
-Ask in chat which projects need attention, or inspect Overview, List, Board, Graph, Timeline, Insights, and Settings in the local dashboard. Only projects you register appear in the global view, tracked repository files stay read-only, and code or plan changes happen in chat. See [more dashboard views](docs/work-dashboard.md#dashboard-views).
+Run `upshot dashboard` to open the live page, or `upshot dashboard --demo` to try invented projects. Read plans, follow work and answer questions across registered projects. Quota readers, phone access and starting at login are optional. See the [dashboard guide](docs/work-dashboard.md#dashboard-views).
 
-[![Atlas Command Center Board showing slices grouped by status with a docked inspector on Share links, which is authorized and waiting for Saved views to merge.](assets/readme/atlas-board.png)](assets/readme/atlas-board.png)
+[![Board in the demo. Atlas has three slices in progress. One needs an answer before the blocked retry work can proceed.](assets/readme/atlas-board.png)](assets/readme/atlas-board.png)
 
-*Board view with sample plans. Saved views is authorized and ready, while Share links waits on Saved views in the docked inspector.*
+*In the demo, the merge rules need your answer. Background retries depend on that decision.*
 
-[![Atlas Command Center Insights panel showing local learning 95% Wilson confidence intervals, effective routing policy stack with timed override, and curated model profiles.](assets/readme/atlas-insights.png)](assets/readme/atlas-insights.png)
+[![Insights in the demo. Compare first-try acceptance within each kind of work and see which routing rules apply.](assets/readme/atlas-insights.png)](assets/readme/atlas-insights.png)
 
-*Insights panel with sample data. Local learning tracks first-pass acceptance with 95% Wilson intervals beside the merged routing policy and curated model profiles.*
+*Insights groups recorded outcomes by kind of work. The ranges show how much confidence to place in each result.*
 <a name="install"></a>
 
 ## <img src="assets/readme/icons/start.svg" width="32" alt="">Get started
@@ -285,7 +285,7 @@ With optional [T3 Code](https://t3.codes), you can assign work across providers,
 <a href="assets/readme/threads.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/threads-phone.png"><img src="assets/readme/threads.png" width="850" alt="Example parallel threads and checks. CSV writer PR #41 passed its tests while export dialog PR #42 is still running tests."></picture></a>
 
 ## <img src="assets/readme/icons/requirements.svg" width="32" alt="">Requirements
-Node.js 24+, Python 3.12+, and Git for repository work. Runtime helpers use standard libraries. For previews, use Chrome or Edge 123+, Firefox 120+, or Safari 17.5+. GitHub delivery needs an authenticated GitHub tool or `gh`.
+Node.js 24+, Python 3.12+, and Git for repository work. The dashboard bundles its dependencies. For the dashboard and previews, use Chrome or Edge 123+, Firefox 120+, or Safari 17.5+. GitHub delivery needs an authenticated GitHub tool or `gh`.
 <a name="what-it-runs-on-your-machine"></a>
 
 ## <img src="assets/readme/icons/docs.svg" width="32" alt="">Documentation

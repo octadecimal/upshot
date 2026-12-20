@@ -1,5 +1,5 @@
-import { C as strictObject, E as tuple, O as unknown, S as record, _ as literal, b as object, f as array, g as lazy, h as int, k as url, l as datetime, m as discriminatedUnion, p as boolean, u as _enum, w as string, y as number } from "./zod.mjs";
-import { _ as privateDirectory, c as readObservations, i as isLocalPath, o as runGitText, r as buildSliceSnapshot, s as safePlanSource, t as buildDashboardSnapshot, u as readPersistedCapacity, v as readLocalJson } from "./library.mjs";
+import { C as strictObject, E as tuple, O as unknown, S as record, _ as lazy, b as number, f as array, h as int, k as url, l as datetime, m as discriminatedUnion, p as boolean, u as _enum, v as literal, w as string, x as object } from "./zod.mjs";
+import { D as readLocalJson, E as privateDirectory, a as buildDashboardSnapshot, c as buildSliceSnapshot, d as runGitText, f as safePlanSource, l as isLocalPath, p as readObservations, v as readPersistedCapacity } from "./library.mjs";
 import { t as Ir } from "./marked.mjs";
 import fs, { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
@@ -43,6 +43,113 @@ function lineSchema(longest) {
 }
 function textSchema(longest) {
 	return string().trim().min(1).max(longest).regex(/^(?:\P{Cc}|[\t\n\r])*$/u);
+}
+
+// shared/quota.ts
+const quotaWindowSchema = object({
+	window: string().nullable(),
+	remaining: number().nullable(),
+	reserved: number().nullable(),
+	available: number().nullable(),
+	unit: string().nullable(),
+	observedAt: timeSchema.nullable(),
+	resetAt: timeSchema.nullable(),
+	stale: boolean()
+});
+const WINDOWS = /* @__PURE__ */ new Map([
+	["five_hour", "session"],
+	["300 min", "session"],
+	["seven_day", "week"],
+	["10080 min", "week"],
+	["weekly", "week"]
+]);
+function windowName(window) {
+	return window === null ? "limit" : WINDOWS.get(window) ?? window;
+}
+const quotaPoolSchema = object({
+	id: string(),
+	provider: providerSchema,
+	name: string().nullable(),
+	subscription: string().nullable(),
+	windows: array(quotaWindowSchema)
+});
+const readerProviderSchema = _enum([
+	"codex",
+	"claude",
+	"antigravity"
+]);
+const READER_PROVIDERS = readerProviderSchema.options;
+const readerProblemSchema = _enum([
+	"not-installed",
+	"unsupported-install",
+	"unknown-version",
+	"old-version",
+	"signed-out",
+	"no-subscription",
+	"too-slow",
+	"failed",
+	"unknown-reply",
+	"spent",
+	"unproven"
+]);
+const quotaReaderSchema = object({
+	provider: readerProviderSchema,
+	state: _enum([
+		"off",
+		"on",
+		"stopped"
+	]),
+	problem: readerProblemSchema.nullable(),
+	needs: string().nullable(),
+	triedAt: timeSchema.nullable(),
+	readAt: timeSchema.nullable()
+});
+const quotaSectionSchema = object({
+	coverage: _enum([
+		"available",
+		"partial",
+		"unavailable"
+	]),
+	pools: array(quotaPoolSchema),
+	readers: array(quotaReaderSchema).optional()
+});
+const scopeSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/);
+const enableReaderSchema = strictObject({
+	provider: readerProviderSchema,
+	scope: scopeSchema.optional(),
+	canSpendCredits: boolean().optional()
+}).refine(({ provider, canSpendCredits }) => provider === "claude" || canSpendCredits === void 0);
+const disableReaderSchema = strictObject({ provider: readerProviderSchema });
+const readerSettingsSchema = object({ readers: array(object({
+	...quotaReaderSchema.shape,
+	scope: string().nullable(),
+	scopes: array(string()),
+	credits: object({
+		canSpend: boolean(),
+		at: timeSchema,
+		until: timeSchema
+	}).nullable()
+})) });
+const PROGRAMS = {
+	codex: "Codex",
+	claude: "Claude Code",
+	antigravity: "The Antigravity CLI"
+};
+function describeReaderProblem({ provider, problem, needs }) {
+	const program = PROGRAMS[provider];
+	switch (problem) {
+		case "not-installed": return `${program} was not found on this PC's search path.`;
+		case "unsupported-install": return `${program} is installed in a way that Upshot cannot start without a shell.`;
+		case "unknown-version": return `${program} gave no version that Upshot can read, so it was not asked.`;
+		case "old-version": return `${program} needs version ${needs ?? "unknown"} or later. Update it, then turn the reader on again.`;
+		case "signed-out": return `${program} is not signed in.`;
+		case "no-subscription": return `${program} is signed in without a subscription, so it has no limits to read.`;
+		case "too-slow": return `${program} took too long and was ended.`;
+		case "failed": return `${program} ended with an error. It may need a new sign-in.`;
+		case "unknown-reply": return `${program} gave a reply in a form that Upshot does not know, so nothing was read from it.`;
+		case "spent": return `${program} used the model to answer, which costs quota or money. The reader turned itself off.`;
+		case "unproven": return `${program} did not show that its answer was free. The reader turned itself off.`;
+	}
 }
 
 // shared/plan.ts
@@ -1078,113 +1185,6 @@ function overviewOf(projects) {
 	};
 }
 
-// shared/quota.ts
-const quotaWindowSchema = object({
-	window: string().nullable(),
-	remaining: number().nullable(),
-	reserved: number().nullable(),
-	available: number().nullable(),
-	unit: string().nullable(),
-	observedAt: timeSchema.nullable(),
-	resetAt: timeSchema.nullable(),
-	stale: boolean()
-});
-const WINDOWS = /* @__PURE__ */ new Map([
-	["five_hour", "session"],
-	["300 min", "session"],
-	["seven_day", "week"],
-	["10080 min", "week"],
-	["weekly", "week"]
-]);
-function windowName(window) {
-	return window === null ? "limit" : WINDOWS.get(window) ?? window;
-}
-const quotaPoolSchema = object({
-	id: string(),
-	provider: providerSchema,
-	name: string().nullable(),
-	subscription: string().nullable(),
-	windows: array(quotaWindowSchema)
-});
-const readerProviderSchema = _enum([
-	"codex",
-	"claude",
-	"antigravity"
-]);
-const READER_PROVIDERS = readerProviderSchema.options;
-const readerProblemSchema = _enum([
-	"not-installed",
-	"unsupported-install",
-	"unknown-version",
-	"old-version",
-	"signed-out",
-	"no-subscription",
-	"too-slow",
-	"failed",
-	"unknown-reply",
-	"spent",
-	"unproven"
-]);
-const quotaReaderSchema = object({
-	provider: readerProviderSchema,
-	state: _enum([
-		"off",
-		"on",
-		"stopped"
-	]),
-	problem: readerProblemSchema.nullable(),
-	needs: string().nullable(),
-	triedAt: timeSchema.nullable(),
-	readAt: timeSchema.nullable()
-});
-const quotaSectionSchema = object({
-	coverage: _enum([
-		"available",
-		"partial",
-		"unavailable"
-	]),
-	pools: array(quotaPoolSchema),
-	readers: array(quotaReaderSchema).optional()
-});
-const scopeSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/);
-const enableReaderSchema = strictObject({
-	provider: readerProviderSchema,
-	scope: scopeSchema.optional(),
-	canSpendCredits: boolean().optional()
-}).refine(({ provider, canSpendCredits }) => provider === "claude" || canSpendCredits === void 0);
-const disableReaderSchema = strictObject({ provider: readerProviderSchema });
-const readerSettingsSchema = object({ readers: array(object({
-	...quotaReaderSchema.shape,
-	scope: string().nullable(),
-	scopes: array(string()),
-	credits: object({
-		canSpend: boolean(),
-		at: timeSchema,
-		until: timeSchema
-	}).nullable()
-})) });
-const PROGRAMS = {
-	codex: "Codex",
-	claude: "Claude Code",
-	antigravity: "The Antigravity CLI"
-};
-function describeReaderProblem({ provider, problem, needs }) {
-	const program = PROGRAMS[provider];
-	switch (problem) {
-		case "not-installed": return `${program} was not found on this PC's search path.`;
-		case "unsupported-install": return `${program} is installed in a way that Upshot cannot start without a shell.`;
-		case "unknown-version": return `${program} gave no version that Upshot can read, so it was not asked.`;
-		case "old-version": return `${program} needs version ${needs ?? "unknown"} or later. Update it, then turn the reader on again.`;
-		case "signed-out": return `${program} is not signed in.`;
-		case "no-subscription": return `${program} is signed in without a subscription, so it has no limits to read.`;
-		case "too-slow": return `${program} took too long and was ended.`;
-		case "failed": return `${program} ended with an error. It may need a new sign-in.`;
-		case "unknown-reply": return `${program} gave a reply in a form that Upshot does not know, so nothing was read from it.`;
-		case "spent": return `${program} used the model to answer, which costs quota or money. The reader turned itself off.`;
-		case "unproven": return `${program} did not show that its answer was free. The reader turned itself off.`;
-	}
-}
-
 // server/builder/projection.ts
 const fieldsSchema = record(string(), unknown());
 const rowsSchema = array(fieldsSchema);
@@ -1499,4 +1499,4 @@ function hasNoPlansFolder(path) {
 	}
 }
 
-export { planTextQuerySchema as A, describeBuild as B, paragraphKey as C, planDocumentSchema as D, planContentSchema as E, providerSchema as F, sliceRefSchema as I, textSchema as L, hashSchema as M, lineSchema as N, planReadSchema as O, planNameSchema as P, timeSchema as R, isSameSource as S, plainText as T, projectSectionSchema as _, describeReaderProblem as a, versionKey as b, quotaPoolSchema as c, readerProblemSchema as d, readerProviderSchema as f, overviewSectionSchema as g, overviewOf as h, READER_PROVIDERS as i, countSchema as j, planSourceSchema as k, quotaReaderSchema as l, windowName as m, readPlanSet as n, disableReaderSchema as o, scopeSchema as p, pathCleaner as r, enableReaderSchema as s, answer as t, quotaSectionSchema as u, isRegistered as v, paragraphSchema as w, readPlan as x, loadedPlansSchema as y, readBuildInfo as z };
+export { readerProviderSchema as A, timeSchema as B, describeReaderProblem as C, quotaReaderSchema as D, quotaPoolSchema as E, lineSchema as F, describeBuild as H, planNameSchema as I, providerSchema as L, windowName as M, countSchema as N, quotaSectionSchema as O, hashSchema as P, sliceRefSchema as R, READER_PROVIDERS as S, enableReaderSchema as T, readBuildInfo as V, planContentSchema as _, overviewSectionSchema as a, planSourceSchema as b, readRegistrations as c, versionKey as d, readPlan as f, plainText as g, paragraphSchema as h, overviewOf as i, scopeSchema as j, readerProblemSchema as k, storeFolder as l, paragraphKey as m, readPlanSet as n, projectSectionSchema as o, isSameSource as p, pathCleaner as r, isRegistered as s, answer as t, loadedPlansSchema as u, planDocumentSchema as v, disableReaderSchema as w, planTextQuerySchema as x, planReadSchema as y, textSchema as z };

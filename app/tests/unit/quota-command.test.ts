@@ -49,7 +49,7 @@ test("before anything is turned on, nothing is started or created, and the statu
   assert.deepEqual([pools, readers.map(({ state }) => state)], [[], ["off", "off", "off"]]);
   const { stdout } = await quota(fakes, "status");
   assert.match(stdout, /Codex: off.*\nClaude: off.*\nAntigravity: off/);
-  assert.match(stdout, /upshot dashboard next quota enable <provider>/);
+  assert.match(stdout, /upshot dashboard quota enable <provider>/);
   for (const provider of ["codex", "claude", "antigravity"] as const) assert.deepEqual(fakes.starts(provider), []);
   assert.ok(!existsSync(join(fakes.home, ".upshot-dashboard")));
 });

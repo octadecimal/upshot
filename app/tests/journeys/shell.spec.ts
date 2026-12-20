@@ -2,7 +2,8 @@ import { expect, mergeTests, type Page } from "@playwright/test";
 
 import { PARENTS } from "../../client/frame/links.ts";
 import { idOf } from "../../demo/project.ts";
-import { connection, opened } from "./built-server.ts";
+import { readBuildInfo } from "../../server/build-info/index.ts";
+import { BUILD, connection, opened } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
 import { rename, setReady, test as served } from "./demo-site.ts";
 
@@ -162,7 +163,8 @@ test.describe("on a phone", () => {
     const opener = page.getByRole("link", { name: "Connection: Demo" });
     await opener.click();
     await expect(page.getByRole("dialog", { name: "Connection" })).toBeVisible();
-    await expect(page.getByText(/^Version 4\.0\.0\S*, build [0-9a-f]{12}$/)).toBeVisible();
+    const { version, build } = readBuildInfo(BUILD);
+    await expect(page.getByText(`Version ${version}, build ${build}`, { exact: true })).toBeVisible();
     await expectSound(page, "the connection sheet");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();

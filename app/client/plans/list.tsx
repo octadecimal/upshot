@@ -59,7 +59,7 @@ function Plan({ plan: { title, merged, total, inProgress }, slices, view }: { pl
             >
               <span className="w-28 flex-none font-mono text-xs text-dim phone:w-auto phone:flex-1">{slice.ref}</span>{" "}
               <span className="min-w-0 flex-1 phone:order-last phone:basis-full phone:text-[0.9375rem]">{slice.title}</span>{" "}
-              <StatusTag slice={slice} tasks={view.project.tasks} />
+              <StatusTag project={view.project} slice={slice} />
             </SliceLink>
           </li>
         ))}

@@ -20,7 +20,7 @@ export function Contents({ view, replace = false }: { view: View; replace?: bool
               to={headingLink(view, anchor)}
             >
               {slice === null ? null : <StageMark stage={stageOf(view, slice)} />}
-              <span className="min-w-0 flex-1 truncate phone:whitespace-normal">{title}{slice === null ? null : <span className="hidden text-compact text-sub phone:block">{capital(slice.state)}</span>}</span>
+              <span className="min-w-0 flex-1 truncate phone:whitespace-normal">{title}{slice === null ? null : <span className="hidden text-compact text-sub phone:block">{view.questions.get(slice.ref)?.label ?? capital(slice.state)}</span>}</span>
               {count === 0 ? null : <b className="font-mono text-xs text-amber"><span className="sr-only">, open comments: </span>{count}</b>}
             </Link>
           </li>

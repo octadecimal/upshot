@@ -99,13 +99,16 @@ export async function unlessStopping<Result>(request: () => Promise<Result>): Pr
 }
 
 /** Asks again until there is a result, or gives null when the deadline passed. */
-export async function waitFor<Result>(deadline: number, look: () => Promise<Result | null>): Promise<Result | null> {
+export async function waitFor<Result>(deadline: number, look: (remaining: number) => Promise<Result | null>): Promise<Result | null> {
   const end = performance.now() + deadline;
   for (;;) {
-    const result = await look();
+    const remaining = end - performance.now();
+    if (remaining <= 0) return null;
+    const result = await look(remaining);
     if (result !== null) return result;
-    if (performance.now() >= end) return null;
-    await pause(LOOK_AGAIN);
+    const left = end - performance.now();
+    if (left <= 0) return null;
+    await pause(Math.min(LOOK_AGAIN, left));
   }
 }
 

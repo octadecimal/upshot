@@ -268,7 +268,6 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
   const { readObservations } = await import('../tools/dashboard/observations.mjs');
   const { openRegistry } = await import('../tools/dashboard/registry.mjs');
   const { buildDashboardSnapshot } = await import('../tools/dashboard/snapshot.mjs');
-  const { sanitizeOverlayEvidence } = await import('../tools/dashboard/stage.mjs');
 
   const t0 = Date.parse('2026-12-18T12:00:00Z');
   const sessionA = 'raw-codex-session-id-alpha';
@@ -391,7 +390,7 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
     assert.equal(storedRaw.includes(forbidden), false, `stored observation leaked ${forbidden}`);
   }
 
-  // Verify readObservations + snapshot + stage parity.
+  // Verify readObservations + snapshot parity.
   const registry = openRegistry(home);
   const obs = readObservations(registry.store, registry.list(), t0 + 5000);
   const projectObs = obs.projects[0];
@@ -420,11 +419,6 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
   const detachedAttempt = projectObs.assignments.find(a => a.title === 'Codex session');
   assert.ok(detachedAttempt, 'detached HEAD should fall back to "Codex session"');
 
-  const stagedOverlay = sanitizeOverlayEvidence({ observedAt: t0 + 5000, projects: obs.projects }, registry.list(), t0 + 5000);
-  assert.equal(
-    stagedOverlay.projects[0].assignments.find(a => a.attemptId === `codex-${hashA}-t000004`).harness,
-    'codex',
-  );
 
   const snap = buildDashboardSnapshot(registry.list(), obs, undefined, t0 + 5000);
   const projSnap = snap.projects[0];

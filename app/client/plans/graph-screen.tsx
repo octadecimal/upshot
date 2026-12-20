@@ -237,7 +237,7 @@ function Node({ slice, view, relation, external = [], tabIndex = 0, onFocus }: N
     >
       <span className="truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
       <span className="line-clamp-2 text-compact/[1.35] font-medium">{slice.title}</span>{" "}
-      <span className="mt-auto flex items-center gap-2 overflow-hidden"><StatusTag isShort slice={slice} tasks={view.project.tasks} /></span>
+      <span className="mt-auto flex items-center gap-2 overflow-hidden"><StatusTag isShort project={view.project} slice={slice} /></span>
       {external.length === 0 ? null : (
         <span className="truncate text-2xs text-sub">
           {" "}Also waits for {external.map(({ ref, merged }) => `${ref} (${merged ? "merged" : "waiting"})`).join(", ")}
