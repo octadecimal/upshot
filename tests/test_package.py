@@ -32,7 +32,7 @@ EXPECTED_SKILLS = {
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
     "upshot-author-skills", "upshot-update", "upshot-init",
 }
-EXPECTED_VERSION = "3.5.0"
+EXPECTED_VERSION = "4.0.0"
 README_HEADING = (
     '<h1 align="center"><picture>'
     '<source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png">'

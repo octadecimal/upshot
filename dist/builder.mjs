@@ -3601,11 +3601,13 @@ function normalizePathWithoutFs(rawPath) {
 	if (/^[\\/]{2}/.test(rawPath)) return rawPath.replace(/[\\/]+$/, "");
 	return normalize(rawPath).replace(/[\\/]+$/, "");
 }
-function parseWorktreePorcelainZ(raw) {
+function parseWorktreePorcelainZ(raw, strict = false) {
+	if (strict && (typeof raw !== "string" || !raw.endsWith("\0\0") || raw.includes("�"))) throw new Error("Incomplete worktree list.");
 	if (typeof raw !== "string" || !raw) return [];
 	const stanzas = [];
 	let current = null;
-	for (const token of raw.split("\0")) {
+	for (const token of raw.replace(/\0$/, "").split("\0")) {
+		if (strict && !current && !token.startsWith("worktree ")) throw new Error("Missing worktree header.");
 		if (token === "") {
 			if (current) {
 				stanzas.push(current);
@@ -3614,6 +3616,7 @@ function parseWorktreePorcelainZ(raw) {
 			continue;
 		}
 		if (token.startsWith("worktree ")) {
+			if (strict && current) throw new Error("Missing worktree separator.");
 			if (current) stanzas.push(current);
 			current = {
 				path: token.slice(9),
@@ -3627,12 +3630,25 @@ function parseWorktreePorcelainZ(raw) {
 			continue;
 		}
 		if (!current) continue;
-		if (token.startsWith("HEAD ")) current.headOid = token.slice(5);
-		else if (token.startsWith("branch ")) current.branchRef = token.slice(7);
-		else if (token === "detached") current.detached = true;
-		else if (token === "bare") current.bare = true;
-		else if (token === "locked" || token.startsWith("locked ")) current.locked = true;
-		else if (token === "prunable" || token.startsWith("prunable ")) current.prunable = true;
+		if (token.startsWith("HEAD ")) {
+			if (strict && current.headOid !== null) throw new Error("Duplicate HEAD.");
+			current.headOid = token.slice(5);
+		} else if (token.startsWith("branch ")) {
+			if (strict && current.branchRef !== null) throw new Error("Duplicate branch.");
+			current.branchRef = token.slice(7);
+		} else if (token === "detached") {
+			if (strict && current.detached) throw new Error("Duplicate detached flag.");
+			current.detached = true;
+		} else if (token === "bare") {
+			if (strict && current.bare) throw new Error("Duplicate bare flag.");
+			current.bare = true;
+		} else if (token === "locked" || token.startsWith("locked ")) {
+			if (strict && current.locked) throw new Error("Duplicate lock.");
+			current.locked = true;
+		} else if (token === "prunable" || token.startsWith("prunable ")) {
+			if (strict && current.prunable) throw new Error("Duplicate prune flag.");
+			current.prunable = true;
+		} else if (strict) throw new Error("Unknown worktree field.");
 	}
 	if (current) stanzas.push(current);
 	return stanzas;
@@ -6942,4 +6958,4 @@ function hasNoPlansFolder(path) {
 	}
 }
 
-export { clearCapacity as $, getPlanHistoryCacheStats as A, scopeSchema as At, readObservations as B, readBuildInfo$1 as Bt, MAX_WORKTREES as C, disableReaderSchema as Ct, renderSliceBrowser as D, quotaSectionSchema as Dt, buildSliceSnapshot as E, quotaReaderSchema as Et, loadProjectPlans as F, planNameSchema as Ft, setActivityHooks as G, sanitizeMilestone as H, resolveDisabledFilterConfigArgs as I, providerSchema as It, deregisterCodexHooks as J, setClaudeActivityHook as K, safePlanSource as L, sliceRefSchema as Lt, parseGitLogRawZ as M, countSchema as Mt, prSetKey as N, hashSchema as Nt, runSliceBrowser as O, readerProblemSchema as Ot, readPlanHistory as P, lineSchema as Pt, CAPACITY_PRUNE_AGE_MS as Q, mergeAttempt as R, textSchema as Rt, summarizeLearningOutcomes as S, describeReaderProblem as St, parseWorktreePorcelainZ as T, quotaPoolSchema as Tt, readHooksConfig as U, sanitizeAttempt as V, describeBuild as Vt, resolveHooksStatus as W, isUpshotCodexHookEntry as X, inspectCodexHooks as Y, registerCodexHooks as Z, runDashboard as _, planDocumentSchema as _t, overviewSectionSchema as a, saveCapacity as at, buildDashboardInsights as b, planTextQuerySchema as bt, readRegistrations as c, openRegistry as ct, versionKey as d, writePrivate as dt, describePoolIdentity as et, readPlan as f, isSameSource as ft, writeUiPrefs as g, planContentSchema as gt, validateUiPrefs as h, plainText as ht, overviewOf as i, readPersistedCapacity as it, parseAuthorizedOnUtc as j, windowName as jt, clearPlanHistoryCache as k, readerProviderSchema as kt, storeFolder as l, privateDirectory as lt, readUiPrefs as m, paragraphSchema as mt, readPlanSet as n, mergeCapacityEvidence as nt, projectSectionSchema as o, canonicalPath as ot, DEFAULT_UI_PREFS as p, paragraphKey as pt, CODEX_HOOK_EVENTS as q, pathCleaner as r, normalizePoolId as rt, isRegistered as s, linkedWorktreeKey as st, answer as t, listCapacity as tt, loadedPlansSchema as u, readLocalJson as ut, publishT3Sessions as v, planReadSchema as vt, inspectProjectWorktrees as w, enableReaderSchema as wt, buildDashboardSnapshot as x, READER_PROVIDERS as xt, reconcileT3Observations as y, planSourceSchema as yt, publishObservation as z, timeSchema as zt };
+export { CAPACITY_PRUNE_AGE_MS as $, getPlanHistoryCacheStats as A, readerProviderSchema as At, publishObservation as B, timeSchema as Bt, MAX_WORKTREES as C, describeReaderProblem as Ct, renderSliceBrowser as D, quotaReaderSchema as Dt, buildSliceSnapshot as E, quotaPoolSchema as Et, isLocalPath as F, lineSchema as Ft, resolveHooksStatus as G, sanitizeAttempt as H, describeBuild as Ht, loadProjectPlans as I, planNameSchema as It, CODEX_HOOK_EVENTS as J, setActivityHooks as K, resolveDisabledFilterConfigArgs as L, providerSchema as Lt, parseGitLogRawZ as M, windowName as Mt, prSetKey as N, countSchema as Nt, runSliceBrowser as O, quotaSectionSchema as Ot, readPlanHistory as P, hashSchema as Pt, registerCodexHooks as Q, safePlanSource as R, sliceRefSchema as Rt, summarizeLearningOutcomes as S, READER_PROVIDERS as St, parseWorktreePorcelainZ as T, enableReaderSchema as Tt, sanitizeMilestone as U, readObservations as V, readBuildInfo$1 as Vt, readHooksConfig as W, inspectCodexHooks as X, deregisterCodexHooks as Y, isUpshotCodexHookEntry as Z, runDashboard as _, planContentSchema as _t, overviewSectionSchema as a, readPersistedCapacity as at, buildDashboardInsights as b, planSourceSchema as bt, readRegistrations as c, linkedWorktreeKey as ct, versionKey as d, readLocalJson as dt, clearCapacity as et, readPlan as f, writePrivate as ft, writeUiPrefs as g, plainText as gt, validateUiPrefs as h, paragraphSchema as ht, overviewOf as i, normalizePoolId as it, parseAuthorizedOnUtc as j, scopeSchema as jt, clearPlanHistoryCache as k, readerProblemSchema as kt, storeFolder as l, openRegistry as lt, readUiPrefs as m, paragraphKey as mt, readPlanSet as n, listCapacity as nt, projectSectionSchema as o, saveCapacity as ot, DEFAULT_UI_PREFS as p, isSameSource as pt, setClaudeActivityHook as q, pathCleaner as r, mergeCapacityEvidence as rt, isRegistered as s, canonicalPath as st, answer as t, describePoolIdentity as tt, loadedPlansSchema as u, privateDirectory as ut, publishT3Sessions as v, planDocumentSchema as vt, inspectProjectWorktrees as w, disableReaderSchema as wt, buildDashboardSnapshot as x, planTextQuerySchema as xt, reconcileT3Observations as y, planReadSchema as yt, mergeAttempt as z, textSchema as zt };
