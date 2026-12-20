@@ -77,7 +77,10 @@ outside builds, CI and releases. It has its own [setup milestone](#shared-vps-se
 
 ### Slice 1: Identify the work and its machine
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** Produce a small, testable activity report from existing local
 evidence for Decision 1. This slice owns the report schema, observation
@@ -133,7 +136,10 @@ projects and receivers, exact wire fields and absence of seeded private strings.
 
 ### Slice 2: Remember a machine and its approved projects
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** Establish a revocable, one-way channel for Decisions 1 and 2.
 This slice owns local commands, private storage, listener access and
@@ -243,8 +249,11 @@ Add no listener, Serve rule or privileges for a paired phone.
 
 ### Slice 3: Combine live work on PC and paired devices
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 1, Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** For Decisions 1 to 3, connect the laptop (B) to the desktop
 (A). Extract a common merge function for validated reports and use it in
@@ -326,8 +335,11 @@ This slice neither requires nor changes that fallback.
 
 ### Slice 4: Host the combined view on a private VPS
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 3
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** Run the same merge and live view without a local project
 reader (Decisions 1, 2 and 4). This slice owns the receiver mode, headless
@@ -424,8 +436,11 @@ operation is unchanged.
 
 ### Slice 5: Show optional plan summaries on the VPS
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 4
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** Add a plan and slice tree to a receiver project without a
 checkout, using the existing PC plan reader and VPS grants (Decisions 1
@@ -476,8 +491,11 @@ field and inspect wire payloads, logs, storage and browser sections.
 
 ### Slice 6: Manage PC sharing in Settings → Machines
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 3
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** Add PC owner routes and a Machines page for Decision 5 using
 the CLI's grant services and Slice 3's live connection and read health.
@@ -514,8 +532,11 @@ non-color health labels and narrow screens.
 
 ### Slice 7: Manage VPS hosting and plan sources
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 5, Slice 6
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** Extend Slice 6's Machines controls with Slice 5's source
 permissions and a restricted VPS admin session (Decisions 4 and 5).
@@ -560,8 +581,11 @@ directly on both listeners.
 
 ### Slice 8: Prepare an isolated systemd service
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
 - **Depends on:** Slice 4
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
 
 **Outcome** Deliver reusable Linux setup files and a tested installation
 and rollback procedure for Decisions 4 and 6. The units need Slice 4's
