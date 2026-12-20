@@ -1,16 +1,16 @@
 import { homedir } from 'node:os';
-import { openLearningStore } from './learning.mjs';
+import { openLearningStore } from './learning.ts';
 
 const USAGE = 'Usage: upshot learning on | off | inspect | reset | forget <project-id>';
-const outcomes = (n) => `${n} saved outcome${n === 1 ? '' : 's'}`;
+const outcomes = (n: number | bigint) => `${String(n)} saved outcome${n === 1 ? '' : 's'}`;
 
 /** Runs `upshot learning <args>` and returns the exit code and what to print. */
-export function runLearning(args, home = homedir()) {
+export function runLearning(args: readonly string[], home = homedir()) {
   const [command, ...rest] = args;
-  const arity = { on: 0, off: 0, inspect: 0, reset: 0, forget: 1 };
-  if (!Object.hasOwn(arity, command ?? '') || rest.length !== arity[command]) {
+  const arity = new Map([['on', 0], ['off', 0], ['inspect', 0], ['reset', 0], ['forget', 1]]);
+  if (command === undefined || rest.length !== arity.get(command)) {
     const message = command === undefined ? 'Expected a learning command.'
-      : Object.hasOwn(arity, command) ? `Wrong arguments for learning ${command}.` : `Unknown learning command: ${command}`;
+      : arity.has(command) ? `Wrong arguments for learning ${command}.` : `Unknown learning command: ${command}`;
     return { code: 2, stdout: '', stderr: `${message}\n${USAGE}` };
   }
   try {
@@ -33,6 +33,6 @@ export function runLearning(args, home = homedir()) {
     }
     return { code: 0, stdout, stderr: '' };
   } catch (error) {
-    return { code: 1, stdout: '', stderr: error.message };
+    return { code: 1, stdout: '', stderr: error instanceof Error ? error.message : String(error) };
   }
 }

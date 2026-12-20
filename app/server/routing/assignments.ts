@@ -1,44 +1,82 @@
 import { isDeepStrictEqual } from 'node:util';
-import { estimateBuild } from './capacity.mjs';
-import { selectAssignment } from './selector.mjs';
+import { estimateBuild, type BuildDemand } from './capacity.ts';
+import { selectAssignment, type Candidate, type SelectorCapacity, type Task } from './selector.ts';
+import type { RouteLimits, SelectorPreferences } from './preferences.ts';
+
+interface Review { scopeId: string; independentOf: readonly string[]; approved?: boolean }
+interface AssignmentRequest {
+  id: string; attemptId: string; task: Task; review?: Review | null;
+  replacement?: { previous: { attemptId: string }; allowedRouteIds: readonly string[] } | null;
+  preferences?: SelectorPreferences; limits?: RouteLimits; candidates?: readonly Candidate[];
+}
+type AssignmentState = 'reserved' | 'pending' | 'started' | 'completed' | 'cancelled' | 'failed';
+type Mode = 'preview' | 'reserve';
+type Reservation = NonNullable<SelectorCapacity['reservations']>[number];
+interface ReconciledAssignment {
+  attemptId: string; state: AssignmentState;
+  childHandle: string | null; actualModelId?: string | null | undefined;
+  reservations: Reservation[]; failure?: string | null; substantiveOutput?: boolean | null;
+}
+
+interface Assignment extends ReconciledAssignment {
+  id: string; attemptId: string; kind: 'review' | 'work'; state: AssignmentState;
+  routeId: string; modelProvider: string | null; modelId: string | undefined;
+  childHandle: string | null; actualModelId: string | null; expiresAt: number;
+  poolIds: string[]; reservations: Reservation[];
+  scopeId?: string; independentOf?: readonly string[]; preferences?: SelectorPreferences;
+  limits?: RouteLimits; replacesAttemptId?: string | null; failure?: string | null; substantiveOutput?: boolean | null;
+}
+interface AssignmentEvent {
+  attemptId: string; state: AssignmentState; confirmed?: boolean;
+  failure?: string | null; substantiveOutput?: boolean | null; actualModelId?: string | null; childHandle?: string | null;
+}
+interface WaveInput {
+  requests: readonly AssignmentRequest[]; candidates: readonly Candidate[];
+  capacity: SelectorCapacity; assignments?: readonly Assignment[]; maxConcurrent: number;
+  expiresAt: number; mode?: Mode; learningHome?: string;
+}
+interface WaveDecision {
+  id: string; status: 'held' | 'proposed' | 'reserved'; routeId: string | null;
+  reason: ReturnType<typeof selectAssignment>['decisive']; decision: ReturnType<typeof selectAssignment> | null;
+}
 
 const terminal = new Set(['completed', 'cancelled', 'failed']);
 const starts = new Set(['reserved', 'pending', 'started']);
 const replacementFailures = new Set(['model-availability', 'model-quota']);
-const named = value => typeof value === 'string' && value.trim().length > 0;
+const named = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
-function hasReviewScope(review) {
+function hasReviewScope(review: Review) {
   return named(review.scopeId) && Array.isArray(review.independentOf)
     && review.independentOf.length > 0 && review.independentOf.every(named);
 }
 
-function permitsReplacement(request, latest) {
-  const { review, replacement } = request;
-  if (!replacement || latest?.attemptId !== replacement.previous?.attemptId) return false;
-  return Boolean(latest && latest.kind === 'review' && latest.state === 'failed'
+function permitsReplacement(request: AssignmentRequest, latest: Assignment | undefined, review: Review) {
+  const { replacement } = request;
+  if (latest === undefined || latest.attemptId !== replacement?.previous.attemptId) return false;
+  return latest.kind === 'review' && latest.state === 'failed'
     && latest.scopeId === review.scopeId && !latest.replacesAttemptId
-    && replacementFailures.has(latest.failure) && latest.substantiveOutput === false
+    && latest.failure != null && replacementFailures.has(latest.failure) && latest.substantiveOutput === false
     && isDeepStrictEqual(latest.independentOf, [...new Set(review.independentOf)].sort())
     && isDeepStrictEqual(latest.preferences, request.preferences ?? {})
     && isDeepStrictEqual(latest.limits, request.limits ?? {})
-    && replacement.allowedRouteIds?.some(routeId => routeId !== latest.routeId));
+    && replacement.allowedRouteIds.some(routeId => routeId !== latest.routeId);
 }
 
-function heldReason(request, latest, active, { mode, maxConcurrent, now }) {
+function heldReason(request: AssignmentRequest, latest: Assignment | undefined, active: readonly Assignment[], { mode, maxConcurrent, now }: { mode: Mode; maxConcurrent: number; now: number }) {
   const { task, review, replacement } = request;
   if (latest && starts.has(latest.state)) return 'assignment-exists';
   if (task.active) return 'cycle-owner-requires-continuation';
   if (mode === 'reserve' && task.authorized !== true) return 'assignment-not-authorized';
   if (review && (mode === 'reserve' || replacement) && review.approved !== true) return 'review-not-approved';
   if (review && !hasReviewScope(review)) return 'review-scope-unverified';
-  if (replacement && (!review || !permitsReplacement(request, latest))) return 'review-replacement-not-authorized';
+  if (replacement && (!review || !permitsReplacement(request, latest, review))) return 'review-replacement-not-authorized';
   if (latest && !replacement) return review ? 'review-attempt-settled' : 'assignment-already-settled';
   if (active.length >= maxConcurrent) return 'concurrency-limit';
   if (active.some(record => record.expiresAt <= now)) return 'reservation-needs-reconciliation';
   return null;
 }
 
-function reserve(request, route, capacity, expiresAt) {
+function reserve(request: AssignmentRequest, route: Candidate, capacity: SelectorCapacity, expiresAt: number): Assignment {
   const { id, attemptId, review, replacement } = request;
   const poolIds = [...(route.poolIds ?? [])];
   const job = { poolIds, estimates: route.estimates };
@@ -61,7 +99,7 @@ function reserve(request, route, capacity, expiresAt) {
 export function routeAssignments({
   requests, candidates, capacity, assignments = [], maxConcurrent, expiresAt,
   mode = 'reserve', learningHome,
-}) {
+}: WaveInput) {
   const { now } = capacity;
   if (!['preview', 'reserve'].includes(mode) || !Number.isInteger(maxConcurrent) || maxConcurrent < 0
     || !Number.isFinite(now) || !Number.isFinite(expiresAt) || expiresAt <= now) {
@@ -84,9 +122,9 @@ export function routeAssignments({
     ...(capacity.reservations ?? []), ...active.flatMap(record => record.reservations),
   ] });
   const baseline = holdInputs();
-  const decisions = [];
-  const wave = [];
-  const jobs = [];
+  const decisions: WaveDecision[] = [];
+  const wave: Assignment[] = [];
+  const jobs: BuildDemand[] = [];
   for (const request of requests) {
     const { id, task, review, replacement, preferences, limits } = request;
     const latest = latestByTask.get(id);
@@ -100,7 +138,7 @@ export function routeAssignments({
     }
     if (attempts.has(request.attemptId)) throw new Error('A replacement needs a fresh attempt ID');
     const routes = (request.candidates ?? candidates).filter(route => !replacement
-      || (route.routeId !== latest.routeId && replacement.allowedRouteIds.includes(route.routeId)));
+      || (route.routeId !== latest?.routeId && replacement.allowedRouteIds.includes(route.routeId)));
     const decision = selectAssignment({ candidates: routes, preferences, limits, learningHome,
       task: review ? { ...task, authorized: true, independentOf: review.independentOf,
         requiredCapabilities: [...new Set([...task.requiredCapabilities, 'read-only'])] }
@@ -112,6 +150,7 @@ export function routeAssignments({
     decisions.push({ id, status, routeId, reason, decision });
     if (decision.status !== 'assigned') continue;
     const route = routes.find(candidate => candidate.routeId === routeId);
+    if (route === undefined) throw new Error('Missing route for the selected assignment');
     const record = reserve(request, route, baseline, expiresAt);
     active.push(record);
     wave.push(record);
@@ -124,7 +163,7 @@ export function routeAssignments({
 }
 
 /** Apply an observation for the same attempt. A timeout alone is not a terminal observation. */
-export function reconcileAssignment(record, event) {
+export function reconcileAssignment<T extends ReconciledAssignment>(record: T, event: AssignmentEvent) {
   const { attemptId, state, confirmed, failure, substantiveOutput, actualModelId } = event;
   const childHandle = event.childHandle ?? record.childHandle;
   const valid = attemptId === record.attemptId && starts.has(record.state)

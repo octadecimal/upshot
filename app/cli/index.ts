@@ -10,6 +10,8 @@ import { dashboardCommand } from "./dashboard/index.ts";
 import { quotaCommand } from "./quota/index.ts";
 import { startupCommand } from "./startup/index.ts";
 
+export * from "../server/routing/index.ts";
+
 const version: Command = (args, { folder }) => (args.length === 0 ? Promise.resolve(succeeded(describeBuild(readBuildInfo(folder)))) : null);
 
 /** The bare command opens the browser. A server command prints a sign-in link unless asked to open it. */

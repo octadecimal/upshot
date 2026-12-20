@@ -1,5 +1,8 @@
 // Read-only queries over docs/plans: every slice's status, and which authorized slices are ready to start.
-import { checkPlanDocs, namedRef, namedSlice, parsePlans } from "./plan-status.mjs";
+import { checkPlanDocs, namedRef, namedSlice, parsePlans, type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice } from "./plan-status.ts";
+
+interface ResolvedDependency { text: string; resolved: boolean; target?: string | null }
+interface QueryRow { plan: string; slice: PlanSlice; dependsOn: ResolvedDependency[]; ready: boolean; reasons: string[] }
 
 const LINK = /\[[^\]]*\]\(([^)]*)\)/;
 const OPEN_STATES = ["proposed", "authorized", "in progress"];
@@ -10,7 +13,7 @@ export const USAGE = [
   "  upshot plans ready [--all] [--json]",
 ].join("\n");
 
-function dependencyTarget(item, plan, plans) {
+function dependencyTarget(item: string, plan: PlanInfo, plans: readonly PlanInfo[]) {
   const id = namedSlice(item);
   if (id !== undefined) return plan.slices.find((slice) => slice.id === id);
   const ref = namedRef(item);
@@ -27,7 +30,7 @@ function dependencyTarget(item, plan, plans) {
   return owner?.slices.find((slice) => slice.anchor === anchor);
 }
 
-function rows(plans, dependencyTargets = false) {
+function rows(plans: readonly PlanInfo[], dependencyTargets = false): QueryRow[] {
   return plans.flatMap((plan) =>
     plan.slices.map((slice) => {
       const dependsOn = slice.dependsOn.map((text) => {
@@ -48,7 +51,7 @@ function rows(plans, dependencyTargets = false) {
 }
 
 /** Every slice, in file order, only one plan's (by file name, with or without .md), or only the slice with a given ref. Undefined for an unknown plan or ref. */
-export function statusSlices(plans, plan, { dependencyTargets = false } = {}) {
+export function statusSlices(plans: readonly PlanInfo[], plan?: string, { dependencyTargets = false } = {}) {
   if (plan === undefined) return rows(plans, dependencyTargets);
   if (plan.includes("/")) {
     const found = rows(plans, dependencyTargets).filter((row) => row.slice.ref === plan);
@@ -62,22 +65,25 @@ export function statusSlices(plans, plan, { dependencyTargets = false } = {}) {
 }
 
 /** Ready slices, or with `all`, every authorized slice with the reasons it is not ready. */
-export function readySlices(plans, all) {
+export function readySlices(plans: readonly PlanInfo[], all: boolean) {
   return rows(plans).filter((row) => row.slice.state === "authorized" && (all || row.ready));
 }
 
-function stateText(slice) {
+function stateText(slice: PlanSlice) {
   switch (slice.state) {
     case "authorized":
       return `authorized on ${slice.authorizedOn ?? ""}`;
     case "merged":
       return `merged in #${slice.prs.join(", #")}`;
-    default:
+    case "proposed":
+    case "in progress":
+    case "not kept":
+    case "superseded":
       return slice.state;
   }
 }
 
-function textLine(row) {
+function textLine(row: QueryRow) {
   const { slice } = row;
   const waits = OPEN_STATES.includes(slice.state) ? row.dependsOn.filter((item) => !item.resolved).map((item) => item.text) : [];
   return [
@@ -89,7 +95,7 @@ function textLine(row) {
   ].join("  ");
 }
 
-function jsonRow(row, withReadiness) {
+function jsonRow(row: QueryRow, withReadiness: boolean) {
   const { slice } = row;
   return {
     plan: row.plan,
@@ -110,10 +116,10 @@ function jsonRow(row, withReadiness) {
   };
 }
 
-export const usage = (message) => ({ code: 2, stdout: "", stderr: `${message}\n${USAGE}` });
+export const usage = (message: string) => ({ code: 2, stdout: "", stderr: `${message}\n${USAGE}` });
 
 /** Runs a `status` or `ready` query over the plan files and returns what to print. `options` are the extra slice fields. */
-export function runQuery(args, indexText, plans, options) {
+export function runQuery(args: readonly string[], indexText: string, plans: readonly PlanDocument[], options?: PlanOptions) {
   const flags = args.filter((arg) => arg.startsWith("--"));
   const words = args.filter((arg) => !arg.startsWith("--"));
   const [command, plan, ...extra] = words;

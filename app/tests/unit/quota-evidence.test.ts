@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import { z } from "zod";
 
 import { saveCapacity } from "../../../tools/dashboard/capacity-store.mjs";
-import { selectAssignment } from "../../../tools/routing/selector.mjs";
+import { selectAssignment } from "../../server/routing/index.ts";
 import { type DataCore, openDataCore } from "../../server/data/index.ts";
 import { noLog } from "../../server/log/index.ts";
 import { addReadings, type Evidence, Quota, ReaderStore, type Route } from "../../server/quota/index.ts";
@@ -60,7 +60,7 @@ function select(quota: Quota, ...routes: Route[]): Record<string, string | undef
       discovery: { listed: true, enabled: true, dispatchSupported: true },
     };
     const { status, decisive, alternatives } = decisionSchema.parse(selectAssignment({
-      task: { authorized: true, requiredCapabilities: [] }, candidates: [candidate], capacity: evidence, limits: { requireCapacity: true }, optimization: undefined, learningHome: undefined,
+      task: { authorized: true, requiredCapabilities: [] }, candidates: [candidate], capacity: evidence, limits: { requireCapacity: true },
     }));
     return [route.model, status === "assigned" ? "included" : alternatives[0]?.decision?.code ?? decisive.code];
   }));

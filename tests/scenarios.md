@@ -925,7 +925,7 @@ the readings and dispatch. Nothing is dispatched.
 
 ## Routing learning scenarios
 
-Run `node --test tests/routing-learning.test.mjs tests/learning-cli.test.mjs`
+Run `node --test app/tests/unit/tool-routing/learning.test.ts`
 for the store, the revision rule and the command. For the workflow decisions,
 walk these events against [Build](../skills/upshot-build/SKILL.md) and
 [routing learning](../references/routing-learning.md), with a disposable home

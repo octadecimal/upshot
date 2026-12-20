@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import type { LightMyRequestResponse } from "fastify";
 import type { z } from "zod";
 
-import { openLearningStore } from "../../../tools/routing/learning.mjs";
+import { openLearningStore } from "../../server/routing/index.ts";
 import type { StartOptions } from "../../server/index.ts";
 import { problemSchema } from "../../shared/sign-in.ts";
 import { newHome, start } from "./fixtures.ts";

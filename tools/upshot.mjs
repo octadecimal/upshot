@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // Run from the repository root.
 import { existsSync } from "node:fs";
-import { runSliceBrowser } from "./dashboard/slice-browser.mjs";
-import { runDashboard } from "./dashboard/cli.mjs";
-import { run } from "./plans/cli.mjs";
 
 const [, , ...args] = process.argv;
 const learning = args[0] === "learning"
   ? (await import("./routing/learning-cli.mjs")).runLearning(args.slice(1))
   : null;
 const result = learning ?? (isBuilt(args) ? await runBuilt(args) : args[0] === "dashboard"
-  ? (args[1] === "slices" ? runSliceBrowser(args.slice(2)) : await runDashboard(args.slice(1)))
-  : run(args));
+  ? (args[1] === "slices"
+    ? (await import("./dashboard/slice-browser.mjs")).runSliceBrowser(args.slice(2))
+    : await (await import("./dashboard/cli.mjs")).runDashboard(args.slice(1)))
+  : (await import("./plans/cli.mjs")).run(args));
 if (result.stdout !== "") console.log(result.stdout);
 if (result.stderr !== "") console.error(result.stderr);
 process.exitCode = result.code;

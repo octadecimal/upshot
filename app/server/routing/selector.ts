@@ -1,29 +1,69 @@
-import { estimateBuild, interpretCapacity } from './capacity.mjs';
-import { openLearningStore } from './learning.mjs';
+import { estimateBuild, interpretCapacity, type CapacityInput, type BuildDemand, type Estimate } from './capacity.ts';
+import { openLearningStore } from './learning.ts';
+import type { RouteFilter, RouteLimits, ScopedPreferences, SelectorPreferences } from './preferences.ts';
+import { z } from 'zod';
 
-const SCOPES = ['task', 'project', 'personal'];
+type Scope = keyof SelectorPreferences;
+type Strategy = 'balanced' | 'quality' | 'conserve' | 'utilize' | 'manual';
+interface Decision { code: string; scope?: Scope; requirements?: string[]; fields?: string[]; resetAt?: number | null }
+interface CandidateCost { kind: string; includedExhausted?: boolean; upper?: number; currency?: string }
+export interface Candidate {
+  routeId: string; modelId?: string | undefined; modelRevision?: string | null | undefined; modelProvider?: string | null;
+  host?: string; harness?: string; providerInstance?: string; subscriptionId?: string;
+  discovery?: { enabled?: boolean; attempt?: string; listed?: boolean; dispatchSupported?: boolean };
+  capabilities?: Readonly<Record<string, boolean | undefined>>; profile?: { quality: number; default?: boolean } | null | undefined;
+  cost?: CandidateCost | null | undefined; poolIds?: readonly string[]; estimates?: readonly Estimate[] | undefined;
+  handoffMs?: number;
+}
+export interface Task {
+  authorized?: boolean; foreground?: boolean; bounded?: boolean; requiredCapabilities: readonly string[];
+  active?: { routeId: string; childHandle?: string } | null; independentOf?: readonly string[];
+  creditApproval?: unknown; role?: unknown; taskClass?: unknown; difficulty?: unknown;
+}
+interface Optimization {
+  enabled?: boolean; routeId: string; latestAt: number;
+  scheduler?: { supported?: boolean; authorized?: boolean; through: number } | null;
+}
+export type SelectorCapacity = CapacityInput & { concurrentJobs?: readonly BuildDemand[] };
+interface SelectionInput {
+  task: Task; candidates: readonly Candidate[]; capacity: SelectorCapacity;
+  preferences?: SelectorPreferences | undefined; limits?: RouteLimits | undefined;
+  optimization?: Optimization | null; learningHome?: string | undefined;
+}
+type DemandWindow = ReturnType<typeof estimateBuild>['limits'][number];
+type History = ReturnType<ReturnType<typeof openLearningStore>['compare']>;
+type RankItem = readonly [name: string, value: number | string];
+type Assessment = ReturnType<typeof capacityAssessment>;
+interface Entry { candidate: Candidate; block: Decision | null; assessment: Assessment | null; rank?: RankItem[] }
+type SelectState = 'assigned' | 'continued' | 'held' | 'deferred';
+
+const SCOPES: readonly Scope[] = ['task', 'project', 'personal'];
 const ROUTE_FIELDS = [
   'routeId', 'modelId', 'modelRevision', 'modelProvider', 'host', 'harness', 'providerInstance', 'subscriptionId',
 ];
 const STRATEGIES = ['balanced', 'quality', 'conserve', 'utilize', 'manual'];
 const HOUR_MS = 3_600_000;
-const reason = (code, evidence = {}) => ({ code, ...evidence });
-const nonnegative = value => Number.isFinite(value) && value >= 0;
+const approvalSchema = z.object({ routeId: z.string().min(1) });
+const reason = (code: string, evidence: Omit<Decision, "code"> = {}): Decision => ({ code, ...evidence });
+const nonnegative = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
-function routeMatches(candidate, filter) {
-  return Object.entries(filter).every(([field, value]) => candidate[field] === value);
+function routeMatches(candidate: Candidate, filter: RouteFilter) {
+  return Object.entries(filter).every(([field, value]) => {
+    const actual: unknown = Reflect.get(candidate, field);
+    return actual === value;
+  });
 }
 
-function validateFilter(filter) {
+function validateFilter(filter: RouteFilter) {
   const entries = Object.entries(filter);
   if (!entries.length || entries.some(([key, value]) => !ROUTE_FIELDS.includes(key)
     || typeof value !== 'string' || !value)) throw new TypeError('Expected a route filter');
 }
 
-function routingPolicy(preferences, now) {
+function routingPolicy(preferences: SelectorPreferences, now: number) {
   const scopes = SCOPES.map(scope => {
     const { override, ...saved } = preferences[scope] ?? {};
-    const temporary = Number.isFinite(override?.expiresAt) && override.expiresAt > now ? override : {};
+    const temporary: ScopedPreferences = override !== undefined && Number.isFinite(override.expiresAt) && override.expiresAt > now ? override : {};
     const pins = [saved.pin, temporary.pin].filter(pin => pin != null);
     const allow = [saved.allow, temporary.allow].filter(filters => filters != null);
     const prefer = temporary.prefer ?? saved.prefer ?? [];
@@ -32,16 +72,16 @@ function routingPolicy(preferences, now) {
   });
   const strategy = scopes.find(entry => entry.strategy != null)?.strategy ?? 'balanced';
   if (!STRATEGIES.includes(strategy)) throw new TypeError('Unknown routing strategy');
-  const pins = Object.assign({}, ...scopes.flatMap(entry => entry.pins));
+  const pins: RouteFilter = Object.fromEntries(scopes.flatMap(entry => entry.pins.flatMap(pin => Object.entries(pin))));
   const conflicts = scopes.flatMap(entry => entry.pins.flatMap(pin =>
     Object.keys(pin).filter(field => pins[field] !== pin[field])));
   return { scopes, strategy, pins, conflicts: [...new Set(conflicts)] };
 }
 
-const creditApproved = (candidate, task) => candidate.cost?.kind === 'metered'
-  && candidate.cost.includedExhausted === true && task.creditApproval?.routeId === candidate.routeId;
+const creditApproved = (candidate: Candidate, task: Task) => candidate.cost?.kind === 'metered'
+  && candidate.cost.includedExhausted === true && approvalSchema.safeParse(task.creditApproval).data?.routeId === candidate.routeId;
 
-function costBlock(candidate, task, limits) {
+function costBlock(candidate: Candidate, task: Task, limits: RouteLimits) {
   const { cost } = candidate;
   if (cost?.kind === 'included') return null;
   if (cost?.kind !== 'metered') return reason('cost-unverified');
@@ -55,7 +95,7 @@ function costBlock(candidate, task, limits) {
   return cost.upper > limits.maxCost.amount ? reason('cost-limit-exceeded') : null;
 }
 
-function routeBlock(candidate, task, policy, limits) {
+function routeBlock(candidate: Candidate, task: Task, policy: ReturnType<typeof routingPolicy>, limits: RouteLimits) {
   for (const scope of policy.scopes) {
     if (!scope.pins.every(pin => routeMatches(candidate, pin))) {
       return reason('pin-mismatch', { scope: scope.scope });
@@ -91,15 +131,18 @@ function routeBlock(candidate, task, policy, limits) {
   return costBlock(candidate, task, limits);
 }
 
-function capacityAssessment(candidate, inputs, limits, approved = false) {
+function capacityAssessment(candidate: Candidate, inputs: SelectorCapacity, limits: RouteLimits, approved = false) {
   const poolIds = candidate.poolIds ?? [];
   const capacity = interpretCapacity({ ...inputs, poolIds });
   const build = poolIds.length ? estimateBuild({
     ...inputs, jobs: [...(inputs.concurrentJobs ?? []), { poolIds, estimates: candidate.estimates }],
   }) : { status: 'unknown', limits: [] };
   // A job on a separate pool cannot block this route.
-  const windows = capacity.limits.map(limit => build.limits.find(entry =>
-    entry.poolId === limit.poolId && entry.window === limit.window));
+  const windows = capacity.limits.map(limit => {
+    const window = build.limits.find(entry => entry.poolId === limit.poolId && entry.window === limit.window);
+    if (window === undefined) throw new Error('Missing capacity window for this route');
+    return window;
+  });
   // An approved credit route pays for every short window with credits.
   const counted = approved ? [] : windows;
   const unknown = !windows.length || counted.some(window => window.fit === 'unknown');
@@ -109,47 +152,48 @@ function capacityAssessment(candidate, inputs, limits, approved = false) {
     && window.fit === 'unknown'
     && (window.demand != null || window.reservations.some(hold => hold.amount != null)));
   const exhausted = !approved && capacity.status === 'exhausted';
-  const uncertainReserve = uncertain.some(window => window.reserved > 0);
-  let block = null;
+  const uncertainReserve = uncertain.some(window => (window.reserved ?? 0) > 0);
+  let block: Decision | null = null;
   if (shortfalls.length || exhausted) block = reason('capacity-shortfall');
   else if (unverifiableReserve || (limits.requireCapacity === true && unknown)) {
     block = reason('capacity-unverified');
   } else if (uncertainReserve || (limits.requireCapacity === true && uncertain.length)) {
     block = reason('capacity-fit-uncertain');
   }
+  const resets = shortfalls.map(window => window.resetAt);
   const resetAt = block?.code === 'capacity-shortfall' && !unknown && !unverifiableReserve
-    && !uncertain.length && shortfalls.length && shortfalls.every(window => window.resetAt != null)
-    ? Math.max(...shortfalls.map(window => window.resetAt)) : null;
+    && uncertain.length === 0 && resets.length > 0 && resets.every(reset => reset !== null)
+    ? Math.max(...resets) : null;
   return { capacity, windows, block, resetAt };
 }
 
-function projectedPressure(windows) {
+function projectedPressure(windows: readonly DemandWindow[]) {
   if (!windows.length || windows.some(window => window.fit === 'unknown')) return null;
   return Math.max(...windows.map(window => {
     const burn = window.burnRate && window.timeToResetMs != null
       ? window.burnRate.perHour * window.timeToResetMs / HOUR_MS : 0;
     if (window.available === 0) return Infinity;
+    if (window.demand === null || window.available === null) throw new Error('Missing demand for a rated window');
     return (window.demand.max + burn) / window.available;
   }));
 }
 
-function preferenceRank(candidate, filters) {
+function preferenceRank(candidate: Candidate, filters: readonly RouteFilter[]) {
   const index = filters.findIndex(filter => routeMatches(candidate, filter));
   return index === -1 ? Infinity : index;
 }
 
-function ranking(entry, policy, history) {
-  const { candidate, assessment } = entry;
+function ranking(candidate: Candidate, assessment: Assessment, policy: ReturnType<typeof routingPolicy>, history: History | null): RankItem[] {
   const pressure = projectedPressure(assessment.windows);
   const fits = assessment.windows.length > 0 && assessment.windows.every(window => window.fit === 'fits');
   const resetTimes = assessment.windows.map(window => window.timeToResetMs);
   const nextReset = fits && resetTimes.every(time => time != null) ? Math.min(...resetTimes) : Infinity;
-  const metered = candidate.cost.kind === 'metered' ? 1 : 0;
+  const metered = candidate.cost?.kind === 'metered' ? 1 : 0;
   const handoff = nonnegative(candidate.handoffMs) ? candidate.handoffMs : Infinity;
-  const profile = ['curated-profile', -(candidate.profile?.quality ?? 0)];
-  const capacity = ['capacity-pressure', pressure ?? Infinity];
-  const cost = ['included-allowance', metered];
-  const tradeoffs = {
+  const profile: RankItem = ['curated-profile', -(candidate.profile?.quality ?? 0)];
+  const capacity: RankItem = ['capacity-pressure', pressure ?? Infinity];
+  const cost: RankItem = ['included-allowance', metered];
+  const tradeoffs: Record<Strategy, RankItem[]> = {
     balanced: [profile, capacity, cost],
     quality: [profile, ['handoff-cost', handoff], capacity, cost],
     conserve: [cost, capacity, profile],
@@ -157,7 +201,7 @@ function ranking(entry, policy, history) {
     manual: [],
   };
   return [
-    ...policy.scopes.map(({ scope, prefer }) => [`${scope}-preference`, preferenceRank(candidate, prefer)]),
+    ...policy.scopes.map(({ scope, prefer }): RankItem => [`${scope}-preference`, preferenceRank(candidate, prefer)]),
     ['comparable-history', typeof history?.preferredModelRevision === 'string'
       && candidate.modelRevision !== history.preferredModelRevision ? 1 : 0],
     ...tradeoffs[policy.strategy],
@@ -167,31 +211,35 @@ function ranking(entry, policy, history) {
   ];
 }
 
-function difference(left, right) {
-  const index = left.rank.findIndex(([, value], key) => value !== right.rank[key][1]);
-  if (index === -1) return null;
-  const [code, value] = left.rank[index];
-  return { code, order: value < right.rank[index][1] ? -1 : 1 };
+function difference(left: Entry, right: Entry) {
+  if (left.rank === undefined || right.rank === undefined) return null;
+  for (const [index, [code, value]] of left.rank.entries()) {
+    const against = right.rank[index]?.[1];
+    if (against !== undefined && value !== against) return { code, order: value < against ? -1 : 1 };
+  }
+  return null;
 }
 
-function unavailableReason(entries, policy, task) {
-  const incumbent = task.active && entries.find(entry => entry.candidate.routeId === task.active.routeId);
-  if (task.active) return incumbent?.block ?? reason('cycle-owner-unresolved');
+function unavailableReason(entries: readonly Entry[], policy: ReturnType<typeof routingPolicy>, task: Task) {
+  const active = task.active;
+  const incumbent = active && entries.find(entry => entry.candidate.routeId === active.routeId);
+  if (active) return incumbent?.block ?? reason('cycle-owner-unresolved');
   if (!entries.some(entry => routeMatches(entry.candidate, policy.pins))
     && Object.keys(policy.pins).length) return reason('pinned-route-unresolved');
-  const blocks = entries.filter(entry => entry.block?.code !== 'pin-mismatch').map(entry => entry.block);
-  if (blocks.length && blocks.every(block => block.code === blocks[0].code)) return blocks[0];
+  const blocks = entries.map(entry => entry.block).filter((block): block is Decision => block !== null && block.code !== 'pin-mismatch');
+  const first = blocks[0];
+  if (first !== undefined && blocks.every(block => block.code === first.code)) return first;
   return reason('no-eligible-route');
 }
 
-function reconsideration(optimization, entries, winner, task, strategy, now) {
+function reconsideration(optimization: Optimization | null | undefined, entries: readonly Entry[], winner: Entry | undefined, task: Task, strategy: Strategy, now: number) {
   if (optimization?.enabled !== true || task.active || strategy === 'manual' || !winner) return null;
   const target = entries.find(entry => entry.candidate.routeId === optimization.routeId);
   const at = target?.assessment?.resetAt;
-  if (!Number.isFinite(at) || at <= now || !Number.isFinite(optimization.latestAt)
+  if (target === undefined || at == null || !Number.isFinite(at) || at <= now || !Number.isFinite(optimization.latestAt)
     || at > optimization.latestAt) return null;
   const advantage = difference(target, winner);
-  if (advantage.order >= 0 || advantage.code === 'stable-route-order') return null;
+  if (advantage === null || advantage.order >= 0 || advantage.code === 'stable-route-order') return null;
   const scheduler = optimization.scheduler;
   const canSchedule = scheduler?.supported === true && scheduler.authorized === true
     && at <= scheduler.through;
@@ -201,27 +249,26 @@ function reconsideration(optimization, entries, winner, task, strategy, now) {
 /** Select an authorized child route from normalized live evidence. See references/routing-selector.md. */
 export function selectAssignment({
   task, candidates, capacity, preferences = {}, limits = {}, optimization, learningHome,
-}) {
+}: SelectionInput) {
   if (!Number.isFinite(capacity.now)) throw new RangeError('Selection requires a clock');
   const policy = routingPolicy(preferences, capacity.now);
   if (limits.maxCost != null && (!nonnegative(limits.maxCost.amount) || !limits.maxCost.currency)) {
     throw new TypeError('Expected a nonnegative cost limit with a currency');
   }
-  if (task.creditApproval != null && (typeof task.creditApproval !== 'object'
-    || typeof task.creditApproval.routeId !== 'string' || !task.creditApproval.routeId)) {
+  if (task.creditApproval != null && !approvalSchema.safeParse(task.creditApproval).success) {
     throw new TypeError('Expected a credit approval for one route');
   }
-  const entries = candidates.map(candidate => ({ candidate, block: null, assessment: null }));
+  const entries: Entry[] = candidates.map(candidate => ({ candidate, block: null, assessment: null }));
   const ids = candidates.map(candidate => candidate.routeId);
   if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) {
     throw new TypeError('Expected distinct nonempty route IDs');
   }
-  let history = null;
-  let eligibleRouteIds = [];
-  function result(status, decisive, selection = null, resume = null) {
+  let history: History | null = null;
+  let eligibleRouteIds: string[] = [];
+  function result(status: SelectState, decisive: Decision, selection: Entry | null = null, resume: ReturnType<typeof reconsideration> = null) {
     return {
       status, strategy: policy.strategy, decisive, routeId: selection?.candidate.routeId ?? null,
-      childHandle: status === 'continued' ? task.active.childHandle : null, history, resume, eligibleRouteIds,
+      childHandle: status === 'continued' ? task.active?.childHandle : null, history, resume, eligibleRouteIds,
       alternatives: entries.map(entry => {
         const comparison = selection && entry.rank && entry !== selection ? difference(selection, entry) : null;
         return {
@@ -245,8 +292,8 @@ export function selectAssignment({
     if (route.block?.code === 'credits-need-approval') {
       route.assessment = capacityAssessment(route.candidate, capacity, limits);
       const spent = route.assessment.capacity.limits.filter(limit => limit.remaining === 0);
-      const resetAt = spent.length && spent.every(limit => limit.resetAt != null)
-        ? Math.max(...spent.map(limit => limit.resetAt)) : null;
+      const resets = spent.map(limit => limit.resetAt);
+      const resetAt = resets.length > 0 && resets.every(reset => reset !== null) ? Math.max(...resets) : null;
       route.block = reason('credits-need-approval', { resetAt });
       continue;
     }
@@ -255,9 +302,10 @@ export function selectAssignment({
     route.block = route.assessment.block;
   }
   const eligible = entries.filter(entry => !entry.block);
-  if (!eligible.length) return result('held', unavailableReason(entries, policy, task));
+  const first = eligible[0];
+  if (first === undefined) return result('held', unavailableReason(entries, policy, task));
   eligibleRouteIds = eligible.map(entry => entry.candidate.routeId);
-  if (task.active) return result('continued', reason('cycle-owner'), eligible[0]);
+  if (task.active) return result('continued', reason('cycle-owner'), first);
   if (policy.strategy === 'manual' && (eligible.length !== 1 || !Object.keys(policy.pins).length)) {
     return result('held', reason('manual-selection-required'));
   }
@@ -267,13 +315,15 @@ export function selectAssignment({
   if (modelRevisions.length > 1 && eligible.every(entry => entry.candidate.modelRevision != null)) {
     history = openLearningStore(learningHome).compare({ ...task, modelRevisions });
   }
-  for (const entry of entries.filter(entry => entry.assessment)) entry.rank = ranking(entry, policy, history);
+  for (const entry of entries) {
+    if (entry.assessment !== null) entry.rank = ranking(entry.candidate, entry.assessment, policy, history);
+  }
   eligible.sort((left, right) => difference(left, right)?.order ?? 0);
   eligibleRouteIds = eligible.map(entry => entry.candidate.routeId);
-  const [winner, runnerUp] = eligible;
+  const [winner = first, runnerUp] = eligible;
   const resume = reconsideration(optimization, entries, winner, task, policy.strategy, capacity.now);
   if (resume) return result('deferred', reason('opt-in-reset-recheck'), null, resume);
-  const decisive = runnerUp ? reason(difference(winner, runnerUp).code)
+  const decisive = runnerUp ? reason(difference(winner, runnerUp)?.code ?? 'stable-route-order')
     : reason(policy.strategy === 'manual' ? 'manual-pin' : 'only-eligible-route');
   return result('assigned', decisive, winner);
 }

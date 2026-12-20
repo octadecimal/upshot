@@ -32,9 +32,9 @@ python tests/baseline_lines.py check
 node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
 node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs tests/antigravity-activity-hook.test.cjs tests/codex-activity-hook.test.cjs
 node --test tests/work-dashboard.test.mjs tests/plan-history.test.mjs tests/slice-view.test.mjs tests/dashboard-capacity-store.test.mjs tests/dashboard-integration.test.mjs
-node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
-node --test tests/sample-repo.test.mjs
+node --test tests/tool-exports.test.mjs
 (cd tests/fixtures/sample-repo && node --test)
+node app/cli/entry.ts plans check
 node tools/upshot.mjs plans check
 ```
 
@@ -46,12 +46,15 @@ npm run check
 npm run journeys
 ```
 
-The last four lines of the first list cover [the plan tools](adopting.md#the-plan-tools) in `tools/plans/`.
+The plan and routing tests live in `app/tests/unit/` and run with `npm run check`.
+`node app/cli/entry.ts plans check` runs the plan command directly from source.
+`node tools/upshot.mjs plans check` uses `dist/`, where edits take effect after a build.
+`npm run build` writes a fresh build to `app/.build/` for local verification.
 `tests/fixtures/sample-repo/` is a small sample repository with two plans.
-`tests/sample-repo.test.mjs` compares the tools' output on it with
+`app/tests/unit/tool-plans/commands.test.ts` compares the tools' output on it with
 `tests/fixtures/sample-repo-expected/`; regenerate those files after a
 deliberate change with
-`UPSHOT_UPDATE_EXPECTED=1 node --test tests/sample-repo.test.mjs` and review
+`UPSHOT_UPDATE_EXPECTED=1 node --test app/tests/unit/tool-plans/commands.test.ts` and review
 the diff. The next line runs the sample's own tests, and the last one checks
 this repository's own plans; run it from the repository root.
 

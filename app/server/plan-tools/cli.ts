@@ -3,12 +3,12 @@
 // an unreadable plans folder. Extra slice fields come from the "Slice fields" section of docs/plans.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkPlanDocs, sliceFields } from "./plan-status.mjs";
-import { runQuery, usage } from "./plan-queries.mjs";
+import { checkPlanDocs, sliceFields, type PlanOptions } from "./plan-status.ts";
+import { runQuery, usage } from "./plan-queries.ts";
 
 const COMMANDS = ["check", "status", "ready"];
 
-export function loadPlans(root) {
+export function loadPlans(root: string) {
   const dir = join(root, "docs", "plans");
   const index = join(root, "docs", "plans.md");
   if (!existsSync(dir) || !existsSync(index)) {
@@ -26,10 +26,10 @@ export function loadPlans(root) {
  * `options`, as `{ fields: { <name>: { pattern } } }`, to use them instead. A mistake in the section
  * is a check problem either way. No other file is read.
  */
-export function run(args, root = process.cwd(), options = undefined) {
+export function run(args: readonly string[], root = process.cwd(), options?: PlanOptions) {
   const [group, command, ...rest] = args;
   if (group !== "plans") return usage(group === undefined ? "Missing command." : `Unknown command: ${group}.`);
-  if (!COMMANDS.includes(command ?? "")) return usage(command === undefined ? "Missing plans command." : `Unknown plans command: ${command}.`);
+  if (command === undefined || !COMMANDS.includes(command)) return usage(command === undefined ? "Missing plans command." : `Unknown plans command: ${command}.`);
   if (command === "check" && rest.length > 0) return usage("check takes no arguments.");
 
   const loaded = loadPlans(root);
@@ -39,8 +39,8 @@ export function run(args, root = process.cwd(), options = undefined) {
 
   const result = checkPlanDocs(loaded.indexText, loaded.plans, checker);
   if (result.problems.length > 0) {
-    return { code: 1, stdout: "", stderr: `${result.problems.join("\n")}\n${result.problems.length} plan problem(s).` };
+    return { code: 1, stdout: "", stderr: `${result.problems.join("\n")}\n${String(result.problems.length)} plan problem(s).` };
   }
-  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const count = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
   return { code: 0, stdout: `Plan check passed: ${count(result.plans, "plan")}, ${count(result.slices, "slice")}.`, stderr: "" };
 }

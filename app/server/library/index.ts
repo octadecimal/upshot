@@ -11,7 +11,4 @@ export { buildSliceSnapshot } from "../../../tools/dashboard/slice-browser.mjs";
 export { buildDashboardInsights, buildDashboardSnapshot } from "../../../tools/dashboard/snapshot.mjs";
 export { readUiPrefs, writeUiPrefs } from "../../../tools/dashboard/ui-prefs.mjs";
 export { parseWorktreePorcelainZ } from "../../../tools/dashboard/worktrees.mjs";
-export { antigravityGroupFor, antigravityRoutingEvidence } from "../../../tools/routing/antigravity-evidence.mjs";
-export { allowanceCost, codexRoutingEvidence } from "../../../tools/routing/codex-evidence.mjs";
-export { openLearningStore } from "../../../tools/routing/learning.mjs";
-export { parseRoutingPreferences } from "../../../tools/routing/preferences.mjs";
+export { allowanceCost, antigravityGroupFor, antigravityRoutingEvidence, codexRoutingEvidence, openLearningStore, parseRoutingPreferences } from "../routing/index.ts";

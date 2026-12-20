@@ -8,7 +8,7 @@ export const MODEL_PROVIDERS = Object.freeze({
 /** Role-mapping keys a profile can be attached for. See references/routing-profiles.md. */
 export const PROFILE_KEYS = Object.freeze(['planner', 'planner.deep', 'worker.narrow', 'worker.routine', 'worker.difficult']);
 
-const row = (host, modelProvider, family, key, quality, isDefault) =>
+const row = (host: string, modelProvider: string, family: string, key: string, quality: number, isDefault: boolean) =>
   Object.freeze({ host, modelProvider, family, key, quality, default: isDefault });
 
 /** The curated profile table, one row per host provider role-mapping entry. See references/routing-profiles.md. */
@@ -35,24 +35,25 @@ export const PROFILES = Object.freeze([
 ]);
 
 /** Find the provider and family in a live model ID, or null. See references/routing-profiles.md. */
-export function modelFamily(modelId) {
+export function modelFamily(modelId: unknown) {
   if (typeof modelId !== 'string') return null;
   const id = modelId.toLowerCase();
   const tokens = id.split('-');
   for (const [modelProvider, rule] of Object.entries(MODEL_PROVIDERS)) {
     const known = new Set(PROFILES.filter(entry => entry.modelProvider === modelProvider)
       .map(entry => entry.family));
-    if (rule.bareAlias && known.has(id)) return { modelProvider, family: id };
+    if ('bareAlias' in rule && known.has(id)) return { modelProvider, family: id };
     if (tokens[0] !== rule.prefix) continue;
     const rest = tokens.slice(1).filter(token => !/^\d+(\.\d+)*$/.test(token));
-    if (rest.length === 1 && known.has(rest[0])) return { modelProvider, family: rest[0] };
+    const [family] = rest;
+    if (rest.length === 1 && family !== undefined && known.has(family)) return { modelProvider, family };
   }
   return null;
 }
 
 /** Return the `{ quality, default }` profile for a model ID, key, and host, or null. See references/routing-profiles.md. */
-export function profileFor(modelId, key, host) {
-  if (!PROFILE_KEYS.includes(key)) throw new TypeError(`unknown profile key: ${String(key)}`);
+export function profileFor(modelId: unknown, key: unknown, host?: unknown) {
+  if (typeof key !== 'string' || !PROFILE_KEYS.includes(key)) throw new TypeError(`unknown profile key: ${String(key)}`);
   if (typeof host !== 'string' || !host) return null;
   const found = modelFamily(modelId);
   const match = found && PROFILES.find(entry => entry.host === host
@@ -62,8 +63,13 @@ export function profileFor(modelId, key, host) {
 }
 
 /** Copy a candidate with the curated profile for its model ID, key, and host, or none. See references/routing-profiles.md. */
-export function attachProfile(candidate, key) {
-  const { profile: _dropped, ...rest } = candidate;
-  const profile = profileFor(candidate.modelId, key, candidate.host);
-  return profile ? { ...rest, profile } : rest;
+type CuratedProfile = NonNullable<ReturnType<typeof profileFor>>;
+
+export function attachProfile<T extends { modelId?: unknown; host?: unknown; profile?: unknown }>(
+  candidate: T, key: unknown,
+): Omit<T, "profile"> & { profile?: CuratedProfile } {
+  const rest: Omit<T, "profile"> = { ...candidate };
+  Reflect.deleteProperty(rest, "profile");
+  const curated = profileFor(candidate.modelId, key, candidate.host);
+  return curated ? { ...rest, profile: curated } : rest;
 }

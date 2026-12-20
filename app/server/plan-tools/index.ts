@@ -1,0 +1,6 @@
+export { loadPlans, run } from "./cli.ts";
+export { readySlices, runQuery, statusSlices, USAGE, usage } from "./plan-queries.ts";
+export {
+  checkPlanDocs, headingAnchor, indexProblems, namedRef, namedSlice, parsePlans, planProblems, sliceFields,
+  type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice,
+} from "./plan-status.ts";

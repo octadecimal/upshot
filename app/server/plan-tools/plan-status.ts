@@ -1,11 +1,24 @@
 // Format check for docs/plans: each plan's status line, each slice's field list, no slice tables,
-// and a planning index with exactly one row per plan file. Plain JavaScript, no dependencies.
+// and a planning index with exactly one row per plan file.
 //
 // Extra slice fields come in through `options.fields`, a map of field name to `{ pattern? }`.
 // Each is a list of items, split the way `Depends on` is, and each item must match `pattern` when
 // one is given. A repository declares them in the "Slice fields" section of its planning index:
 // `sliceFields` reads that section from the index's text, and the caller passes its `fields` in as
 // `options.fields`. This module reads no file.
+
+export interface PlanDocument { name: string; text: string }
+interface ExtraField { pattern?: RegExp }
+export interface PlanOptions { fields?: Record<string, ExtraField> }
+type SliceState = "proposed" | "authorized" | "in progress" | "merged" | "not kept" | "superseded";
+type MergePolicy = "on green" | "after testing";
+interface StateInfo { state: SliceState; authorizedOn: string | null; prs: number[] }
+interface SliceFields { dependsOn: string[]; gates: string | null; fields: Record<string, string[]>; merge: MergePolicy | null }
+type SliceStatus = ({ ok: true } & StateInfo & SliceFields) | { ok: false; reason: string };
+interface SlicePosition { id: string; line: number; dependsOn: string[] }
+export type PlanSlice = SlicePosition & StateInfo & SliceFields & { ref: string; heading: string; anchor: string };
+export interface PlanInfo { name: string; state: string | null; slices: PlanSlice[] }
+type DeclaredField = { name: string; field: ExtraField; reason?: string } | { name?: never; reason: string };
 
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
 const PLAN_EXPECTED = "Expected a line **Status:** <proposed | active | complete | superseded>.";
@@ -17,31 +30,30 @@ const FIELD = /^- \*\*([^*:]+):\*\* ?(.*)$/;
 const LIST_ITEM = /^(?:[-*+]|\d+\.)\s/;
 /** The fields every plan may use after Status. */
 const BASE_FIELDS = ["Merge", "Depends on", "Gates"];
-const MERGE_POLICIES = new Set(["on green", "after testing"]);
 const LINK = /\[[^\]]*\]\(([^)]*)\)/g;
 const MASK = "\u0001";
 
 /** The names of the configured extra fields. */
-const extraNames = (options) => Object.keys(options?.fields ?? {});
+const extraNames = (options?: PlanOptions) => Object.keys(options?.fields ?? {});
 
 /** "A, B, and C" for three or more items, "A and B" for two. */
-function joinNames(names) {
+function joinNames(names: readonly string[]) {
   if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${String(names[names.length - 1])}`;
 }
 
 /** Every field name a slice may carry, Status first. */
-const allFieldNames = (options) => ["Status", ...BASE_FIELDS, ...extraNames(options)];
+const allFieldNames = (options?: PlanOptions) => ["Status", ...BASE_FIELDS, ...extraNames(options)];
 
 /** The format a slice's field list must have, shown inline in every field-list problem. */
-function expectedFormat(options) {
+function expectedFormat(options?: PlanOptions) {
   const optional = [`- **Merge:** <on green | after testing>`, "- **Depends on:** …", "- **Gates:** …", ...extraNames(options).map((name) => `- **${name}:** …`)];
-  const list = `${optional.slice(0, -1).join(", ")}, and ${optional[optional.length - 1]}`;
+  const list = `${optional.slice(0, -1).join(", ")}, and ${String(optional[optional.length - 1])}`;
   return `Expected a field list directly under the heading: - **Status:** <proposed | authorized on Mon D, YYYY | in progress | merged in #N | not kept | superseded by …>, then optional ${list} items, one per line.`;
 }
 
 /** The GitHub-style anchor for a heading: lowercase, only letters, digits, spaces, hyphens, and underscores, spaces as hyphens. */
-export function headingAnchor(heading) {
+export function headingAnchor(heading: string) {
   return heading
     .toLowerCase()
     .replace(/[^\p{L}\p{N} _-]/gu, "")
@@ -49,7 +61,7 @@ export function headingAnchor(heading) {
 }
 
 /** The id a `Depends on: Slice <id>` item names, or undefined for any other item. */
-export function namedSlice(item) {
+export function namedSlice(item: string) {
   return /^Slice (\S+)$/.exec(item)?.[1]?.replace(/[:.,;—–-]+$/, "");
 }
 
@@ -58,21 +70,21 @@ export function namedSlice(item) {
  * only at a fence of its opening fence's character, at least as long, with nothing after it but
  * spaces, so a fence with an info string inside a block, such as ~~~markdown, does not close it.
  */
-function withoutFences(lines) {
-  let fence;
+function withoutFences(lines: string[]) {
+  let fence: string | undefined;
   return lines.map((line) => {
     if (fence === undefined) {
       fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
       return fence === undefined ? line : "";
     }
     const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-    if (closing !== undefined && closing[0] === fence[0] && closing.length >= fence.length) fence = undefined;
+    if (closing !== undefined && closing.startsWith(fence.charAt(0)) && closing.length >= fence.length) fence = undefined;
     return "";
   });
 }
 
 /** Sets `name` on `object` as an ordinary key. Plain assignment would not for `__proto__`, which changes the prototype instead. */
-function setKey(object, name, value) {
+function setKey<T>(object: Record<string, T>, name: string, value: T) {
   Object.defineProperty(object, name, { value, enumerable: true, writable: true, configurable: true });
 }
 
@@ -80,38 +92,38 @@ const SLICE_ID = /^(?:\d+[a-z]?|[A-Z][a-z]?)$/;
 const BARE_REF = /^([a-z0-9][a-z0-9-]*)\/(\S+)$/;
 
 /** The plan and slice id a bare `<plan>/<id>` dependency item names, or undefined for any other item. */
-export function namedRef(item) {
+export function namedRef(item: string) {
   const match = BARE_REF.exec(item);
   return match === null ? undefined : { plan: match[1] ?? "", id: match[2] ?? "" };
 }
 
 /** The slice id a heading starts with (`Slice <id>` or `<n>.`), or undefined when it has no valid one. */
-function sliceId(heading) {
+function sliceId(heading: string) {
   const token = /^Slice (\S+)/.exec(heading)?.[1];
   const id = token !== undefined ? token.replace(/[:.,;—–-]+$/, "") : /^(\d+[a-z]?)\.\s/.exec(heading)?.[1];
   return id !== undefined && SLICE_ID.test(id) ? id : undefined;
 }
 
-function splitList(value) {
-  const links = [];
+function splitList(value: string) {
+  const links: string[] = [];
   const masked = value.replace(LINK, (link) => {
     links.push(link);
-    return `${MASK}${links.length - 1}${MASK}`;
+    return `${MASK}${String(links.length - 1)}${MASK}`;
   });
   return masked
     .split(/\s*,\s*(?:and\s+)?|\s+and\s+/)
-    .map((item) => item.replace(new RegExp(`${MASK}(\\d+)${MASK}`, "g"), (_, n) => links[Number(n)] ?? "").trim())
+    .map((item) => item.replace(new RegExp(`${MASK}(\\d+)${MASK}`, "g"), (_, n: string) => links[Number(n)] ?? "").trim())
     .filter((item) => item !== "");
 }
 
-function stateOf(text) {
+function stateOf(text: string): StateInfo {
   if (text.startsWith("authorized on ")) return { state: "authorized", authorizedOn: text.slice("authorized on ".length), prs: [] };
   if (text.startsWith("merged in ")) return { state: "merged", authorizedOn: null, prs: Array.from(text.matchAll(/#(\d+)/g), (match) => Number(match[1])) };
   if (text === "in progress" || text === "not kept") return { state: text, authorizedOn: null, prs: [] };
   return { state: "proposed", authorizedOn: null, prs: [] };
 }
 
-function parseSliceStatus(block, options) {
+function parseSliceStatus(block: string[], options?: PlanOptions): SliceStatus {
   const fieldNames = allFieldNames(options);
   const names = joinNames(fieldNames);
   const items = [];
@@ -129,8 +141,8 @@ function parseSliceStatus(block, options) {
     }
   }
   const status = items[0];
-  if (status === undefined || status.name !== "Status") return { ok: false, reason: "Status must be the first item" };
-  let info;
+  if (status?.name !== "Status") return { ok: false, reason: "Status must be the first item" };
+  let info: StateInfo;
   if (STATE.test(status.value)) {
     info = stateOf(status.value);
   } else if (status.value.startsWith("superseded by ")) {
@@ -142,10 +154,10 @@ function parseSliceStatus(block, options) {
     return { ok: false, reason: "the state is not one of the allowed states, or has a trailing period" };
   }
   const seen = new Set();
-  let dependsOn = [];
-  let gates = null;
-  let merge = null;
-  const fields = {};
+  let dependsOn: string[] = [];
+  let gates: string | null = null;
+  let merge: MergePolicy | null = null;
+  const fields: Record<string, string[]> = {};
   for (const { name, value } of items.slice(1)) {
     if (!fieldNames.slice(1).includes(name)) return { ok: false, reason: `${name} is not a field; fields are ${names}` };
     if (seen.has(name)) return { ok: false, reason: `${name} is given more than once` };
@@ -154,22 +166,22 @@ function parseSliceStatus(block, options) {
     if (name === "Depends on") dependsOn = splitList(value);
     else if (name === "Gates") gates = value;
     else if (name === "Merge") {
-      if (!MERGE_POLICIES.has(value)) return { ok: false, reason: `Merge must be "on green" or "after testing", not "${value}"` };
+      if (value !== "on green" && value !== "after testing") return { ok: false, reason: `Merge must be "on green" or "after testing", not "${value}"` };
       merge = value;
     } else {
       const items = splitList(value);
-      const pattern = Object.hasOwn(options?.fields ?? {}, name) ? options.fields[name]?.pattern : undefined;
+      const pattern = Object.hasOwn(options?.fields ?? {}, name) ? options?.fields?.[name]?.pattern : undefined;
       const bad = pattern === undefined ? [] : items.filter((item) => !pattern.test(item));
-      if (bad.length > 0) return { ok: false, reason: `${name} items must match ${pattern}, not ${bad.join(", ")}` };
+      if (bad.length > 0) return { ok: false, reason: `${name} items must match ${String(pattern)}, not ${bad.join(", ")}` };
       setKey(fields, name, items);
     }
   }
   return { ok: true, ...info, dependsOn, gates, fields, merge };
 }
 
-function dependencyProblems(path, slice, ids, planNames) {
-  const found = [];
-  const where = `${path}:${slice.line}: Slice "${slice.id}"`;
+function dependencyProblems(path: string, slice: SlicePosition, ids: ReadonlySet<string>, planNames: ReadonlySet<string>) {
+  const found: string[] = [];
+  const where = `${path}:${String(slice.line)}: Slice "${slice.id}"`;
   for (const item of slice.dependsOn) {
     const id = namedSlice(item);
     if (id !== undefined) {
@@ -185,28 +197,28 @@ function dependencyProblems(path, slice, ids, planNames) {
   return found;
 }
 
-function tableProblems(path, lines) {
-  const found = [];
+function tableProblems(path: string, lines: string[]) {
+  const found: string[] = [];
   lines.forEach((line, index) => {
     const next = lines[index + 1] ?? "";
     if (!line.trimStart().startsWith("|") || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(next)) return;
     const cells = line.split("|").map((cell) => cell.trim().toLowerCase());
     if (cells.includes("status")) {
-      found.push(`${path}:${index + 1}: Plans no longer carry slice tables. Remove this Status table; status lives in each slice's Status item.`);
+      found.push(`${path}:${String(index + 1)}: Plans no longer carry slice tables. Remove this Status table; status lives in each slice's Status item.`);
     }
   });
   return found;
 }
 
 /** Problems in one plan file. `planNames` are the file names in docs/plans/. */
-export function planProblems(path, text, planNames, options) {
+export function planProblems(path: string, text: string, planNames: ReadonlySet<string>, options?: PlanOptions) {
   return inspectPlan(path, text, planNames, options).problems;
 }
 
-function inspectPlan(path, text, planNames, options) {
+function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>, options?: PlanOptions) {
   const expected = expectedFormat(options);
   const lines = withoutFences(text.split(/\r?\n/));
-  const problems = [];
+  const problems: string[] = [];
 
   const h1 = lines.findIndex((line) => line.startsWith("# "));
   const header = lines.slice(h1 + 1, h1 + 11);
@@ -217,13 +229,13 @@ function inspectPlan(path, text, planNames, options) {
     const shown = statusLine ?? old;
     const at = shown === undefined ? Math.max(h1, 0) : h1 + 1 + header.indexOf(shown);
     const lead = old !== undefined && statusLine === undefined ? "The plan uses the old Status line." : "The plan needs a status line within 10 lines of its heading.";
-    problems.push(`${path}:${at + 1}: ${lead} ${PLAN_EXPECTED} Put any explanation in its own paragraph after a blank line.`);
+    problems.push(`${path}:${String(at + 1)}: ${lead} ${PLAN_EXPECTED} Put any explanation in its own paragraph after a blank line.`);
   }
 
-  const slices = [];
-  const model = [];
-  const anchors = new Map();
-  const idLines = new Map();
+  const slices: SlicePosition[] = [];
+  const model: PlanSlice[] = [];
+  const anchors = new Map<string, number>();
+  const idLines = new Map<string, number>();
   const planName = path.replace(/^.*\//, "");
   lines.forEach((line, index) => {
     const heading = /^#{2,3}\s+(.+?)\s*$/.exec(line)?.[1];
@@ -234,23 +246,23 @@ function inspectPlan(path, text, planNames, options) {
     if (first?.startsWith("Status:") === true) {
       const oldId = sliceId(heading) ?? heading;
       slices.push({ id: oldId, line: start + 1, dependsOn: [] });
-      problems.push(`${path}:${start + 1}: Slice "${oldId}" uses the old Status line. ${expected}`);
+      problems.push(`${path}:${String(start + 1)}: Slice "${oldId}" uses the old Status line. ${expected}`);
       return;
     }
     if (first?.startsWith("- **Status:**") !== true) {
-      if (named) problems.push(`${path}:${index + 1}: Slice "${sliceId(heading) ?? heading}" has no field list with a Status item directly under its heading. ${expected}`);
+      if (named) problems.push(`${path}:${String(index + 1)}: Slice "${sliceId(heading) ?? heading}" has no field list with a Status item directly under its heading. ${expected}`);
       return;
     }
     const id = sliceId(heading);
     if (id === undefined) {
       problems.push(
-        `${path}:${start + 1}: Slice "${heading}" needs an id: start its heading with "Slice <n>" (or "<n>."), using the next unused number or a letter suffix such as 3a. Slices are never renumbered.`,
+        `${path}:${String(start + 1)}: Slice "${heading}" needs an id: start its heading with "Slice <n>" (or "<n>."), using the next unused number or a letter suffix such as 3a. Slices are never renumbered.`,
       );
       return;
     }
     const earlier = idLines.get(id);
     if (earlier !== undefined) {
-      problems.push(`${path}:${start + 1}: Slice id "${id}" is already used by the slice at line ${earlier}. Slice ids must be unique within a plan; use the next unused number or a letter suffix such as 3a.`);
+      problems.push(`${path}:${String(start + 1)}: Slice id "${id}" is already used by the slice at line ${String(earlier)}. Slice ids must be unique within a plan; use the next unused number or a letter suffix such as 3a.`);
     } else {
       idLines.set(id, start + 1);
     }
@@ -259,7 +271,7 @@ function inspectPlan(path, text, planNames, options) {
     const block = lines.slice(start, end).map((row) => row.trimEnd());
     const after = lines.slice(end).find((candidate) => candidate.trim() !== "");
     const listProblem = after !== undefined && LIST_ITEM.test(after) && (lines[end] ?? "").trim() === "";
-    const parsed = listProblem
+    const parsed: SliceStatus = listProblem
       ? { ok: false, reason: "a list follows the field list, and Markdown would render them as one list; add a lead-in sentence or prose between them" }
       : parseSliceStatus(block, options);
     if (parsed.ok) {
@@ -271,7 +283,7 @@ function inspectPlan(path, text, planNames, options) {
         id,
         ref: `${planName.replace(/\.md$/, "")}/${id}`,
         heading,
-        anchor: seen === 0 ? base : `${base}-${seen}`,
+        anchor: seen === 0 ? base : `${base}-${String(seen)}`,
         line: start + 1,
         state: parsed.state,
         authorizedOn: parsed.authorizedOn,
@@ -283,7 +295,7 @@ function inspectPlan(path, text, planNames, options) {
       });
     } else {
       slices.push({ id, line: start + 1, dependsOn: [] });
-      problems.push(`${path}:${start + 1}: Slice "${id}" has a malformed field list: ${parsed.reason}. ${expected}`);
+      problems.push(`${path}:${String(start + 1)}: Slice "${id}" has a malformed field list: ${parsed.reason}. ${expected}`);
     }
   });
 
@@ -294,7 +306,7 @@ function inspectPlan(path, text, planNames, options) {
 }
 
 /** The structured slices of each plan. Slices with a malformed Status line are left out; run the check first. */
-export function parsePlans(plans, options) {
+export function parsePlans(plans: readonly PlanDocument[], options?: PlanOptions): PlanInfo[] {
   const names = new Set(plans.map((plan) => plan.name));
   return plans.map((plan) => inspectPlan(`docs/plans/${plan.name}`, plan.text, names, options).info);
 }
@@ -303,7 +315,7 @@ const FIELDS_EXPECTED =
   "Expected a level-two heading ## Slice fields, then one list item per field: - **Name**, or - **Name:** `pattern` when every item of the field must match a regular expression.";
 
 /** The text of a value that is exactly one Markdown code span, or undefined for anything else. */
-function codeSpan(value) {
+function codeSpan(value: string) {
   const ticks = /^`+/.exec(value)?.[0];
   if (ticks === undefined || value.length <= ticks.length * 2 || !value.endsWith(ticks)) return undefined;
   const inner = value.slice(ticks.length, -ticks.length);
@@ -318,7 +330,7 @@ function codeSpan(value) {
  * the item is wrong, and `name` is set whenever the item names a field, so a wrong pattern still
  * declares its field and the slices that use it are not reported as well.
  */
-function declaredField(line) {
+function declaredField(line: string): DeclaredField {
   const item = /^- \*\*([^*]*)\*\*(.*)$/.exec(line);
   if (item === null) return { reason: `"${line.trim()}" does not declare a field.` };
   const colon = (item[1] ?? "").endsWith(":");
@@ -340,7 +352,7 @@ function declaredField(line) {
   try {
     return { name, field: { pattern: new RegExp(source) } };
   } catch (error) {
-    return { name, field: {}, reason: `The pattern of ${name} is not a valid regular expression: ${source} (${error.message}).` };
+    return { name, field: {}, reason: `The pattern of ${name} is not a valid regular expression: ${source} (${error instanceof Error ? error.message : String(error)}).` };
   }
 }
 
@@ -349,12 +361,12 @@ function declaredField(line) {
  * the checker's options, with the section's problems. An index without the section declares none.
  * A pattern is compiled with no flags. Fenced code is ignored, and the section ends at the next heading.
  */
-export function sliceFields(indexText, path = "docs/plans.md") {
-  const fields = {};
-  const problems = [];
-  const report = (index, reason) => problems.push(`${path}:${index + 1}: ${reason} ${FIELDS_EXPECTED}`);
+export function sliceFields(indexText: string, path = "docs/plans.md") {
+  const fields: Record<string, ExtraField> = {};
+  const problems: string[] = [];
+  const report = (index: number, reason: string): void => { problems.push(`${path}:${String(index + 1)}: ${reason} ${FIELDS_EXPECTED}`); };
   let inside = false;
-  let first;
+  let first: number | undefined;
   withoutFences(indexText.split(/\r?\n/)).forEach((raw, index) => {
     const line = raw.trimEnd();
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
@@ -362,7 +374,7 @@ export function sliceFields(indexText, path = "docs/plans.md") {
       inside = (heading[2] ?? "").toLowerCase() === "slice fields";
       if (!inside) return;
       if (line !== "## Slice fields") report(index, `The heading "${line}" must be written exactly as ## Slice fields.`);
-      else if (first !== undefined) report(index, `The Slice fields section is already given at line ${first}; keep one.`);
+      else if (first !== undefined) report(index, `The Slice fields section is already given at line ${String(first)}; keep one.`);
       else first = index + 1;
       return;
     }
@@ -380,17 +392,17 @@ export function sliceFields(indexText, path = "docs/plans.md") {
 }
 
 /** Problems in the planning index: one table row per plan file, no row without a file, and a well-formed "Slice fields" section. */
-export function indexProblems(path, text, planNames) {
-  const rows = new Map();
+export function indexProblems(path: string, text: string, planNames: ReadonlySet<string>) {
+  const rows = new Map<string, number[]>();
   withoutFences(text.split(/\r?\n/)).forEach((line, index) => {
     if (!line.trimStart().startsWith("|")) return;
     const linked = new Set(Array.from(line.matchAll(/\]\(plans\/([^)#\s]+\.md)(?:#[^)]*)?\)/g), (match) => match[1] ?? ""));
     for (const name of linked) rows.set(name, [...(rows.get(name) ?? []), index + 1]);
   });
-  const found = [];
+  const found: string[] = [];
   for (const [name, at] of rows) {
-    if (!planNames.has(name)) found.push(`${path}:${at[0]}: The row links plans/${name}, which does not exist.`);
-    for (const line of at.slice(1)) found.push(`${path}:${line}: plans/${name} appears in more than one row; keep exactly one.`);
+    if (!planNames.has(name)) found.push(`${path}:${String(at[0])}: The row links plans/${name}, which does not exist.`);
+    for (const line of at.slice(1)) found.push(`${path}:${String(line)}: plans/${name} appears in more than one row; keep exactly one.`);
   }
   for (const name of [...planNames].sort()) {
     if (!rows.has(name)) found.push(`${path}:1: plans/${name} has no row in the planning index. Add one so agents can find it.`);
@@ -400,7 +412,7 @@ export function indexProblems(path, text, planNames) {
 }
 
 /** Checks the index and every plan file. */
-export function checkPlanDocs(indexText, plans, options) {
+export function checkPlanDocs(indexText: string, plans: readonly PlanDocument[], options?: PlanOptions) {
   const names = new Set(plans.map((plan) => plan.name));
   const problems = indexProblems("docs/plans.md", indexText, names);
   let slices = 0;
@@ -413,7 +425,7 @@ export function checkPlanDocs(indexText, plans, options) {
       for (const item of slice.dependsOn) {
         const ref = namedRef(item);
         if (ref !== undefined && names.has(`${ref.plan}.md`) && !refs.has(item)) {
-          problems.push(`docs/plans/${result.info.name}:${slice.line}: Slice "${slice.id}" depends on ${item}, which is not a slice of ${ref.plan}.md.`);
+          problems.push(`docs/plans/${result.info.name}:${String(slice.line)}: Slice "${slice.id}" depends on ${item}, which is not a slice of ${ref.plan}.md.`);
         }
       }
     }

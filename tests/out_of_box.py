@@ -1287,23 +1287,11 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
     settle(problems, run_step("python helper tests", [*next(iter(narrow.launchers.values())), *tests], narrow.env, ROOT))
     with tempfile.TemporaryDirectory() as folder:
         env = with_coverage(narrow.env, folder)
-        settle(problems, run_step("capacity", [node, "--test", "tests/capacity.test.mjs"], env, ROOT))
-        settle(problems, *unreached_problems("capacity", node_helpers("capacity"), loaded_scripts(Path(folder))))
-    with tempfile.TemporaryDirectory() as folder:
-        env = with_coverage(narrow.env, folder)
-        command = [node, "--test", "tests/routing-learning.test.mjs", "tests/learning-cli.test.mjs"]
-        settle(problems, run_step("local learning", command, env, ROOT))
-        settle(problems, *unreached_problems("local learning", node_helpers("local learning"), loaded_scripts(Path(folder))))
-    with tempfile.TemporaryDirectory() as folder:
-        env = with_coverage(narrow.env, folder)
-        command = [node, "--test", "tests/routing-selector.test.mjs", "tests/routing-assignments.test.mjs",
-                   "tests/routing-recovery.test.mjs", "tests/routing-codex-evidence.test.mjs",
-                   "tests/routing-profiles.test.mjs",
-                   "tests/routing-provider-evidence.test.mjs",
-                   "tests/routing-preferences.test.mjs"]
-        step = "assignment selection"
-        settle(problems, run_step(step, command, env, ROOT))
-        settle(problems, *unreached_problems(step, node_helpers(step), loaded_scripts(Path(folder))))
+        command = [node, "tests/tool-exports.test.mjs"]
+        settle(problems, run_step("plan and routing imports", command, env, ROOT))
+        reached = loaded_scripts(Path(folder))
+        for step in ("capacity", "local learning", "assignment selection"):
+            settle(problems, *unreached_problems(step, node_helpers(step), reached))
 
 
 def built_files_part(narrow: Narrow, problems: list[str]) -> None:

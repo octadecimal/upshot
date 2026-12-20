@@ -656,7 +656,7 @@ call log.
 
 ## Assignment selector replay
 
-Run `node --test tests/routing-selector.test.mjs` for
+Run `node --test app/tests/unit/tool-routing/selection.test.ts` for
 [AS1 to AS7](scenarios.md#assignment-selector-scenarios), and
 `node --test tests/routing-profiles.test.mjs` for AS8. Every case passes
 normalized discovery records to the real selector. The capacity cases use the

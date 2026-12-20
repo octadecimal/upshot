@@ -3,17 +3,25 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { z } from 'zod';
+
+const recordSchema = z.custom<Record<string, unknown>>(value => value !== null && typeof value === 'object');
+const resultSchema = z.enum(['accepted', 'rejected', 'cancelled', 'infrastructure-failure']);
+const confidenceSchema = z.enum(['low', 'medium', 'high']);
+const storedOutcomeSchema = z.string();
+
+interface WorkClass { role?: unknown; taskClass?: unknown; difficulty?: unknown }
+type Outcome = ReturnType<typeof outcomeRecord>;
+
 const MIN_SAMPLES = 10;
 const Z_95 = 1.96;
 const APPLICATION_ID = 0x5550534c; // UPSL
-const RESULTS = new Set(['accepted', 'rejected', 'cancelled', 'infrastructure-failure']);
-const CONFIDENCE_LEVELS = new Set(['low', 'medium', 'high']);
 
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
 export const EFFORT_SUFFIXES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const OPEN_STATES = new Set(['reserved', 'pending', 'started']);
 
-function identifier(value, field) {
+function identifier(value: unknown, field: string) {
   if (typeof value !== 'string' || !IDENTIFIER.test(value)) {
     throw new TypeError(`Expected an opaque identifier for ${field}`);
   }
@@ -21,31 +29,31 @@ function identifier(value, field) {
 }
 
 /** The provider-qualified revision for a dispatched model, or null when it is not a safe identifier. */
-export function modelRevision({ modelProvider, modelId } = {}) {
+export function modelRevision({ modelProvider, modelId }: { modelProvider?: unknown; modelId?: unknown } = {}) {
   if (typeof modelProvider !== 'string' || typeof modelId !== 'string') return null;
   const revision = `${modelProvider}:${modelId}`;
   return IDENTIFIER.test(revision) ? revision : null;
 }
 
-function withoutEffort(id) {
+function withoutEffort(id: string) {
   const suffix = EFFORT_SUFFIXES.find((value) => id.endsWith(`-${value}`));
   return suffix ? id.slice(0, -(suffix.length + 1)) : id;
 }
 
 /** True when the executed model is the dispatched model, ignoring one trailing effort suffix on either. */
-export function sameDispatchedModel(dispatchedModelId, executedModelId) {
+export function sameDispatchedModel(dispatchedModelId: unknown, executedModelId: unknown) {
   return typeof dispatchedModelId === 'string' && typeof executedModelId === 'string'
     && withoutEffort(dispatchedModelId) === withoutEffort(executedModelId);
 }
 
-function count(value, field, minimum = 0) {
-  if (!Number.isSafeInteger(value) || value < minimum) {
-    throw new TypeError(`Expected an integer of at least ${minimum} for ${field}`);
+function count(value: unknown, field: string, minimum = 0) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) {
+    throw new TypeError(`Expected an integer of at least ${String(minimum)} for ${field}`);
   }
   return value;
 }
 
-function workClass({ role, taskClass, difficulty }) {
+function workClass({ role, taskClass, difficulty }: WorkClass) {
   return {
     role: identifier(role, 'role'),
     taskClass: identifier(taskClass, 'taskClass'),
@@ -53,44 +61,54 @@ function workClass({ role, taskClass, difficulty }) {
   };
 }
 
-function measuredUsage({ amount, unit, confidence }) {
-  if (!Number.isFinite(amount) || amount < 0 || !CONFIDENCE_LEVELS.has(confidence)) {
+function measuredUsage(input: unknown) {
+  const record = recordSchema.safeParse(input);
+  if (!record.success) throw new TypeError('Expected nonnegative measured usage and a confidence level');
+  const { amount, unit, confidence } = record.data;
+  const level = confidenceSchema.safeParse(confidence);
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0 || !level.success) {
     throw new TypeError('Expected nonnegative measured usage and a confidence level');
   }
-  return { amount, unit: identifier(unit, 'usage.unit'), confidence };
+  return { amount, unit: identifier(unit, 'usage.unit'), confidence: level.data };
 }
 
-function outcomeRecord(input) {
-  const { result, elapsedMs, usage } = input;
-  if (!RESULTS.has(result)) throw new TypeError('Expected a terminal task result');
+function outcomeRecord(input: unknown) {
+  const record = recordSchema.safeParse(input);
+  if (!record.success) throw new TypeError('Expected a terminal task result');
+  const { result: rawResult, elapsedMs, usage } = record.data;
+  const parsed = resultSchema.safeParse(rawResult);
+  if (!parsed.success) throw new TypeError('Expected a terminal task result');
+  const result = parsed.data;
   const attemptedWork = result === 'accepted' || result === 'rejected';
-  const attempts = count(input.attempts, 'attempts', attemptedWork ? 1 : 0);
-  const rework = count(input.rework, 'rework');
+  const attempts = count(record.data['attempts'], 'attempts', attemptedWork ? 1 : 0);
+  const rework = count(record.data['rework'], 'rework');
   const entry = {
-    ...workClass(input),
-    projectId: identifier(input.projectId, 'projectId'),
-    taskId: identifier(input.taskId, 'taskId'),
-    modelRevision: identifier(input.modelRevision, 'modelRevision'),
+    ...workClass(record.data),
+    projectId: identifier(record.data['projectId'], 'projectId'),
+    taskId: identifier(record.data['taskId'], 'taskId'),
+    modelRevision: identifier(record.data['modelRevision'], 'modelRevision'),
     result,
     attempts,
     rework,
     firstPassAccepted: result === 'accepted' && attempts === 1 && rework === 0,
   };
-  if (elapsedMs !== undefined) entry.elapsedMs = count(elapsedMs, 'elapsedMs');
-  if (usage !== undefined) entry.usage = measuredUsage(usage);
-  return entry;
+  return {
+    ...entry,
+    ...(elapsedMs === undefined ? {} : { elapsedMs: count(elapsedMs, 'elapsedMs') }),
+    ...(usage === undefined ? {} : { usage: measuredUsage(usage) }),
+  };
 }
 
-function enabled(db) {
-  return db.prepare('SELECT enabled FROM settings WHERE id = 1').get().enabled === 1;
+function enabled(db: DatabaseSync) {
+  return db.prepare('SELECT enabled FROM settings WHERE id = 1').get()?.['enabled'] === 1;
 }
 
-function outcomes(db) {
+function outcomes(db: DatabaseSync) {
   return db.prepare('SELECT outcome FROM outcomes ORDER BY project, task').all()
-    .map(({ outcome }) => outcomeRecord(JSON.parse(outcome)));
+    .map(({ outcome }) => outcomeRecord(JSON.parse(storedOutcomeSchema.parse(outcome))));
 }
 
-function interval95(successes, samples) {
+function interval95(successes: number, samples: number) {
   if (samples === 0) return null;
   const rate = successes / samples;
   const variance = (Z_95 * Z_95) / samples;
@@ -102,7 +120,7 @@ function interval95(successes, samples) {
   };
 }
 
-function comparison(history, request) {
+function comparison(history: readonly Outcome[], request: WorkClass & { modelRevisions?: unknown }) {
   const { role, taskClass, difficulty } = workClass(request);
   const { modelRevisions } = request;
   if (!Array.isArray(modelRevisions)) throw new TypeError('Expected a list of model revisions');
@@ -134,24 +152,24 @@ function comparison(history, request) {
     return { ...undecided, reason: 'insufficient-samples' };
   }
   const preferred = statistics.find((candidate) => statistics.every((other) =>
-    candidate === other || candidate.interval.lower > other.interval.upper));
+    candidate === other || (candidate.interval?.lower ?? -Infinity) > (other.interval?.upper ?? Infinity)));
   if (!preferred) return { ...undecided, reason: 'overlapping-intervals' };
   return { ...undecided, preferredModelRevision: preferred.modelRevision, reason: 'higher-first-pass-acceptance' };
 }
 
-function fileState(path) {
+function fileState(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
 }
 
-function rejectLinkedFile(path) {
+function rejectLinkedFile(path: string) {
   const state = fileState(path);
   if (state && (!state.isFile() || state.nlink !== 1)) throw new Error('Unsafe learning database path');
   return state;
 }
 
-function ensureSchema(db, create) {
-  const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  const { application_id: applicationId } = db.prepare('PRAGMA application_id').get();
+function ensureSchema(db: DatabaseSync, create: boolean) {
+  const version = db.prepare('PRAGMA user_version').get()?.['user_version'];
+  const applicationId = db.prepare('PRAGMA application_id').get()?.['application_id'];
   if (applicationId === APPLICATION_ID && version === 1) return;
   const existing = db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
   if (!create || applicationId !== 0 || version !== 0 || existing) {
@@ -166,7 +184,7 @@ function ensureSchema(db, create) {
       outcome TEXT NOT NULL,
       PRIMARY KEY (project, task)
     ) WITHOUT ROWID;
-    PRAGMA application_id = ${APPLICATION_ID};
+    PRAGMA application_id = ${String(APPLICATION_ID)};
     PRAGMA user_version = 1;
   `);
 }
@@ -192,7 +210,7 @@ export function openLearningStore(homeDirectory = homedir()) {
   const directory = join(realpathSync(homeDirectory), '.upshot-learning');
   const file = join(directory, 'outcomes.sqlite');
 
-  function access(action, empty, { write = false, create = false } = {}) {
+  function access<T, E>(action: (db: DatabaseSync) => T, empty: E, { write = false, create = false } = {}): T | E {
     if (create) mkdirSync(directory, { recursive: true, mode: 0o700 });
     const root = fileState(directory);
     if (root && (!root.isDirectory() || (process.platform !== 'win32' && (root.mode & 0o077) !== 0))) {
@@ -214,7 +232,7 @@ export function openLearningStore(homeDirectory = homedir()) {
     }
   }
 
-  function save(input) {
+  function save(input: unknown) {
     return access((db) => {
       if (!enabled(db)) return 'disabled';
       const entry = outcomeRecord(input);
@@ -225,7 +243,7 @@ export function openLearningStore(homeDirectory = homedir()) {
   }
 
   return {
-    setEnabled(value) {
+    setEnabled(value: unknown) {
       if (typeof value !== 'boolean') throw new TypeError('Expected a boolean learning preference');
       access((db) => db.prepare('UPDATE settings SET enabled = ? WHERE id = 1').run(Number(value)),
         undefined, { write: true, create: true });
@@ -235,41 +253,41 @@ export function openLearningStore(homeDirectory = homedir()) {
         { enabled: false, chosen: false, outcomes: [] });
     },
     record: save,
-    settle({ assignments, ...input }) {
+    settle({ assignments, ...input }: { assignments?: unknown; taskId?: unknown; result?: unknown } & Record<string, unknown>) {
       if (!Array.isArray(assignments)) throw new TypeError('Expected the run assignment ledger');
-      const attempts = assignments.filter((record) => record.id === input.taskId);
-      if (attempts.some((record) => OPEN_STATES.has(record.state))) {
+      const records: unknown[] = assignments;
+      const attempts = records.map(record => recordSchema.parse(record)).filter(record => record['id'] === input.taskId);
+      if (attempts.some((record) => typeof record['state'] === 'string' && OPEN_STATES.has(record['state']))) {
         throw new Error('Settle a task only after its attempts settle');
       }
       const final = attempts.at(-1);
-      if ((input.result === 'accepted' || input.result === 'rejected') && final?.state !== 'completed') {
+      if ((input.result === 'accepted' || input.result === 'rejected') && final?.['state'] !== 'completed') {
         throw new Error(`Settle a ${input.result} task only when its last attempt completed`);
       }
       if (!final) return { status: 'skipped', reason: 'no-attempt' };
       const revision = modelRevision(final);
       if (revision === null) return { status: 'skipped', reason: 'model-revision-unknown' };
-      if (typeof final.actualModelId !== 'string') return { status: 'skipped', reason: 'executed-model-unknown' };
-      if (!sameDispatchedModel(final.modelId, final.actualModelId)) {
+      if (typeof final['actualModelId'] !== 'string') return { status: 'skipped', reason: 'executed-model-unknown' };
+      if (!sameDispatchedModel(final['modelId'], final['actualModelId'])) {
         return { status: 'skipped', reason: 'executed-model-differs' };
       }
       const outcome = { ...input, modelRevision: revision, attempts: attempts.length };
-      for (const field of ['elapsedMs', 'usage']) if (outcome[field] === undefined) delete outcome[field];
       return { status: save(outcome) };
     },
-    correct(input) {
+    correct(input: unknown) {
       const entry = outcomeRecord(input);
       return access((db) => db.prepare('UPDATE outcomes SET outcome = ? WHERE project = ? AND task = ?')
         .run(JSON.stringify(entry), entry.projectId, entry.taskId).changes === 1, false, { write: true });
     },
-    forgetProject(projectId) {
-      identifier(projectId, 'projectId');
+    forgetProject(value: unknown) {
+      const projectId = identifier(value, 'projectId');
       return access((db) => db.prepare('DELETE FROM outcomes WHERE project = ?').run(projectId).changes,
         0, { write: true });
     },
     reset() {
       return access((db) => db.prepare('DELETE FROM outcomes').run().changes, 0, { write: true });
     },
-    compare(request) {
+    compare(request: WorkClass & { modelRevisions?: unknown }) {
       const off = { preferredModelRevision: null, reason: 'disabled', candidates: [] };
       return access((db) => enabled(db) ? comparison(outcomes(db), request) : off, off);
     },
