@@ -3,7 +3,8 @@
 Last changed: December 20, 2026 (UTC), for Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
-offline dashboard Git reads, and the built plan and routing tools.
+offline dashboard Git reads, the plan fallback for diverged checkouts, and the
+built plan and routing tools.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -158,9 +159,13 @@ selected provider. See
   dashboard sends no filenames or error text with this indicator.
 - **The dashboard snapshot command** uses local read-only Git and no other external CLI. It reads plans, persisted sanitized provider capacity,
   and local assignment publications for registered projects. When a registered
-  Git checkout is cleanly behind its local remote-tracking default branch, the
-  plan reader inspects `docs/plans.md` and `docs/plans/*.md` from that local
-  Git ref and object store via local read-only Git commands
+  default-branch checkout is cleanly behind its local remote-tracking ref, the
+  plan reader inspects `docs/plans.md` and top-level `docs/plans/*.md` from that
+  verified local Git ref and object store. It also does so when that checkout
+  has diverged, the index and top-level plan files are absent from both the
+  checkout and its single shared merge base, the local plan paths are clean,
+  and a bounded local Git history check finds no unique local commits touching
+  those files. These reads use local Git commands
   (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
   `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
   and clean/process filters disabled), making no network request and writing
