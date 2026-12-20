@@ -1929,3 +1929,9 @@ without targeting another process.
   the tree. Retry starts with fresh identity and usage checks.
 - PC7: Observe service exit and preserve all fixture files, worktree
   registration and branch refs without separate discard authorization.
+
+The [preview edge suite](preview-server-edges.test.cjs) exercises the real
+Node lifecycle controls in PC1, PC2, PC6 and PC7 on Windows and Ubuntu.
+It uses named local outcomes for closure and abandonment and checks exit,
+an unrelated listener, files, branch refs and worktree registration. Use the
+manual trials for the Rust child, host decisions and other ownership cases.
