@@ -81,7 +81,7 @@ export async function startReceiver(options: Options) {
     if (hasServerRecord(folder) && (!receiverConfigured(folder) || saved.receiverProjects === undefined)) {
       throw new Error("Use a dedicated home without PC dashboard state.");
     }
-    if (saved.receiverProjects === undefined && (saved.label !== null || saved.peers.length || saved.grants.length || saved.correlations.length)) {
+    if (saved.receiverProjects === undefined && (saved.mode !== undefined || saved.label !== null || saved.peers.length || saved.grants.length || saved.correlations.length)) {
       throw new Error("Use a dedicated home without PC machine sharing state.");
     }
     const database = opened = openDatabase(folder.path);
@@ -168,12 +168,12 @@ export async function startReceiver(options: Options) {
               case "viewer-revoke": paired.remove(body.id); break;
               case "viewer-list": return { viewers: paired.list() };
               case "invite": return { code: receiver.invite(online(), body.label), identity: peerId(identity.publicKey) };
-              case "invite-cancel": receiver.cancelInvite(); break;
+              case "invite-cancel": receiver.cancelInvitation(); break;
               case "revoke": store.revoke(body.id); break;
               case "project-add": return { project: receiver.addProject(body.label, body.fingerprint, body.senders) };
               case "project-expect": receiver.expectSenders(body.id, body.senders); break;
               case "project-remove": receiver.removeProject(body.id); break;
-              case "approve": receiver.approve(body.grant, body.project, body.fingerprint); break;
+              case "approve": receiver.approve(body.grant, body.project, undefined, body.fingerprint); break;
             }
             return {};
           } catch (error) {

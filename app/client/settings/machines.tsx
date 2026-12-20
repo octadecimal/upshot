@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Link } from "react-router";
+
+import { type MachineAction, machineAnswer, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { ask } from "../connection/index.ts";
+import { useAnswer, useIsConnected, useNow } from "../data/index.ts";
+import { Answered, linkTo } from "../frame/index.ts";
+import { Button, clockTime, Notice } from "../ui/index.ts";
+import { MachineCodeCard, MachinePairCard, ProjectApproval } from "./machine-forms.tsx";
+import { AskedFirst, Part } from "./parts.tsx";
+import { useSending, type Sending } from "./sending.ts";
+
+const modes = {
+  standalone: "Standalone",
+  host: "Host on this desktop",
+  send: "Send to a receiver",
+} satisfies Record<MachineSettings["mode"], string>;
+const health = {
+  "first-contact": "First contact pending", "since-restart": "Awaiting contact since restart", connected: "Connected", retrying: "Retrying connection", offline: "Offline",
+  "lost-trust": "Lost trust", "update-required": "Update required", revoked: "Removed",
+} satisfies Record<MachinePeer["health"], string>;
+const grants = {
+  "awaiting-contact": "Waiting to send the request",
+  "approve-here": "Approve on this PC",
+  "receiver-approval": "Waiting for approval on the receiver",
+  approved: "Approved on both machines",
+  "renew-approval": "Renew project approval",
+  "project-unavailable": "Project unavailable",
+  "update-required": "Update required",
+  revoked: "Removed",
+} satisfies Record<MachineGrant["state"], string>;
+const activity = {
+  "awaiting-report": "Waiting for a fresh activity report", idle: "Idle", active: "Activity reported",
+  "read-incomplete": "Activity read incomplete",
+} satisfies Record<MachineGrant["activity"], string>;
+const devices = linkTo("/settings", { section: "devices" });
+
+export type MachineRequest = (body: MachineAction) => Promise<MachineAnswer>;
+
+export function MachinesSettings() {
+  const answer = useAnswer(machineSettingsPath, machineSettings, 0);
+  const { reload } = answer;
+  const connected = useIsConnected();
+  const sending = useSending();
+  const writing = useRef(false);
+  useEffect(() => {
+    if (!connected) return;
+    const timer = window.setInterval(() => { if (!writing.current && !document.hidden) void reload(); }, 5_000);
+    return () => { window.clearInterval(timer); };
+  }, [connected, reload]);
+  const request: MachineRequest = async body => {
+    writing.current = true;
+    try { return await ask("POST", machineSettingsPath, machineAnswer, body); }
+    finally {
+      try { await reload(); }
+      finally { writing.current = false; }
+    }
+  };
+  if (answer.problem?.code === "machine-sharing-unreadable") {
+    return <Notice icon="warning" title="Machine sharing needs attention">{answer.problem.message}</Notice>;
+  }
+  return <Answered answer={answer} title="Machine sharing">
+    {data => <MachineSettingsForm data={data} disabled={!connected || answer.problem !== null} request={request} sending={sending} />}
+  </Answered>;
+}
+
+function MachineSettingsForm({ data, request, sending, disabled }: {
+  data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean;
+}) {
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const hostHeading = useRef<HTMLHeadingElement>(null);
+  const receiverHeading = useRef<HTMLHeadingElement>(null);
+  const focusHost = () => { window.requestAnimationFrame(() => { hostHeading.current?.focus(); }); };
+  const focusReceiver = () => { window.requestAnimationFrame(() => { receiverHeading.current?.focus(); }); };
+  useEffect(() => {
+    const visibility = () => { flushSync(() => { setVisible(!document.hidden); }); };
+    const leaving = () => { flushSync(() => { setVisible(false); }); };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", leaving);
+    window.addEventListener("pageshow", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", leaving);
+      window.removeEventListener("pageshow", visibility);
+    };
+  }, []);
+  const busy = disabled || sending.isBusy;
+  return <>
+    <Part title="Sharing mode" sending={sending}>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Sharing mode">
+        {Object.entries(modes).map(([id, label]) => {
+          const mode = id === "host" || id === "send" ? id : "standalone";
+          return <Button key={id} aria-pressed={data.mode === mode} tone={data.mode === mode ? "primary" : "secondary"}
+            disabled={busy} onClick={() => {
+              if (data.mode === mode) return;
+              void sending.run("mode", async () => {
+                await request({ action: "mode", mode, revision: data.revision });
+                return "Sharing mode saved.";
+              });
+            }}>{label}</Button>;
+        })}
+      </div>
+      <p className="text-sub">This PC’s identity {data.label ? <bdi> · {data.label}</bdi> : null}</p>
+      <code className="wrap-anywhere text-xs">{data.identity}</code>
+      {data.otherPendingRemovals ? <p className="text-sub">Other removals are saved locally and will be sent on contact.</p> : null}
+      {data.demo ? <p className="text-sub">Demo codes use a sample address. Pairing requires two local installations.</p> : null}
+    </Part>
+    {data.mode === "host" ? <>
+      <Part title="Pair a computer">
+        <p className="text-sub">Hosting uses private phone access. Set it up under <Link className="text-mint underline" to={devices}>Devices</Link>.</p>
+        {visible && !disabled ? <MachineCodeCard data={data} request={request} /> : null}
+      </Part>
+      <Part title="Paired computers" headingRef={hostHeading}>
+        {data.peers.length === 0 ? <p className="text-sub">No computers are paired.</p> : data.peers.map(peer =>
+          <PeerCard key={peer.id + data.revision} {...{ peer, data, request, sending, disabled: busy }} focusPeers={focusHost} />)}
+      </Part>
+    </> : null}
+    {data.mode === "send" && (!data.receiver || data.receiver.health === "revoked") && visible && !disabled
+      ? <MachinePairCard data={data} request={request} onPaired={focusReceiver} /> : null}
+    {data.receiver ? <Part title="Receiver" headingRef={receiverHeading}>
+      <PeerCard key={data.receiver.id + data.revision} peer={data.receiver} {...{ data, request, sending, disabled: busy }} focusPeers={focusReceiver} />
+    </Part> : null}
+  </>;
+}
+
+function PeerCard({ peer, data, request, sending, disabled, focusPeers }: {
+  peer: MachinePeer; data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean; focusPeers: () => void;
+}) {
+  const now = useNow();
+  const outbound = peer.destination !== null;
+  const canRemove = peer.health !== "revoked";
+  const revoke = (id: string) => async () => {
+    await request({ action: "revoke", id, revision: data.revision });
+    focusPeers();
+    return "Removed locally. The other machine is notified on contact.";
+  };
+  const viewers = outbound
+    ? "Paired browsers keep their access. To remove one, open Settings → Devices on the receiver itself."
+    : <>Paired browsers keep their access. Manage them separately under <Link className="text-mint underline" to={devices}>Devices</Link>.</>;
+  const affected = peer.grants.filter(grant => grant.state !== "revoked");
+
+  return <article className="grid gap-3 rounded-xl border border-edge bg-bg p-4 wrap-anywhere">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h4 className="font-semibold"><bdi>{peer.label}</bdi></h4>
+        {peer.destination ? <p className="text-sub">{peer.destination}</p> : null}
+        <code className="text-xs text-sub">{peer.id}</code>
+        <p>{peer.notify ? "Removed locally · notification pending" : health[peer.health]}</p>
+        {peer.lastContact === null ? null : <p className="text-sub">Last authenticated contact {clockTime(peer.lastContact, now)}</p>}
+        {peer.health === "lost-trust" ? <p className="text-sub">Check the receiver’s identity on that PC. Remove the old relationship before pairing again.</p> : null}
+      </div>
+      {canRemove ? <AskedFirst name={`Remove ${peer.label}`} confirm="Remove machine" sending={sending} disabled={disabled} work={revoke(peer.id)}
+        question={<div className="grid gap-2">
+          <p>Activity sharing stops on this PC. The other machine is notified on contact.</p>
+          {affected.length ? <ul aria-label="Affected projects" className="list-disc pl-5">{affected.map(grant =>
+            <li key={grant.id}>{grant.project ?? "Pending project " + grant.fingerprint.slice(0, 8)}</li>)}</ul> : <p>No project grants will be removed.</p>}
+          <p>{viewers}</p>
+        </div>} /> : null}
+    </div>
+    {peer.grants.map(grant => <div key={grant.id} className="grid gap-2 border-t border-edge pt-3">
+      <p className="font-semibold"><bdi>{grant.project ?? "Pending project"}</bdi></p>
+      <p className="text-sub">{grant.notify ? "Removed locally · notification pending"
+        : grant.state === "renew-approval" ? (outbound ? "Revoke this grant and request sharing again" : "Renew approval on this PC") : grants[grant.state]}
+        {grant.state === "approved" ? " · " + activity[grant.activity] : null}</p>
+      <p className="text-xs text-sub">Origin fingerprint <code>{grant.fingerprint}</code></p>
+      {grant.state !== "revoked" && canRemove ? <div className="flex flex-wrap gap-2">
+        {!outbound && (grant.state === "approve-here" || grant.state === "renew-approval") && !data.demo
+          ? <ProjectApproval data={data} grant={grant} request={request} disabled={disabled} onSaved={focusPeers} saving={sending} /> : null}
+        <AskedFirst name={`Revoke ${grant.project ?? "pending project"}`} confirm="Revoke project" sending={sending} disabled={disabled} work={revoke(grant.id)}
+          question={<div className="grid gap-2">
+            <p>Stop sharing {grant.project ?? `the pending project with fingerprint ${grant.fingerprint}`} with <bdi>{peer.label}</bdi>. The other machine is notified on contact.</p>
+            <p>{viewers}</p>
+          </div>} />
+      </div> : null}
+    </div>)}
+    {outbound && canRemove && !data.demo ? <div><ProjectApproval data={data} peer={peer} request={request} disabled={disabled} onSaved={focusPeers} saving={sending} /></div> : null}
+  </article>;
+}

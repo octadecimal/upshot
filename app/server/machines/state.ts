@@ -2,8 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
-import { hashSchema } from "../../shared/values.ts";
+import { machineMode } from "../../shared/machines.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
+import { hashSchema } from "../../shared/values.ts";
 import { openDatabase } from "../database/index.ts";
 import { Identity } from "../identity/index.ts";
 import { receiverConfigured } from "../instance/index.ts";
@@ -27,9 +28,9 @@ const grant = z.strictObject({
 });
 const receiverProject = selection.extend({ label, senders: z.array(hashSchema).min(1).max(PEER_LIMIT) });
 const state = z.strictObject({
-  version: z.literal(1), resetting: z.boolean(), label: label.nullable(),
-  peers: z.array(peer).max(PEER_LIMIT),
-  receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
+  version: z.literal(1), resetting: z.boolean(), label: label.nullable(), mode: machineMode.optional(),
+  peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
+  receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
   const active = value.peers.filter(one => !one.revoked);
@@ -56,6 +57,31 @@ export type Peer = z.infer<typeof peer>;
 export type Grant = z.infer<typeof grant>;
 export const peerId = (key: string) => createHash("sha256").update(key).digest("hex");
 
+export function modeOf(state: State): z.infer<typeof machineMode> {
+  const active = state.peers.find(one => !one.revoked);
+  return active ? (active.role === "send" ? "send" : "host") : state.mode ?? "standalone";
+}
+
+export function revisionOf({ label, mode, peers, grants }: State): string {
+  return peerId(JSON.stringify({ label, mode, peers, grants }));
+}
+
+export class SharingConflict extends Error {
+  constructor(message = "Machine sharing changed on this PC. Review the latest settings and confirm again.") { super(message); }
+}
+
+export class SharingBusy extends Error {
+  constructor() { super("Machine sharing settings are changing. Try again."); }
+}
+
+export class SharingUnavailable extends Error {
+  constructor() { super("Machine sharing state is unreadable or its reset is incomplete. Stop the dashboard and use the offline reset."); }
+}
+
+export function requireRevision(state: State, expected?: string) {
+  if (expected !== undefined && expected !== revisionOf(state)) throw new SharingConflict();
+}
+
 export function resetOutstanding(folder: PrivateFolder): boolean {
   try {
     const json = folder.read(FILE);
@@ -79,14 +105,14 @@ export class MachineStore {
       if (value.resetting) throw new Error("resetting");
       return value;
     } catch {
-      throw new Error("Machine sharing state is unreadable or its reset is incomplete. Stop the dashboard and use the offline reset.");
+      throw new SharingUnavailable();
     }
   }
 
   change<Result>(work: (value: State) => Result): Result {
     const folder = openPrivateFolder(this.home, { create: true });
     const release = takeLock(folder, "machines.lock");
-    if (!release) throw new Error("Machine sharing settings are changing. Try again.");
+    if (!release) throw new SharingBusy();
     try {
       const value = this.read();
       const before = JSON.stringify(value);
@@ -136,8 +162,9 @@ export class MachineStore {
     return { label: value.label, peers: grouping };
   }
 
-  revoke(id: string): void {
+  revoke(id: string, expected?: string): void {
     this.change(value => {
+      requireRevision(value, expected);
       const peer = value.peers.find(one => peerId(one.key) === id);
       if (peer) {
         revokePeer(value, peer, true);

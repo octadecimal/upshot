@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hashSchema } from "../../shared/values.ts";
 import { type AreaContext, Problem, routeWithoutSession } from "../http/index.ts";
 import type { Identity } from "../identity/index.ts";
+import { ownerRoutes } from "./owner.ts";
 import { Receiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
 import { MachineStore, peerId } from "./state.ts";
@@ -49,9 +50,15 @@ export const adminResult = z.discriminatedUnion("kind", [
 ]);
 
 export function openMachines(context: AreaContext & { identity: Identity; transport?: Transport }, address: () => string | null) {
-  if (context.data.isDemo) return { localRoutes: [], senderRoutes: [] };
   const { now, identity, stop, data } = context;
   const store = new MachineStore(data.home);
+  if (data.isDemo) {
+    const receiver = new Receiver(store, identity, Date.now);
+    const sender = new Sender(store, identity, () => Promise.reject(new Error("Demo networking is disabled.")), Date.now);
+    const localRoutes = ownerRoutes({ store, receiver, sender, identity: peerId(identity.publicKey),
+      online: () => "https://demo.example.ts.net:8443", now: Date.now, demo: true });
+    return { localRoutes, senderRoutes: [] };
+  }
   const receiver = new Receiver(store, identity, now);
   const sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport);
   data.followMachines?.({ receiver, sender });
@@ -63,10 +70,14 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     clearInterval(refresh);
     return sender.close();
   });
-  function online() {
+  function verifiedAddress() {
     const result = origin.safeParse(address());
-    if (!result.success) throw new Error("Turn on verified, owner-only phone access before using this PC as a machine receiver.");
-    return result.data;
+    return result.success ? result.data : null;
+  }
+  function online() {
+    const verified = verifiedAddress();
+    if (verified === null) throw new Error("Turn on verified, owner-only phone access before using this PC as a machine receiver.");
+    return verified;
   }
   const senderRoutes = machineSenderRoutes(receiver, online);
   const localRoutes = [routeWithoutSession({
@@ -74,8 +85,13 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     async handle({ body }): Promise<z.infer<typeof adminResult>> {
       try {
         switch (body.action) {
-          case "invite": return { kind: "invitation", code: receiver.invite(online(), body.label), identity: peerId(identity.publicKey) };
-          case "pair": await sender.pair(body.code, body.label); break;
+          case "invite":
+            if (sender.pairing) throw new Error("A machine pairing is already in progress.");
+            return { kind: "invitation", code: receiver.invite(online(), body.label), identity: peerId(identity.publicKey) };
+          case "pair":
+            if (receiver.invitation()) throw new Error("Cancel the receiver code on this PC before pairing as a sender.");
+            await sender.pair(body.code, body.label);
+            break;
           case "offer": return { kind: "offer", grant: sender.offer(body.receiver, body.project, body.fingerprint) };
           case "approve": receiver.approve(body.grant, body.project); break;
           case "revoke": sender.revoke(body.id); receiver.refresh(); break;
@@ -107,6 +123,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
       }
     },
   })];
+  localRoutes.push(...ownerRoutes({ store, receiver, sender, identity: peerId(identity.publicKey), online: verifiedAddress, now, demo: false }));
   return { localRoutes, senderRoutes, receiver, sender };
 }
 

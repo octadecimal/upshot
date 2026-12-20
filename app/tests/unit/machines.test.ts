@@ -4,20 +4,28 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import Fastify from "fastify";
+
 import { writeManifest } from "../../build/manifest.ts";
 import { buildNode } from "../../build/node.ts";
 import { run } from "../../cli/index.ts";
 import { openDataCore } from "../../server/data/index.ts";
-import { Identity, openIdentity } from "../../server/identity/index.ts";
+import { addChecks, addRoutes } from "../../server/http/index.ts";
+import { Identity, openIdentity, randomText } from "../../server/identity/index.ts";
 import { openRegistry, publishObservation, runGitText } from "../../server/library/index.ts";
 import { takeLock } from "../../server/lock/index.ts";
-import { MachineStore, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
+import { noLog } from "../../server/log/index.ts";
+import { adminResult, MachineStore, openMachines, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
 import { begin } from "../../server/machines/channel.ts";
-import { GRANT_LIMIT } from "../../server/machines/state.ts";
+import { PairingUncertain } from "../../server/machines/sender.ts";
+import { GRANT_LIMIT, revisionOf } from "../../server/machines/state.ts";
 import { machineTransport, tailnetAddress, type Connect } from "../../server/machines/transport.ts";
 import { envelope, invitation, opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
-import { build, newHome, start } from "./fixtures.ts";
+import { PcSessions } from "../../server/sessions/index.ts";
+import { CleanStop } from "../../server/stop/index.ts";
+import { machineAnswer, machineConsentVersion, machineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { build, BUILD_INFO, newHome, start } from "./fixtures.ts";
 
 function repository(home: string, name: string, url: string) {
   const root = join(home, name);
@@ -54,6 +62,194 @@ const ssh = "git@CODE.example.test:Team/Atlas.git";
 const https = "https://user:password@code.example.test/Team/Atlas";
 const payload = (grantId: string) => ({
   version: 1 as const, grantId, readHealth: "ok" as const, sampleHealth: "disabled" as const, assignments: [], samples: [], transitions: [], environments: [],
+});
+
+function machinePc(t: TestContext, now: () => number, transport: Transport, origin: string | null, home = newHome(), identity = new Identity()) {
+  const data = openDataCore({ home, ...BUILD_INFO, now, workerFile: join(build, "worker.mjs") });
+  const stop = new CleanStop();
+  stop.add("database", data.close);
+  const parts = { home, built: build, launched: false, stop: () => undefined };
+  const machines = openMachines({ data, stop, now, log: noLog, identity, transport, process: parts }, () => origin);
+  const { receiver, sender } = machines;
+  assert.ok(receiver && sender);
+  const server = Fastify();
+  t.after(() => stop.run(server));
+  const host = "127.0.0.1:39991";
+  const address = "http://" + host;
+  const sessions = new PcSessions(now);
+  const control = randomText();
+  const authorization = "Bearer " + String(sessions.trade(sessions.createTicket()));
+  const headers = { host, origin: address, authorization };
+  addChecks(server, { address: () => address, sessions, control, stopping: () => false, log: noLog, sendPage: (_request, reply) => reply.send() });
+  addRoutes(server, machines.localRoutes);
+  const fetchSettings = () => server.inject({ method: "GET", url: machineSettingsPath, headers });
+  return {
+    home, identity, receiver, sender, stop: () => stop.run(server),
+    fetchSettings,
+    settings: async () => machineSettings.parse((await fetchSettings()).json()),
+    async command(body: object) {
+      const result = await server.inject({ method: "POST", url: "/api/command/machines", headers: { ...headers, authorization: "Upshot-Command " + control }, payload: body });
+      return adminResult.parse(result.json());
+    },
+    post: (body: object) => server.inject({ method: "POST", url: machineSettingsPath, headers, payload: body }),
+  };
+}
+
+test("PC settings and commands share pairing, dual approvals and offline revocation", async t => {
+  let time = 150_000;
+  let offline = false;
+  const now = () => time;
+  const unused: Transport = () => Promise.reject(new Error("The host never calls a sender."));
+  const host = machinePc(t, now, unused, destination);
+  const deliver: Transport = (address, path, body, signal) => {
+    assert.equal(address, destination);
+    signal.throwIfAborted();
+    if (offline) return Promise.reject(new Error("Synthetic peer offline"));
+    return path === paths.hello ? host.receiver.start(address, opening.parse(body)) : host.receiver.exchange(address, envelope.parse(body));
+  };
+  const laptop = machinePc(t, now, deliver, null);
+  const desktopProject = openRegistry(host.home).register(repository(host.home, "atlas", https), "Atlas on desktop");
+  const laptopProject = openRegistry(laptop.home).register(repository(laptop.home, "atlas", ssh), "Atlas on laptop");
+  const cliCode = await host.command({ action: "invite", label: "Desktop" });
+  assert.equal(cliCode.kind, "invitation");
+  const senderTab = await laptop.settings();
+  const inspect = machineAnswer.parse((await laptop.post({ action: "inspect-code", code: cliCode.code })).json());
+  assert.deepEqual(inspect, { kind: "identity", identity: cliCode.identity, origin: destination });
+  assert.equal((await laptop.post({ action: "pair", label: "Laptop", identity: cliCode.identity, code: cliCode.code, revision: senderTab.revision })).statusCode, 200);
+  const senderView = await laptop.settings();
+  assert.deepEqual(senderView.peers, []);
+  assert.equal(senderView.receiver?.label, "Desktop");
+  assert.equal((await host.settings()).invitation, null);
+  assert.ok(!JSON.stringify(senderView).includes(cliCode.code));
+  assert.equal((await laptop.post({ action: "mode", mode: "standalone", revision: senderView.revision })).statusCode, 409);
+
+  const off = { action: "offer", project: laptopProject.id, receiver: cliCode.identity, fingerprint: originFingerprint(ssh), consentVersion: machineConsentVersion, revision: senderView.revision };
+  const twoTabs = await Promise.all([laptop.post(off), laptop.post(off)]);
+  assert.deepEqual(twoTabs.map(one => one.statusCode).sort(), [200, 409]);
+  // A scheduled poll may already have captured state from before the write.
+  await laptop.sender.poll();
+  await laptop.sender.poll();
+  const before = await host.settings();
+  const unlock = takeLock(openPrivateFolder(host.home, { create: true }), "machines.lock");
+  assert.ok(unlock);
+  try { assert.deepEqual(await host.settings(), before); }
+  finally { unlock(); }
+  const pending = before.peers[0]?.grants[0];
+  assert.ok(pending);
+  assert.equal(pending.state, "approve-here");
+  assert.equal((await laptop.settings()).receiver?.grants[0]?.state, "receiver-approval");
+  assert.equal(host.receiver.latest().length, 0);
+
+  const approve = { action: "approve", grant: pending.id, project: desktopProject.id, fingerprint: originFingerprint(https), consentVersion: machineConsentVersion, revision: before.revision };
+  assert.equal((await host.command({ action: "approve", grant: pending.id, project: desktopProject.id, consentVersion: machineConsentVersion })).kind, "ok");
+  assert.equal((await host.post(approve)).statusCode, 409);
+  await laptop.sender.poll();
+  await laptop.sender.poll();
+  assert.equal((await laptop.settings()).receiver?.grants[0]?.state, "approved");
+  await laptop.sender.sendReport(pending.id, { ...payload(pending.id), sampleHealth: "failed" });
+  assert.equal((await host.settings()).peers[0]?.grants[0]?.activity, "read-incomplete");
+  time += 61_000;
+  const last = (await host.settings()).peers[0];
+  assert.deepEqual([last?.health, last?.lastContact], ["offline", 150_000]);
+  offline = true;
+  const latest = await laptop.settings();
+  assert.equal((await laptop.post({ action: "revoke", id: pending.id, revision: latest.revision })).statusCode, 200);
+  await laptop.stop();
+  const restarted = machinePc(t, now, deliver, null, laptop.home, laptop.identity);
+  assert.equal((await restarted.settings()).receiver?.grants[0]?.notify, true);
+  await host.stop();
+  const resumedHost = machinePc(t, now, unused, destination, host.home, host.identity);
+  const current = await resumedHost.settings();
+  assert.equal(current.peers[0]?.health, "since-restart");
+  const laptopId = peerId(laptop.identity.publicKey);
+  assert.equal((await resumedHost.post({ action: "revoke", id: laptopId, revision: current.revision })).statusCode, 200);
+  await resumedHost.stop();
+  const restartedHost = machinePc(t, now, unused, destination, host.home, host.identity);
+  const removed = (await restartedHost.settings()).peers[0];
+  assert.deepEqual([removed?.health, removed?.notify], ["revoked", true]);
+});
+
+test("unreadable or resetting machine state gives offline-reset guidance", async t => {
+  const pc = machinePc(t, () => 150_000, () => Promise.reject(new Error("Unexpected transport request")), destination);
+  const folder = openPrivateFolder(pc.home, { create: true });
+  folder.write("machines.json", "{");
+  const reply = await pc.fetchSettings();
+  assert.equal(reply.statusCode, 503);
+  assert.match(reply.body, /offline reset/);
+  assert.match(reply.body, /machine-sharing-unreadable/);
+  folder.write("machines.json", JSON.stringify({ version: 1, resetting: true }));
+  assert.match((await pc.fetchSettings()).body, /offline reset/);
+});
+
+test("pairing finishes when an unrelated revocation is acknowledged after the peer accepts", async t => {
+  const fixture = pairedFixture(t);
+  const oldPeer = new Identity().publicKey;
+  fixture.b.change(state => {
+    state.peers.push({ key: oldPeer, label: "Old desktop", origin: destination, role: "send", relationship: randomUUID(), revoked: true, notify: true });
+  });
+  const ready = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const sender = new Sender(fixture.b, fixture.senderKey, async (...args) => {
+    const answer = await fixture.transport(...args);
+    if (args[1] === paths.exchange) {
+      ready.resolve(undefined);
+      await release.promise;
+      fixture.b.change(state => {
+        const old = state.peers.find(peer => peer.key === oldPeer);
+        if (old) old.notify = false;
+      });
+    }
+    return answer;
+  }, fixture.now);
+  t.after(() => { release.resolve(undefined); return sender.close(); });
+  const code = fixture.receiver.invite(destination, "Office");
+  const pairing = sender.pair(code, "Laptop", revisionOf(fixture.b.read()));
+  await Promise.race([ready.promise, pairing]);
+  try { await assert.rejects(sender.pair(code, "Second browser"), /already in progress/); }
+  finally { release.resolve(undefined); }
+  await pairing;
+  assert.deepEqual(fixture.b.status().peers.map(peer => peer.label), ["Office"]);
+});
+
+test("the sender displays read health after a report is accepted", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  const inFlight = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  fixture.pending(() => {
+    inFlight.resolve(undefined);
+    return release.promise;
+  });
+  const sent = fixture.sender.sendReport(grant, { ...payload(grant), sampleHealth: "failed" });
+  await Promise.race([inFlight.promise, sent]);
+  try { assert.equal(fixture.sender.activity(grant), "awaiting-report"); }
+  finally { release.resolve(undefined); }
+  assert.equal(await sent, true);
+  assert.equal(fixture.sender.activity(grant), "read-incomplete");
+});
+
+test("owner-issued codes can finish via the command route and stale cancellation preserves a new code", async t => {
+  let time = 170_000;
+  const now = () => time;
+  const host = machinePc(t, now, () => Promise.reject(new Error("Unexpected transport request")), destination);
+  const laptop = machinePc(t, now, (_address, path, body) => path === paths.hello
+    ? host.receiver.start(destination, opening.parse(body)) : host.receiver.exchange(destination, envelope.parse(body)), null);
+  const { revision } = await host.settings();
+  const issued = await host.post({ action: "invite", revision, label: "Desktop" });
+  assert.equal(issued.headers["cache-control"], "no-store");
+  const browserCode = machineAnswer.parse(issued.json());
+  assert.equal(browserCode.kind, "invitation");
+  assert.ok(!JSON.stringify(await host.settings()).includes(browserCode.code));
+  time += 120_001;
+  assert.equal((await host.settings()).invitation, null);
+  const next = await host.post({ action: "invite", revision: (await host.settings()).revision, label: "Desktop" });
+  const fresh = machineAnswer.parse(next.json());
+  assert.equal(fresh.kind, "invitation");
+  assert.equal((await host.post({ action: "cancel", invitation: browserCode.invitation.id })).statusCode, 409);
+  assert.equal((await laptop.command({ action: "pair", code: fresh.code, label: "Laptop" })).kind, "ok");
+  assert.equal((await host.settings()).peers[0]?.label, "Laptop");
+  assert.equal((await host.settings()).invitation, null);
 });
 
 function pairedFixture(t: TestContext, versions?: number[]) {
@@ -343,7 +539,8 @@ test("a fresh invitation recovers when neither pairing confirmation reached the 
   };
   const sender = new Sender(f.b, f.senderKey, lost, f.now);
   t.after(() => sender.close());
-  await assert.rejects(sender.pair(f.receiver.invite(destination, "Office"), "Laptop"), /lost the response/i);
+  await assert.rejects(sender.pair(f.receiver.invite(destination, "Office"), "Laptop"), (error: unknown) =>
+    error instanceof PairingUncertain && /lost the response/i.test(String(error.cause)));
   assert.equal(f.a.read().peers.length, 1);
   assert.equal(f.b.read().peers.length, 0);
   f.a.revoke(peerId(f.senderKey.publicKey));

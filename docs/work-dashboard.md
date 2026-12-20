@@ -556,6 +556,39 @@ ages, history or manual publication. The demo and CLI snapshots never poll.
 
 ## Pair machines and approve projects
 
+On each PC, open **Settings → Machines**. Choose **Standalone** for local
+work only, **Host on this desktop** on the receiver, or **Send to a receiver**
+on the sender.
+
+1. On the receiver, set up owner-only phone access under **Settings →
+   Devices**. In **Machines**, enter a name for this PC and generate a code.
+2. On the sender, paste the code into the masked field within two minutes.
+   Review and compare both machines’ identities before pairing. If the code
+   expires, issue a new one on the receiver. If pairing is uncertain, check
+   both PCs before retrying and remove any incomplete relationship.
+3. On the sender, choose **Share a project**, select a registered project
+   and review the disclosure. Then approve the request on the receiver using
+   the matching registered repository. The same grant can start in Settings
+   and finish on the command line, or the other way around.
+4. Check the connection, last authenticated contact and grant approval on the
+   Machines page. Read failures show separately from idle activity. Remove
+   a project or machine on either PC, even while the peer is offline. A
+   pending removal stays visible until the peer learns of it. Manage paired
+   browsers separately in **Devices** on the receiver.
+
+If a conflicting change or interrupted request occurs, the page reloads
+the settings so you can check the saved state before confirming again.
+Remove active relationships before changing a PC’s mode.
+The CLI can issue a new code while a code is active. That replaces the
+old one. Use the latest code, or cancel it in Machines before starting over.
+If the peer accepted a pairing and the sender could not save it, check
+both PCs and remove the incomplete relationship on the receiver before
+issuing another code.
+
+When testing different development builds, keep using the newer build
+once a sharing mode is saved. Its reader accepts earlier machine records.
+Older builds with a strict reader can refuse a record with a saved mode.
+
 Machine sharing starts off. The `dashboard machines` commands are available
 in builds with machine pairing. For a source checkout, run `npm run build`
 in `app/`, then use `node build/run.ts dashboard machines …` there. This

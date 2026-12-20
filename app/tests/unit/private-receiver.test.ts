@@ -15,6 +15,7 @@ import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender 
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import { machineSettingsPath } from "../../shared/machines.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
 import { build, newHome } from "./fixtures.ts";
@@ -56,7 +57,7 @@ test("a receiver refuses PC records without changing mode or inspecting Tailscal
     probe: () => assert.fail("A wrong-mode home must not probe Tailscale."),
   };
   const options = { built: build, adminPort: 8231, devicePort: 800, network, socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
-  for (const seed of ["server", "damaged server", "phone access", "sharing", "sharing label"] as const) {
+  for (const seed of ["server", "damaged server", "phone access", "sharing", "sharing label", "sharing mode"] as const) {
     const home = newHome();
     const folder = openPrivateFolder(home, { create: true });
     let stateFile: string;
@@ -78,9 +79,11 @@ test("a receiver refuses PC records without changing mode or inspecting Tailscal
       }
       case "sharing":
       case "sharing label":
+      case "sharing mode":
         stateFile = "machines.json";
         new MachineStore(home).change(state => {
-          state.label = "Fixture PC";
+          if (seed === "sharing mode") state.mode = "standalone";
+          else state.label = "Fixture PC";
           if (seed === "sharing") state.peers.push({
             key: openIdentity(openPrivateFolder(newHome(), { create: true })).publicKey,
             label: "Fixture sender", role: "receive", origin, relationship: "a1648d27-7543-41fe-8f3c-33207aa319e5",
@@ -163,6 +166,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal((await site.admin.inject({ url: "/", headers: { ...localHeaders, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } })).statusCode, 404);
   assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/pair" }), false);
   assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/command/ticket" }), false);
+  assert.equal(site.admin.hasRoute({ method: "GET", url: machineSettingsPath }), false);
+  assert.equal(site.device.hasRoute({ method: "GET", url: machineSettingsPath }), false);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: { ...controls, "x-forwarded-for": "127.0.0.1" } })).statusCode, 403);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: localHeaders })).statusCode, 401);
   backend = "NeedsLogin";
@@ -237,6 +242,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.ok(code);
     await sender.pair(code, name);
   }
+  assert.equal(new MachineStore(home).read().mode, undefined);
   const addition = { action: "project-add", label: "Atlas", fingerprint, senders: senders.map(({ key }) => peerId(key.publicKey)) };
   const { project } = await command(addition);
   assert.ok(project);

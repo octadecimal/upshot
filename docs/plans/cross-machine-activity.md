@@ -224,44 +224,24 @@ field and inspect wire payloads, logs, storage and browser sections.
 
 ### Slice 6: Manage PC sharing in Settings → Machines
 
-- **Status:** in progress
+- **Status:** merged in #306
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added Settings → Machines with standalone, desktop receiver and sender
+modes. The page uses the CLI's pairing and grant services and shows
+approvals, last authenticated contact, connection and read health, and
+offline removals.
 
-**Outcome** Add PC owner routes and a Machines page for Decision 5 using
-the CLI's grant services and Slice 3's live connection and read health.
+Rules:
 
-**Changes for members** Pair computers and manage their projects in
-Settings. See the last authenticated contact even when nobody is working.
-
-- Require an authenticated local PC session. Choose standalone, host on
-  this desktop or send to a receiver. Link to device access setup. Reuse
-  Devices' pairing and confirmation patterns. Generate or cancel an expiring
-  machine code on the receiver and enter it on the sender. Confirm identities
-  and add projects now or later with Slice 2's disclosure and dual approval.
-- List peers only on the receiver. Show the sender its destination and
-  own grants using Slice 2's acknowledgements. Identify pending approvals
-  and who must act. Show connection health including first contact pending,
-  connected, retrying, offline, update required and lost trust.
-  Distinguish failed reads from idle work. Explain expired codes, identity
-  mismatches and safe retries. Reload after conflicts or uncertain writes.
-- Let either end revoke one grant or the machine offline. Name affected
-  projects in the confirmation. Warn that paired browsers retain access
-  and link to Devices on the receiver for separate removal. On the sender,
-  explain where to do this. Show pending local revocations across restarts.
-- For this page and Slice 7, keep admin data out of shared views. Deliver
-  codes only in direct, non-cacheable responses. Keep all new UI secrets
-  out of streams, URLs, logs, browser storage and offline caches. Mask
-  input and clear codes on hide, use, cancellation, expiry or navigation.
-
-**Verify** Start pairing in the CLI and finish in the UI and vice versa.
-Withhold one approval, race two tabs and a CLI edit, revoke offline and
-restart. Confirm the viewer still works until separately removed. Check
-code clearing, storage and streams, denied routes and sender isolation.
-Exercise keyboard navigation, dialog focus, screen-reader status and errors,
-non-color health labels and narrow screens.
+- Keep browser administration on the authenticated local owner session.
+  Return pairing codes through direct non-cacheable responses and clear
+  them when the pairing interaction ends.
+- Check the reviewed machine revision inside the local write transaction
+  and reload after conflicts or uncertain writes.
+- Show the sender its destination and own grants. Keep machine and project
+  revocation separate from paired browser access in Devices.
 
 ### Slice 7: Manage VPS hosting and plan sources
 

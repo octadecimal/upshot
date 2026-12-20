@@ -6,8 +6,8 @@ import type { ActivityReport } from "../../shared/activity-report.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
-import { GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, revokeGrant, revokePeer, type State } from "./state.ts";
-import { envelope, opening, REPORT_CONSENT, request, response, sameProject, type Selection } from "./wire.ts";
+import { GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
+import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection } from "./wire.ts";
 
 const INVITE_MS = 120_000;
 const SESSION_MS = 15_000;
@@ -48,7 +48,7 @@ function requireSenders(state: State, ids: readonly string[]): void {
 
 /** Receiver-side sessions and reports never outlive this server. */
 export class Receiver {
-  #invite: { origin: string; secret: string; until: number } | null = null;
+  #invite: { origin: string; secret: string; until: number; id: string } | null = null;
   readonly #sessions = new Map<string, Session>();
   readonly #rate = new Map<string, { until: number; count: number }>();
   readonly #latest = new Map<string, Report>();
@@ -124,17 +124,31 @@ export class Receiver {
     this.refresh();
   }
 
-  cancelInvite(): void { this.#invite = null; }
-
-  invite(address: string, name: string): string {
+  invite(address: string, name: string, expected?: string): string {
     this.#store.change(state => {
+      requireRevision(state, expected);
       if (state.peers.some(peer => !peer.revoked && peer.role === "send")) throw new Error("Revoke the sending relationship before becoming a receiver.");
       if (state.peers.some(peer => !peer.revoked && peer.label === name)) throw new Error("Choose a different local machine name.");
       state.label = name;
+      if (state.receiverProjects === undefined) state.mode = "host";
     });
     const secret = randomText();
-    this.#invite = { origin: address, secret, until: this.#now() + INVITE_MS };
-    return Buffer.from(JSON.stringify({ version: 1, origin: address, key: this.#identity.publicKey, secret })).toString("base64url");
+    this.#invite = { origin: address, secret, until: this.#now() + INVITE_MS, id: randomUUID() };
+    return Buffer.from(JSON.stringify(invitation.parse({ version: 1, origin: address, key: this.#identity.publicKey, secret }))).toString("base64url");
+  }
+
+  invitation() {
+    const current = this.#invite;
+    if (!current || current.until <= this.#now()) {
+      this.#invite = null;
+      return null;
+    }
+    return { id: current.id, expiresAt: current.until };
+  }
+
+  cancelInvitation(id?: string) {
+    if (id !== undefined && this.#invite?.id !== id) throw new SharingConflict();
+    this.#invite = null;
   }
 
   async start(address: string, input: z.infer<typeof opening>) {
@@ -300,8 +314,9 @@ export class Receiver {
     return project && (sender === undefined || project.senders.includes(sender)) ? "current" : "changed";
   }
 
-  approve(id: string, input: string, fingerprint?: string): void {
+  approve(id: string, input: string, expected?: string, fingerprint?: string): void {
     this.#store.change(state => {
+      requireRevision(state, expected);
       const grant = state.grants.find(one => one.id === id && !one.revoked);
       const peer = state.peers.find(one => one.key === grant?.peer && one.role === "receive" && !one.revoked);
       if (!grant || !peer) throw new Error("Choose a pending project grant from machine sharing status.");
@@ -310,7 +325,9 @@ export class Receiver {
       if (state.receiverProjects && !explicit) throw new Error("Choose a receiver project with the matching fingerprint and expected sender.");
       const local = explicit ? { id: explicit.id, generation: explicit.generation, fingerprint: explicit.fingerprint }
         : registeredProject(this.#store.home, input, true);
-      if (local.fingerprint !== grant.sender.fingerprint) throw new Error("The origin fingerprints differ. Match the origin URLs on both PCs and request fresh approval.");
+      if (local.fingerprint !== grant.sender.fingerprint || (fingerprint !== undefined && local.fingerprint !== fingerprint)) {
+        throw new Error("The origin fingerprints differ. Compare the selected project's fingerprint and request fresh approval.");
+      }
       if (grant.receiver && !sameProject(grant.receiver, local)) throw new Error("Revoke the old grant and request new approval.");
       if (state.grants.some(one => one.id !== grant.id && one.peer === grant.peer && !one.revoked && sameProject(one.receiver, local))) {
         throw new Error("This machine already has an active grant for the registered project.");
@@ -419,6 +436,8 @@ export class Receiver {
     const seen = this.#seen.get(key);
     return seen !== undefined && seen + REPORT_MS > this.#now() ? seen : null;
   }
+
+  lastContact(key: string): number | null { return this.#seen.get(key) ?? null; }
 
   needsUpdate(id: string): boolean { return this.#upgrade.has(id); }
   paused(id: string): boolean { return this.#paused.has(id); }

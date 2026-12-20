@@ -6,7 +6,7 @@ import { activityReportSchema, type ActivityReport } from "../../shared/activity
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
-import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, revokeGrant, revokePeer } from "./state.ts";
+import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
 import type { Transport } from "./transport.ts";
 import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject } from "./wire.ts";
 
@@ -18,10 +18,27 @@ const CONTACT_INTERVAL = 20_000;
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
 const DEADLINE = 10_000;
 
+export class PairingBusy extends Error {
+  constructor() { super("A machine pairing is already in progress."); }
+}
+
+export class PairingUncertain extends Error {
+  constructor(cause: unknown) {
+    super("Pairing was not confirmed. Check both PCs before retrying. If only the receiver saved the relationship, remove it there. Then request a fresh code and use distinct machine names.", { cause });
+  }
+}
+
+export class PairingUnavailable extends Error {
+  constructor(cause: unknown) {
+    super("The receiver could not be reached to start pairing. Check that the receiver is online and its code is current.", { cause });
+  }
+}
+
 export class Sender {
   readonly #stop = new AbortController();
   readonly #work = new Map<string, AbortController>();
-  readonly #contacts = new Map<string, { at: number | null; status: string }>();
+  readonly #contacts = new Map<string, { at: number | null; status: string; failures?: number }>();
+  readonly #reports = new Map<string, { at: number; health: "idle" | "active" | "read-incomplete" }>();
   readonly #keys = new Map<string, string>();
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
@@ -70,22 +87,28 @@ export class Sender {
     }, delay).unref();
   }
 
-  async pair(code: string, name: string): Promise<void> {
-    if (this.#paired) throw new Error("A machine pairing is already in progress.");
+  get pairing() { return this.#paired; }
+
+  async pair(code: string, name: string, expected?: string): Promise<void> {
+    if (this.#paired) throw new PairingBusy();
     const target = invitation.parse(JSON.parse(Buffer.from(code, "base64url").toString("utf8")));
     const choices = this.#store.read();
+    requireRevision(choices, expected);
     const reserved = (peer: Peer) => !peer.revoked || (peer.key === target.key && (peer.notify || peer.acknowledge));
     if (choices.peers.some(reserved) || choices.peers.length >= PEER_LIMIT) {
-      throw new Error("Revoke the previous machine relationship before pairing. Retry its pending revocation on contact.");
+      throw new SharingConflict("Revoke the previous machine relationship before pairing. Retry its pending revocation on contact.");
     }
     this.#paired = true;
+    const dispatch = { attempted: false };
     try {
       const relationship = randomUUID();
       const destination = { key: target.key, origin: target.origin, relationship };
       let answer: Answer;
       try {
-        answer = await this.#exchange(destination, { kind: "pair" }, { action: "pair", secret: target.secret, label: name, relationship });
+        answer = await this.#exchange(destination, { kind: "pair" }, { action: "pair", secret: target.secret, label: name, relationship },
+          undefined, undefined, () => { dispatch.attempted = true; });
       } catch (error) {
+        if (!dispatch.attempted) throw error;
         // A lost pairing response is recoverable only with the relationship just authenticated in the invite.
         answer = await this.#exchange(destination, { kind: "peer", relationship }, { action: "check" }).catch(() => { throw error; });
       }
@@ -97,13 +120,19 @@ export class Sender {
         state.peers = state.peers.filter(one => one.key !== peer.key);
         state.peers.push(peer);
         state.label = name;
+        state.mode = "send";
       });
       this.#schedule(0);
+    } catch (error) {
+      if (dispatch.attempted) throw new PairingUncertain(error);
+      if (error instanceof PeerProofRefused) throw error;
+      throw new PairingUnavailable(error);
     } finally { this.#paired = false; }
   }
 
-  offer(id: string, project: string, fingerprint: string): string {
+  offer(id: string, project: string, fingerprint: string, expected?: string): string {
     const grant = this.#store.change(state => {
+      requireRevision(state, expected);
       const peer = state.peers.find(one => one.role === "send" && !one.revoked && peerId(one.key) === id);
       if (!peer) throw new Error("The receiver changed. Review the destination and approve sharing again.");
       const selection = registeredProject(this.#store.home, project, true);
@@ -121,8 +150,8 @@ export class Sender {
     return grant;
   }
 
-  revoke(id: string): void {
-    this.#store.revoke(id);
+  revoke(id: string, expected?: string): void {
+    this.#store.revoke(id, expected);
     for (const grant of this.#store.read().grants) {
       if (!grant.revoked) continue;
       this.#work.get(grant.id)?.abort();
@@ -132,6 +161,11 @@ export class Sender {
   }
 
   contact(id: string) { return this.#contacts.get(id); }
+
+  activity(id: string) {
+    const report = this.#reports.get(id);
+    return report && report.at + 60_000 > this.#now() ? report.health : "awaiting-report";
+  }
 
   destination(): { origin: string; expiresAt: number } | null | undefined {
     const peer = this.#store.read().peers.find(one => one.role === "send" && !one.revoked);
@@ -155,6 +189,7 @@ export class Sender {
     if (!peer || !grant?.receiver || !grant.approval || grant.consentVersion !== REPORT_CONSENT || this.#work.has(id)) return false;
     const target = grant.receiver;
     const approval = grant.approval;
+    let readHealth: ReturnType<typeof activityHealth> | undefined;
     try {
       const answer = await this.#forGrant(peer, grant, version => {
         if (version === null) throw new Error("Update required on both machines before sharing this feed.");
@@ -162,11 +197,15 @@ export class Sender {
         if (report.grantId !== id) throw new Error("Report does not match its grant.");
         const message = { action: "report", version, project: grant.sender, receiver: target, approval, sentAt: this.#now(), snapshot: report } as const;
         // Leave room for the authenticated envelope and encoding under its existing wire limit.
-        return Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
+        const sized: Extract<Request, { action: "report" }> = Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
           ...message, snapshot: { ...report, readHealth: "partial", assignments: [], samples: [], transitions: [], environments: [] },
         };
+        readHealth = activityHealth(sized.snapshot);
+        return sized;
       });
-      return answer?.status === "accepted";
+      if (answer?.status !== "accepted" || readHealth === undefined) return false;
+      this.#reports.set(id, { at: this.#now(), health: readHealth });
+      return true;
     } catch (error) {
       if (error instanceof PeerProofRefused) this.#lostTrust(peer);
       return false;
@@ -197,6 +236,7 @@ export class Sender {
     for (const id of this.#contacts.keys()) if (!contacts.has(id)) this.#contacts.delete(id);
     const currentGrants = new Set(grants.filter(grant => !grant.revoked).map(grant => grant.id));
     for (const id of this.#keys.keys()) if (!currentGrants.has(id)) this.#keys.delete(id);
+    for (const id of this.#reports.keys()) if (!currentGrants.has(id)) this.#reports.delete(id);
     const active = peers.filter(peer => peer.role === "send" && (!peer.revoked || peer.notify || peer.acknowledge));
     let success = true;
     for (const peer of active) {
@@ -244,7 +284,9 @@ export class Sender {
         }
       } catch (error) {
         const id = peerId(peer.key);
-        this.#contacts.set(id, { at: this.#contacts.get(id)?.at ?? null, status: error instanceof PeerProofRefused ? "pairing required" : "offline" });
+        const previous = this.#contacts.get(id);
+        this.#contacts.set(id, { at: previous?.at ?? null, status: error instanceof PeerProofRefused ? "pairing required" : "offline",
+          failures: (previous?.failures ?? 0) + 1 });
         for (const grant of grants) if (grant.peer === peer.key) this.#keys.delete(grant.id);
         success = false;
       }
@@ -320,7 +362,8 @@ export class Sender {
     });
   }
 
-  async #exchange(peer: Pick<Peer, "origin" | "key">, scope: Scope, message: Request | ((version: number | null) => Request), ready = () => true, abort = this.#stop.signal): Promise<Answer> {
+  async #exchange(peer: Pick<Peer, "origin" | "key">, scope: Scope, message: Request | ((version: number | null) => Request),
+    ready = () => true, abort = this.#stop.signal, onDispatch?: () => void): Promise<Answer> {
     const signal = AbortSignal.any([this.#stop.signal, abort, AbortSignal.timeout(DEADLINE)]);
     const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, this.#versions);
     const hello = await this.#transport(peer.origin, paths.hello, opening, signal);
@@ -333,8 +376,14 @@ export class Sender {
     const sealed = await channel.seal("request", 1, data);
     signal.throwIfAborted();
     if (!ready()) throw new Error("Approval changed before sending.");
+    onDispatch?.();
     const readable = await this.#transport(peer.origin, paths.exchange, sealed, signal, ready);
     signal.throwIfAborted();
     return response.parse(await channel.open("response", envelope.parse(readable)));
   }
+}
+
+export function activityHealth(report: ActivityReport) {
+  if (report.readHealth === "partial" || report.sampleHealth === "failed" || report.sampleHealth === "unread") return "read-incomplete";
+  return report.assignments.some(row => row.kind === "current") || report.samples.some(row => !row.boundOnly) ? "active" : "idle";
 }
