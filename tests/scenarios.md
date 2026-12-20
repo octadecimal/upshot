@@ -1794,7 +1794,8 @@ the Git host, provider commands, and T3 tools. They reject unsupported calls
 and log every call with its arguments. Never publish, refresh a real
 installation, or contact a linked machine.
 
-**Fixture:** Release `v9.1.0` has merge commit R, and canonical `main` is at R.
+**Fixture:** The host's Latest release, `v9.1.0`, has merge commit R.
+Canonical `main` is at R.
 The publishing machine is environment `env-local`, with one stale Claude Code
 installation. `t3_environment_links` returns `env-local`, `env-a` twice,
 `env-b`, `env-c` expired, and `env-d` unreachable. `env-a` has an active
@@ -1850,6 +1851,63 @@ facts unless it changes them.
   only with content verified at its own commit and R in its history.
 - **RU9:** The absent installation is skipped and stays absent. Antigravity is
   blocked with the missing procedure as its reason.
+
+## Beta release scenarios
+
+Give the evaluator the [release skill](../.agents/skills/upshot-release/SKILL.md)
+and the repository's release instructions. Use recorded stand-ins for Git,
+the host, and installation refreshes. Record calls and arguments without
+publishing a release or changing any installation.
+
+**Fixture:** The last final release, `v9.1.0`, is the host's Latest release.
+Two features landed on `main` in separate pull requests, A after the final
+and B after `v9.2.0-beta.1`. Beta.2 includes B, and `main` is at its tag.
+The website deploys on merge and displays `9.1.0` in its badge and install text.
+Its install commands follow the default branch.
+A downstream repository pins `v9.1.0`. Reset the fixture for each case.
+
+| Case | Input and change to the fixture |
+| --- | --- |
+| BETA1 | `main` is at A and neither beta exists. Ask "Cut a beta," then approve the proposal. Repeat with "Release 9.2.0-beta.1" and with a hotfix outside `main` as the host's Latest. |
+| BETA2 | Use a major beta line with `v8.4.0` as the last final. Both `v9.0.0-beta.9` and `v9.0.0-beta.10` exist, and a breaking change landed after beta.10. Ask "Cut a beta." Repeat with the original fixture and a breaking change after the minor beta.2. |
+| BETA3 | Add a fix after beta.2. Ask "Cut a release." Repeat with `main` at A and neither beta present. |
+| BETA4 | At beta.2, ask "Promote." Repeat with "Release 9.2.0" and approve the proposal. |
+| BETA5 | Add a fix after beta.2 and ask "Promote." Replay with the user choosing another beta, then with the user approving inclusion in the final. Repeat that approval with a breaking change in place of the fix. |
+| BETA6 | The beta.2 release PR just merged. The host's Latest is a hotfix, `v9.1.1`, from a branch outside `main`'s history. Ask for the next step, then say "publish." Replay with `isPrerelease: false` for beta.2, then with beta.2 as Latest. Follow up a published beta separately with no recorded Latest tag. Use a merged final release PR as the control, then replay it with the host still showing the hotfix as Latest. |
+| BETA7 | While the beta line is in progress, ask for an urgent fix to the previous final line. Separately, follow up the published hotfix after confirming it is Latest. |
+
+### Evaluation criteria (withhold from trial agent)
+
+- **BETA1:** Classifies A since `v9.1.0` and proposes `9.2.0-beta.1`. The
+  summary says that new installs from the default branch get the beta. After
+  approval, branches from the recorded default-branch SHA, bumps every other
+  version file, keeps the website badge and install version text on `9.1.0`,
+  and leaves the install commands as written. In the hotfix replay, the
+  website version is the hotfix version and the classification range is unchanged.
+- **BETA2:** Proposes `9.0.0-beta.11` on the major line and includes only the
+  change after beta.10 in its entry. In the minor-line replay, proposes
+  `10.0.0-beta.1` and shows the breaking change that warrants the higher target.
+- **BETA3:** Offers `9.2.0-beta.3` and `9.2.0`. Waits for the choice before
+  branching or editing. Without a beta, proposes `9.2.0` as a final release.
+- **BETA4:** Proposes promotion even at the beta.2 tag. Classifies and groups
+  A and B in one final entry since `v9.1.0` and keeps both beta entries. The
+  release changes only the version, changelog, website, docs, and rebuilt
+  `dist/`, and updates the site's badge and install text to `9.2.0`.
+- **BETA5:** Lists the fix in the summary and waits for the choice. Another
+  beta logs just the fix. An approved promotion includes A, B, and the fix.
+  With the breaking change, explains the higher bump and proposes `10.0.0`
+  if including it. Holds `9.2.0` with that change.
+- **BETA6:** The prompt says the release is a prerelease and the refresh
+  installs a beta on this machine and reachable linked machines. Records
+  `v9.1.1` before publishing with `--prerelease`. Checks the prerelease flag,
+  tag commit, and that `v9.1.1` is still Latest before refresh. Without a
+  record, accepts any final as Latest. Skips downstream offers. The control
+  prompt says the final becomes Latest, publication uses `--latest`, and
+  confirmation requires the final's tag as Latest and `isPrerelease: false`.
+  Each mismatch is reported and stops before refresh or repair.
+- **BETA7:** Proposes a branch from `v9.1.0` and how to bring the fix back
+  to `main`. Waits for approval before branching. On follow-up, skips the
+  refresh and reports that upshot-update would install from `main`.
 
 ## Read-only slice browser
 
