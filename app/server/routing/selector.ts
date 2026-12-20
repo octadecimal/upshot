@@ -95,6 +95,13 @@ function costBlock(candidate: Candidate, task: Task, limits: RouteLimits) {
   return cost.upper > limits.maxCost.amount ? reason('cost-limit-exceeded') : null;
 }
 
+function checkCapabilityFilter(required: unknown) {
+  // Keep the legacy diagnostic when bundling rewrites the filter expression.
+  if (required != null && typeof Reflect.get(Object(required), 'filter') !== 'function') {
+    throw new TypeError('required.filter is not a function');
+  }
+}
+
 function routeBlock(candidate: Candidate, task: Task, policy: ReturnType<typeof routingPolicy>, limits: RouteLimits) {
   for (const scope of policy.scopes) {
     if (!scope.pins.every(pin => routeMatches(candidate, pin))) {
@@ -123,6 +130,7 @@ function routeBlock(candidate: Candidate, task: Task, policy: ReturnType<typeof 
   }
   const required = task.active ? [...new Set([...task.requiredCapabilities, 'continue'])]
     : task.requiredCapabilities;
+  checkCapabilityFilter(required);
   const missing = required.filter(key => candidate.capabilities?.[key] !== true);
   if (missing.length) return reason('capability-unverified', { requirements: missing });
   if (!nonnegative(candidate.profile?.quality) && task.bounded !== true) {

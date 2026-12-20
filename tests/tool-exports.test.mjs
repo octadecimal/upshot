@@ -154,3 +154,18 @@ for (const [path, names] of expected) {
   });
 }
 
+test("the installed selector preserves the diagnostic for invalid capabilities", async () => {
+  const { selectAssignment } = await import(pathToFileURL(join(ROOT, "tools/routing/selector.mjs")).href);
+  const input = {
+    task: { authorized: true, requiredCapabilities: false },
+    candidates: [{
+      routeId: "worker",
+      discovery: { enabled: true, listed: true, dispatchSupported: true }
+    }],
+    capacity: { now: 0 }
+  };
+  assert.throws(() => selectAssignment(input), {
+    name: "TypeError",
+    message: "required.filter is not a function"
+  });
+});

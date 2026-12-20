@@ -86,7 +86,8 @@ var planVersionSchema = object({
 	source: planSourceSchema,
 	title: string(),
 	state: planStateSchema.nullable(),
-	hash: hashSchema
+	hash: hashSchema,
+	textOnDefaultBranch: boolean().optional()
 });
 function findVersion(versions, plan, worktreeId) {
 	const ofPlan = versions.filter((version) => version.plan === plan);
@@ -965,11 +966,10 @@ function takeTicket() {
 	return randomTextSchema.safeParse(ticket).data ?? null;
 }
 async function signIn(ticket) {
-	const answer = signInSchema.parse(await readAnswer(await send("POST", "/api/sign-in", {
+	keepSignIn(signInSchema.parse(await readAnswer(await send("POST", "/api/sign-in", {
 		body: { ticket },
 		deadline: AbortSignal.timeout(DEADLINE)
-	})));
-	localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+	}))));
 }
 async function pairPhone(code, name) {
 	const response = await send("POST", "/api/pair", {
@@ -980,8 +980,7 @@ async function pairPhone(code, name) {
 		deadline: AbortSignal.timeout(DEADLINE)
 	});
 	if (response.status === 404) throw new ConnectionProblem("refused", "not-found");
-	const answer = signInSchema.parse(await readAnswer(response));
-	localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+	keepSignIn(signInSchema.parse(await readAnswer(response)));
 }
 function isSignedIn() {
 	return savedSignIn() !== null;
@@ -1079,8 +1078,20 @@ function savedSignIn() {
 		return null;
 	}
 }
+function keepSignIn(answer) {
+	localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+	removeEventListener("storage", removeLateSave);
+}
 function deleteSaved() {
+	addEventListener("storage", removeLateSave);
+	localStorage.removeItem(SIGN_IN);
 	for (const name of Object.keys(localStorage)) if (name.startsWith(SAVED)) localStorage.removeItem(name);
+}
+function removeLateSave(event) {
+	const { key, newValue, storageArea } = event;
+	if (storageArea !== localStorage || key === null || newValue === null || !key.startsWith(SAVED)) return;
+	if (isSignedIn()) removeEventListener("storage", removeLateSave);
+	else if (key !== SIGN_IN) localStorage.removeItem(key);
 }
 async function prove({ publicKey }, deadline) {
 	const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
@@ -3841,7 +3852,7 @@ function needsYou(inbox, projects, projectId = null) {
 	const open = inbox.questions.filter((question) => question.state === "open" && wanted(question.projectId));
 	const questions = open.filter(({ answerIn, id }) => answerIn === "dashboard" && !replied.has(id));
 	const read = new Set(inbox.readPlans.map(planKey));
-	const plans = projects.flatMap((project) => project.state === "available" && wanted(project.id) ? project.planVersions.filter(({ state }) => state === "proposed").map((version) => ({
+	const plans = projects.flatMap((project) => project.state === "available" && wanted(project.id) ? project.planVersions.filter(({ state, textOnDefaultBranch }) => state === "proposed" && textOnDefaultBranch !== true).map((version) => ({
 		...version,
 		projectId: project.id
 	})) : []).filter((version) => !read.has(planKey(version)));

@@ -180,7 +180,8 @@ const planVersionSchema = object({
 	source: planSourceSchema,
 	title: string(),
 	state: planStateSchema.nullable(),
-	hash: hashSchema
+	hash: hashSchema,
+	textOnDefaultBranch: boolean().optional()
 });
 const paragraphSchema = object({
 	headings: array(string()).max(6),
@@ -719,12 +720,13 @@ const PLANS = "docs/plans/";
 const LONGEST_PLAN = 1048576;
 const TIMEOUT = { timeout: 3e3 };
 const COMMITS = "500";
-function readVersions(own, worktrees) {
+function readVersions(own, worktrees, defaultPlans) {
 	const found = {
 		versions: [],
 		contents: /* @__PURE__ */ new Map()
 	};
 	const listed = /* @__PURE__ */ new Set();
+	const onDefault = new Map(defaultPlans?.plans.map(({ name, text }) => [name, normalText(text)]));
 	const add = (file, indexText, source) => {
 		const text = normalText(file.text);
 		const key = contentKey(file.name, text);
@@ -737,7 +739,8 @@ function readVersions(own, worktrees) {
 			source,
 			title: content.title,
 			state: content.state,
-			hash: content.hash
+			hash: content.hash,
+			textOnDefaultBranch: onDefault.get(file.name) === text
 		});
 	};
 	for (const file of own?.plans ?? []) add(file, own?.indexText ?? "", { kind: "default" });
@@ -1444,6 +1447,7 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 		inputs,
 		parts: /* @__PURE__ */ new Map(),
 		plans: null,
+		defaultPlans: null,
 		worktrees: [],
 		contents: /* @__PURE__ */ new Map()
 	};
@@ -1456,8 +1460,9 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 	}, id, now, {
 		buildInfo: BUILD_INFO,
 		taskDetails: true,
-		onPlans: (plans) => {
+		onPlans: (plans, defaultPlans) => {
 			facts.plans = plans;
+			facts.defaultPlans = defaultPlans;
 		},
 		onWorktree: (worktree) => {
 			facts.worktrees.push(worktreeFolderSchema.parse(worktree));
@@ -1468,7 +1473,7 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 		}
 	});
 	const sent = before?.contents;
-	const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees);
+	const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees, loadedPlansSchema.nullable().parse(facts.defaultPlans));
 	const folders = [
 		path,
 		home,

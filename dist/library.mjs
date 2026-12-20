@@ -713,6 +713,7 @@ function workClass({ role, taskClass, difficulty }) {
 	};
 }
 function measuredUsage(input) {
+	if (input === null) throw new TypeError("Cannot destructure property 'amount' of 'object null' as it is null.");
 	const record = recordSchema$2.safeParse(input);
 	if (!record.success) throw new TypeError("Expected nonnegative measured usage and a confidence level");
 	const { amount, unit, confidence } = record.data;
@@ -725,6 +726,7 @@ function measuredUsage(input) {
 	};
 }
 function outcomeRecord(input) {
+	if (input == null) throw new TypeError(`Cannot destructure property 'result' of 'input' as it is ${String(input)}.`);
 	const record = recordSchema$2.safeParse(input);
 	if (!record.success) throw new TypeError("Expected a terminal task result");
 	const { result: rawResult, elapsedMs, usage } = record.data;
@@ -902,7 +904,10 @@ function openLearningStore(homeDirectory = homedir()) {
 		record: save,
 		settle({ assignments, ...input }) {
 			if (!Array.isArray(assignments)) throw new TypeError("Expected the run assignment ledger");
-			const attempts = assignments.map((record) => recordSchema$2.parse(record)).filter((record) => record["id"] === input.taskId);
+			const attempts = assignments.map((record) => {
+				if (record == null) throw new TypeError(`Cannot read properties of ${String(record)} (reading 'id')`);
+				return recordSchema$2.safeParse(record).data ?? {};
+			}).filter((record) => record["id"] === input.taskId);
 			if (attempts.some((record) => typeof record["state"] === "string" && OPEN_STATES.has(record["state"]))) throw new Error("Settle a task only after its attempts settle");
 			const final = attempts.at(-1);
 			if ((input.result === "accepted" || input.result === "rejected") && final?.["state"] !== "completed") throw new Error(`Settle a ${input.result} task only when its last attempt completed`);
@@ -993,7 +998,7 @@ function validateFilter(filter) {
 function routingPolicy(preferences, now) {
 	const scopes = SCOPES.map((scope) => {
 		const { override, ...saved } = preferences[scope] ?? {};
-		const temporary = override !== void 0 && Number.isFinite(override.expiresAt) && override.expiresAt > now ? override : {};
+		const temporary = override != null && Number.isFinite(override.expiresAt) && override.expiresAt > now ? override : {};
 		const pins = [saved.pin, temporary.pin].filter((pin) => pin != null);
 		const allow = [saved.allow, temporary.allow].filter((filters) => filters != null);
 		const prefer = temporary.prefer ?? saved.prefer ?? [];
@@ -1033,6 +1038,9 @@ function costBlock(candidate, task, limits) {
 	if (!nonnegative(cost.upper) || !cost.currency || cost.currency !== limits.maxCost.currency) return reason("cost-unverified");
 	return cost.upper > limits.maxCost.amount ? reason("cost-limit-exceeded") : null;
 }
+function checkCapabilityFilter(required) {
+	if (required != null && typeof Reflect.get(Object(required), "filter") !== "function") throw new TypeError("required.filter is not a function");
+}
 function routeBlock(candidate, task, policy, limits) {
 	for (const scope of policy.scopes) {
 		if (!scope.pins.every((pin) => routeMatches(candidate, pin))) return reason("pin-mismatch", { scope: scope.scope });
@@ -1049,7 +1057,9 @@ function routeBlock(candidate, task, policy, limits) {
 	if (discovery.attempt === "pending") return reason("dispatch-pending");
 	if (!(discovery.listed === true && discovery.enabled === true && discovery.dispatchSupported === true)) return reason("dispatch-unverified");
 	if (task.active && (!task.active.childHandle || discovery.attempt !== "started")) return reason("continuation-unverified");
-	const missing = (task.active ? [.../* @__PURE__ */ new Set([...task.requiredCapabilities, "continue"])] : task.requiredCapabilities).filter((key) => candidate.capabilities?.[key] !== true);
+	const required = task.active ? [.../* @__PURE__ */ new Set([...task.requiredCapabilities, "continue"])] : task.requiredCapabilities;
+	checkCapabilityFilter(required);
+	const missing = required.filter((key) => candidate.capabilities?.[key] !== true);
 	if (missing.length) return reason("capability-unverified", { requirements: missing });
 	if (!nonnegative(candidate.profile?.quality) && task.bounded !== true) return reason("unprofiled-unbounded-work");
 	return costBlock(candidate, task, limits);
@@ -1280,8 +1290,8 @@ function hasReviewScope(review) {
 }
 function permitsReplacement(request, latest, review) {
 	const { replacement } = request;
-	if (latest === void 0 || latest.attemptId !== replacement?.previous.attemptId) return false;
-	return latest.kind === "review" && latest.state === "failed" && latest.scopeId === review.scopeId && !latest.replacesAttemptId && latest.failure != null && replacementFailures.has(latest.failure) && latest.substantiveOutput === false && isDeepStrictEqual(latest.independentOf, [...new Set(review.independentOf)].sort()) && isDeepStrictEqual(latest.preferences, request.preferences ?? {}) && isDeepStrictEqual(latest.limits, request.limits ?? {}) && replacement.allowedRouteIds.some((routeId) => routeId !== latest.routeId);
+	if (latest === void 0 || latest.attemptId !== replacement?.previous?.attemptId) return false;
+	return latest.kind === "review" && latest.state === "failed" && latest.scopeId === review.scopeId && !latest.replacesAttemptId && latest.failure != null && replacementFailures.has(latest.failure) && latest.substantiveOutput === false && isDeepStrictEqual(latest.independentOf, [...new Set(review.independentOf)].sort()) && isDeepStrictEqual(latest.preferences, request.preferences ?? {}) && isDeepStrictEqual(latest.limits, request.limits ?? {}) && replacement.allowedRouteIds?.some((routeId) => routeId !== latest.routeId) === true;
 }
 function heldReason(request, latest, active, { mode, maxConcurrent, now }) {
 	const { task, review, replacement } = request;
@@ -1336,7 +1346,7 @@ function reserve(request, route, capacity, expiresAt) {
 			independentOf: [...new Set(review.independentOf)].sort(),
 			preferences: structuredClone(request.preferences ?? {}),
 			limits: structuredClone(request.limits ?? {}),
-			replacesAttemptId: replacement?.previous.attemptId ?? null
+			replacesAttemptId: replacement?.previous?.attemptId ?? null
 		}
 	};
 }
@@ -1377,7 +1387,7 @@ function routeAssignments({ requests, candidates, capacity, assignments = [], ma
 			continue;
 		}
 		if (attempts.has(request.attemptId)) throw new Error("A replacement needs a fresh attempt ID");
-		const routes = (request.candidates ?? candidates).filter((route) => !replacement || route.routeId !== latest?.routeId && replacement.allowedRouteIds.includes(route.routeId));
+		const routes = (request.candidates ?? candidates).filter((route) => !replacement || route.routeId !== latest?.routeId && replacement.allowedRouteIds?.includes(route.routeId));
 		const decision = selectAssignment({
 			candidates: routes,
 			preferences,
@@ -2092,6 +2102,7 @@ function profileFor(modelId, key, host) {
 	} : null;
 }
 function attachProfile(candidate, key) {
+	if (candidate == null) throw new TypeError(`Cannot destructure property 'profile' of 'candidate' as it is ${String(candidate)}.`);
 	const rest = { ...candidate };
 	Reflect.deleteProperty(rest, "profile");
 	const curated = profileFor(candidate.modelId, key, candidate.host);
@@ -4033,6 +4044,11 @@ function readBlobs(root, uniqueOids) {
 	if (offset !== buf.length) return null;
 	return blobs;
 }
+function readDefaultPlanTexts(root, historyAnchor) {
+	let commitOid = historyAnchor?.commitOid;
+	if (!commitOid && readOptionalGitLine(root, ["remote"]) === "") commitOid = resolveCommit(root, "refs/heads/main") ?? resolveCommit(root, "refs/heads/master");
+	return commitOid ? readRemoteRefPlans(root, commitOid).loaded ?? null : null;
+}
 function readRemoteRefPlans(root, commitOid) {
 	let entries;
 	try {
@@ -5426,7 +5442,7 @@ function deduplicateAndSortMilestones(rawMilestones) {
 function projectPlans(entry, githubRepo, gitRoot, onPlans) {
 	try {
 		const { loaded, sources, historyAnchor } = loadProjectPlans(entry.path, { gitRoot });
-		onPlans?.(loaded);
+		onPlans?.(loaded, sources.plansRef ? loaded : readDefaultPlanTexts(entry.path, historyAnchor));
 		if (!loaded) return {
 			slices: null,
 			sources

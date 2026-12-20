@@ -21,4 +21,3 @@ if (entry !== undefined && pathToFileURL(entry).href === import.meta.url) {
   process.exitCode = code;
 }
 import { pathToFileURL } from "node:url";
-
