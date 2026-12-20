@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Upshot: Plan, build, and review software with coding agents</title>
-  <meta name="description" content="A local plugin for Claude Code, Codex, and Antigravity. Compare designs, split features into parallel pull requests, enforce TDD and cross-provider review, and track slices in a local Command Center.">
+  <meta name="description" content="A local plugin for Claude Code, Codex, and Antigravity. Compare designs, split features into parallel pull requests, enforce TDD and cross-provider review, and track slices in a local dashboard.">
   <link rel="canonical" href="https://upshot-plugin.com/">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://upshot-plugin.com/">
   <meta property="og:title" content="Upshot: Plan, build, and review software with coding agents">
-  <meta property="og:description" content="Compare designs, build slices in parallel Git worktrees, enforce red-green TDD and independent cross-provider review, and inspect everything in a local Command Center.">
+  <meta property="og:description" content="Compare designs, build slices in parallel Git worktrees, enforce red-green TDD and independent cross-provider review, and inspect everything in a local dashboard.">
   <meta property="og:image" content="https://upshot-plugin.com/assets/readme/atlas-project.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0b0f14">
@@ -60,7 +60,7 @@
           </div>
           <h1>Plan, build, and review software with coding agents.</h1>
           <p class="hero-lead">
-            Upshot is a structured workflow plugin and local Command Center. Compare designs, draft plans with a fresh-context frontier planner and cross-provider adversary review, auto-launch parallel worktree builds the moment your plan PR merges, and enforce fail-first TDD and independent code review. Start with a single bug or run the full automated pipeline.
+            Upshot is a structured workflow plugin and local dashboard. Compare designs, draft plans with a fresh-context frontier planner and cross-provider adversary review, auto-launch parallel worktree builds the moment your plan PR merges, and enforce fail-first TDD and independent code review. Start with a single bug or run the full automated pipeline.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#install">Get started</a>
@@ -78,14 +78,14 @@
           <figure class="shot-frame hero-shot">
             <div class="shot-chrome" aria-hidden="true">
               <span class="chrome-dots"><i></i><i></i><i></i></span>
-              <span class="chrome-label">Command Center · All projects</span>
+              <span class="chrome-label">Dashboard · All projects</span>
               <span class="chrome-pill">Local loopback</span>
             </div>
-            <button class="shot-zoom-trigger" type="button" data-zoom-src="assets/readme/atlas-overview.png" data-zoom-caption="All-projects Overview: registered repositories, active tasks, and which project needs human review." aria-label="Expand All-projects Overview screenshot">
-              <img src="assets/readme/atlas-overview.png" alt="Upshot Command Center All-projects Overview showing four registered projects, six active tasks across Gemini, Astra, and Claude Sonnet, and one project waiting for hands-on testing." width="1440" height="840">
+            <button class="shot-zoom-trigger" type="button" data-zoom-src="assets/readme/atlas-overview.png" data-zoom-caption="Three registered projects have seven running tasks. Relay needs a test of its key permissions." aria-label="Expand All-projects Overview screenshot">
+              <img src="assets/readme/atlas-overview.png" alt="All projects in the demo. Three registered projects have seven running tasks. Relay needs a test of its key permissions." width="1440" height="900">
             </button>
             <figcaption class="shot-bar">
-              <span><strong>Command Center included:</strong> live local timeline, board, DAG &amp; routing evidence.</span>
+              <span><strong>Live dashboard.</strong> Track plans, answer questions and inspect routing decisions.</span>
               <a class="jump-link" href="#dashboard">Explore all 6 views ↓</a>
             </figcaption>
           </figure>
@@ -436,10 +436,10 @@
     <section class="section section-alt" id="dashboard">
       <div class="container">
         <div class="section-head">
-          <div class="eyebrow">02 · The Command Center</div>
+          <div class="eyebrow">02 · The dashboard</div>
           <h2>See every slice, route, and confidence interval</h2>
           <p>
-            A local loopback dashboard that reads your repository plans, sanitized capacity snapshots, and opt-in routing outcomes. Tracked repo files stay strictly read-only; changes happen in chat.
+            Run <code>upshot dashboard</code> to follow work and answer questions across registered projects. Try <code>upshot dashboard --demo</code> for these examples. Quota readers, phone access and starting at login are off by default.
           </p>
         </div>
 
@@ -449,10 +449,10 @@
               <span class="dash-mode" id="dash-mode">Auto-cycling · 3s</span>
               <button class="dash-resume" id="dash-resume" type="button" hidden>Resume cycle</button>
             </div>
-            <div class="dash-rail" role="tablist" aria-label="Command Center dashboard views">
+            <div class="dash-rail" role="tablist" aria-label="Dashboard views">
               <button class="rail-btn is-active" type="button" role="tab" aria-selected="true" data-dash-view="timeline">
                 <span class="rail-title">Timeline</span>
-                <span class="rail-sub">Active slices, capacity strip &amp; routing inspector</span>
+                <span class="rail-sub">Work, waits and open questions</span>
                 <span class="rail-progress" aria-hidden="true"></span>
               </button>
               <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="board">
@@ -467,12 +467,12 @@
               </button>
               <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="insights">
                 <span class="rail-title">Insights</span>
-                <span class="rail-sub">95% Wilson CI local learning &amp; routing policy</span>
+                <span class="rail-sub">Learning results and routing policy</span>
                 <span class="rail-progress" aria-hidden="true"></span>
               </button>
               <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="settings">
                 <span class="rail-title">Settings</span>
-                <span class="rail-sub">Routing strategy, learning &amp; capacity controls</span>
+                <span class="rail-sub">View, slice and time zone defaults</span>
                 <span class="rail-progress" aria-hidden="true"></span>
               </button>
               <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="overview">
@@ -486,20 +486,20 @@
           <figure class="shot-frame dash-stage">
             <div class="shot-chrome" aria-hidden="true">
               <span class="chrome-dots"><i></i><i></i><i></i></span>
-              <span class="chrome-label" id="dash-chrome-title">Command Center · Timeline</span>
+              <span class="chrome-label" id="dash-chrome-title">Dashboard · Timeline</span>
               <span class="chrome-pill">Click image to zoom</span>
             </div>
             <div class="dash-viewport" id="dash-viewport">
-              <img class="dash-img is-active" data-dash-img="timeline" src="assets/readme/atlas-project.png" alt="Command Center Timeline showing active tasks pinned first, Codex 31% and Claude Fable 0% capacity, and the routing inspector explaining why Astra took over independent review." width="1440" height="860">
-              <img class="dash-img" data-dash-img="board" src="assets/readme/atlas-board.png" alt="Command Center Board grouping slices into In progress, Authorized, Proposed, and Merged, with Share links inspected in the right panel." width="1440" height="820">
-              <img class="dash-img" data-dash-img="graph" src="assets/readme/atlas-graph.png" alt="Command Center Dependency Graph connecting merged prerequisites in mint and waiting prerequisites in dashed amber." width="1440" height="1060">
-              <img class="dash-img" data-dash-img="insights" src="assets/readme/atlas-insights.png" alt="Command Center Insights showing local learning groups with 95% Wilson confidence intervals, effective routing policy, and curated model profiles." width="1440" height="1380">
-              <img class="dash-img" data-dash-img="settings" src="assets/readme/atlas-settings.png" alt="Command Center Settings showing personal routing strategy, metered credit controls, local learning toggles, live refresh defaults, and manual capacity readings." width="1770" height="1592">
-              <img class="dash-img" data-dash-img="overview" src="assets/readme/atlas-overview.png" alt="Command Center All-projects Overview showing four registered projects, active tasks across models, and a prompt highlighting Relay waiting for sign-in testing." width="1440" height="840">
+              <img class="dash-img is-active" data-dash-img="timeline" src="assets/readme/atlas-project.png" alt="Timeline in the demo. Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it." width="1440" height="900">
+              <img class="dash-img" data-dash-img="board" src="assets/readme/atlas-board.png" alt="Board in the demo. Atlas has three slices in progress. One needs an answer before the blocked retry work can proceed." width="1440" height="900">
+              <img class="dash-img" data-dash-img="graph" src="assets/readme/atlas-graph.png" alt="Dependency Graph in the demo. Follow the merged prerequisite in purple and unfinished dependencies in dashed amber." width="1440" height="900">
+              <img class="dash-img" data-dash-img="insights" src="assets/readme/atlas-insights.png" alt="Insights in the demo. Compare first-try acceptance within each kind of work and see which routing rules apply." width="1440" height="900">
+              <img class="dash-img" data-dash-img="settings" src="assets/readme/atlas-settings.png" alt="Settings in the demo. Choose the default project view, whether to show merged slices and which time zone to use." width="1440" height="900">
+              <img class="dash-img" data-dash-img="overview" src="assets/readme/atlas-overview.png" alt="All projects in the demo. Three registered projects have seven running tasks. Relay needs a test of its key permissions." width="1440" height="900">
               <button class="stage-zoom-btn" id="dash-zoom-btn" type="button" aria-label="Zoom current dashboard screenshot">Expand ⤢</button>
             </div>
             <figcaption class="shot-bar">
-              <span id="dash-caption"><strong>Timeline:</strong> Active slices pinned first, live shared capacity strip, and sticky routing inspector explaining why Astra took over independent review when Fable hit 0%.</span>
+              <span id="dash-caption"><strong>Timeline.</strong> Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it.</span>
             </figcaption>
           </figure>
         </div>
