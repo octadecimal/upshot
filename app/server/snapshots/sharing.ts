@@ -50,13 +50,16 @@ export function sharedProject(
   const ids = local?.ids ?? new Map<string, string>();
   const owned = new Set(ids.values());
   const localById = new Map(existing.map(row => [row.id, row]));
+  const localMatches = Map.groupBy(work.filter(row => row.source === LOCAL_ID), row => ids.get(row.key));
   const slices = project.state === "available" ? project.slices : [];
   const active = work.flatMap(row => {
     const sliceRef = row.reference.kind === "slice" ? row.reference.key : null;
     const slice = slices.find(slice => slice.ref === sliceRef);
     if (slice && (slice.state === "merged" || isClosed(slice))) return [];
     const existingId = row.source === LOCAL_ID ? ids.get(row.key) : undefined;
-    return [taskOf(row, existingId === undefined ? undefined : localById.get(existingId), slice?.title)];
+    const localTask = existingId !== undefined && localMatches.get(existingId)?.length === 1
+      ? localById.get(existingId) : undefined;
+    return [taskOf(row, localTask, slice?.title)];
   });
   const tasks = [...existing.flatMap(row => {
     if (owned.has(row.id) && row.active) return [];
