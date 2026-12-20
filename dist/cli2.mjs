@@ -1,18 +1,19 @@
 import "./rolldown-runtime.mjs";
-import { C as object, E as string, O as tuple, S as number, T as strictObject, f as array, g as int, p as boolean, u as _enum, y as literal } from "./zod.mjs";
+import { C as object, E as string, M as uuid, N as ZodError, O as tuple, S as number, T as strictObject, f as array, g as int, h as discriminatedUnion, p as boolean, u as _enum, y as literal } from "./zod.mjs";
 import { homedir, tmpdir } from "node:os";
 import { At as readerProviderSchema, Ct as describeReaderProblem, F as isLocalPath, Ft as lineSchema, Ht as describeBuild, It as planNameSchema, Lt as providerSchema, Mt as windowName, Rt as sliceRefSchema, St as READER_PROVIDERS, T as parseWorktreePorcelainZ, Vt as readBuildInfo, jt as scopeSchema, r as pathCleaner, s as isRegistered, zt as textSchema } from "./builder.mjs";
-import { closeSync, existsSync, lstatSync, openSync, opendirSync, readSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { A as optionSchema, At as isDemoHome, Ct as nameOf$1, Dt as takeLock, E as noLog, I as phoneStatus, Mt as openPrivateFolder, N as openDatabase, Nt as readLegacyServer, Pt as removeFile, Q as isAnswered, St as buildOf, Tt as readRecord, _ as storageRefusal, _t as messagesOf, bt as hasFailed, c as Quota, ct as problemSchema, dt as randomTextSchema, f as findCheckout, ft as sessionSchema, g as Refused, gt as removeInstalled, h as checkAnswerable, ht as judge, i as turnOn, it as SERVER_STOPPING, j as questionTextSchema, jt as removeDemoHome, kt as createDemoHome, m as Inbox, mt as installBuild, n as loginEntry, nt as randomText, p as planReader, r as readStartup, rt as readIdentity, st as TICKET_NAME, t as describeUnavailable, ut as proofSchema, vt as tryEach, wt as readBuild, xt as readState, yt as changeState } from "./login.mjs";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { c as startServerProcess, i as runGitText, n as openBrowser, u as EXIT_CODES } from "./programs.mjs";
-import { basename, dirname, isAbsolute, join, parse as parse$1, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, parse as parse$1, posix, relative, resolve, sep } from "node:path";
 import { Agent, request as request$1 } from "node:http";
 import { Duplex } from "node:stream";
 import { readFile } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
-import "./library.mjs";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { s as openOwnershipLedger } from "./library.mjs";
 
 // cli/command/index.ts
 function succeeded(stdout) {
@@ -364,7 +365,7 @@ function notStarted(code, own) {
 }
 
 // cli/server/legacy.ts
-const record = object({
+const record$1 = object({
 	type: literal("server-started"),
 	host: literal("127.0.0.1"),
 	url_host: _enum(["localhost", "127.0.0.1"]),
@@ -380,7 +381,7 @@ async function stopLegacy(home) {
 	try {
 		const text = readLegacyServer(home);
 		if (text === null) return null;
-		const info = record.parse(JSON.parse(text));
+		const info = record$1.parse(JSON.parse(text));
 		port = info.port;
 		key = new URL(info.url).searchParams.get("key") ?? "";
 		if (!/^[a-f0-9]{64}$/.test(key) || info.url !== `http://${info.url_host}:${String(port)}/?key=${key}`) return INVALID;
@@ -572,9 +573,9 @@ const devicesCommand = (args, { home }) => {
 // cli/inbox/text.ts
 var WrongCall = class extends Error {};
 const LETTERS = "abcdef";
-const { text, detail } = questionTextSchema.shape;
+const { text: text$1, detail } = questionTextSchema.shape;
 const fields = {
-	text,
+	text: text$1,
 	detail: detail.optional(),
 	options: array(strictObject({
 		label: optionSchema.shape.label,
@@ -669,7 +670,7 @@ function readText$1(question, clean) {
 		checkSecrets(label, `options.${String(index)}.label`);
 		checkSecrets(effect, `options.${String(index)}.effect`);
 	}
-	return check(questionTextSchema, {
+	return check$1(questionTextSchema, {
 		...question,
 		text: clean(question.text),
 		detail: question.detail === null ? null : clean(question.detail),
@@ -687,19 +688,19 @@ function read$1(schema, input) {
 	} catch {
 		throw new WrongCall("The input is not JSON.");
 	}
-	return check(schema, value);
+	return check$1(schema, value);
 }
 function readField(name, schema, value) {
-	return check(schema, value, [name]);
+	return check$1(schema, value, [name]);
 }
-function check(schema, value, at = []) {
+function check$1(schema, value, at = []) {
 	const result = schema.safeParse(value);
 	if (result.success) return result.data;
 	const [issue] = result.error.issues;
 	const field = [...at, ...issue?.path ?? []].join(".");
-	throw new WrongCall(`${field === "" ? "The input" : field}: ${issue === void 0 ? "is wrong." : describe$1(issue)}`);
+	throw new WrongCall(`${field === "" ? "The input" : field}: ${issue === void 0 ? "is wrong." : describe$2(issue)}`);
 }
-function describe$1(issue) {
+function describe$2(issue) {
 	if (issue.code === "too_big") return issue.origin === "array" ? `has more than ${String(issue.maximum)} entries.` : `is longer than ${String(issue.maximum)} characters.`;
 	if (issue.code === "too_small") return "is empty.";
 	if (issue.code === "invalid_format") return "has a form that is not allowed here, or holds a control character.";
@@ -1198,7 +1199,7 @@ async function enable$1(quota, provider, { scope, credits }) {
 	if ("choices" in chosen) return failed(`Readings of several ${NAMES[provider]} subscriptions are stored: ${chosen.choices.join(", ")}.\nSay which one this PC is signed in to with --scope <name>.`);
 	await quota.readNow(provider, 0);
 	const reader = readerOf(quota, provider);
-	const about = describe(quota, reader);
+	const about = describe$1(quota, reader);
 	if (reader.state !== "on") return failed(about);
 	const isAsked = provider === "claude" && (reader.credits === null || whyNotCounted(reader.credits) !== null);
 	return succeeded(isAsked ? `${about}\n\n${CREDITS_QUESTION}` : about);
@@ -1206,14 +1207,14 @@ async function enable$1(quota, provider, { scope, credits }) {
 function status$1(quota) {
 	const { readers } = quota.settings();
 	const hint = "Turn one on with `upshot dashboard quota enable <provider>`. Upshot then asks that provider's own program for its limits.";
-	return succeeded([...readers.map((reader) => describe(quota, reader)), ...readers.some(({ state }) => state === "on") ? [] : [hint]].join("\n"));
+	return succeeded([...readers.map((reader) => describe$1(quota, reader)), ...readers.some(({ state }) => state === "on") ? [] : [hint]].join("\n"));
 }
 function readerOf(quota, provider) {
 	const reader = quota.settings().readers.find((one) => one.provider === provider);
 	if (reader === void 0) throw new Error(`There is no reader for ${provider}.`);
 	return reader;
 }
-function describe(quota, reader) {
+function describe$1(quota, reader) {
 	const { provider, state, scope, problem, readAt, credits } = reader;
 	const { pools, observations } = quota.evidence();
 	const lines = state === "off" ? [] : pools.filter(({ id }) => id.split(":")[1] === scope && ownerOf(id) === provider).map(({ id, name, windows }) => {
@@ -1653,6 +1654,790 @@ function list(repo, home, scan) {
 	};
 }
 
+// server/worktrees/journal.ts
+function check(condition, reason) {
+	if (!condition) throw new Error(reason);
+}
+function candidateId(primary, path) {
+	return createHash("sha256").update(key(primary) + "\0" + key(path)).digest("hex");
+}
+function directory(path, scan) {
+	check(scan.directory(path) && realpathSync.native(path) === path, "Expected a canonical local directory: " + path);
+	const stat = metadata(path);
+	check(stat && stat.isDirectory() && stat.ino !== 0n && !scan.mounted(path), "Unreliable directory: " + path);
+	return [
+		stat.dev,
+		stat.ino,
+		stat.birthtimeNs
+	].join("/");
+}
+const text = string().trim().min(1).max(512);
+const oid = string().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
+const digest = string().regex(/^[a-f0-9]{64}$/);
+const branch = string().regex(/^refs\/heads\/[^\s~^:?*[\x00-\x1f\\]+$/);
+const output = string().regex(/^[a-zA-Z0-9_-]{1,100}$/).refine((name) => !/^(?:con|nul|aux|prn|com\d|lpt\d)$/i.test(name));
+const distinct = (names) => new Set(names.map(key)).size === names.length;
+const owner = {
+	owner: text,
+	attempt: text,
+	route: strictObject({
+		attempt: text,
+		token: text
+	}).nullable(),
+	process: strictObject({
+		pid: int().positive(),
+		started: text
+	}).optional()
+};
+const binding = {
+	id: digest,
+	tree: local,
+	branch,
+	head: oid,
+	task: text,
+	authority: text,
+	...owner
+};
+const observation = {
+	...binding,
+	observedAt: int().positive(),
+	exclusive: literal(true)
+};
+const running = {
+	...observation,
+	run: uuid()
+};
+const push = {
+	pushedHead: oid,
+	pr: text
+};
+const removal = {
+	...running,
+	...push,
+	mergedHead: oid,
+	merge: oid,
+	fetched: oid,
+	base: string().regex(/^refs\/remotes\/[\w.-]+\/[\w./-]+$/).refine((ref) => !ref.includes("..")),
+	idle: literal(true),
+	processesExited: literal(true),
+	hostReleased: literal(true),
+	checked: array(local).min(1).max(2),
+	previous: strictObject({
+		...owner,
+		childrenExited: literal(true),
+		source: text,
+		state: _enum([
+			"session-exited",
+			"process-terminated",
+			"reconciled"
+		])
+	}).optional()
+};
+const observations = discriminatedUnion("action", [
+	strictObject({
+		...observation,
+		action: literal("begin"),
+		disposable: array(output).max(16).refine(distinct)
+	}),
+	strictObject({
+		...running,
+		action: _enum(["seal", "reopen"]),
+		writersExited: literal(true)
+	}),
+	strictObject({
+		...running,
+		...push,
+		action: literal("release"),
+		writersExited: literal(true)
+	}),
+	strictObject({
+		...removal,
+		action: literal("apply"),
+		treeReleased: literal(true)
+	}),
+	strictObject({
+		...removal,
+		action: literal("outputs"),
+		shellOnly: literal(true),
+		directSinceCreation: literal(true)
+	})
+]);
+const journal = strictObject({
+	version: literal(1),
+	...binding,
+	run: uuid(),
+	common: text,
+	parent: text,
+	checkout: text,
+	admin: text,
+	roots: array(strictObject({
+		name: output,
+		identity: text
+	})).max(16).refine((roots) => distinct(roots.map((root) => root.name))),
+	phase: _enum([
+		"open",
+		"capturing",
+		"sealed",
+		"released",
+		"removing",
+		"outputs",
+		"empty",
+		"finishing",
+		"done"
+	]),
+	seal: digest.nullable(),
+	release: strictObject(push).nullable(),
+	location: local
+});
+function plain(path, scan) {
+	const stat = scan.gitFile(path);
+	check(!stat || stat.isFile() && stat.nlink === 1n, "Unsafe journal file.");
+	return stat;
+}
+function store(primary, scan, create) {
+	const common = join(primary, ".git");
+	const identity = directory(common, scan);
+	const root = join(common, "upshot", "cleanup");
+	for (const folder of [dirname(root), root]) {
+		if (!metadata(folder)) {
+			if (!create) return null;
+			try {
+				mkdirSync(folder, { mode: 448 });
+			} catch (error) {
+				if (!metadata(folder)) throw error;
+			}
+		}
+		directory(folder, scan);
+	}
+	const secret = join(root, "key");
+	const signingKey = () => {
+		check(plain(secret, scan), "Missing journal key.");
+		return digest.parse(administrativeFile(secret));
+	};
+	const sign = (data) => createHmac("sha256", signingKey()).update(JSON.stringify(data)).digest("hex");
+	const file = (run) => join(root, uuid().parse(run) + ".json");
+	function read(run) {
+		const path = file(run);
+		check(plain(path, scan), "No record for this run.");
+		const { data, mac } = strictObject({
+			data: journal,
+			mac: digest
+		}).parse(JSON.parse(administrativeFile(path)));
+		check(data.run === run && data.common === identity && data.id === candidateId(primary, data.tree) && dirname(data.location) === dirname(data.tree) && sign(data) === mac, "Journal identity or signature changed.");
+		return data;
+	}
+	function* records() {
+		for (const name of scan.children(root)) if (name.endsWith(".json")) yield read(name.slice(0, -5));
+	}
+	function save(value) {
+		const data = journal.parse(value);
+		const pending = join(root, randomUUID() + ".tmp");
+		const target = file(data.run);
+		plain(target, scan);
+		writeFileSync(pending, JSON.stringify({
+			data,
+			mac: sign(data)
+		}), {
+			flag: "wx",
+			mode: 384,
+			flush: true
+		});
+		renameSync(pending, target);
+	}
+	function lock() {
+		const path = join(root, "writer.lock");
+		for (const suffix of [
+			"-journal",
+			"-wal",
+			"-shm"
+		]) check(!metadata(path + suffix), "Unexpected lock sidecar.");
+		check((plain(path, scan)?.size ?? 0n) === 0n, "Unexpected lock contents.");
+		const db = new DatabaseSync(path);
+		try {
+			db.exec("PRAGMA journal_mode=MEMORY; BEGIN EXCLUSIVE");
+			if (!plain(secret, scan)) {
+				check(create, "Missing journal key.");
+				writeFileSync(secret, randomBytes(32).toString("hex"), {
+					flag: "wx",
+					mode: 384,
+					flush: true
+				});
+			}
+			return () => {
+				db.close();
+			};
+		} catch (error) {
+			db.close();
+			throw error;
+		}
+	}
+	function manifest(run) {
+		const path = join(root, uuid().parse(run) + ".manifest");
+		plain(path, scan);
+		return path;
+	}
+	return {
+		identity,
+		common,
+		read,
+		save,
+		records,
+		lock,
+		manifest
+	};
+}
+
+// server/worktrees/manifest.ts
+const entry = tuple([
+	string(),
+	string(),
+	string(),
+	string()
+]);
+const bufferSize = 1048576;
+function load(db, file, expected) {
+	const buffer = Buffer.alloc(bufferSize);
+	const decoder = new TextDecoder("utf-8", { fatal: true });
+	const hash = createHash("sha256");
+	const insert = db.prepare("INSERT INTO approved VALUES (?, ?, ?, ?, 0)");
+	const fd = openSync(file, "r");
+	let tail = "";
+	try {
+		for (;;) {
+			const count = readSync(fd, buffer);
+			if (!count) break;
+			const bytes = buffer.subarray(0, count);
+			hash.update(bytes);
+			const lines = (tail + decoder.decode(bytes, { stream: true })).split("\n");
+			tail = lines.pop() ?? "";
+			check(tail.length <= 65536, "Oversized manifest entry.");
+			for (const line of lines) insert.run(...entry.parse(JSON.parse(line)));
+		}
+		check(!tail && !decoder.decode() && hash.digest("hex") === expected, "Incomplete or changed seal.");
+	} finally {
+		closeSync(fd);
+	}
+}
+function describe(path, scan, device) {
+	const stat = metadata(path);
+	check(stat?.dev === device && stat.ino !== 0n && !scan.mounted(path), "Unreliable output identity: " + path);
+	const kind = stat.isDirectory() ? "directory" : stat.isFile() ? "file" : stat.isSymbolicLink() ? "link" : null;
+	check(kind, "Unexpected file type: " + path);
+	const id = [
+		stat.dev,
+		stat.ino,
+		stat.birthtimeNs
+	].join("/");
+	return {
+		kind,
+		id,
+		identity: [
+			kind,
+			id,
+			stat.mode,
+			stat.uid,
+			stat.gid
+		].join(":"),
+		details: [
+			stat.size,
+			stat.mtimeNs,
+			kind === "link" ? readlinkSync(path) : ""
+		].join(":")
+	};
+}
+function inspect(data, tree, file, capture, partial) {
+	const db = new DatabaseSync("");
+	const pending = file + "." + randomUUID() + ".tmp";
+	const hash = createHash("sha256");
+	const buffer = Buffer.alloc(bufferSize);
+	let bytes = 0;
+	let files = 0;
+	let entries = 0;
+	let progress = performance.now();
+	const report = () => {
+		if (performance.now() - progress < 2e3) return;
+		process.stderr.write("Worktrees: " + JSON.stringify({
+			entries,
+			files,
+			bytes
+		}) + "\n");
+		progress = performance.now();
+	};
+	let fd;
+	try {
+		db.exec("PRAGMA cache_size=-4096; BEGIN; CREATE TABLE approved(path TEXT PRIMARY KEY, identity, details, digest, seen); CREATE TABLE hashes(id TEXT PRIMARY KEY, digest)");
+		if (capture) fd = openSync(pending, "wx", 384);
+		else {
+			check(data.seal, "Missing seal.");
+			load(db, file, data.seal);
+		}
+		const lookup = db.prepare("SELECT digest FROM hashes WHERE id=?");
+		const remember = db.prepare("INSERT INTO hashes VALUES (?, ?)");
+		const match = db.prepare("UPDATE approved SET seen=seen+1 WHERE path=? AND identity=? AND (? OR details=?) AND seen=? AND (? OR digest=?)");
+		function digest(path, id) {
+			const prior = lookup.get(id);
+			if (prior) return string().parse(prior["digest"]);
+			const source = openSync(path, "r");
+			const content = createHash("sha256");
+			try {
+				for (;;) {
+					const size = readSync(source, buffer);
+					if (!size) break;
+					bytes += size;
+					content.update(buffer.subarray(0, size));
+					report();
+				}
+			} finally {
+				closeSync(source);
+			}
+			files++;
+			const result = content.digest("hex");
+			remember.run(id, result);
+			return result;
+		}
+		function walk(remove) {
+			const scan = new Scan(Number.MAX_SAFE_INTEGER, 864e5);
+			check(directory(tree, scan) === data.checkout, "Checkout changed.");
+			const device = metadata(tree)?.dev;
+			check(device !== void 0, "Missing checkout.");
+			function visit(name, volume, depth) {
+				const path = join(tree, name);
+				check(depth < 192 && !name.includes("�"), "Unrepresentable output: " + path);
+				const { kind, id, identity, details } = describe(path, scan, volume);
+				const folder = kind === "directory";
+				if (folder) check(!metadata(join(path, ".git")) && !(metadata(join(path, "objects")) && metadata(join(path, "HEAD"))), "Nested repository: " + path);
+				const content = !remove && kind === "file" ? digest(path, id) : "";
+				if (fd !== void 0) {
+					const line = JSON.stringify([
+						name,
+						identity,
+						details,
+						content
+					]) + "\n";
+					check(line.length <= 65536, "Manifest entry too long.");
+					hash.update(line);
+					writeFileSync(fd, line);
+				} else check(match.run(name, identity, Number(folder && (partial || remove)), details, Number(remove), Number(remove), content).changes === 1, "Unexpected or changed output: " + path);
+				if (!remove) entries++;
+				report();
+				if (folder) for (const child of scan.children(path)) visit(join(name, child), volume, depth + 1);
+				const current = describe(path, scan, volume);
+				check(current.identity === identity && (remove && folder || current.details === details), "Output changed: " + path);
+				if (remove) {
+					if (folder) rmdirSync(path);
+					else unlinkSync(path);
+				}
+			}
+			for (const { name, identity } of data.roots) {
+				const path = join(tree, name);
+				if (partial && !metadata(path)) continue;
+				check(directory(path, scan) === identity, "Output root changed: " + path);
+				visit(name, device, 0);
+			}
+		}
+		walk(false);
+		let seal = data.seal;
+		if (fd !== void 0) {
+			fsyncSync(fd);
+			closeSync(fd);
+			fd = void 0;
+			renameSync(pending, file);
+			seal = hash.digest("hex");
+		} else if (!partial) check(!db.prepare("SELECT 1 FROM approved WHERE seen=0 LIMIT 1").get(), "Missing sealed entries.");
+		function remove() {
+			walk(true);
+			check(!db.prepare("SELECT 1 FROM approved WHERE seen=1 LIMIT 1").get(), "Entries disappeared during removal.");
+		}
+		return {
+			seal,
+			bytes,
+			files,
+			entries,
+			remove,
+			close: () => {
+				db.close();
+			}
+		};
+	} catch (error) {
+		if (fd !== void 0) closeSync(fd);
+		db.close();
+		throw error;
+	}
+}
+
+// server/worktrees/verify.ts
+function git(repo, ...args) {
+	const result = runGitText(repo, args, [
+		"--no-replace-objects",
+		"-c",
+		"core.hooksPath=/dev/null",
+		"-c",
+		"core.untrackedCache=false",
+		"-c",
+		"core.fsmonitor=false",
+		"-c",
+		"core.ignoreStat=false"
+	], { repositoryOnly: true });
+	check(!result.includes("�"), "Unrepresentable Git output.");
+	return result;
+}
+function registry(repo, home) {
+	const scan = new Scan(1e5, 3e4);
+	return {
+		...list(repo, home, scan),
+		scan
+	};
+}
+function isolated(path, state, home) {
+	check(!protectedRoot(path, home) && !protectedRoot(path, process.cwd()), "Leave the affected checkout first.");
+	for (const row of state.rows) {
+		if (same(path, row.path)) continue;
+		check(!protectedRoot(path, row.path) && !protectedRoot(row.path, path), "Nested registration.");
+	}
+	for (let parent = dirname(path); dirname(parent) !== parent; parent = dirname(parent)) check(!metadata(join(parent, ".git")) && !(metadata(join(parent, "objects")) && metadata(join(parent, "HEAD"))), "Nested checkout: " + path);
+}
+function live(state, tree, branch, head) {
+	const row = state.rows.find((row) => row.path === tree);
+	check(row?.verified && !row.primary && !row.detached && !row.locked && !row.prunable && row.headOid === head && row.branchRef === branch && !state.rows.some((other) => other !== row && other.branchRef === branch), "Expected a unique unlocked linked checkout at the observed revision.");
+	const admin = local.parse(git(tree, "rev-parse", "--absolute-git-dir").trimEnd());
+	check(same(dirname(admin), join(state.primary, ".git", "worktrees")), "Unexpected administration directory.");
+	for (const name of [
+		"MERGE_HEAD",
+		"CHERRY_PICK_HEAD",
+		"REVERT_HEAD",
+		"REBASE_HEAD",
+		"BISECT_START",
+		"rebase-apply",
+		"rebase-merge",
+		"sequencer",
+		"index.lock",
+		"HEAD.lock",
+		"modules",
+		"config.worktree",
+		"locked"
+	]) check(!metadata(join(admin, name)), "Unresolved Git state: " + name);
+	check(state.scan.gitFile(join(admin, "index"))?.isFile(), "Invalid index.");
+	check(git(tree, "rev-parse", "--verify", branch).trim() === head && git(tree, "rev-parse", "--verify", "HEAD").trim() === head, "Branch tip changed.");
+	return directory(admin, state.scan);
+}
+function merged(repo, input) {
+	check(input.pushedHead === input.head && input.mergedHead === input.head, "Unconfirmed pushed or merged revision.");
+	const tip = git(repo, "for-each-ref", "--format=%(refname) %(objectname)", input.branch).trim();
+	check(!tip || tip === input.branch + " " + input.head, "Unexpected local branch tip.");
+	check(git(repo, "rev-parse", "--verify", input.base).trim() === input.fetched, "Fetched base changed.");
+	git(repo, "merge-base", "--is-ancestor", input.merge, input.fetched);
+}
+function clean(data, tree, registered, outputsGone) {
+	const allowed = /* @__PURE__ */ new Set();
+	const scan = new Scan(Number.MAX_SAFE_INTEGER, 36e5);
+	const outputs = new Set(data.roots.map((root) => key(root.name)));
+	if (registered) {
+		check(!git(tree, "config", "--name-only", "--list", "-z").split("\0").some((name) => /^(filter\.|diff\..*\.command$|core\.(?:sparsecheckout|worktree)$|submodule\.)/i.test(name)), "Unsupported Git configuration.");
+		for (const entry of git(tree, "ls-files", "--stage", "-v", "-z").split("\0")) {
+			if (!entry) continue;
+			const path = /^H 100(?:644|755) [a-f0-9]+ 0\t(.+)$/s.exec(entry)?.[1];
+			check(path && !outputs.has(key(path.split("/")[0] ?? "")), "Hidden, unmerged, linked or overlapping index entry: " + entry);
+			for (let name = path; name !== "."; name = posix.dirname(name)) allowed.add(name);
+		}
+		check(!git(tree, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--ignore-submodules=none"), "Tracked files changed.");
+		allowed.add(".git");
+	}
+	const walk = (folder, prefix) => {
+		for (const child of scan.children(folder)) {
+			const name = prefix + child;
+			if (!prefix && !outputsGone && data.roots.some((root) => root.name === child)) continue;
+			const path = join(folder, child);
+			check(allowed.delete(name), "Unaccounted entry: " + path);
+			const stat = scan.gitFile(path);
+			if (stat?.isDirectory()) walk(path, name + "/");
+			else check(stat?.isFile() && stat.nlink === 1n, "Unsafe tracked file: " + path);
+		}
+	};
+	walk(tree, "");
+	check(!allowed.size, "Missing tracked entry: " + String(allowed.values().next().value));
+}
+
+// server/worktrees/cleanup.ts
+function verifyOwner(common, input, data) {
+	const ownership = join(common, "upshot", "ownership");
+	const task = join(ownership, createHash("sha256").update(input.task).digest("hex"));
+	const scan = new Scan(1e5, 3e3);
+	if (metadata(ownership)) directory(ownership, scan);
+	if (metadata(task)) directory(task, scan);
+	check(input.route !== null || !metadata(task), "Reconcile the recorded assignment first.");
+	if (input.route) {
+		check(scan.gitFile(join(ownership, "identity"))?.isFile() && metadata(task), "Missing ownership history.");
+		for (const name of scan.children(task)) {
+			const stat = scan.gitFile(join(task, name));
+			check(stat && stat.isFile() && stat.size <= 1024n * 1024n, "Invalid ownership history.");
+		}
+		const record = openOwnershipLedger(common).read(input.task);
+		check(record?.state === "active" && record.kind === "work" && record.token === input.route.token && record.attempt === input.route.attempt && record.owner === input.owner && record.grant.source === input.authority && record.revision.commit === input.head && record.revision.branch === input.branch && record.revision.dirty === null, "Reconcile the active assignment, revision and authority first.");
+	}
+	if (!data) return;
+	check(data.task === input.task && data.authority === input.authority && data.tree === input.tree && data.id === input.id && data.branch === input.branch && !!data.route === !!input.route, "Run binding changed.");
+	if (data.owner === input.owner) {
+		check(data.attempt === input.attempt && isDeepStrictEqual(data.process, input.process) && data.route?.attempt === input.route?.attempt && !("previous" in input), "Stale attempt.");
+		data.route = input.route;
+		return;
+	}
+	check(input.action === "apply" && input.previous && input.attempt !== data.attempt, "Missing successor evidence.");
+	const prior = input.previous;
+	check(prior.owner === data.owner && prior.attempt === data.attempt && isDeepStrictEqual(prior.route, data.route) && isDeepStrictEqual(data.process, prior.process), "Outgoing attempt changed.");
+	if (data.route) check(prior.state === "reconciled" && input.route?.attempt === data.route.attempt && input.route.token !== data.route.token, "Reconcile routed ownership first.");
+	else check(prior.state === "session-exited" || prior.state === "process-terminated" && prior.process, "Confirm owner and child exit.");
+	data.owner = input.owner;
+	data.attempt = input.attempt;
+	data.route = input.route;
+	if (input.process) data.process = input.process;
+	else delete data.process;
+}
+function remaining(repo, home, data, input) {
+	const paths = /* @__PURE__ */ new Set([
+		data.tree,
+		data.location,
+		...input.checked.filter((path) => dirname(path) === dirname(data.tree))
+	]);
+	const details = [];
+	for (const path of paths) {
+		const entries = [];
+		try {
+			const scan = new Scan(100, 1e3);
+			check(directory(dirname(path), scan) === data.parent, "Changed parent.");
+			if (!metadata(path)) {
+				details.push({
+					path,
+					absent: true
+				});
+				continue;
+			}
+			check(directory(path, scan) === data.checkout, "Reused.");
+			for (const name of scan.children(path)) entries.push(name);
+			details.push({
+				path,
+				entries
+			});
+		} catch {
+			details.push({
+				path,
+				entries,
+				incomplete: true
+			});
+		}
+	}
+	try {
+		return {
+			details,
+			git: registry(repo, home).rows.filter((row) => paths.has(row.path) || row.branchRef === data.branch)
+		};
+	} catch {
+		return {
+			details,
+			git: "Registration could not be verified."
+		};
+	}
+}
+function fresh(input) {
+	const age = Date.now() - input.observedAt;
+	check(age >= 0 && age <= 3e5, "Refresh local, host and process observations.");
+}
+function apply(repo, home, input, data, journal, target) {
+	const full = input.action === "apply";
+	const { tree } = data;
+	const state = registry(repo, home);
+	const path = input.checked.at(-1) ?? "";
+	check(path && input.checked[0] === tree && (input.checked.length === 1 || path !== tree) && dirname(path) === dirname(tree) && candidateId(state.primary, path) === target, "Check both original and current paths.");
+	check(data.release?.pushedHead === input.head && data.head === input.head && data.release.pr === input.pr && data.phase !== "open" && data.phase !== "sealed", "Expected a completed release for this PR and revision.");
+	check(full || repo === state.primary && path === tree && [
+		"released",
+		"outputs",
+		"empty"
+	].includes(data.phase), "Output-only cleanup requires the primary checkout and original owner.");
+	check(data.location === tree || data.location === path, "Recovery location changed.");
+	const registered = state.rows.some((row) => same(row.path, path));
+	const retry = data.phase === "removing" || data.phase === "outputs";
+	const empty = data.phase === "empty" || data.phase === "finishing";
+	function recheck() {
+		const current = registry(repo, home);
+		check(directory(journal.common, current.scan) === data.common && directory(dirname(tree), current.scan) === data.parent, "Parent or repository changed.");
+		isolated(path, current, home);
+		if (registered) check(tree === path && live(current, tree, data.branch, data.head) === data.admin, "Registration changed.");
+		else check(full && !current.rows.some((row) => same(row.path, tree) || same(row.path, path) || row.branchRef === data.branch) && (tree === path || !metadata(tree)), "Registration or original path reused.");
+		merged(repo, input);
+		verifyOwner(journal.common, input);
+		fresh(input);
+		if (metadata(path)) check(directory(path, current.scan) === data.checkout, "Checkout identity changed.");
+	}
+	recheck();
+	const file = journal.manifest(data.run);
+	const finish = () => {
+		check(!metadata(path) && !metadata(tree) && !registry(repo, home).rows.some((row) => same(row.path, path) || same(row.path, tree)), "Checkout or registration remains.");
+		const retire = data.seal !== null;
+		data.phase = "done";
+		data.seal = null;
+		journal.save(data);
+		if (retire && metadata(file)) unlinkSync(file);
+	};
+	if (!metadata(path)) {
+		check(!registered && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location, "Missing checkout without matching removal intent.");
+		finish();
+		return { phase: data.phase };
+	}
+	check(data.phase !== "done", "Completed checkout path reused.");
+	clean(data, path, registered, empty);
+	const pass = empty ? null : inspect(data, path, file, false, retry);
+	try {
+		recheck();
+		clean(data, path, registered, empty);
+		data.location = path;
+		data.phase = full ? empty ? "finishing" : "removing" : empty ? "empty" : "outputs";
+		journal.save(data);
+		pass?.remove();
+		recheck();
+		clean(data, path, registered, true);
+		if (!full) {
+			data.phase = "empty";
+			data.seal = null;
+			journal.save(data);
+			if (metadata(file)) unlinkSync(file);
+		} else {
+			if (registered) git(repo, "worktree", "remove", "--", tree);
+			else {
+				check(directory(path, new Scan(100, 3e3)) === data.checkout, "Remnant changed.");
+				rmdirSync(path);
+			}
+			finish();
+		}
+		return {
+			phase: data.phase,
+			bytes: pass?.bytes ?? 0,
+			files: pass?.files ?? 0,
+			entries: pass?.entries ?? 0
+		};
+	} finally {
+		pass?.close();
+	}
+}
+function record(repo, home, journal, input) {
+	const state = registry(repo, home);
+	const { tree, branch, head } = input;
+	isolated(tree, state, home);
+	const parent = directory(dirname(tree), state.scan);
+	const checkout = directory(tree, state.scan);
+	const admin = live(state, tree, branch, head);
+	if (input.action === "begin") {
+		verifyOwner(journal.common, input);
+		for (const previous of journal.records()) check(previous.phase === "done" || previous.checkout !== checkout, "Checkout already has a run.");
+		const roots = input.disposable.map((name) => {
+			const path = join(tree, name);
+			check(!metadata(path), "Pre-existing output: " + path);
+			return {
+				name,
+				path
+			};
+		}).map(({ name, path }) => {
+			mkdirSync(path, { mode: 448 });
+			return {
+				name,
+				identity: directory(path, state.scan)
+			};
+		});
+		const run = randomUUID();
+		journal.save({
+			id: input.id,
+			tree,
+			branch,
+			head,
+			task: input.task,
+			authority: input.authority,
+			owner: input.owner,
+			attempt: input.attempt,
+			route: input.route,
+			process: input.process,
+			version: 1,
+			run,
+			common: journal.identity,
+			parent,
+			checkout,
+			admin,
+			roots,
+			phase: "open",
+			release: null,
+			seal: null,
+			location: tree
+		});
+		return {
+			run,
+			phase: "open"
+		};
+	}
+	const data = journal.read(input.run);
+	verifyOwner(journal.common, input, data);
+	check(parent === data.parent && checkout === data.checkout && admin === data.admin, "Run directory changed.");
+	data.head = head;
+	const file = journal.manifest(data.run);
+	if (input.action === "release") {
+		check(data.phase === "sealed" && head === input.pushedHead && metadata(file), "Seal and confirm the last push first.");
+		data.release = {
+			pushedHead: head,
+			pr: input.pr
+		};
+		data.phase = "released";
+		journal.save(data);
+		return {
+			run: data.run,
+			phase: data.phase
+		};
+	}
+	const capture = input.action === "seal";
+	check(data.phase === (capture ? "open" : "sealed"), "Unexpected seal state.");
+	if (capture) {
+		data.phase = "capturing";
+		journal.save(data);
+	}
+	const pass = inspect(data, tree, file, capture, false);
+	try {
+		data.phase = capture ? "sealed" : "open";
+		data.seal = capture ? pass.seal : null;
+		journal.save(data);
+		return {
+			run: data.run,
+			phase: data.phase,
+			bytes: pass.bytes,
+			files: pass.files,
+			entries: pass.entries
+		};
+	} finally {
+		pass.close();
+	}
+}
+function cleanup(root, userHome, action, target, raw) {
+	const input = observations.parse(raw);
+	const repo = local.parse(root);
+	const home = local.parse(userHome);
+	const { primary, scan } = registry(repo, home);
+	check(input.action === action && input.id === candidateId(primary, input.tree) && !same(repo, input.tree), "Wrong candidate or operation.");
+	fresh(input);
+	const journal = store(primary, scan, input.action === "begin");
+	check(journal, "Missing cleanup journal.");
+	const unlock = journal.lock();
+	try {
+		fresh(input);
+		if (input.action !== "apply" && input.action !== "outputs") return record(repo, home, journal, input);
+		check(target, "Expected one candidate.");
+		const data = journal.read(input.run);
+		try {
+			verifyOwner(journal.common, input, data);
+			return apply(repo, home, input, data, journal, target);
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : "Verification failed.";
+			throw new Error(reason + " Inspect " + JSON.stringify(remaining(repo, home, data, input)));
+		}
+	} finally {
+		unlock();
+	}
+}
+
 // server/worktrees/index.ts
 const maximum = {
 	entries: 1e5,
@@ -1742,7 +2527,7 @@ function estimate(path, scan) {
 	};
 }
 function candidate(common, path, scan, git) {
-	const id = createHash("sha256").update(key(common) + "\0" + key(path)).digest("hex");
+	const id = candidateId(common, path);
 	const verified = git?.verified === true;
 	const state = !git ? "unverified" : git.primary ? "primary" : "registered";
 	const size = !git || verified ? estimate(path, scan) : {
@@ -1779,6 +2564,27 @@ function inventory(checkout, folders, userHome, budget = maximum) {
 	const paths = new Set(rows.map((row) => key(row.path)));
 	const issues = [];
 	const remnants = [];
+	try {
+		const journal = store(primary, scan, false);
+		const byParent = /* @__PURE__ */ new Map();
+		if (journal) for (const data of journal.records()) {
+			if (data.phase === "done") continue;
+			const parent = dirname(data.tree);
+			if (directory(parent, scan) !== data.parent) throw new Error("Changed parent.");
+			const ids = byParent.get(parent) ?? /* @__PURE__ */ new Set();
+			ids.add(data.checkout);
+			byParent.set(parent, ids);
+		}
+		for (const [parent, ids] of byParent) for (const name of scan.children(parent)) {
+			const child = join(parent, name);
+			if (paths.has(key(child)) || scan.mounted(child) || !metadata(child)?.isDirectory()) continue;
+			if (!ids.has(directory(child, scan)) || repositoryAt(child)) continue;
+			paths.add(key(child));
+			remnants.push(child);
+		}
+	} catch {
+		issues.push("Recorded parent inspection incomplete. Check journal and directory identities.");
+	}
 	for (const parent of new Map(parents.map((path) => [key(path), path])).values()) {
 		if (protectedRoot(parent, home) || protectedRoot(parent, primary) || protectedRoot(parent, tmpdir()) || key(basename(parent)) !== key(basename(primary))) throw new Error("Expected a repository-specific worktree parent.");
 		try {
@@ -1812,37 +2618,76 @@ function inventory(checkout, folders, userHome, budget = maximum) {
 }
 
 // cli/worktrees/index.ts
-const usage = "Use upshot worktrees capabilities or upshot worktrees sweep [--repo CHECKOUT] [--parent WORKTREE_PARENT]... with absolute local paths.";
+const usage = "Use upshot worktrees capabilities, record begin|seal|reopen|release, or sweep [--parent WORKTREE_PARENT]... | [--apply ID [--outputs-only]]. Use --repo CHECKOUT with absolute local paths.";
 const options = strictObject({
 	repo: string().optional(),
-	parent: array(string()).max(16).default([])
+	parent: array(string()).max(16).default([]),
+	apply: string().regex(/^[a-f0-9]{64}$/).optional(),
+	"outputs-only": boolean().optional()
 });
-const worktreesCommand = ([operation, ...args], { home }) => {
-	if (operation === "capabilities" && !args.length) return Promise.resolve(succeeded(JSON.stringify({
-		operations: ["sweep"],
-		dryRun: true
-	})));
-	if (operation !== "sweep") return Promise.resolve(failed(usage, 2));
+async function stdin() {
+	if (process.stdin.isTTY) throw new Error("Pipe fresh observations on standard input.");
+	let text = "";
+	for await (const part of process.stdin.setEncoding("utf8")) {
+		text += String(part);
+		if (text.length > 65536) throw new Error("Oversized observations.");
+	}
+	return text;
+}
+const worktreesCommand = async ([operation, ...args], { home, input }) => {
+	if (operation === "capabilities" && !args.length) return succeeded(JSON.stringify({
+		operations: ["sweep", "record"],
+		dryRun: true,
+		apply: true,
+		outputsOnly: true,
+		version: 1
+	}));
+	if (operation !== "sweep" && operation !== "record") return failed(usage, 2);
+	const record = operation === "record" ? args.shift() : void 0;
+	if (operation === "record" && ![
+		"begin",
+		"seal",
+		"reopen",
+		"release"
+	].includes(record ?? "")) return failed(usage, 2);
 	let values;
 	try {
-		values = options.parse(parseArgs({
+		const { tokens, values: parsed } = parseArgs({
 			args,
+			tokens: true,
 			options: {
 				repo: { type: "string" },
 				parent: {
 					type: "string",
 					multiple: true
-				}
+				},
+				apply: { type: "string" },
+				"outputs-only": { type: "boolean" }
 			}
-		}).values);
+		});
+		const single = tokens.filter((token) => token.kind === "option" && token.name !== "parent").map((token) => token.rawName);
+		if (new Set(single).size !== single.length) return failed(usage, 2);
+		values = options.parse(parsed);
 	} catch {
-		return Promise.resolve(failed(usage, 2));
+		return failed(usage, 2);
+	}
+	const root = values.repo ?? process.cwd();
+	if (values["outputs-only"] && !values.apply) return failed(usage, 2);
+	if (record || values.apply) {
+		if (values.parent.length || record && values.apply) return failed(usage, 2);
+		const action = record ?? (values["outputs-only"] ? "outputs" : "apply");
+		try {
+			const raw = JSON.parse(input ?? await stdin());
+			return succeeded(JSON.stringify(cleanup(root, home, action, values.apply, raw)));
+		} catch (error) {
+			const reason = error instanceof Error && !(error instanceof ZodError || error instanceof SyntaxError) ? error.message : "Invalid observations or journal.";
+			return failed("Cleanup incomplete. " + reason);
+		}
 	}
 	try {
-		const result = inventory(values.repo ?? process.cwd(), values.parent, home);
-		return Promise.resolve(succeeded(JSON.stringify(result, null, 2)));
+		return succeeded(JSON.stringify(inventory(root, values.parent, home), null, 2));
 	} catch {
-		return Promise.resolve(failed("Cannot verify the complete local worktree list. Check Git metadata, access, scan limits and repository-specific parents. " + usage));
+		return failed("Cannot verify the complete local worktree list. Check Git metadata, access, scan limits and repository-specific parents. " + usage);
 	}
 };
 

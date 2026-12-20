@@ -2,6 +2,20 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.1.0] - 2026-12-20
+
+### Added
+
+- **Verified local worktree cleanup (#283, #285).** The bundled command now records disposable build output, applies cleanup to one verified worktree, and supports recovery after interrupted removals. Delivery and settlement use the cleanup workflow. Upshot 4.0.0 shipped only dry-run inventory. If Git removal times out or leaves a partially deleted checkout, inspect the checkout and its Git registration manually before retrying. See [Local worktree cleanup](docs/worktree-cleanup.md).
+
+### Fixed
+
+- **Dashboard header (#289).** Restore the Upshot logo.
+
+### Documentation
+
+- **Plan updates (#286, #287, #288, #290, #291, #292).** Record the completion of the worktree cleanup plan and proposed follow-ups, plan and start work on continuous T3 activity and clearer Running messages, and plan and start work on separate Timeline queue and build states.
+
 ## [4.0.0] - 2026-12-20
 
 ### Breaking changes
