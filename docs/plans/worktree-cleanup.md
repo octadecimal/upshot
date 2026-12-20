@@ -331,7 +331,7 @@ an old installed command lacking record or apply support.
 ### Slice 5: Document Rust output choices
 
 - **Status:** merged in #269
-- **Merge:** after testing
+- **Merge:** on green
 
 Added a [Rust output guide](../workflow.md#rust-build-output-in-worktrees)
 and linked it from worktree setup. The guide covers in-tree previews,
