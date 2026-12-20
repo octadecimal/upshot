@@ -400,9 +400,24 @@ function workingTreePlansAbsent(root: string) {
   try {
     const docs = join(root, 'docs');
     const docStat = lstatSync(docs, { throwIfNoEntry: false });
-    return !docStat || (docStat.isDirectory()
-      && !lstatSync(join(docs, 'plans.md'), { throwIfNoEntry: false })
-      && !lstatSync(join(docs, 'plans'), { throwIfNoEntry: false }));
+    if (!docStat) return true;
+    if (!docStat.isDirectory() || lstatSync(join(docs, 'plans.md'), { throwIfNoEntry: false })) return false;
+
+    const plansDir = join(docs, 'plans');
+    const plansStat = lstatSync(plansDir, { throwIfNoEntry: false });
+    return !plansStat || (plansStat.isDirectory() && readdirSync(plansDir).every(name => !name.endsWith('.md')));
+  } catch {
+    return false;
+  }
+}
+
+function localPlanHistoryUntouched(root: string, defaultOid: string, headOid: string) {
+  try {
+    if (runGitText(root, ['rev-parse', '--is-shallow-repository']).trim() !== 'false') return false;
+    return runGitText(root, [
+      'rev-list', '--full-history', '--max-count=1', `${defaultOid}..${headOid}`, '--',
+      'docs/plans.md', ':(top,glob)docs/plans/*.md',
+    ]) === '';
   } catch {
     return false;
   }
@@ -422,7 +437,7 @@ function resolveLocalHistoryAnchor(root: string, headOid: string): HistoryAnchor
 
 /**
  * Load plans for a registered project root. Read from a verified local remote-tracking default
- * branch when the checkout is cleanly behind or has no local plan paths and no plan changes.
+ * branch when the default checkout is cleanly behind or has no local plans or unique plan changes.
  * Git reads use no network access or repository writes. Also returns a verified `historyAnchor`
  * for passive Git plan-history inspection, or `null` when no verified default-branch commit exists.
  */
@@ -457,14 +472,17 @@ export function loadProjectPlans(root: unknown, { gitRoot }: { gitRoot?: ReturnT
   }
 
   const behind = counts.right;
-  const defaultBranchBehind = resolved.onDefaultBranch && counts.left === 0;
+  const isDiverged = counts.left > 0;
+  const canReadRemote = resolved.onDefaultBranch && (!isDiverged || workingTreePlansAbsent(root))
+    && isPlansTreeClean(root)
+    && (!isDiverged || localPlanHistoryUntouched(root, resolved.defaultOid, resolved.headOid));
 
-  if ((defaultBranchBehind || workingTreePlansAbsent(root)) && isPlansTreeClean(root)) {
+  if (canReadRemote) {
     const remote = readRemoteRefPlans(root, resolved.defaultOid);
     if (remote.status === 'refused') {
       return { loaded: null, sources: {}, historyAnchor: null };
     }
-    if (remote.status === 'ok' || (remote.status === 'missing' && defaultBranchBehind)) {
+    if (remote.status === 'ok' || (remote.status === 'missing' && !isDiverged)) {
       return {
         loaded: remote.status === 'ok' ? remote.loaded : null,
         sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },

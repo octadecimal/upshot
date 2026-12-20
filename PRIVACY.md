@@ -159,10 +159,12 @@ selected provider. See
   dashboard sends no filenames or error text with this indicator.
 - **The dashboard snapshot command** uses local read-only Git and no other external CLI. It reads plans, persisted sanitized provider capacity,
   and local assignment publications for registered projects. When a registered
-  Git checkout is cleanly behind its local remote-tracking default branch or is
-  behind with both local plan paths absent and no changes to those paths, the
-  plan reader inspects `docs/plans.md` and `docs/plans/*.md` from that verified local
-  Git ref and object store via local read-only Git commands
+  default-branch checkout is cleanly behind its local remote-tracking ref, the
+  plan reader inspects `docs/plans.md` and top-level `docs/plans/*.md` from that
+  verified local Git ref and object store. It also does so when that checkout
+  has diverged, the local index and top-level plan files are absent, the local
+  plan paths are clean, and a bounded local Git history check finds no unique
+  local commits touching the index or top-level plan files. These reads use local Git commands
   (`GIT_NO_LAZY_FETCH=1`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`,
   `--no-optional-locks`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
   and clean/process filters disabled), making no network request and writing
