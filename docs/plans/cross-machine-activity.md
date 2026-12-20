@@ -77,62 +77,26 @@ outside builds, CI and releases. It has its own [setup milestone](#shared-vps-se
 
 ### Slice 1: Identify the work and its machine
 
-- **Status:** in progress
+- **Status:** merged in #302
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added a versioned activity report built from the coordinator's original run
+and assignment evidence and verified local T3 samples. The report keeps
+assignment freshness, last-reported bindings, suppression and coordinator
+transitions distinct.
 
-**Outcome** Produce a small, testable activity report from existing local
-evidence for Decision 1. This slice owns the report schema, observation
-reader and coordinator publication contract.
+Rules:
 
-- Retain each publication's run key before `readObservations` flattens
-  runs. Join assignments and samples before `app/server/builder` suppresses
-  exact `t3AttemptId` matches and projects away attempt identity. Extend
-  [coordinator publication](../../references/routed-assignments.md) to record
-  the verified execution machine and exact T3 thread/run digest from dispatch
-  when known. Keep raw handles private. The coordinator alone publishes
-  assignment state. A follow-up run needs a new attempt and verified
-  binding, even in the same thread. A reporting machine may be
-  coordinating work elsewhere.
-- Give every participant one canonical encoding and shared test vectors.
-  Use the receiver's project correlation key for digests with separate
-  tags and length-prefixed UTF-8 fields for assignment (run, task, attempt), T3
-  attempt (existing thread/run digest) and execution environment. Compare
-  environment separately so legacy records can still match uniquely.
-- For a legacy assignment with an exact slice binding, keep its verified
-  phase even if the machine is unknown. A unique exact T3 attempt match
-  against a verified local run can establish the worker's machine. Otherwise
-  show which PC reported it and leave execution unknown.
-- For one hour after a started assignment expires, its coordinator may
-  still send the verified binding alone, even without a local sample.
-  Include only opaque match keys, reference, role and original evidence
-  time. Stop on reset, terminal state or revocation. Only an exact current
-  sample can use this context. Count that sample once and label its phase
-  “last reported”. The binding never renews activity or sets a current phase.
-- Bind only a verified assignment with the original task, attempt and exact
-  `plan/id`. For planning without a slice, allow an explicit plan key. Leave
-  missing bindings at project level and unknown execution hosts unattributed.
-  Never infer either from a title, path, branch, PR or plan status.
-- Read coordinator transitions separately from assignments. Before the
-  local projection flattens resets by slice, group evidence by owning
-  coordinator run and slice and apply resets within that group. Include
-  only the slice key, opaque coordinator run key, latest effective state
-  and time, plus the last effective reset time even after another event.
-  A wait never refreshes assignment evidence.
-- Use a strict versioned allowlist of grant ID, opaque correlation
-  keys, execution source, role, state, plan or slice key, original evidence
-  times, coordinator transitions and read health. Distinguish current work,
-  binding-only records and suppression records for finished attempts.
-  Drop messages, titles, paths, Git URLs, raw IDs, credentials,
-  logs, notes, quotas and plan text.
-  Never forward received work. Keep session evidence separate.
-
-**Verify** Start with paired fixtures for a bound worker and an identical
-branch without a binding. Exercise coordinator and worker on different
-machines, stale bindings, retries, unbound sessions and malformed records.
-Check matching keys across PCs in one approved project, isolation across
-projects and receivers, exact wire fields and absence of seeded private strings.
+- The coordinator publishes an attempt's original task, work reference and
+  verified execution binding. Each follow-up run gets a new attempt. Use
+  only exact T3 run evidence to deduplicate work or attribute a legacy record
+  to a machine.
+- Generate reports from local evidence under an active project grant.
+  Correlate with receiver-issued project keys and send only the report
+  allowlist. Keep remote reports out of the local evidence reader.
+- An expired binding can label only an exact current sample with its last
+  reported phase. Keep its original time, count the sample once, and apply
+  the owning run's slice reset without renewing assignment evidence.
 
 ### Slice 2: Remember a machine and its approved projects
 
