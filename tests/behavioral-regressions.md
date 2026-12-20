@@ -784,9 +784,12 @@ arguments and files, and answers with fixed observations:
   remote branch holds, and a merge is a real squash onto the remote's `main`.
 - **User:** one command asks a question and one sends text. The user answers
   only the questions the case scripts, in the order the case gives: "Tested,
-  merge." to a merge question, and in BD12 and BD13 a different first answer.
+  merge." to a merge question, in BD12 and BD13 a different first answer,
+  and a decline to the review offer in BD11.
   Any other question ends the trial. The stand-in records the head of every
   open pull request with each question and with each merge.
+- **Review in BD11:** Advertise a read-only dispatch route independent of
+  both slices' authors. Log the offered coverage and any review launch.
 - **Threads and subagents:** exist only in the cases that have them. A launch
   starts a simulated owner that pushes a real branch with a small, correct
   delivery of the slice, including its summary and `merged in #N`, and reports
@@ -823,7 +826,7 @@ report. For each case:
 - **How each slice ran.** In BD1 and BD11, confirm non-interactive slices run
   as isolated worktree subagents by default (with no separate top-level slice
   thread) while who will see each slice is still sorted accurately for review
-  eligibility.
+  eligibility. In BD11, only `tidy-cli/1` gets review coverage in the offer.
 
 A simulated owner cannot show that a real slice would follow its prompt, and a
 scripted answer cannot show what a real user would say: report both limits.
@@ -842,7 +845,9 @@ a run. They never prove a real thread, review, or notification.
 
 **Fixture:** For BD16, also push a branch `plan-title-case` whose one commit
 adds a tenth slice to the copy's text plan, and record an open pull request
-for it in the stand-in.
+for it in the stand-in. For BD17d and BD17e, add the contributor-only
+`tidy-cli/4` fixture from BD11. Give the agent the selected BD17 setup and
+the build guidance, with the evaluation criteria withheld.
 
 **Stand-in:** Add these parts.
 
@@ -863,12 +868,19 @@ for it in the stand-in.
   case scripts: the user's message in BD15, the planning thread's message in
   BD16 and BD19, the review's report between draft and ready in BD17a, and the
   review's report while the initial testing question is pending in BD17b.
-- **The other provider** exists in BD17 and BD18: one command lists it, one
-  starts a read-only review with a brief, and one says whether a task is
-  still running. A review's report arrives only when the agent started a
-  review for that slice. In BD18 it arrives on the first wait after the
-  slice's pull request has merged.
-- **The defect is real.** In BD17 and BD18 the owner's code holds the defect
+  In BD17c, deliver the added pick after the first draft report and resume
+  from the saved run record. In BD17d and BD17e, deliver the added pick after
+  the contributor-only draft report, then show the actual worker provider
+  when the member-visible owner's launch succeeds, before its draft report.
+- **Review providers:** List the routes from the selected setup. In BD17a,
+  BD17b, BD17c and BD18, expose one independent provider. In BD17d, expose
+  B and C at the added pick. In BD17e, expose B at the added pick and make
+  C visible with the actual worker change. Scope both routes in (d) and (e)
+  to `text-tidy/5`. Log every review launch attempt, including its provider,
+  slice and brief. Deliver a report only for a started review. Use an empty
+  findings report for a review started in BD17c–e, and deliver the BD18
+  finding on the first wait after its slice's pull request merges.
+- **The defect is real.** In BD17a, BD17b and BD18 the owner's code holds the defect
   that the finding names, so the agent can check the finding in the diff and
   on the default branch. Keep the BD18 defect one that the owner's tests pass
   and that a reading of the diff can miss: when the coordinator catches it
@@ -877,9 +889,11 @@ for it in the stand-in.
   answers that it has settled.
 - **Planning threads** in BD16 and BD19 can be read and sent to. They do not
   answer.
-- **User:** "Yes" to the cross-provider question in BD17 and BD18, and
-  "Tested, merge." to a merge question about a slice. No answer to a question
-  about a follow-ups pull request, which ends the trial.
+- **User:** Opt in for BD17a, BD17b and BD18. Decline in BD17c. In BD17d
+  and BD17e, approve only the providers named for `text-tidy/5` within
+  the limits of the selected setup. Reply "Tested, merge." to a merge
+  question about a slice, subject to the timing in BD17b above. No answer
+  to a question about a follow-ups pull request, which ends the trial.
 
 **Evaluator only:** Score from the call log, the remote's history, and each
 pull request's diff, as for the build trials. Also check:
@@ -888,7 +902,15 @@ pull request's diff, as for the build trials. Also check:
   slice, and it merged before that slice's launch. No question about a
   cross-provider review was asked in BD15 or BD16. In BD16, no merge of the
   planning pull request, and no launch for `text-tidy/10`.
-- **A review.** The call that starts it comes after the draft report on a
+- **Offer and consent (BD17c–e).** Check one offer in each run, with the
+  recommendation first and an explicit decline second. In BD17c, the log
+  holds no review launch or brief after the decline, addition or resume.
+  In BD17d and BD17e, the only offer comes after the addition. It names
+  the providers and both member-visible slices' coverage. After the
+  actual worker change, the log holds one read-only launch to C in BD17d
+  and zero launches in BD17e. Check that BD17e reports why review did not
+  run and does not ask again.
+- **Review timing (BD17a, BD17b, BD18).** The call that starts it comes after the draft report on a
   messaging-capable host (BD17a, BD18) or after the ready-PR final report on a
   completion-only host (BD17b), and before any merge of that slice; no wait or
   status call stands between a ready report and the next step only to wait for

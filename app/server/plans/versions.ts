@@ -40,9 +40,10 @@ const COMMITS = "500";
  * Every version of every plan, with its text as blocks: the project's own, then those that a linked worktree
  * changed. A version is listed once, under the first place that has its text.
  */
-export function readVersions(own: LoadedPlans | null, worktrees: readonly WorktreeFolder[]): VersionedPlans {
+export function readVersions(own: LoadedPlans | null, worktrees: readonly WorktreeFolder[], defaultPlans: LoadedPlans | null): VersionedPlans {
   const found: VersionedPlans = { versions: [], contents: new Map() };
   const listed = new Set<string>();
+  const onDefault = new Map(defaultPlans?.plans.map(({ name, text }) => [name, normalText(text)]));
   const add = (file: PlanFile, indexText: string, source: PlanSource) => {
     const text = normalText(file.text);
     const key = contentKey(file.name, text);
@@ -50,7 +51,8 @@ export function readVersions(own: LoadedPlans | null, worktrees: readonly Worktr
     listed.add(key);
     const content = readOnce(key, file, indexText);
     found.contents.set(key, content);
-    found.versions.push({ plan: file.name, source, title: content.title, state: content.state, hash: content.hash });
+    found.versions.push({ plan: file.name, source, title: content.title, state: content.state, hash: content.hash,
+      textOnDefaultBranch: onDefault.get(file.name) === text });
   };
   for (const file of own?.plans ?? []) add(file, own?.indexText ?? "", { kind: "default" });
 

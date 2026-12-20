@@ -24,6 +24,7 @@ export const planVersionSchema = z.object({
   title: z.string(),
   state: planStateSchema.nullable(),
   hash: hashSchema,
+  textOnDefaultBranch: z.boolean().optional(),
 });
 export type PlanVersion = z.infer<typeof planVersionSchema>;
 

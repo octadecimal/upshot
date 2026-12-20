@@ -87,7 +87,7 @@ test("signing out deletes the sign-in and the drafts in every tab, and ends the 
   await app.getByRole("button", { name: "Sign out" }).click();
   await expect(heading(app, "You are signed out")).toBeVisible();
   await expect(tab.getByRole("heading", { name: /^(Open the dashboard again|You are signed out)$/ })).toBeVisible();
-  expect(await saved(app)).toEqual([]);
+  await expect.poll(() => saved(app)).toEqual([]);
   const response = await app.request.get(`${address}api/session`, { headers: { origin: new URL(address).origin, authorization: `Bearer ${secret}` } });
   expect(await response.json()).toMatchObject({ error: { code: "signed-out" } });
 });

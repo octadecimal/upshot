@@ -86,13 +86,22 @@ and on T3 Code routes whose `orchestrator_capabilities` provider entry reports
 `driverKind: "codex"`, while keeping native Codex and T3 `harness` and
 `providerInstance` values distinct.
 
+## Inbox session
+
+For a new dashboard inbox session, use `--provider codex`.
+
 ## Capacity and cost
+
+Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing).
+Use its pools and costs as printed. Follow the steps below when it gives no
+usable evidence for this route.
 
 A Codex route's capacity and billing class come from one App Server reading
 per routing run, collected and applied as
 [capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
 describes, whatever harness the coordinator runs in. The catalog reports
-neither. Use the [App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
+neither. If the dashboard gives no usable reading for this route, use the
+[App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
 cannot be verified, leave Codex capacity and cost unknown.
 
 Routing keeps one more field from the same response. Inspect each bucket's
