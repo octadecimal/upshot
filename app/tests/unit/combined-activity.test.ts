@@ -174,19 +174,24 @@ test("shared work and waits survive unavailable and divergent plans, reattach by
   const read = () => { throw new Error("The test has no correlated local activity."); };
   const unavailable = sharedProject({ id: base.id, name: base.name, state: "unavailable", reason: "no-answer" }, machines, combined, now, read);
   assert.equal(overviewOf([unavailable]).activeCount.verified, 1);
-  assert.equal(unavailable.tasks?.[0]?.title, "sync/28");
+  const unresolved = unavailable.tasks?.[0];
+  assert.ok(unresolved);
+  assert.equal(unresolved.title, "sync/28");
   assert.equal(unavailable.sharing?.waits[0]?.sliceRef, "sync/29");
   const divergent = sharedProject({ ...base, slices: [aSlice("sync/29", { title: slice.title })] }, machines, combined, now, read);
   assert.equal(divergent.tasks?.[0]?.title, "sync/28");
   const attached = sharedProject(base, machines, combined, now, read);
-  assert.equal(attached.tasks?.[0]?.id, unavailable.tasks?.[0]?.id);
-  assert.equal(attached.tasks?.[0]?.title, slice.title);
-  if (attached.state === "available") assert.equal(currentStage(attached, slice).stage, "implementation");
-  else assert.fail("The local plan is available.");
+  assert.equal(attached.state, "available");
+  const resolved = attached.tasks[0];
+  assert.ok(resolved);
+  assert.equal(resolved.id, unresolved.id);
+  assert.equal(resolved.title, slice.title);
+  assert.equal(currentStage(attached, slice).stage, "implementation");
   const expired = expireProjectActivity(attached, now + 60_000);
   assert.equal(overviewOf([expired]).activeCount.verified, 0);
-  assert.deepEqual(expired.sharing?.waits, []);
-  assert.equal(expired.sharing?.sources[0]?.status, "offline");
+  assert.ok(expired.sharing);
+  assert.deepEqual(expired.sharing.waits, []);
+  assert.equal(expired.sharing.sources[0]?.status, "offline");
 });
 
 test("a transient sharing read failure keeps terminal ownership until the authenticated grant is removed", async t => {

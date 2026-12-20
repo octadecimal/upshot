@@ -565,7 +565,7 @@ test("scheduled machine reports survive a single dropped polling interval", asyn
     const before = poll.mock.callCount();
     fixture.advance(ms);
     t.mock.timers.tick(ms);
-    assert.equal(poll.mock.callCount(), before + 1, `the scheduler polls by ${fixture.now() - 100_000} ms`);
+    assert.equal(poll.mock.callCount(), before + 1, `the scheduler polls by ${String(fixture.now() - 100_000)} ms`);
   };
   sender.start();
   tick(0);
