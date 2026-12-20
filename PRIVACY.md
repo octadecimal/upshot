@@ -5,7 +5,8 @@ report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
 built plan and routing tools, the local cross-machine activity report,
-opt-in machine pairing, project grants and combined dashboard activity, and
+opt-in machine pairing, project grants, combined dashboard activity,
+local administration in Settings → Machines, and
 feasibility evidence in plan handoffs, review briefs and delivery verification.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
@@ -732,6 +733,13 @@ Upshot writes these, and the developer never receives them:
   local checkout path and credentials stay local. Either PC can revoke
   access offline and exchange revocations on future authenticated contact.
   Acknowledged revocation records are reclaimed.
+  Settings → Machines uses the local signed-in PC session to change its
+  sharing mode, pair machines and manage project grants. Its private
+  responses include approved machine and project names, connection health
+  and last authenticated contact known to the running server. A machine code
+  is issued in a direct, non-cacheable response and held only for the pairing
+  interaction. Codes and machine administration data stay out of shared
+  browser routes, event streams, logs and browser storage.
   A backup can roll back revocations. Keep private dashboard state out of
   images and run the offline sharing reset before reconnecting a restored PC.
   The channel is separate from device and local T3 sampling permissions.

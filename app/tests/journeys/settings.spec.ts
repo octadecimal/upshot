@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, mergeTests, type Request } from "@playwright/test";
 
 import { idOf } from "../../demo/project.ts";
+import { machineAction, machineAnswer, type MachineSettings, machineSettingsPath } from "../../shared/machines.ts";
 import type { ReaderSettings } from "../../shared/quota.ts";
 import type { Startup } from "../../shared/startup.ts";
 import type { DemoServer } from "../unit/demo-server.ts";
@@ -20,7 +21,7 @@ const test = mergeTests(withDemo, checked).extend({
     await use(page);
   },
 });
-const SECTIONS = ["general", "routing", "learning", "providers", "startup"];
+const SECTIONS = ["general", "routing", "learning", "providers", "startup", "machines"];
 const rulesFile = ({ data: { home } }: DemoServer) => join(home, ".upshot-routing", "preferences.json");
 
 /** The browser reports each refusal as an error. These were expected, so anything else still fails the test. */
@@ -48,6 +49,117 @@ test("every section and the insights are sound at each width, also with large te
       }
     }
   }
+});
+
+test("machine codes stay in the open Machines page and can be cancelled @smoke", async ({ page, context, demo }) => {
+  test.slow();
+  await page.goto("/settings?section=machines");
+  const settings = page.getByRole("region", { name: "Machines" });
+  await settings.getByRole("button", { name: "Host on this desktop" }).click();
+  const generate = settings.getByRole("button", { name: "Generate machine code" });
+  await settings.getByLabel("This PC’s name").fill("Demo desktop");
+  await generate.focus();
+  await page.keyboard.press("Enter");
+  const code = settings.getByLabel("One-time machine code");
+  await expect(code).toBeVisible();
+  const generated = await code.innerText();
+  expect(generated).toMatch(/^[\w-]+$/);
+  await expectSound(page, "machine code on the receiver");
+  const browserData: unknown = await page.evaluate(
+    "(async () => ({ local: {...localStorage}, session: {...sessionStorage}, caches: await caches.keys(), url: location.href }))()",
+  );
+  expect(JSON.stringify(browserData)).not.toContain(generated);
+  await settings.getByRole("button", { name: "Hide code" }).click();
+  await expect(code).toHaveCount(0);
+  const another = await context.newPage();
+  await another.goto(demo.address + "/settings?section=machines");
+  await expect(another.getByText("A code is active. Cancel it to issue another.")).toBeVisible();
+  await expect(another.getByLabel("One-time machine code")).toHaveCount(0);
+  await another.close();
+
+  await page.bringToFront();
+  await settings.getByRole("button", { name: "Cancel machine code" }).click();
+  await generate.click();
+  await expect(code).toBeVisible();
+  await page.getByRole("link", { name: "General", exact: true }).click();
+  await page.getByRole("link", { name: "Machines", exact: true }).click();
+  await expect(settings.getByText("A code is active. Cancel it to issue another.")).toBeVisible();
+  await expect(code).toHaveCount(0);
+  await settings.getByRole("button", { name: "Cancel machine code" }).click();
+  await settings.getByRole("button", { name: "Send to a receiver" }).click();
+  const input = settings.getByLabel("Machine code");
+  await expect(input).toHaveAttribute("type", "password");
+  await input.fill(generated);
+  await settings.getByLabel("This PC’s name").fill("Demo laptop");
+  await settings.getByRole("button", { name: "Review pairing" }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirm machine identities" });
+  await expect(dialog).toBeVisible();
+  await expect(input).toHaveValue("");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await expectSound(page, "confirming machine identities");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(settings.getByRole("button", { name: "Review pairing" })).toBeDisabled();
+
+  await page.route("**" + machineSettingsPath, async route => {
+    const request = route.request();
+    if (request.method() !== "POST" || machineAction.parse(request.postDataJSON()).action !== "invite") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const answer = machineAnswer.parse(await response.json());
+    if (answer.kind !== "invitation") throw new Error("The demo did not issue a machine code.");
+    await route.fulfill({ response, json: { ...answer, invitation: { ...answer.invitation, expiresAt: Date.now() + 2_000 } } });
+  });
+  await settings.getByRole("button", { name: "Host on this desktop" }).click();
+  await generate.click();
+  await expect(settings.getByText("The machine code expired. Generate a new one.")).toBeVisible({ timeout: 10_000 });
+  await expect(code).toHaveCount(0);
+});
+
+test("a peer card returns focus to its section after approval and removal @smoke", async ({ page }) => {
+  const laptop = "a".repeat(64);
+  const project = "b".repeat(64);
+  const fingerprint = "c".repeat(64);
+  const id = "4eb0c904-54c9-4ecf-91aa-93b8e6bc8f43";
+  let revision = "d".repeat(64);
+  let state: MachineSettings["peers"][number]["grants"][number]["state"] = "approve-here";
+  let removed = false;
+  await page.route("**" + machineSettingsPath, async route => {
+    if (route.request().method() === "GET") {
+      const answer: MachineSettings = {
+        revision, mode: "host", label: "Desktop", identity: "e".repeat(64), canHost: true, demo: false,
+        invitation: null, projects: [{ id: project, name: "Atlas" }], receiver: null, otherPendingRemovals: 0,
+        peers: [{ id: laptop, label: "Laptop", destination: null, lastContact: Date.now(), health: removed ? "revoked" : "connected", notify: removed,
+          grants: removed ? [] : [{ id, project: state === "approved" ? "Atlas" : null, fingerprint, state, notify: false, activity: "awaiting-report" }] }],
+      };
+      await route.fulfill({ json: answer });
+      return;
+    }
+    const action = machineAction.parse(route.request().postDataJSON());
+    if (action.action === "inspect-project") { await route.fulfill({ json: { kind: "project", fingerprint } }); return; }
+    if (action.action === "approve") { state = "approved"; revision = "1".repeat(64); }
+    if (action.action === "revoke") { removed = true; revision = "2".repeat(64); }
+    await route.fulfill({ json: { kind: "ok" } });
+  });
+  await page.goto("/settings?section=machines");
+  await expectSound(page, "a machine with a pending grant");
+  await page.getByRole("button", { name: "Review project approval" }).click();
+  const approve = page.getByRole("dialog", { name: "Review project approval" });
+  await approve.getByLabel("Registered project").selectOption(project);
+  await approve.getByRole("button", { name: "Review disclosure" }).click();
+  await approve.getByRole("button", { name: "Approve project" }).click();
+  const heading = page.getByRole("heading", { name: "Paired computers" });
+  await expect(heading).toBeFocused();
+  await expect(page.getByText("Approved on both machines", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Remove Laptop", exact: true }).click();
+  const remove = page.getByRole("dialog", { name: "Remove Laptop" });
+  await expect(remove.getByRole("list", { name: "Affected projects" })).toHaveText("Atlas");
+  await remove.getByRole("button", { name: "Remove machine" }).click();
+  await expect(heading).toBeFocused();
+  await expect(page.getByText("Removed locally · notification pending")).toBeVisible();
 });
 
 test("a choice counts at once in the whole page, and after a reload @smoke", async ({ page }, { project }) => {
