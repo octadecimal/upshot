@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { connect, createServer as createSocketServer } from "node:net";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { randomText, readIdentity } from "../../server/identity/index.ts";
 import { EXIT_CODES, readRecord, takeLock } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { proofRequestSchema } from "../../shared/sign-in.ts";
-import { build, buildWith, heldStop, newHome, start } from "./fixtures.ts";
+import { build, buildWith, heldStop, legacyRecord, newHome, start } from "./fixtures.ts";
 
 const ABOUT = "Upshot dashboard 4.0.0-preview.3 (build 0123456789ab, a preview)";
 
@@ -328,6 +328,7 @@ test("an unsafe 3.x record or refused keyed stop prevents a start", async () => 
       const result = await run(["dashboard", "serve", "--no-open"], { folder: build, home });
       assert.equal(result.code, 1);
       assert.match(result.stderr, /3.x/);
+      if ("host" in change) assert.match(result.stderr, /server-info.*rename/i);
       assert.ok(!result.stderr.includes(key));
       assert.ok(!existsSync(join(home, ".upshot-dashboard", "app", "server.json")));
     }
@@ -346,4 +347,72 @@ test("obsolete launch options give a replacement without starting anything", asy
     assert.ok(result.stderr.includes(flag));
   }
   assert.ok(!existsSync(join(home, ".upshot-dashboard")));
+});
+
+for (const reply of ["closed", 404, 405, 200] as const) {
+  test(`a leftover 3.x record does not block opening the dashboard when the port answers ${String(reply)}`, async () => {
+    const home = newHome();
+    const current = await start({ home });
+    const calls: string[] = [];
+    const old = createServer((request, response) => {
+      calls.push(`${request.method ?? ""} ${request.url ?? ""}`);
+      response.writeHead(Number(reply)).end("Another service");
+    }).listen(0, "127.0.0.1");
+    await once(old, "listening");
+    try {
+      const file = legacyRecord(home, portOf(old));
+      if (reply === "closed") await new Promise<void>((resolve) => old.close(() => { resolve(); }));
+      const result = await run(["dashboard", "serve"], { folder: build, home });
+      assert.equal(result.code, 0, result.stderr);
+      assert.ok(result.stdout.includes(current.address));
+      assert.deepEqual(calls, reply === "closed" ? [] : [`POST /__stop?key=${"a".repeat(64)}`]);
+      assert.ok(existsSync(file));
+    } finally {
+      if (old.listening) old.close();
+    }
+  });
+}
+
+test("3.x removing the record before its port closes is not a completed stop", async (t) => {
+  const home = newHome();
+  const current = await start({ home });
+  const clock = performance.now.bind(performance);
+  let elapsed = 0;
+  t.mock.method(performance, "now", () => clock() + elapsed);
+  let requests = 0;
+  const old = createServer((_request, response) => {
+    requests += 1;
+    rmSync(file);
+    response.writeHead(202).end(JSON.stringify({ status: "stopping" }));
+  }).listen(0, "127.0.0.1");
+  await once(old, "listening");
+  const file = legacyRecord(home, portOf(old));
+  old.on("connection", () => { if (requests > 0) elapsed += 3000; });
+  try {
+    const result = await run(["dashboard", "serve"], { folder: build, home });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /3.x.*still/i);
+    assert.ok(!result.stdout.includes(current.address));
+    assert.equal(requests, 1);
+    assert.ok(elapsed >= 3000);
+  } finally {
+    old.close();
+  }
+});
+
+test("a silent 3.x listener does not count as a closed port", async (t) => {
+  const home = newHome();
+  const timeout = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => timeout.signal);
+  const old = createServer(() => { timeout.abort(); }).listen(0, "127.0.0.1");
+  await once(old, "listening");
+  legacyRecord(home, portOf(old));
+  try {
+    const result = await run(["dashboard", "serve"], { folder: build, home });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /3.x.*still/i);
+    assert.ok(!existsSync(join(home, ".upshot-dashboard", "app")));
+  } finally {
+    old.close();
+  }
 });

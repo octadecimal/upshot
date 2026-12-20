@@ -8,7 +8,7 @@ import { describeBuild } from "../../shared/build-info.ts";
 import type { Startup } from "../../shared/startup.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "../command/index.ts";
 import { stopServer } from "../dashboard/index.ts";
-import { bringUp, describeVerdict, findServer, statusSchema, unlessGone } from "../server/index.ts";
+import { bringUp, describeVerdict, findServer, statusSchema, stopLegacy, unlessGone } from "../server/index.ts";
 
 /** `upshot dashboard startup enable`, `startup disable` and `startup status`. */
 export const startupCommand: Command = (args, context) => {
@@ -26,6 +26,8 @@ export const startupCommand: Command = (args, context) => {
 };
 
 async function enable(context: CommandContext, force: Force): Promise<CommandResult> {
+  const problem = await stopLegacy(context.home);
+  if (problem !== null) return failed(problem);
   const own = openPrivateFolder(context.home, { create: true });
   const entry = context.login ?? loginEntry(own, context.home);
   if (entry.unavailable !== null) return failed(describeUnavailable(entry.unavailable));

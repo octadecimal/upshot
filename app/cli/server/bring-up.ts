@@ -10,8 +10,6 @@ import { type StartedServer, startServerProcess } from "../../server/programs/in
 import type { CommandContext } from "../command/index.ts";
 import { findServer, noAnswerFrom, nothing, type Server, statusSchema, unlessGone, waitFor } from "./connection.ts";
 
-import { stopLegacy } from "./legacy.ts";
-
 const START_DEADLINE = 15_000;
 /** A new build may crash five times before the launcher goes back to the one before it, which takes about 20 seconds. */
 const LAUNCHER_DEADLINE = 40_000;
@@ -54,8 +52,6 @@ interface Started {
  */
 export async function bringUp<Result>(context: CommandContext, { force, launched = false, use }: Wishes<Result>): Promise<Ready<Result> | { problem: string }> {
   const { home, folder } = context;
-  const problem = await stopLegacy(home);
-  if (problem !== null) return { problem };
   const own = openPrivateFolder(home, { create: true });
   const plugin = readBuild(folder);
   const begin = Date.now();

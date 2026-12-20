@@ -8,7 +8,7 @@ import { openBrowser } from "../../server/programs/index.ts";
 import { describeBuild } from "../../shared/build-info.ts";
 import { randomTextSchema, TICKET_NAME } from "../../shared/sign-in.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "../command/index.ts";
-import { bringUp, describeVerdict, findServer, type Found, hasStopped, noAnswerFrom, nothing, statusSchema, unlessGone, unlessStopping } from "../server/index.ts";
+import { bringUp, describeVerdict, findServer, type Found, hasStopped, noAnswerFrom, nothing, statusSchema, stopLegacy, unlessGone, unlessStopping } from "../server/index.ts";
 
 const ticketSchema = z.object({ ticket: randomTextSchema });
 
@@ -31,6 +31,8 @@ function openWith(args: readonly string[], context: CommandContext): Promise<Com
 }
 
 async function open(context: CommandContext, force: Force, show: typeof openBrowser): Promise<CommandResult> {
+  const problem = await stopLegacy(context.home);
+  if (problem !== null) return failed(problem);
   const ready = await bringUp(context, { force, use: (server) => unlessGone(() => server.tell("/api/command/ticket", ticketSchema)) });
   if ("problem" in ready) return failed(ready.problem);
   const { running, result: { ticket }, verdict } = ready;
