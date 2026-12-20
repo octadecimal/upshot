@@ -169,9 +169,11 @@ active no-commit, local-only, no-push, or no-PR limit applies.
 **One question for the whole run.** At the first pick with a slice members
 will see, including a planning handoff or an added pick, use the
 [reachability check](#check-that-the-other-provider-can-be-reached). When
-it confirms an independent route for at least one slice, name the proposed
-reviewer providers and expected coverage for each slice, including any
-uncovered slices. Offer these choices in order:
+it confirms an independent route for at least one slice members will see,
+name the proposed reviewer providers and expected coverage for each
+member-visible slice, including those without a route. Exclude contributor-only
+slices unless the user requests review by slice reference. Offer these
+choices in order:
 
 1. **Yes, review eligible slices (recommended).** A named independent
    provider reads the plan and diff to catch missed cases while work continues.

@@ -213,11 +213,13 @@ out of shared skills and provider-neutral references.
 - **Merge:** on green
 
 Build offers independent review as the recommended optional choice and names
-the proposed providers and expected coverage per slice.
+the proposed providers and expected coverage per member-visible slice.
 
 Rules:
 
 - Ask once per run when a member-visible pick has confirmed review coverage.
+- Include a contributor-only slice only when the user requests review by
+  slice reference.
 - Keep affirmative consent within the named providers and approved limits
   across added picks and resumes. Recheck independence against actual authors
   before sending review material.
