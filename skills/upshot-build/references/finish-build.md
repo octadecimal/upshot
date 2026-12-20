@@ -46,6 +46,14 @@ pull request that waits for the user's approval:
 
 Nothing in it is authorized, and this run builds none of it.
 
+**Cleanup.** Reconcile every slice checkpoint and the coordinator's own tree,
+even when no Finish pull request was needed. Use the
+[shared cleanup procedure](../../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+Check each tree against its own matching merged PR evidence. When no Finish
+PR exists, use any matching merged PR for the coordinator's tree. If none
+matches, preserve the tree and report the deferral.
+Keep trees still needed for a review, follow-up, notification or build handoff.
+
 **The report.** Send it once, so that it stands alone:
 
 - each slice by reference: how it ran (isolated worktree subagent, escalated
@@ -56,6 +64,7 @@ Nothing in it is authorized, and this run builds none of it.
   dependency-closure checks, and why;
 - decisions made along the way, and where each is recorded;
 - the Finish pull request and its merge commit, or that none was needed;
+- the cleanup results and any deferred paths, blockers and retry owners;
 - follow-ups, each still `proposed`, and the pull request that holds them;
 - the cross-provider answer, or that the question was not offered. When the
   answer was yes, give
@@ -85,8 +94,7 @@ authorizes nothing, and it tells the receiver to do nothing.
   [the fallback](../../../references/threads.md#fallback-when-thread-tools-are-absent)
   says.
 
-**Settle.** Remove the coordinator's own merged branch and clean worktree,
-and settle this session as [threads](../../../references/threads.md#settling)
+**Settle.** Settle this session as [threads](../../../references/threads.md#settling)
 says. Do not settle while a notification is held, while the follow-ups pull
 request waits for the user's answer, or while a review this run started is
 still running:

@@ -62,6 +62,9 @@ adoption already approved. Without an index or opt-in, follow this skill as
 written, including [the offer below](#offer-a-planning-index), even when the
 repository keeps Markdown plans somewhere else.
 
+Before setup in a linked planning checkout, follow
+[worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+
 ### Offer a planning index
 
 In a repository without `docs/plans.md`, offer once to start one, and only

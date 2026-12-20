@@ -81,6 +81,10 @@ branch's name from the remote.
 
 Do these in order, once the subject is clear:
 
+If using a linked checkout, follow the
+[worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+before installing or compiling.
+
 1. Rename the thread, as the skill says.
 2. **Ask the cross-provider question.** At the brainstorm-to-plan transition,
    run
@@ -574,6 +578,11 @@ this session, start `upshot-build` here with the same handoff. When
 Align this planning thread's title before its final report, following
 [titles](../../references/threads.md#titles).
 
+Before the report, reconcile this planning tree with the
+[shared cleanup procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+Keep it while a build handoff still needs it. If the plan closed unmerged,
+release eligible previews and preserve the work.
+
 Report once, then settle:
 
 - the plan pull request's URL and either its verified merge commit or that it
@@ -589,6 +598,7 @@ Report once, then settle:
   state;
 - any slices or handoffs held because of unresolved ownership or missing
   prerequisites, with the reason;
+- worktree cleanup results and any deferrals with their retry owners;
 - that nothing was deployed.
 
 Settle this thread as [settling](../../references/threads.md#settling)

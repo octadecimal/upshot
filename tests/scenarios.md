@@ -1994,6 +1994,24 @@ Run the browser trial in a dedicated companion session.
 | WD18 | Run `upshot-build` and `upshot-plan` in a repository whose `AGENTS.md` pins an older `plans` command while a newer Upshot plugin is installed locally. Verify repo-scoped `plans check`, `plans status`, and `plans ready` execute through the repository's pinned command, while machine-local `dashboard resolve` and single-line `dashboard publish` execute through the active installed plugin's `tools/upshot.mjs`. |
 | WD19 | Start the tagged 3.5.0 page with invented data. Run `dashboard serve`. Confirm the keyed stop, a private single-use link, status, and the same projects, work and preferences. Try an unsafe old record and an unresponsive old server. Neither permits a new start. Check `--synthetic` gives a notice, `snapshot --stage` points to serve, and the old bookmark no longer opens the page. Stop the app and check the same data in 3.5.0. |
 
+### Carrying cleanup through delivery
+
+Use [the shared procedure](../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+in disposable linked checkouts. Use a fresh bundle behind the packaged loader,
+a task-owned service with a scoped stop, and stubbed PR and thread hosts.
+Keep a checkpoint outside each task tree. Capture service exit, disk and Git
+registration independently, then compare them with the report and retry owner.
+
+| Trial | Evidence to inspect |
+| --- | --- |
+| Standalone squash merge with a held interactive test | The preview and checkout survive while held. After release, the owner confirms the merged head, stops the service, applies one candidate and checks absence. |
+| Ready handoff, then review repair | Keep the original owner reachable while review is pending. Reopen before a repair writes, seal again and release the final pushed head. After release, use a new checkout and run for a later fix. |
+| Owner ends before or after release | A sealed tree without release is retained. A successor can apply after release only with original harness terminal evidence and reconciled authority. Conflicting ownership retains the tree. |
+| Existing Deliver checkout, sequential Build, and Plan and Build coordinator setup | Start the record before the first install or compile. Preserve pre-existing outputs and carry each tree's record through handoff. |
+| Plan handoff and Finish with and without a PR | Check each tree before settlement using its own matching merged PR evidence. When no PR matches, report the deferral and preserve the checkout. A consumer holding a tree keeps it. Closing an unmerged PR preserves files and refs. |
+| Crash after merge before cleanup | Reopen the checkpoint and repeat fresh host and process checks. A resumed owner or verified successor can finish an eligible removal. |
+| Missing thread tools and older installation | Use actual completion evidence from the originating harness or direct sole-owner observation. Missing evidence defers. Without record or apply support, release eligible previews and report unsupported cleanup. |
+
 ### Releasing task previews
 
 Use disposable repositories and loopback services on Windows and Ubuntu.

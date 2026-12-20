@@ -96,6 +96,10 @@ mandatory menu when the user's chosen endpoint is already clear.
 
 ## 2. Verify and prepare the PR
 
+For an existing linked checkout, follow the
+[worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+before installing, compiling or running verification that creates outputs.
+
 Review the complete intended diff and intended untracked files. Confirm acceptance
 criteria and appropriate tests; review substantial risks independently. For fixes
 you make here, reproduce the failure before changing behavior, then verify the fix.
@@ -133,6 +137,8 @@ Prepare a brief user checklist. Diagnose CI
 failures and, unless the routing guide's tiny-edit exception applies, dispatch or
 reuse one cheaper capable edit-only worker for each routine repair, including its focused RED/GREEN check; send follow-up fixes to that same
 worker. The coordinator reviews, integrates, validates, pushes, and observes again.
+Before a repair rebuild, follow the
+[recorded reopen and seal procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
 After a repair changes the revision, rebuild or restart the task-owned stack as
 needed and verify it serves the new head. Pending CI is ongoing work, not a handoff
 to the user.
@@ -152,6 +158,10 @@ task: fix it there, and do not report it as a blocker. Do not rebase because
 the base moved; rebase only for a conflict or for code the slice needs.
 
 ## 4. Handoff for hands-on testing
+
+Carry the [cleanup checkpoint](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+through handoff. Before giving up control of a recorded tree, follow its
+release step or identify the owner and consumers still holding it.
 
 Once expected checks pass for the current revision and no relevant checks remain
 pending or failed, verify the applicable prepared stack is healthy and serves that
@@ -216,10 +226,9 @@ PR, the merge commit, and the slice's "Changes for members" when it has any. An
 `after testing` merge repeats the callout too.
 
 Synchronize the primary checkout only when its state allows a safe fast-forward.
-Apply [task preview lifetime and cleanup](../../references/delivery-checkpoint.md#task-preview-lifetime-and-cleanup)
-and report release or blockers. Remove only the task-owned, inspected, clean
-worktree and branch after verifying their work was integrated and the removal
-checks passed. Never switch an active test stack onto a removed
+Complete the shared
+[worktree cleanup procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+and report its result or blockers. Never switch an active test stack onto a removed
 worktree. Restart from the primary checkout only when required and authorized by
 the repository's completion procedure or the user. Report exact leftovers and
 failures; a Windows directory lock is not permission for forced deletion.

@@ -102,6 +102,9 @@ this session's worktree is on when its launcher or the host made one for it,
 otherwise `build-<plan>`, or `build-batch` when the pick spans several plans.
 No name it creates or passes carries a prefix.
 
+Before setup in the coordinator's linked worktree, use
+[worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+
 If you talk directly with the member, run `upshot inbox ask` for each question
 before you ask it in chat, and `upshot inbox take` when you continue. Its result
 says if no dashboard is set up. Read [dashboard inbox](../../references/dashboard-inbox.md)
@@ -547,6 +550,8 @@ fresh default branch, and the branch `<plan>-<id>`, passed to the host
 exactly, with no prefix, as
 [launching a thread](../../references/threads.md#launching-a-thread) says. In
 the sequential coordinator fallback, this session creates `<plan>-<id>` itself.
+It follows the [shared cleanup procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+before setup and repair builds in each slice tree.
 Record each owner's id, execution form, and branch.
 
 ## 6. Monitor, check, and merge

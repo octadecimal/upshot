@@ -37,6 +37,8 @@ Pending decision: <none, or exact question, artifact/revision, options,
 Dashboard inbox: <session key file path, open question IDs and revisions, pickup IDs>
 Resolved decision: <answer and user-message source, revision, next authorized action>
 Workspace: <repository, worktree, branch, base>
+Worktree cleanup: <capabilities, candidate and run IDs, owner/attempt and host,
+                   confirmed pushed head, release evidence, result and retry owner>
 Workers / ledger: <task, agent, actual model/effort, status, evidence pointer>
 Assignment ownership: <local ledger token, attempt, owner and last reconciled revision>
 Revision: <local HEAD, dirty changes if any, PR URL and observed head>
@@ -226,3 +228,62 @@ including ignored paths and data left by stopped services. Preserve operator
 data and data of unknown ownership. The delivery owner's separate removal and
 authorization checks still apply. Report which shares and services stopped,
 which services were kept, what blocks removal and who can safely retry.
+
+### Record and finish worktree cleanup
+
+Before setup, query `worktrees capabilities` using the active Upshot command.
+Follow the [local command contract](../docs/worktree-cleanup.md) for version
+and operation support, inputs and recovery. With record and apply available,
+inspect the tree from another checkout and run `worktrees record begin` before
+installing or compiling. Record the run and candidate in the checkpoint outside
+the tree. Designate only fresh disposable roots under the owner's exclusive
+control. Keep existing outputs outside the record. Seal after the last
+writer exits. Before a repair or rebuild writes to sealed roots, have the
+owner reopen them, then seal again after writers exit.
+
+A ready handoff with consumers or possible repairs keeps release pending.
+Name the reachable owner responsible for the tree and record the consumers.
+Only the original record owner can release the sealed tree, with the
+host-qualified PR and exact last confirmed pushed head, before relinquishing
+control or exiting. Release ends writes to that tree and the run cannot be
+reopened. For a later fix, use a fresh checkout with one Git owner and a
+new run. Keep the prior tree pending a match between its release and the
+merged PR. If the owner exits before release, preserve the tree and report
+the missing release. A successor may apply to an eligible released run
+after ownership recovery but cannot supply the original owner's release.
+
+After a confirmed merge, or on resume or an explicit sweep, reconcile the
+checkpoint with the live PR host, freshly fetched base, originating harness,
+Git, disk and process evidence. Check original authority and the exact pushed
+and merged head. Idle requires the owner's release and confirmed exit of
+writers and release of consumers, with no review, test, question, transfer
+or PR still using the tree. Without thread tools use the original harness's
+completion evidence or direct observation by the sole local owner.
+Silence, age, a missing tool, a finished inbox item or a free lock gives
+no ownership or release evidence. For a successor use the command contract's
+ownership recovery before attempting removal from the same machine.
+
+Follow [preview release](#release-the-preview) and [file removal checks](#gate-file-removal).
+From another verified checkout, use fresh observations to inspect and apply
+only to the owner's eligible recorded candidate with matching merged PR
+evidence. If there is no matching PR, preserve the tree and report the
+missing evidence. If only a shell holds the tree,
+check the contract's output-only eligibility from the primary checkout.
+Verify filesystem absence and Git registration separately. Leave branch
+disposition to the Git owner. On interruption repeat live checks and use
+the recorded recovery procedure. Keep unverified remnants for manual
+inspection, backup and separately authorized disposal.
+
+If the installed command lacks record or apply, report the unsupported
+operations and use the preview lifecycle. For an independently verified,
+fully released Git-managed checkout, use ordinary `git worktree remove`
+from another checkout only after verifying exact path, branch, integration
+and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
+outputs and remnant recovery. Never use recursive deletion, force or prune
+to clear a blocker. A ready PR, dropped slice or finished edit worker grants
+no removal authority. Preserve unmerged files and refs except under separate
+discard authority. Honor local-only, keep, no-run and discard instructions.
+
+Record and report shares and services stopped or retained, outputs and trees
+removed, registration and branch disposition, and outstanding paths, blockers
+and retry owners before settlement.

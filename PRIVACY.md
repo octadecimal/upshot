@@ -1,7 +1,7 @@
 # Privacy policy
 
 Last changed: December 20, 2026 (UTC), for the dashboard inbox, task preview
-guidance, local worktree inventory and removal, bounded offline dashboard Git reads, and
+guidance, local worktree cleanup during delivery, bounded offline dashboard Git reads, and
 the built plan and routing tools.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
@@ -61,6 +61,10 @@ selected provider. See
   outputs and remove one verified checkout or remnant. Completion retains
   the run record and retires its detailed manifest. Local progress and
   errors can identify paths and Git entries. No remote is contacted.
+  Delivery guidance uses these commands when the active installation supports
+  them. The private delivery checkpoint carries the cleanup run, owner and
+  release evidence. The agent verifies PR and session status with the original
+  hosts as part of delivery. Keep cleanup records and command output local.
 - **Rust worktree setup** links to local guidance on optional Cargo output
   paths. Projects own external build output, cache retention, and external
   services.

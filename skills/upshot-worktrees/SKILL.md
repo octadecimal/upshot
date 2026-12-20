@@ -76,6 +76,9 @@ If creation fails, diagnose the exact cause. A sandbox or permissions failure do
 
 ## 4. Project setup
 
+Before setup, start the shared
+[worktree cleanup procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+
 Read repository instructions and lockfiles, then run the documented setup command. Examples are hints only:
 
 - Node: the repository's package manager with its frozen-lockfile mode.
@@ -113,12 +116,8 @@ The main coordinator owns staging, commits, pushes, PRs, and CI. Workers may edi
 
 Each branch has one Git owner, so a worktree has one too. In a repository that has `docs/plans.md`, a slice run as its own thread, or as a subagent a build launched in its own worktree, owns that worktree's branch: it stages, commits, pushes, and opens the PR, and nobody else commits there. Its branch is the one its launcher or the host made for that worktree, or exactly `<plan>-<id>`, with no prefix, when the slice creates the branch itself, as [branch names](../../references/plan-format.md#branch-names) says. Edit-only workers under the slice still make no Git mutations. See [one Git owner](../../references/ci-completion.md#one-git-owner). Without `docs/plans.md`, and for work that is not a slice, the paragraph above is the whole rule.
 
-Cleanup belongs to `upshot:upshot-deliver`. Before removing files, apply
-[preview release and removal checks](../../references/delivery-checkpoint.md#release-the-preview).
-Verify the exact absolute path, ownership, clean state and evidence of
-integration or separately authorized discard. Remove only the task-owned
-worktree. Diagnose a lock or stale metadata and preserve the worktree while
-its state remains unresolved.
+Use the checkpoint from the shared cleanup procedure for handoff to
+`upshot:upshot-deliver`.
 
 ## Quick reference
 
