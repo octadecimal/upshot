@@ -1,15 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir as tempDirectory } from 'node:os';
 import { join, resolve } from 'node:path';
-import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
+import strictAssert from 'node:assert/strict';
+import { pathToFileURL as fileUrl } from 'node:url';
 
 const [basePath, headPath] = process.argv.slice(2);
-assert.ok(basePath && headPath, 'Pass the baseline and candidate checkouts');
+strictAssert.ok(basePath && headPath, 'Pass the baseline and candidate checkouts');
 const base = resolve(basePath);
 const head = resolve(headPath);
-const scratch = mkdtempSync(join(tmpdir(), 'upshot-tool-parity-'));
+const scratch = mkdtempSync(join(tempDirectory(), 'upshot-tool-parity-'));
 const home = () => {
   const name = mkdtempSync(join(scratch, 'home-'));
   return { ...process.env, HOME: name, USERPROFILE: name };
@@ -50,7 +50,7 @@ try {
     ]) cases.push(['plans', ...args]);
     if (cwd !== missing && cwd !== invalid) {
       const current = cli({ checkout: base, cwd, args: ['plans', 'status', '--json'], env: baseEnv });
-      assert.equal(current.status, 0, current.stderr.toString());
+      strictAssert.equal(current.status, 0, current.stderr.toString());
       const rows = JSON.parse(current.stdout);
       for (const name of readdirSync(join(cwd, 'docs/plans')).filter(name => name.endsWith('.md'))) {
         for (const key of [name, name.slice(0, -3)]) for (const flags of [[], ['--json']]) cases.push(['plans', 'status', key, ...flags]);
@@ -63,7 +63,7 @@ try {
     for (const args of cases) {
       const expected = cli({ checkout: base, cwd, args, env: baseEnv });
       const actual = cli({ checkout: head, cwd, args, env: headEnv });
-      assert.deepEqual(actual, expected, cwd + ' ' + args.join(' '));
+      strictAssert.deepEqual(actual, expected, cwd + ' ' + args.join(' '));
       total++;
     }
   }
@@ -73,14 +73,14 @@ try {
     const times = Array.from({ length: 24 }, () => {
       const start = performance.now();
       const result = cli({ checkout, cwd: base, args: ['plans', 'check'], env });
-      assert.equal(result.status, 0, result.stderr.toString());
+      strictAssert.equal(result.status, 0, result.stderr.toString());
       return performance.now() - start;
     }).sort((left, right) => left - right);
     return (times[11] + times[12]) / 2;
   });
   console.log(process.platform + ': ' + total + ' command results matched byte for byte.');
   console.log('Median over 24 launches: ' + before.toFixed(1) + ' ms before, ' + after.toFixed(1) + ' ms after.');
-  assert.ok(after - before <= 100, 'Startup increased by more than 100 ms');
+  strictAssert.ok(after - before <= 100, 'Startup increased by more than 100 ms');
 
   // Run exactly the same tests with each implementation and record every selector result.
   const installed = join(scratch, 'installed');
@@ -113,12 +113,12 @@ try {
       "  return { source, format: 'module', shortCircuit: true };",
       "}});",
     ].join('\n'));
-    const args = ['--import', pathToFileURL(capture).href, '--test', '--test-concurrency=1', ...cases.map(name => join('tests', name))];
+    const args = ['--import', fileUrl(capture).href, '--test', '--test-concurrency=1', ...cases.map(name => join('tests', name))];
     const result = spawnSync(process.execPath, args, { cwd, env: { ...home(), UPSHOT_PARITY_OUTPUT: output } });
-    assert.equal(result.status, 0, result.stdout.toString() + result.stderr.toString());
+    strictAssert.equal(result.status, 0, result.stdout.toString() + result.stderr.toString());
     return readFileSync(output);
   });
-  assert.deepEqual(outputs[1], outputs[0]);
+  strictAssert.deepEqual(outputs[1], outputs[0]);
   console.log(outputs[0].toString().trimEnd().split('\n').length + ' selector results matched byte for byte.');
 } finally {
   rmSync(scratch, { recursive: true });

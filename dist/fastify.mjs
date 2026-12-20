@@ -1,6 +1,5 @@
 import { t as __commonJSMin } from "./rolldown-runtime.mjs";
-import { a as require_process_warning, i as require_toad_cache, n as require_secure_json_parse, o as require_avvio, r as require_ipaddr, s as require_error, t as require_light_my_request } from "./requests.mjs";
-import { t as require_config_validator } from "./fastify-config.mjs";
+import { a as require_toad_cache, c as require_error, i as require_config_validator, n as require_secure_json_parse, o as require_process_warning, r as require_ipaddr, s as require_avvio, t as require_light_my_request } from "./requests.mjs";
 import { i as require_rfdc, n as require_dist, r as require_serializer, t as require_fast_json_stringify } from "./json.mjs";
 import { t as require_pino } from "./pino.mjs";
 import { n as require_jtd, r as require_ajv, t as require_standalone$2 } from "./ajv.mjs";
