@@ -37,7 +37,10 @@ start answer three different questions.
 
 ### Slice 1: Show what is running and what is queued
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/288 (832aa9c97623753ea9a82ecc86ef015bc1c39fff) on Dec 20, 2026.
 
 **Outcome** A member can distinguish a whole batch selected together from
 the smaller number of slices with workers implementing them.
