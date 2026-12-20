@@ -37,7 +37,8 @@ RECORD = "build.json"
 # `library.mjs` holds the libraries in `tools/`, which start Git. `programs.mjs` holds app/server/programs: it
 # starts the dashboard's own server with the same Node.js, the system's browser opener, for a provider whose quota
 # the member turned on `codex app-server`, `claude -p /usage` or `agy usage --json`, for starting at login the
-# `pythonw.exe` that `login.mjs` found, and the Windows programs below. `launcher.mjs` starts the installed copy's
+# `pythonw.exe` that `login.mjs` found, for phone access `tailscale status` and `tailscale serve`,
+# and the Windows programs below. `launcher.mjs` starts the installed copy's
 # server with the same Node.js, and nothing else.
 MAY_START_PROGRAMS: frozenset[str] = frozenset({"launcher.mjs", "library.mjs", "programs.mjs"})
 # Each Windows program that a built module may name. Those of `programs.mjs` are started from the system folder by

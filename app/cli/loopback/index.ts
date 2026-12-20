@@ -70,7 +70,7 @@ export class Loopback {
     const { promise, resolve, reject } = Promise.withResolvers<Answer>();
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const call = request({
-      host: HOST, port: this.#port, method, path, agent: this.#agent, signal: AbortSignal.timeout(DEADLINE),
+      host: HOST, port: this.#port, method, path, agent: this.#agent, signal: AbortSignal.timeout(path === "/api/command/phone" ? 10_000 : DEADLINE),
       headers: {
         origin: loopbackAddress(this.#port),
         ...(payload === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }),

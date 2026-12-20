@@ -4,6 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { Pairing } from "../../server/devices/index.ts";
+import { createServer } from "../../server/listener/index.ts";
 import type { Audience } from "../../shared/sections.ts";
 import { startDemoServer } from "./demo-server.ts";
 import { BUILD_INFO, newHome, stopAtEnd } from "./fixtures.ts";
@@ -28,9 +30,19 @@ function pageBuild(): string {
 }
 
 async function openSite(listener: Audience): Promise<(path: string) => Promise<Response>> {
-  const server = await startDemoServer({ home: join(newHome(), "demo"), folder: pageBuild(), listener });
+  const folder = pageBuild();
+  const server = await startDemoServer({ home: join(newHome(), "demo"), folder });
   stopAtEnd(server);
-  return (path) => fetch(server.address + path);
+  if (listener === "pc") return (path) => fetch(server.address + path);
+  const paired = new Pairing(server.data.database, server.data.now, () => undefined);
+  const phone = createServer({ folder, data: server.data, listener, phone: {
+    owner: "member", origin: "https://pc.example.ts.net", routes: [], paired, ready: () => true, observe: () => undefined,
+  } });
+  stopAtEnd({ stop: () => phone.close() });
+  return async (path) => {
+    const reply = await phone.inject({ method: "GET", url: path, headers: { host: "pc.example.ts.net", "tailscale-user-login": "member" } });
+    return new Response(reply.body, { status: reply.statusCode, headers: { "content-type": String(reply.headers["content-type"]) } });
+  };
 }
 
 test("the page learns its build and its listener, and other files are sent as they are", async () => {

@@ -46,6 +46,7 @@ function packageProblem(from: string, layer: string, specifier: string): string 
   if (BROWSER_LAYERS.has(layer)) return isBuiltin(specifier) ? `${layer} may not import a Node.js module` : null;
   if (STARTS_PROGRAMS.has(name) && from !== PROGRAMS) return `only ${PROGRAMS} may start programs`;
   if ((name === "http" && from === LOOPBACK) || (name === "net" && from === PORT)) return null;
+  if (name === "https" && from === "server/devices/path.ts") return null;
   if (REACHES_A_NETWORK.has(name)) return `${layer} may not load ${specifier}, which reaches a network`;
   return HIDES_A_LOAD.has(name) ? `${layer} may not load ${specifier}, which can load a module unseen` : null;
 }

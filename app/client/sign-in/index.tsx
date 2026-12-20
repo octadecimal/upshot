@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { ConnectionProblem, isSignedIn, onSignInChange, signIn, signOut, takeTicket } from "../connection/index.ts";
 import { endData, forgetData, startLive, tryAgain, useConnection, useHasData, useIsDemo } from "../data/index.ts";
 import { loadNewVersion, PAGE } from "../page/index.ts";
+import { PairPhone } from "./pair.tsx";
 import { Button, EmptyState, ErrorState, type IconName } from "../ui/index.ts";
 
 /** Set when the link in the address did not sign this browser in, and nothing else did. */
@@ -20,7 +21,7 @@ export async function startSignIn(): Promise<void> {
     }
   });
   const ticket = takeTicket();
-  if (ticket !== null) {
+  if (ticket !== null && !PAGE.isPhoneListener) {
     try {
       await signIn(ticket);
     } catch (error) {
@@ -47,6 +48,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
   if (isRefused) return <SignInAgain icon="clock" title="This link no longer works">A sign-in link works once, for 30 seconds.</SignInAgain>;
   switch (connection) {
     case "sign-in-needed":
+      if (PAGE.isPhoneListener) return <PairPhone />;
       return <SignInAgain icon="computer" title="Open the dashboard again">A sign-in ends when the dashboard&apos;s server stops. Drafts stay in this browser.</SignInAgain>;
     case "signed-out":
       return <SignInAgain icon="check" title="You are signed out">This browser keeps none of your data.</SignInAgain>;

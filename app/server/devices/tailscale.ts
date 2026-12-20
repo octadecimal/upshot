@@ -1,0 +1,109 @@
+import { userInfo } from "node:os";
+
+import { z } from "zod";
+
+import { openPrivateFolder } from "../private-folder/index.ts";
+import { findProgram, runProgram } from "../programs/index.ts";
+import { probe } from "./path.ts";
+
+export interface Network {
+  program: (args: readonly string[], signal: AbortSignal) => Promise<string>;
+  probe: typeof probe;
+  originOf: (dns: string) => string;
+}
+
+const PORT = "8443";
+const HTTPS = "--https=" + PORT;
+const MISSING = "Install Tailscale on your PC, then try again.";
+const DENIED = "Tailscale denied the request. Check your permissions and try again.";
+const INVALID = "Could not read Tailscale status. Check Tailscale and try again.";
+const LATE = "Tailscale did not answer in time. Check the connection and try again.";
+
+export class Refused extends Error {}
+
+/** Never resolve a system program for a different home, even if a journey supplies a real search path. */
+export function localNetwork(home: string, demo: boolean): Network {
+  return {
+    probe, originOf: (dns) => `https://${dns}:${PORT}`,
+    program: async (args, signal) => {
+      if (demo || home !== userInfo().homedir) throw new Refused("Phone access needs your own home folder outside the demo.");
+      const found = findProgram("tailscale", process.env["PATH"]);
+      if ("problem" in found) throw new Refused(MISSING);
+      const folder = openPrivateFolder(home, { create: true }).emptyFolder();
+      const env: Record<string, string> = { HOME: home, USERPROFILE: home };
+      const result = await runProgram({ command: [...found.command, ...args], folder, env, signal });
+      if (result.ended === "not-started") throw new Refused(MISSING);
+      if (result.ended === "cut-off") throw new Refused(LATE);
+      if (result.code !== 0) throw new Refused(DENIED);
+      return result.output;
+    },
+  };
+}
+
+export function change(port: number, on: boolean): string[] {
+  return ["serve", "--bg", HTTPS, `http://127.0.0.1:${String(port)}`, ...(on ? [] : ["off"])];
+}
+
+export async function call(network: Network, args: string[], signal: AbortSignal): Promise<string> {
+  try {
+    const result = await network.program(args, signal);
+    signal.throwIfAborted();
+    return result;
+  } catch (error) {
+    if (signal.aborted) throw new Refused(LATE);
+    if (error instanceof Refused) throw error;
+    throw new Refused(args[0] === "status" ? MISSING : DENIED);
+  }
+}
+
+const dnsName = z.string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$/);
+export const machine = z.object({ dns: dnsName, owner: z.string().min(1).max(256).regex(/^[^\s,]+$/) });
+const status = z.object({
+  Self: z.object({ DNSName: z.string(), UserID: z.int(), Tags: z.array(z.string()).nullish() }),
+  User: z.record(z.string(), z.object({ LoginName: z.string() })).nullish(),
+  CertDomains: z.array(z.string()).nullish(),
+});
+const config = z.strictObject({
+  Services: z.record(z.string(), z.unknown()).optional(),
+  TCP: z.record(z.string(), z.object({ HTTPS: z.boolean().optional() })).optional(),
+  Web: z.record(z.string(), z.object({ Handlers: z.record(z.string(), z.object({ Proxy: z.string().optional() })) })).optional(),
+  AllowFunnel: z.record(z.string(), z.boolean()).optional(),
+  Foreground: z.record(z.string(), z.unknown()).optional(),
+});
+
+function json(text: string): unknown {
+  try { return JSON.parse(text); } catch { throw new Refused(INVALID); }
+}
+
+export async function inspect(network: Network, signal: AbortSignal) {
+  const raw = json(await call(network, ["status", "--json"], signal));
+  if (z.object({ BackendState: z.string() }).parse(raw).BackendState !== "Running") throw new Refused("Sign in to Tailscale on this PC.");
+  const { Self, User, CertDomains } = status.parse(raw);
+  const owner = User?.[String(Self.UserID)]?.LoginName;
+  if (Self.Tags?.length || !owner || Self.UserID === 0) throw new Refused("This PC is tagged or has no owner. Use a PC with your own Tailscale login.");
+  const dns = Self.DNSName.replace(/\.$/, "");
+  if (!dnsName.safeParse(dns).success || !CertDomains?.includes(dns)) throw new Refused("Enable HTTPS names in Tailscale for this PC.");
+  const account = machine.parse({ dns, owner });
+  const settings = json(await call(network, ["serve", "status", "--json"], signal));
+  const parsed = config.parse(settings);
+  for (const nested of Object.values(parsed.Foreground ?? {})) {
+    const foreground = config.parse(nested);
+    if (foreground.Foreground || foreground.TCP?.[PORT] || Object.keys(foreground.Web ?? {}).some((name) => name.endsWith(":" + PORT)) ||
+      Object.entries(foreground.AllowFunnel ?? {}).some(([name, allowed]) => allowed && name.endsWith(":" + PORT))) {
+      throw new Refused("Another Serve or Funnel command is using the HTTPS port.");
+    }
+  }
+  const key = `${dns}:${PORT}`;
+  const onPort = (name: string) => name.endsWith(":" + PORT);
+  if (Object.entries(parsed.AllowFunnel ?? {}).some(([name, allowed]) => onPort(name) && allowed)) throw new Refused("Funnel is on for this port. Disable public access in Tailscale.");
+  const web = Object.keys(parsed.Web ?? {}).filter(onPort);
+  const handlers = parsed.Web?.[key]?.Handlers;
+  const tcp = parsed.TCP?.[PORT];
+  const occupied = tcp !== undefined || web.length > 0;
+  const target = tcp?.HTTPS && web.length === 1 && handlers && Object.keys(handlers).length === 1 ? handlers["/"]?.Proxy : undefined;
+  return { ...account, occupied, target };
+}
+
+export function reason(error: unknown): string {
+  return error instanceof Refused ? error.message : INVALID;
+}

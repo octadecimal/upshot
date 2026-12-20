@@ -36,6 +36,7 @@ export const REVIEWED_PACKAGES: ReadonlyMap<string, string> = new Map(Object.ent
   "pino": "MIT",
   "pino-std-serializers": "MIT",
   "process-warning": "MIT",
+  "qrcode-generator": "MIT",
   "quick-format-unescaped": "MIT",
   "react": "MIT",
   "react-dom": "MIT",
@@ -63,5 +64,8 @@ export const IMPLICIT_PACKAGES: readonly string[] = ["rolldown", "tailwindcss"];
  * A package that states the MIT license in `package.json` and ships no text for it. Its copyright line
  * comes from its `package.json` and Readme, and the standard terms from an MIT package that has them.
  */
-export const MIT_WITHOUT_TEXT: ReadonlyMap<string, string> = new Map([["abstract-logging", "Copyright (c) James Sumners"]]);
+export const MIT_WITHOUT_TEXT: ReadonlyMap<string, string> = new Map([
+  ["abstract-logging", "Copyright (c) James Sumners"],
+  ["qrcode-generator", "Copyright (c) 2009 Kazuhiko Arase"],
+]);
 export const MIT_TERMS_FROM = "fastify";

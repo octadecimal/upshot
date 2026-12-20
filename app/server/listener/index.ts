@@ -4,12 +4,12 @@ import { join } from "node:path";
 
 import Fastify, { type FastifyInstance } from "fastify";
 
-import type { Audience } from "../../shared/sections.ts";
+import { pairRequest } from "../../shared/server.ts";
 import { proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
 import { readBuildInfo } from "../build-info/index.ts";
 import { type DataCore, openDataCore, openDemoCore } from "../data/index.ts";
 import { clearDemoHome, isDemoHome, removeDemoHome } from "../demo-home/index.ts";
-import { openDevices } from "../devices/index.ts";
+import { type Network, openDevices, Pairing, type PhoneListener } from "../devices/index.ts";
 import { EXIT_CODES } from "../ending/index.ts";
 import { openEvents } from "../events/index.ts";
 import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, type Route, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
@@ -31,7 +31,7 @@ import { CleanStop } from "../stop/index.ts";
 const BODY_LIMIT = 64 * 1024;
 const REQUEST_DEADLINE = 30_000;
 /** Each later slice fills the module of its own area, and none of them edits this list. */
-const AREAS: readonly OpenArea[] = [openQuota, openInbox, openPlanText, openSettings, openStartup, openDevices];
+const AREAS: readonly OpenArea[] = [openQuota, openInbox, openPlanText, openSettings, openStartup];
 
 interface Parts extends AreaContext {
   /** The folder that holds the built files. */
@@ -41,15 +41,20 @@ interface Parts extends AreaContext {
   /** Names this run of the server. A page that meets another one starts over. */
   run: string;
   control: string;
-  /** Which page it gives. Only the page of the device listener installs itself and works while the server is away. */
-  listener: Audience;
+  /** The device listener has a separate origin, its own sessions and only shared routes. */
+  listener: "pc" | "phone";
+  network?: Network;
 }
 
-type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run">;
+type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run" | "network">;
 type Info = Pick<ReturnType<typeof readBuildInfo>, "build" | "version" | "ready">;
 
-/** The PC listener, with its checks ahead of every route. `startServer` is what a command runs. */
-export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): FastifyInstance {
+type Options = Partial<Omit<Parts, "listener">> & Pick<Parts, "data"> & (
+  { listener?: "pc" } | { listener: "phone"; phone: PhoneListener }
+);
+
+/** Both listeners share the live services. The phone has its own address, sessions and route list. */
+export function createServer(changes: Options): FastifyInstance {
   const parts: Parts = {
     folder: import.meta.dirname,
     identity: new Identity(),
@@ -63,10 +68,13 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): Fas
     process: { home: changes.data.home, built: changes.folder ?? import.meta.dirname, launched: false, stop: () => undefined },
     ...changes,
   };
+  const phone = changes.listener === "phone" ? changes.phone : undefined;
+  if (changes.listener === "phone" && (!phone?.owner || !phone.origin.startsWith("https://") || !(phone.paired instanceof Pairing))) throw new Error("Incomplete device listener.");
   const info = readBuildInfo(parts.folder);
   let known: string | null = null;
   // Kept, because requests still arrive on open connections after the port closed.
   const address = (): string | null => {
+    if (phone) return phone.origin;
     const [listening] = server.addresses();
     return known ??= typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
   };
@@ -80,26 +88,44 @@ export function createServer(changes: Partial<Parts> & Pick<Parts, "data">): Fas
     frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
   });
   const sendPage = addPages(server, parts.folder, info, parts.listener);
-  addChecks(server, { address, sessions: parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
-  addRoutes(server, routesOf(parts, address, info));
+  addChecks(server, { address, ...(phone ? { phone } : {}), sessions: phone?.paired ?? parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
+  if (phone) {
+    const shared = phone.routes.filter(({ audience, path, access }) => audience === "pc-and-phone" && path !== "/api/proof" && access === "session");
+    addRoutes(server, [...shared, proof(parts, address), routeWithoutSession({
+      method: "POST", path: "/api/pair", access: "open", audience: "pc-and-phone", body: pairRequest,
+      handle: ({ body }) => ({ token: phone.paired.pair(body.code, body.name), publicKey: parts.identity.publicKey }),
+    })]);
+  } else {
+    addRoutes(server, routesOf(parts, address, info));
+  }
   return server;
 }
 
 /** Every route of the server. The audience of each one says which listeners may have it. */
 export function routesOf(parts: RouteParts, address: () => string | null, info: Info): Route[] {
   const areas = AREAS.map((open) => open(parts));
-  return [signIn(parts, address, info), openEvents({ ...parts, build: info.build }), ...areas].flatMap(({ routes }) => routes);
+  const routes = [signIn(parts, address, info), openEvents({ ...parts, build: info.build }), ...areas].flatMap((area) => area.routes);
+  const devices = openDevices({
+    ...parts,
+    listen: (options) => createServer({ ...parts, folder: parts.process.built, listener: "phone", phone: { ...options, routes } }),
+  });
+  routes.push(...devices.routes);
+  return routes;
 }
 
 /** Proof, sign-in and sign-out for the page, and what Upshot's commands ask of a running server. */
+function proof({ identity, run }: RouteParts, address: () => string | null): Route {
+  return routeWithoutSession({
+    method: "POST", path: "/api/proof", access: "open", audience: "pc-and-phone", body: proofRequestSchema,
+    handle: ({ body }) => ({ run, signature: identity.prove(address() ?? "", run, body.challenge) }),
+  });
+}
+
 function signIn(parts: RouteParts, address: () => string | null, { build, version, ready }: Info): Area {
-  const { identity, sessions, run, log, process: { launched } } = parts;
+  const { identity, sessions, log, process: { launched } } = parts;
   return {
     routes: [
-      routeWithoutSession({
-        method: "POST", path: "/api/proof", access: "open", audience: "pc-and-phone", body: proofRequestSchema,
-        handle: ({ body }) => ({ run, signature: identity.prove(address() ?? "", run, body.challenge) }),
-      }),
+      proof(parts, address),
       routeWithoutSession({
         method: "POST", path: "/api/sign-in", access: "open", body: signInRequestSchema,
         handle: ({ body }) => {
@@ -114,7 +140,7 @@ function signIn(parts: RouteParts, address: () => string | null, { build, versio
         handle: () => ({ build, version, ready }),
       }),
       route({
-        method: "POST", path: "/api/sign-out", body: emptyBody,
+        method: "POST", path: "/api/sign-out", audience: "pc-and-phone", body: emptyBody,
         handle: ({ session }) => {
           session.signOut();
           return {};
@@ -153,6 +179,7 @@ export interface StartOptions {
   /** Whether the launcher started this server and starts the next one. */
   launched?: boolean;
   login?: LoginEntry;
+  network?: Network;
 }
 
 export interface RunningServer {
@@ -188,7 +215,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     const stopped = Promise.withResolvers<StopCode>();
     let stopping: Promise<void> | undefined;
     const server = createServer({
-      folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now: data.now,
+      ...(options.network ? { network: options.network } : {}), folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now: data.now,
       process: { home, built, launched, login: options.login, stop: (code) => { void stopOnce(code); } },
     });
     const port = await listenOnFreePort((candidate) => server.listen({ host: HOST, port: candidate }), saved, options.pickPort);

@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 
 import type { PlanSource } from "../../shared/plan.ts";
+import { serveBrowser, openDemoPage } from "./demo-site.ts";
 import { opened } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, WIDTHS } from "./checks.ts";
 import { addressOf, open, openThread, panel, plan, projectNamed, row, setPlan, test, writing } from "./plan-site.ts";
@@ -176,12 +177,14 @@ test("while the server is away, the text and a draft stay, and nothing of the pl
   expect(problems.splice(0).filter((text) => !text.includes("ERR_"))).toEqual([]);
 });
 
+test.use({ launchOptions: serveBrowser });
+
 test("the phone app names the plan while the PC is away, and says that its text is not kept", async ({ startDemo, context }, { project }) => {
   test.skip(project.name !== "phone", "Only a phone has the installed app.");
   const demo = await startDemo({ listener: "phone" });
   setPlan(demo, "report.md", REPORT);
   const page = await context.newPage();
-  await page.goto(demo.link());
+  await openDemoPage(page, demo);
   await opened(page);
   await open(page, demo, "report.md");
   await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
