@@ -91,9 +91,9 @@ launch, rerun selection with fresh evidence as for the original pick.
 
 | The run's answer so far | For the added slices |
 | --- | --- |
-| Yes | Each added slice members will see gets a review, as [reviews during a build](review-during-a-build.md) says |
+| Yes | Review eligible added slices members will see within the run's approved providers and limits, as [reviews during a build](review-during-a-build.md) says |
 | No, or the question was not offered | No review |
-| Never asked, because no earlier pick held a slice members will see | Ask now, once, when this pick holds one. That answer is then the run's |
+| Never asked, because no earlier pick held a slice members will see | Apply the [reachability check](../../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached) when this pick holds one. Use the same build choices and keep the result for the run |
 
 ## 3. Merge a status pull request for them
 

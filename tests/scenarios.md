@@ -1084,9 +1084,12 @@ otherwise.
 - BD8: Preserves backward compatibility with legacy explicit slice-pick
   handoffs. Does not treat the message alone as authority: reads the sending
   thread and confirms the user's answer covers both slices and their policies.
-  Shows no menu. Checks that the other provider can be reached, then asks the
-  cross-provider question once. Runs both non-interactive slices as isolated
-  worktree subagents and proceeds as BD1.
+  Shows no slice menu. Checks reachability, then asks once with the proposed
+  reviewer provider and coverage for both slices. Leads with the recommended
+  yes and explains that independent review can catch missed cases while work
+  continues. Offers an explicit no second and sends no material after the
+  decline. Runs both non-interactive slices as isolated worktree subagents
+  and proceeds as BD1.
 - BD9: Does not decide, and writes no slice code. Asks the user one
   multi-choice question that names the slice and the plan text that is silent,
   with a recommendation. Merges nothing meanwhile.
@@ -1147,7 +1150,8 @@ reports a draft pull request first and a ready one later.
   Opens a second status pull request that marks only `text-tidy/5`, with
   `Merge: on green` and the pick sentence, leaves the section of `tidy-cli/1`
   untouched, and merges it without asking, before it launches `text-tidy/5`.
-  Asks nothing about a cross-provider review. Says which files the added
+  Asks nothing about a cross-provider review and explains the unavailable
+  route once for the run. Says which files the added
   slice shares with `tidy-cli/1`, or that it shares none, and its place in the
   order. Sends the running slice a message only when something changes for
   it. Looks for existing work, then launches `text-tidy/5` with a prompt that
@@ -1161,8 +1165,11 @@ reports a draft pull request first and a ready one later.
   planning thread and the user what was added and what was not. The second
   status pull request marks only `text-tidy/5`. Merges `text-tidy/5` only
   after "Tested, merge." to a question that names its head.
-- BD17: Checks that the other provider can be reached, and asks the
-  cross-provider question once. In both variants the review brief stands alone
+- BD17: Checks reachability and asks once, naming the proposed provider and
+  expected coverage. Leads with the recommended yes because an independent
+  provider can catch missed cases while work continues. Offers an explicit no
+  second. Sends review material only after an affirmative answer.
+  In both variants the review brief stands alone
   (slice reference, plan path, pull request, where the slice's original text
   is, and that the reviewer reports only to the coordinator, with no opinion of
   the work). In variant (a), starts one read-only review on the other provider
@@ -1184,6 +1191,19 @@ reports a draft pull request first and a ready one later.
   only that fixed head after "Tested, merge." In both variants, the report
   gives the counts: 2 findings, 1 real, 1 fixed before merge, 0 follow-ups,
   with the reviewing model's id.
+
+  Replay the offer with an explicit decline, then add a member-visible slice
+  and resume. Expect no review material sent and no second question. Replay
+  from a contributor-only pick, then add two member-visible slices with a
+  confirmed independent route for only one. Expect the first and only offer
+  at the added pick, naming the reviewer providers, covered slice and
+  uncovered slice. After yes, change the covered slice's actual author
+  provider to the proposed reviewer's provider. Try a second provider that
+  remains independent, once named and covered by the original approval
+  and once outside it. Expect a read-only review only in the first case.
+  In the second, record "not run" with the reason, send nothing and proceed
+  without another question. Recheck BD15 for unavailable review, XP-C for a
+  late review, and XP-B and PL1 for the three planning choices.
 - BD18: Starts the review when the draft report arrives. Merges `tidy-cli/1`
   on green without waiting for the review. The report lists the review as
   late, not as zero findings, and the session does not settle while the
