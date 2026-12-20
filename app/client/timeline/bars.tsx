@@ -59,7 +59,7 @@ function Diamond({ time }: { time: number }) {
 function LaneHint({ node }: { node: SliceNode }) {
   const side = useMoving(({ window, at }) => hintOf(node, window, at)?.side ?? null);
   const text = useMoving(({ window, at }) => hintOf(node, window, at)?.text ?? null);
-  return side === null ? null : <span className="tl-hint" data-side={side}>{text}</span>;
+  return side === null ? null : <span className="tl-hint" data-unknown={node.stage === "unknown"} data-side={side}>{text}</span>;
 }
 
 /** A closed plan: a thin lane for each slice that is active or merged in the window. */

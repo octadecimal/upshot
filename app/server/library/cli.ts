@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sliceReportSchema } from '../../shared/project.ts';
 
 import { homedir } from 'node:os';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
@@ -32,6 +33,7 @@ const usage = [
   '       upshot dashboard list',
   '       upshot dashboard resolve [PATH]',
   '       upshot dashboard remove ID_OR_ROOT',
+  '       upshot dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--observed-at MS] [--project ID | --project-path PATH]',
   '       upshot dashboard publish FILE [--worktree PATH]',
   '       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...',
   '       upshot dashboard t3-publish FILE',
@@ -53,6 +55,7 @@ const options: Readonly<Record<string, ParseArgsOptionsConfig>> = {
   publish: {
     project: { type: 'string' },
     'project-path': { type: 'string' },
+    report: { type: 'string' },
     run: { type: 'string' },
     id: { type: 'string' },
     attempt: { type: 'string' },
@@ -99,7 +102,7 @@ const valuesSchema = z.object({
   name: z.string().optional(), project: z.string().optional(), 'project-path': z.string().optional(),
   observations: z.string().optional(), 'codex-capacity': z.string().optional(), demo: z.boolean().optional(),
   synthetic: z.boolean().optional(), insights: z.boolean().optional(), stage: z.boolean().optional(),
-  run: z.string().optional(), id: z.string().optional(), attempt: z.string().optional(), state: z.string().optional(),
+  report: z.string().optional(), run: z.string().optional(), id: z.string().optional(), attempt: z.string().optional(), state: z.string().optional(),
   kind: z.string().optional(), slice: z.string().optional(), title: z.string().optional(), model: z.string().optional(),
   'actual-model': z.string().optional(), harness: z.string().optional(), worktree: z.string().optional(),
   'started-at': z.string().optional(), 'ended-at': z.string().optional(), 'observed-at': z.string().optional(),
@@ -152,6 +155,7 @@ function runHooks(registry: Registry, [action, ...rest]: readonly string[]) {
 const PUBLISH_FLAG_KEYS: readonly (keyof Values)[] = [
   'project',
   'project-path',
+  'report',
   'run',
   'id',
   'attempt',
@@ -182,6 +186,47 @@ function parseTimestampFlag(raw: unknown, flagName: string, maxBound: number) {
   return value;
 }
 
+function publishProject(registry: Registry, values: Values) {
+  if (values['project-path'] !== undefined) {
+    const projectPath = values['project-path'];
+    if (!projectPath.trim() || projectPath.startsWith('\\\\') || /^[\\/]{2}/.test(projectPath)) {
+      throw new Error('Invalid --project-path: expected a local non-UNC path.');
+    }
+  }
+  if (values.worktree !== undefined) {
+    const precheck = registry.inspectWorktree(values.worktree);
+    if (!precheck.ok) {
+      throw new Error(
+        precheck.reason === 'unc'
+          ? 'Invalid --worktree: expected a local non-UNC path.'
+          : 'Invalid --worktree: expected an existing local Git checkout.',
+      );
+    }
+  }
+
+  let projectId;
+  if (values.project !== undefined) {
+    if (!values.project.trim()) {
+      throw new Error('Invalid --project: expected a registered project ID.');
+    }
+    const entry = registry.list().find(item => item.id === values.project);
+    if (!entry) {
+      throw new Error('Invalid --project: project is not registered.');
+    }
+    projectId = entry.id;
+  } else {
+    const resolved = registry.resolve(values['project-path'] ?? values.worktree ?? process.cwd());
+    if (resolved.ambiguous) {
+      throw new Error('Ambiguous dashboard project registration for path; pass --project ID explicitly.');
+    }
+    if (!resolved.registered || !resolved.project) {
+      return null;
+    }
+    projectId = resolved.project.id;
+  }
+  return projectId;
+}
+
 function runPublish(registry: Registry, values: Values, positionals: string[], now: number) {
   if (positionals.length > 1) {
     throw new Error('Invalid dashboard publish command.');
@@ -209,6 +254,23 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
 
   if (typeof values.run !== 'string' || !runIdPattern.test(values.run)) {
     throw new Error('Invalid --run: expected a lowercase UUID.');
+  }
+  const observedAt = values['observed-at'] !== undefined
+    ? parseTimestampFlag(values['observed-at'], '--observed-at', now)
+    : now;
+  const unregistered = { published: false, skipped: true, reason: 'unregistered' };
+  if (values.report !== undefined) {
+    const allowed = new Set(['project', 'project-path', 'run', 'report', 'slice', 'observed-at']);
+    if (Object.keys(values).some(key => !allowed.has(key)) || !values.slice || !sliceRefPattern.test(values.slice)) {
+      throw new Error('A --report requires --slice and cannot include assignment flags.');
+    }
+    if (!sliceReportSchema.shape.state.safeParse(values.report).success) throw new Error('Invalid --report.');
+    const projectId = publishProject(registry, values);
+    if (!projectId) return unregistered;
+    const reports = [{ sliceRef: values.slice, at: observedAt, state: values.report }];
+    return { published: true, ...publishObservation(registry, {
+      version: 1, projectId, runId: values.run, observedAt, assignments: [], reports,
+    }, now) };
   }
   if (typeof values.id !== 'string' || !tokenPattern.test(values.id)) {
     throw new Error('Invalid --id: expected a valid token.');
@@ -253,9 +315,6 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
       }
     }
   }
-  const observedAt = values['observed-at'] !== undefined
-    ? parseTimestampFlag(values['observed-at'], '--observed-at', now)
-    : now;
   const startedAt = values['started-at'] !== undefined
     ? parseTimestampFlag(values['started-at'], '--started-at', now)
     : undefined;
@@ -266,44 +325,8 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
   if (startedAt !== undefined && endedAt !== undefined && endedAt < startedAt) {
     throw new Error('Invalid --ended-at: cannot be earlier than --started-at.');
   }
-  if (values['project-path'] !== undefined) {
-    const projectPath = values['project-path'];
-    if (!projectPath.trim() || projectPath.startsWith('\\\\') || /^[\\/]{2}/.test(projectPath)) {
-      throw new Error('Invalid --project-path: expected a local non-UNC path.');
-    }
-  }
-  if (values.worktree !== undefined) {
-    const precheck = registry.inspectWorktree(values.worktree);
-    if (!precheck.ok) {
-      throw new Error(
-        precheck.reason === 'unc'
-          ? 'Invalid --worktree: expected a local non-UNC path.'
-          : 'Invalid --worktree: expected an existing local Git checkout.',
-      );
-    }
-  }
-
-  let projectId;
-  if (values.project !== undefined) {
-    if (!values.project.trim()) {
-      throw new Error('Invalid --project: expected a registered project ID.');
-    }
-    const entry = registry.list().find(item => item.id === values.project);
-    if (!entry) {
-      throw new Error('Invalid --project: project is not registered.');
-    }
-    projectId = entry.id;
-  } else {
-    const resolved = registry.resolve(values['project-path'] ?? values.worktree ?? process.cwd());
-    if (resolved.ambiguous) {
-      throw new Error('Ambiguous dashboard project registration for path; pass --project ID explicitly.');
-    }
-    if (!resolved.registered || !resolved.project) {
-      return { published: false, skipped: true, reason: 'unregistered' };
-    }
-    projectId = resolved.project.id;
-  }
-
+  const projectId = publishProject(registry, values);
+  if (!projectId) return unregistered;
   let worktreeKey;
   if (values.worktree !== undefined) {
     const inspected = registry.inspectWorktree(values.worktree, projectId);

@@ -19,7 +19,7 @@ const goal = (text: string) => `## Goal\n\n${text}`;
 export const TIMELINE_PLANS: DemoPlan[] = [
   {
     name: "checkout", title: "Saved carts & express checkout", state: "active", body: goal("People can save a cart and pay in two taps."),
-    slices: [...earlier(6, 0), active("Wallet tokenization fallback and retry ledger", -99, [task("Opus 5.5", "claude", "Implementation", -99)])],
+    slices: [...earlier(6, 0), active("Wallet tokenization fallback and retry ledger", -99, [task("Opus 5.5", "claude", "Implementation", -99)], { reports: [[-109, "queued"]] })],
   },
   {
     name: "media", title: "Media library uploads & theme kit", state: "active", body: goal("Projects share images and one theme."),
@@ -30,9 +30,9 @@ export const TIMELINE_PLANS: DemoPlan[] = [
         text: "Saved projects get content-addressed asset storage with authenticated upload, list, fetch and delete routes, strict quota, and reference-in-use enforcement.",
       }),
       active("Theme kit token editor with live preview", -64, [task("Sol", "codex", "Implementation", -64, -14), task("Sonnet 5.5", "claude", "Review", -14)]),
-      active("Asset propagation across duplicate and template flows", -50, [task("Gemini 3", "antigravity", "Implementation", -50, -22)], { dependsOn: [2] }),
-      waiting("Admin storage telemetry dashboard", [2]),
-      waiting("Bulk import from archive", [4]),
+      active("Asset propagation across duplicate and template flows", -50, [task("Gemini 3", "antigravity", "Implementation", -50, -22)], { dependsOn: [2], reports: [[-22, "ci"]] }),
+      active("Admin storage telemetry dashboard", -20, [], { reports: [[-20, "queued"]] }),
+      active("Bulk import from archive", -20, []),
     ],
   },
   {

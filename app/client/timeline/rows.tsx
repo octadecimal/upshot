@@ -2,7 +2,7 @@ import { memo, type ReactNode, useId } from "react";
 
 import type { Task } from "../../shared/project.ts";
 import {
-  activeSlices, flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, showsTasks, type SliceNode,
+  flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, showsTasks, type SliceNode,
 } from "../../shared/timeline/index.ts";
 import { ProviderMark } from "../ui/index.ts";
 import { BlipLane, PlanLine, PlanPreview, SliceLane, TaskLane } from "./bars.tsx";
@@ -11,7 +11,7 @@ import { Pips, Ring, STAGE_COLORS } from "./marks.tsx";
 import { useMoving } from "./moving.tsx";
 import { nameIn, type Selection } from "./selection.ts";
 import type { ViewChoice } from "./view.ts";
-import { duration, phasesInWords, quietWords, stageWord, statusDetail, taskStatus, type Zone } from "./words.ts";
+import { duration, phasesInWords, quietWords, breakdown, stageWord, statusDetail, taskStatus, type Zone } from "./words.ts";
 
 /** Which rows the person opened or closed, or a selection opened, by the same names as a selection. The others are as they come. */
 export type Opened = Readonly<Partial<Record<string, boolean>>>;
@@ -117,7 +117,7 @@ function Row({ item, isSelected, isMarked = isSelected, title, below, mark = nul
         {mark}
         <div className={isTask ? "flex min-w-0 items-baseline gap-1.5" : "min-w-0 flex-1"}>
           <button aria-describedby={`${id}-status`} aria-pressed={isSelected} className="tl-select" data-select={item} title={title} type="button">{title}</button>
-          <div className="truncate text-2xs text-dim">{below}</div>
+          <div className={look === "plan" ? "text-2xs text-sub" : "truncate text-2xs text-dim"}>{below}</div>
         </div>
       </div>
       {lane}
@@ -141,7 +141,7 @@ function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor
   return (
     <li className="tl-group">
       <Row
-        below={<>{activeSlices(node)} active · {total} {total === 1 ? "slice" : "slices"}{isOpen ? null : <LeftOut slices={slices} />}</>}
+        below={<>{breakdown(node)}{isOpen ? null : <LeftOut slices={slices} />}</>}
         depth={0}
         isSelected={isSelected}
         item={`plan:${name}`}

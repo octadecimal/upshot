@@ -1,38 +1,31 @@
-import type { AvailableProject, Slice, Task } from "../../shared/project.ts";
+import type { AvailableProject, Slice } from "../../shared/project.ts";
 import { useInbox } from "../data/index.ts";
-import { isRunning, waitingOn } from "../../shared/timeline/index.ts";
-import { type Stage, StageMark } from "../ui/index.ts";
+import { currentStage, waitingOn } from "../../shared/timeline/index.ts";
+import { type Stage, StageMark, stageName } from "../ui/index.ts";
 import { type SliceStatus, sliceStatus } from "./slices.ts";
 
-const STATUSES: Readonly<Record<SliceStatus, { name: string; color: string; stage: Stage }>> = {
-  "in progress": { name: "In progress", color: "text-mint", stage: "implementation" },
-  ready: { name: "Ready", color: "text-ink", stage: "not-started" },
-  blocked: { name: "Blocked", color: "text-amber", stage: "waiting" },
-  proposed: { name: "Proposed", color: "text-sub", stage: "not-started" },
-  merged: { name: "Merged", color: "text-merged", stage: "merged" },
-  "not kept": { name: "Not kept", color: "text-dim", stage: "not-started" },
-  superseded: { name: "Superseded", color: "text-dim", stage: "not-started" },
+const STATUSES: Readonly<Record<SliceStatus, { name: string; stage: Stage }>> = {
+  "in progress": { name: "In progress", stage: "implementation" },
+  ready: { name: "Ready", stage: "not-started" },
+  blocked: { name: "Blocked", stage: "waiting" },
+  proposed: { name: "Proposed", stage: "not-started" },
+  merged: { name: "Merged", stage: "merged" },
+  "not kept": { name: "Not kept", stage: "not-started" },
+  superseded: { name: "Superseded", stage: "not-started" },
 };
 
-const PHASES: Readonly<Record<Task["role"], { stage: Stage; name: string } | null>> = {
-  Planning: { stage: "planning", name: "planning" },
-  Implementation: { stage: "implementation", name: "implementation" },
-  Review: { stage: "review", name: "review" },
-  Session: null,
-};
-
-/** A slice's state, in a shape and in words. A slice in progress also says which phase runs now. */
-export function StatusTag({ slice, project, isShort = false }: { slice: Slice; project: AvailableProject; /** Leaves the phase's word to the shape, where there is no room for it. */ isShort?: boolean }) {
+/** Plan filters use recorded status. The mark shows what is happening now. */
+export function StatusTag({ slice, project }: { slice: Slice; project: AvailableProject }) {
   const wait = waitingOn(useInbox()?.data ?? null, project.id, slice);
-  const { tasks } = project;
   const status = sliceStatus(slice);
-  const { name, color, stage } = wait === null ? STATUSES[status] : { name: wait.label, color: "text-amber", stage: "waiting" as const };
-  const running = wait === null && status === "in progress" ? tasks.findLast((task) => task.sliceRef === slice.ref && isRunning(task)) : undefined;
-  const phase = running === undefined ? null : PHASES[running.role];
+  const current = currentStage(project, slice).stage;
+  const phase = current === "closed" || current === "not-started" ? null : current;
+  const stage = wait ? "waiting" : phase ?? STATUSES[status].stage;
+  const name = wait?.label ?? (phase === null ? STATUSES[status].name : stageName(phase));
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold phone:text-compact ${color}`}>
-      <span aria-hidden="true" className="inline-flex"><StageMark stage={phase?.stage ?? stage} /></span>
-      <span>{name}{phase === null ? null : <span className={isShort ? "sr-only" : undefined}> · {phase.name}</span>}</span>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-sub phone:text-compact">
+      <span aria-hidden="true" className="inline-flex"><StageMark stage={stage} /></span>
+      <span>{name}</span>
     </span>
   );
 }
@@ -52,11 +45,16 @@ const PIPS: Readonly<Record<SliceStatus, string>> = {
 };
 
 /** A square for each slice of a plan, beside the words that say the same. */
-export function Pips({ slices, projectId }: { slices: readonly Slice[]; projectId: string }) {
+export function Pips({ slices, project }: { slices: readonly Slice[]; project: AvailableProject }) {
   const inbox = useInbox()?.data ?? null;
   return <span aria-hidden="true" className="flex flex-none flex-wrap gap-0.75 empty:hidden">{slices.map((slice) => {
-    const wait = waitingOn(inbox, projectId, slice);
-    return <i key={slice.ref} className={`size-2 rounded-xs ${wait ? "hatched border border-amber" : PIPS[sliceStatus(slice)]}`} title={wait?.label} />;
+    const wait = waitingOn(inbox, project.id, slice);
+    const stage = currentStage(project, slice).stage;
+    const fill = stage === "closed" || stage === "not-started" ? PIPS[sliceStatus(slice)] : {
+      waiting: "hatched border border-amber", queued: "border border-dashed border-sub", unknown: "border border-dim",
+      failed: "bg-rose", implementation: "bg-mint", planning: "bg-silver", review: "bg-sky", merged: "bg-merged",
+    }[stage];
+    return <i key={slice.ref} className={`size-2 rounded-xs ${wait ? "hatched border border-amber" : fill}`} title={wait?.label} />;
   })}</span>;
 }
 

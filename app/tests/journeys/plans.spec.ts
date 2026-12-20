@@ -48,8 +48,8 @@ test("the list groups slices by plan and leaves out merged ones until they are a
   await page.goto(`/list?project=${atlas}`);
   await expect(title(page)).toHaveText("List");
   const plan = main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Offline sync and conflict handling" }) });
-  await expect(plan).toContainText("1 of 5 merged · 3 in progress");
-  await expect(slice(plan, "sync/2")).toContainText("In progress · review");
+  await expect(plan).toContainText("1 of 5 merged · 3 running");
+  await expect(slice(plan, "sync/2")).toContainText("Reviewing");
   await expect(slice(plan, "sync/3")).toContainText("Waiting on you");
   await expect(slice(plan, "sync/5")).toContainText("Blocked");
   await expect(slice(plan, "sync/1")).toBeHidden();
@@ -344,7 +344,7 @@ test.describe("on a phone", () => {
     const project = (name: string) => main(page).locator("section").filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
     await expect(project("Atlas")).toContainText("5 pieces of work in the last 2 hours");
     const plan = (name: string) => main(page).getByRole("link").filter({ has: page.getByRole("heading", { name }) });
-    await expect(plan("Offline sync and conflict handling")).toContainText(/1 of 5 merged · 3 active.*1 question.*2 comments.*Also in sync-3/);
+    await expect(plan("Offline sync and conflict handling")).toContainText(/1 of 5 merged · 3 running.*1 question.*2 comments.*Also in sync-3/);
     await expect(plan("Search index rebuild")).toContainText("Quiet task");
     await expect(plan("Webhook delivery retries")).toContainText(/Proposed · not started.*New plan.*Only in plan-hooks/);
     await expect(main(page)).toContainText("Test key scopes before slice 2 goes on");

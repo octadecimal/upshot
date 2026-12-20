@@ -78,12 +78,14 @@ async function drag(page: Page, over: Locator, from: number, to: number): Promis
 test("the Timeline shows each plan's slices with their phases, and every choice is accessible and fits @smoke", async ({ page }, { project }) => {
   test.slow();
   await open(page);
-  await expect(row(page, STORE)).toContainText(/#2 · 2 tasks.*Implementation.*1h 51m/);
+  await expect(row(page, STORE)).toContainText(/#2 · 2 tasks.*Building.*1h 51m/);
   await expect(row(page, PROPAGATION)).toContainText(/a long wait.*Waiting.*50m/);
-  await expect(row(page, /^Media library/)).toContainText(/3 active · 6 slices.*1\/6 merged/);
+  await expect(row(page, /^Media library/)).toContainText(/1 building · 1 reviewing · 1 queued · 1 waiting · 1 unknown · 1 merged.*1\/6 merged/);
   await expect(row(page, "Flake triage report")).toContainText("Not started");
-  await expect(title(page, STORE)).toHaveAccessibleDescription("Implementation 1h 51m");
-  await expect(row(page, STORE)).toContainText("Planning from Fri 18 Dec, 17:57 to 18:09. Implementation since Fri 18 Dec, 18:09.");
+  await expect(row(page, "Admin storage telemetry dashboard").locator(".tl-dashed")).toHaveCount(1);
+  await expect(row(page, "Bulk import from archive").locator(".tl-hint")).toHaveText("Unknown");
+  await expect(title(page, STORE)).toHaveAccessibleDescription("Building 1h 51m");
+  await expect(row(page, STORE)).toContainText("Planning from Fri 18 Dec, 17:57 to 18:09. Building since Fri 18 Dec, 18:09.");
   for (const width of WIDTHS[project.name] ?? []) {
     await page.setViewportSize({ width, height: 900 });
     for (const names of [[], ["Flat", "24h"], [/^Merged/, "All", "Model"], ["By plan", "Plan", "Close all rows"], ["Open all rows"]]) {
@@ -102,20 +104,20 @@ test("each mark has one meaning: stripes wait, a cap grows, a fade goes on, and 
   await expect(bars(PROPAGATION)).toHaveCount(2);
   await expect(bars(PROPAGATION).nth(0)).toHaveClass(/tl-solid/);
   await expect(bars(PROPAGATION).nth(1)).toHaveClass(/tl-hatched/);
-  await expect(bars(PROPAGATION).nth(1)).toHaveText("Waiting · 22m");
+  await expect(bars(PROPAGATION).nth(1)).toHaveText("Waiting on CI · 22m");
   await expect(page.locator(".tl-hatched[data-cap]"), "nothing that waits grows").toHaveCount(0);
   await expect(page.locator(".tl-hatched:not([data-phase=waiting])")).toHaveCount(0);
   await expect(bars(STORE)).toHaveAttribute("data-cap", "live");
   await expect(bars(STORE), "it began before the window").toHaveAttribute("data-cut", "start");
   await expect(bars(REPLAYS)).toHaveAttribute("data-cut", "");
-  await expect(bars(REPLAYS)).toHaveText("Implementation · 9m");
+  await expect(bars(REPLAYS)).toHaveText("Building · 9m");
 
   // Nine minutes of a window of 30, which has a little room after now.
   const [whole, bar] = [await column(page), await boxOf(bars(REPLAYS), "the bar")];
   expect((bar.x - whole.x) / whole.width).toBeCloseTo(21 / 30 / 1.045, 2);
   expect((bar.x + bar.width - whole.x) / whole.width).toBeCloseTo(1 / 1.045, 2);
 
-  await expect(legend(page).getByRole("listitem")).toHaveText(["Planning", "Implementation", "Review", "Ad-hoc session", "Waiting", "Merged", "Running now"]);
+  await expect(legend(page).getByRole("listitem")).toHaveText(["Planning", "Building", "Reviewing", "Queued", "Unknown", "Ad-hoc session", "Waiting", "Merged", "Running now"]);
   expect(await animationOf(page, "checkout/7")).toBe("live");
   editTask(demo, "checkout-7-1", { quietSince: ago(31), reportedAt: ago(31) });
   await expect(bars(WALLET)).toHaveAttribute("data-cap", "quiet");
@@ -147,12 +149,12 @@ test("a slice that failed, was dropped or lost its task says so with a shape and
       .map((task): Task => task.sliceRef === "playtest/2" ? { ...task, state: "failed", active: false, endedAt: ago(2) } : task),
   }));
   await open(page);
-  for (const [name, stage, word] of [[REPLAYS, "failed", "Failed"], ["Cascade drop animation timing verifier", "in-progress", "In progress"], ["Flake triage report", "closed", "Not kept"]] as const) {
+  for (const [name, stage, word] of [[REPLAYS, "failed", "Failed"], ["Cascade drop animation timing verifier", "unknown", "Unknown"], ["Flake triage report", "closed", "Not kept"]] as const) {
     await expect(row(page, name)).toContainText(word);
     await expect(row(page, name).locator("[data-ring]")).toHaveAttribute("data-ring", stage);
   }
   await expect(row(page, REPLAYS).locator(".tl-bar")).toHaveClass(/tl-low/);
-  await expect(row(page, "Cascade drop animation timing verifier").locator(".tl-bar")).toHaveClass(/tl-outlined/);
+  await expect(row(page, "Cascade drop animation timing verifier").locator(".tl-hint[data-unknown=true]")).toHaveText("Unknown");
   await expect(row(page, /^Playtest harness/).locator("[data-stage]")).toHaveCount(3);
   await expectSound(page, "slices that ended badly");
 });
@@ -186,7 +188,7 @@ test("a closed plan draws a lane for up to six slices, and an open one only a li
       slices: [...slices.filter((slice) => slice.plan !== "engine.md"), ...refs.map((ref) => aSlice(ref, { startedAt: ago(9) }))],
       tasks: [...tasks.filter(({ sliceRef }) => sliceRef?.startsWith("engine/") !== true), ...refs.map((sliceRef) => aTask(sliceRef.replace("/", "-"), { sliceRef, startedAt: ago(9), reportedAt: ago(1) }))],
     }));
-    await expect(plan).toContainText(`${String(count)} active`);
+    await expect(plan).toContainText(`${String(count)} building`);
     expect(await lanes()).toBe(drawn);
   }
   await expect(plan).toContainText("2 more not drawn");

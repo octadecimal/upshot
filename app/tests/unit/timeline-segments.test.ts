@@ -5,12 +5,12 @@ import type { Slice, Task } from "../../shared/project.ts";
 import { isLongWait, type Segment, showsTasks, sliceSegments, stageOf, waitedFor, waitsOf, workedFor } from "../../shared/timeline/index.ts";
 import { anInbox, aQuestion, aReply, aSlice, at, aTask, done, MINUTE, NOON } from "./timeline-fixture.ts";
 
-const segments = (slice: Slice, tasks: Task[], assignments: Parameters<typeof sliceSegments>[2] = "available") => sliceSegments(slice, tasks, assignments);
+const segments = sliceSegments;
 const clock = (time: number) => time === Infinity ? "…" : new Date(time).toISOString().slice(11, 16);
 const drawn = (list: readonly Segment[]) => list.map(({ phase, from, to }) => `${phase} ${clock(from)}-${clock(to)}`);
 const phases = (list: readonly Segment[]) => list.map(({ phase }) => phase);
 
-test("where tasks overlap, review comes before implementation, planning and a failure", () => {
+test("where tasks overlap, implementation comes before review, planning and a failure", () => {
   const list = segments(aSlice("alpha/1"), [
     done("p", "09:50", "10:05", { role: "Planning" }),
     done("i", "10:00", "10:30"),
@@ -20,7 +20,7 @@ test("where tasks overlap, review comes before implementation, planning and a fa
     aTask("s", { role: "Session", source: "t3", startedAt: at("10:45") }),
   ]);
   assert.deepEqual(drawn(list), [
-    "planning 09:50-10:00", "implementation 10:00-10:15", "review 10:15-10:25", "implementation 10:25-10:30", "failed 10:30-10:40",
+    "planning 09:50-10:00", "implementation 10:00-10:30", "failed 10:30-10:40",
   ]);
   assert.equal(workedFor(list, NOON), 40 * MINUTE, "what failed is not counted as work");
   // It ended with a failure, so it does not wait for anyone.
@@ -28,46 +28,56 @@ test("where tasks overlap, review comes before implementation, planning and a fa
   assert.equal(stageOf(aSlice("alpha/1"), [], list).stage, "failed");
 });
 
-test("a slice waits from its last finished task until now, and a long wait stands out", () => {
-  const waiting = segments(aSlice("alpha/1"), [done("c", "11:30", "11:40")]);
+test("a slice waits after a report, and a long wait stands out", () => {
+  const wait = (from: string, to: string) => sliceSegments(aSlice("alpha/1"), [done("c", from, to)], [], [
+    { sliceRef: "alpha/1", state: "ci", at: Date.parse(at(to)) },
+  ]);
+  const waiting = wait("11:30", "11:40");
   assert.deepEqual(drawn(waiting), ["implementation 11:30-11:40", "waiting 11:40-…"]);
   assert.equal(waitedFor(waiting, NOON), 20 * MINUTE);
   assert.ok(isLongWait(waiting, NOON));
   // Less than a quarter of an hour is long when the work before it was shorter.
-  const short = segments(aSlice("alpha/1"), [done("c", "11:45", "11:50")]);
+  const short = wait("11:45", "11:50");
   assert.equal(workedFor(short, NOON), 5 * MINUTE);
   assert.ok(isLongWait(short, NOON));
-  assert.ok(!isLongWait(segments(aSlice("alpha/1"), [done("c", "11:30", "11:50")]), NOON));
+  assert.ok(!isLongWait(wait("11:30", "11:50"), NOON));
 });
 
-test("a slice is only called waiting when what is known of its tasks is current and complete", () => {
+test("a gap never implies a wait", () => {
   const finished = done("c", "11:00", "11:20");
-  assert.ok(phases(segments(aSlice("alpha/1"), [finished])).includes("waiting"));
-  const cases: [string, Slice, Task[], Parameters<typeof sliceSegments>[2]][] = [
-    ["old assignments", aSlice("alpha/1"), [finished], "stale"],
-    ["no assignments", aSlice("alpha/1"), [finished], "unavailable"],
-    ["a finished task that nothing verifies", aSlice("alpha/1"), [{ ...finished, evidence: "unverified" }], "available"],
-    ["a later task that runs", aSlice("alpha/1"), [finished, aTask("r", { role: "Review", startedAt: at("11:25") })], "available"],
-    ["a task that failed without a start", aSlice("alpha/1"), [finished, aTask("f", { state: "failed", endedAt: at("11:30") })], "available"],
-    ["a task that was cancelled without any time", aSlice("alpha/1"), [finished, aTask("f", { state: "cancelled" })], "available"],
-    ["an earlier task with an old report", aSlice("alpha/1"), [finished, aTask("s", { evidence: "stale", startedAt: at("10:50"), reportedAt: at("11:10") })], "available"],
-    ["an earlier task that nothing verifies", aSlice("alpha/1"), [finished, aTask("u", { evidence: "unverified", startedAt: at("10:50") })], "available"],
-    ["a task that did not say when it ended", aSlice("alpha/1"), [{ ...finished, endedAt: null }], "available"],
-    ["a slice that nobody authorized", aSlice("alpha/1", { state: "proposed" }), [finished], "available"],
-    ["a slice that was given up", aSlice("alpha/1", { state: "not kept" }), [finished], "available"],
-  ];
-  for (const [name, slice, tasks, assignments] of cases) assert.ok(!phases(segments(slice, tasks, assignments)).includes("waiting"), name);
+  assert.ok(!phases(segments(aSlice("alpha/1"), [finished])).includes("waiting"));
+  assert.deepEqual(drawn(segments(aSlice("alpha/1"), [finished, done("b", "11:30", "11:40")])),
+    ["implementation 11:00-11:20", "implementation 11:30-11:40"]);
 });
 
-test("a merged slice ends at its merge, with the wait before it", () => {
+test("a ten minute queue ends when work starts and overlaps count only once", () => {
+  const slice = aSlice("alpha/1");
+  const tasks = [
+    aTask("b", { startedAt: at("11:55") }), aTask("b2", { startedAt: at("11:56") }),
+    aTask("r", { role: "Review", startedAt: at("11:57") }),
+  ];
+  const list = sliceSegments(slice, tasks, [], [{ sliceRef: slice.ref, state: "queued", at: Date.parse(at("11:45")) }]);
+  assert.deepEqual(drawn(list), ["queued 11:45-11:55", "implementation 11:55-…"]);
+  assert.equal(workedFor(list, NOON), 5 * MINUTE);
+  assert.equal(stageOf(slice, tasks, list).stage, "implementation");
+});
+
+test("a merge ends an explicit wait at the Git milestone", () => {
+  const slice = aSlice("alpha/1", { state: "merged", mergedAt: at("11:40") });
+  const list = sliceSegments(slice, [], [], [{ sliceRef: slice.ref, state: "approval", at: Date.parse(at("11:10")) }]);
+  assert.deepEqual(drawn(list), ["waiting 11:10-11:40"]);
+  assert.equal(stageOf(slice, [], list).stage, "merged");
+});
+
+test("a merged slice ends at its merge, without inventing a wait", () => {
   const tasks = [done("i", "10:00", "10:30"), done("r", "10:30", "10:40", { role: "Review" })];
   const slice = (mergedAt: string | null) => aSlice("alpha/1", { state: "merged", mergedAt, mergePr: 41 });
-  assert.deepEqual(drawn(segments(slice(at("11:00")), tasks)), ["implementation 10:00-10:30", "review 10:30-10:40", "waiting 10:40-11:00"]);
+  assert.deepEqual(drawn(segments(slice(at("11:00")), tasks)), ["implementation 10:00-10:30", "review 10:30-10:40"]);
   assert.deepEqual(drawn(segments(slice(at("10:40")), tasks)), ["implementation 10:00-10:30", "review 10:30-10:40"], "no wait when the merge followed at once");
   assert.deepEqual(drawn(segments(slice(at("10:35")), [...tasks, done("late", "10:50", "10:55")])), ["implementation 10:00-10:30", "review 10:30-10:35"]);
   assert.deepEqual(drawn(segments(slice(null), tasks)), ["implementation 10:00-10:30", "review 10:30-10:40"], "nobody knows when it merged");
   const old = [done("o", "10:00", "10:20", { evidence: "stale" })];
-  assert.deepEqual(drawn(segments(slice(at("11:00")), old, "stale")), ["implementation 10:00-10:20"]);
+  assert.deepEqual(drawn(segments(slice(at("11:00")), old)), ["implementation 10:00-10:20"]);
 });
 
 test("a merged slice without recorded tasks is drawn from its start to its merge, or only at its merge", () => {
@@ -78,10 +88,9 @@ test("a merged slice without recorded tasks is drawn from its start to its merge
   assert.equal(stageOf(slice(null, null), [], []).stage, "merged");
 });
 
-test("a slice in progress without a recorded task is drawn from its start until now", () => {
+test("a slice in progress without a recorded task has no timed bar", () => {
   const list = segments(aSlice("alpha/1", { startedAt: at("11:45") }), []);
-  assert.deepEqual(drawn(list), ["in-progress 11:45-…"]);
-  assert.equal(list[0]?.isGrowing, false, "nothing says that a task runs");
+  assert.deepEqual(drawn(list), []);
   assert.equal(workedFor(list, NOON), 0);
   assert.deepEqual(segments(aSlice("alpha/1"), []), [], "without a start there is nothing to draw");
   assert.deepEqual(segments(aSlice("alpha/1", { state: "authorized", startedAt: at("11:45") }), []), []);
@@ -104,7 +113,7 @@ test("one phase stays one segment while its tasks and models change", () => {
 });
 
 test("a task with an old report ends at that report, and one that nothing verifies is not drawn", () => {
-  const stale = segments(aSlice("alpha/1"), [aTask("s", { evidence: "stale", startedAt: at("11:35"), reportedAt: at("11:50") })], "stale");
+  const stale = segments(aSlice("alpha/1"), [aTask("s", { evidence: "stale", startedAt: at("11:35"), reportedAt: at("11:50") })]);
   assert.deepEqual(drawn(stale), ["implementation 11:35-11:50"]);
   assert.equal(stale[0]?.isGrowing, false);
   assert.deepEqual(segments(aSlice("alpha/1", { state: "authorized" }), [aTask("u", { evidence: "unverified", startedAt: at("11:45") })]), []);
@@ -122,7 +131,7 @@ test("a slice with an open question waits from when it was asked, and the words 
   const slice = aSlice("alpha/1", { startedAt: at("11:00") });
   const tasks = [aTask("t", { startedAt: at("11:10") })];
   const ask = (changes = {}, replies: Parameters<typeof anInbox>[1] = []) =>
-    sliceSegments(slice, tasks, "available", waitsOf(anInbox([aQuestion(1, "alpha/1", "11:40", changes)], replies), "a".repeat(64)).get("alpha/1"));
+    sliceSegments(slice, tasks, waitsOf(anInbox([aQuestion(1, "alpha/1", "11:40", changes)], replies), "a".repeat(64)).get("alpha/1"));
   const open = ask();
   assert.deepEqual(drawn(open), ["implementation 11:10-11:40", "waiting 11:40-…"]);
   assert.deepEqual(stageOf(slice, tasks, open), { stage: "waiting", since: Date.parse(at("11:40")), waitsFor: "you" });
@@ -140,9 +149,9 @@ test("a question without a slice, of another project, or on a finished slice mak
   assert.equal(waitsOf(anInbox([aQuestion(1, "alpha/1", "11:40")]), "b".repeat(64)).size, 0);
   assert.equal(waitsOf(null, "a".repeat(64)).size, 0);
   const waits = waitsOf(anInbox([aQuestion(1, "alpha/1", "11:40")]), "a".repeat(64)).get("alpha/1");
-  for (const state of ["superseded", "merged"] as const) assert.deepEqual(sliceSegments(aSlice("alpha/1", { state }), [], "available", waits), [], state);
-  const before = sliceSegments(aSlice("alpha/1", { startedAt: at("11:00") }), [], "available", waits);
-  assert.deepEqual(drawn(before), ["in-progress 11:00-11:40", "waiting 11:40-…"]);
+  for (const state of ["superseded", "merged"] as const) assert.deepEqual(sliceSegments(aSlice("alpha/1", { state }), [], waits), [], state);
+  const before = sliceSegments(aSlice("alpha/1", { startedAt: at("11:00") }), [], waits);
+  assert.deepEqual(drawn(before), ["waiting 11:40-…"]);
 });
 
 test("a stage says what happens now, and history alone has no current phase", () => {
@@ -150,9 +159,9 @@ test("a stage says what happens now, and history alone has no current phase", ()
   const finished = done("c", "11:00", "11:20", { evidence: "stale" });
   assert.equal(stage(aSlice("alpha/1", { state: "authorized" }), []), "not-started");
   assert.equal(stage(aSlice("alpha/1", { state: "proposed" }), [finished]), "not-started");
-  assert.equal(stage(aSlice("alpha/1"), []), "in-progress");
-  assert.equal(stage(aSlice("alpha/1"), [finished]), "in-progress");
-  assert.equal(stage(aSlice("alpha/1", { state: "authorized" }), [finished]), "in-progress");
+  assert.equal(stage(aSlice("alpha/1"), []), "unknown");
+  assert.equal(stage(aSlice("alpha/1"), [finished]), "unknown");
+  assert.equal(stage(aSlice("alpha/1", { state: "authorized" }), [finished]), "unknown");
   assert.equal(stage(aSlice("alpha/1"), [aTask("p", { role: "Planning", startedAt: at("11:54") })]), "planning");
   assert.equal(stage(aSlice("alpha/1"), [aTask("r", { role: "Review" })]), "review", "it runs, though nobody knows since when");
   assert.equal(stage(aSlice("alpha/1", { state: "merged" }), [aTask("r")]), "merged");

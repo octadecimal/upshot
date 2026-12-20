@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { sliceReportSchema, type SliceReport } from '../../shared/project.ts';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,6 +52,7 @@ export interface Attempt {
   note?: string;
   noteAt?: number;
   learning?: { summary: string; detail?: string };
+  queuedAt?: number;
   startedAt?: number;
   endedAt?: number;
   prOpenedAt?: number;
@@ -251,7 +254,19 @@ export function sanitizeAttempt(input: unknown, observedAt: number, now: number)
   }
   const poolIds = arraySchema.safeParse(record['poolIds']).data;
   if (poolIds) attempt.poolIds = poolIds.filter(id => matches(id, tokenPattern));
+  const queuedAt = record['queuedAt'];
+  if (isTime(queuedAt, observedAt)) attempt.queuedAt = queuedAt;
+  else if (attempt.state === 'reserved' || attempt.state === 'pending') attempt.queuedAt = observedAt;
   return attempt;
+}
+
+function reportsOf(value: unknown, now: number) {
+  if (value === undefined) return [];
+  const reports = z.array(sliceReportSchema.strict()).parse(value);
+  if (reports.some(report => !sliceRefPattern.test(report.sliceRef) || report.at > now)) {
+    throw new Error('Invalid slice report.');
+  }
+  return reports;
 }
 
 function readRun(path: string, projectId: string, runId: string, now: number) {
@@ -274,7 +289,7 @@ function readRun(path: string, projectId: string, runId: string, now: number) {
     }
     return { ...sanitizeAttempt(record, record['observedAt'], now), firstObservedAt: record['firstObservedAt'] };
   });
-  return { observedAt: input['observedAt'], assignments };
+  return { observedAt, assignments, reports: reportsOf(input['reports'], now) };
 }
 
 function earliestEpochMs(a: number | undefined, b: number | undefined) {
@@ -305,6 +320,8 @@ export function mergeAttempt(attempts: Map<string, ObservedAttempt>, next: Obser
     }
     for (const field of CARRY_FORWARD_FIELDS) carry(field, previous[field]);
   }
+  const queuedAt = earliestEpochMs(previous.queuedAt, next.queuedAt);
+  if (queuedAt !== undefined && queuedAt <= merged.observedAt) merged.queuedAt = queuedAt;
   merged.firstObservedAt = Math.min(previous.firstObservedAt, next.firstObservedAt);
   const milestoneFields: readonly ('prOpenedAt' | 'ciGreenAt')[] = ['prOpenedAt', 'ciGreenAt'];
   for (const field of milestoneFields) {
@@ -417,6 +434,7 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
   const project = registry.list().find(entry => entry.id === input['projectId']);
   if (!project) throw new Error('Dashboard publication requires a registered project ID.');
   const { runId, observedAt: publicationAt } = input;
+  const reports = reportsOf(input['reports'], publicationAt);
   const updates = records.map(value => {
     const record = recordSchema.safeParse(value).data;
     if (!record) {
@@ -479,12 +497,18 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
         }
       }
     }
-    const observedAt = Math.max(publicationAt, previous?.observedAt ?? 0);
+    // A coordinator transition is independent of the worker clock.
+    const reportOnly = reports.length > 0 && updates.length === 0;
+    const observedAt = reportOnly ? previous?.observedAt ?? 0 : Math.max(publicationAt, previous?.observedAt ?? 0);
+    const history = previous?.reports ?? [];
+    for (const report of reports) {
+      if (!history.some(old => old.sliceRef === report.sliceRef && old.at === report.at && old.state === report.state)) history.push(report);
+    }
     const assignments = boundSessionAttempts([...attempts.values()], now);
     writePrivate(path, JSON.stringify({
-      version: 1, projectId: project.id, runId, observedAt, assignments,
+      version: 1, projectId: project.id, runId, observedAt, assignments, ...(history.length ? { reports: history } : {}),
     }));
-    const result: Publication = { projectId: project.id, runId, observedAt };
+    const result: Publication = { projectId: project.id, runId, observedAt: reportOnly ? publicationAt : observedAt };
     if (config.removeAttemptIds || skipIfNoop) {
       result.removed = removed;
       result.written = true;
@@ -497,6 +521,7 @@ function readProject(store: string, projectId: string, now: number) {
   const directory = projectDirectory(store, projectId);
   if (!directory) return undefined;
   const attempts = new Map<string, ObservedAttempt>();
+  const histories = new Map<string, SliceReport[][]>();
   let observedAt;
   for (const name of readdirSync(directory).filter(name => filePattern.test(name)).sort()) {
     try {
@@ -507,6 +532,9 @@ function readProject(store: string, projectId: string, now: number) {
         return previous !== undefined && previous.id !== record.id;
       })) continue;
       for (const record of run.assignments) mergeAttempt(attempts, record);
+      for (const [ref, events] of Map.groupBy(run.reports, report => report.sliceRef)) {
+        histories.set(ref, [...histories.get(ref) ?? [], events.sort((a, b) => a.at - b.at)]);
+      }
       observedAt = Math.max(observedAt ?? 0, run.observedAt);
     } catch {
       // A missing, unreadable or incompatible run cannot verify activity.
@@ -514,7 +542,12 @@ function readProject(store: string, projectId: string, now: number) {
   }
   if (observedAt === undefined) return undefined;
   const assignments = [...attempts.values()].sort(compareAttempts);
-  return { id: projectId, observedAt, assignments, assignmentsComplete: false };
+  // Each run owns the slice from its first report until another run takes over.
+  const reports = [...histories.values()].flatMap(runs => {
+    runs.sort((a, b) => (a[0]?.at ?? 0) - (b[0]?.at ?? 0));
+    return runs.flatMap((events, i) => events.filter(event => event.at < (runs[i + 1]?.[0]?.at ?? Infinity)));
+  });
+  return { id: projectId, observedAt, assignments, assignmentsComplete: false, ...(reports.length ? { reports } : {}) };
 }
 
 export function readObservations(store: string, entries: readonly Pick<RegistryEntry, 'id'>[], now: number) {

@@ -1,6 +1,6 @@
 import { longDuration } from "../../shared/duration.ts";
 import type { Task } from "../../shared/project.ts";
-import { type Count, type Gap, isInside, isRunning, type Mark, MINUTE, type Phase, type Pin, type SliceNode, type Span, spanOf, type Tick, type TimeWindow, waitingLabel, type WaitsFor } from "../../shared/timeline/index.ts";
+import { type Count, type Gap, isInside, isRunning, type Mark, MINUTE, type Phase, type PlanNode, type Pin, type SliceNode, type Span, spanOf, type Tick, type TimeWindow, waitingLabel, type WaitsFor } from "../../shared/timeline/index.ts";
 
 export type Zone = "local" | "utc";
 
@@ -56,12 +56,16 @@ export function axisWords({ time, isMidnight }: Tick, step: number, zone: Zone):
 export function phaseWord(phase: Phase, waitsFor: WaitsFor): string {
   switch (phase) {
     case "planning": return "Planning";
-    case "implementation": return "Implementation";
-    case "review": return "Review";
+    case "implementation": return "Building";
+    case "review": return "Reviewing";
     case "failed": return "Failed";
     case "merged": return "Merged";
-    case "in-progress": return "In progress";
-    case "waiting": return waitsFor === null ? "Waiting" : waitingLabel(waitsFor);
+    case "queued": return "Queued";
+    case "waiting":
+      if (waitsFor === "ci") return "Waiting on CI";
+      if (waitsFor === "dependency") return "Waiting on dependency";
+      if (waitsFor === "approval") return "Waiting on approval";
+      return waitsFor === null ? "Waiting" : waitingLabel(waitsFor);
   }
 }
 
@@ -69,15 +73,24 @@ export function phaseWord(phase: Phase, waitsFor: WaitsFor): string {
 export function stageWord({ stage, waitsFor, slice }: Pick<SliceNode, "stage" | "waitsFor" | "slice">): string {
   if (stage === "not-started") return "Not started";
   if (stage === "closed") return slice.state === "superseded" ? "Superseded" : "Not kept";
-  return stage === "review" ? "In review" : phaseWord(stage, waitsFor);
+  return stage === "unknown" ? "Unknown" : phaseWord(stage, waitsFor);
+}
+
+export function breakdown({ counts }: PlanNode): string {
+  const order = ["implementation", "review", "planning", "queued", "waiting", "failed", "unknown", "not-started", "closed", "merged"] as const;
+  return order.flatMap(stage => {
+    const count = counts[stage];
+    const name = stage === "not-started" ? "not started" : stage === "unknown" || stage === "closed" ? stage : phaseWord(stage, null).toLowerCase();
+    return count === undefined ? [] : [String(count) + " " + name];
+  }).join(" · ");
 }
 
 /** How long a slice has taken, or how long ago it ended. */
-export function statusDetail({ stage, segments, mergedAt, slice }: SliceNode, at: number): string {
+export function statusDetail({ stage, segments, mergedAt }: SliceNode, at: number): string {
   const last = segments.at(-1);
   if (stage === "merged") return mergedAt === null ? "–" : `${duration(at - mergedAt)} ago`;
   if ((stage === "failed" || stage === "closed") && last !== undefined) return `${duration(at - last.to)} ago`;
-  const start = segments[0]?.from ?? (slice.startedAt === null ? null : Date.parse(slice.startedAt));
+  const start = stage === "unknown" ? null : segments[0]?.from ?? null;
   return start === null ? "–" : duration(at - start);
 }
 
@@ -142,6 +155,7 @@ export function milestoneWords({ items }: Mark, zone: Zone): string {
 export function taskStatus(task: Task, at: number): string {
   const span = spanOf(task);
   const length = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
+  if (task.state === "reserved" || task.state === "pending") return "Queued";
   if (task.state === "failed" || task.state === "cancelled") return `${task.state === "failed" ? "Failed" : "Cancelled"}${length === null ? "" : ` · ${length}`}`;
   if (!task.active || isRunning(task)) return length ?? (task.active ? "Not started" : "–");
   return task.reportedAt === null || task.evidence === "unverified" ? "Not verified" : `Last seen ${duration(at - Date.parse(task.reportedAt))} ago`;
@@ -149,13 +163,14 @@ export function taskStatus(task: Task, at: number): string {
 
 /** How a task stands, and for how long it worked. */
 export function taskState(task: Task, at: number): { word: string; detail: string | null } {
-  const { state, active, evidence, startedAt, reportedAt } = task;
+  const { state, active, evidence, reportedAt } = task;
   const span = spanOf(task);
   const detail = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
+  if (state === "reserved" || state === "pending") return { word: "Queued", detail: null };
   if (state === "failed") return { word: "Failed", detail };
   if (state === "cancelled") return { word: "Cancelled", detail };
   if (!active) return { word: "Finished", detail };
-  if (isRunning(task)) return startedAt === null ? { word: "Not started", detail: null } : { word: "Running", detail };
+  if (isRunning(task)) return { word: "Running", detail };
   return { word: "Not verified", detail: reportedAt === null || evidence === "unverified" ? null : `last seen ${duration(at - Date.parse(reportedAt))} ago` };
 }
 

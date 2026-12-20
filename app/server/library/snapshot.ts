@@ -3,6 +3,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { sliceReportSchema } from '../../shared/project.ts';
 
 import { sliceFields } from '../plan-tools/index.ts';
 import { capacityEvidence, openLearningStore } from '../routing/index.ts';
@@ -504,8 +505,8 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
     : projectEvidence !== 'current' || source['assignmentsComplete'] === false || hasSessionRecord
         || records.some(record => !assignment(record))
         ? 'partial' : 'available';
-  const tasks = current.map(record => {
-    const task = details.get(record.id) ?? record;
+  const describeTask = (record: AssignmentRecord, historical = false) => {
+    const task = historical ? record : details.get(record.id) ?? record;
     const candidate = candidates.get(record['routeId']);
     const reason = reasons.get(record.id);
     const rawSliceRef = task['sliceRef'] !== undefined ? task['sliceRef'] : record['sliceRef'];
@@ -522,12 +523,12 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
     return {
       ...(isSession ? { id: record.id, kind: 'session' } : {}),
       ...(taskDetails ? {
-        id: record.id, attemptId: nonempty(record['attemptId']), note: nonempty(record['note']), noteAt: iso(record['noteAt']) ?? undefined,
+        queuedAt: iso(record['queuedAt']), id: record.id, attemptId: nonempty(record['attemptId']), note: nonempty(record['note']), noteAt: iso(record['noteAt']) ?? undefined,
       } : {}),
       title: slice?.title ?? nonempty(task['title']) ?? 'Assignment',
       sliceRef,
       status: record.state,
-      active: activeStates.has(record.state),
+      active: !historical && activeStates.has(record.state),
       activityEvidence: evidenceAt(record['observedAt'] ?? source?.['observedAt'], now),
       assignmentObservedAt: iso(record['observedAt']) ?? undefined,
       startedAt: iso(task['startedAt']),
@@ -544,7 +545,13 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
       learning,
       poolIds: poolIds(record['poolIds']),
     };
-  });
+  };
+  const tasks = current.map(record => describeTask(record));
+  const latestById = new Map(validRecords.map(record => [record.id, record]));
+  const previousTasks = taskDetails ? validRecords
+    .filter(record => record['kind'] !== 'session' && latestById.get(record.id) !== record)
+    .map(record => describeTask(record, true)) : [];
+  const reports = z.array(sliceReportSchema).safeParse(source?.['reports']).data;
   const progress = slices && {
     completed: slices.slices.filter(slice => slice.state === 'merged').length, total: slices.slices.length,
     inProgress: slices.slices.filter(slice => slice.state === 'in progress').length,
@@ -552,6 +559,8 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
   return {
     project: {
       id: entry.id, name: entry.name, tasks, progress,
+      ...(previousTasks.length ? { history: previousTasks } : {}),
+      ...(reports?.length ? { reports } : {}),
       activeCount: {
         coverage: assignmentSource === 'available' ? 'complete' : 'incomplete',
         verified: tasks.filter(task => task.active && task.activityEvidence === 'current').length,

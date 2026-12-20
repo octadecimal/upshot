@@ -5,13 +5,13 @@ import { isSession, type Phase, phaseOf, type Provider, providerOf } from "../..
 export type ColorMode = "status" | "model" | "plan";
 
 export const PHASE_COLORS: Readonly<Record<Phase, string>> = {
-  planning: "var(--color-sky)",
+  planning: "var(--color-silver)",
   implementation: "var(--color-mint)",
-  review: "var(--color-violet)",
+  review: "var(--color-sky)",
   failed: "var(--color-rose)",
   waiting: "var(--color-amber)",
   merged: "var(--color-merged)",
-  "in-progress": "var(--color-mint)",
+  queued: "var(--color-sub)",
 };
 export const SESSION_COLOR = "var(--color-violet)";
 /** For work of which nobody knows the model or the plan. */

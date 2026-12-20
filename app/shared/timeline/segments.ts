@@ -1,12 +1,12 @@
 import type { InboxSection } from "../inbox.ts";
-import type { AvailableProject, Slice, Task } from "../project.ts";
+import type { Slice, SliceReport, Task } from "../project.ts";
 import { answeredBy } from "./questions.ts";
 import { before, isRunning, isSession, MINUTE, modelName, type Provider, providerOf, type Span, spanOf, timeOf } from "./work.ts";
 
-/** What a stretch of a slice's time was. `in-progress` means that the plan says so and no task is recorded. */
-export type Phase = "planning" | "implementation" | "review" | "failed" | "waiting" | "merged" | "in-progress";
-/** On whom a slice waits: on the person's answer, or on its agent to read the answer. `null` when only a gap shows that it waits. */
-export type WaitsFor = "you" | "reply" | null;
+/** What a stretch of a slice's time was. */
+export type Phase = "planning" | "implementation" | "review" | "failed" | "waiting" | "merged" | "queued";
+/** On whom a slice waits: on the person's answer, or on its agent to read the answer. A coordinator can also name a blocker. */
+export type WaitsFor = "you" | "reply" | "ci" | "dependency" | "approval" | null;
 
 /** A part of a segment that one model worked on. */
 export interface Run extends Span {
@@ -30,7 +30,7 @@ export interface Wait extends Span {
 }
 
 /** Where two phases overlap, the higher one shows. */
-const RANK: Readonly<Record<Phase, number>> = { waiting: 6, review: 5, implementation: 4, planning: 3, failed: 2, "in-progress": 1, merged: 1 };
+const RANK: Readonly<Record<Phase, number>> = { waiting: 6, implementation: 5, review: 4, planning: 3, queued: 2, failed: 1, merged: 1 };
 const LONG_WAIT = 15 * MINUTE;
 
 /** A stretch of time before the overlaps are resolved. Only work has a task. */
@@ -66,67 +66,65 @@ export function mergeTime(slice: Pick<Slice, "state" | "mergedAt">): number | nu
   return slice.state === "merged" ? timeOf(slice.mergedAt) : null;
 }
 
-export function phaseOf({ state, role }: Pick<Task, "state" | "role">): Exclude<Phase, "waiting" | "merged" | "in-progress"> {
+export function phaseOf({ state, role }: Pick<Task, "state" | "role">): Exclude<Phase, "waiting" | "merged" | "queued"> {
   if (state === "failed" || state === "cancelled") return "failed";
   if (role === "Review") return "review";
   return role === "Planning" ? "planning" : "implementation";
 }
 
 /** What happened on a slice and when, from its tasks, its questions and its plan, without overlaps. */
-export function sliceSegments(slice: Slice, linked: readonly Task[], assignments: AvailableProject["sources"]["assignments"], waits: readonly Wait[] = []): Segment[] {
+export function sliceSegments(slice: Slice, linked: readonly Task[], waits: readonly Wait[] = [], reports: readonly SliceReport[] = []): Segment[] {
   const mergedAt = mergeTime(slice);
   const end = mergedAt ?? Infinity;
   const isOver = isClosed(slice) || slice.state === "merged";
   const tasks = linked.filter((task) => !isSession(task));
   const part = (span: Span | null, phase: Phase, more: Partial<Part> = {}): Part[] => {
-    const inside = span === null ? null : before(span, end);
+    const inside = span === null || span.to <= span.from ? null : before(span, end);
     return inside === null ? [] : [{ ...inside, phase, waitsFor: null, rank: RANK[phase], task: null, ...more }];
   };
-  const work = tasks.flatMap((task) => part(spanOf(task), phaseOf(task), { task }));
+  const work = tasks.flatMap((task) => {
+    const span = spanOf(task);
+    if (span?.to === Infinity && isOver && mergedAt === null) {
+      const to = timeOf(task.reportedAt);
+      return to === null ? [] : part({ from: span.from, to }, phaseOf(task));
+    }
+    return part(span, phaseOf(task), { task });
+  });
   const asked = waits.flatMap((wait) => wait.to === Infinity && isOver && mergedAt === null ? [] : part(wait, "waiting", { waitsFor: wait.waitsFor, rank: rankOf(wait) }));
-  const known = work.length > 0 ? part(gapAfter(slice, tasks, assignments), "waiting", { rank: 0 }) : recorded(slice, mergedAt).flatMap(({ phase, ...span }) => part(span, phase));
-  return joined([...work, ...asked, ...known]);
+  const reported = reports.flatMap(({ at: from, state }, i) => {
+    let to = reports[i + 1]?.at ?? Infinity;
+    if (state === "queued") {
+      for (const task of tasks) {
+        if (task.evidence === "unverified" || task.state === "reserved" || task.state === "pending") continue;
+        const stop = timeOf(task.startedAt) ?? (task.state === "started" || task.state === "failed" || task.state === "cancelled"
+          ? timeOf(task.endedAt ?? task.reportedAt) : null);
+        if (stop !== null && stop >= from) to = Math.min(to, stop);
+      }
+    }
+    if (to === Infinity && mergedAt === null && slice.state !== "in progress") return [];
+    if (state === "queued") return part({ from, to }, "queued");
+    if (state === "dependency" || state === "ci" || state === "approval") return part({ from, to }, "waiting", { waitsFor: state });
+    return [];
+  });
+  const reservations = tasks.flatMap(task => {
+    const prestart = task.state === "reserved" || task.state === "pending";
+    const from = timeOf(task.queuedAt ?? (prestart ? task.reportedAt : null));
+    if (from === null) return [];
+    const last = prestart && task.active && task.evidence === "current" && !isOver ? Infinity : timeOf(task.endedAt ?? task.reportedAt);
+    const to = prestart ? last : timeOf(task.startedAt) ?? last;
+    if (to === null) return [];
+    const transition = reports.find(report => report.at >= from && report.state !== "queued");
+    return part({ from, to: Math.min(to, transition?.at ?? Infinity) }, "queued");
+  });
+  const parts = [...work, ...asked, ...reported, ...reservations];
+  const from = timeOf(slice.startedAt);
+  if (!parts.length && mergedAt !== null && from !== null) return joined(part({ from, to: mergedAt }, "merged"));
+  return joined(parts);
 }
 
 /** Two questions can wait at once. The one that needs the person comes first. */
 function rankOf({ waitsFor }: Wait): number {
   return RANK.waiting + (waitsFor === "you" ? 2 : waitsFor === "reply" ? 1 : 0);
-}
-
-/** What the plan and Git say about a slice that no task reported on. */
-function recorded(slice: Slice, mergedAt: number | null): (Span & { phase: Phase })[] {
-  const from = timeOf(slice.startedAt);
-  if (from === null) return [];
-  if (mergedAt !== null) return [{ phase: "merged", from, to: mergedAt }];
-  return slice.state === "in progress" ? [{ phase: "in-progress", from, to: Infinity }] : [];
-}
-
-/**
- * The time since the last finished task, in which nobody worked on the slice. It counts as waiting only
- * when the tasks are known well enough to say so, and not after a failure or on a slice that is not to be built.
- */
-function gapAfter(slice: Slice, tasks: readonly Task[], assignments: AvailableProject["sources"]["assignments"]): Span | null {
-  const mergedAt = mergeTime(slice);
-  if (assignments === "stale" || assignments === "unavailable" || slice.state === "proposed" || isClosed(slice)) return null;
-  if (slice.state === "merged" && mergedAt === null) return null;
-  if (tasks.some(({ active }) => active)) return null;
-  const end = mergedAt ?? Infinity;
-  const started = tasks.filter(({ startedAt }) => (timeOf(startedAt) ?? -Infinity) < end);
-  const finished = started.flatMap((task) => {
-    const span = task.state === "completed" ? spanOf(task) : null;
-    return span === null ? [] : [{ task, to: Math.min(span.to, end) }];
-  });
-  if (finished.length === 0) return null;
-  const last = Math.max(...finished.map(({ to }) => to));
-  const isCertain = finished.every(({ task, to }) => to < last || (task.endedAt !== null && task.evidence === "current"));
-  const isFailed = started.some((task) => phaseOf(task) === "failed" && stopOf(task) >= last);
-  return isCertain && !isFailed && end > last ? { from: last, to: end } : null;
-
-  /** The last known moment of a task that failed. One without any time may have failed at any moment. */
-  function stopOf(task: Task): number {
-    const known = [timeOf(task.startedAt), timeOf(task.endedAt) ?? spanOf(task)?.to ?? null].filter((time) => time !== null);
-    return known.length === 0 ? Infinity : Math.min(Math.max(...known), end);
-  }
 }
 
 /** Resolves the overlaps: at each moment the highest part shows, and of equal ones the latest. */
@@ -164,6 +162,10 @@ function add(segments: Segment[], next: Segment): void {
     if (isSame) Object.assign(run, { to: later.to, taskIds: [...new Set([...run.taskIds, ...later.taskIds])] });
     else last.runs.push(later);
   }
+}
+
+export function phaseDuration(segments: readonly Segment[], at: number, phase: Phase): number | null {
+  return segments.some(segment => segment.phase === phase) ? lasted(segments, at, segment => segment.phase === phase) : null;
 }
 
 function lasted(segments: readonly Segment[], at: number, counts: (segment: Segment) => boolean): number {

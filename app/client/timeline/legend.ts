@@ -5,7 +5,7 @@ import type { Look } from "./pieces.ts";
 export interface LegendEntry {
   name: string;
   color: string;
-  look: Look | "diamond" | "live" | "quiet";
+  look: Look | "outlined" | "diamond" | "live" | "quiet";
 }
 
 const PROVIDERS: readonly Provider[] = ["claude", "codex", "antigravity"];
@@ -19,14 +19,15 @@ export function legendOf({ plans, others }: Shown, mode: ColorMode, colors: Read
   const has = (phase: Phase) => phases.has(phase);
 
   const byMode = (): LegendEntry[] => {
-    if (mode === "status") return [solid("Planning", PHASE_COLORS.planning), solid("Implementation", PHASE_COLORS.implementation), solid("Review", PHASE_COLORS.review)];
+    if (mode === "status") return [solid("Planning", PHASE_COLORS.planning), solid("Building", PHASE_COLORS.implementation), solid("Reviewing", PHASE_COLORS.review)];
     if (mode === "plan") return plans.map(({ node }) => solid(node.plan.title, colors.get(node.name) ?? UNKNOWN_COLOR));
     const used = new Set([...segments.filter(({ phase }) => phase !== "failed").flatMap(({ runs }) => runs.map(({ provider }) => provider)), ...others?.providers ?? []]);
     return [...PROVIDERS.filter((provider) => used.has(provider)).map((provider) => solid(nameOf(provider), PROVIDER_COLORS[provider])), ...some(solid("Not known", UNKNOWN_COLOR), used.has("other"))];
   };
   return [
     ...byMode(),
-    ...some({ name: "In progress", color: mode === "status" ? PHASE_COLORS["in-progress"] : UNKNOWN_COLOR, look: "outlined" }, has("in-progress")),
+    ...some({ name: "Queued", color: PHASE_COLORS.queued, look: "dashed" }, has("queued")),
+    ...some({ name: "Unknown", color: UNKNOWN_COLOR, look: "outlined" }, plans.some(plan => plan.slices.some(slice => slice.stage === "unknown"))),
     ...some({ name: "Failed", color: PHASE_COLORS.failed, look: "low" }, has("failed")),
     ...some(solid("Ad-hoc session", SESSION_COLOR), mode !== "model" && (others?.sessions ?? 0) > 0),
     ...some(solid("No plan", UNKNOWN_COLOR), mode === "plan" && (others?.unlinked ?? 0) > 0),

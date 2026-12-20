@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 20, 2026 (UTC), for the dashboard inbox, task preview
+Last changed: December 20, 2026 (UTC), for Timeline queue reports, the dashboard inbox, task preview
 guidance, local worktree cleanup during delivery, bounded offline dashboard Git reads, and
 the built plan and routing tools.
 
@@ -702,7 +702,11 @@ Upshot writes these, and the developer never receives them:
   `dashboard hooks disable` (always clearing `~/.upshot-dashboard/hooks.json`
   first and leaving malformed or unsafe `~/.codex/hooks.json` files untouched).
 - `~/.upshot-dashboard/observations/<project-id>/` holds one versioned file
-  per Build, Plan, Review, or session observation run, serialized during
+  per Build, Plan, Review, or session observation run. Build stores dated
+  queue, dependency, CI, approval, resume, cancellation and reset reports by
+  slice reference, with no free-form blocker text. The dashboard receives
+  this history and earlier attempts including pre-start times to show phase
+  durations. Reports use the same local retention as the run. Files are serialized during
   updates with a temporary private `<run-id>.lock` file (`0o600` on POSIX,
   removed on release with 30-second stale-lock recovery). The publisher writes
   an allowlist of opaque identifiers, assignment states, optional `kind`

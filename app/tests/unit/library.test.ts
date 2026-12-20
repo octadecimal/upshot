@@ -126,3 +126,16 @@ test("snapshot carries unquantified holds and later rejections into quota decisi
   }, undefined, now).pools;
   assert.deepEqual([rejected?.remaining, rejected?.available], [0, 0]);
 });
+
+test("Build reports use the coordinator flags alone and survive normal assignment updates", async () => {
+  const run = randomUUID();
+  const args = ["publish", "--project", project.id, "--run", run, "--slice", "sync/1", "--report"];
+  const at = Date.now() - 7_200_000;
+  assert.equal((await runDashboard([...args, "queued", "--observed-at", String(at)])).code, 0);
+  assert.equal((await publish(run, "--slice", "sync/1")).code, 0);
+  for (const bad of [["other"], ["ci", "--id", "worker"], ["ci", "--observed-at", "-2"]]) {
+    assert.equal((await runDashboard([...args, ...bad])).code, 2);
+  }
+  const data = readObservations(registry.store, [project], Date.now());
+  assert.deepEqual(data.projects[0]?.reports, [{ sliceRef: "sync/1", at, state: "queued" }]);
+});

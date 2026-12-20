@@ -20,6 +20,20 @@ each slice. Choose List to scan states, Board to see work grouped by state,
 Graph to trace dependencies or Timeline to follow the order of events. A task
 can still be in progress when its slice is waiting on you.
 
+The running total counts current started tasks, including sessions outside a
+plan filter. A plus sign means coverage is incomplete. The
+[version 1 active total](#active-count-snapshot-contract) also includes
+reservations and pending launches. Timeline counts each slice once, even
+when merged rows are hidden. Open a slice to see the age of its coordinator
+report and separate queue and build times. A dash means unavailable.
+
+A dashed bar means Queued. A verified worker start ends the queue. Amber
+stripes mark an explicit wait, including an open question. Of simultaneous
+tasks, Building (green) takes precedence over Reviewing (blue), then
+Planning (silver). Overlap counts once toward phase durations. A gap after a
+task has no implied cause. Unknown has an untimed outline. The plan start
+date alone cannot establish work. Purple marks a merge.
+
 [![Plans for the demo projects](../assets/readme/atlas-overview.png)](../assets/readme/atlas-overview.png)
 
 [![Dependencies in a demo plan](../assets/readme/atlas-graph.png)](../assets/readme/atlas-graph.png)
@@ -186,8 +200,17 @@ never through a repository's pinned `plans` command.
 
 ```text
 node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--rationale TEXT] [--note TEXT] [--subscription TEXT] [--pool POOL_ID]...
+node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--project ID | --project-path PATH] [--observed-at MS]
 node <plugin-root>/tools/upshot.mjs dashboard publish FILE [--worktree PATH]
 ```
+
+A [coordinator report](../references/routed-assignments.md#publish-dashboard-observations)
+takes no assignment flags. A file can include `reports`, an array of
+`{ sliceRef, state, at }` transitions with the same report names and integer
+epoch milliseconds no later than publication. Use `assignments: []` for
+reports alone. A queue or wait survives the one-hour worker window until
+ended or superseded. Each run takes ownership at its first report for the
+slice. Exact retries and later updates from an earlier owner have no effect.
 
 Single-line flag mode and positional `FILE` mode are mutually exclusive
 (combining both exits `2`). In single-line flag mode, every supplied flag is

@@ -38,7 +38,7 @@ start answer three different questions.
 ### Slice 1: Show what is running and what is queued
 
 - **Status:** in progress
-- **Merge:** after testing
+- **Merge:** on green
 
 Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/288 (832aa9c97623753ea9a82ecc86ef015bc1c39fff) on Dec 20, 2026.
 

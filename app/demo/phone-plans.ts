@@ -177,11 +177,11 @@ const KEYS: DemoPlan = {
     merged("Key scopes and permission checks", 54, -240, 60),
     {
       title: "Key rotation with an overlap window",
-      state: "active", from: -52, dependsOn: [1], merge: "after testing",
+      state: "active", from: -52, reports: [[-62, "queued"]], dependsOn: [1], merge: "after testing",
       tasks: [task("Sol", "codex", "Implementation", -52, 0, { said: [-3, "Writing the overlap expiry test"] })],
       text: "A new key can be issued while the old one keeps working for a set time.",
     },
-    { title: "Usage log per key", state: "authorized", dependsOn: [1], merge: "on green" },
+    { title: "Usage log per key", state: "active", from: -15, reports: [[-15, "queued"]], dependsOn: [1], merge: "on green" },
   ],
 };
 

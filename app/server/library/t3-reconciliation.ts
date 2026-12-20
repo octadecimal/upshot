@@ -3,6 +3,7 @@ import { lstatSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
 
+import type { SliceReport } from '../../shared/project.ts';
 import { runGitText } from '../programs/index.ts';
 import { arraySchema, recordSchema } from './input.ts';
 import { isLocalPath } from './plan-source.ts';
@@ -103,6 +104,7 @@ interface Evidence {
   bindings: unknown[];
 }
 interface ObservedProject {
+  reports?: SliceReport[];
   id: string;
   observedAt: number;
   attempts: Map<string, ObservedAttempt>;
@@ -470,7 +472,8 @@ export function reconcileT3Observations(registry: Registry, value: unknown, now 
 
   return {
     version: 1,
-    projects: [...projects.values()].map(({ id, observedAt, attempts }) => ({
+    projects: [...projects.values()].map(({ id, observedAt, attempts, reports }) => ({
+      ...(reports ? { reports } : {}),
       id,
       observedAt,
       assignmentsComplete: false,

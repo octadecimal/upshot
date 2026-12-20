@@ -375,6 +375,12 @@ Launch nothing before it has merged and the default branch is fetched again.
 Each slice's branch then starts from the `in progress` line it later replaces,
 and every other thread sees what is being built.
 
+For a registered project, once the pick is recorded, publish
+[coordinator reports](../../references/routed-assignments.md#publish-dashboard-observations)
+for each scheduled slice before any reservation. Report `queued` even for later
+waves, then `dependency` if blocked. On resumption, keep the existing run and
+dates. A new owner reports the state it actually takes over.
+
 ## 3. Find existing work
 
 Before launching a slice, look for work that already exists for it:
@@ -558,7 +564,10 @@ Record each owner's id, execution form, and branch.
 
 Follow [Monitor, check, and merge slices](references/monitor-slices.md)
 for PR events, checks and review findings, merge policy and order, user
-testing, and ownership changes. During waits, publish a heartbeat via the active
+testing, and ownership changes. Report each explicit wait (`dependency`, `ci`,
+or `approval`), then `resumed` when it clears. Report `queued` again before
+redispatch, `cancelled` when abandoned and `reset` when returning a slice to
+its earlier status. During waits, publish a heartbeat via the active
 plugin's `dashboard publish` only on a verified host/thread run check (never
 from CI/PR status alone), publish `--state completed|cancelled|failed` as soon
 as the host confirms a child run ended (not delayed until merge), and use a new

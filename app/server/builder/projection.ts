@@ -43,14 +43,14 @@ export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions,
   const groups = new Map(pools.map((pool) => [pool.id, pool.groupId]));
   const poolIds = (ids: readonly string[]) => [...new Set(ids.map((pool) => groups.get(pool) ?? pool))];
 
-  const tasks = project.tasks.map((task) => pick(taskSchema, {
+  const projectTask = (task: typeof project.tasks[number]) => pick(taskSchema, {
     ...clean(task, "title", "subscription", "rationale", "note"),
     learning: task.learning === undefined ? null : filled(clean(task.learning, "summary", "detail"), "detail"),
     state: task.status,
     evidence: task.activityEvidence,
     reportedAt: task.assignmentObservedAt,
     poolIds: poolIds(task.poolIds),
-  }));
+  });
   const decision = project.decision === undefined ? null : filled(clean(project.decision, "title", "detail"), "detail");
   const section = projectSectionSchema.parse({
     id,
@@ -66,7 +66,9 @@ export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions,
     }),
     planVersions,
     ...planSetOf(project.slices ?? { plans: [], slices: [], problems: [], graph: { columns: [], independent: [], edges: [], cycles: [] } }),
-    tasks,
+    tasks: project.tasks.map(projectTask),
+    history: project.history?.map(projectTask),
+    reports: project.reports,
     milestones: project.milestones.map((milestone) => pick(milestoneSchema, clean({ ...milestone }, "label"))),
     worktrees: project.worktrees.map((worktree) => pick(worktreeSchema, worktree)),
     poolIds: poolIds(project.poolIds),
@@ -90,7 +92,7 @@ function filled(fields: Fields, ...names: string[]): Fields {
 }
 
 function reportsOf(tasks: readonly Fields[]): Report[] {
-  const reportSchema = z.object({ id: z.string(), attemptId: z.string(), active: z.literal(true), assignmentObservedAt: z.iso.datetime() });
+  const reportSchema = z.object({ id: z.string(), attemptId: z.string(), status: z.literal("started"), active: z.literal(true), assignmentObservedAt: z.iso.datetime() });
   return tasks.flatMap((task) => {
     const { data } = reportSchema.safeParse(task);
     return data === undefined ? [] : [{ taskId: data.id, attemptId: data.attemptId, at: Date.parse(data.assignmentObservedAt) }];

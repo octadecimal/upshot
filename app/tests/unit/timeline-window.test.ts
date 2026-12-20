@@ -120,6 +120,8 @@ test("work counts tasks and sessions that are known to have run, for what the vi
     plans: [{ name: "alpha.md" }, { name: "done.md", state: "complete" }],
     slices: [aSlice("alpha/1", { state: "merged" }), aSlice("alpha/2"), aSlice("done/1", { state: "merged" })],
     tasks: [
+      aTask("pre", { state: "pending", sliceRef: "alpha/2", startedAt: at("11:00") }),
+      aTask("reserved", { state: "reserved", sliceRef: "alpha/2", startedAt: at("11:00") }),
       aTask("active", { sliceRef: "alpha/2", startedAt: at("11:30") }), done("merged", "10:00", "10:30"),
       aTask("failed", { sliceRef: "alpha/2", state: "failed", startedAt: at("11:00"), endedAt: at("11:10") }),
       aTask("stale", { sliceRef: "alpha/2", evidence: "stale", startedAt: at("11:05"), reportedAt: at("11:20") }),

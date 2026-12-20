@@ -18,7 +18,7 @@ interface SliceProps {
 const STATES: Readonly<Record<Slice["state"], readonly [stage: Stage, text: string]>> = {
   proposed: ["planning", "Proposed"],
   authorized: ["not-started", "Ready to start"],
-  "in progress": ["implementation", "In progress"],
+  "in progress": ["unknown", "In progress"],
   merged: ["merged", "Merged"],
   "not kept": ["not-started", "Not kept"],
   superseded: ["not-started", "Superseded"],

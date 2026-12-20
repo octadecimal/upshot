@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Slice, Task } from "../../shared/project.ts";
-import { activeSlices, flatSlices, isPlanComplete, previewLanes, runningNow, summaryOf, timelineOf, type View, viewOf } from "../../shared/timeline/index.ts";
+import { flatSlices, isPlanComplete, previewLanes, runningNow, summaryOf, timelineOf, type View, viewOf } from "../../shared/timeline/index.ts";
 import { anInbox, aProject, aQuestion, aSlice, at, aTask, done, MINUTE, NOON } from "./timeline-fixture.ts";
 
 const ALL: View = { plan: null, showsMerged: true, keep: null };
@@ -108,7 +108,7 @@ test("a preview has only what the window shows, and a merged slice only with mer
   assert.deepEqual(refs(true), ["alpha/1"]);
   assert.deepEqual(refs(false), []);
   assert.deepEqual(refs(false, { from: Date.parse(at("08:10")), to: NOON }), ["alpha/3"]);
-  assert.deepEqual(timeline.plans.map(activeSlices), [1]);
+  assert.deepEqual(timeline.plans[0]?.counts, { merged: 2, failed: 1, "not-started": 1 });
 });
 
 test("a flat list has the slices that run first, then the latest, and leaves out those that never began", () => {
@@ -139,7 +139,7 @@ test("a summary lists what needs attention, the longest first, and the three lat
       done("w8", "11:00", "11:30", { sliceRef: "alpha/8" }), running("b9", "alpha/9", "11:00"),
     ],
   });
-  const summary = summaryOf(timelineOf(project, anInbox([aQuestion(1, "alpha/9", "11:40")])));
+  const summary = summaryOf(timelineOf(project, anInbox([aQuestion(1, "alpha/9", "11:40"), aQuestion(2, "alpha/8", "11:30")])));
   assert.deepEqual(summary.counts, { waiting: 2, inReview: 2, merged: 5 });
   assert.deepEqual(summary.needsAttention.map(({ slice, stage, since }) => [slice.id, stage, since]), [
     ["8", "waiting", Date.parse(at("11:30"))], ["9", "waiting", Date.parse(at("11:40"))], ["7", "review", Date.parse(at("11:20"))], ["6", "review", Date.parse(at("11:50"))],
@@ -151,4 +151,31 @@ test("a project without plans has an empty timeline", () => {
   const timeline = timelineOf(aProject({}), null);
   assert.deepEqual([timeline.plans, timeline.others], [[], null]);
   assert.deepEqual(flatSlices(viewOf(timeline, ALL)), []);
+});
+
+test("a batch of 29 separates selection, queue, waits and verified workers even with hidden merges", () => {
+  const plans = [{ name: "alpha.md" }];
+  const slices = Array.from({ length: 29 }, (_, i) => {
+    const ref = `alpha/${String(i + 1)}`;
+    return i < 11 ? merged(ref, at("10:00")) : aSlice(ref, { startedAt: at("11:55") });
+  });
+  const initial = timelineOf(aProject({ plans, slices }), null);
+  const unknown = initial.plans[0]?.slices.filter(({ stage }) => stage === "unknown");
+  assert.equal(unknown?.length, 18);
+  assert.ok(unknown.every(({ segments, isRunning }) => !isRunning && segments.length === 0));
+  const tasks = [
+    aTask("a", { state: "pending", sliceRef: "alpha/12" }), aTask("b", { state: "reserved", sliceRef: "alpha/13" }),
+    ...[26, 27, 28, 29].map((id) => running(String(id), `alpha/${String(id)}`, "11:30", { role: id === 29 ? "Review" : "Implementation" })),
+  ];
+  const reports = slices.slice(13, 25).map(({ ref }, i) => ({
+    sliceRef: ref, at: NOON - 5 * MINUTE, state: i < 10 ? "queued" as const : "ci" as const,
+  }));
+  const project = aProject({ plans, slices, tasks, reports, activeCount: { coverage: "complete", verified: 6 } });
+  const [plan] = viewOf(timelineOf(project, null), { ...ALL, showsMerged: false }).plans;
+  assert.ok(plan);
+  assert.equal(plan.slices.length, 18);
+  assert.deepEqual(plan.node.counts, { merged: 11, queued: 12, waiting: 2, implementation: 3, review: 1 });
+  assert.equal(previewLanes(plan.slices, hour, NOON).lanes.slice(0, 4).filter(node => node.isRunning).length, 4);
+  for (const filter of [null, "alpha.md"]) assert.equal(runningNow(project, filter).count, 4);
+  assert.equal(project.activeCount.verified, 6);
 });
