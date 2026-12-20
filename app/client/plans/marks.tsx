@@ -1,5 +1,6 @@
-import type { Slice, Task } from "../../shared/project.ts";
-import { isRunning } from "../../shared/timeline/index.ts";
+import type { AvailableProject, Slice, Task } from "../../shared/project.ts";
+import { useInbox } from "../data/index.ts";
+import { isRunning, waitingOn } from "../../shared/timeline/index.ts";
 import { type Stage, StageMark } from "../ui/index.ts";
 import { type SliceStatus, sliceStatus } from "./slices.ts";
 
@@ -21,10 +22,12 @@ const PHASES: Readonly<Record<Task["role"], { stage: Stage; name: string } | nul
 };
 
 /** A slice's state, in a shape and in words. A slice in progress also says which phase runs now. */
-export function StatusTag({ slice, tasks, isShort = false }: { slice: Slice; tasks: readonly Task[]; /** Leaves the phase's word to the shape, where there is no room for it. */ isShort?: boolean }) {
+export function StatusTag({ slice, project, isShort = false }: { slice: Slice; project: AvailableProject; /** Leaves the phase's word to the shape, where there is no room for it. */ isShort?: boolean }) {
+  const wait = waitingOn(useInbox()?.data ?? null, project.id, slice);
+  const { tasks } = project;
   const status = sliceStatus(slice);
-  const { name, color, stage } = STATUSES[status];
-  const running = status === "in progress" ? tasks.findLast((task) => task.sliceRef === slice.ref && isRunning(task)) : undefined;
+  const { name, color, stage } = wait === null ? STATUSES[status] : { name: wait.label, color: "text-amber", stage: "waiting" as const };
+  const running = wait === null && status === "in progress" ? tasks.findLast((task) => task.sliceRef === slice.ref && isRunning(task)) : undefined;
   const phase = running === undefined ? null : PHASES[running.role];
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold phone:text-compact ${color}`}>
@@ -49,8 +52,12 @@ const PIPS: Readonly<Record<SliceStatus, string>> = {
 };
 
 /** A square for each slice of a plan, beside the words that say the same. */
-export function Pips({ slices }: { slices: readonly Slice[] }) {
-  return <span aria-hidden="true" className="flex flex-none flex-wrap gap-0.75 empty:hidden">{slices.map((slice) => <i key={slice.ref} className={`size-2 rounded-xs ${PIPS[sliceStatus(slice)]}`} />)}</span>;
+export function Pips({ slices, projectId }: { slices: readonly Slice[]; projectId: string }) {
+  const inbox = useInbox()?.data ?? null;
+  return <span aria-hidden="true" className="flex flex-none flex-wrap gap-0.75 empty:hidden">{slices.map((slice) => {
+    const wait = waitingOn(inbox, projectId, slice);
+    return <i key={slice.ref} className={`size-2 rounded-xs ${wait ? "hatched border border-amber" : PIPS[sliceStatus(slice)]}`} title={wait?.label} />;
+  })}</span>;
 }
 
 /** The plain words in a small frame that a card adds to say why it wants to be opened. */

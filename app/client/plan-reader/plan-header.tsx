@@ -30,7 +30,7 @@ export function PlanHeader({ view, versions, isRead }: { view: View; versions: r
         {document.slices.length === 0 ? null : (
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
             <span aria-hidden="true" className="inline-flex flex-wrap gap-1">
-              {document.slices.map((slice) => <span key={slice.ref} className={`size-2 rounded-xs border ${slice.state === "merged" ? "border-merged bg-merged" : slice.state === "in progress" ? "border-mint bg-mint/40" : "border-control"}`} />)}
+              {document.slices.map((slice) => <span key={slice.ref} title={view.questions.get(slice.ref)?.label} className={`size-2 rounded-xs border ${view.questions.has(slice.ref) ? "hatched border-amber" : slice.state === "merged" ? "border-merged bg-merged" : slice.state === "in progress" ? "border-mint bg-mint/40" : "border-control"}`} />)}
             </span>
             {merged} of {document.slices.length} {document.slices.length === 1 ? "slice" : "slices"} merged
           </span>

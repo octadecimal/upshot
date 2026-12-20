@@ -16,7 +16,7 @@ import { signInSchema } from "../../shared/sign-in.ts";
 import { build, newHome, start } from "./fixtures.ts";
 import { authorize, openStream } from "./stream-fixture.ts";
 
-const demo = (home: string, ...args: string[]) => run(["dashboard", "next", "--demo", ...args], { folder: build, home });
+const demo = (home: string, ...args: string[]) => run(["dashboard", "--demo", ...args], { folder: build, home });
 
 /** Notes a demo home in a person's folder, as the command does when it makes one. */
 function remember(home: string, demoHome: string): void {
@@ -87,7 +87,7 @@ test("without a demo, status and stop say so and create nothing, and the person'
   const { address } = await start({ home: person });
   remember(person, person);
   assert.equal((await demo(person, "stop")).stdout, "The demo's server is not running.");
-  assert.ok((await run(["dashboard", "next", "status"], { folder: build, home: person })).stdout.includes(address));
+  assert.ok((await run(["dashboard", "status"], { folder: build, home: person })).stdout.includes(address));
 });
 
 test("stop deletes what a demo whose server was killed left behind", async () => {
@@ -120,4 +120,20 @@ test("a demo's home in a path with letters outside the code page goes, and one t
   }
   await removeDemoHome(home);
   assert.ok(!existsSync(home));
+});
+
+test("the synthetic alias gives the demo command and stays separate from the person's dashboard", async () => {
+  const home = newHome();
+  const invented = createDemoHome();
+  remember(home, invented);
+  await start({ home: invented });
+  const result = await run(["dashboard", "serve", "--synthetic", "--no-open"], { folder: build, home });
+  try {
+    assert.equal(result.code, 0);
+    assert.match(result.stderr, /--demo/);
+    assert.match((await demo(home, "status")).stdout, /runs at/);
+    assert.match((await run(["dashboard", "status"], { folder: build, home })).stdout, /not running/);
+  } finally {
+    await demo(home, "stop");
+  }
 });

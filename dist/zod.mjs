@@ -1012,6 +1012,7 @@ const string$2 = (params) => {
 const integer = /^-?\d+$/;
 const number$2 = /^-?\d+(?:\.\d+)?$/;
 const boolean$2 = /^(?:true|false)$/i;
+const _null$2 = /^null$/i;
 const _undefined$2 = /^undefined$/i;
 const lowercase = /^[^A-Z]*$/;
 const uppercase = /^[^a-z]*$/;
@@ -1835,6 +1836,22 @@ const $ZodUndefined = /*@__PURE__*/ $constructor("$ZodUndefined", (inst, def) =>
 		if (typeof input === "undefined") return payload;
 		payload.issues.push({
 			expected: "undefined",
+			code: "invalid_type",
+			input,
+			inst
+		});
+		return payload;
+	};
+});
+const $ZodNull = /*@__PURE__*/ $constructor("$ZodNull", (inst, def) => {
+	$ZodType.init(inst, def);
+	inst._zod.pattern = _null$2;
+	inst._zod.values = /* @__PURE__ */ new Set([null]);
+	inst._zod.parse = (payload, _ctx) => {
+		const input = payload.value;
+		if (input === null) return payload;
+		payload.issues.push({
+			expected: "null",
 			code: "invalid_type",
 			input,
 			inst
@@ -3719,6 +3736,13 @@ function _undefined$1(Class, params) {
 	});
 }
 // @__NO_SIDE_EFFECTS__
+function _null$1(Class, params) {
+	return new Class({
+		type: "null",
+		...normalizeParams(params)
+	});
+}
+// @__NO_SIDE_EFFECTS__
 function _unknown(Class) {
 	return new Class({ type: "unknown" });
 }
@@ -4477,6 +4501,13 @@ const numberProcessor = (schema, ctx, _json, params) => {
 const booleanProcessor = (_schema, _ctx, json, _params) => {
 	json.type = "boolean";
 };
+const nullProcessor = (_schema, ctx, json, _params) => {
+	if (ctx.target === "openapi-3.0") {
+		json.type = "string";
+		json.nullable = true;
+		json.enum = [null];
+	} else json.type = "null";
+};
 const undefinedProcessor = (schema, ctx, json, params) => {
 	handleUnrepresentable(schema, ctx, json, params, "Undefined cannot be represented in JSON Schema");
 };
@@ -4895,6 +4926,7 @@ const initializer = (inst, issues) => {
 		}
 	});
 };
+const ZodError = /*@__PURE__*/ $constructor("ZodError", initializer);
 const ZodRealError = /*@__PURE__*/ $constructor("ZodError", initializer, void 0, { Parent: Error });
 
 // node_modules/zod/v4/classic/parse.js
@@ -5422,6 +5454,14 @@ const ZodUndefined = /*@__PURE__*/ $constructor("ZodUndefined", (inst, def) => {
 function _undefined(params) {
 	return _undefined$1(ZodUndefined, params);
 }
+const ZodNull = /*@__PURE__*/ $constructor("ZodNull", (inst, def) => {
+	$ZodNull.init(inst, def);
+	ZodType.init(inst, def);
+	inst._zod.processJSONSchema = (ctx, json, params) => nullProcessor(inst, ctx, json, params);
+});
+function _null(params) {
+	return _null$1(ZodNull, params);
+}
 const ZodUnknown = /*@__PURE__*/ $constructor("ZodUnknown", (inst, def) => {
 	$ZodUnknown.init(inst, def);
 	ZodType.init(inst, def);
@@ -5629,15 +5669,6 @@ function record$1(keyType, valueType, params) {
 		keyType,
 		valueType,
 		...normalizeParams(params)
-	});
-}
-function partialRecord(keyType, valueType, params) {
-	return new ZodRecord({
-		type: "record",
-		keyType,
-		valueType,
-		...normalizeParams(params),
-		partial: true
 	});
 }
 const ZodEnum = /*@__PURE__*/ $constructor("ZodEnum", (inst, def) => {
@@ -5883,6 +5914,19 @@ function refine(fn, _params = {}) {
 function superRefine(fn, params) {
 	return _superRefine(fn, params);
 }
+function json(params) {
+	const jsonSchema = lazy(() => {
+		return union([
+			string$1(params),
+			number$1(),
+			boolean$1(),
+			_null(),
+			array$1(jsonSchema),
+			record$1(string$1(), jsonSchema)
+		]);
+	});
+	return jsonSchema;
+}
 
 // node_modules/zod/v4/classic/iso.js
 function datetime(params) {
@@ -6037,4 +6081,4 @@ function nullable(innerType) {
 	});
 }
 
-export { uuid as A, strictObject as C, union as D, tuple as E, unknown$1 as O, record$1 as S, templateLiteral as T, literal as _, number as a, object$1 as b, string as c, _undefined as d, array$1 as f, lazy as g, int as h, nullable as i, _regex as j, url as k, datetime as l, discriminatedUnion as m, boolean as n, object as o, boolean$1 as p, looseObject as r, record as s, array as t, _enum as u, looseObject$1 as v, string$1 as w, partialRecord as x, number$1 as y };
+export { uuid as A, strictObject as C, union as D, tuple as E, _regex as M, unknown$1 as O, record$1 as S, templateLiteral as T, lazy as _, number as a, number$1 as b, string as c, _undefined as d, array$1 as f, json as g, int as h, nullable as i, ZodError as j, url as k, datetime as l, discriminatedUnion as m, boolean as n, object as o, boolean$1 as p, looseObject as r, record as s, array as t, _enum as u, literal as v, string$1 as w, object$1 as x, looseObject$1 as y };

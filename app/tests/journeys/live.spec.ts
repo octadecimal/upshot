@@ -12,10 +12,11 @@ import { plan, write } from "../unit/git-fixture.ts";
 import { openStore } from "../unit/store-fixture.ts";
 import { BUILD, connection, opened, start, test as built } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, WIDTHS } from "./checks.ts";
-import { test as served } from "./demo-site.ts";
+import { serveBrowser, openDemoPage, removePhone, test as served } from "./demo-site.ts";
 
 /** Without the check for errors on the page: a browser reports each request to a server that is away. */
 const test = mergeTests(built, served);
+test.use({ launchOptions: serveBrowser });
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const CLOCK = /\b\d{2}:\d{2}\b/;
 const UPSHOT = join(import.meta.dirname, "..", "..", "..", "tools", "upshot.mjs");
@@ -69,7 +70,7 @@ test("on this PC, a server that stops leaves the last data with its time, and th
   await expect(title(page)).toHaveText("Offline sync");
   await lost(page).click();
   await expect(page.getByText(/^Last contact at \d{2}:\d{2}, less than a minute ago\. Everything shown is from then\.$/)).toBeVisible();
-  await expect(page.getByText("upshot dashboard next", { exact: true })).toBeVisible();
+  await expect(page.getByText("upshot dashboard", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Tried again just now. Still no answer.")).toBeVisible();
 
@@ -123,7 +124,7 @@ test.describe("the phone app", () => {
     const known = { listener: "phone", identity: new Identity(), sessions: new PcSessions() } as const;
     const first = await startDemo(known);
     const port = Number(new URL(first.address).port);
-    await page.goto(first.link());
+    await openDemoPage(page, first);
     await opened(page);
     await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
     expect(await page.evaluate("caches.keys().then(async (names) => (await Promise.all(names.map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname)))).flat())"))
@@ -133,6 +134,7 @@ test.describe("the phone app", () => {
 
     await page.close();
     const again = await context.newPage();
+    await again.clock.install();
     await again.goto(`${first.address}/needs-you`);
     await expect(title(again)).toHaveText("4 things need you");
     await expect(again.getByRole("link", { name: /^Can't reach your PC\. Showing what it sent at \d{2}:\d{2}\. Details$/ })).toBeVisible();
@@ -150,11 +152,14 @@ test.describe("the phone app", () => {
     await enlargeText(again);
     await expectSound(again, "the same with larger text");
 
+    // Hold automatic reconnect while the replacement proxy starts, so Try again still has a job.
+    await again.clock.pauseAt(new Date(await again.evaluate(() => Date.now()) + 1000));
     const second = await startDemo({ ...known, port });
     const overview = second.data.sections.get("overview");
     if (overview?.name !== "overview") throw new Error("The demo has no overview.");
     second.data.sections.set({ name: "overview", data: { ...overview.data, activeCount: { coverage: "complete", verified: 33 } } });
     await again.getByRole("button", { name: "Try again" }).click();
+    await again.clock.resume();
     await expect(again.getByText("These projects are invented", { exact: false })).toBeVisible();
     await again.getByRole("button", { name: "Close" }).click();
     await expect(again.getByRole("link", { name: "Running 33" })).toBeVisible();
@@ -165,10 +170,10 @@ test.describe("the phone app", () => {
 
   test("a device that was removed keeps nothing", async ({ startDemo, page }) => {
     const server = await startDemo({ listener: "phone" });
-    await page.goto(server.link());
+    await openDemoPage(page, server);
     await opened(page);
     await page.evaluate("localStorage.setItem('upshot.draft', 'words that I typed')");
-    server.sessions.endAll();
+    await removePhone(server);
     await expect(page.getByRole("heading", { name: "You are signed out" })).toBeVisible();
     expect(await page.evaluate("Object.keys(localStorage)")).toEqual([]);
   });
@@ -182,7 +187,7 @@ for (const listener of ["pc", "phone"] as const) {
     writeFileSync(join(folder, "build.json"), JSON.stringify({ ...info, build: "feedfeedfeed" }));
     const known = { listener, identity: new Identity(), sessions: new PcSessions() };
     const first = await startDemo(known);
-    await page.goto(first.link());
+    await openDemoPage(page, first);
     await opened(page);
     if (listener === "phone") await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
     await page.evaluate("localStorage.setItem('upshot.draft', 'words that I typed'); window.isSamePage = true");
@@ -216,5 +221,5 @@ test("the demo command opens invented data beside the person's own server, and l
   expect((await installation.next("status")).stdout).toContain(own.origin);
   await expect(connection(page)).toHaveText(/Offline|Paused/);
   await openConnection(page);
-  await expect(page.getByText("upshot dashboard next --demo")).toBeVisible();
+  await expect(page.getByText("upshot dashboard --demo")).toBeVisible();
 });

@@ -997,114 +997,67 @@ Rules:
 
 ### Slice 16: Phone access and pairing
 
-- **Status:** in progress
+- **Status:** merged in #265
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 11
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+A member can turn on phone access from the PC, check the private HTTPS path,
+pair a named phone with a one-use code and remove it in Settings. The phone
+gets live changes, installation help and a way back when a code has expired.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Devices, pairing,
-the expired code and removal
+Rules:
 
-**Outcome** A member can pair a phone over their own Tailscale network, use the
-dashboard there, and remove the phone at any time.
-
-The slice covers:
-
-- The device listener and its route list, as [Security model](#security-model)
-  describes, and `dashboard next phone on`, `off` and `status`.
-- Turning access on, from the PC only. Upshot shows the exact change first, then
-  runs a fixed `tailscale serve` command for one HTTPS port. It reads the current
-  settings, refuses a port already in use, and never runs Funnel or a reset. Turning
-  access off removes only that port. When Tailscale is missing, signed out, has no
-  HTTPS names, or runs this PC as a tagged device with no owner, the page says which,
-  and the PC app works as before.
-- **A check of the real path.** Before access counts as on, the server requests its own
-  Tailscale address once and reads what arrived at the device listener. Tailscale
-  1.106.4's source keeps the original `Host` and adds the login, but its
-  documentation does not promise the first. If the name, the login or the proof is
-  wrong, access stays off and the page shows what was expected and what came. `phone
-  status` runs the check again.
-- The Funnel check in the threat table. A failed check retries after 5 and 15 seconds,
-  then each minute, with the reason in Settings.
-- Pairing with the rules in the threat table, a name for the phone, its token, and a
-  list with last-seen times. Only the latest code works.
-- Removal with confirmation. It ends the phone's stream within a second, and the
-  phone deletes its stored data when it is told.
-- The QR code of the address only, drawn locally (design choice 7).
-- The Devices section in Settings, and install hints for iPhone and Android in plain
-  words.
-
-**Verify** A fake `tailscale` program covers every state: missing, signed out, tagged,
-port used, denied, Funnel on, a name change, a status that hangs and one that cannot
-be read. A stand-in for Serve forwards with the right name, with a changed `Host` and
-without a login, and the check passes only the first. Tests guess codes past the
-limit, reuse a code, race two phones for one, pair with no active code, use a removed,
-an expired and a PC token on the device listener, send another user's login, no login
-and a Funnel mark, forge the right login without a token, and request every PC-only
-route. All are refused. A journey pairs, receives a live update, is removed, and shows
-the signed-out page. Logs and URLs hold no code or token. No test changes real
-Tailscale settings.
+- Both listeners bind loopback. The PC requires its exact numeric host, rejects
+  forwarded headers and keeps its tickets, tokens and command key to itself.
+  Only the PC can manage Serve, issue codes, remove phones or change settings.
+- A route defaults to the PC. To share it, register a session route with
+  `audience: "pc-and-phone"` and test both listeners. The device listener checks
+  the exact HTTPS host, owner's Serve login, absence of a Funnel mark, browser
+  origin and fetch site, then its own token. Only page files, proof and pairing
+  skip the token. Proof signs the phone's HTTPS origin.
+- Show the fixed change before running it through the program runner. Use only
+  private Serve port 8443 and remove only the matching rule. Check the name,
+  owner, Serve settings and signed path before opening access and every minute.
+  Missing, late, public or unreadable status closes access. Retry after 5 and
+  15 seconds, then every minute. Use stand-ins and temporary homes in tests.
+- Record the rule before asking Serve to add it. A confirmed off persists and
+  closes access locally even if Serve is unavailable. Retry interrupted setup
+  cleanup and removal across restarts. Remove only the exact forwarding rule
+  under the original name and login. Warn when it might remain. A collision
+  on the saved device port revokes all phones, triggers removal and keeps the
+  reason visible until the person turns access on again.
+- Only the PC sees the devices section, including optional `phone` and `pairing`.
+  Draw the address alone in the QR code. One code works once within two minutes,
+  until replaced or cancelled by five wrong guesses. Store only phone token hashes.
+  End sessions after 30 idle days or immediately on removal, including open streams.
+  A phone clears its data when told. Keep credentials and addresses out of logs.
 
 ### Slice 17: Cutover to the new dashboard
 
-- **Status:** in progress
+- **Status:** merged in #271
 - **Merge:** on green
 - **Depends on:** Slice 7, Slice 9, Slice 10, Slice 13, Slice 14, and Slice 16
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+`upshot dashboard` opens the live app. The old page and launcher are gone.
+Projects, work, capacity and preferences carry forward, and the install guide
+covers a return to 3.5. The dashboard shows the same waiting state across
+views and counts a question's age from when it was first asked.
 
-**Outcome** `upshot dashboard` opens the new app, the 3.x page and its server code
-are gone, and a member can return to 3.5.
+Rules:
 
-**Changes for members** Asking for the dashboard opens one live page that keeps its
-address. It shows the new Timeline, quotas, questions, plans and settings. Starting
-at login, reading provider quota and phone access are each off until turned on.
-Projects, history, preferences and learning carry over. The old refresh interval and
-staged demo files are gone.
-
-The slice covers:
-
-- `dashboard serve`, `status` and `stop` use the new server, and `startup`, `phone`
-  and `quota` move under `dashboard`. `--open` stays. `--synthetic` becomes `--demo`,
-  and the old name still works with a notice. `next` goes.
-- `serve` first stops a running 3.x dashboard server. The new code reads that server's
-  record and sends its keyed stop request, because an installed copy has no 3.x
-  scripts to run. If the old server does not stop, it says so and starts nothing.
-- `dashboard snapshot` still prints JSON for chat. `--stage` goes, with a message
-  that names `serve`. `register`, `publish`, `capacity`, `hooks` and `t3-publish`
-  keep their behavior.
-- Remove `assets/work-dashboard/`, the staging code, the old API and launcher, and
-  the dashboard parts of the mockup preview server. Both of its scripts load
-  `tools/dashboard/build-hash.cjs` only to compare dashboard builds, so that use goes,
-  then the file. The mockup preview itself keeps working, with its tests.
-- Going back: `dashboard phone off`, `dashboard startup disable` and `dashboard stop`,
-  then install 3.5, which reads the same files. The install guide gives the steps for
-  each host.
-- `ready` becomes true in `build.json`. `AGENTS.md`, the contributor guide and the
-  repository's release skill say that a release rebuilds `dist/` after it bumps the
-  version.
-- `docs/work-dashboard.md` is rewritten for the new app, and the old capacity steps
-  that it replaces go. The privacy page's 4.0 section joins the main text.
-  `docs/install.md`, the README, the site, `AGENTS.md`, the scenarios and the
-  directory review text follow.
-- New README and site images, captured from demo data by a script.
-- The two mockup files of this plan go, with the `Mockup:` lines here and in the old
-  Timeline plan that still link them. Git keeps them.
-- `dist/` is rebuilt.
-
-**Verify** An upgrade test starts with a home written by v3.5.0 and a running 3.x
-server, runs `serve`, and checks that the old server stopped and every project,
-preference, capacity reading and observation is present. It runs from the plugin and
-from an installed copy. A return test runs v3.5.0's commands and server on the home
-that 4.0 used, with Plan as the saved view, and gets the same projects, preferences
-and work. A release test bumps the version without a rebuild and fails. Every `plans`
-command gives unchanged output on the sample repository. The built package passes the
-out-of-the-box run, the `npx` job and the ZIP test. All journeys run against the
-built files. A paired phone session answers a question end to end. No link or
-document names a removed file.
+- Launch through the built dashboard command. `serve` prints a one-use link
+  unless asked to open it. Use `--demo` for invented data. Keep `snapshot`
+  for chat and the standalone `slices` browser separate from the live app.
+- Before serving or installing at login, validate any private 3.x record.
+  Send only the keyed loopback stop request. A refused connection or a
+  clearly unrelated service means the record is stale. After an accepted
+  stop, require both record removal and a refused connection. On uncertainty,
+  start and install nothing. Never signal a process from that record.
+- Keep the shared stores readable by 3.5. Test both directions and the
+  earlier preview database in temporary homes. Phone access uses a separate
+  port from 30000 through 32767.
+- Keep `dist/` ready. Rebuild it after a release version bump. Capture
+  documentation images from the built demo only.
 
 ### Slice 18: Agents ask through the dashboard
 

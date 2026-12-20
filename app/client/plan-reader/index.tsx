@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router";
 
 import { findVersion, type PlanVersion } from "../../shared/plan.ts";
 import type { AvailableProject } from "../../shared/project.ts";
+import { waitingOn } from "../../shared/timeline/index.ts";
 import { useInbox, useIsConnected, useProject } from "../data/index.ts";
 import { linkTo, Screen, useIsPhone, useParameters, useSheet } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
@@ -71,7 +72,10 @@ function Reader({ project, version, versions }: { project: AvailableProject; ver
   const selection = useSelection(hasRail, fromComment);
   const drafts = useDrafts(place, versions, comments);
   const [tapped, setTapped] = useState<string | null>(null);
-  const questions = new Map((inbox?.questions ?? []).flatMap(({ id, projectId, sliceRef, state }) => state === "open" && projectId === project.id && sliceRef !== null ? [[sliceRef, id]] : []));
+  const questions = new Map((outline?.document.slices ?? []).flatMap((slice) => {
+    const wait = waitingOn(inbox ?? null, project.id, slice);
+    return wait === null ? [] : [[slice.ref, wait] as const];
+  }));
   const view: View | null = outline === null || placed === null ? null : {
     project, address, source: version.source, outline, comments, placed, drafts, questions, selection, tapped,
     changed: reading.held?.changed ?? null, tap: isPhone ? setTapped : null,

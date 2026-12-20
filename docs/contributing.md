@@ -31,7 +31,7 @@ python -m unittest discover -s tests -v
 python tests/baseline_lines.py check
 node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
 node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs tests/antigravity-activity-hook.test.cjs tests/codex-activity-hook.test.cjs
-node --test tests/work-dashboard.test.mjs tests/plan-history.test.mjs tests/slice-view.test.mjs tests/timeline-view.test.mjs tests/insights-settings.test.mjs
+node --test tests/work-dashboard.test.mjs tests/plan-history.test.mjs tests/slice-view.test.mjs tests/dashboard-capacity-store.test.mjs tests/dashboard-integration.test.mjs
 node --test tests/plan-status.test.mjs tests/plan-query.test.mjs tests/plan-config.test.mjs tests/plans-cli.test.mjs tests/plan-format.test.mjs
 node --test tests/sample-repo.test.mjs
 (cd tests/fixtures/sample-repo && node --test)
@@ -77,22 +77,29 @@ one that does.
 
 - `npm run check` runs the lint, type and unit checks. The lint rules hold the
   boundaries: the client never imports the server, areas meet through their
-  `index.ts`, one module may start programs, and the server and commands make no
-  outbound call. One module, `app/cli/loopback/`, lets a command ask the server on
+  `index.ts`, one module may start programs, and the server and commands have only the
+  following ways to make connections. One module, `app/cli/loopback/`, lets a command ask the server on
   the same machine, and one, `app/server/port/`, lets the server see whether a port of
-  that machine is taken. A comment cannot turn a rule off.
+  that machine is taken. Only `app/server/devices/tailscale.ts` may make an HTTPS request,
+  to check this PC’s own Tailscale address. A comment cannot turn a rule off.
 - `npm run build` writes a build to `app/.build/`, which Git ignores.
   `npm run build -- --dist` replaces `dist/`. Only a slice or release that
-  [AGENTS.md](../AGENTS.md#application-code) names commits that.
+  [AGENTS.md](../AGENTS.md#application-code) names commits that. A release
+  rebuilds `dist/` after the version bump, before validation.
 - The journeys never change this computer's login settings. The one test that does runs
   only on the Windows CI machine, which is thrown away, and refuses to run anywhere else.
 - `npm run journeys` builds, runs the built command and server in temporary home
   folders, and opens the page in Chromium and Firefox. Windows uses the installed
   Edge and leaves Firefox out, unless `PLAYWRIGHT_BROWSERS_PATH` names a folder that
-  has it. Elsewhere, run `npx playwright install chromium firefox` once.
+  has Chromium and Firefox, in which case it uses both. Elsewhere, run `npx playwright install chromium firefox` once.
+  The upgrade journeys need the commits for `v3.5.0` and the earlier dashboard
+  preview. In a shallow checkout, fetch them with
+  `git fetch origin 4cfdd3251fd2bdcb899889b221eb2a9b5810c4fa 9b1707fad624582b5b13d6a48c3e429474d7f0e9`.
 - `npm run demo` opens the last `npm run build` over invented data. It has a server and a
   temporary home folder of its own, which `npm run demo -- stop` removes. With
   `-- --no-open` it prints a link.
+- After a build and `npx playwright install chromium`, run `node tests/capture.ts`
+  for the README and site images. It uses only the demo in a temporary home.
 - `npm run dev` serves every shared component at `/gallery.html`. Set the home folder to a
   temporary one first. A control, mark or state that two screens need goes in
   `app/client/ui/`, and into that gallery, which a journey checks at each width.

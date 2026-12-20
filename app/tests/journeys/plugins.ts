@@ -69,9 +69,9 @@ export class Machine {
   /** What each command gets besides its home folder. */
   readonly variables: NodeJS.ProcessEnv = {};
 
-  /** Runs `upshot dashboard next ...` from a plugin, with a stand-in for the login entry. */
+  /** Runs `upshot dashboard ...` from a plugin, with a stand-in for the login entry. */
   next(plugin: Plugin, ...args: string[]): Promise<Result> {
-    return start([join(import.meta.dirname, "run-with-login.ts"), plugin.dist, "dashboard", "next", ...args], this.home, this.variables).done;
+    return start([join(import.meta.dirname, "run-with-login.ts"), plugin.dist, "dashboard", ...args], this.home, this.variables).done;
   }
 
   async link(plugin: Plugin, ...args: string[]): Promise<{ origin: string; stdout: string }> {

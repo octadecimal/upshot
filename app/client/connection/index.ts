@@ -41,6 +41,14 @@ export async function signIn(ticket: string): Promise<void> {
   localStorage.setItem(SIGN_IN, JSON.stringify(answer));
 }
 
+/** Pairing is the phone's sign-in. Only the signed-in requests that follow it carry a bearer token. */
+export async function pairPhone(code: string, name: string): Promise<void> {
+  const response = await send("POST", "/api/pair", { body: { code, name }, deadline: AbortSignal.timeout(DEADLINE) });
+  if (response.status === 404) throw new ConnectionProblem("refused", "not-found");
+  const answer = signInSchema.parse(await readAnswer(response));
+  localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+}
+
 export function isSignedIn(): boolean {
   return savedSignIn() !== null;
 }

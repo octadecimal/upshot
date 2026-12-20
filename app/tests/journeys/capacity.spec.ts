@@ -7,10 +7,12 @@ import type { QuotaPool, QuotaReader, QuotaSection, QuotaWindow } from "../../sh
 import type { DemoServer } from "../unit/demo-server.ts";
 import { opened, test as built } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, WIDTHS } from "./checks.ts";
-import { test as served, watched as test } from "./demo-site.ts";
+import { serveBrowser, openDemoPage, test as served, watched as test } from "./demo-site.ts";
+
+test.use({ launchOptions: serveBrowser });
 
 async function openQuota(page: Page, demo: DemoServer): Promise<void> {
-  await page.goto(demo.link());
+  await openDemoPage(page, demo);
   await opened(page);
   await page.goto(`${demo.address}/quota`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quota");

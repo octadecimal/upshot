@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { connect, createServer as createSocketServer } from "node:net";
 import { join } from "node:path";
@@ -13,19 +13,19 @@ import { randomText, readIdentity } from "../../server/identity/index.ts";
 import { EXIT_CODES, readRecord, takeLock } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { proofRequestSchema } from "../../shared/sign-in.ts";
-import { build, buildWith, heldStop, newHome, start } from "./fixtures.ts";
+import { build, buildWith, heldStop, legacyRecord, newHome, start } from "./fixtures.ts";
 
 const ABOUT = "Upshot dashboard 4.0.0-preview.3 (build 0123456789ab, a preview)";
 
-test("dashboard next --version names the version, the build and that it is a preview", async () => {
+test("dashboard --version names the version, the build and that it is a preview", async () => {
   const home = newHome();
-  assert.deepEqual(await run(["dashboard", "next", "--version"], { folder: build, home }), { stdout: ABOUT, stderr: "", code: 0 });
+  assert.deepEqual(await run(["dashboard", "--version"], { folder: build, home }), { stdout: ABOUT, stderr: "", code: 0 });
   assert.ok(!existsSync(join(home, ".upshot-dashboard")));
 });
 
 test("a ready build is not called a preview", async () => {
   const folder = buildWith({ version: "4.0.0", ready: true });
-  assert.equal((await run(["dashboard", "next", "--version"], { folder })).stdout, "Upshot dashboard 4.0.0 (build 0123456789ab)");
+  assert.equal((await run(["dashboard", "--version"], { folder })).stdout, "Upshot dashboard 4.0.0 (build 0123456789ab)");
 });
 
 const others: (Server | ReturnType<typeof createSocketServer>)[] = [];
@@ -60,8 +60,8 @@ async function until(done: () => boolean, what: string): Promise<void> {
 }
 
 const ABSENT = [
-  ["dashboard", "next", "--version", "more"], ["dashboard", "next", "other"], ["dashboard", "next", "stop", "more"], ["dashboard", "next", "startup", "other"],
-  ["dashboard", "next", "phone", "on"], ["inbox", "other"],
+  ["dashboard", "--version", "more"], ["dashboard", "other"], ["dashboard", "stop", "more"], ["dashboard", "startup", "other"],
+  ["dashboard", "phone", "other"], ["inbox", "other"],
 ];
 for (const args of ABSENT) {
   test(`a command that the build lacks says so: ${args.join(" ")}`, async () => {
@@ -73,14 +73,14 @@ for (const args of ABSENT) {
 }
 
 test("a damaged build record is refused", async () => {
-  const result = await run(["dashboard", "next", "--version"], { folder: buildWith({ build: "not a build" }) });
+  const result = await run(["dashboard", "--version"], { folder: buildWith({ build: "not a build" }) });
   assert.equal(result.code, 1);
 });
 
 test("status, sign-out and stop say so when no server runs, and create nothing", async () => {
   const home = newHome();
   for (const command of ["status", "sign-out", "stop"]) {
-    const result = await run(["dashboard", "next", command], { folder: build, home });
+    const result = await run(["dashboard", command], { folder: build, home });
     assert.deepEqual(result, { stdout: "The dashboard's server is not running.", stderr: "", code: 0 });
   }
   assert.ok(!existsSync(join(home, ".upshot-dashboard")));
@@ -89,7 +89,7 @@ test("status, sign-out and stop say so when no server runs, and create nothing",
 test("a running server is found, gives a link that signs in, is signed out of and stops", async () => {
   const home = newHome();
   const { address, server, stopped } = await start({ home });
-  const next = (...args: string[]) => run(["dashboard", "next", ...args], { folder: build, home });
+  const next = (...args: string[]) => run(["dashboard", ...args], { folder: build, home });
   assert.equal((await next("status")).stdout, `${ABOUT} runs at ${address}/ as process ${String(process.pid)}.`);
 
   const { stdout } = await next("--no-open");
@@ -114,7 +114,7 @@ test("stop waits until the server closed everything, not only its port", async (
     const head = `POST /api/proof HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${address}\r\nContent-Type: application/json\r\nContent-Length: 9\r\nExpect: 100-continue\r\n\r\n`;
     unfinished.once("data", () => { resolve(); }).write(head);
   });
-  assert.match((await run(["dashboard", "next", "stop"], { folder: build, home })).stdout, /server stopped/);
+  assert.match((await run(["dashboard", "stop"], { folder: build, home })).stdout, /server stopped/);
   assert.equal(readRecord(openPrivateFolder(home, { create: true }))?.run, null);
 });
 
@@ -150,7 +150,7 @@ for (const [label, answer] of ANSWERS) {
     const record = readRecord(folder);
     folder.write("server.json", JSON.stringify({ ...record, port }));
     for (const command of ["status", "sign-out", "stop"]) {
-      const result = await run(["dashboard", "next", command], { folder: build, home });
+      const result = await run(["dashboard", command], { folder: build, home });
       assert.match(result.stdout, /not running\. Another program answers/);
     }
     stranger.close();
@@ -168,7 +168,7 @@ test("a program that accepts a connection and stays silent is reported within se
   const silent = createSocketServer((socket) => { socket.on("error", () => undefined); });
   await new Promise<void>((resolve) => { silent.listen(record?.port, "127.0.0.1", resolve); });
   folder.write("server.json", JSON.stringify(record));
-  const result = await run(["dashboard", "next", "status"], { folder: build, home });
+  const result = await run(["dashboard", "status"], { folder: build, home });
   silent.close();
   assert.equal(result.code, 1);
   assert.match(result.stderr, /does not answer\. The dashboard's server was process \d+/);
@@ -186,7 +186,7 @@ test("a program that takes the port right after the proof gets no key, because t
       server.server.closeAllConnections();
     });
   });
-  const result = await run(["dashboard", "next", "sign-out"], { folder: build, home });
+  const result = await run(["dashboard", "sign-out"], { folder: build, home });
   assert.deepEqual(result, { stdout: "", stderr: "The dashboard's server did not answer.", code: 1 });
   assert.deepEqual((await stranger.promise).received, []);
 });
@@ -195,7 +195,7 @@ test("a server that closes the connection before it answers is looked for once m
   const home = newHome();
   const { server } = await start({ home });
   server.server.once("request", (request) => { request.socket.destroy(); });
-  assert.match((await run(["dashboard", "next", "status"], { folder: build, home })).stdout, /runs at/);
+  assert.match((await run(["dashboard", "status"], { folder: build, home })).stdout, /runs at/);
 });
 
 test("a ticket in another form goes into no link", async () => {
@@ -212,7 +212,7 @@ test("a ticket in another form goes into no link", async () => {
     return { run: runId, signature: key.prove(`http://127.0.0.1:${String(at)}`, runId, challenge) };
   });
   folder.write("server.json", JSON.stringify({ port, run: { id: runId, pid: process.pid, control: randomText() } }));
-  const { stdout, stderr, code } = await run(["dashboard", "next", "--no-open"], { folder: build, home });
+  const { stdout, stderr, code } = await run(["dashboard", "--no-open"], { folder: build, home });
   assert.equal(code, 1);
   assert.equal(stdout, "");
   assert.equal(stderr, "The dashboard's server gave an answer that this version of Upshot cannot read.");
@@ -230,13 +230,13 @@ test("a server that is stopping gives out no link, and the command waits for the
   const { stop, release } = heldStop();
   const first = await start({ home, stop });
   const stopping = first.stop();
-  const link = run(["dashboard", "next", "--no-open"], { folder, home });
+  const link = run(["dashboard", "--no-open"], { folder, home });
   await Promise.race([link, until(() => startsOf(folder) > 0, "the command started a server")]);
   for (const command of ["status", "sign-out"]) {
-    assert.match((await run(["dashboard", "next", command], { folder, home })).stdout, /^The dashboard's server is stopping\./);
+    assert.match((await run(["dashboard", command], { folder, home })).stdout, /^The dashboard's server is stopping\./);
   }
   const asked = once(first.server.server, "request");
-  const stopped = run(["dashboard", "next", "stop"], { folder, home });
+  const stopped = run(["dashboard", "stop"], { folder, home });
   await asked;
   release();
   await stopping;
@@ -268,7 +268,7 @@ for (const [label, take] of ON_THE_PORT) {
     await take(Number(new URL(crashed.address).port));
     const release = takeLock(own);
     assert.ok(release !== null);
-    const link = run(["dashboard", "next", "--no-open"], { folder: build3, home });
+    const link = run(["dashboard", "--no-open"], { folder: build3, home });
     try {
       await until(() => startsOf(build3) > 1, "the command tried again");
     } finally {
@@ -285,7 +285,7 @@ test("the server that a command starts uses the command's home folder", async ()
 import { homedir } from "node:os";
 writeFileSync(new URL("home", import.meta.url), homedir());
 process.exitCode = 1;`);
-  const result = await run(["dashboard", "next", "--no-open"], { folder, home });
+  const result = await run(["dashboard", "--no-open"], { folder, home });
   assert.match(result.stderr, /did not start/);
   assert.equal(realpathSync.native(readFileSync(join(folder, "home"), "utf8")), realpathSync.native(home));
 });
@@ -299,9 +299,120 @@ const FAILED_STARTS: readonly [number, RegExp][] = [
 for (const [code, message] of FAILED_STARTS) {
   test(`a server that ends with ${String(code)} makes the command say why`, async () => {
     const folder = buildWith({}, `process.exitCode = ${String(code)};`);
-    const result = await run(["dashboard", "next", "--no-open"], { folder, home: newHome() });
+    const result = await run(["dashboard", "--no-open"], { folder, home: newHome() });
     assert.equal(result.code, 1);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, message);
   });
 }
+
+test("an unsafe 3.x record or refused keyed stop prevents a start", async () => {
+  const home = newHome();
+  const state = join(home, ".upshot-dashboard", "preview", "state");
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  const calls: string[] = [];
+  const old = createServer((request, response) => {
+    calls.push(`${request.method ?? ""} ${request.url ?? ""} ${request.headers.origin ?? "no origin"}`);
+    response.writeHead(403).end();
+  }).listen(0, "127.0.0.1");
+  await once(old, "listening");
+  try {
+    const address = old.address();
+    assert.ok(address !== null && typeof address !== "string");
+    const { port } = address;
+    const key = "a".repeat(64);
+    const url = `http://localhost:${String(port)}/?key=${key}`;
+    const info = { type: "server-started", host: "127.0.0.1", url_host: "localhost", port, url };
+    for (const change of [{ host: "invalid" }, { url: url.replace("localhost", "invalid") }, { port: 0 }, { url: url.slice(0, -1) }, {}]) {
+      writeFileSync(join(state, "server-info"), JSON.stringify({ ...info, ...change }), { mode: 0o600 });
+      const result = await run(["dashboard", "serve", "--no-open"], { folder: build, home });
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, /3.x/);
+      if ("host" in change) assert.match(result.stderr, /server-info.*rename/i);
+      assert.ok(!result.stderr.includes(key));
+      assert.ok(!existsSync(join(home, ".upshot-dashboard", "app", "server.json")));
+    }
+    assert.deepEqual(calls, [`POST /__stop?key=${key} no origin`]);
+  } finally {
+    old.close();
+  }
+});
+
+test("obsolete launch options give a replacement without starting anything", async () => {
+  const home = newHome();
+  for (const flag of ["--project", "--codex-capacity", "--observations", "--allow-downgrade", "--idle-timeout-minutes", "--stage"]) {
+    const result = await run(["dashboard", "serve", flag], { folder: build, home });
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /Use upshot dashboard (serve|snapshot)/);
+    assert.ok(result.stderr.includes(flag));
+  }
+  assert.ok(!existsSync(join(home, ".upshot-dashboard")));
+});
+
+for (const reply of ["closed", 404, 405, 200] as const) {
+  test(`a leftover 3.x record does not block opening the dashboard when the port answers ${String(reply)}`, async () => {
+    const home = newHome();
+    const current = await start({ home });
+    const calls: string[] = [];
+    const old = createServer((request, response) => {
+      calls.push(`${request.method ?? ""} ${request.url ?? ""}`);
+      response.writeHead(Number(reply)).end("Another service");
+    }).listen(0, "127.0.0.1");
+    await once(old, "listening");
+    try {
+      const file = legacyRecord(home, portOf(old));
+      if (reply === "closed") await new Promise<void>((resolve) => old.close(() => { resolve(); }));
+      const result = await run(["dashboard", "serve"], { folder: build, home });
+      assert.equal(result.code, 0, result.stderr);
+      assert.ok(result.stdout.includes(current.address));
+      assert.deepEqual(calls, reply === "closed" ? [] : [`POST /__stop?key=${"a".repeat(64)}`]);
+      assert.ok(existsSync(file));
+    } finally {
+      if (old.listening) old.close();
+    }
+  });
+}
+
+test("3.x removing the record before its port closes is not a completed stop", async (t) => {
+  const home = newHome();
+  const current = await start({ home });
+  const clock = performance.now.bind(performance);
+  let elapsed = 0;
+  t.mock.method(performance, "now", () => clock() + elapsed);
+  let requests = 0;
+  const old = createServer((_request, response) => {
+    requests += 1;
+    rmSync(file);
+    response.writeHead(202).end(JSON.stringify({ status: "stopping" }));
+  }).listen(0, "127.0.0.1");
+  await once(old, "listening");
+  const file = legacyRecord(home, portOf(old));
+  old.on("connection", () => { if (requests > 0) elapsed += 3000; });
+  try {
+    const result = await run(["dashboard", "serve"], { folder: build, home });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /3.x.*still/i);
+    assert.ok(!result.stdout.includes(current.address));
+    assert.equal(requests, 1);
+    assert.ok(elapsed >= 3000);
+  } finally {
+    old.close();
+  }
+});
+
+test("a silent 3.x listener does not count as a closed port", async (t) => {
+  const home = newHome();
+  const timeout = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => timeout.signal);
+  const old = createServer(() => { timeout.abort(); }).listen(0, "127.0.0.1");
+  await once(old, "listening");
+  legacyRecord(home, portOf(old));
+  try {
+    const result = await run(["dashboard", "serve"], { folder: build, home });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /3.x.*still/i);
+    assert.ok(!existsSync(join(home, ".upshot-dashboard", "app")));
+  } finally {
+    old.close();
+  }
+});

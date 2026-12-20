@@ -65,14 +65,23 @@ export class Loopback {
     this.#agent.destroy();
   }
 
+  /** 3.x accepts only the key in its own stop URL, without a browser Origin. */
+  stopLegacy(key: string): Promise<Answer> {
+    return this.#send("POST", `/__stop?key=${encodeURIComponent(key)}`, {});
+  }
+
   /** Asks one question and waits for its answer. It follows no redirect. */
-  ask(method: "GET" | "POST", path: `/api/${string}`, { body, authorization }: Question = {}): Promise<Answer> {
+  ask(method: "GET" | "POST", path: `/api/${string}`, question: Question = {}): Promise<Answer> {
+    return this.#send(method, path, question);
+  }
+
+  #send(method: "GET" | "POST", path: string, { body, authorization }: Question): Promise<Answer> {
     const { promise, resolve, reject } = Promise.withResolvers<Answer>();
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const call = request({
-      host: HOST, port: this.#port, method, path, agent: this.#agent, signal: AbortSignal.timeout(DEADLINE),
+      host: HOST, port: this.#port, method, path, agent: this.#agent, signal: AbortSignal.timeout(path === "/api/command/phone" ? 10_000 : DEADLINE),
       headers: {
-        origin: loopbackAddress(this.#port),
+        ...(path.startsWith("/api/") ? { origin: loopbackAddress(this.#port) } : {}),
         ...(payload === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }),
         ...(authorization === undefined ? {} : { authorization }),
       },

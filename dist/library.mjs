@@ -1,21 +1,14 @@
-import { o as __toESM, t as __commonJSMin } from "./rolldown-runtime.mjs";
 import { homedir } from "node:os";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, normalize, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import "node:util";
 import { execFileSync } from "node:child_process";
-import { createRequire as __createRequire } from "node:module";
-
-function __require() {
-	const require = __createRequire(import.meta.url);
-	__require = () => require;
-	return require;
-}
 
 // ../tools/dashboard/codex-capacity.mjs
-const token$1 = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
-const isToken$1 = (value) => typeof value === "string" && token$1.test(value);
+const token$2 = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
+const isToken$1 = (value) => typeof value === "string" && token$2.test(value);
 const capacityAge = 36e5;
 const subscriptionName = "Codex ChatGPT";
 const bucketId = (bucket) => isToken$1(bucket?.limitId) ? bucket.limitId : void 0;
@@ -411,14 +404,14 @@ function openRegistry(home = homedir()) {
 }
 
 // ../tools/routing/antigravity-evidence.mjs
-const token = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
-const maxAgeMs = 36e5;
+const token$1 = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
+const maxAgeMs$1 = 36e5;
 const windowNames = ["five_hour", "weekly"];
 const geminiModel = /^gemini(?:$|[-_.])/;
 const claudeGptModel = /^(?:claude|gpt)(?:$|[-_.])/;
-const isToken = (value) => typeof value === "string" && token.test(value);
-const isObject$1 = (value) => value !== null && typeof value === "object";
-const ANTIGRAVITY_GROUPS = Object.freeze(["gemini", "claude_gpt"]);
+const isToken = (value) => typeof value === "string" && token$1.test(value);
+const isObject$3 = (value) => value !== null && typeof value === "object";
+const ANTIGRAVITY_GROUPS$1 = Object.freeze(["gemini", "claude_gpt"]);
 function antigravityGroupFor(modelId) {
 	if (typeof modelId !== "string") return null;
 	const id = modelId.toLowerCase();
@@ -431,10 +424,10 @@ function antigravityRoutingEvidence(input, now) {
 	if (version !== 1 || !isToken(account) || !Number.isSafeInteger(observedAt) || observedAt < 0 || observedAt > now) throw new Error("Invalid Antigravity capacity evidence.");
 	const pools = [];
 	const observations = [];
-	for (const [group, report] of Object.entries(isObject$1(groups) ? groups : {})) {
-		if (!isToken(group) || !isObject$1(report)) continue;
+	for (const [group, report] of Object.entries(isObject$3(groups) ? groups : {})) {
+		if (!isToken(group) || !isObject$3(report)) continue;
 		const poolId = `antigravity:${account}:${group}`;
-		const present = windowNames.filter((window) => isObject$1(report[window]));
+		const present = windowNames.filter((window) => isObject$3(report[window]));
 		pools.push({
 			id: poolId,
 			name: `Antigravity · ${group}`,
@@ -459,7 +452,7 @@ function antigravityRoutingEvidence(input, now) {
 	return {
 		pools,
 		observations,
-		maxAgeMs,
+		maxAgeMs: maxAgeMs$1,
 		cost: creditOveragesOff === true ? { kind: "included" } : null
 	};
 }
@@ -499,6 +492,52 @@ function codexRoutingEvidence(input, now) {
 	};
 }
 
+// ../tools/routing/claude-evidence.mjs
+const token = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
+const maxAgeMs = 36e5;
+const windows = ["five_hour", "seven_day"];
+function claudeRoutingEvidence(input, now) {
+	const { version, subscription, source, observedAt, rateLimits, usageCreditsSpendable } = input ?? {};
+	if (version !== 1 || typeof subscription !== "string" || !token.test(subscription) || source !== "telemetry" && source !== "user" || !Number.isSafeInteger(observedAt) || observedAt < 0 || observedAt > now) throw new Error("Invalid Claude capacity evidence.");
+	const poolId = `claude-subscription:${subscription}`;
+	const pool = {
+		id: poolId,
+		name: "Claude subscription",
+		subscription: "Claude",
+		windows: [...windows]
+	};
+	const observations = [];
+	for (const window of windows) {
+		const reading = rateLimits?.[window];
+		if (!reading || typeof reading !== "object") continue;
+		const { used_percentage: used, resets_at: resets } = reading;
+		const resetAt = resets == null ? void 0 : resets * 1e3;
+		if (typeof used !== "number" || !Number.isFinite(used) || used < 0 || used > 100 || resets != null && (!Number.isSafeInteger(resets) || !Number.isSafeInteger(resetAt) || resetAt <= observedAt || resetAt > 864e13)) continue;
+		observations.push({
+			poolId,
+			window,
+			source,
+			observedAt,
+			resetAt,
+			remaining: 100 - used,
+			unit: "%"
+		});
+	}
+	const spendable = typeof usageCreditsSpendable === "boolean" ? usageCreditsSpendable : void 0;
+	return {
+		pools: [pool],
+		observations,
+		maxAgeMs,
+		costs: { [poolId]: allowanceCost({
+			pool,
+			observations,
+			spendable,
+			now,
+			maxAgeMs
+		}) }
+	};
+}
+
 // ../tools/dashboard/capacity-store.mjs
 const CAPACITY_PROVIDERS = Object.freeze([
 	"codex",
@@ -510,9 +549,19 @@ const CAPACITY_MAX_AGE_MS = 36e5;
 const CAPACITY_PRUNE_AGE_MS = 6048e5;
 const SCOPE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
 const FILE_PATTERN = /^(codex|claude|antigravity|manual)-([a-f0-9]{64})\.json$/;
+const POOL_TOKEN_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
+const CUSTOM_WINDOW_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,47}$/;
 const CONTROL_CHARS$2 = /[\x00-\x1f\x7f-\x9f]/;
+const VALID_SOURCES = /* @__PURE__ */ new Set(["telemetry", "user"]);
+const CANONICAL_WINDOWS = {
+	codex: /* @__PURE__ */ new Set(["300 min", "10080 min"]),
+	claude: /* @__PURE__ */ new Set(["five_hour", "seven_day"]),
+	antigravity: /* @__PURE__ */ new Set(["five_hour", "weekly"])
+};
+const ANTIGRAVITY_GROUPS = /* @__PURE__ */ new Set(["gemini", "claude_gpt"]);
 const isScope = (value) => typeof value === "string" && SCOPE_PATTERN.test(value);
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isObject$2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isTime$1 = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
 function printableLabel(value, maxLength = 80) {
 	if (typeof value !== "string") return void 0;
 	const trimmed = value.trim();
@@ -521,6 +570,9 @@ function printableLabel(value, maxLength = 80) {
 }
 function hashScope(scope) {
 	return createHash("sha256").update(scope).digest("hex");
+}
+function fileNameFor(provider, scope) {
+	return `${provider}-${hashScope(scope)}.json`;
 }
 function assertPrivateCapacityFile(filePath, allowMissing = false) {
 	const stat = lstatSync(filePath, { throwIfNoEntry: false });
@@ -580,6 +632,187 @@ function displayPoolName(poolId, explicitName) {
 	if (identity.provider === "antigravity" && (clean === "Antigravity · gemini" || clean === "Antigravity · claude_gpt")) return identity.name;
 	return clean;
 }
+function sanitizePools(pools) {
+	return pools.map((pool) => {
+		const id = normalizePoolId(pool.id);
+		const identity = describePoolIdentity(id);
+		const out = {
+			id,
+			windows: [...new Set((Array.isArray(pool.windows) ? pool.windows : []).filter((w) => typeof w === "string" && w.trim()))]
+		};
+		const name = displayPoolName(id, pool.name);
+		if (name !== void 0) out.name = name;
+		const subscription = printableLabel(pool.subscription) ?? identity.subscription;
+		if (subscription !== void 0) out.subscription = subscription;
+		return out;
+	});
+}
+function sanitizeObservations(observations) {
+	return observations.map((entry) => {
+		const out = {
+			poolId: normalizePoolId(entry.poolId),
+			window: entry.window,
+			source: entry.source,
+			observedAt: entry.observedAt,
+			remaining: entry.remaining,
+			unit: entry.unit
+		};
+		if (entry.resetAt !== void 0 && entry.resetAt !== null) out.resetAt = entry.resetAt;
+		return out;
+	});
+}
+function validateManualPool(entry, topScope, observedAt, source) {
+	if (!isObject$2(entry)) throw new Error("Invalid manual capacity pool entry.");
+	let poolId;
+	let targetProvider;
+	let extractedScope;
+	if (entry.poolId !== void 0) {
+		if (typeof entry.poolId !== "string" || !POOL_TOKEN_PATTERN.test(entry.poolId)) throw new Error("Invalid manual capacity poolId.");
+		poolId = normalizePoolId(entry.poolId);
+		const identity = describePoolIdentity(poolId);
+		targetProvider = identity.provider;
+		extractedScope = identity.scope;
+		if (entry.targetProvider !== void 0 && entry.targetProvider !== targetProvider) throw new Error("Manual capacity targetProvider does not match poolId.");
+		if (targetProvider === "antigravity") {
+			const group = poolId.split(":")[2];
+			if (!ANTIGRAVITY_GROUPS.has(group)) throw new Error("Invalid Antigravity quota group.");
+		}
+	} else {
+		targetProvider = entry.targetProvider;
+		if (![
+			"codex",
+			"claude",
+			"antigravity",
+			"other"
+		].includes(targetProvider)) throw new Error("Invalid manual capacity targetProvider.");
+		const localScope = entry.scope ?? topScope;
+		if (!isScope(localScope)) throw new Error("Invalid manual capacity scope.");
+		extractedScope = localScope;
+		if (targetProvider === "codex") {
+			const limitId = entry.limitId === void 0 ? "codex" : entry.limitId;
+			if (!isScope(limitId)) throw new Error("Invalid Codex limitId.");
+			poolId = `codex-chatgpt:${localScope}:${limitId}`;
+		} else if (targetProvider === "claude") poolId = `claude-subscription:${localScope}`;
+		else if (targetProvider === "antigravity") {
+			if (!ANTIGRAVITY_GROUPS.has(entry.group)) throw new Error("Invalid Antigravity quota group.");
+			poolId = `antigravity:${localScope}:${entry.group}`;
+		} else poolId = `manual:${localScope}`;
+	}
+	if (!Array.isArray(entry.windows) || entry.windows.length === 0) throw new Error("Manual capacity requires at least one window reading.");
+	const allowedWindows = CANONICAL_WINDOWS[targetProvider];
+	const seenWindows = /* @__PURE__ */ new Set();
+	const observations = [];
+	for (const row of entry.windows) {
+		if (!isObject$2(row)) throw new Error("Invalid manual capacity window entry.");
+		const win = row.window;
+		if (typeof win !== "string" || (allowedWindows ? !allowedWindows.has(win) : !CUSTOM_WINDOW_PATTERN.test(win))) throw new Error(`Invalid canonical window name for ${targetProvider}: ${String(win)}`);
+		if (seenWindows.has(win)) throw new Error(`Duplicate manual capacity window: ${win}`);
+		seenWindows.add(win);
+		const { remaining } = row;
+		if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0 || remaining > 100) throw new Error("Manual capacity remaining must be a number between 0 and 100.");
+		const rawReset = row.resetsAt !== void 0 ? row.resetsAt : row.resetAt;
+		let resetAt;
+		if (rawReset !== void 0 && rawReset !== null) {
+			if (!Number.isSafeInteger(rawReset) || rawReset <= observedAt || rawReset > 864e13) throw new Error("Manual capacity resetsAt must be an integer timestamp after observedAt.");
+			resetAt = rawReset;
+		}
+		observations.push({
+			poolId,
+			window: win,
+			source,
+			observedAt,
+			...resetAt !== void 0 ? { resetAt } : {},
+			remaining,
+			unit: "%"
+		});
+	}
+	const identity = describePoolIdentity(poolId);
+	const pool = {
+		id: poolId,
+		windows: [...seenWindows]
+	};
+	const name = displayPoolName(poolId, entry.name);
+	if (name !== void 0) pool.name = name;
+	const subscription = printableLabel(entry.subscription) ?? identity.subscription;
+	if (subscription !== void 0) pool.subscription = subscription;
+	return {
+		pool,
+		observations,
+		extractedScope
+	};
+}
+function validateManualCapacity(input, now) {
+	if (!isObject$2(input) || input.version !== 1) throw new Error("Invalid manual capacity evidence.");
+	const { observedAt } = input;
+	if (!isTime$1(observedAt, now)) throw new Error("Invalid manual capacity observedAt.");
+	const source = input.source === void 0 ? "user" : input.source;
+	if (!VALID_SOURCES.has(source)) throw new Error("Invalid manual capacity source.");
+	if (input.scope !== void 0 && !isScope(input.scope)) throw new Error("Invalid manual capacity scope.");
+	const entries = Array.isArray(input.pools) ? input.pools : [{
+		poolId: input.poolId,
+		targetProvider: input.targetProvider,
+		scope: input.scope,
+		limitId: input.limitId,
+		group: input.group,
+		name: input.name,
+		subscription: input.subscription,
+		windows: input.windows
+	}];
+	if (entries.length === 0) throw new Error("Manual capacity requires at least one pool.");
+	const pools = [];
+	const observations = [];
+	const extractedScopes = /* @__PURE__ */ new Set();
+	for (const poolEntry of entries) {
+		const validated = validateManualPool(poolEntry, input.scope, observedAt, source);
+		pools.push(validated.pool);
+		observations.push(...validated.observations);
+		if (validated.extractedScope) extractedScopes.add(validated.extractedScope);
+	}
+	const scope = input.scope ?? (extractedScopes.size === 1 ? [...extractedScopes][0] : void 0);
+	if (!isScope(scope)) throw new Error("Manual capacity requires a valid scope token.");
+	return {
+		scope,
+		observedAt,
+		maxAgeMs: CAPACITY_MAX_AGE_MS,
+		pools: sanitizePools(pools),
+		observations: sanitizeObservations(observations)
+	};
+}
+function validateProviderInput(provider, input, now) {
+	if (!CAPACITY_PROVIDERS.includes(provider)) throw new Error(`Unsupported capacity provider: ${String(provider)}.`);
+	if (!Number.isSafeInteger(now) || now < 0) throw new RangeError("Capacity store requires a valid clock.");
+	if (provider === "codex") {
+		const converted = codexCapacity(input, now);
+		return {
+			scope: input.subscription,
+			observedAt: input.observedAt,
+			maxAgeMs: converted.maxAgeMs,
+			pools: sanitizePools(converted.pools),
+			observations: sanitizeObservations(converted.observations)
+		};
+	}
+	if (provider === "claude") {
+		const converted = claudeRoutingEvidence(input, now);
+		return {
+			scope: input.subscription,
+			observedAt: input.observedAt,
+			maxAgeMs: converted.maxAgeMs,
+			pools: sanitizePools(converted.pools),
+			observations: sanitizeObservations(converted.observations)
+		};
+	}
+	if (provider === "antigravity") {
+		const converted = antigravityRoutingEvidence(input, now);
+		return {
+			scope: input.account,
+			observedAt: input.observedAt,
+			maxAgeMs: converted.maxAgeMs,
+			pools: sanitizePools(converted.pools),
+			observations: sanitizeObservations(converted.observations)
+		};
+	}
+	return validateManualCapacity(input, now);
+}
 function readStoredRecord(filePath, expectedProvider, expectedHash) {
 	assertPrivateCapacityFile(filePath, false);
 	let parsed;
@@ -588,12 +821,50 @@ function readStoredRecord(filePath, expectedProvider, expectedHash) {
 	} catch {
 		throw new Error("Invalid persisted dashboard capacity JSON.");
 	}
-	if (!isObject(parsed) || parsed.version !== 1 || parsed.provider !== expectedProvider || !isScope(parsed.scope) || hashScope(parsed.scope) !== expectedHash || !Number.isSafeInteger(parsed.observedAt) || parsed.observedAt < 0 || !Array.isArray(parsed.pools) || !Array.isArray(parsed.observations)) throw new Error("Invalid persisted dashboard capacity record.");
+	if (!isObject$2(parsed) || parsed.version !== 1 || parsed.provider !== expectedProvider || !isScope(parsed.scope) || hashScope(parsed.scope) !== expectedHash || !Number.isSafeInteger(parsed.observedAt) || parsed.observedAt < 0 || !Array.isArray(parsed.pools) || !Array.isArray(parsed.observations)) throw new Error("Invalid persisted dashboard capacity record.");
 	return parsed;
 }
 function capacityDirectory(store, create = false) {
 	const root = privateDirectory(store, create);
 	return root && privateDirectory(join(root, "capacity"), create);
+}
+function pruneExpiredFiles(dir, now, excludeFileName = null) {
+	let pruned = 0;
+	for (const name of readdirSync(dir).sort()) {
+		if (name === excludeFileName) continue;
+		const match = FILE_PATTERN.exec(name);
+		if (!match) continue;
+		const fullPath = join(dir, name);
+		try {
+			if (now - readStoredRecord(fullPath, match[1], match[2]).observedAt > 6048e5) {
+				unlinkSync(fullPath);
+				pruned += 1;
+			}
+		} catch {}
+	}
+	return pruned;
+}
+function saveCapacity(store, provider, input, now = Date.now()) {
+	const validated = validateProviderInput(provider, input, now);
+	const dir = capacityDirectory(store, true);
+	const fileName = fileNameFor(provider, validated.scope);
+	const filePath = join(dir, fileName);
+	assertPrivateCapacityFile(filePath, true);
+	const pruned = pruneExpiredFiles(dir, now, fileName);
+	const record = {
+		version: 1,
+		provider,
+		scope: validated.scope,
+		observedAt: validated.observedAt,
+		maxAgeMs: validated.maxAgeMs,
+		pools: validated.pools,
+		observations: validated.observations
+	};
+	writePrivate(filePath, JSON.stringify(record, null, 2) + "\n");
+	return {
+		...record,
+		pruned
+	};
 }
 function listCapacity(store, now = Date.now()) {
 	const dir = capacityDirectory(store, false);
@@ -631,6 +902,72 @@ function readPersistedCapacity(store, now = Date.now()) {
 		persisted: true
 	};
 }
+function clearCapacity(store, { provider, scope, all } = {}, now = Date.now()) {
+	if (all) {
+		if (provider !== void 0 || scope !== void 0) throw new Error("Cannot combine --all with --provider or --scope.");
+	} else {
+		if (provider === void 0 && scope === void 0) throw new Error("Specify --all, --provider, or --scope to clear capacity.");
+		if (provider !== void 0 && !CAPACITY_PROVIDERS.includes(provider)) throw new Error(`Unsupported capacity provider: ${String(provider)}.`);
+		if (scope !== void 0 && !isScope(scope)) throw new Error("Invalid capacity scope token.");
+	}
+	const dir = capacityDirectory(store, false);
+	if (!dir) return {
+		cleared: 0,
+		pruned: 0
+	};
+	const targetHash = scope === void 0 ? null : hashScope(scope);
+	let cleared = 0;
+	let pruned = 0;
+	for (const name of readdirSync(dir).sort()) {
+		const match = FILE_PATTERN.exec(name);
+		if (!match) continue;
+		const [, fileProvider, fileHash] = match;
+		const fullPath = join(dir, name);
+		const stat = lstatSync(fullPath, { throwIfNoEntry: false });
+		if (!stat || stat.isDirectory()) continue;
+		if (Boolean(all) || (provider === void 0 || fileProvider === provider) && (targetHash === null || fileHash === targetHash)) {
+			unlinkSync(fullPath);
+			cleared += 1;
+			continue;
+		}
+		let record;
+		try {
+			record = readStoredRecord(fullPath, fileProvider, fileHash);
+		} catch {
+			continue;
+		}
+		if (fileProvider === "manual" && record.pools.length > 0) {
+			const remainingPools = record.pools.filter((pool) => {
+				const identity = describePoolIdentity(pool?.id);
+				const providerOk = provider === void 0 || identity.provider === provider;
+				const scopeOk = scope === void 0 || identity.scope === scope;
+				return !(providerOk && scopeOk);
+			});
+			if (remainingPools.length < record.pools.length) {
+				if (remainingPools.length === 0 || now - record.observedAt > 6048e5) unlinkSync(fullPath);
+				else {
+					const keptIds = new Set(remainingPools.map((pool) => normalizePoolId(pool.id)));
+					const remainingObservations = record.observations.filter((obs) => keptIds.has(normalizePoolId(obs?.poolId)));
+					writePrivate(fullPath, JSON.stringify({
+						...record,
+						pools: remainingPools,
+						observations: remainingObservations
+					}, null, 2) + "\n");
+				}
+				cleared += 1;
+				continue;
+			}
+		}
+		if (now - record.observedAt > 6048e5) {
+			unlinkSync(fullPath);
+			pruned += 1;
+		}
+	}
+	return {
+		cleared,
+		pruned
+	};
+}
 function scopeKeyFor(poolId, source) {
 	const identity = describePoolIdentity(poolId);
 	if (identity.provider !== "other" && identity.scope) return `${identity.provider}:${identity.scope}`;
@@ -644,7 +981,7 @@ function mergeCapacityEvidence(...sources) {
 	const usage = [];
 	let maxAgeMs;
 	for (const source of sources) {
-		if (!isObject(source)) continue;
+		if (!isObject$2(source)) continue;
 		if (Number.isFinite(source.maxAgeMs) && source.maxAgeMs > 0) maxAgeMs = source.maxAgeMs;
 		const isPersisted = source.persisted === true;
 		const isOverlay = source.overlay === true;
@@ -667,7 +1004,7 @@ function mergeCapacityEvidence(...sources) {
 			observations = observations.filter((entry) => !(entry.scopeKey && sourceScopeKeys.has(entry.scopeKey) && (isOverlay || entry.fromPersisted)));
 		}
 		for (const rawPool of rawPools) {
-			if (!isObject(rawPool) || typeof rawPool.id !== "string" || !rawPool.id.trim()) continue;
+			if (!isObject$2(rawPool) || typeof rawPool.id !== "string" || !rawPool.id.trim()) continue;
 			const id = normalizePoolId(rawPool.id);
 			const identity = describePoolIdentity(id);
 			const existing = poolsById.get(id);
@@ -692,7 +1029,7 @@ function mergeCapacityEvidence(...sources) {
 			});
 		}
 		for (const obs of rawObservations) {
-			if (!isObject(obs) || typeof obs.poolId !== "string" || !obs.poolId.trim()) continue;
+			if (!isObject$2(obs) || typeof obs.poolId !== "string" || !obs.poolId.trim()) continue;
 			const normalized = {
 				...obs,
 				poolId: normalizePoolId(obs.poolId)
@@ -704,14 +1041,14 @@ function mergeCapacityEvidence(...sources) {
 			});
 		}
 		if (Array.isArray(source.reservations)) for (const hold of source.reservations) {
-			if (!isObject(hold) || typeof hold.poolId !== "string") continue;
+			if (!isObject$2(hold) || typeof hold.poolId !== "string") continue;
 			reservations.push({
 				...hold,
 				poolId: normalizePoolId(hold.poolId)
 			});
 		}
 		if (Array.isArray(source.usage)) for (const entry of source.usage) {
-			if (!isObject(entry) || typeof entry.poolId !== "string") continue;
+			if (!isObject$2(entry) || typeof entry.poolId !== "string") continue;
 			usage.push({
 				...entry,
 				poolId: normalizePoolId(entry.poolId)
@@ -2545,7 +2882,7 @@ function readPlanHistory(root, commitOid, options = {}) {
 
 // ../tools/dashboard/slice-browser.mjs
 const template = new URL("./slice-browser.html", import.meta.url);
-const assets = new URL("../../assets/work-dashboard/", import.meta.url);
+const assets = new URL("../../assets/slice-browser/", import.meta.url);
 function earliestIso(values) {
 	let bestMs = 1e400;
 	let bestIso = null;
@@ -2739,187 +3076,7 @@ function layoutGraph(slices) {
 	};
 }
 
-// ../tools/dashboard/build-hash.cjs
-var require_build_hash = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var __dirname = import.meta.dirname;
-	const crypto = (/* @__PURE__ */ __require())("node:crypto");
-	const fs = (/* @__PURE__ */ __require())("node:fs");
-	const path = (/* @__PURE__ */ __require())("node:path");
-	const DEFAULT_PLUGIN_ROOT = path.resolve(__dirname, "..", "..");
-	const TEXT_EXTENSIONS = /* @__PURE__ */ new Set([
-		".json",
-		".js",
-		".mjs",
-		".cjs",
-		".css",
-		".html",
-		".md",
-		".txt",
-		".svg"
-	]);
-	const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
-	const NUMERIC_ID_RE = /^(0|[1-9]\d*)$/;
-	const DIGITS_ONLY_RE = /^\d+$/;
-	function parseSemver(value) {
-		if (typeof value !== "string") return null;
-		const match = SEMVER_RE.exec(value.trim());
-		if (!match) return null;
-		const major = BigInt(match[1]);
-		const minor = BigInt(match[2]);
-		const patch = BigInt(match[3]);
-		const prerelease = match[4] ? match[4].split(".") : [];
-		for (const id of prerelease) if (DIGITS_ONLY_RE.test(id) && !NUMERIC_ID_RE.test(id)) return null;
-		return {
-			major,
-			minor,
-			patch,
-			prerelease
-		};
-	}
-	function compareSemver(a, b) {
-		const pa = parseSemver(a);
-		const pb = parseSemver(b);
-		if (!pa || !pb) return null;
-		for (const field of [
-			"major",
-			"minor",
-			"patch"
-		]) {
-			if (pa[field] < pb[field]) return -1;
-			if (pa[field] > pb[field]) return 1;
-		}
-		const aPre = pa.prerelease;
-		const bPre = pb.prerelease;
-		if (aPre.length === 0 && bPre.length === 0) return 0;
-		if (aPre.length === 0) return 1;
-		if (bPre.length === 0) return -1;
-		const limit = Math.min(aPre.length, bPre.length);
-		for (let i = 0; i < limit; i += 1) {
-			const idA = aPre[i];
-			const idB = bPre[i];
-			if (idA === idB) continue;
-			const numA = DIGITS_ONLY_RE.test(idA);
-			const numB = DIGITS_ONLY_RE.test(idB);
-			if (numA && numB) return BigInt(idA) < BigInt(idB) ? -1 : 1;
-			if (numA !== numB) return numA ? -1 : 1;
-			return idA < idB ? -1 : 1;
-		}
-		if (aPre.length < bPre.length) return -1;
-		if (aPre.length > bPre.length) return 1;
-		return 0;
-	}
-	function asciiCompare(a, b) {
-		return a < b ? -1 : a > b ? 1 : 0;
-	}
-	function isRegularFile(filePath) {
-		const stat = fs.lstatSync(filePath, { throwIfNoEntry: false });
-		return Boolean(stat && stat.isFile() && !stat.isSymbolicLink());
-	}
-	function collectSortedFiles(rootDir, relDir, out) {
-		const absDir = path.join(rootDir, relDir);
-		const dirStat = fs.lstatSync(absDir, { throwIfNoEntry: false });
-		if (!dirStat || !dirStat.isDirectory() || dirStat.isSymbolicLink()) return;
-		let entries;
-		try {
-			entries = fs.readdirSync(absDir);
-		} catch {
-			return;
-		}
-		entries.sort(asciiCompare);
-		for (const name of entries) {
-			if (name === ".git") continue;
-			const childRel = relDir ? `${relDir}/${name}` : name;
-			const childAbs = path.join(absDir, name);
-			const stat = fs.lstatSync(childAbs, { throwIfNoEntry: false });
-			if (!stat || stat.isSymbolicLink()) continue;
-			if (stat.isDirectory()) collectSortedFiles(rootDir, childRel, out);
-			else if (stat.isFile()) out.push(childRel);
-		}
-	}
-	function readPackageVersion(pkgPath) {
-		if (!isRegularFile(pkgPath)) return null;
-		try {
-			const parsed = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-			return (typeof parsed?.version === "string" ? parsed.version.trim() : "") || null;
-		} catch {
-			return null;
-		}
-	}
-	function normalizeForHash(rel, bytes) {
-		const ext = path.extname(rel).toLowerCase();
-		if (!TEXT_EXTENSIONS.has(ext)) return bytes;
-		return Buffer.from(bytes.toString("utf8").replace(/\r\n/g, "\n"), "utf8");
-	}
-	function readDashboardBuildInfo(pluginRoot = DEFAULT_PLUGIN_ROOT) {
-		const root = path.resolve(pluginRoot || DEFAULT_PLUGIN_ROOT);
-		const pkgPath = path.join(root, "package.json");
-		const upshotVersion = readPackageVersion(pkgPath);
-		const relFiles = [];
-		if (isRegularFile(pkgPath)) relFiles.push("package.json");
-		collectSortedFiles(root, "tools/dashboard", relFiles);
-		collectSortedFiles(root, "assets/work-dashboard", relFiles);
-		const serverRel = "skills/upshot-plan/scripts/server.cjs";
-		if (isRegularFile(path.join(root, serverRel))) relFiles.push(serverRel);
-		relFiles.sort(asciiCompare);
-		const hash = crypto.createHash("sha256");
-		for (const rel of relFiles) {
-			const abs = path.join(root, ...rel.split("/"));
-			const bytes = normalizeForHash(rel, fs.readFileSync(abs));
-			hash.update(rel);
-			hash.update("\0");
-			hash.update(String(bytes.length));
-			hash.update("\0");
-			hash.update(bytes);
-			hash.update("\0");
-		}
-		return {
-			upshotVersion,
-			buildHash: hash.digest("hex").slice(0, 16)
-		};
-	}
-	function classifyVersionDrift({ runningVersion, runningBuildHash, activeVersion, activeBuildHash }) {
-		const rVer = typeof runningVersion === "string" && runningVersion.trim() ? runningVersion.trim() : null;
-		const rHash = typeof runningBuildHash === "string" && runningBuildHash.trim() ? runningBuildHash.trim() : null;
-		const aVer = typeof activeVersion === "string" && activeVersion.trim() ? activeVersion.trim() : null;
-		const aHash = typeof activeBuildHash === "string" && activeBuildHash.trim() ? activeBuildHash.trim() : null;
-		if (!rVer || !rHash) return {
-			versionDrift: true,
-			driftDirection: "upgrade"
-		};
-		const cmp = compareSemver(aVer, rVer);
-		if (cmp === null) {
-			const drifted = aVer !== rVer || aHash !== rHash;
-			return {
-				versionDrift: drifted,
-				driftDirection: drifted ? "upgrade" : "none"
-			};
-		}
-		if (cmp > 0) return {
-			versionDrift: true,
-			driftDirection: "upgrade"
-		};
-		if (cmp < 0) return {
-			versionDrift: true,
-			driftDirection: "downgrade"
-		};
-		if (aHash && rHash !== aHash) return {
-			versionDrift: true,
-			driftDirection: "same-version-different-build"
-		};
-		return {
-			versionDrift: false,
-			driftDirection: "none"
-		};
-	}
-	module.exports = {
-		readDashboardBuildInfo,
-		compareSemver,
-		classifyVersionDrift
-	};
-}));
-
 // ../tools/routing/capacity.mjs
-var import_build_hash = /* @__PURE__ */ __toESM(require_build_hash(), 1);
 const BALANCE_SOURCES = [
 	"telemetry",
 	"estimate",
@@ -3097,6 +3254,14 @@ function capacityEvidence({ poolIds, ...inputs }) {
 }
 
 // ../tools/routing/preferences.mjs
+const PROJECT_PREFERENCES_FILE = ".upshot-routing.json";
+const STRATEGIES = [
+	"balanced",
+	"quality",
+	"conserve",
+	"utilize",
+	"manual"
+];
 const SHARED_FIELDS = [
 	"modelProvider",
 	"modelId",
@@ -3112,6 +3277,261 @@ const FILTER_FIELDS = {
 	],
 	project: SHARED_FIELDS
 };
+const SESSION_KEYS = [
+	"pin",
+	"allow",
+	"prefer",
+	"strategy",
+	"limits",
+	"loosenLimits"
+];
+const TOP_KEYS = [
+	"version",
+	"pin",
+	"allow",
+	"prefer",
+	"strategy",
+	"limits",
+	"override"
+];
+const OVERRIDE_KEYS = [
+	"pin",
+	"allow",
+	"prefer",
+	"strategy",
+	"expiresAt"
+];
+const STORED = [
+	"pin",
+	"allow",
+	"prefer",
+	"strategy",
+	"override"
+];
+const EXPIRY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const CURRENCY = /^[A-Z]{3}$/;
+const isObject$1 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const defined = (value) => value !== void 0;
+function checker(scope) {
+	const fail = (message) => {
+		throw new TypeError(`${scope} routing preferences: ${message}`);
+	};
+	const object = (value, name) => {
+		if (!isObject$1(value)) fail(`${name} must be an object`);
+	};
+	const only = (value, keys, prefix) => {
+		for (const key of Object.keys(value)) if (!keys.includes(key)) fail(`unknown field "${prefix}${key}"`);
+	};
+	const filter = (value, name) => {
+		object(value, name);
+		if (!Object.keys(value).length) fail(`${name} must name at least one route field`);
+		for (const [key, field] of Object.entries(value)) {
+			if (!FILTER_FIELDS[scope].includes(key)) fail(`unknown field "${name}.${key}"`);
+			if (typeof field !== "string" || !field) fail(`${name}.${key} must be a nonempty string`);
+		}
+		return { ...value };
+	};
+	const list = (value, name, empty) => {
+		if (!Array.isArray(value) || !empty && !value.length) fail(`${name} must be ${empty ? "an array" : "a nonempty array"} of filters`);
+		return value.map((entry, index) => filter(entry, `${name}[${index}]`));
+	};
+	const strategy = (value, name) => {
+		if (!STRATEGIES.includes(value)) fail(`${name} must be one of ${STRATEGIES.join(", ")}`);
+		return value;
+	};
+	return {
+		fail,
+		object,
+		only,
+		filter,
+		list,
+		strategy
+	};
+}
+function parseLimits(value, check) {
+	check.object(value, "limits");
+	check.only(value, ["allowMetered", "maxCost"], "limits.");
+	const limits = {};
+	if (defined(value.allowMetered)) {
+		if (typeof value.allowMetered !== "boolean") check.fail("limits.allowMetered must be a boolean");
+		limits.allowMetered = value.allowMetered;
+	}
+	if (defined(value.maxCost)) {
+		const { maxCost } = value;
+		check.object(maxCost, "limits.maxCost");
+		check.only(maxCost, ["amount", "currency"], "limits.maxCost.");
+		if (!Number.isFinite(maxCost.amount) || maxCost.amount < 0) check.fail("limits.maxCost.amount must be a nonnegative number");
+		if (typeof maxCost.currency !== "string" || !CURRENCY.test(maxCost.currency)) check.fail("limits.maxCost.currency must be a three-letter uppercase code");
+		limits.maxCost = {
+			amount: maxCost.amount,
+			currency: maxCost.currency
+		};
+	}
+	return limits;
+}
+function parseShared(value, check, out) {
+	if (defined(value.pin)) out.pin = check.filter(value.pin, "pin");
+	if (defined(value.allow)) out.allow = check.list(value.allow, "allow", false);
+	if (defined(value.prefer)) out.prefer = check.list(value.prefer, "prefer", true);
+	if (defined(value.strategy)) out.strategy = check.strategy(value.strategy, "strategy");
+}
+function parseOverride(value, check) {
+	check.object(value, "override");
+	check.only(value, OVERRIDE_KEYS, "override.");
+	const expiresAt = typeof value.expiresAt === "string" && EXPIRY.test(value.expiresAt) ? Date.parse(value.expiresAt) : NaN;
+	if (!Number.isFinite(expiresAt)) check.fail("override.expiresAt must be an ISO 8601 date-time with a zone");
+	if (![
+		"pin",
+		"allow",
+		"prefer",
+		"strategy"
+	].some((key) => defined(value[key]))) check.fail("override must set a pin, allow, prefer or strategy");
+	const override = {};
+	parseShared(value, {
+		...check,
+		filter: (entry, name) => check.filter(entry, `override.${name}`),
+		list: (entry, name, empty) => check.list(entry, `override.${name}`, empty),
+		strategy: (entry, name) => check.strategy(entry, `override.${name}`)
+	}, override);
+	return {
+		...override,
+		expiresAt
+	};
+}
+function parseRoutingPreferences(value, scope) {
+	if (!Object.hasOwn(FILTER_FIELDS, scope)) throw new TypeError("Expected a personal or project scope");
+	const check = checker(scope);
+	check.object(value, "file");
+	check.only(value, TOP_KEYS, "");
+	if (value.version !== 1) check.fail("version must be 1");
+	const out = {};
+	parseShared(value, check, out);
+	if (defined(value.limits)) out.limits = parseLimits(value.limits, check);
+	if (defined(value.override)) out.override = parseOverride(value.override, check);
+	return out;
+}
+function checkSession(session) {
+	const fail = (message) => {
+		throw new TypeError(`session routing preferences: ${message}`);
+	};
+	if (!isObject$1(session)) fail("session must be an object");
+	for (const key of Object.keys(session)) if (!SESSION_KEYS.includes(key)) fail(`unknown field "${key}"`);
+	if (defined(session.loosenLimits) && typeof session.loosenLimits !== "boolean") fail("loosenLimits must be a boolean");
+	const { limits } = session;
+	if (limits == null) return;
+	if (!isObject$1(limits)) fail("limits must be an object");
+	for (const key of Object.keys(limits)) if (![
+		"allowMetered",
+		"maxCost",
+		"requireCapacity"
+	].includes(key)) fail(`unknown field "limits.${key}"`);
+	for (const key of ["allowMetered", "requireCapacity"]) if (defined(limits[key]) && typeof limits[key] !== "boolean") fail(`limits.${key} must be a boolean`);
+	const { maxCost } = limits;
+	if (defined(maxCost) && (!isObject$1(maxCost) || !Number.isFinite(maxCost.amount) || maxCost.amount < 0 || typeof maxCost.currency !== "string" || !CURRENCY.test(maxCost.currency))) fail("limits.maxCost must hold a nonnegative amount and a three-letter uppercase currency");
+}
+function scopeRecord(source) {
+	const record = {};
+	for (const key of STORED) if (source?.[key] != null) record[key] = source[key];
+	return Object.keys(record).length ? record : void 0;
+}
+function mergeMetered(stored, session, loosen, notes) {
+	const wanted = session.limits?.allowMetered;
+	if (loosen && typeof wanted === "boolean") {
+		if (wanted) {
+			for (const [scope, entry] of stored) if (entry?.limits?.allowMetered === false) notes.push({
+				code: "loosened-by-member",
+				scope,
+				field: "allowMetered"
+			});
+		}
+		return wanted;
+	}
+	const values = [...stored.map(([, entry]) => entry?.limits?.allowMetered), wanted].filter(defined);
+	if (values.includes(false)) return false;
+	return values.includes(true) ? true : void 0;
+}
+function mergeMaxCost(stored, session, loosen, notes) {
+	const wanted = session.limits?.maxCost;
+	if (loosen && wanted != null) {
+		for (const [scope, entry] of stored) {
+			const own = entry?.limits?.maxCost;
+			if (own && (own.currency !== wanted.currency || wanted.amount > own.amount)) notes.push({
+				code: "loosened-by-member",
+				scope,
+				field: "maxCost"
+			});
+		}
+		return { maxCost: {
+			amount: wanted.amount,
+			currency: wanted.currency
+		} };
+	}
+	const costs = [...stored.map(([, entry]) => entry?.limits?.maxCost), wanted].filter((cost) => cost != null);
+	if (!costs.length) return {};
+	if (new Set(costs.map((cost) => cost.currency)).size > 1) {
+		notes.push({ code: "max-cost-currency-mismatch" });
+		return { mismatch: true };
+	}
+	const lowest = costs.reduce((best, cost) => cost.amount < best.amount ? cost : best);
+	return { maxCost: {
+		amount: lowest.amount,
+		currency: lowest.currency
+	} };
+}
+function mergeRoutingPreferences({ personal = null, project = null, session = {}, now }) {
+	if (!Number.isFinite(now)) throw new RangeError("Merging preferences requires a clock");
+	checkSession(session);
+	const notes = [];
+	const stored = [["project", project], ["personal", personal]].map(([scope, entry]) => [scope, entry ? structuredClone(entry) : null]);
+	for (const [scope, entry] of stored) if (entry?.override && entry.override.expiresAt <= now) {
+		delete entry.override;
+		notes.push({
+			code: "override-expired",
+			scope
+		});
+	}
+	for (const field of ["pin", "allow"]) for (const [scope, entry] of stored) {
+		const replaced = session[field] != null || field === "allow" && scope === "personal" && session.pin != null;
+		if (!entry || !replaced) continue;
+		if (entry[field] != null) {
+			delete entry[field];
+			notes.push({
+				code: "replaced-by-session",
+				scope,
+				field
+			});
+		}
+		if (entry.override?.[field] != null) {
+			delete entry.override[field];
+			notes.push({
+				code: "replaced-by-session",
+				scope,
+				field: `override.${field}`
+			});
+			if (Object.keys(entry.override).length === 1) delete entry.override;
+		}
+	}
+	const preferences = {};
+	const task = scopeRecord(session);
+	if (task) preferences.task = task;
+	for (const [scope, entry] of stored) {
+		const record = scopeRecord(entry);
+		if (record) preferences[scope] = record;
+	}
+	const loosen = session.loosenLimits === true;
+	const metered = mergeMetered(stored, session, loosen, notes);
+	const cost = mergeMaxCost(stored, session, loosen, notes);
+	const limits = {};
+	const allowMetered = cost.mismatch ? false : metered;
+	if (defined(allowMetered)) limits.allowMetered = allowMetered;
+	if (cost.maxCost) limits.maxCost = cost.maxCost;
+	if (typeof session.limits?.requireCapacity === "boolean") limits.requireCapacity = session.limits.requireCapacity;
+	return {
+		preferences,
+		limits,
+		notes
+	};
+}
 
 // ../tools/routing/profiles.mjs
 const MODEL_PROVIDERS = Object.freeze({
@@ -3167,7 +3587,7 @@ const MAX_BRANCH_LENGTH = 120;
 const CONTROL_CHARS$1 = /[\x00-\x1f\x7f-\x9f]/g;
 const ZERO_OID = /^0+$/;
 const DRIVE_ROOT = /^[a-zA-Z]:$/;
-const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+const sha256$1 = (value) => createHash("sha256").update(value).digest("hex");
 const unavailable = () => ({
 	worktrees: [],
 	sources: { worktrees: "unavailable" }
@@ -3418,7 +3838,7 @@ function inspectProjectWorktrees(root, options = {}) {
 			stanza,
 			local,
 			canonicalWorktreePath,
-			id: sha256(idSource),
+			id: sha256$1(idSource),
 			label
 		};
 	});
@@ -3613,15 +4033,18 @@ const runtimeHookSources = /* @__PURE__ */ new Set([
 ]);
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const ageLimit = 36e5;
+const MIN_LEARNING_SAMPLES = 10;
+const WILSON_Z_95 = 1.96;
 const list = (value) => Array.isArray(value) ? value : [];
 const text = (value) => typeof value === "string" && value.trim() ? value : void 0;
 const poolIds = (value) => list(value).filter(text).map(normalizePoolId);
 const iso = (value) => Number.isFinite(value) && Math.abs(value) <= 864e13 ? new Date(value).toISOString() : null;
-const { readDashboardBuildInfo } = import_build_hash.default;
-let cachedBuildInfo;
 function readBuildInfo() {
-	if (cachedBuildInfo === void 0) cachedBuildInfo = readDashboardBuildInfo();
-	return cachedBuildInfo;
+	const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+	return {
+		upshotVersion: version,
+		buildHash: null
+	};
 }
 function keyed(records, key) {
 	return new Map(list(records).filter((record) => text(record?.[key])).map((record) => [record[key], record]));
@@ -4115,5 +4538,621 @@ function buildDashboardSnapshot(entries, evidence, projectId, now = Date.now(), 
 		...capacity
 	};
 }
+function wilsonInterval95(successes, samples) {
+	if (samples === 0) return null;
+	const proportion = successes / samples;
+	const zSquaredOverN = WILSON_Z_95 * WILSON_Z_95 / samples;
+	const midpoint = proportion + zSquaredOverN / 2;
+	const halfWidth = WILSON_Z_95 * Math.sqrt((proportion * (1 - proportion) + zSquaredOverN / 4) / samples);
+	const denom = 1 + zSquaredOverN;
+	return {
+		lower: Math.max(0, (midpoint - halfWidth) / denom),
+		upper: Math.min(1, (midpoint + halfWidth) / denom)
+	};
+}
+function summarizeLearningOutcomes(outcomes, { enabled = false, chosen = false } = {}) {
+	const projectCounts = /* @__PURE__ */ new Map();
+	const groupMap = /* @__PURE__ */ new Map();
+	for (const entry of list(outcomes)) {
+		if (!entry || typeof entry !== "object") continue;
+		const projectId = text(entry.projectId);
+		if (projectId) projectCounts.set(projectId, (projectCounts.get(projectId) ?? 0) + 1);
+		const host = text(entry.host) ?? null;
+		const groupKey = JSON.stringify([
+			entry.role,
+			entry.taskClass,
+			entry.difficulty,
+			host
+		]);
+		let group = groupMap.get(groupKey);
+		if (!group) {
+			group = {
+				role: entry.role,
+				taskClass: entry.taskClass,
+				difficulty: entry.difficulty,
+				host,
+				candidates: /* @__PURE__ */ new Map()
+			};
+			groupMap.set(groupKey, group);
+		}
+		let candidate = group.candidates.get(entry.modelRevision);
+		if (!candidate) {
+			candidate = {
+				modelRevision: entry.modelRevision,
+				samples: 0,
+				firstPassAccepted: 0,
+				cancellations: 0,
+				infrastructureFailures: 0
+			};
+			group.candidates.set(entry.modelRevision, candidate);
+		}
+		if (entry.result === "cancelled") candidate.cancellations += 1;
+		else if (entry.result === "infrastructure-failure") candidate.infrastructureFailures += 1;
+		else {
+			candidate.samples += 1;
+			if (entry.firstPassAccepted) candidate.firstPassAccepted += 1;
+		}
+	}
+	const groups = [...groupMap.values()].map((group) => {
+		const candidates = [...group.candidates.values()].map((candidate) => ({
+			...candidate,
+			rate: candidate.samples > 0 ? candidate.firstPassAccepted / candidate.samples : null,
+			interval: wilsonInterval95(candidate.firstPassAccepted, candidate.samples)
+		})).sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.samples - a.samples || String(a.modelRevision).localeCompare(String(b.modelRevision)));
+		let preferredModelRevision = null;
+		let reason;
+		if (!enabled) reason = "disabled";
+		else if (candidates.length < 2) reason = "fewer-than-two-candidates";
+		else if (candidates.some((c) => c.samples < MIN_LEARNING_SAMPLES)) reason = "insufficient-samples";
+		else {
+			const winner = candidates.find((candidate) => candidates.every((other) => candidate === other || candidate.interval.lower > other.interval.upper));
+			if (winner) {
+				preferredModelRevision = winner.modelRevision;
+				reason = "higher-first-pass-acceptance";
+			} else reason = "overlapping-intervals";
+		}
+		return {
+			role: group.role,
+			taskClass: group.taskClass,
+			difficulty: group.difficulty,
+			host: group.host,
+			preferredModelRevision,
+			reason,
+			candidates
+		};
+	}).sort((a, b) => String(a.role).localeCompare(String(b.role)) || String(a.taskClass).localeCompare(String(b.taskClass)) || String(a.difficulty).localeCompare(String(b.difficulty)) || String(a.host ?? "").localeCompare(String(b.host ?? "")));
+	const projectIds = [...projectCounts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([projectId, count]) => ({
+		projectId,
+		count
+	}));
+	return {
+		enabled: Boolean(enabled),
+		chosen: Boolean(chosen),
+		totalOutcomes: list(outcomes).length,
+		minSamples: MIN_LEARNING_SAMPLES,
+		projectIds,
+		groups,
+		error: null
+	};
+}
+async function readLearningInsights(home, openStore) {
+	try {
+		const state = (openStore ?? null)(home).inspect();
+		return summarizeLearningOutcomes(state.outcomes, {
+			enabled: state.enabled,
+			chosen: state.chosen
+		});
+	} catch (error) {
+		return {
+			enabled: false,
+			chosen: false,
+			totalOutcomes: 0,
+			minSamples: MIN_LEARNING_SAMPLES,
+			projectIds: [],
+			groups: [],
+			error: text(error?.message) ?? "Could not read local learning store."
+		};
+	}
+}
+function readSafeJsonFile(filePath, label) {
+	const stat = lstatSync(filePath, { throwIfNoEntry: false });
+	if (!stat) return {
+		present: false,
+		raw: null,
+		revision: null,
+		error: null
+	};
+	if (!stat.isFile() || stat.nlink !== 1) return {
+		present: true,
+		raw: null,
+		revision: null,
+		error: `Refused ${label}: symlinks and hardlinks are not allowed.`
+	};
+	const bytes = readFileSync(filePath);
+	const revision = createHash("sha256").update(bytes).digest("hex");
+	try {
+		return {
+			present: true,
+			raw: JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/, "")),
+			revision,
+			error: null
+		};
+	} catch (error) {
+		return {
+			present: true,
+			raw: null,
+			revision,
+			error: `${label}: ${error.message}`
+		};
+	}
+}
+function readRoutingInsights(entries, home, now) {
+	let personal = null;
+	let personalRaw = null;
+	let personalRevision = null;
+	let personalError = null;
+	try {
+		const personalDir = join(canonicalPath(home), ".upshot-routing");
+		const dirStat = lstatSync(personalDir, { throwIfNoEntry: false });
+		if (dirStat && !dirStat.isDirectory()) personalError = "Refused personal routing preferences directory: symlinks are not allowed.";
+		else if (dirStat) {
+			const read = readSafeJsonFile(join(personalDir, "preferences.json"), "personal routing preferences");
+			personalRevision = read.revision;
+			personalRaw = read.raw;
+			if (read.error) personalError = read.error;
+			else if (read.present) try {
+				personal = parseRoutingPreferences(read.raw, "personal");
+			} catch (error) {
+				personalError = error.message;
+			}
+		}
+	} catch (error) {
+		personalError = text(error?.message) ?? "Could not read personal routing preferences.";
+	}
+	const projects = list(entries).map((entry) => {
+		let project = null;
+		let projectError = null;
+		try {
+			if (lstatSync(entry.path, { throwIfNoEntry: false })) {
+				if (canonicalPath(entry.path) !== entry.path) projectError = `Refused ${PROJECT_PREFERENCES_FILE}: project root path is not canonical.`;
+				else {
+					const read = readSafeJsonFile(join(entry.path, PROJECT_PREFERENCES_FILE), PROJECT_PREFERENCES_FILE);
+					if (read.error) projectError = read.error;
+					else if (read.present) try {
+						project = parseRoutingPreferences(read.raw, "project");
+					} catch (error) {
+						projectError = error.message;
+					}
+				}
+			}
+		} catch (error) {
+			projectError = text(error?.message) ?? `Could not read ${".upshot-routing.json"}.`;
+		}
+		const effective = mergeRoutingPreferences({
+			personal,
+			project,
+			now
+		});
+		return {
+			id: entry.id,
+			name: entry.name,
+			project,
+			projectError,
+			effective
+		};
+	});
+	return {
+		personal,
+		personalRaw,
+		personalRevision,
+		personalError,
+		projects
+	};
+}
+async function buildDashboardInsights(entries, home = homedir(), now = Date.now(), { openLearningStore } = {}) {
+	const [learning, routing] = await Promise.all([readLearningInsights(home, openLearningStore), Promise.resolve(readRoutingInsights(entries, home, now))]);
+	return {
+		learning,
+		routing,
+		profiles: PROFILES.map((row) => ({ ...row }))
+	};
+}
 
-export { privateDirectory as _, loadProjectPlans as a, readObservations as c, allowanceCost as d, codexRoutingEvidence as f, openRegistry as g, canonicalPath as h, isLocalPath as i, describePoolIdentity as l, antigravityRoutingEvidence as m, parseWorktreePorcelainZ as n, runGitText as o, antigravityGroupFor as p, buildSliceSnapshot as r, safePlanSource as s, buildDashboardSnapshot as t, readPersistedCapacity as u, readLocalJson as v };
+// ../tools/dashboard/ui-prefs.mjs
+const DEFAULT_UI_PREFS = Object.freeze({
+	refreshIntervalSec: 60,
+	timeZoneMode: "local",
+	defaultOpenOnly: true,
+	defaultView: "list"
+});
+const ALLOWED_KEYS = /* @__PURE__ */ new Set([
+	"version",
+	"refreshIntervalSec",
+	"timeZoneMode",
+	"defaultOpenOnly",
+	"defaultView"
+]);
+const ALLOWED_REFRESH_INTERVALS = /* @__PURE__ */ new Set([
+	0,
+	30,
+	60,
+	300
+]);
+const ALLOWED_TIME_ZONE_MODES = /* @__PURE__ */ new Set(["local", "utc"]);
+const ALLOWED_VIEWS = /* @__PURE__ */ new Set([
+	"list",
+	"board",
+	"graph",
+	"timeline"
+]);
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex");
+function uiPrefsPath(store) {
+	return join(store, "ui-prefs.json");
+}
+function assertSafeUiPrefsFile(filePath) {
+	const stat = lstatSync(filePath, { throwIfNoEntry: false });
+	if (!stat) return null;
+	if (!stat.isFile() || stat.nlink !== 1) throw new Error("Unsafe dashboard UI preferences file.");
+	if (process.platform !== "win32" && (stat.mode & 63) !== 0) throw new Error("Unsafe dashboard UI preferences file permissions.");
+	return stat;
+}
+function validateUiPrefs(input) {
+	if (!isObject(input)) throw new TypeError("UI preferences must be an object.");
+	for (const key of Object.keys(input)) if (!ALLOWED_KEYS.has(key)) throw new TypeError(`UI preferences: unknown field "${key}".`);
+	if (input.version !== void 0 && input.version !== 1) throw new TypeError("UI preferences: version must be 1.");
+	const prefs = { ...DEFAULT_UI_PREFS };
+	if (input.refreshIntervalSec !== void 0) {
+		if (!ALLOWED_REFRESH_INTERVALS.has(input.refreshIntervalSec)) throw new TypeError("UI preferences: refreshIntervalSec must be 0, 30, 60, or 300.");
+		prefs.refreshIntervalSec = input.refreshIntervalSec;
+	}
+	if (input.timeZoneMode !== void 0) {
+		if (!ALLOWED_TIME_ZONE_MODES.has(input.timeZoneMode)) throw new TypeError("UI preferences: timeZoneMode must be \"local\" or \"utc\".");
+		prefs.timeZoneMode = input.timeZoneMode;
+	}
+	if (input.defaultOpenOnly !== void 0) {
+		if (typeof input.defaultOpenOnly !== "boolean") throw new TypeError("UI preferences: defaultOpenOnly must be a boolean.");
+		prefs.defaultOpenOnly = input.defaultOpenOnly;
+	}
+	if (input.defaultView !== void 0) {
+		if (!ALLOWED_VIEWS.has(input.defaultView)) throw new TypeError("UI preferences: defaultView must be list, board, graph, or timeline.");
+		prefs.defaultView = input.defaultView;
+	}
+	return prefs;
+}
+function readUiPrefs(store) {
+	const dir = privateDirectory(store, false);
+	if (!dir) return {
+		prefs: { ...DEFAULT_UI_PREFS },
+		revision: null
+	};
+	const filePath = uiPrefsPath(dir);
+	if (!assertSafeUiPrefsFile(filePath)) return {
+		prefs: { ...DEFAULT_UI_PREFS },
+		revision: null
+	};
+	const raw = readFileSync(filePath);
+	const revision = sha256(raw);
+	let parsed;
+	try {
+		parsed = JSON.parse(raw.toString("utf8").replace(/^\uFEFF/, ""));
+	} catch (error) {
+		throw new TypeError(`UI preferences: invalid JSON (${error.message}).`, { cause: error });
+	}
+	return {
+		prefs: validateUiPrefs(parsed),
+		revision
+	};
+}
+function writeUiPrefs(store, input, expectedRevision) {
+	const prefs = validateUiPrefs(input);
+	const filePath = uiPrefsPath(privateDirectory(store, true));
+	const currentRevision = assertSafeUiPrefsFile(filePath) ? sha256(readFileSync(filePath)) : null;
+	if (expectedRevision !== void 0 && currentRevision !== expectedRevision) {
+		const conflict = /* @__PURE__ */ new Error("UI preferences changed on disk since last load.");
+		conflict.code = "REVISION_CONFLICT";
+		conflict.currentRevision = currentRevision;
+		throw conflict;
+	}
+	const serialized = JSON.stringify({
+		version: 1,
+		...prefs
+	}, null, 2) + "\n";
+	writePrivate(filePath, serialized);
+	return {
+		prefs,
+		revision: sha256(Buffer.from(serialized, "utf8"))
+	};
+}
+
+// ../tools/routing/learning.mjs
+const MIN_SAMPLES = 10;
+const Z_95 = 1.96;
+const APPLICATION_ID = 0x5550534c;
+const RESULTS = /* @__PURE__ */ new Set([
+	"accepted",
+	"rejected",
+	"cancelled",
+	"infrastructure-failure"
+]);
+const CONFIDENCE_LEVELS = /* @__PURE__ */ new Set([
+	"low",
+	"medium",
+	"high"
+]);
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
+const EFFORT_SUFFIXES = [
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max"
+];
+const OPEN_STATES = /* @__PURE__ */ new Set([
+	"reserved",
+	"pending",
+	"started"
+]);
+function identifier(value, field) {
+	if (typeof value !== "string" || !IDENTIFIER.test(value)) throw new TypeError(`Expected an opaque identifier for ${field}`);
+	return value;
+}
+function modelRevision({ modelProvider, modelId } = {}) {
+	if (typeof modelProvider !== "string" || typeof modelId !== "string") return null;
+	const revision = `${modelProvider}:${modelId}`;
+	return IDENTIFIER.test(revision) ? revision : null;
+}
+function withoutEffort(id) {
+	const suffix = EFFORT_SUFFIXES.find((value) => id.endsWith(`-${value}`));
+	return suffix ? id.slice(0, -(suffix.length + 1)) : id;
+}
+function sameDispatchedModel(dispatchedModelId, executedModelId) {
+	return typeof dispatchedModelId === "string" && typeof executedModelId === "string" && withoutEffort(dispatchedModelId) === withoutEffort(executedModelId);
+}
+function count(value, field, minimum = 0) {
+	if (!Number.isSafeInteger(value) || value < minimum) throw new TypeError(`Expected an integer of at least ${minimum} for ${field}`);
+	return value;
+}
+function workClass({ role, taskClass, difficulty }) {
+	return {
+		role: identifier(role, "role"),
+		taskClass: identifier(taskClass, "taskClass"),
+		difficulty: identifier(difficulty, "difficulty")
+	};
+}
+function measuredUsage({ amount, unit, confidence }) {
+	if (!Number.isFinite(amount) || amount < 0 || !CONFIDENCE_LEVELS.has(confidence)) throw new TypeError("Expected nonnegative measured usage and a confidence level");
+	return {
+		amount,
+		unit: identifier(unit, "usage.unit"),
+		confidence
+	};
+}
+function outcomeRecord(input) {
+	const { result, elapsedMs, usage } = input;
+	if (!RESULTS.has(result)) throw new TypeError("Expected a terminal task result");
+	const attemptedWork = result === "accepted" || result === "rejected";
+	const attempts = count(input.attempts, "attempts", attemptedWork ? 1 : 0);
+	const rework = count(input.rework, "rework");
+	const entry = {
+		...workClass(input),
+		projectId: identifier(input.projectId, "projectId"),
+		taskId: identifier(input.taskId, "taskId"),
+		modelRevision: identifier(input.modelRevision, "modelRevision"),
+		result,
+		attempts,
+		rework,
+		firstPassAccepted: result === "accepted" && attempts === 1 && rework === 0
+	};
+	if (elapsedMs !== void 0) entry.elapsedMs = count(elapsedMs, "elapsedMs");
+	if (usage !== void 0) entry.usage = measuredUsage(usage);
+	return entry;
+}
+function enabled(db) {
+	return db.prepare("SELECT enabled FROM settings WHERE id = 1").get().enabled === 1;
+}
+function outcomes(db) {
+	return db.prepare("SELECT outcome FROM outcomes ORDER BY project, task").all().map(({ outcome }) => outcomeRecord(JSON.parse(outcome)));
+}
+function interval95(successes, samples) {
+	if (samples === 0) return null;
+	const rate = successes / samples;
+	const variance = Z_95 * Z_95 / samples;
+	const center = rate + variance / 2;
+	const margin = Z_95 * Math.sqrt((rate * (1 - rate) + variance / 4) / samples);
+	return {
+		lower: Math.max(0, (center - margin) / (1 + variance)),
+		upper: Math.min(1, (center + margin) / (1 + variance))
+	};
+}
+function comparison(history, request) {
+	const { role, taskClass, difficulty } = workClass(request);
+	const { modelRevisions } = request;
+	if (!Array.isArray(modelRevisions)) throw new TypeError("Expected a list of model revisions");
+	const candidates = new Map(modelRevisions.map((value) => {
+		const modelRevision = identifier(value, "modelRevision");
+		return [modelRevision, {
+			modelRevision,
+			samples: 0,
+			firstPassAccepted: 0,
+			cancellations: 0,
+			infrastructureFailures: 0
+		}];
+	}));
+	for (const entry of history) {
+		const candidate = candidates.get(entry.modelRevision);
+		if (!candidate || entry.role !== role || entry.taskClass !== taskClass || entry.difficulty !== difficulty) continue;
+		if (entry.result === "cancelled") candidate.cancellations += 1;
+		else if (entry.result === "infrastructure-failure") candidate.infrastructureFailures += 1;
+		else {
+			candidate.samples += 1;
+			if (entry.firstPassAccepted) candidate.firstPassAccepted += 1;
+		}
+	}
+	const statistics = [...candidates.values()].map((candidate) => ({
+		...candidate,
+		interval: interval95(candidate.firstPassAccepted, candidate.samples)
+	}));
+	const undecided = {
+		preferredModelRevision: null,
+		candidates: statistics
+	};
+	if (statistics.length < 2) return {
+		...undecided,
+		reason: "fewer-than-two-candidates"
+	};
+	if (statistics.some(({ samples }) => samples < MIN_SAMPLES)) return {
+		...undecided,
+		reason: "insufficient-samples"
+	};
+	const preferred = statistics.find((candidate) => statistics.every((other) => candidate === other || candidate.interval.lower > other.interval.upper));
+	if (!preferred) return {
+		...undecided,
+		reason: "overlapping-intervals"
+	};
+	return {
+		...undecided,
+		preferredModelRevision: preferred.modelRevision,
+		reason: "higher-first-pass-acceptance"
+	};
+}
+function fileState(path) {
+	return lstatSync(path, { throwIfNoEntry: false });
+}
+function rejectLinkedFile(path) {
+	const state = fileState(path);
+	if (state && (!state.isFile() || state.nlink !== 1)) throw new Error("Unsafe learning database path");
+	return state;
+}
+function ensureSchema(db, create) {
+	const { user_version: version } = db.prepare("PRAGMA user_version").get();
+	const { application_id: applicationId } = db.prepare("PRAGMA application_id").get();
+	if (applicationId === APPLICATION_ID && version === 1) return;
+	const existing = db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get();
+	if (!create || applicationId !== 0 || version !== 0 || existing) throw new Error("Unsupported learning database schema");
+	db.exec(`
+    CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL);
+    INSERT INTO settings VALUES (1, 0);
+    CREATE TABLE outcomes (
+      project TEXT NOT NULL,
+      task TEXT NOT NULL,
+      outcome TEXT NOT NULL,
+      PRIMARY KEY (project, task)
+    ) WITHOUT ROWID;
+    PRAGMA application_id = ${APPLICATION_ID};
+    PRAGMA user_version = 1;
+  `);
+}
+function openLearningStore(homeDirectory = homedir()) {
+	if (!isAbsolute(homeDirectory)) throw new TypeError("Expected an absolute user home directory");
+	const directory = join(realpathSync(homeDirectory), ".upshot-learning");
+	const file = join(directory, "outcomes.sqlite");
+	function access(action, empty, { write = false, create = false } = {}) {
+		if (create) mkdirSync(directory, {
+			recursive: true,
+			mode: 448
+		});
+		const root = fileState(directory);
+		if (root && (!root.isDirectory() || process.platform !== "win32" && (root.mode & 63) !== 0)) throw new Error("Expected a private learning directory");
+		if (!rejectLinkedFile(file) && !create) return empty;
+		for (const suffix of [
+			"-journal",
+			"-wal",
+			"-shm"
+		]) rejectLinkedFile(file + suffix);
+		const db = new DatabaseSync(file, { readOnly: !write });
+		try {
+			db.exec("PRAGMA busy_timeout = 5000");
+			if (write) db.exec("PRAGMA secure_delete = ON; BEGIN IMMEDIATE");
+			else db.exec("BEGIN");
+			ensureSchema(db, create);
+			const result = action(db);
+			db.exec("COMMIT");
+			return result;
+		} finally {
+			db.close();
+		}
+	}
+	function save(input) {
+		return access((db) => {
+			if (!enabled(db)) return "disabled";
+			const entry = outcomeRecord(input);
+			const { changes } = db.prepare("INSERT INTO outcomes VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(entry.projectId, entry.taskId, JSON.stringify(entry));
+			return changes === 1 ? "recorded" : "duplicate";
+		}, "disabled", { write: true });
+	}
+	return {
+		setEnabled(value) {
+			if (typeof value !== "boolean") throw new TypeError("Expected a boolean learning preference");
+			access((db) => db.prepare("UPDATE settings SET enabled = ? WHERE id = 1").run(Number(value)), void 0, {
+				write: true,
+				create: true
+			});
+		},
+		inspect() {
+			return access((db) => ({
+				enabled: enabled(db),
+				chosen: true,
+				outcomes: outcomes(db)
+			}), {
+				enabled: false,
+				chosen: false,
+				outcomes: []
+			});
+		},
+		record: save,
+		settle({ assignments, ...input }) {
+			if (!Array.isArray(assignments)) throw new TypeError("Expected the run assignment ledger");
+			const attempts = assignments.filter((record) => record.id === input.taskId);
+			if (attempts.some((record) => OPEN_STATES.has(record.state))) throw new Error("Settle a task only after its attempts settle");
+			const final = attempts.at(-1);
+			if ((input.result === "accepted" || input.result === "rejected") && final?.state !== "completed") throw new Error(`Settle a ${input.result} task only when its last attempt completed`);
+			if (!final) return {
+				status: "skipped",
+				reason: "no-attempt"
+			};
+			const revision = modelRevision(final);
+			if (revision === null) return {
+				status: "skipped",
+				reason: "model-revision-unknown"
+			};
+			if (typeof final.actualModelId !== "string") return {
+				status: "skipped",
+				reason: "executed-model-unknown"
+			};
+			if (!sameDispatchedModel(final.modelId, final.actualModelId)) return {
+				status: "skipped",
+				reason: "executed-model-differs"
+			};
+			const outcome = {
+				...input,
+				modelRevision: revision,
+				attempts: attempts.length
+			};
+			for (const field of ["elapsedMs", "usage"]) if (outcome[field] === void 0) delete outcome[field];
+			return { status: save(outcome) };
+		},
+		correct(input) {
+			const entry = outcomeRecord(input);
+			return access((db) => db.prepare("UPDATE outcomes SET outcome = ? WHERE project = ? AND task = ?").run(JSON.stringify(entry), entry.projectId, entry.taskId).changes === 1, false, { write: true });
+		},
+		forgetProject(projectId) {
+			identifier(projectId, "projectId");
+			return access((db) => db.prepare("DELETE FROM outcomes WHERE project = ?").run(projectId).changes, 0, { write: true });
+		},
+		reset() {
+			return access((db) => db.prepare("DELETE FROM outcomes").run().changes, 0, { write: true });
+		},
+		compare(request) {
+			const off = {
+				preferredModelRevision: null,
+				reason: "disabled",
+				candidates: []
+			};
+			return access((db) => enabled(db) ? comparison(outcomes(db), request) : off, off);
+		}
+	};
+}
+
+export { antigravityRoutingEvidence as C, readLocalJson as D, privateDirectory as E, antigravityGroupFor as S, openRegistry as T, normalizePoolId as _, buildDashboardSnapshot as a, allowanceCost as b, buildSliceSnapshot as c, runGitText as d, safePlanSource as f, listCapacity as g, describePoolIdentity as h, buildDashboardInsights as i, isLocalPath as l, clearCapacity as m, readUiPrefs as n, parseWorktreePorcelainZ as o, readObservations as p, writeUiPrefs as r, parseRoutingPreferences as s, openLearningStore as t, loadProjectPlans as u, readPersistedCapacity as v, canonicalPath as w, codexRoutingEvidence as x, saveCapacity as y };

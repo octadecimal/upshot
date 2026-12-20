@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { Link } from "react-router";
 
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
+import { DevicesSettings } from "./devices.tsx";
 import { GeneralSettings } from "./general.tsx";
 import { LearningSettings } from "./learning.tsx";
 import { ProviderSettings } from "./providers.tsx";
@@ -23,6 +24,7 @@ const SECTIONS: readonly Section[] = [
   { id: "learning", name: "Learning", lead: "Upshot can record how tasks went on this PC, and compare models by it.", Content: LearningSettings },
   { id: "providers", name: "Providers", lead: "Where the quota on your dashboard comes from.", Content: ProviderSettings },
   { id: "startup", name: "Startup", lead: "How the dashboard's server starts on this PC.", Content: StartupSettings },
+  { id: "devices", name: "Devices", lead: "Paired phones and tablets can read plans, comment and answer questions over your private network. They can’t change settings, start work or approve a merge.", Content: DevicesSettings },
 ];
 
 /** Everything that the person can change. It is on the PC only. */

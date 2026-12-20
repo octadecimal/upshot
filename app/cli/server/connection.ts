@@ -24,7 +24,7 @@ export interface Server {
   address: string;
   pid: number;
   get<Result>(path: CommandPath, schema: z.ZodType<Result>): Promise<Result>;
-  tell<Result>(path: CommandPath, schema: z.ZodType<Result>): Promise<Result>;
+  tell<Result>(path: CommandPath, schema: z.ZodType<Result>, body?: object): Promise<Result>;
 }
 export type Found = { state: "running"; server: Server } | { state: "stopped" } | { state: "stopping" | "stranger" | "silent"; address: string; pid: number };
 
@@ -55,9 +55,9 @@ export async function findServer(home: string, lookAgain = true): Promise<Found>
   }
   if (state === "stopped") return { state };
   if (state !== "running") return { state: state === "closed" ? "silent" : state, address, pid };
-  const ask = async <Result>(method: "GET" | "POST", path: CommandPath, schema: z.ZodType<Result>) => {
+  const ask = async <Result>(method: "GET" | "POST", path: CommandPath, schema: z.ZodType<Result>, body: object = {}) => {
     try {
-      const answer = await connection.ask(method, path, { authorization: `Upshot-Command ${control}`, ...(method === "POST" ? { body: {} } : {}) });
+      const answer = await connection.ask(method, path, { authorization: `Upshot-Command ${control}`, ...(method === "POST" ? { body } : {}) });
       if (isStopping(answer)) throw new Stopping();
       if (answer.status !== 200) throw new Error(`The dashboard's server refused ${path} with status ${String(answer.status)}.`);
       const checked = schema.safeParse(answer.body);
@@ -67,7 +67,7 @@ export async function findServer(home: string, lookAgain = true): Promise<Found>
       connection.close();
     }
   };
-  return { state, server: { address, pid, get: (path, schema) => ask("GET", path, schema), tell: (path, schema) => ask("POST", path, schema) } };
+  return { state, server: { address, pid, get: (path, schema) => ask("GET", path, schema), tell: (path, schema, body) => ask("POST", path, schema, body) } };
 }
 
 /** What the program at the other end of a connection is, by its answer to a challenge. */
@@ -99,13 +99,16 @@ export async function unlessStopping<Result>(request: () => Promise<Result>): Pr
 }
 
 /** Asks again until there is a result, or gives null when the deadline passed. */
-export async function waitFor<Result>(deadline: number, look: () => Promise<Result | null>): Promise<Result | null> {
+export async function waitFor<Result>(deadline: number, look: (remaining: number) => Promise<Result | null>): Promise<Result | null> {
   const end = performance.now() + deadline;
   for (;;) {
-    const result = await look();
+    const remaining = end - performance.now();
+    if (remaining <= 0) return null;
+    const result = await look(remaining);
     if (result !== null) return result;
-    if (performance.now() >= end) return null;
-    await pause(LOOK_AGAIN);
+    const left = end - performance.now();
+    if (left <= 0) return null;
+    await pause(Math.min(LOOK_AGAIN, left));
   }
 }
 

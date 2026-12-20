@@ -29,9 +29,9 @@ export class Installation {
     return start(["--input-type=module", "-e", RUN, command, ...args], this.home, variables).done;
   }
 
-  /** Runs `upshot dashboard next ...`. */
+  /** Runs `upshot dashboard ...`. */
   next(args: string | readonly string[], variables: NodeJS.ProcessEnv = {}): Promise<Result> {
-    return this.upshot(["dashboard", "next", ...[args].flat()], variables);
+    return this.upshot(["dashboard", ...[args].flat()], variables);
   }
 
   /** Starts the server when there is none, and gives a link that signs in once. */
