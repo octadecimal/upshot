@@ -41,16 +41,41 @@ on every question but never says which answer to recommend for review.
    default only if the evidence supports it (user, Dec 19, 2026).
 2. Recommend cross-provider review more strongly when an independent
    provider is reachable. Keep it optional (user, Dec 19, 2026).
+3. Build only Slice 3 for now. Defer Slices 1 and 2, as
+   [explained below](#why-slices-1-and-2-are-deferred). This puts off the
+   trial in Decision 1 (user, Dec 19, 2026).
+
+## Why Slices 1 and 2 are deferred
+
+Slice 1 would run the trial and Slice 2 would act on its result. We
+planned both, then chose not to start them.
+
+- **The trial would often settle nothing.** In simulation, 18 runs detect
+  a large Sol advantage about 54% of the time and a small one about 4%.
+  The [table in Slice 1](#slice-1-compare-routine-workers) gives the
+  assumptions. Detecting a small advantage would take many more runs.
+- **The default matters little.** Both models have the same quality value,
+  and the default only breaks a tie. A member who prefers Sol can already
+  say so in their [routing preferences](../../references/routing-preferences.md).
+- **Slice 2 has nothing to act on without a result.** Terra stays the
+  default because a change needs evidence. This does not show that Terra
+  is better.
+
+Both slices stay `proposed` so the design is kept. Reconsider them when
+real routine work gives comparable results for both models, when new
+versions make a large difference likely, or when a trial can detect a
+smaller one at a reasonable cost. Slice 3 needs neither of them.
 
 ## Slices
 
 The split, trial protocol, decision rule and wording below are proposals.
-Slices 1 and 3 can start together. Slice 2 needs the published result
-from Slice 1 and a decision on that evidence.
+Only Slice 3 can start now. Slice 1 waits for a decision to run the trial.
+Slice 2 needs its published result and a decision on that evidence.
 
 ### Slice 1: Compare routine workers
 
 - **Status:** proposed
+- **Gates:** The user decides to run the trial, which Decision 3 defers.
 
 **Outcome** The Codex guide records the result of Decision 1, including a
 tie, a Terra win or an incomplete trial. Routing stays unchanged.
