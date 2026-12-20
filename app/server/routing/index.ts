@@ -1,0 +1,10 @@
+export { reconcileAssignment, routeAssignments } from "./assignments.ts";
+export { capacityEvidence, estimateBuild, interpretCapacity, type CapacityInput, type Observation } from "./capacity.ts";
+export { allowanceCost, ANTIGRAVITY_GROUPS, antigravityGroupFor, antigravityQuestionGroups, antigravityRoutingEvidence, claudeRoutingEvidence, codexRoutingEvidence } from "./evidence.ts";
+export { runLearning } from "./learning-cli.ts";
+export { EFFORT_SUFFIXES, modelRevision, openLearningStore, sameDispatchedModel } from "./learning.ts";
+export { loadRoutingPreferences, mergeRoutingPreferences, parseRoutingPreferences, personalPreferencesPath, projectPreferencesPath, PROJECT_PREFERENCES_FILE, readRoutingPreferences } from "./preferences.ts";
+export type { RouteLimits, SelectorPreferences } from "./preferences.ts";
+export { attachProfile, modelFamily, MODEL_PROVIDERS, profileFor, PROFILE_KEYS, PROFILES } from "./profiles.ts";
+export { openOwnershipLedger, ownershipManifestSchema, ownershipRecordSchema, ownershipReleaseDigest } from "./recovery.ts";
+export { selectAssignment, type Candidate, type SelectorCapacity, type Task } from "./selector.ts";

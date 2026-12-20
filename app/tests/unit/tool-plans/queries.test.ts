@@ -1,21 +1,33 @@
-import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { graphSchema } from "../../../shared/project.ts";
+import { present } from "../present.ts";
 import { describe, it } from "node:test";
-import { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser } from "../tools/dashboard/slice-browser.mjs";
-import { loadPlans } from "../tools/plans/cli.mjs";
-import { headingAnchor, parsePlans } from "../tools/plans/plan-status.mjs";
-import { readySlices, runQuery, statusSlices } from "../tools/plans/plan-queries.mjs";
+import { readySlices, runQuery, statusSlices, headingAnchor, parsePlans, loadPlans, type PlanDocument, type PlanOptions } from "../../../server/plan-tools/index.ts";
+import { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser } from "../../../../tools/dashboard/slice-browser.mjs";
+import { fileURLToPath } from "node:url";
+import { default as assert } from "node:assert/strict";
 
-const plan = (body) => `# Plan\n\n**Status:** active\n\n${body}\n`;
-const slice = (title, status, ...fields) => `## ${title}\n\n${[`Status: ${status}`, ...fields].map((field) => `- **${field.replace(": ", ":** ")}`).join("\n")}\n`;
-const doc = (name, ...slices) => ({ name, text: plan(slices.join("\n")) });
+const plan = (body: string) => `# Plan\n\n**Status:** active\n\n${body}\n`;
+const slice = (title: string, status: string, ...fields: string[]) => `## ${title}\n\n${[`Status: ${status}`, ...fields].map((field) => `- **${field.replace(": ", ":** ")}`).join("\n")}\n`;
+const doc = (name: string, ...slices: string[]) => ({ name, text: plan(slices.join("\n")) });
 /** The pilot's `Parity` field, declared the way a "Slice fields" section would. */
-const parity = { fields: { Parity: { pattern: /^[A-Z]{1,2}\d+$/ } } };
-const infos = (...docs) => parsePlans(docs);
-const readyIds = (...docs) => readySlices(infos(...docs), false).map((row) => `${row.plan}:${row.slice.id}`);
-const ids = (rows) => rows?.map((row) => `${row.plan}:${row.slice.id}`);
+const parity: PlanOptions = { fields: { Parity: { pattern: /^[A-Z]{1,2}\d+$/ } } };
+const infos = (...docs: PlanDocument[]) => parsePlans(docs);
+const readyIds = (...docs: PlanDocument[]) => readySlices(infos(...docs), false).map((row) => `${row.plan}:${row.slice.id}`);
+const rowSchema = z.array(z.looseObject({
+  plan: z.string(), id: z.string(), ref: z.string(),
+  fields: z.record(z.string(), z.array(z.string())),
+  reasons: z.array(z.string()).optional(), ready: z.boolean().optional(),
+}));
 
-describe("heading anchors", () => {
+function rowsFrom(stdout: string) {
+  const data: unknown = JSON.parse(stdout);
+  return rowSchema.parse(data);
+}
+
+const ids = (rows: ReturnType<typeof statusSlices>) => rows?.map((row) => `${row.plan}:${row.slice.id}`);
+
+void describe("heading anchors", () => {
   it("lowercases, drops punctuation, and turns spaces into hyphens", () => {
     assert.equal(headingAnchor("Slice 4 — A stale tab"), "slice-4--a-stale-tab");
     assert.equal(headingAnchor("Slice 2: Query commands"), "slice-2-query-commands");
@@ -25,13 +37,13 @@ describe("heading anchors", () => {
   it("numbers repeated headings the way GitHub does", () => {
     const [info] = infos(doc("a.md", slice("Slice 1: Same", "proposed"), slice("Slice 1: Same", "proposed")));
     assert.deepEqual(
-      info.slices.map((s) => s.anchor),
+      present(info).slices.map((s) => s.anchor),
       ["slice-1-same", "slice-1-same-1"],
     );
   });
 });
 
-describe("parsePlans", () => {
+void describe("parsePlans", () => {
   it("reads the plan state and each slice state with its fields", () => {
     const [info] = parsePlans(
       [
@@ -47,9 +59,9 @@ describe("parsePlans", () => {
       ],
       parity,
     );
-    assert.equal(info.name, "a.md");
-    assert.equal(info.state, "active");
-    const [one, two, three, four, five, six] = info.slices;
+    assert.equal(present(info).name, "a.md");
+    assert.equal(present(info).state, "active");
+    const [one, two, three, four, five, six] = present(info).slices;
     assert.deepEqual(one, {
       id: "1",
       ref: "a/1",
@@ -64,28 +76,28 @@ describe("parsePlans", () => {
       fields: {},
       merge: null,
     });
-    assert.equal(two.state, "authorized");
-    assert.equal(two.authorizedOn, "Dec 11, 2026");
-    assert.deepEqual(two.dependsOn, ["Slice 1", "[Other](b.md#slice-1-x)"]);
-    assert.equal(two.gates, "mockup review");
-    assert.deepEqual(two.fields, { Parity: ["M12", "K3"] });
-    assert.equal(two.merge, "on green");
-    assert.equal(three.state, "in progress");
-    assert.equal(four.state, "merged");
-    assert.deepEqual(four.prs, [159, 164]);
-    assert.equal(five.state, "not kept");
-    assert.equal(six.state, "superseded");
+    assert.equal(present(two).state, "authorized");
+    assert.equal(present(two).authorizedOn, "Dec 11, 2026");
+    assert.deepEqual(present(two).dependsOn, ["Slice 1", "[Other](b.md#slice-1-x)"]);
+    assert.equal(present(two).gates, "mockup review");
+    assert.deepEqual(present(two).fields, { Parity: ["M12", "K3"] });
+    assert.equal(present(two).merge, "on green");
+    assert.equal(present(three).state, "in progress");
+    assert.equal(present(four).state, "merged");
+    assert.deepEqual(present(four).prs, [159, 164]);
+    assert.equal(present(five).state, "not kept");
+    assert.equal(present(six).state, "superseded");
   });
 
   it("reads configured fields as lists under fields, and leaves out those a slice does not give", () => {
     const options = { fields: { Area: { pattern: /^[A-Z]{1,2}\d+$/ }, Other: {} } };
     const [info] = parsePlans([doc("a.md", slice("Slice 1: One", "proposed", "Area: M12, K3 and AD1"), slice("Slice 2: Two", "proposed"))], options);
-    assert.deepEqual(info.slices[0].fields, { Area: ["M12", "K3", "AD1"] });
-    assert.deepEqual(info.slices[1].fields, {});
+    assert.deepEqual(present(present(info).slices[0]).fields, { Area: ["M12", "K3", "AD1"] });
+    assert.deepEqual(present(present(info).slices[1]).fields, {});
   });
 });
 
-describe("statusSlices", () => {
+void describe("statusSlices", () => {
   const docs = [doc("a.md", slice("Slice 1: One", "merged in #1"), slice("Slice 2: Two", "proposed")), doc("b.md", slice("Slice 1: B", "proposed"))];
 
   it("lists every slice of every plan in file order", () => {
@@ -93,19 +105,19 @@ describe("statusSlices", () => {
   });
 
   it("selects one slice by ref and returns undefined for an unknown ref", () => {
-    assert.deepEqual(statusSlices(infos(...docs), "a/2").map((row) => row.slice.ref), ["a/2"]);
+    assert.deepEqual(present(statusSlices(infos(...docs), "a/2")).map((row) => row.slice.ref), ["a/2"]);
     assert.equal(statusSlices(infos(...docs), "a/9"), undefined);
     assert.equal(statusSlices(infos(...docs), "c/1"), undefined);
   });
 
   it("filters by plan name with or without .md and returns undefined for an unknown plan", () => {
-    assert.deepEqual(statusSlices(infos(...docs), "b").map((row) => row.plan), ["b.md"]);
-    assert.equal(statusSlices(infos(...docs), "a.md").length, 2);
+    assert.deepEqual(present(statusSlices(infos(...docs), "b")).map((row) => row.plan), ["b.md"]);
+    assert.equal(present(statusSlices(infos(...docs), "a.md")).length, 2);
     assert.equal(statusSlices(infos(...docs), "nope"), undefined);
   });
 });
 
-describe("ready", () => {
+void describe("ready", () => {
   const auth = "authorized on Dec 11, 2026";
 
   it("includes an authorized slice with no dependencies", () => {
@@ -161,20 +173,20 @@ describe("ready", () => {
         ["3", true, []],
       ],
     );
-    assert.deepEqual(rows[0].dependsOn, [
+    assert.deepEqual(present(rows[0]).dependsOn, [
       { text: "Slice 1", resolved: false },
       { text: "an external call", resolved: false },
     ]);
   });
 });
 
-describe("runQuery", () => {
+void describe("runQuery", () => {
   const index = "| Plan |\n| --- |\n| [A](plans/a.md) |\n| [B](plans/b.md) |\n";
   const docs = [
     doc("a.md", slice("Slice 1: One", "merged in #1"), slice("Slice 2: Two", "authorized on Dec 11, 2026", "Depends on: Slice 1, call the vendor", "Gates: review", "Parity: M12, K3")),
     doc("b.md", slice("Slice 1: B", "authorized on Dec 11, 2026")),
   ];
-  const run = (args, plans = docs, indexText = index, options = parity) => runQuery(args, indexText, plans, options);
+  const run = (args: readonly string[], plans = docs, indexText = index, options = parity) => runQuery(args, indexText, plans, options);
 
   it("prints status lines, with gates and waits on", () => {
     const result = run(["status"]);
@@ -192,11 +204,11 @@ describe("runQuery", () => {
 
   it("prints one slice for a ref, as text or JSON", () => {
     assert.equal(run(["status", "a/2"]).stdout, "a/2  authorized on Dec 11, 2026  gates: review  waits on: call the vendor");
-    const rows = JSON.parse(run(["status", "a/1", "--json"]).stdout);
+    const rows = rowsFrom(run(["status", "a/1", "--json"]).stdout);
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].plan, "a.md");
-    assert.equal(rows[0].id, "1");
-    assert.equal(rows[0].ref, "a/1");
+    assert.equal(present(rows[0]).plan, "a.md");
+    assert.equal(present(rows[0]).id, "1");
+    assert.equal(present(rows[0]).ref, "a/1");
   });
 
   it("resolves a filtered plan's cross-plan dependencies against all plans", () => {
@@ -205,7 +217,7 @@ describe("runQuery", () => {
   });
 
   it("prints JSON with the documented fields", () => {
-    const rows = JSON.parse(run(["ready", "--all", "--json"]).stdout);
+    const rows = rowsFrom(run(["ready", "--all", "--json"]).stdout);
     assert.equal(rows.length, 2);
     assert.deepEqual(rows[0], {
       plan: "a.md",
@@ -228,21 +240,21 @@ describe("runQuery", () => {
       ready: false,
       reasons: ["gates: review", "waits on: call the vendor"],
     });
-    assert.equal(rows[1].plan, "b.md");
-    assert.equal(rows[1].ready, true);
-    assert.deepEqual(rows[1].reasons, []);
-    const status = JSON.parse(run(["status", "--json"]).stdout);
+    assert.equal(present(rows[1]).plan, "b.md");
+    assert.equal(present(rows[1]).ready, true);
+    assert.deepEqual(present(rows[1]).reasons, []);
+    const status = rowsFrom(run(["status", "--json"]).stdout);
     assert.equal(status.length, 3);
     assert.ok(!JSON.stringify(status).includes('"ready"'));
     assert.ok(!JSON.stringify(status).includes('"parity"'));
-    assert.deepEqual(rows[1].fields, {});
+    assert.deepEqual(present(rows[1]).fields, {});
   });
 
   it("reports configured fields under fields in JSON", () => {
     const plans = [doc("a.md", slice("Slice 1: One", "authorized on Dec 11, 2026", "Area: M12, K3"))];
     const result = run(["ready", "--json"], plans, "| [A](plans/a.md) |\n", { fields: { Area: { pattern: /^[A-Z]\d+$/ } } });
     assert.equal(result.code, 0);
-    assert.deepEqual(JSON.parse(result.stdout)[0].fields, { Area: ["M12", "K3"] });
+    assert.deepEqual(present(rowsFrom(result.stdout)[0]).fields, { Area: ["M12", "K3"] });
   });
 
   it("lists only ready slices, or says none are", () => {
@@ -283,15 +295,30 @@ it("the dashboard can identify dependency targets without changing status JSON",
     ),
   );
   const rows = statusSlices(plans, undefined, { dependencyTargets: true });
-  assert.deepEqual(rows[1].dependsOn.map(({ target, resolved }) => [target, resolved]), [["a/1", true]]);
-  assert.deepEqual(rows[2].dependsOn.map(({ target, resolved }) => [target, resolved]), [["b/1", false], [null, false]]);
+  assert.deepEqual(present(present(rows)[1]).dependsOn.map(({ target, resolved }) => [target, resolved]), [["a/1", true]]);
+  assert.deepEqual(present(present(rows)[2]).dependsOn.map(({ target, resolved }) => [target, resolved]), [["b/1", false], [null, false]]);
 });
 
-describe("slice browser snapshot", () => {
-  const fixture = fileURLToPath(new URL("./fixtures/slice-browser", import.meta.url));
+const snapshotSchema = z.looseObject({
+  graph: graphSchema, problems: z.array(z.string()),
+  slices: z.array(z.looseObject({
+    ref: z.string(), state: z.string(), ready: z.boolean(), title: z.string(),
+    dependsOn: z.array(z.object({ target: z.string().nullable(), resolved: z.boolean() })),
+    prs: z.array(z.object({ url: z.string().nullable() })),
+    planUrl: z.string().nullable(), gates: z.string().nullable(),
+  })),
+});
+
+function snapshotOf(loaded: { indexText: string; plans: PlanDocument[] }, options?: { githubRepo: string }) {
+  const snapshot: unknown = buildSliceSnapshot(loaded, options);
+  return snapshotSchema.parse(snapshot);
+}
+
+void describe("slice browser snapshot", () => {
+  const fixture = fileURLToPath(new URL("../../../../tests/fixtures/slice-browser", import.meta.url));
   const config = { githubRepo: "sample-project/atlas" };
   const auth = "authorized on Dec 15, 2026";
-  const build = (...plans) => buildSliceSnapshot({
+  const build = (...plans: PlanDocument[]) => snapshotOf({
     indexText: "# Plans\n\n| Plan | Details |\n| --- | --- |\n" +
       plans.map(({ name }) => "| [Plan](plans/" + name + ") | Test |").join("\n"),
     plans,
@@ -299,33 +326,34 @@ describe("slice browser snapshot", () => {
 
   it("keeps all nine slices, preserves plan identity, and follows B2 to B1 to A1", () => {
     const loaded = loadPlans(fixture);
-    const snapshot = buildSliceSnapshot(loaded, config);
+    assert.equal(loaded.error, undefined);
+    const snapshot = snapshotOf({ indexText: present(loaded.indexText), plans: present(loaded.plans) }, config);
     const ids = snapshot.slices.map(({ ref }) => ref).sort();
     const { columns, independent } = snapshot.graph;
     assert.equal(ids.length, 9);
     assert.deepEqual([...columns.flat(), ...independent].sort(), ids);
     assert.deepEqual(snapshot.problems, []);
     const lookup = new Map(snapshot.slices.map((slice) => [slice.ref, slice]));
-    const b2 = lookup.get("saved-workspaces/2");
-    const b1 = lookup.get(b2.dependsOn[0].target);
-    const a1 = lookup.get(b1.dependsOn[0].target);
+    const b2 = present(lookup.get("saved-workspaces/2"));
+    const b1 = present(lookup.get(present(present(b2.dependsOn[0]).target)));
+    const a1 = present(lookup.get(present(present(b1.dependsOn[0]).target)));
     assert.equal(b2.state, "authorized");
     assert.equal(b2.ready, false);
     assert.equal(b1.ref, "saved-workspaces/1");
     assert.equal(b1.ready, true);
     assert.equal(a1.ref, "release-24/1");
     assert.equal(a1.planUrl, "https://github.com/sample-project/atlas/blob/HEAD/docs/plans/release-24.md#slice-1-search-index");
-    assert.equal(a1.prs[0].url, "https://github.com/sample-project/atlas/pull/38");
+    assert.equal(present(a1.prs[0]).url, "https://github.com/sample-project/atlas/pull/38");
 
-    const merged = loaded.plans.map(({ name, text }) => ({
+    const merged = present(loaded.plans).map(({ name, text }) => ({
       name, text: name === "saved-workspaces.md" ? text.replace("authorized on Dec 15, 2026", "merged in #40") : text,
     }));
-    const updated = buildSliceSnapshot({ indexText: loaded.indexText, plans: merged });
-    const b3 = updated.slices.find(({ ref }) => ref === "saved-workspaces/3");
+    const updated = snapshotOf({ indexText: present(loaded.indexText), plans: merged });
+    const b3 = present(updated.slices.find(({ ref }) => ref === "saved-workspaces/3"));
     assert.equal(b3.state, "proposed");
-    assert.equal(b3.dependsOn[0].resolved, true);
+    assert.equal(present(b3.dependsOn[0]).resolved, true);
     assert.equal(b3.ready, false);
-    assert.equal(updated.slices.find(({ ref }) => ref === b2.ref).ready, true);
+    assert.equal(present(updated.slices.find(({ ref }) => ref === b2.ref)).ready, true);
   });
 
   it("surfaces missing plans, gates, cycles and historical states", () => {
@@ -339,19 +367,19 @@ describe("slice browser snapshot", () => {
       slice("Slice 7: Self edge", auth, "Depends on: Slice 7"),
     ));
     assert.deepEqual(snapshot.graph.cycles.map((cycle) => cycle.toSorted()).toSorted(), [["a/1", "a/2"], ["a/7"]]);
-    assert.equal(snapshot.slices[2].dependsOn[0].target, null);
+    assert.equal(present(present(snapshot.slices[2]).dependsOn[0]).target, null);
     assert.match(snapshot.problems.join("\n"), /missing\.md/);
-    assert.equal(snapshot.slices[3].gates, "design review");
+    assert.equal(present(snapshot.slices[3]).gates, "design review");
     assert.equal(snapshot.slices.some(({ ready }) => ready), false);
     assert.deepEqual(snapshot.slices.slice(4, 6).map(({ state }) => state), ["not kept", "superseded"]);
   });
 
   it("lays out a large graph iteratively and handles an empty project", () => {
     const size = 1500;
-    const chain = Array.from({ length: size }, (_, i) => slice("Slice " + (i + 1) + ": Chain", "proposed", ...(i ? ["Depends on: Slice " + i] : [])));
+    const chain = Array.from({ length: size }, (_, i) => slice("Slice " + String(i + 1) + ": Chain", "proposed", ...(i ? ["Depends on: Slice " + String(i)] : [])));
     const snapshot = build(doc("large.md", ...chain));
     assert.equal(snapshot.graph.columns.length, size);
-    assert.deepEqual(snapshot.graph.columns.at(-1), ["large/" + size]);
+    assert.deepEqual(snapshot.graph.columns.at(-1), ["large/" + String(size)]);
     assert.equal(snapshot.graph.edges.length, size - 1);
     assert.deepEqual(build().slices, []);
   });
@@ -360,8 +388,8 @@ describe("slice browser snapshot", () => {
     const scriptText = '</script><script>throw Error("script ran")</script>';
     const snapshot = build(doc("a.md", slice("Slice 1: " + scriptText, "proposed")));
     const html = renderSliceBrowser(snapshot);
-    const payload = html.match(/<script type="application\/json" id="slice-snapshot">([^<]*)<\/script>/)[1];
-    assert.equal(JSON.parse(payload).slices[0].title, scriptText);
+    const payload = present(/<script type="application\/json" id="slice-snapshot">([^<]*)<\/script>/.exec(html))[1];
+    assert.equal(present(snapshotSchema.parse(JSON.parse(present(payload))).slices[0]).title, scriptText);
     assert.equal(html.includes(scriptText), false);
     assert.equal(runSliceBrowser(["--github-repo", "javascript:alert(1)"], fixture).code, 2);
     assert.equal(runSliceBrowser(["--project", "Atlas"], fixture).code, 0);

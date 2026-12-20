@@ -3,7 +3,7 @@ import { chmodSync, linkSync, mkdirSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { readRoutingPreferences } from "../../../tools/routing/preferences.mjs";
+import { readRoutingPreferences } from "../../server/routing/index.ts";
 import { merged } from "../../server/settings/routing.ts";
 import { routingAnswerSchema, type RoutingValues } from "../../shared/settings.ts";
 import { openSettingsHome, refused, type SettingsHome } from "./settings-fixture.ts";

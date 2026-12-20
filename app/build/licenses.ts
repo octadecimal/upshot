@@ -93,14 +93,16 @@ export class PackageCollector {
   plugin() {
     return {
       name: "upshot-packages",
-      generateBundle: (_options, bundle) => {
+      generateBundle: (options, bundle) => {
         for (const output of Object.values(bundle)) {
           if (output.type !== "chunk") {
             output.source = this.#moveComments(output.source);
             continue;
           }
           for (const specifier of [...output.imports, ...output.dynamicImports]) {
-            if (!specifier.startsWith("node:") && !(specifier in bundle)) {
+            const builtEarlier = options.dir !== undefined && /^\.\/[\w-]+\.mjs$/.test(specifier)
+              && existsSync(join(options.dir, specifier));
+            if (!specifier.startsWith("node:") && !(specifier in bundle) && !builtEarlier) {
               throw new Error(`${output.fileName}: imports ${specifier}, which is not built in`);
             }
           }

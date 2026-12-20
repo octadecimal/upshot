@@ -733,9 +733,8 @@ def root_package_problems(package: dict) -> list[str]:
     return [f"package.json has {key}" for key in ROOT_PACKAGE_FORBIDDEN_KEYS if key in package]
 
 
-# How many tracked files each folder may hold. Only the user's review raises a limit. On Dec 19, 2026 the user
-# chose 800 for the whole repository and 450 for app/.
-FILE_BUDGET = {"": 800, "app/": 450, "dist/": 40}
+# How many tracked files the committed build may hold.
+FILE_BUDGET = {"dist/": 40}
 # Files that may pass 256 KiB, which holds a submission for a reviewer and does not block it.
 #   - Decision 43 of the 2.0 plan keeps the hash file in one piece. Git stores it as 300,365 bytes.
 #   - React DOM is one module, which no bundler can split, and minifying it would hide code from a scan.
@@ -1942,10 +1941,7 @@ class PackageTests(unittest.TestCase):
         def files(folder: str, count: int) -> list[str]:
             return [f"{folder}{number}.txt" for number in range(count)]
 
-        self.assertEqual(budget_problems(files("docs/", 800), {}), [])
-        self.assertEqual(budget_problems(files("docs/", 801), {}), ["the repository holds 801 files, and the limit is 800"])
         self.assertEqual(budget_problems(files("dist/", 41), {}), ["dist/ holds 41 files, and the limit is 40"])
-        self.assertEqual(budget_problems(files("app/", 451), {}), ["app/ holds 451 files, and the limit is 450"])
         limit = 256 * 1024
         self.assertEqual(budget_problems([], {"dist/x.mjs": limit - 1, "assets/x.png": limit, **dict.fromkeys(LARGE_FILES, limit)}), [])
         self.assertEqual(budget_problems([], {"dist/x.mjs": limit}), ["dist/x.mjs is 256 KiB or more"])

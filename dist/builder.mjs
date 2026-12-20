@@ -1,5 +1,5 @@
-import { C as strictObject, E as tuple, O as unknown, S as record, _ as lazy, b as number, f as array, h as int, k as url, l as datetime, m as discriminatedUnion, p as boolean, u as _enum, v as literal, w as string, x as object } from "./zod.mjs";
-import { D as readLocalJson, E as privateDirectory, a as buildDashboardSnapshot, c as buildSliceSnapshot, d as runGitText, f as safePlanSource, l as isLocalPath, p as readObservations, v as readPersistedCapacity } from "./library.mjs";
+import { A as unknown, C as object, E as string, O as tuple, S as number, T as strictObject, f as array, g as int, h as discriminatedUnion, j as url, l as datetime, p as boolean, u as _enum, v as lazy, w as record, y as literal } from "./zod.mjs";
+import { d as readObservations, g as readPersistedCapacity, i as buildDashboardSnapshot, l as runGitText, nt as readLocalJson, o as buildSliceSnapshot, s as isLocalPath, tt as privateDirectory, u as safePlanSource } from "./library.mjs";
 import { t as Ir } from "./marked.mjs";
 import fs, { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
@@ -180,7 +180,8 @@ const planVersionSchema = object({
 	source: planSourceSchema,
 	title: string(),
 	state: planStateSchema.nullable(),
-	hash: hashSchema
+	hash: hashSchema,
+	textOnDefaultBranch: boolean().optional()
 });
 const paragraphSchema = object({
 	headings: array(string()).max(6),
@@ -719,12 +720,13 @@ const PLANS = "docs/plans/";
 const LONGEST_PLAN = 1048576;
 const TIMEOUT = { timeout: 3e3 };
 const COMMITS = "500";
-function readVersions(own, worktrees) {
+function readVersions(own, worktrees, defaultPlans) {
 	const found = {
 		versions: [],
 		contents: /* @__PURE__ */ new Map()
 	};
 	const listed = /* @__PURE__ */ new Set();
+	const onDefault = new Map(defaultPlans?.plans.map(({ name, text }) => [name, normalText(text)]));
 	const add = (file, indexText, source) => {
 		const text = normalText(file.text);
 		const key = contentKey(file.name, text);
@@ -737,7 +739,8 @@ function readVersions(own, worktrees) {
 			source,
 			title: content.title,
 			state: content.state,
-			hash: content.hash
+			hash: content.hash,
+			textOnDefaultBranch: onDefault.get(file.name) === text
 		});
 	};
 	for (const file of own?.plans ?? []) add(file, own?.indexText ?? "", { kind: "default" });
@@ -1444,6 +1447,7 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 		inputs,
 		parts: /* @__PURE__ */ new Map(),
 		plans: null,
+		defaultPlans: null,
 		worktrees: [],
 		contents: /* @__PURE__ */ new Map()
 	};
@@ -1456,8 +1460,9 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 	}, id, now, {
 		buildInfo: BUILD_INFO,
 		taskDetails: true,
-		onPlans: (plans) => {
+		onPlans: (plans, defaultPlans) => {
 			facts.plans = plans;
+			facts.defaultPlans = defaultPlans;
 		},
 		onWorktree: (worktree) => {
 			facts.worktrees.push(worktreeFolderSchema.parse(worktree));
@@ -1468,7 +1473,7 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 		}
 	});
 	const sent = before?.contents;
-	const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees);
+	const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees, loadedPlansSchema.nullable().parse(facts.defaultPlans));
 	const folders = [
 		path,
 		home,

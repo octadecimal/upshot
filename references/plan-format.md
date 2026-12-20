@@ -5,10 +5,9 @@ builds slice by slice. Skills link here instead of restating it. It describes
 what the files look like and what each part means, not how to plan or build.
 
 The plan tools read this format: `upshot plans check` validates it, and
-`upshot plans status` and `upshot plans ready` query it. The parser in
-[plan-status.mjs](../tools/plans/plan-status.mjs) is the source of truth for
-syntax. When this page and the parser disagree, the parser wins and this page
-is wrong.
+`upshot plans status` and `upshot plans ready` query it. The source of truth
+for syntax is `app/server/plan-tools/plan-status.ts`. The
+[installed import](../tools/plans/plan-status.mjs) loads the built parser.
 
 ## Words
 

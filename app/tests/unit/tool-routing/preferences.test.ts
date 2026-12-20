@@ -1,13 +1,10 @@
-import { strict as assert } from 'node:assert';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir as tempDirectory } from 'node:os';
-import { join } from 'node:path';
-import { test } from 'node:test';
-import {
-  PROJECT_PREFERENCES_FILE, loadRoutingPreferences, mergeRoutingPreferences, parseRoutingPreferences,
-  personalPreferencesPath, projectPreferencesPath, readRoutingPreferences,
-} from '../tools/routing/preferences.mjs';
-import { selectAssignment } from '../tools/routing/selector.mjs';
+import { present } from "../present.ts";
+import { test } from "node:test";
+import { selectAssignment, PROJECT_PREFERENCES_FILE, loadRoutingPreferences, mergeRoutingPreferences, parseRoutingPreferences, personalPreferencesPath, projectPreferencesPath, readRoutingPreferences } from "../../../server/routing/index.ts";
+import { join } from "node:path";
+import { tmpdir as tempDirectory } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { strict as assert } from "node:assert";
 
 const hour = 3_600_000;
 const now = Date.UTC(2026, 11, 15, 12);
@@ -18,7 +15,7 @@ const task = {
   requiredCapabilities: ['edit'], bounded: true,
 };
 
-function candidate(routeId, overrides = {}) {
+function candidate(routeId: string, overrides = {}) {
   return {
     routeId, modelProvider: routeId, modelId: routeId, harness: 'worker-host',
     providerInstance: 'instance', subscriptionId: routeId,
@@ -30,20 +27,20 @@ function candidate(routeId, overrides = {}) {
   };
 }
 
-function capacityFor(ids) {
+function capacityFor(ids: string[]) {
   return { now, maxAgeMs: hour, pools: ids.map(id => ({ id, windows: ['weekly'] })),
     observations: ids.map(id => ({ poolId: id, window: 'weekly', source: 'telemetry', remaining: 20,
       observedAt: now - 1000, resetAt: now + 5 * hour, unit: 'percent' })) };
 }
 
-function select(t, loaded, candidates = [candidate('anthropic'), candidate('google')]) {
+function select(t: test.TestContext, loaded: Pick<ReturnType<typeof loadRoutingPreferences>, "preferences"> & Partial<Pick<ReturnType<typeof loadRoutingPreferences>, "limits">>, candidates = [candidate('anthropic'), candidate('google')]) {
   const learningHome = mkdtempSync(join(tempDirectory(), 'upshot-prefs-learning-'));
   t.after(() => rmSync(learningHome, { recursive: true, force: true }));
   return selectAssignment({ task, candidates, capacity: capacityFor(candidates.map(entry => entry.routeId)),
     learningHome, ...loaded });
 }
 
-function folders(t) {
+function folders(t: test.TestContext) {
   const root = mkdtempSync(join(tempDirectory(), 'upshot-prefs-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'home');
@@ -53,15 +50,15 @@ function folders(t) {
   return { home, project };
 }
 
-function writePersonal(home, value, prefix = '') {
+function writePersonal(home: string, value: unknown, prefix = '') {
   mkdirSync(join(home, '.upshot-routing'), { recursive: true });
   writeFileSync(personalPreferencesPath(home), prefix + (typeof value === 'string' ? value : JSON.stringify(value)));
 }
 
-const personal = fields => parseRoutingPreferences({ version: 1, ...fields }, 'personal');
-const project = fields => parseRoutingPreferences({ version: 1, ...fields }, 'project');
-const rejects = (value, scope, pattern) => assert.throws(() => parseRoutingPreferences(value, scope),
-  error => error instanceof TypeError && error.message.startsWith(`${scope} routing preferences: `)
+const personal = (fields: Record<string, unknown>) => parseRoutingPreferences({ version: 1, ...fields }, 'personal');
+const project = (fields: Record<string, unknown>) => parseRoutingPreferences({ version: 1, ...fields }, 'project');
+const rejects = (value: unknown, scope: unknown, pattern: RegExp) => assert.throws(() => parseRoutingPreferences(value, scope),
+  error => error instanceof TypeError && error.message.startsWith(`${String(scope)} routing preferences: `)
     && pattern.test(error.message));
 
 test('stored files are read, normalized and passed straight to the selector', t => {
@@ -93,7 +90,7 @@ test('invalid JSON names the scope and other fs errors propagate', t => {
     && error.message.startsWith('personal routing preferences: ') && error.cause instanceof SyntaxError);
   writePersonal(home, { version: 1 });
   mkdirSync(projectPreferencesPath(root));
-  assert.throws(() => readRoutingPreferences({ home, projectRoot: root }), error => error.code === 'EISDIR');
+  assert.throws(() => readRoutingPreferences({ home, projectRoot: root }), error => error instanceof Error && 'code' in error && error.code === 'EISDIR');
 });
 
 test('unknown fields and malformed values are rejected', () => {
@@ -142,7 +139,7 @@ test('an expired override is dropped and an active one wins', t => {
   const active = personal({ strategy: 'quality', override: { strategy: 'conserve', expiresAt: future } });
   const kept = mergeRoutingPreferences({ personal: active, now });
   assert.deepEqual(kept.notes, []);
-  assert.equal(kept.preferences.personal.override.expiresAt, Date.parse(future));
+  assert.equal(present(present(kept.preferences.personal).override).expiresAt, Date.parse(future));
   assert.equal(select(t, kept).strategy, 'conserve');
 });
 
@@ -168,7 +165,7 @@ test('a session allow replaces stored allows and override pins', t => {
     { code: 'replaced-by-session', scope: 'project', field: 'allow' },
     { code: 'replaced-by-session', scope: 'personal', field: 'allow' },
   ]);
-  assert.deepEqual(merged.preferences.personal.override.pin, { modelProvider: 'anthropic' });
+  assert.deepEqual(present(present(merged.preferences.personal).override).pin, { modelProvider: 'anthropic' });
   const both = mergeRoutingPreferences({ personal: stored,
     session: { pin: { modelProvider: 'google' }, allow: [{ modelProvider: 'google' }] }, now });
   assert.deepEqual(both.notes.map(note => note.field), ['override.pin', 'allow']);
@@ -194,8 +191,8 @@ test('a session pin also drops the personal allow but never the project allow', 
   const blocked = select(t, kept);
   assert.equal(blocked.status, 'held');
   const google = blocked.alternatives.find(route => route.routeId === 'google');
-  assert.equal(google.decision.code, 'route-outside-allowlist');
-  assert.equal(google.decision.scope, 'project');
+  assert.equal(present(present(google).decision).code, 'route-outside-allowlist');
+  assert.equal(present(present(google).decision).scope, 'project');
   const temporary = personal({ override: { allow: [{ modelProvider: 'anthropic' }], expiresAt: future } });
   const overridden = mergeRoutingPreferences({ personal: temporary, session, now });
   assert.deepEqual(overridden.notes, [{ code: 'replaced-by-session', scope: 'personal', field: 'override.allow' }]);
@@ -216,16 +213,16 @@ test('a project pin that conflicts with a personal pin is kept and reported', t 
 });
 
 test('limits take the strictest stored value unless the member loosens them', t => {
-  const merge = (stored, session, scope = 'personal') => mergeRoutingPreferences({
+  const merge = (stored: ReturnType<typeof parseRoutingPreferences>, session: Parameters<typeof mergeRoutingPreferences>[0]["session"], scope = 'personal') => mergeRoutingPreferences({
     [scope]: stored, session, now });
-  const metered = value => personal({ limits: { allowMetered: value } });
-  const projectMetered = value => project({ limits: { allowMetered: value } });
+  const metered = (value: boolean) => personal({ limits: { allowMetered: value } });
+  const projectMetered = (value: boolean) => project({ limits: { allowMetered: value } });
   assert.equal(mergeRoutingPreferences({ personal: metered(true), project: projectMetered(false), now })
     .limits.allowMetered, false);
   assert.equal(mergeRoutingPreferences({ personal: metered(true), project: projectMetered(true), now })
     .limits.allowMetered, true);
   assert.deepEqual(mergeRoutingPreferences({ personal: personal({}), now }).limits, {});
-  const cost = (amount, currency) => ({ maxCost: { amount, currency } });
+  const cost = (amount: number, currency: string) => ({ maxCost: { amount, currency } });
   assert.deepEqual(mergeRoutingPreferences({ personal: personal({ limits: cost(5, 'USD') }),
     project: project({ limits: cost(2, 'USD') }), now }).limits, cost(2, 'USD'));
   const mixed = mergeRoutingPreferences({ personal: personal({ limits: { ...cost(5, 'USD'), allowMetered: true } }),
@@ -248,9 +245,11 @@ test('limits take the strictest stored value unless the member loosens them', t 
     [{ code: 'loosened-by-member', scope: 'personal', field: 'maxCost' }]);
   for (const session of [{ limits: { requireCapacity: 'yes' } }, { limits: { allowMetered: 1 } }]) {
     const field = Object.keys(session.limits)[0];
+    // @ts-expect-error An invalid session limit must still be rejected at runtime.
     assert.throws(() => merge(personal({}), session), error => error instanceof TypeError
-      && error.message === `session routing preferences: limits.${field} must be a boolean`);
+      && error.message === `session routing preferences: limits.${String(field)} must be a boolean`);
   }
+  // @ts-expect-error An invalid limit override must still be rejected at runtime.
   assert.throws(() => merge(personal({}), { loosenLimits: 'yes' }), error => error instanceof TypeError
     && error.message === 'session routing preferences: loosenLimits must be a boolean');
   const priced = [candidate('anthropic', { cost: { kind: 'metered', upper: 1, currency: 'USD' } })];
@@ -277,9 +276,10 @@ test('paths and inputs are validated', () => {
   assert.throws(() => mergeRoutingPreferences({ now: Number.NaN }), RangeError);
   assert.throws(() => mergeRoutingPreferences({}), RangeError);
   assert.throws(() => mergeRoutingPreferences({ session: { override: { strategy: 'quality', expiresAt: now } }, now }),
-    error => error instanceof TypeError && /unknown field "override"/.test(error.message));
+    error => error instanceof TypeError && error.message.includes('unknown field "override"'));
+  // @ts-expect-error Exercise the validation of an unknown session field.
   assert.throws(() => mergeRoutingPreferences({ session: { x: 1 }, now }),
-    error => error instanceof TypeError && /^session routing preferences: unknown field "x"/.test(error.message));
+    error => error instanceof TypeError && error.message.startsWith("session routing preferences: unknown field \"x\""));
 });
 
 test('host is accepted in personal and project filters and filters candidates without altering harness or providerInstance', t => {
@@ -316,7 +316,7 @@ test('host is accepted in personal and project filters and filters candidates wi
   const result = select(t, loaded, candidates);
   assert.equal(result.status, 'assigned');
   assert.equal(result.routeId, 'gemini');
-  assert.equal(result.alternatives.find(entry => entry.routeId === 'claude').decision.code, 'pin-mismatch');
+  assert.equal(present(present(result.alternatives.find(entry => entry.routeId === 'claude')).decision).code, 'pin-mismatch');
 
   const merged = mergeRoutingPreferences({
     personal: personal({ pin: { host: 'codex' } }),

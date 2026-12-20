@@ -1,14 +1,15 @@
+import { A as unknown, C as object, E as string, S as number, b as looseObject, f as array, m as custom, u as _enum, w as record, x as map, y as literal } from "./zod.mjs";
 import { homedir } from "node:os";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, normalize, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import "node:util";
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 
 // ../tools/dashboard/codex-capacity.mjs
-const token$2 = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
-const isToken$1 = (value) => typeof value === "string" && token$2.test(value);
+const token$1 = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
+const isToken$1 = (value) => typeof value === "string" && token$1.test(value);
 const capacityAge = 36e5;
 const subscriptionName = "Codex ChatGPT";
 const bucketId = (bucket) => isToken$1(bucket?.limitId) ? bucket.limitId : void 0;
@@ -403,14 +404,1072 @@ function openRegistry(home = homedir()) {
 	};
 }
 
-// ../tools/routing/antigravity-evidence.mjs
-const token$1 = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
-const maxAgeMs$1 = 36e5;
+// server/routing/capacity.ts
+const BALANCE_SOURCES = [
+	"telemetry",
+	"estimate",
+	"user"
+];
+const HOUR_MS$1 = 36e5;
+const limitKey = ({ poolId, window }) => JSON.stringify([poolId, window]);
+const amount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const hasUnit = (unit) => typeof unit === "string" && unit.length > 0;
+function createCapacityContext({ now, maxAgeMs, pools, observations = [], reservations = [], usage = [] }) {
+	if (!Number.isFinite(now) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) throw new RangeError("Capacity requires a clock and a positive maximum evidence age");
+	const byId = new Map(pools.map((pool) => [pool.id, pool]));
+	if (byId.size !== pools.length) throw new Error("Duplicate capacity pool ID");
+	function canonicalPool(poolId, path = /* @__PURE__ */ new Set()) {
+		if (path.has(poolId)) throw new Error("Cycle in shared capacity pools");
+		const sharedPoolId = byId.get(poolId)?.sharedPoolId;
+		if (sharedPoolId == null) return poolId;
+		return canonicalPool(sharedPoolId, /* @__PURE__ */ new Set([...path, poolId]));
+	}
+	function resolveLimits(poolIds) {
+		const limits = /* @__PURE__ */ new Map();
+		const visited = /* @__PURE__ */ new Set();
+		function visit(poolId, path) {
+			if (path.has(poolId)) throw new Error("Cycle in capacity pool relationships");
+			if (visited.has(poolId)) return;
+			const pool = byId.get(poolId);
+			const nextPath = /* @__PURE__ */ new Set([...path, poolId]);
+			if (pool?.sharedPoolId != null) visit(pool.sharedPoolId, nextPath);
+			else {
+				const windows = pool?.windows?.length ? pool.windows : [null];
+				for (const window of windows) {
+					const limit = {
+						poolId,
+						window
+					};
+					limits.set(limitKey(limit), limit);
+				}
+			}
+			if (pool?.parentPoolId != null) visit(pool.parentPoolId, nextPath);
+			visited.add(poolId);
+		}
+		for (const poolId of poolIds) visit(poolId, /* @__PURE__ */ new Set());
+		return limits;
+	}
+	const canonicalRecord = (record) => ({
+		...record,
+		poolId: canonicalPool(record.poolId)
+	});
+	function index(records) {
+		const groups = /* @__PURE__ */ new Map();
+		for (const record of records) {
+			const canonical = canonicalRecord(record);
+			const key = limitKey(canonical);
+			const existing = groups.get(key);
+			if (existing === void 0) groups.set(key, [canonical]);
+			else existing.push(canonical);
+		}
+		return groups;
+	}
+	const balances = index(observations);
+	const holds = index(reservations);
+	const measurements = index(usage);
+	function currentLimit(limit) {
+		const key = limitKey(limit);
+		return readLimit(limit, {
+			now,
+			maxAgeMs,
+			observations: balances.get(key) ?? [],
+			reservations: holds.get(key) ?? [],
+			usage: measurements.get(key) ?? []
+		});
+	}
+	return {
+		resolveLimits,
+		canonicalRecord,
+		readLimit: currentLimit
+	};
+}
+function datedObservations(observations, now) {
+	return observations.filter((entry) => Number.isFinite(entry.observedAt) && entry.observedAt <= now && (entry.resetAt == null || Number.isFinite(entry.resetAt) && entry.resetAt > entry.observedAt) && (entry.expiresAt == null || Number.isFinite(entry.expiresAt) && entry.expiresAt > entry.observedAt));
+}
+function chooseBalance(observations, now, maxAgeMs) {
+	const dated = datedObservations(observations, now);
+	const balances = dated.filter((entry) => BALANCE_SOURCES.includes(entry.source) && amount(entry.remaining) && hasUnit(entry.unit)).sort((left, right) => BALANCE_SOURCES.indexOf(left.source) - BALANCE_SOURCES.indexOf(right.source) || right.observedAt - left.observedAt);
+	const latestRejection = dated.filter((entry) => entry.source === "rejection").sort((left, right) => right.observedAt - left.observedAt || (right.resetAt ?? 1e400) - (left.resetAt ?? 1e400))[0];
+	const latestTelemetry = balances.find((entry) => entry.source === "telemetry");
+	const confirmed = latestTelemetry !== void 0 && latestRejection !== void 0 && latestTelemetry.observedAt > latestRejection.observedAt;
+	if (latestRejection && !confirmed && (latestRejection.resetAt == null || latestRejection.resetAt > now)) return {
+		...latestRejection,
+		remaining: 0
+	};
+	const reportedReset = balances.find((entry) => entry.source !== "estimate" && entry.resetAt != null);
+	const boundary = latestRejection?.resetAt != null && latestRejection.observedAt >= (reportedReset?.observedAt ?? -1e400) ? latestRejection : reportedReset;
+	const lastReset = boundary?.resetAt != null && boundary.resetAt <= now ? boundary.resetAt : -1e400;
+	const fresh = balances.filter((entry) => entry.observedAt >= lastReset && entry.observedAt >= (latestTelemetry?.observedAt ?? -1e400) && entry.observedAt > (latestRejection?.observedAt ?? -1e400) && now - entry.observedAt < maxAgeMs && (entry.resetAt == null || entry.resetAt > now) && (entry.expiresAt == null || entry.expiresAt > now));
+	const best = fresh[0];
+	if (best && fresh.some((entry) => entry.source === best.source && entry.observedAt === best.observedAt && (entry.remaining !== best.remaining || entry.unit !== best.unit || (entry.resetAt ?? null) !== (best.resetAt ?? null)))) return null;
+	return best ?? null;
+}
+function activeReservations(reservations, now) {
+	const active = /* @__PURE__ */ new Map();
+	for (const entry of reservations) {
+		if (!Number.isFinite(entry.expiresAt) || entry.expiresAt <= now) continue;
+		const previous = active.get(entry.id);
+		if (!entry.id || previous && (previous.amount !== entry.amount || previous.unit !== entry.unit || previous.expiresAt !== entry.expiresAt)) throw new Error("Active reservations require distinct IDs within each limit");
+		active.set(entry.id, entry);
+	}
+	return [...active.values()].map(({ id, amount, unit, expiresAt }) => ({
+		id,
+		amount,
+		unit,
+		expiresAt
+	}));
+}
+function recentBurnRate(usage, now, maxAgeMs, unit) {
+	const measured = usage.filter((entry) => hasUnit(entry.unit) && (unit == null || entry.unit === unit) && amount(entry.amount) && Number.isFinite(entry.startedAt) && entry.endedAt > entry.startedAt && entry.endedAt <= now && now - entry.startedAt < maxAgeMs).sort((left, right) => right.endedAt - left.endedAt || right.startedAt - left.startedAt)[0];
+	if (!measured) return null;
+	const { amount: consumed, unit: measuredUnit, source, startedAt, endedAt } = measured;
+	return {
+		perHour: consumed / ((endedAt - startedAt) / HOUR_MS$1),
+		unit: measuredUnit,
+		source,
+		startedAt,
+		endedAt
+	};
+}
+function readLimit(limit, { now, maxAgeMs, observations, reservations, usage }) {
+	const balance = limit.window == null ? null : chooseBalance(observations, now, maxAgeMs);
+	const unit = balance?.unit ?? null;
+	const active = activeReservations(reservations, now);
+	const reserved = active.every((entry) => entry.unit === unit && amount(entry.amount)) ? active.reduce((total, entry) => total + (entry.amount ?? 0), 0) : null;
+	const remaining = balance?.remaining ?? null;
+	let available = null;
+	if (remaining === 0) available = 0;
+	else if (remaining != null && reserved != null) available = Math.max(0, remaining - reserved);
+	const resetAt = balance?.resetAt ?? null;
+	return {
+		...limit,
+		remaining,
+		reserved,
+		available,
+		unit,
+		resetAt,
+		timeToResetMs: resetAt == null ? null : resetAt - now,
+		status: available == null ? "unknown" : available === 0 ? "exhausted" : "available",
+		source: balance?.source ?? null,
+		observedAt: balance?.observedAt ?? null,
+		reservations: active,
+		burnRate: recentBurnRate(usage, now, maxAgeMs, unit)
+	};
+}
+function interpretCapacity({ poolIds, ...inputs }) {
+	const context = createCapacityContext(inputs);
+	const limits = [...context.resolveLimits(poolIds).values()].map(context.readLimit);
+	const statuses = new Set(limits.map((limit) => limit.status));
+	return {
+		status: statuses.has("exhausted") ? "exhausted" : limits.length === 0 || statuses.has("unknown") ? "unknown" : "available",
+		limits
+	};
+}
+function capacityEvidence({ poolIds, ...inputs }) {
+	const context = createCapacityContext(inputs);
+	const { now, maxAgeMs } = inputs;
+	const observations = datedObservations(inputs.observations ?? [], now).filter((entry) => entry.source === "rejection" || BALANCE_SOURCES.includes(entry.source) && amount(entry.remaining) && hasUnit(entry.unit));
+	const latestByLimit = /* @__PURE__ */ new Map();
+	for (const entry of observations) {
+		const canonical = context.canonicalRecord(entry);
+		const key = limitKey(canonical);
+		if (entry.observedAt > (latestByLimit.get(key)?.observedAt ?? -1e400)) latestByLimit.set(key, canonical);
+	}
+	return [...context.resolveLimits(poolIds).values()].map((limit) => {
+		const reading = context.readLimit(limit);
+		const latest = latestByLimit.get(limitKey(limit));
+		const stale = reading.observedAt == null && latest != null && (latest.resetAt != null && latest.resetAt <= now || latest.expiresAt != null && latest.expiresAt <= now || latest.source !== "rejection" && now - latest.observedAt >= maxAgeMs);
+		return stale ? {
+			...reading,
+			stale,
+			observedAt: latest.observedAt,
+			resetAt: latest.resetAt ?? null
+		} : {
+			...reading,
+			stale: false
+		};
+	});
+}
+function sumEstimates(estimates) {
+	const unit = estimates[0]?.unit;
+	if (!hasUnit(unit)) return null;
+	let min = 0;
+	let max = 0;
+	for (const entry of estimates) {
+		if (entry?.unit !== unit || !amount(entry.min) || !amount(entry.max) || entry.min > entry.max) return null;
+		min += entry.min;
+		max += entry.max;
+	}
+	return amount(max) ? {
+		min,
+		max,
+		unit
+	} : null;
+}
+function demandFit(limit, demand) {
+	if (limit.available === 0 && demand?.max !== 0) return "shortfall";
+	if (limit.available == null || demand?.unit !== limit.unit) return "unknown";
+	if (demand.min > limit.available) return "shortfall";
+	return demand.max <= limit.available ? "fits" : "uncertain";
+}
+function estimateBuild({ jobs, ...inputs }) {
+	const context = createCapacityContext(inputs);
+	const buildLimits = /* @__PURE__ */ new Map();
+	for (const job of jobs) {
+		const jobLimits = context.resolveLimits(job.poolIds);
+		if (jobLimits.size === 0) throw new Error("A build job must name its capacity pools");
+		const estimates = /* @__PURE__ */ new Map();
+		for (const entry of job.estimates ?? []) {
+			const key = limitKey(context.canonicalRecord(entry));
+			const previous = estimates.get(key);
+			if (previous && (previous.min !== entry.min || previous.max !== entry.max || previous.unit !== entry.unit)) throw new Error("Conflicting estimates for the same job and limit");
+			estimates.set(key, entry);
+		}
+		for (const [key, limit] of jobLimits) {
+			const existing = buildLimits.get(key);
+			if (existing === void 0) buildLimits.set(key, {
+				limit,
+				estimates: [estimates.get(key)]
+			});
+			else existing.estimates.push(estimates.get(key));
+		}
+	}
+	const limits = [...buildLimits.values()].map(({ limit, estimates }) => {
+		const capacity = context.readLimit(limit);
+		const demand = sumEstimates(estimates);
+		return {
+			...capacity,
+			demand,
+			fit: demandFit(capacity, demand)
+		};
+	});
+	const statuses = new Set(limits.map((limit) => limit.fit));
+	return {
+		status: [
+			"shortfall",
+			"unknown",
+			"uncertain"
+		].find((value) => statuses.has(value)) ?? "fits",
+		limits
+	};
+}
+
+// server/routing/learning.ts
+const recordSchema$2 = custom((value) => value !== null && typeof value === "object");
+const resultSchema = _enum([
+	"accepted",
+	"rejected",
+	"cancelled",
+	"infrastructure-failure"
+]);
+const confidenceSchema = _enum([
+	"low",
+	"medium",
+	"high"
+]);
+const storedOutcomeSchema = string();
+const MIN_SAMPLES = 10;
+const Z_95 = 1.96;
+const APPLICATION_ID = 0x5550534c;
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
+const EFFORT_SUFFIXES = [
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max"
+];
+const OPEN_STATES = /* @__PURE__ */ new Set([
+	"reserved",
+	"pending",
+	"started"
+]);
+function identifier(value, field) {
+	if (typeof value !== "string" || !IDENTIFIER.test(value)) throw new TypeError(`Expected an opaque identifier for ${field}`);
+	return value;
+}
+function modelRevision({ modelProvider, modelId } = {}) {
+	if (typeof modelProvider !== "string" || typeof modelId !== "string") return null;
+	const revision = `${modelProvider}:${modelId}`;
+	return IDENTIFIER.test(revision) ? revision : null;
+}
+function withoutEffort(id) {
+	const suffix = EFFORT_SUFFIXES.find((value) => id.endsWith(`-${value}`));
+	return suffix ? id.slice(0, -(suffix.length + 1)) : id;
+}
+function sameDispatchedModel(dispatchedModelId, executedModelId) {
+	return typeof dispatchedModelId === "string" && typeof executedModelId === "string" && withoutEffort(dispatchedModelId) === withoutEffort(executedModelId);
+}
+function count(value, field, minimum = 0) {
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum) throw new TypeError(`Expected an integer of at least ${String(minimum)} for ${field}`);
+	return value;
+}
+function workClass({ role, taskClass, difficulty }) {
+	return {
+		role: identifier(role, "role"),
+		taskClass: identifier(taskClass, "taskClass"),
+		difficulty: identifier(difficulty, "difficulty")
+	};
+}
+function measuredUsage(input) {
+	if (input === null) throw new TypeError("Cannot destructure property 'amount' of 'object null' as it is null.");
+	const record = recordSchema$2.safeParse(input);
+	if (!record.success) throw new TypeError("Expected nonnegative measured usage and a confidence level");
+	const { amount, unit, confidence } = record.data;
+	const level = confidenceSchema.safeParse(confidence);
+	if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || !level.success) throw new TypeError("Expected nonnegative measured usage and a confidence level");
+	return {
+		amount,
+		unit: identifier(unit, "usage.unit"),
+		confidence: level.data
+	};
+}
+function outcomeRecord(input) {
+	if (input == null) throw new TypeError(`Cannot destructure property 'result' of 'input' as it is ${String(input)}.`);
+	const record = recordSchema$2.safeParse(input);
+	if (!record.success) throw new TypeError("Expected a terminal task result");
+	const { result: rawResult, elapsedMs, usage } = record.data;
+	const parsed = resultSchema.safeParse(rawResult);
+	if (!parsed.success) throw new TypeError("Expected a terminal task result");
+	const result = parsed.data;
+	const attemptedWork = result === "accepted" || result === "rejected";
+	const attempts = count(record.data["attempts"], "attempts", attemptedWork ? 1 : 0);
+	const rework = count(record.data["rework"], "rework");
+	return {
+		...workClass(record.data),
+		projectId: identifier(record.data["projectId"], "projectId"),
+		taskId: identifier(record.data["taskId"], "taskId"),
+		modelRevision: identifier(record.data["modelRevision"], "modelRevision"),
+		result,
+		attempts,
+		rework,
+		firstPassAccepted: result === "accepted" && attempts === 1 && rework === 0,
+		...elapsedMs === void 0 ? {} : { elapsedMs: count(elapsedMs, "elapsedMs") },
+		...usage === void 0 ? {} : { usage: measuredUsage(usage) }
+	};
+}
+function enabled(db) {
+	return db.prepare("SELECT enabled FROM settings WHERE id = 1").get()?.["enabled"] === 1;
+}
+function outcomes$1(db) {
+	return db.prepare("SELECT outcome FROM outcomes ORDER BY project, task").all().map(({ outcome }) => outcomeRecord(JSON.parse(storedOutcomeSchema.parse(outcome))));
+}
+function interval95(successes, samples) {
+	if (samples === 0) return null;
+	const rate = successes / samples;
+	const variance = Z_95 * Z_95 / samples;
+	const center = rate + variance / 2;
+	const margin = Z_95 * Math.sqrt((rate * (1 - rate) + variance / 4) / samples);
+	return {
+		lower: Math.max(0, (center - margin) / (1 + variance)),
+		upper: Math.min(1, (center + margin) / (1 + variance))
+	};
+}
+function comparison(history, request) {
+	const { role, taskClass, difficulty } = workClass(request);
+	const { modelRevisions } = request;
+	if (!Array.isArray(modelRevisions)) throw new TypeError("Expected a list of model revisions");
+	const candidates = new Map(modelRevisions.map((value) => {
+		const modelRevision = identifier(value, "modelRevision");
+		return [modelRevision, {
+			modelRevision,
+			samples: 0,
+			firstPassAccepted: 0,
+			cancellations: 0,
+			infrastructureFailures: 0
+		}];
+	}));
+	for (const entry of history) {
+		const candidate = candidates.get(entry.modelRevision);
+		if (!candidate || entry.role !== role || entry.taskClass !== taskClass || entry.difficulty !== difficulty) continue;
+		if (entry.result === "cancelled") candidate.cancellations += 1;
+		else if (entry.result === "infrastructure-failure") candidate.infrastructureFailures += 1;
+		else {
+			candidate.samples += 1;
+			if (entry.firstPassAccepted) candidate.firstPassAccepted += 1;
+		}
+	}
+	const statistics = [...candidates.values()].map((candidate) => ({
+		...candidate,
+		interval: interval95(candidate.firstPassAccepted, candidate.samples)
+	}));
+	const undecided = {
+		preferredModelRevision: null,
+		candidates: statistics
+	};
+	if (statistics.length < 2) return {
+		...undecided,
+		reason: "fewer-than-two-candidates"
+	};
+	if (statistics.some(({ samples }) => samples < MIN_SAMPLES)) return {
+		...undecided,
+		reason: "insufficient-samples"
+	};
+	const preferred = statistics.find((candidate) => statistics.every((other) => candidate === other || (candidate.interval?.lower ?? -1e400) > (other.interval?.upper ?? 1e400)));
+	if (!preferred) return {
+		...undecided,
+		reason: "overlapping-intervals"
+	};
+	return {
+		...undecided,
+		preferredModelRevision: preferred.modelRevision,
+		reason: "higher-first-pass-acceptance"
+	};
+}
+function fileState(path) {
+	return lstatSync(path, { throwIfNoEntry: false });
+}
+function rejectLinkedFile(path) {
+	const state = fileState(path);
+	if (state && (!state.isFile() || state.nlink !== 1)) throw new Error("Unsafe learning database path");
+	return state;
+}
+function ensureSchema(db, create) {
+	const version = db.prepare("PRAGMA user_version").get()?.["user_version"];
+	const applicationId = db.prepare("PRAGMA application_id").get()?.["application_id"];
+	if (applicationId === APPLICATION_ID && version === 1) return;
+	const existing = db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get();
+	if (!create || applicationId !== 0 || version !== 0 || existing) throw new Error("Unsupported learning database schema");
+	db.exec(`
+    CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL);
+    INSERT INTO settings VALUES (1, 0);
+    CREATE TABLE outcomes (
+      project TEXT NOT NULL,
+      task TEXT NOT NULL,
+      outcome TEXT NOT NULL,
+      PRIMARY KEY (project, task)
+    ) WITHOUT ROWID;
+    PRAGMA application_id = ${String(APPLICATION_ID)};
+    PRAGMA user_version = 1;
+  `);
+}
+function openLearningStore(homeDirectory = homedir()) {
+	if (!isAbsolute(homeDirectory)) throw new TypeError("Expected an absolute user home directory");
+	const directory = join(realpathSync(homeDirectory), ".upshot-learning");
+	const file = join(directory, "outcomes.sqlite");
+	function access(action, empty, { write = false, create = false } = {}) {
+		if (create) mkdirSync(directory, {
+			recursive: true,
+			mode: 448
+		});
+		const root = fileState(directory);
+		if (root && (!root.isDirectory() || process.platform !== "win32" && (root.mode & 63) !== 0)) throw new Error("Expected a private learning directory");
+		if (!rejectLinkedFile(file) && !create) return empty;
+		for (const suffix of [
+			"-journal",
+			"-wal",
+			"-shm"
+		]) rejectLinkedFile(file + suffix);
+		const db = new DatabaseSync(file, { readOnly: !write });
+		try {
+			db.exec("PRAGMA busy_timeout = 5000");
+			if (write) db.exec("PRAGMA secure_delete = ON; BEGIN IMMEDIATE");
+			else db.exec("BEGIN");
+			ensureSchema(db, create);
+			const result = action(db);
+			db.exec("COMMIT");
+			return result;
+		} finally {
+			db.close();
+		}
+	}
+	function save(input) {
+		return access((db) => {
+			if (!enabled(db)) return "disabled";
+			const entry = outcomeRecord(input);
+			const { changes } = db.prepare("INSERT INTO outcomes VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(entry.projectId, entry.taskId, JSON.stringify(entry));
+			return changes === 1 ? "recorded" : "duplicate";
+		}, "disabled", { write: true });
+	}
+	return {
+		setEnabled(value) {
+			if (typeof value !== "boolean") throw new TypeError("Expected a boolean learning preference");
+			access((db) => db.prepare("UPDATE settings SET enabled = ? WHERE id = 1").run(Number(value)), void 0, {
+				write: true,
+				create: true
+			});
+		},
+		inspect() {
+			return access((db) => ({
+				enabled: enabled(db),
+				chosen: true,
+				outcomes: outcomes$1(db)
+			}), {
+				enabled: false,
+				chosen: false,
+				outcomes: []
+			});
+		},
+		record: save,
+		settle({ assignments, ...input }) {
+			if (!Array.isArray(assignments)) throw new TypeError("Expected the run assignment ledger");
+			const attempts = assignments.map((record) => {
+				if (record == null) throw new TypeError(`Cannot read properties of ${String(record)} (reading 'id')`);
+				return recordSchema$2.safeParse(record).data ?? {};
+			}).filter((record) => record["id"] === input.taskId);
+			if (attempts.some((record) => typeof record["state"] === "string" && OPEN_STATES.has(record["state"]))) throw new Error("Settle a task only after its attempts settle");
+			const final = attempts.at(-1);
+			if ((input.result === "accepted" || input.result === "rejected") && final?.["state"] !== "completed") throw new Error(`Settle a ${input.result} task only when its last attempt completed`);
+			if (!final) return {
+				status: "skipped",
+				reason: "no-attempt"
+			};
+			const revision = modelRevision(final);
+			if (revision === null) return {
+				status: "skipped",
+				reason: "model-revision-unknown"
+			};
+			if (typeof final["actualModelId"] !== "string") return {
+				status: "skipped",
+				reason: "executed-model-unknown"
+			};
+			if (!sameDispatchedModel(final["modelId"], final["actualModelId"])) return {
+				status: "skipped",
+				reason: "executed-model-differs"
+			};
+			return { status: save({
+				...input,
+				modelRevision: revision,
+				attempts: attempts.length
+			}) };
+		},
+		correct(input) {
+			const entry = outcomeRecord(input);
+			return access((db) => db.prepare("UPDATE outcomes SET outcome = ? WHERE project = ? AND task = ?").run(JSON.stringify(entry), entry.projectId, entry.taskId).changes === 1, false, { write: true });
+		},
+		forgetProject(value) {
+			const projectId = identifier(value, "projectId");
+			return access((db) => db.prepare("DELETE FROM outcomes WHERE project = ?").run(projectId).changes, 0, { write: true });
+		},
+		reset() {
+			return access((db) => db.prepare("DELETE FROM outcomes").run().changes, 0, { write: true });
+		},
+		compare(request) {
+			const off = {
+				preferredModelRevision: null,
+				reason: "disabled",
+				candidates: []
+			};
+			return access((db) => enabled(db) ? comparison(outcomes$1(db), request) : off, off);
+		}
+	};
+}
+
+// server/routing/selector.ts
+const SCOPES = [
+	"task",
+	"project",
+	"personal"
+];
+const ROUTE_FIELDS = [
+	"routeId",
+	"modelId",
+	"modelRevision",
+	"modelProvider",
+	"host",
+	"harness",
+	"providerInstance",
+	"subscriptionId"
+];
+const STRATEGIES = [
+	"balanced",
+	"quality",
+	"conserve",
+	"utilize",
+	"manual"
+];
+const HOUR_MS = 36e5;
+const approvalSchema = object({ routeId: string().min(1) });
+const reason = (code, evidence = {}) => ({
+	code,
+	...evidence
+});
+const nonnegative = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+function routeMatches(candidate, filter) {
+	return Object.entries(filter).every(([field, value]) => {
+		return Reflect.get(candidate, field) === value;
+	});
+}
+function validateFilter(filter) {
+	const entries = Object.entries(filter);
+	if (!entries.length || entries.some(([key, value]) => !ROUTE_FIELDS.includes(key) || typeof value !== "string" || !value)) throw new TypeError("Expected a route filter");
+}
+function routingPolicy(preferences, now) {
+	const scopes = SCOPES.map((scope) => {
+		const { override, ...saved } = preferences[scope] ?? {};
+		const temporary = override != null && Number.isFinite(override.expiresAt) && override.expiresAt > now ? override : {};
+		const pins = [saved.pin, temporary.pin].filter((pin) => pin != null);
+		const allow = [saved.allow, temporary.allow].filter((filters) => filters != null);
+		const prefer = temporary.prefer ?? saved.prefer ?? [];
+		for (const filter of [
+			...pins,
+			...allow.flat(),
+			...prefer
+		]) validateFilter(filter);
+		return {
+			scope,
+			pins,
+			allow,
+			prefer,
+			strategy: temporary.strategy ?? saved.strategy
+		};
+	});
+	const strategy = scopes.find((entry) => entry.strategy != null)?.strategy ?? "balanced";
+	if (!STRATEGIES.includes(strategy)) throw new TypeError("Unknown routing strategy");
+	const pins = Object.fromEntries(scopes.flatMap((entry) => entry.pins.flatMap((pin) => Object.entries(pin))));
+	const conflicts = scopes.flatMap((entry) => entry.pins.flatMap((pin) => Object.keys(pin).filter((field) => pins[field] !== pin[field])));
+	return {
+		scopes,
+		strategy,
+		pins,
+		conflicts: [...new Set(conflicts)]
+	};
+}
+const creditApproved = (candidate, task) => candidate.cost?.kind === "metered" && candidate.cost.includedExhausted === true && approvalSchema.safeParse(task.creditApproval).data?.routeId === candidate.routeId;
+function costBlock(candidate, task, limits) {
+	const { cost } = candidate;
+	if (cost?.kind === "included") return null;
+	if (cost?.kind !== "metered") return reason("cost-unverified");
+	if (cost.includedExhausted === true) {
+		if (!creditApproved(candidate, task)) return reason("credits-need-approval");
+	} else if (limits.allowMetered !== true) return reason("metered-cost-not-authorized");
+	if (limits.maxCost == null) return null;
+	if (!nonnegative(cost.upper) || !cost.currency || cost.currency !== limits.maxCost.currency) return reason("cost-unverified");
+	return cost.upper > limits.maxCost.amount ? reason("cost-limit-exceeded") : null;
+}
+function checkCapabilityFilter(required) {
+	if (required != null && typeof Reflect.get(Object(required), "filter") !== "function") throw new TypeError("required.filter is not a function");
+}
+function routeBlock(candidate, task, policy, limits) {
+	for (const scope of policy.scopes) {
+		if (!scope.pins.every((pin) => routeMatches(candidate, pin))) return reason("pin-mismatch", { scope: scope.scope });
+		if (!scope.allow.every((filters) => filters.some((filter) => routeMatches(candidate, filter)))) return reason("route-outside-allowlist", { scope: scope.scope });
+	}
+	if (task.active && task.active.routeId !== candidate.routeId) return reason("cycle-owner");
+	if (task.independentOf?.length) {
+		if (typeof candidate.modelProvider !== "string" || !candidate.modelProvider.trim()) return reason("model-provider-unverified");
+		if (task.independentOf.includes(candidate.modelProvider)) return reason("same-model-provider");
+	}
+	const discovery = candidate.discovery ?? {};
+	if (discovery.enabled === false) return reason("provider-disabled");
+	if (discovery.attempt === "rejected") return reason("dispatch-rejected");
+	if (discovery.attempt === "pending") return reason("dispatch-pending");
+	if (!(discovery.listed === true && discovery.enabled === true && discovery.dispatchSupported === true)) return reason("dispatch-unverified");
+	if (task.active && (!task.active.childHandle || discovery.attempt !== "started")) return reason("continuation-unverified");
+	const required = task.active ? [.../* @__PURE__ */ new Set([...task.requiredCapabilities, "continue"])] : task.requiredCapabilities;
+	checkCapabilityFilter(required);
+	const missing = required.filter((key) => candidate.capabilities?.[key] !== true);
+	if (missing.length) return reason("capability-unverified", { requirements: missing });
+	if (!nonnegative(candidate.profile?.quality) && task.bounded !== true) return reason("unprofiled-unbounded-work");
+	return costBlock(candidate, task, limits);
+}
+function capacityAssessment(candidate, inputs, limits, approved = false) {
+	const poolIds = candidate.poolIds ?? [];
+	const capacity = interpretCapacity({
+		...inputs,
+		poolIds
+	});
+	const build = poolIds.length ? estimateBuild({
+		...inputs,
+		jobs: [...inputs.concurrentJobs ?? [], {
+			poolIds,
+			estimates: candidate.estimates
+		}]
+	}) : {
+		status: "unknown",
+		limits: []
+	};
+	const windows = capacity.limits.map((limit) => {
+		const window = build.limits.find((entry) => entry.poolId === limit.poolId && entry.window === limit.window);
+		if (window === void 0) throw new Error("Missing capacity window for this route");
+		return window;
+	});
+	const counted = approved ? [] : windows;
+	const unknown = !windows.length || counted.some((window) => window.fit === "unknown");
+	const uncertain = counted.filter((window) => window.fit === "uncertain");
+	const shortfalls = counted.filter((window) => window.fit === "shortfall");
+	const unverifiableReserve = counted.some((window) => window.reservations.length > 0 && window.fit === "unknown" && (window.demand != null || window.reservations.some((hold) => hold.amount != null)));
+	const exhausted = !approved && capacity.status === "exhausted";
+	const uncertainReserve = uncertain.some((window) => (window.reserved ?? 0) > 0);
+	let block = null;
+	if (shortfalls.length || exhausted) block = reason("capacity-shortfall");
+	else if (unverifiableReserve || limits.requireCapacity === true && unknown) block = reason("capacity-unverified");
+	else if (uncertainReserve || limits.requireCapacity === true && uncertain.length) block = reason("capacity-fit-uncertain");
+	const resets = shortfalls.map((window) => window.resetAt);
+	const resetAt = block?.code === "capacity-shortfall" && !unknown && !unverifiableReserve && uncertain.length === 0 && resets.length > 0 && resets.every((reset) => reset !== null) ? Math.max(...resets) : null;
+	return {
+		capacity,
+		windows,
+		block,
+		resetAt
+	};
+}
+function projectedPressure(windows) {
+	if (!windows.length || windows.some((window) => window.fit === "unknown")) return null;
+	return Math.max(...windows.map((window) => {
+		const burn = window.burnRate && window.timeToResetMs != null ? window.burnRate.perHour * window.timeToResetMs / HOUR_MS : 0;
+		if (window.available === 0) return 1e400;
+		if (window.demand === null || window.available === null) throw new Error("Missing demand for a rated window");
+		return (window.demand.max + burn) / window.available;
+	}));
+}
+function preferenceRank(candidate, filters) {
+	const index = filters.findIndex((filter) => routeMatches(candidate, filter));
+	return index === -1 ? 1e400 : index;
+}
+function ranking(candidate, assessment, policy, history) {
+	const pressure = projectedPressure(assessment.windows);
+	const fits = assessment.windows.length > 0 && assessment.windows.every((window) => window.fit === "fits");
+	const resetTimes = assessment.windows.map((window) => window.timeToResetMs);
+	const nextReset = fits && resetTimes.every((time) => time != null) ? Math.min(...resetTimes) : 1e400;
+	const metered = candidate.cost?.kind === "metered" ? 1 : 0;
+	const handoff = nonnegative(candidate.handoffMs) ? candidate.handoffMs : 1e400;
+	const profile = ["curated-profile", -(candidate.profile?.quality ?? 0)];
+	const capacity = ["capacity-pressure", pressure ?? 1e400];
+	const cost = ["included-allowance", metered];
+	const tradeoffs = {
+		balanced: [
+			profile,
+			capacity,
+			cost
+		],
+		quality: [
+			profile,
+			["handoff-cost", handoff],
+			capacity,
+			cost
+		],
+		conserve: [
+			cost,
+			capacity,
+			profile
+		],
+		utilize: [
+			["earliest-verified-reset", nextReset],
+			capacity,
+			profile,
+			cost
+		],
+		manual: []
+	};
+	return [
+		...policy.scopes.map(({ scope, prefer }) => [`${scope}-preference`, preferenceRank(candidate, prefer)]),
+		["comparable-history", typeof history?.preferredModelRevision === "string" && candidate.modelRevision !== history.preferredModelRevision ? 1 : 0],
+		...tradeoffs[policy.strategy],
+		["provider-default", candidate.profile?.default === true ? 0 : 1],
+		["handoff-cost", handoff],
+		["stable-route-order", candidate.routeId]
+	];
+}
+function difference(left, right) {
+	if (left.rank === void 0 || right.rank === void 0) return null;
+	for (const [index, [code, value]] of left.rank.entries()) {
+		const against = right.rank[index]?.[1];
+		if (against !== void 0 && value !== against) return {
+			code,
+			order: value < against ? -1 : 1
+		};
+	}
+	return null;
+}
+function unavailableReason(entries, policy, task) {
+	const active = task.active;
+	const incumbent = active && entries.find((entry) => entry.candidate.routeId === active.routeId);
+	if (active) return incumbent?.block ?? reason("cycle-owner-unresolved");
+	if (!entries.some((entry) => routeMatches(entry.candidate, policy.pins)) && Object.keys(policy.pins).length) return reason("pinned-route-unresolved");
+	const blocks = entries.map((entry) => entry.block).filter((block) => block !== null && block.code !== "pin-mismatch");
+	const first = blocks[0];
+	if (first !== void 0 && blocks.every((block) => block.code === first.code)) return first;
+	return reason("no-eligible-route");
+}
+function reconsideration(optimization, entries, winner, task, strategy, now) {
+	if (optimization?.enabled !== true || task.active || strategy === "manual" || !winner) return null;
+	const target = entries.find((entry) => entry.candidate.routeId === optimization.routeId);
+	const at = target?.assessment?.resetAt;
+	if (target === void 0 || at == null || !Number.isFinite(at) || at <= now || !Number.isFinite(optimization.latestAt) || at > optimization.latestAt) return null;
+	const advantage = difference(target, winner);
+	if (advantage === null || advantage.order >= 0 || advantage.code === "stable-route-order") return null;
+	const scheduler = optimization.scheduler;
+	const canSchedule = scheduler?.supported === true && scheduler.authorized === true && at <= scheduler.through;
+	return {
+		routeId: target.candidate.routeId,
+		at,
+		mode: canSchedule ? "scheduler" : "live-session"
+	};
+}
+function selectAssignment({ task, candidates, capacity, preferences = {}, limits = {}, optimization, learningHome }) {
+	if (!Number.isFinite(capacity.now)) throw new RangeError("Selection requires a clock");
+	const policy = routingPolicy(preferences, capacity.now);
+	if (limits.maxCost != null && (!nonnegative(limits.maxCost.amount) || !limits.maxCost.currency)) throw new TypeError("Expected a nonnegative cost limit with a currency");
+	if (task.creditApproval != null && !approvalSchema.safeParse(task.creditApproval).success) throw new TypeError("Expected a credit approval for one route");
+	const entries = candidates.map((candidate) => ({
+		candidate,
+		block: null,
+		assessment: null
+	}));
+	const ids = candidates.map((candidate) => candidate.routeId);
+	if (ids.some((id) => typeof id !== "string" || !id) || new Set(ids).size !== ids.length) throw new TypeError("Expected distinct nonempty route IDs");
+	let history = null;
+	let eligibleRouteIds = [];
+	function result(status, decisive, selection = null, resume = null) {
+		return {
+			status,
+			strategy: policy.strategy,
+			decisive,
+			routeId: selection?.candidate.routeId ?? null,
+			childHandle: status === "continued" ? task.active?.childHandle : null,
+			history,
+			resume,
+			eligibleRouteIds,
+			alternatives: entries.map((entry) => {
+				const comparison = selection && entry.rank && entry !== selection ? difference(selection, entry) : null;
+				return {
+					routeId: entry.candidate.routeId,
+					modelRevision: entry.candidate.modelRevision ?? null,
+					decision: entry.block ?? (comparison ? reason(comparison.code) : null),
+					capacity: entry.assessment?.capacity ?? null,
+					demand: entry.assessment?.windows ?? null
+				};
+			})
+		};
+	}
+	if (task.authorized !== true || task.foreground === true || policy.conflicts.length) {
+		const block = task.authorized !== true ? reason("assignment-not-authorized") : task.foreground === true ? reason("foreground-model-unchanged") : reason("conflicting-pins", { fields: policy.conflicts });
+		for (const entry of entries) entry.block = block;
+		return result("held", block);
+	}
+	for (const route of entries) {
+		route.block = routeBlock(route.candidate, task, policy, limits);
+		if (route.block?.code === "credits-need-approval") {
+			route.assessment = capacityAssessment(route.candidate, capacity, limits);
+			const resets = route.assessment.capacity.limits.filter((limit) => limit.remaining === 0).map((limit) => limit.resetAt);
+			const resetAt = resets.length > 0 && resets.every((reset) => reset !== null) ? Math.max(...resets) : null;
+			route.block = reason("credits-need-approval", { resetAt });
+			continue;
+		}
+		if (route.block) continue;
+		route.assessment = capacityAssessment(route.candidate, capacity, limits, creditApproved(route.candidate, task));
+		route.block = route.assessment.block;
+	}
+	const eligible = entries.filter((entry) => !entry.block);
+	const first = eligible[0];
+	if (first === void 0) return result("held", unavailableReason(entries, policy, task));
+	eligibleRouteIds = eligible.map((entry) => entry.candidate.routeId);
+	if (task.active) return result("continued", reason("cycle-owner"), first);
+	if (policy.strategy === "manual" && (eligible.length !== 1 || !Object.keys(policy.pins).length)) return result("held", reason("manual-selection-required"));
+	const modelRevisions = [...new Set(eligible.map((entry) => entry.candidate.modelRevision).filter((revision) => revision != null))];
+	if (modelRevisions.length > 1 && eligible.every((entry) => entry.candidate.modelRevision != null)) history = openLearningStore(learningHome).compare({
+		...task,
+		modelRevisions
+	});
+	for (const route of entries) if (route.assessment !== null) route.rank = ranking(route.candidate, route.assessment, policy, history);
+	eligible.sort((left, right) => difference(left, right)?.order ?? 0);
+	eligibleRouteIds = eligible.map((entry) => entry.candidate.routeId);
+	const [winner = first, runnerUp] = eligible;
+	const resume = reconsideration(optimization, entries, winner, task, policy.strategy, capacity.now);
+	if (resume) return result("deferred", reason("opt-in-reset-recheck"), null, resume);
+	return result("assigned", runnerUp ? reason(difference(winner, runnerUp)?.code ?? "stable-route-order") : reason(policy.strategy === "manual" ? "manual-pin" : "only-eligible-route"), winner);
+}
+
+// server/routing/assignments.ts
+const terminal$1 = /* @__PURE__ */ new Set([
+	"completed",
+	"cancelled",
+	"failed"
+]);
+const starts = /* @__PURE__ */ new Set([
+	"reserved",
+	"pending",
+	"started"
+]);
+const replacementFailures = /* @__PURE__ */ new Set(["model-availability", "model-quota"]);
+const named$1 = (value) => typeof value === "string" && value.trim().length > 0;
+function hasReviewScope(review) {
+	return named$1(review.scopeId) && Array.isArray(review.independentOf) && review.independentOf.length > 0 && review.independentOf.every(named$1);
+}
+function permitsReplacement(request, latest, review) {
+	const { replacement } = request;
+	if (latest === void 0 || latest.attemptId !== replacement?.previous?.attemptId) return false;
+	return latest.kind === "review" && latest.state === "failed" && latest.scopeId === review.scopeId && !latest.replacesAttemptId && latest.failure != null && replacementFailures.has(latest.failure) && latest.substantiveOutput === false && isDeepStrictEqual(latest.independentOf, [...new Set(review.independentOf)].sort()) && isDeepStrictEqual(latest.preferences, request.preferences ?? {}) && isDeepStrictEqual(latest.limits, request.limits ?? {}) && replacement.allowedRouteIds?.some((routeId) => routeId !== latest.routeId) === true;
+}
+function heldReason(request, latest, active, { mode, maxConcurrent, now }) {
+	const { task, review, replacement } = request;
+	if (latest && starts.has(latest.state)) return "assignment-exists";
+	if (task.active) return "cycle-owner-requires-continuation";
+	if (mode === "reserve" && task.authorized !== true) return "assignment-not-authorized";
+	if (review && (mode === "reserve" || replacement) && review.approved !== true) return "review-not-approved";
+	if (review && !hasReviewScope(review)) return "review-scope-unverified";
+	if (replacement && (!review || !permitsReplacement(request, latest, review))) return "review-replacement-not-authorized";
+	if (latest && !replacement) return review ? "review-attempt-settled" : "assignment-already-settled";
+	if (active.length >= maxConcurrent) return "concurrency-limit";
+	if (active.some((record) => record.expiresAt <= now)) return "reservation-needs-reconciliation";
+	return null;
+}
+function reserve(request, route, capacity, expiresAt) {
+	const { id, attemptId, review, replacement } = request;
+	const poolIds = [...route.poolIds ?? []];
+	const job = {
+		poolIds,
+		estimates: route.estimates
+	};
+	const windows = poolIds.length ? estimateBuild({
+		...capacity,
+		jobs: [job]
+	}).limits : [];
+	return {
+		id,
+		attemptId,
+		kind: review ? "review" : "work",
+		state: "reserved",
+		routeId: route.routeId,
+		modelProvider: route.modelProvider ?? null,
+		modelId: route.modelId,
+		childHandle: null,
+		actualModelId: null,
+		expiresAt,
+		poolIds,
+		reservations: windows.map(({ poolId, window, demand }) => ({
+			id: JSON.stringify([
+				attemptId,
+				poolId,
+				window
+			]),
+			poolId,
+			window,
+			amount: demand?.max ?? null,
+			unit: demand?.unit ?? null,
+			expiresAt
+		})),
+		...review && {
+			scopeId: review.scopeId,
+			independentOf: [...new Set(review.independentOf)].sort(),
+			preferences: structuredClone(request.preferences ?? {}),
+			limits: structuredClone(request.limits ?? {}),
+			replacesAttemptId: replacement?.previous?.attemptId ?? null
+		}
+	};
+}
+function routeAssignments({ requests, candidates, capacity, assignments = [], maxConcurrent, expiresAt, mode = "reserve", learningHome }) {
+	const { now } = capacity;
+	if (!["preview", "reserve"].includes(mode) || !Number.isInteger(maxConcurrent) || maxConcurrent < 0 || !Number.isFinite(now) || !Number.isFinite(expiresAt) || expiresAt <= now) throw new RangeError("Expected a mode, slot count, clock and future reservation expiry");
+	const attempts = new Map(assignments.map((record) => [record.attemptId, record.id]));
+	const requestAttempts = new Set(requests.map((request) => request.attemptId));
+	if (attempts.size !== assignments.length || requestAttempts.size !== requests.length || [...attempts.keys(), ...requestAttempts].some((id) => !named$1(id)) || requests.some(({ id, attemptId }) => attempts.has(attemptId) && attempts.get(attemptId) !== id) || requests.some((request) => !named$1(request.id)) || new Set(requests.map((request) => request.id)).size !== requests.length) throw new TypeError("Expected distinct attempt IDs and one request per task");
+	const latestByTask = new Map(assignments.map((record) => [record.id, record]));
+	const active = assignments.filter((record) => starts.has(record.state));
+	if (active.some((record) => latestByTask.get(record.id) !== record)) throw new Error("Reconcile the active attempt before supplying a later one");
+	const holdInputs = () => ({
+		...capacity,
+		reservations: [...capacity.reservations ?? [], ...active.flatMap((record) => record.reservations)]
+	});
+	const baseline = holdInputs();
+	const decisions = [];
+	const wave = [];
+	const jobs = [];
+	for (const request of requests) {
+		const { id, task, review, replacement, preferences, limits } = request;
+		const latest = latestByTask.get(id);
+		if (attempts.has(request.attemptId) && latest?.attemptId !== request.attemptId) throw new Error("Cannot reuse an earlier assignment attempt ID");
+		const block = heldReason(request, latest, active, {
+			mode,
+			maxConcurrent,
+			now
+		});
+		if (block) {
+			decisions.push({
+				id,
+				status: "held",
+				routeId: null,
+				reason: { code: block },
+				decision: null
+			});
+			continue;
+		}
+		if (attempts.has(request.attemptId)) throw new Error("A replacement needs a fresh attempt ID");
+		const routes = (request.candidates ?? candidates).filter((route) => !replacement || route.routeId !== latest?.routeId && replacement.allowedRouteIds?.includes(route.routeId));
+		const decision = selectAssignment({
+			candidates: routes,
+			preferences,
+			limits,
+			learningHome,
+			task: review ? {
+				...task,
+				authorized: true,
+				independentOf: review.independentOf,
+				requiredCapabilities: [.../* @__PURE__ */ new Set([...task.requiredCapabilities, "read-only"])]
+			} : {
+				...task,
+				authorized: true
+			},
+			capacity: holdInputs()
+		});
+		const { routeId, decisive: reason } = decision;
+		const status = decision.status === "assigned" ? mode === "preview" ? "proposed" : "reserved" : "held";
+		decisions.push({
+			id,
+			status,
+			routeId,
+			reason,
+			decision
+		});
+		if (decision.status !== "assigned") continue;
+		const route = routes.find((candidate) => candidate.routeId === routeId);
+		if (route === void 0) throw new Error("Missing route for the selected assignment");
+		const record = reserve(request, route, baseline, expiresAt);
+		active.push(record);
+		wave.push(record);
+		if (record.poolIds.length) jobs.push({
+			poolIds: record.poolIds,
+			estimates: route.estimates
+		});
+	}
+	const impact = jobs.length ? estimateBuild({
+		...baseline,
+		jobs: [...capacity.concurrentJobs ?? [], ...jobs]
+	}) : {
+		status: "unknown",
+		limits: []
+	};
+	return {
+		mode,
+		decisions,
+		concurrency: active.length,
+		impact,
+		assignments: mode === "reserve" ? [...assignments, ...wave] : [...assignments]
+	};
+}
+function reconcileAssignment(record, event) {
+	const { attemptId, state, confirmed, failure, substantiveOutput, actualModelId } = event;
+	const childHandle = event.childHandle ?? record.childHandle;
+	if (!(attemptId === record.attemptId && starts.has(record.state) && (terminal$1.has(state) ? confirmed === true : state === "started" || state === "pending" && record.state !== "started") && (state !== "started" || named$1(childHandle)) && (!record.childHandle || childHandle === record.childHandle))) throw new Error("Expected an observed transition for the active assignment attempt");
+	return {
+		...record,
+		state,
+		childHandle,
+		actualModelId: actualModelId ?? record.actualModelId,
+		reservations: terminal$1.has(state) ? [] : record.reservations,
+		failure: state === "failed" ? failure ?? null : null,
+		substantiveOutput: record.substantiveOutput === true || substantiveOutput === true ? true : substantiveOutput ?? record.substantiveOutput ?? null
+	};
+}
+
+// server/routing/evidence.ts
+const claudeWindows = ["five_hour", "seven_day"];
+function resetTime(resets, observedAt) {
+	if (typeof resets !== "number" || !Number.isSafeInteger(resets)) return void 0;
+	const milliseconds = resets * 1e3;
+	return Number.isSafeInteger(milliseconds) && milliseconds > observedAt && milliseconds <= 864e13 ? milliseconds : void 0;
+}
+const token = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
+const maxAgeMs = 36e5;
 const windowNames = ["five_hour", "weekly"];
 const geminiModel = /^gemini(?:$|[-_.])/;
 const claudeGptModel = /^(?:claude|gpt)(?:$|[-_.])/;
-const isToken = (value) => typeof value === "string" && token$1.test(value);
-const isObject$3 = (value) => value !== null && typeof value === "object";
+const antigravityHarness = /^antigravity(?:$|[-_])/;
+const questionReasons = /* @__PURE__ */ new Set(["capacity-unverified", "cost-unverified"]);
+const isToken = (value) => typeof value === "string" && token.test(value);
+const recordSchema$1 = custom((value) => value !== null && typeof value === "object");
 const ANTIGRAVITY_GROUPS$1 = Object.freeze(["gemini", "claude_gpt"]);
 function antigravityGroupFor(modelId) {
 	if (typeof modelId !== "string") return null;
@@ -419,15 +1478,46 @@ function antigravityGroupFor(modelId) {
 	if (claudeGptModel.test(id)) return "claude_gpt";
 	return null;
 }
+function isAntigravityRoute(candidate) {
+	if (candidate === void 0) return false;
+	const { host, harness } = candidate;
+	if (host != null) return host === "antigravity";
+	if (harness != null) return typeof harness === "string" && antigravityHarness.test(harness.toLowerCase());
+	return true;
+}
+function antigravityQuestionGroups(selection, candidates) {
+	const chosen = recordSchema$1.safeParse(selection).data;
+	if (chosen?.["status"] !== "held" || !Array.isArray(chosen["alternatives"]) || !Array.isArray(candidates)) return [];
+	const byRoute = /* @__PURE__ */ new Map();
+	const candidateList = candidates;
+	for (const input of candidateList) {
+		const candidate = recordSchema$1.safeParse(input).data;
+		if (candidate !== void 0) byRoute.set(candidate["routeId"], candidate);
+	}
+	const needed = /* @__PURE__ */ new Set();
+	const alternatives = chosen["alternatives"];
+	for (const input of alternatives) {
+		const entry = recordSchema$1.safeParse(input).data;
+		if (entry === void 0) continue;
+		const code = recordSchema$1.safeParse(entry["decision"]).data?.["code"];
+		if (typeof code !== "string" || !questionReasons.has(code)) continue;
+		const candidate = byRoute.get(entry["routeId"]);
+		if (!isAntigravityRoute(candidate)) continue;
+		const group = antigravityGroupFor(candidate["modelId"]);
+		if (group) needed.add(group);
+	}
+	return ANTIGRAVITY_GROUPS$1.filter((group) => needed.has(group));
+}
 function antigravityRoutingEvidence(input, now) {
-	const { version, account, observedAt, groups, creditOveragesOff } = input ?? {};
-	if (version !== 1 || !isToken(account) || !Number.isSafeInteger(observedAt) || observedAt < 0 || observedAt > now) throw new Error("Invalid Antigravity capacity evidence.");
+	const { version, account, observedAt, groups, creditOveragesOff } = recordSchema$1.safeParse(input).data ?? {};
+	if (version !== 1 || !isToken(account) || typeof observedAt !== "number" || !Number.isSafeInteger(observedAt) || observedAt < 0 || observedAt > now) throw new Error("Invalid Antigravity capacity evidence.");
 	const pools = [];
 	const observations = [];
-	for (const [group, report] of Object.entries(isObject$3(groups) ? groups : {})) {
-		if (!isToken(group) || !isObject$3(report)) continue;
+	for (const [group, input] of Object.entries(recordSchema$1.safeParse(groups).data ?? {})) {
+		const report = recordSchema$1.safeParse(input).data;
+		if (!isToken(group) || report === void 0) continue;
 		const poolId = `antigravity:${account}:${group}`;
-		const present = windowNames.filter((window) => isObject$3(report[window]));
+		const present = windowNames.filter((window) => recordSchema$1.safeParse(report[window]).success);
 		pools.push({
 			id: poolId,
 			name: `Antigravity · ${group}`,
@@ -435,9 +1525,9 @@ function antigravityRoutingEvidence(input, now) {
 			windows: present
 		});
 		for (const window of present) {
-			const { remainingPercent: remaining, resetsAt: resets } = report[window];
-			const resetAt = resets == null ? void 0 : resets * 1e3;
-			if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0 || remaining > 100 || resets != null && (!Number.isSafeInteger(resets) || !Number.isSafeInteger(resetAt) || resetAt <= observedAt || resetAt > 864e13)) continue;
+			const { remainingPercent: remaining, resetsAt: resets } = recordSchema$1.parse(report[window]);
+			const resetAt = resetTime(resets, observedAt);
+			if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0 || remaining > 100 || resets != null && resetAt === void 0) continue;
 			observations.push({
 				poolId,
 				window,
@@ -452,67 +1542,28 @@ function antigravityRoutingEvidence(input, now) {
 	return {
 		pools,
 		observations,
-		maxAgeMs: maxAgeMs$1,
+		maxAgeMs,
 		cost: creditOveragesOff === true ? { kind: "included" } : null
 	};
 }
-
-// ../tools/routing/codex-evidence.mjs
-function allowanceCost({ pool, observations, spendable, now, maxAgeMs }) {
-	const usable = pool.windows.map((window) => observations.find((entry) => entry.poolId === pool.id && entry.window === window && now - entry.observedAt < maxAgeMs && (entry.resetAt === void 0 || entry.resetAt > now)));
-	if (usable.some((entry) => entry && entry.remaining <= 0)) {
-		if (spendable === true) return {
-			kind: "metered",
-			includedExhausted: true
-		};
-		return spendable === false ? { kind: "included" } : null;
-	}
-	return usable.length && usable.every((entry) => entry && entry.remaining > 0) ? { kind: "included" } : null;
-}
-function codexRoutingEvidence(input, now) {
-	const { pools, observations, maxAgeMs } = codexCapacity(input, now);
-	const buckets = codexBuckets(input.result);
-	const costs = {};
-	for (const pool of pools) {
-		const limitId = pool.id.slice(`codex-chatgpt:${input.subscription}:`.length);
-		const spendable = buckets.get(limitId)?.creditsSpendable;
-		costs[pool.id] = allowanceCost({
-			pool,
-			observations,
-			spendable,
-			now,
-			maxAgeMs
-		});
-	}
-	return {
-		pools,
-		observations,
-		maxAgeMs,
-		costs
-	};
-}
-
-// ../tools/routing/claude-evidence.mjs
-const token = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
-const maxAgeMs = 36e5;
-const windows = ["five_hour", "seven_day"];
 function claudeRoutingEvidence(input, now) {
-	const { version, subscription, source, observedAt, rateLimits, usageCreditsSpendable } = input ?? {};
-	if (version !== 1 || typeof subscription !== "string" || !token.test(subscription) || source !== "telemetry" && source !== "user" || !Number.isSafeInteger(observedAt) || observedAt < 0 || observedAt > now) throw new Error("Invalid Claude capacity evidence.");
+	const { version, subscription, source, observedAt, rateLimits, usageCreditsSpendable } = recordSchema$1.safeParse(input).data ?? {};
+	if (version !== 1 || typeof subscription !== "string" || !token.test(subscription) || source !== "telemetry" && source !== "user" || typeof observedAt !== "number" || !Number.isSafeInteger(observedAt) || observedAt < 0 || observedAt > now) throw new Error("Invalid Claude capacity evidence.");
 	const poolId = `claude-subscription:${subscription}`;
 	const pool = {
 		id: poolId,
 		name: "Claude subscription",
 		subscription: "Claude",
-		windows: [...windows]
+		windows: [...claudeWindows]
 	};
 	const observations = [];
-	for (const window of windows) {
-		const reading = rateLimits?.[window];
-		if (!reading || typeof reading !== "object") continue;
+	const rates = recordSchema$1.safeParse(rateLimits).data;
+	for (const window of claudeWindows) {
+		const reading = recordSchema$1.safeParse(rates?.[window]).data;
+		if (reading === void 0) continue;
 		const { used_percentage: used, resets_at: resets } = reading;
-		const resetAt = resets == null ? void 0 : resets * 1e3;
-		if (typeof used !== "number" || !Number.isFinite(used) || used < 0 || used > 100 || resets != null && (!Number.isSafeInteger(resets) || !Number.isSafeInteger(resetAt) || resetAt <= observedAt || resetAt > 864e13)) continue;
+		const resetAt = resetTime(resets, observedAt);
+		if (typeof used !== "number" || !Number.isFinite(used) || used < 0 || used > 100 || resets != null && resetAt === void 0) continue;
 		observations.push({
 			poolId,
 			window,
@@ -535,6 +1586,791 @@ function claudeRoutingEvidence(input, now) {
 			now,
 			maxAgeMs
 		}) }
+	};
+}
+function allowanceCost({ pool, observations, spendable, now, maxAgeMs: maximumAge }) {
+	const usable = pool.windows.map((window) => observations.find((entry) => entry.poolId === pool.id && entry.window === window && now - entry.observedAt < maximumAge && (entry.resetAt === void 0 || (entry.resetAt ?? 0) > now)));
+	if (usable.some((entry) => entry?.remaining !== void 0 && entry.remaining <= 0)) {
+		if (spendable === true) return {
+			kind: "metered",
+			includedExhausted: true
+		};
+		return spendable === false ? { kind: "included" } : null;
+	}
+	return usable.length > 0 && usable.every((entry) => entry?.remaining !== void 0 && entry.remaining > 0) ? { kind: "included" } : null;
+}
+const codexCapacitySchema = object({
+	pools: array(object({
+		id: string(),
+		name: string(),
+		subscription: string(),
+		windows: array(string())
+	})),
+	observations: array(object({
+		poolId: string(),
+		window: string(),
+		source: string(),
+		observedAt: number(),
+		resetAt: number().optional(),
+		remaining: number(),
+		unit: string()
+	})),
+	maxAgeMs: number()
+});
+const codexBucketsSchema = map(string(), object({ creditsSpendable: unknown().optional() }));
+function codexRoutingEvidence(input, now) {
+	const rawCapacity = codexCapacity(input, now);
+	const { pools, observations, maxAgeMs: maximumAge } = codexCapacitySchema.parse(rawCapacity);
+	const { result, subscription } = recordSchema$1.parse(input);
+	const rawBuckets = codexBuckets(result);
+	const buckets = codexBucketsSchema.parse(rawBuckets);
+	const costs = {};
+	for (const pool of pools) {
+		const limitId = pool.id.slice(`codex-chatgpt:${String(subscription)}:`.length);
+		const spendable = buckets.get(limitId)?.creditsSpendable;
+		costs[pool.id] = allowanceCost({
+			pool,
+			observations,
+			spendable,
+			now,
+			maxAgeMs: maximumAge
+		});
+	}
+	return {
+		pools,
+		observations,
+		maxAgeMs: maximumAge,
+		costs
+	};
+}
+
+// server/routing/learning-cli.ts
+const USAGE$1 = "Usage: upshot learning on | off | inspect | reset | forget <project-id>";
+const outcomes = (n) => `${String(n)} saved outcome${n === 1 ? "" : "s"}`;
+function runLearning(args, home = homedir()) {
+	const [command, ...rest] = args;
+	const arity = /* @__PURE__ */ new Map([
+		["on", 0],
+		["off", 0],
+		["inspect", 0],
+		["reset", 0],
+		["forget", 1]
+	]);
+	if (command === void 0 || rest.length !== arity.get(command)) return {
+		code: 2,
+		stdout: "",
+		stderr: `${command === void 0 ? "Expected a learning command." : arity.has(command) ? `Wrong arguments for learning ${command}.` : `Unknown learning command: ${command}`}\n${USAGE$1}`
+	};
+	try {
+		const store = openLearningStore(home);
+		let stdout;
+		if (command === "on") {
+			store.setEnabled(true);
+			stdout = "Local routing learning is on.";
+		} else if (command === "off") {
+			store.setEnabled(false);
+			stdout = "Local routing learning is off. Saved outcomes are kept until you run: learning reset";
+		} else if (command === "inspect") {
+			const state = store.inspect();
+			const setting = !state.chosen ? "not-chosen" : state.enabled ? "on" : "off";
+			stdout = JSON.stringify({
+				setting,
+				outcomes: state.outcomes
+			}, null, 2);
+		} else if (command === "reset") stdout = `Deleted ${outcomes(store.reset())}.`;
+		else stdout = `Deleted ${outcomes(store.forgetProject(rest[0]))} for that project.`;
+		return {
+			code: 0,
+			stdout,
+			stderr: ""
+		};
+	} catch (error) {
+		return {
+			code: 1,
+			stdout: "",
+			stderr: error instanceof Error ? error.message : String(error)
+		};
+	}
+}
+
+// server/routing/preferences.ts
+const objectSchema = custom((value) => value !== null && typeof value === "object" && !Array.isArray(value));
+const filterSchema = record(string(), string());
+const strategySchema = _enum([
+	"balanced",
+	"quality",
+	"conserve",
+	"utilize",
+	"manual"
+]);
+const PROJECT_PREFERENCES_FILE = ".upshot-routing.json";
+const SHARED_FIELDS = [
+	"modelProvider",
+	"modelId",
+	"modelRevision",
+	"host",
+	"harness"
+];
+const FILTER_FIELDS = {
+	personal: [
+		...SHARED_FIELDS,
+		"providerInstance",
+		"subscriptionId"
+	],
+	project: SHARED_FIELDS
+};
+const SESSION_KEYS = [
+	"pin",
+	"allow",
+	"prefer",
+	"strategy",
+	"limits",
+	"loosenLimits"
+];
+const TOP_KEYS = [
+	"version",
+	"pin",
+	"allow",
+	"prefer",
+	"strategy",
+	"limits",
+	"override"
+];
+const OVERRIDE_KEYS = [
+	"pin",
+	"allow",
+	"prefer",
+	"strategy",
+	"expiresAt"
+];
+const EXPIRY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const CURRENCY = /^[A-Z]{3}$/;
+const defined = (value) => value !== void 0;
+function absolute(path, name) {
+	if (typeof path !== "string" || !isAbsolute(path)) throw new TypeError(`Expected an absolute ${name}`);
+	return path;
+}
+function personalPreferencesPath(home = homedir()) {
+	return join(absolute(home, "home folder"), ".upshot-routing", "preferences.json");
+}
+function projectPreferencesPath(projectRoot) {
+	return join(absolute(projectRoot, "project root"), PROJECT_PREFERENCES_FILE);
+}
+function checker(scope) {
+	const fail = (message) => {
+		throw new TypeError(`${scope} routing preferences: ${message}`);
+	};
+	const object = (value, name) => {
+		const result = objectSchema.safeParse(value);
+		if (!result.success) return fail(`${name} must be an object`);
+		return result.data;
+	};
+	const only = (value, keys, prefix) => {
+		for (const key of Object.keys(value)) if (!keys.includes(key)) fail(`unknown field "${prefix}${key}"`);
+	};
+	const filter = (raw, name) => {
+		const value = object(raw, name);
+		if (!Object.keys(value).length) fail(`${name} must name at least one route field`);
+		for (const [key, field] of Object.entries(value)) {
+			if (!FILTER_FIELDS[scope].includes(key)) fail(`unknown field "${name}.${key}"`);
+			if (typeof field !== "string" || !field) fail(`${name}.${key} must be a nonempty string`);
+		}
+		return filterSchema.parse(value);
+	};
+	const list = (value, name, empty) => {
+		if (!Array.isArray(value) || !empty && !value.length) return fail(`${name} must be ${empty ? "an array" : "a nonempty array"} of filters`);
+		return value.map((entry, index) => filter(entry, `${name}[${String(index)}]`));
+	};
+	const strategy = (value, name) => {
+		const result = strategySchema.safeParse(value);
+		if (!result.success) return fail(`${name} must be one of ${strategySchema.options.join(", ")}`);
+		return result.data;
+	};
+	return {
+		fail,
+		object,
+		only,
+		filter,
+		list,
+		strategy
+	};
+}
+function parseLimits(raw, check) {
+	const value = check.object(raw, "limits");
+	check.only(value, ["allowMetered", "maxCost"], "limits.");
+	const limits = {};
+	if (defined(value["allowMetered"])) {
+		if (typeof value["allowMetered"] !== "boolean") return check.fail("limits.allowMetered must be a boolean");
+		limits.allowMetered = value["allowMetered"];
+	}
+	if (defined(value["maxCost"])) {
+		const maxCost = check.object(value["maxCost"], "limits.maxCost");
+		check.only(maxCost, ["amount", "currency"], "limits.maxCost.");
+		if (typeof maxCost["amount"] !== "number" || !Number.isFinite(maxCost["amount"]) || maxCost["amount"] < 0) return check.fail("limits.maxCost.amount must be a nonnegative number");
+		if (typeof maxCost["currency"] !== "string" || !CURRENCY.test(maxCost["currency"])) return check.fail("limits.maxCost.currency must be a three-letter uppercase code");
+		limits.maxCost = {
+			amount: maxCost["amount"],
+			currency: maxCost["currency"]
+		};
+	}
+	return limits;
+}
+function parseShared(value, check, out) {
+	if (defined(value["pin"])) out.pin = check.filter(value["pin"], "pin");
+	if (defined(value["allow"])) out.allow = check.list(value["allow"], "allow", false);
+	if (defined(value["prefer"])) out.prefer = check.list(value["prefer"], "prefer", true);
+	if (defined(value["strategy"])) out.strategy = check.strategy(value["strategy"], "strategy");
+}
+function parseOverride(raw, check) {
+	const value = check.object(raw, "override");
+	check.only(value, OVERRIDE_KEYS, "override.");
+	const expiresAt = typeof value["expiresAt"] === "string" && EXPIRY.test(value["expiresAt"]) ? Date.parse(value["expiresAt"]) : NaN;
+	if (!Number.isFinite(expiresAt)) check.fail("override.expiresAt must be an ISO 8601 date-time with a zone");
+	if (![
+		"pin",
+		"allow",
+		"prefer",
+		"strategy"
+	].some((key) => defined(value[key]))) check.fail("override must set a pin, allow, prefer or strategy");
+	const override = {};
+	parseShared(value, {
+		...check,
+		filter: (entry, name) => check.filter(entry, `override.${name}`),
+		list: (entry, name, empty) => check.list(entry, `override.${name}`, empty),
+		strategy: (entry, name) => check.strategy(entry, `override.${name}`)
+	}, override);
+	return {
+		...override,
+		expiresAt
+	};
+}
+function parseRoutingPreferences(raw, scope) {
+	if (scope !== "personal" && scope !== "project") throw new TypeError("Expected a personal or project scope");
+	const check = checker(scope);
+	const value = check.object(raw, "file");
+	check.only(value, TOP_KEYS, "");
+	if (value["version"] !== 1) check.fail("version must be 1");
+	const out = {};
+	parseShared(value, check, out);
+	if (defined(value["limits"])) out.limits = parseLimits(value["limits"], check);
+	if (defined(value["override"])) out.override = parseOverride(value["override"], check);
+	return out;
+}
+function readScope(path, scope) {
+	let text;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+		throw error;
+	}
+	let value;
+	try {
+		value = JSON.parse(text.replace(/^\uFEFF/, ""));
+	} catch (error) {
+		throw new TypeError(`${scope} routing preferences: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+	}
+	return parseRoutingPreferences(value, scope);
+}
+function readRoutingPreferences({ home = homedir(), projectRoot } = {}) {
+	return {
+		personal: readScope(personalPreferencesPath(home), "personal"),
+		project: projectRoot === void 0 ? null : readScope(projectPreferencesPath(projectRoot), "project")
+	};
+}
+function checkSession(raw) {
+	const fail = (message) => {
+		throw new TypeError(`session routing preferences: ${message}`);
+	};
+	const checked = objectSchema.safeParse(raw);
+	if (!checked.success) return fail("session must be an object");
+	const session = checked.data;
+	for (const key of Object.keys(session)) if (!SESSION_KEYS.includes(key)) fail(`unknown field "${key}"`);
+	if (defined(session["loosenLimits"]) && typeof session["loosenLimits"] !== "boolean") fail("loosenLimits must be a boolean");
+	const rawLimits = session["limits"];
+	if (rawLimits == null) return;
+	const checkedLimits = objectSchema.safeParse(rawLimits);
+	if (!checkedLimits.success) return fail("limits must be an object");
+	const limits = checkedLimits.data;
+	for (const key of Object.keys(limits)) if (![
+		"allowMetered",
+		"maxCost",
+		"requireCapacity"
+	].includes(key)) fail(`unknown field "limits.${key}"`);
+	for (const key of ["allowMetered", "requireCapacity"]) if (defined(limits[key]) && typeof limits[key] !== "boolean") fail(`limits.${key} must be a boolean`);
+	if (limits["maxCost"] !== void 0) {
+		const cost = objectSchema.safeParse(limits["maxCost"]);
+		if (!cost.success) return fail("limits.maxCost must hold a nonnegative amount and a three-letter uppercase currency");
+		const { amount, currency } = cost.data;
+		if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || typeof currency !== "string" || !CURRENCY.test(currency)) fail("limits.maxCost must hold a nonnegative amount and a three-letter uppercase currency");
+	}
+}
+function scopeRecord(source) {
+	const record = {
+		...source?.pin == null ? {} : { pin: source.pin },
+		...source?.allow == null ? {} : { allow: source.allow },
+		...source?.prefer == null ? {} : { prefer: source.prefer },
+		...source?.strategy == null ? {} : { strategy: source.strategy },
+		...source?.override == null ? {} : { override: source.override }
+	};
+	return Object.keys(record).length ? record : void 0;
+}
+function mergeMetered(stored, session, loosen, notes) {
+	const wanted = session.limits?.allowMetered;
+	if (loosen && typeof wanted === "boolean") {
+		if (wanted) {
+			for (const [scope, entry] of stored) if (entry?.limits?.allowMetered === false) notes.push({
+				code: "loosened-by-member",
+				scope,
+				field: "allowMetered"
+			});
+		}
+		return wanted;
+	}
+	const values = [...stored.map(([, entry]) => entry?.limits?.allowMetered), wanted].filter(defined);
+	if (values.includes(false)) return false;
+	return values.includes(true) ? true : void 0;
+}
+function mergeMaxCost(stored, session, loosen, notes) {
+	const wanted = session.limits?.maxCost;
+	if (loosen && wanted != null) {
+		for (const [scope, entry] of stored) {
+			const own = entry?.limits?.maxCost;
+			if (own && (own.currency !== wanted.currency || wanted.amount > own.amount)) notes.push({
+				code: "loosened-by-member",
+				scope,
+				field: "maxCost"
+			});
+		}
+		return { maxCost: {
+			amount: wanted.amount,
+			currency: wanted.currency
+		} };
+	}
+	const costs = [...stored.map(([, entry]) => entry?.limits?.maxCost), wanted].filter((cost) => cost != null);
+	if (!costs.length) return {};
+	if (new Set(costs.map((cost) => cost.currency)).size > 1) {
+		notes.push({ code: "max-cost-currency-mismatch" });
+		return { mismatch: true };
+	}
+	const lowest = costs.reduce((best, cost) => cost.amount < best.amount ? cost : best);
+	return { maxCost: {
+		amount: lowest.amount,
+		currency: lowest.currency
+	} };
+}
+function mergeRoutingPreferences({ personal = null, project = null, session = {}, now }) {
+	if (now === void 0 || !Number.isFinite(now)) throw new RangeError("Merging preferences requires a clock");
+	checkSession(session);
+	const notes = [];
+	const stored = [["project", project ? structuredClone(project) : null], ["personal", personal ? structuredClone(personal) : null]];
+	for (const [scope, entry] of stored) if (entry?.override && entry.override.expiresAt <= now) {
+		delete entry.override;
+		notes.push({
+			code: "override-expired",
+			scope
+		});
+	}
+	for (const field of ["pin", "allow"]) for (const [scope, entry] of stored) {
+		const replaced = session[field] != null || field === "allow" && scope === "personal" && session.pin != null;
+		if (!entry || !replaced) continue;
+		if (entry[field] != null) {
+			if (field === "pin") delete entry.pin;
+			else delete entry.allow;
+			notes.push({
+				code: "replaced-by-session",
+				scope,
+				field
+			});
+		}
+		if (entry.override?.[field] != null) {
+			if (field === "pin") delete entry.override.pin;
+			else delete entry.override.allow;
+			notes.push({
+				code: "replaced-by-session",
+				scope,
+				field: `override.${field}`
+			});
+			if (Object.keys(entry.override).length === 1) delete entry.override;
+		}
+	}
+	const preferences = {};
+	const task = scopeRecord(session);
+	if (task) preferences.task = task;
+	for (const [scope, entry] of stored) {
+		const record = scopeRecord(entry);
+		if (record) preferences[scope] = record;
+	}
+	const loosen = session.loosenLimits === true;
+	const metered = mergeMetered(stored, session, loosen, notes);
+	const cost = mergeMaxCost(stored, session, loosen, notes);
+	const limits = {};
+	const allowMetered = cost.mismatch ? false : metered;
+	if (allowMetered !== void 0) limits.allowMetered = allowMetered;
+	if (cost.maxCost) limits.maxCost = cost.maxCost;
+	if (typeof session.limits?.requireCapacity === "boolean") limits.requireCapacity = session.limits.requireCapacity;
+	return {
+		preferences,
+		limits,
+		notes
+	};
+}
+function loadRoutingPreferences({ home, projectRoot, session, now } = {}) {
+	return mergeRoutingPreferences({
+		...readRoutingPreferences({
+			...home === void 0 ? {} : { home },
+			projectRoot
+		}),
+		session,
+		now
+	});
+}
+
+// server/routing/profiles.ts
+const MODEL_PROVIDERS = Object.freeze({
+	anthropic: Object.freeze({
+		prefix: "claude",
+		bareAlias: true
+	}),
+	openai: Object.freeze({ prefix: "gpt" }),
+	google: Object.freeze({ prefix: "gemini" })
+});
+const PROFILE_KEYS = Object.freeze([
+	"planner",
+	"planner.deep",
+	"worker.narrow",
+	"worker.routine",
+	"worker.difficult"
+]);
+const row = (host, modelProvider, family, key, quality, isDefault) => Object.freeze({
+	host,
+	modelProvider,
+	family,
+	key,
+	quality,
+	default: isDefault
+});
+const PROFILES = Object.freeze([
+	row("claude-code", "anthropic", "opus", "planner", 2, true),
+	row("claude-code", "anthropic", "fable", "planner.deep", 2, true),
+	row("claude-code", "anthropic", "opus", "planner.deep", 1, false),
+	row("claude-code", "anthropic", "haiku", "worker.narrow", 2, true),
+	row("claude-code", "anthropic", "sonnet", "worker.routine", 2, true),
+	row("claude-code", "anthropic", "opus", "worker.difficult", 2, true),
+	row("codex", "openai", "astra", "planner", 2, true),
+	row("codex", "openai", "astra", "planner.deep", 2, true),
+	row("codex", "openai", "luna", "worker.narrow", 2, true),
+	row("codex", "openai", "terra", "worker.routine", 2, true),
+	row("codex", "openai", "sol", "worker.routine", 2, false),
+	row("codex", "openai", "sol", "worker.difficult", 2, true),
+	row("codex", "openai", "astra", "worker.difficult", 2, false),
+	row("antigravity", "google", "neon", "planner", 2, true),
+	row("antigravity", "google", "neon", "planner.deep", 2, true),
+	row("antigravity", "google", "hydrogen", "worker.narrow", 2, true),
+	row("antigravity", "google", "hydrogen", "worker.routine", 2, true),
+	row("antigravity", "google", "neon", "worker.routine", 2, false),
+	row("antigravity", "google", "neon", "worker.difficult", 2, true)
+]);
+function modelFamily(modelId) {
+	if (typeof modelId !== "string") return null;
+	const id = modelId.toLowerCase();
+	const tokens = id.split("-");
+	for (const [modelProvider, rule] of Object.entries(MODEL_PROVIDERS)) {
+		const known = new Set(PROFILES.filter((entry) => entry.modelProvider === modelProvider).map((entry) => entry.family));
+		if ("bareAlias" in rule && known.has(id)) return {
+			modelProvider,
+			family: id
+		};
+		if (tokens[0] !== rule.prefix) continue;
+		const rest = tokens.slice(1).filter((token) => !/^\d+(\.\d+)*$/.test(token));
+		const [family] = rest;
+		if (rest.length === 1 && family !== void 0 && known.has(family)) return {
+			modelProvider,
+			family
+		};
+	}
+	return null;
+}
+function profileFor(modelId, key, host) {
+	if (typeof key !== "string" || !PROFILE_KEYS.includes(key)) throw new TypeError(`unknown profile key: ${String(key)}`);
+	if (typeof host !== "string" || !host) return null;
+	const found = modelFamily(modelId);
+	const match = found && PROFILES.find((entry) => entry.host === host && entry.modelProvider === found.modelProvider && entry.family === found.family && entry.key === key);
+	return match ? {
+		quality: match.quality,
+		default: match.default
+	} : null;
+}
+function attachProfile(candidate, key) {
+	if (candidate == null) throw new TypeError(`Cannot destructure property 'profile' of 'candidate' as it is ${String(candidate)}.`);
+	const rest = { ...candidate };
+	Reflect.deleteProperty(rest, "profile");
+	const curated = profileFor(candidate.modelId, key, candidate.host);
+	return curated ? {
+		...rest,
+		profile: curated
+	} : rest;
+}
+
+// server/routing/recovery.ts
+const partySchema = object({
+	store: string(),
+	owner: string()
+});
+const revisionSchema = object({
+	commit: string(),
+	branch: string(),
+	dirty: string().nullable(),
+	pr: object({
+		id: string(),
+		head: string()
+	}).nullable(),
+	design: object({
+		id: string(),
+		revision: number()
+	}).nullable()
+});
+const grantSchema = object({
+	source: string(),
+	constraints: array(string())
+});
+const recordSchema = looseObject({
+	version: literal(1),
+	token: string(),
+	generation: number(),
+	store: string(),
+	task: string(),
+	owner: string(),
+	attempt: string(),
+	kind: _enum(["work", "review"]),
+	scope: string().nullable(),
+	state: _enum([
+		"active",
+		"paused",
+		"released"
+	]),
+	revision: revisionSchema,
+	grant: grantSchema,
+	to: partySchema.optional()
+});
+const ownershipRecordSchema = custom((value) => recordSchema.safeParse(value).success);
+const ownershipManifestSchema = looseObject({
+	version: number(),
+	taskOwnership: object({
+		task: string(),
+		owner: string()
+	}).optional(),
+	sourceCommit: string(),
+	assets: array(object({
+		path: string(),
+		sha256: string(),
+		size: number()
+	})).optional(),
+	constraints: array(string())
+});
+const named = (value) => typeof value === "string" && value.trim().length > 0 && value.length <= 2048;
+const sha = (value) => typeof value === "string" && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(value);
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+const stopped = /* @__PURE__ */ new Set([
+	"completed",
+	"cancelled",
+	"failed"
+]);
+const operations = /* @__PURE__ */ new Set([
+	"begin",
+	"checkpoint",
+	"pause",
+	"resume",
+	"release",
+	"accept"
+]);
+function requireEvidence(condition, message) {
+	if (!condition) throw new Error(message);
+}
+function publish(path, contents) {
+	const temporary = `${path}.${randomUUID()}.tmp`;
+	writeFileSync(temporary, contents, {
+		flag: "wx",
+		mode: 384,
+		flush: true
+	});
+	try {
+		linkSync(temporary, path);
+		return true;
+	} catch (error) {
+		if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+		return false;
+	} finally {
+		unlinkSync(temporary);
+	}
+}
+function latest(directory) {
+	const names = readdirSync(directory).filter((name) => /^\d{12}\.json$/.test(name)).sort();
+	const filename = names.at(-1);
+	if (!filename) return {
+		record: null,
+		index: 0
+	};
+	const index = Number(filename.slice(0, 12));
+	const raw = JSON.parse(readFileSync(join(directory, filename), "utf8"));
+	const { data: record } = ownershipRecordSchema.safeParse(raw);
+	requireEvidence(record && index === names.length && named(record.token), "Incomplete or unsupported ownership history");
+	return {
+		record,
+		index
+	};
+}
+function verifiedRevision(value) {
+	requireEvidence(value != null && sha(value.commit) && named(value.branch) && (value.dirty === null || typeof value.dirty === "string" && /^[0-9a-f]{64}$/.test(value.dirty)) && (value.pr === null || named(value.pr?.id) && sha(value.pr.head)) && (value.design === null || named(value.design?.id) && Number.isSafeInteger(value.design.revision) && value.design.revision > 0), "Git, dirty files, pull request or design revision unverified");
+	return {
+		commit: value.commit,
+		branch: value.branch,
+		dirty: value.dirty,
+		pr: value.pr && {
+			id: value.pr.id,
+			head: value.pr.head
+		},
+		design: value.design && {
+			id: value.design.id,
+			revision: value.design.revision
+		}
+	};
+}
+function verifyAuthority(authority, { task, owner, kind, scope, operation, revision }) {
+	requireEvidence(authority && named(authority.source) && authority.task === task && authority.owner === owner && authority.kind === kind && authority.scope === scope && authority.operation === operation && isDeepStrictEqual(authority.revision, revision) && Array.isArray(authority.constraints) && authority.constraints.length <= 32 && authority.constraints.every(named), "Expected verified original authority for this action");
+	return {
+		source: authority.source,
+		constraints: [...authority.constraints]
+	};
+}
+function verifyStopped(current, assignment, observation) {
+	requireEvidence(observation?.state === "stopped" && observation.owner === current.owner && observation.attempt === current.attempt && named(observation.source) && stopped.has(assignment.state), "Confirm the outgoing owner and assigned child stopped");
+}
+function ownershipReleaseDigest(record) {
+	return digest(JSON.stringify(record));
+}
+function verifyIncoming(current, command, live, assignment, store, revision) {
+	const { released, manifest, owner } = command;
+	const to = {
+		store,
+		owner
+	};
+	requireEvidence(released?.version === 1 && released.state === "released" && isDeepStrictEqual(released.to, to) && released.store !== store, "Expected a release addressed to this recipient");
+	const releaseDigest = ownershipReleaseDigest(released);
+	requireEvidence(named(live.release?.source) && live.release.digest === releaseDigest && live.release.token === released.token && isDeepStrictEqual(live.release.to, to), "Expected a verified release");
+	requireEvidence(manifest?.version === 1 && manifest.taskOwnership?.task === released.task && manifest.taskOwnership.owner === released.owner && manifest.sourceCommit === revision.commit && manifest.assets?.some((asset) => asset.path === "ownership.json" && asset.sha256 === releaseDigest && asset.size === Buffer.byteLength(JSON.stringify(released))) && isDeepStrictEqual(manifest.constraints, released.grant.constraints), "Portable manifest disagrees with the release");
+	requireEvidence(isDeepStrictEqual(released.revision, revision), "Portable handoff revision changed");
+	requireEvidence(stopped.has(assignment.state), "Confirm the outgoing owner and assigned child stopped");
+	requireEvidence(Number.isSafeInteger(released.generation) && released.generation > 0 && (!current || current.state === "released" && released.generation > current.generation), "Stale or already consumed release");
+	return released;
+}
+function verifyAssignment(prior, assignment, operation, live) {
+	const { id, kind, attemptId, scopeId = null, replacesAttemptId } = assignment;
+	const previous = live.previousAssignment;
+	const replacement = operation === "checkpoint" && prior.kind === "review" && replacesAttemptId === prior.attempt && previous?.attemptId === prior.attempt && previous.id === id && previous.scopeId === scopeId && previous.state === "failed";
+	requireEvidence(prior.task === id && prior.kind === kind && prior.scope === scopeId && (prior.attempt === attemptId || replacement), "Reconcile the latest live assignment and scope first");
+}
+function nextRecord(current, command, store) {
+	const { operation, owner, assignment, expected, live, authority, to } = command;
+	requireEvidence(assignment, "Invalid ownership request");
+	const { id: task, attemptId: attempt, kind, scopeId: scope = null } = assignment;
+	requireEvidence(named(task) && named(attempt) && named(owner) && operations.has(operation) && (kind === "work" && scope === null || kind === "review" && named(scope)), "Invalid ownership request");
+	requireEvidence(expected === (current?.token ?? null), "Ownership checkpoint is stale");
+	requireEvidence(live?.processesReconciled === true, "Reconcile runtime and harness processes first");
+	const revision = verifiedRevision(live.revision);
+	const grant = verifyAuthority(authority, {
+		task,
+		owner,
+		kind,
+		scope,
+		operation,
+		revision
+	});
+	const prior = operation === "accept" ? verifyIncoming(current, command, live, assignment, store, revision) : current;
+	if (operation === "begin") {
+		const initial = live.initialOwner;
+		requireEvidence(!prior && [
+			"reserved",
+			"pending",
+			"started"
+		].includes(assignment.state) && initial?.owner === owner && initial.attempt === attempt && named(initial.source), "Verify the original owner of the live assignment");
+	} else {
+		requireEvidence(prior, "No existing owner to reconcile");
+		verifyAssignment(prior, assignment, operation, live);
+		requireEvidence(isDeepStrictEqual(prior.grant, grant), "Original authority changed");
+	}
+	if (operation === "checkpoint" || operation === "pause") requireEvidence(prior?.state === "active" && prior.owner === owner, "Expected the active owner");
+	if (operation === "resume" || operation === "release") {
+		requireEvidence(prior !== null && prior.state !== "released", "Ownership has already been released");
+		verifyStopped(prior, assignment, live.outgoing);
+	}
+	if (operation === "resume") requireEvidence(prior !== null && prior.owner !== owner, "Resume with a fresh owner identity");
+	if (prior && !isDeepStrictEqual(prior.revision, revision)) requireEvidence(kind === "work" && (operation === "checkpoint" || operation === "pause" || operation === "resume" && live.reconciledFrom === prior.token), "Checkpoint revision changed");
+	if (operation === "release") requireEvidence(prior?.owner === owner && named(to?.store) && named(to.owner) && to.store !== store && named(live.release?.source) && live.release.token === prior.token && isDeepStrictEqual(live.release.to, to), "Expected an explicit release to the new owner for this checkpoint");
+	const state = operation === "pause" ? "paused" : operation === "release" ? "released" : "active";
+	return {
+		version: 1,
+		token: randomUUID(),
+		generation: (prior?.generation ?? 0) + 1,
+		store,
+		task,
+		attempt,
+		owner,
+		kind,
+		scope,
+		state,
+		revision,
+		grant,
+		...operation === "release" && to != null && { to: {
+			store: to.store,
+			owner: to.owner
+		} }
+	};
+}
+function openOwnershipLedger(gitCommonDir) {
+	const root = join(realpathSync(gitCommonDir), "upshot", "ownership");
+	mkdirSync(root, {
+		recursive: true,
+		mode: 448
+	});
+	const identity = join(root, "identity");
+	const readIdentity = () => readFileSync(identity, "utf8");
+	let id;
+	try {
+		id = readIdentity();
+	} catch (error) {
+		if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+		publish(identity, randomUUID());
+		id = readIdentity();
+	}
+	requireEvidence(/^[0-9a-f-]{36}$/.test(id), "Invalid ownership ledger identity");
+	const directoryFor = (task) => {
+		requireEvidence(named(task), "Expected a task ID");
+		return join(root, digest(task));
+	};
+	return {
+		id,
+		read(task) {
+			try {
+				return latest(directoryFor(task)).record;
+			} catch (error) {
+				if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+				if ("syscall" in error && error.syscall === "scandir") return null;
+				throw error;
+			}
+		},
+		change(command) {
+			const directory = directoryFor(command.assignment?.id);
+			mkdirSync(directory, {
+				recursive: true,
+				mode: 448
+			});
+			const { record, index } = latest(directory);
+			const next = nextRecord(record, command, id);
+			const filename = `${String(index + 1).padStart(12, "0")}.json`;
+			requireEvidence(publish(join(directory, filename), JSON.stringify(next)), "Ownership checkpoint is stale");
+			return next;
+		}
 	};
 }
 
@@ -560,7 +2396,7 @@ const CANONICAL_WINDOWS = {
 };
 const ANTIGRAVITY_GROUPS = /* @__PURE__ */ new Set(["gemini", "claude_gpt"]);
 const isScope = (value) => typeof value === "string" && SCOPE_PATTERN.test(value);
-const isObject$2 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isObject$1 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isTime$1 = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
 function printableLabel(value, maxLength = 80) {
 	if (typeof value !== "string") return void 0;
@@ -662,7 +2498,7 @@ function sanitizeObservations(observations) {
 	});
 }
 function validateManualPool(entry, topScope, observedAt, source) {
-	if (!isObject$2(entry)) throw new Error("Invalid manual capacity pool entry.");
+	if (!isObject$1(entry)) throw new Error("Invalid manual capacity pool entry.");
 	let poolId;
 	let targetProvider;
 	let extractedScope;
@@ -703,7 +2539,7 @@ function validateManualPool(entry, topScope, observedAt, source) {
 	const seenWindows = /* @__PURE__ */ new Set();
 	const observations = [];
 	for (const row of entry.windows) {
-		if (!isObject$2(row)) throw new Error("Invalid manual capacity window entry.");
+		if (!isObject$1(row)) throw new Error("Invalid manual capacity window entry.");
 		const win = row.window;
 		if (typeof win !== "string" || (allowedWindows ? !allowedWindows.has(win) : !CUSTOM_WINDOW_PATTERN.test(win))) throw new Error(`Invalid canonical window name for ${targetProvider}: ${String(win)}`);
 		if (seenWindows.has(win)) throw new Error(`Duplicate manual capacity window: ${win}`);
@@ -742,7 +2578,7 @@ function validateManualPool(entry, topScope, observedAt, source) {
 	};
 }
 function validateManualCapacity(input, now) {
-	if (!isObject$2(input) || input.version !== 1) throw new Error("Invalid manual capacity evidence.");
+	if (!isObject$1(input) || input.version !== 1) throw new Error("Invalid manual capacity evidence.");
 	const { observedAt } = input;
 	if (!isTime$1(observedAt, now)) throw new Error("Invalid manual capacity observedAt.");
 	const source = input.source === void 0 ? "user" : input.source;
@@ -821,7 +2657,7 @@ function readStoredRecord(filePath, expectedProvider, expectedHash) {
 	} catch {
 		throw new Error("Invalid persisted dashboard capacity JSON.");
 	}
-	if (!isObject$2(parsed) || parsed.version !== 1 || parsed.provider !== expectedProvider || !isScope(parsed.scope) || hashScope(parsed.scope) !== expectedHash || !Number.isSafeInteger(parsed.observedAt) || parsed.observedAt < 0 || !Array.isArray(parsed.pools) || !Array.isArray(parsed.observations)) throw new Error("Invalid persisted dashboard capacity record.");
+	if (!isObject$1(parsed) || parsed.version !== 1 || parsed.provider !== expectedProvider || !isScope(parsed.scope) || hashScope(parsed.scope) !== expectedHash || !Number.isSafeInteger(parsed.observedAt) || parsed.observedAt < 0 || !Array.isArray(parsed.pools) || !Array.isArray(parsed.observations)) throw new Error("Invalid persisted dashboard capacity record.");
 	return parsed;
 }
 function capacityDirectory(store, create = false) {
@@ -981,7 +2817,7 @@ function mergeCapacityEvidence(...sources) {
 	const usage = [];
 	let maxAgeMs;
 	for (const source of sources) {
-		if (!isObject$2(source)) continue;
+		if (!isObject$1(source)) continue;
 		if (Number.isFinite(source.maxAgeMs) && source.maxAgeMs > 0) maxAgeMs = source.maxAgeMs;
 		const isPersisted = source.persisted === true;
 		const isOverlay = source.overlay === true;
@@ -1004,7 +2840,7 @@ function mergeCapacityEvidence(...sources) {
 			observations = observations.filter((entry) => !(entry.scopeKey && sourceScopeKeys.has(entry.scopeKey) && (isOverlay || entry.fromPersisted)));
 		}
 		for (const rawPool of rawPools) {
-			if (!isObject$2(rawPool) || typeof rawPool.id !== "string" || !rawPool.id.trim()) continue;
+			if (!isObject$1(rawPool) || typeof rawPool.id !== "string" || !rawPool.id.trim()) continue;
 			const id = normalizePoolId(rawPool.id);
 			const identity = describePoolIdentity(id);
 			const existing = poolsById.get(id);
@@ -1029,7 +2865,7 @@ function mergeCapacityEvidence(...sources) {
 			});
 		}
 		for (const obs of rawObservations) {
-			if (!isObject$2(obs) || typeof obs.poolId !== "string" || !obs.poolId.trim()) continue;
+			if (!isObject$1(obs) || typeof obs.poolId !== "string" || !obs.poolId.trim()) continue;
 			const normalized = {
 				...obs,
 				poolId: normalizePoolId(obs.poolId)
@@ -1041,14 +2877,14 @@ function mergeCapacityEvidence(...sources) {
 			});
 		}
 		if (Array.isArray(source.reservations)) for (const hold of source.reservations) {
-			if (!isObject$2(hold) || typeof hold.poolId !== "string") continue;
+			if (!isObject$1(hold) || typeof hold.poolId !== "string") continue;
 			reservations.push({
 				...hold,
 				poolId: normalizePoolId(hold.poolId)
 			});
 		}
 		if (Array.isArray(source.usage)) for (const entry of source.usage) {
-			if (!isObject$2(entry) || typeof entry.poolId !== "string") continue;
+			if (!isObject$1(entry) || typeof entry.poolId !== "string") continue;
 			usage.push({
 				...entry,
 				poolId: normalizePoolId(entry.poolId)
@@ -1335,7 +3171,7 @@ function readObservations(store, entries, now) {
 	};
 }
 
-// ../tools/plans/plan-status.mjs
+// server/plan-tools/plan-status.ts
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
 const PLAN_EXPECTED = "Expected a line **Status:** <proposed | active | complete | superseded>.";
 const PLAN_STATUS = /^\*\*Status:\*\* (proposed|active|complete|superseded)$/;
@@ -1347,13 +3183,12 @@ const BASE_FIELDS = [
 	"Depends on",
 	"Gates"
 ];
-const MERGE_POLICIES = /* @__PURE__ */ new Set(["on green", "after testing"]);
 const LINK$1 = /\[[^\]]*\]\(([^)]*)\)/g;
 const MASK = "";
 const extraNames = (options) => Object.keys(options?.fields ?? {});
 function joinNames(names) {
 	if (names.length <= 2) return names.join(" and ");
-	return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+	return `${names.slice(0, -1).join(", ")}, and ${String(names[names.length - 1])}`;
 }
 const allFieldNames = (options) => [
 	"Status",
@@ -1367,7 +3202,7 @@ function expectedFormat(options) {
 		"- **Gates:** …",
 		...extraNames(options).map((name) => `- **${name}:** …`)
 	];
-	return `Expected a field list directly under the heading: - **Status:** <proposed | authorized on Mon D, YYYY | in progress | merged in #N | not kept | superseded by …>, then optional ${`${optional.slice(0, -1).join(", ")}, and ${optional[optional.length - 1]}`} items, one per line.`;
+	return `Expected a field list directly under the heading: - **Status:** <proposed | authorized on Mon D, YYYY | in progress | merged in #N | not kept | superseded by …>, then optional ${`${optional.slice(0, -1).join(", ")}, and ${String(optional[optional.length - 1])}`} items, one per line.`;
 }
 function headingAnchor(heading) {
 	return heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-");
@@ -1383,7 +3218,7 @@ function withoutFences(lines) {
 			return fence === void 0 ? line : "";
 		}
 		const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-		if (closing !== void 0 && closing[0] === fence[0] && closing.length >= fence.length) fence = void 0;
+		if (closing !== void 0 && closing.startsWith(fence.charAt(0)) && closing.length >= fence.length) fence = void 0;
 		return "";
 	});
 }
@@ -1413,7 +3248,7 @@ function splitList(value) {
 	const links = [];
 	return value.replace(LINK$1, (link) => {
 		links.push(link);
-		return `${MASK}${links.length - 1}${MASK}`;
+		return `${MASK}${String(links.length - 1)}${MASK}`;
 	}).split(/\s*,\s*(?:and\s+)?|\s+and\s+/).map((item) => item.replace(new RegExp(`${MASK}(\\d+)${MASK}`, "g"), (_, n) => links[Number(n)] ?? "").trim()).filter((item) => item !== "");
 }
 function stateOf(text) {
@@ -1461,7 +3296,7 @@ function parseSliceStatus(block, options) {
 		};
 	}
 	const status = items[0];
-	if (status === void 0 || status.name !== "Status") return {
+	if (status?.name !== "Status") return {
 		ok: false,
 		reason: "Status must be the first item"
 	};
@@ -1507,18 +3342,18 @@ function parseSliceStatus(block, options) {
 		if (name === "Depends on") dependsOn = splitList(value);
 		else if (name === "Gates") gates = value;
 		else if (name === "Merge") {
-			if (!MERGE_POLICIES.has(value)) return {
+			if (value !== "on green" && value !== "after testing") return {
 				ok: false,
 				reason: `Merge must be "on green" or "after testing", not "${value}"`
 			};
 			merge = value;
 		} else {
 			const items = splitList(value);
-			const pattern = Object.hasOwn(options?.fields ?? {}, name) ? options.fields[name]?.pattern : void 0;
+			const pattern = Object.hasOwn(options?.fields ?? {}, name) ? options?.fields?.[name]?.pattern : void 0;
 			const bad = pattern === void 0 ? [] : items.filter((item) => !pattern.test(item));
 			if (bad.length > 0) return {
 				ok: false,
-				reason: `${name} items must match ${pattern}, not ${bad.join(", ")}`
+				reason: `${name} items must match ${String(pattern)}, not ${bad.join(", ")}`
 			};
 			setKey(fields, name, items);
 		}
@@ -1534,7 +3369,7 @@ function parseSliceStatus(block, options) {
 }
 function dependencyProblems(path, slice, ids, planNames) {
 	const found = [];
-	const where = `${path}:${slice.line}: Slice "${slice.id}"`;
+	const where = `${path}:${String(slice.line)}: Slice "${slice.id}"`;
 	for (const item of slice.dependsOn) {
 		const id = namedSlice(item);
 		if (id !== void 0) {
@@ -1554,7 +3389,7 @@ function tableProblems(path, lines) {
 	lines.forEach((line, index) => {
 		const next = lines[index + 1] ?? "";
 		if (!line.trimStart().startsWith("|") || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(next)) return;
-		if (line.split("|").map((cell) => cell.trim().toLowerCase()).includes("status")) found.push(`${path}:${index + 1}: Plans no longer carry slice tables. Remove this Status table; status lives in each slice's Status item.`);
+		if (line.split("|").map((cell) => cell.trim().toLowerCase()).includes("status")) found.push(`${path}:${String(index + 1)}: Plans no longer carry slice tables. Remove this Status table; status lives in each slice's Status item.`);
 	});
 	return found;
 }
@@ -1571,7 +3406,7 @@ function inspectPlan(path, text, planNames, options) {
 		const shown = statusLine ?? old;
 		const at = shown === void 0 ? Math.max(h1, 0) : h1 + 1 + header.indexOf(shown);
 		const lead = old !== void 0 && statusLine === void 0 ? "The plan uses the old Status line." : "The plan needs a status line within 10 lines of its heading.";
-		problems.push(`${path}:${at + 1}: ${lead} ${PLAN_EXPECTED} Put any explanation in its own paragraph after a blank line.`);
+		problems.push(`${path}:${String(at + 1)}: ${lead} ${PLAN_EXPECTED} Put any explanation in its own paragraph after a blank line.`);
 	}
 	const slices = [];
 	const model = [];
@@ -1591,20 +3426,20 @@ function inspectPlan(path, text, planNames, options) {
 				line: start + 1,
 				dependsOn: []
 			});
-			problems.push(`${path}:${start + 1}: Slice "${oldId}" uses the old Status line. ${expected}`);
+			problems.push(`${path}:${String(start + 1)}: Slice "${oldId}" uses the old Status line. ${expected}`);
 			return;
 		}
 		if (first?.startsWith("- **Status:**") !== true) {
-			if (named) problems.push(`${path}:${index + 1}: Slice "${sliceId(heading) ?? heading}" has no field list with a Status item directly under its heading. ${expected}`);
+			if (named) problems.push(`${path}:${String(index + 1)}: Slice "${sliceId(heading) ?? heading}" has no field list with a Status item directly under its heading. ${expected}`);
 			return;
 		}
 		const id = sliceId(heading);
 		if (id === void 0) {
-			problems.push(`${path}:${start + 1}: Slice "${heading}" needs an id: start its heading with "Slice <n>" (or "<n>."), using the next unused number or a letter suffix such as 3a. Slices are never renumbered.`);
+			problems.push(`${path}:${String(start + 1)}: Slice "${heading}" needs an id: start its heading with "Slice <n>" (or "<n>."), using the next unused number or a letter suffix such as 3a. Slices are never renumbered.`);
 			return;
 		}
 		const earlier = idLines.get(id);
-		if (earlier !== void 0) problems.push(`${path}:${start + 1}: Slice id "${id}" is already used by the slice at line ${earlier}. Slice ids must be unique within a plan; use the next unused number or a letter suffix such as 3a.`);
+		if (earlier !== void 0) problems.push(`${path}:${String(start + 1)}: Slice id "${id}" is already used by the slice at line ${String(earlier)}. Slice ids must be unique within a plan; use the next unused number or a letter suffix such as 3a.`);
 		else idLines.set(id, start + 1);
 		let end = start;
 		while (end < lines.length && (lines[end] ?? "").trim() !== "" && !/^#{1,6}\s/.test(lines[end] ?? "")) end += 1;
@@ -1627,7 +3462,7 @@ function inspectPlan(path, text, planNames, options) {
 				id,
 				ref: `${planName.replace(/\.md$/, "")}/${id}`,
 				heading,
-				anchor: seen === 0 ? base : `${base}-${seen}`,
+				anchor: seen === 0 ? base : `${base}-${String(seen)}`,
 				line: start + 1,
 				state: parsed.state,
 				authorizedOn: parsed.authorizedOn,
@@ -1643,7 +3478,7 @@ function inspectPlan(path, text, planNames, options) {
 				line: start + 1,
 				dependsOn: []
 			});
-			problems.push(`${path}:${start + 1}: Slice "${id}" has a malformed field list: ${parsed.reason}. ${expected}`);
+			problems.push(`${path}:${String(start + 1)}: Slice "${id}" has a malformed field list: ${parsed.reason}. ${expected}`);
 		}
 	});
 	const ids = new Set(slices.map((slice) => slice.id));
@@ -1711,14 +3546,16 @@ function declaredField(line) {
 		return {
 			name,
 			field: {},
-			reason: `The pattern of ${name} is not a valid regular expression: ${source} (${error.message}).`
+			reason: `The pattern of ${name} is not a valid regular expression: ${source} (${error instanceof Error ? error.message : String(error)}).`
 		};
 	}
 }
 function sliceFields(indexText, path = "docs/plans.md") {
 	const fields = {};
 	const problems = [];
-	const report = (index, reason) => problems.push(`${path}:${index + 1}: ${reason} ${FIELDS_EXPECTED}`);
+	const report = (index, reason) => {
+		problems.push(`${path}:${String(index + 1)}: ${reason} ${FIELDS_EXPECTED}`);
+	};
 	let inside = false;
 	let first;
 	withoutFences(indexText.split(/\r?\n/)).forEach((raw, index) => {
@@ -1728,7 +3565,7 @@ function sliceFields(indexText, path = "docs/plans.md") {
 			inside = (heading[2] ?? "").toLowerCase() === "slice fields";
 			if (!inside) return;
 			if (line !== "## Slice fields") report(index, `The heading "${line}" must be written exactly as ## Slice fields.`);
-			else if (first !== void 0) report(index, `The Slice fields section is already given at line ${first}; keep one.`);
+			else if (first !== void 0) report(index, `The Slice fields section is already given at line ${String(first)}; keep one.`);
 			else first = index + 1;
 			return;
 		}
@@ -1756,8 +3593,8 @@ function indexProblems(path, text, planNames) {
 	});
 	const found = [];
 	for (const [name, at] of rows) {
-		if (!planNames.has(name)) found.push(`${path}:${at[0]}: The row links plans/${name}, which does not exist.`);
-		for (const line of at.slice(1)) found.push(`${path}:${line}: plans/${name} appears in more than one row; keep exactly one.`);
+		if (!planNames.has(name)) found.push(`${path}:${String(at[0])}: The row links plans/${name}, which does not exist.`);
+		for (const line of at.slice(1)) found.push(`${path}:${String(line)}: plans/${name} appears in more than one row; keep exactly one.`);
 	}
 	for (const name of [...planNames].sort()) if (!rows.has(name)) found.push(`${path}:1: plans/${name} has no row in the planning index. Add one so agents can find it.`);
 	found.push(...sliceFields(text, path).problems);
@@ -1774,7 +3611,7 @@ function checkPlanDocs(indexText, plans, options) {
 		slices += result.slices;
 		for (const slice of result.info.slices) for (const item of slice.dependsOn) {
 			const ref = namedRef(item);
-			if (ref !== void 0 && names.has(`${ref.plan}.md`) && !refs.has(item)) problems.push(`docs/plans/${result.info.name}:${slice.line}: Slice "${slice.id}" depends on ${item}, which is not a slice of ${ref.plan}.md.`);
+			if (ref !== void 0 && names.has(`${ref.plan}.md`) && !refs.has(item)) problems.push(`docs/plans/${result.info.name}:${String(slice.line)}: Slice "${slice.id}" depends on ${item}, which is not a slice of ${ref.plan}.md.`);
 		}
 	}
 	return {
@@ -1784,7 +3621,7 @@ function checkPlanDocs(indexText, plans, options) {
 	};
 }
 
-// ../tools/plans/plan-queries.mjs
+// server/plan-tools/plan-queries.ts
 const LINK = /\[[^\]]*\]\(([^)]*)\)/;
 const USAGE = [
 	"Usage:",
@@ -1837,7 +3674,7 @@ function statusSlices(plans, plan, { dependencyTargets = false } = {}) {
 	return plans.some((candidate) => candidate.name === name) ? rows(plans, dependencyTargets).filter((row) => row.plan === name) : void 0;
 }
 
-// ../tools/plans/cli.mjs
+// server/plan-tools/cli.ts
 function loadPlans(root) {
 	const dir = join(root, "docs", "plans");
 	const index = join(root, "docs", "plans.md");
@@ -2206,6 +4043,11 @@ function readBlobs(root, uniqueOids) {
 	}
 	if (offset !== buf.length) return null;
 	return blobs;
+}
+function readDefaultPlanTexts(root, historyAnchor) {
+	let commitOid = historyAnchor?.commitOid;
+	if (!commitOid && readOptionalGitLine(root, ["remote"]) === "") commitOid = resolveCommit(root, "refs/heads/main") ?? resolveCommit(root, "refs/heads/master");
+	return commitOid ? readRemoteRefPlans(root, commitOid).loaded ?? null : null;
 }
 function readRemoteRefPlans(root, commitOid) {
 	let entries;
@@ -3076,509 +4918,6 @@ function layoutGraph(slices) {
 	};
 }
 
-// ../tools/routing/capacity.mjs
-const BALANCE_SOURCES = [
-	"telemetry",
-	"estimate",
-	"user"
-];
-const HOUR_MS = 36e5;
-const limitKey = ({ poolId, window }) => JSON.stringify([poolId, window]);
-const amount = (value) => Number.isFinite(value) && value >= 0;
-const hasUnit = (unit) => typeof unit === "string" && unit.length > 0;
-function createCapacityContext({ now, maxAgeMs, pools, observations = [], reservations = [], usage = [] }) {
-	if (!Number.isFinite(now) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) throw new RangeError("Capacity requires a clock and a positive maximum evidence age");
-	const byId = new Map(pools.map((pool) => [pool.id, pool]));
-	if (byId.size !== pools.length) throw new Error("Duplicate capacity pool ID");
-	function canonicalPool(poolId, path = /* @__PURE__ */ new Set()) {
-		if (path.has(poolId)) throw new Error("Cycle in shared capacity pools");
-		const sharedPoolId = byId.get(poolId)?.sharedPoolId;
-		if (sharedPoolId == null) return poolId;
-		return canonicalPool(sharedPoolId, /* @__PURE__ */ new Set([...path, poolId]));
-	}
-	function resolveLimits(poolIds) {
-		const limits = /* @__PURE__ */ new Map();
-		const visited = /* @__PURE__ */ new Set();
-		function visit(poolId, path) {
-			if (path.has(poolId)) throw new Error("Cycle in capacity pool relationships");
-			if (visited.has(poolId)) return;
-			const pool = byId.get(poolId);
-			const nextPath = /* @__PURE__ */ new Set([...path, poolId]);
-			if (pool?.sharedPoolId != null) visit(pool.sharedPoolId, nextPath);
-			else {
-				const windows = pool?.windows?.length ? pool.windows : [null];
-				for (const window of windows) {
-					const limit = {
-						poolId,
-						window
-					};
-					limits.set(limitKey(limit), limit);
-				}
-			}
-			if (pool?.parentPoolId != null) visit(pool.parentPoolId, nextPath);
-			visited.add(poolId);
-		}
-		for (const poolId of poolIds) visit(poolId, /* @__PURE__ */ new Set());
-		return limits;
-	}
-	const canonicalRecord = (record) => ({
-		...record,
-		poolId: canonicalPool(record.poolId)
-	});
-	function index(records) {
-		const groups = /* @__PURE__ */ new Map();
-		for (const record of records) {
-			const canonical = canonicalRecord(record);
-			const key = limitKey(canonical);
-			if (!groups.has(key)) groups.set(key, []);
-			groups.get(key).push(canonical);
-		}
-		return groups;
-	}
-	const balances = index(observations);
-	const holds = index(reservations);
-	const measurements = index(usage);
-	function currentLimit(limit) {
-		const key = limitKey(limit);
-		return readLimit(limit, {
-			now,
-			maxAgeMs,
-			observations: balances.get(key) ?? [],
-			reservations: holds.get(key) ?? [],
-			usage: measurements.get(key) ?? []
-		});
-	}
-	return {
-		resolveLimits,
-		canonicalRecord,
-		readLimit: currentLimit
-	};
-}
-function datedObservations(observations, now) {
-	return observations.filter((entry) => Number.isFinite(entry.observedAt) && entry.observedAt <= now && (entry.resetAt == null || Number.isFinite(entry.resetAt) && entry.resetAt > entry.observedAt) && (entry.expiresAt == null || Number.isFinite(entry.expiresAt) && entry.expiresAt > entry.observedAt));
-}
-function chooseBalance(observations, now, maxAgeMs) {
-	const dated = datedObservations(observations, now);
-	const balances = dated.filter((entry) => BALANCE_SOURCES.includes(entry.source) && amount(entry.remaining) && hasUnit(entry.unit)).sort((left, right) => BALANCE_SOURCES.indexOf(left.source) - BALANCE_SOURCES.indexOf(right.source) || right.observedAt - left.observedAt);
-	const latestRejection = dated.filter((entry) => entry.source === "rejection").sort((left, right) => right.observedAt - left.observedAt || (right.resetAt ?? 1e400) - (left.resetAt ?? 1e400))[0];
-	const latestTelemetry = balances.find((entry) => entry.source === "telemetry");
-	const confirmed = latestTelemetry?.observedAt > latestRejection?.observedAt;
-	if (latestRejection && !confirmed && (latestRejection.resetAt == null || latestRejection.resetAt > now)) return {
-		...latestRejection,
-		remaining: 0
-	};
-	const reportedReset = balances.find((entry) => entry.source !== "estimate" && entry.resetAt != null);
-	const boundary = latestRejection?.resetAt != null && latestRejection.observedAt >= (reportedReset?.observedAt ?? -1e400) ? latestRejection : reportedReset;
-	const lastReset = boundary?.resetAt <= now ? boundary.resetAt : -1e400;
-	const fresh = balances.filter((entry) => entry.observedAt >= lastReset && entry.observedAt >= (latestTelemetry?.observedAt ?? -1e400) && entry.observedAt > (latestRejection?.observedAt ?? -1e400) && now - entry.observedAt < maxAgeMs && (entry.resetAt == null || entry.resetAt > now) && (entry.expiresAt == null || entry.expiresAt > now));
-	const best = fresh[0];
-	if (best && fresh.some((entry) => entry.source === best.source && entry.observedAt === best.observedAt && (entry.remaining !== best.remaining || entry.unit !== best.unit || (entry.resetAt ?? null) !== (best.resetAt ?? null)))) return null;
-	return best ?? null;
-}
-function activeReservations(reservations, now) {
-	const active = /* @__PURE__ */ new Map();
-	for (const entry of reservations) {
-		if (!Number.isFinite(entry.expiresAt) || entry.expiresAt <= now) continue;
-		const previous = active.get(entry.id);
-		if (!entry.id || previous && (previous.amount !== entry.amount || previous.unit !== entry.unit || previous.expiresAt !== entry.expiresAt)) throw new Error("Active reservations require distinct IDs within each limit");
-		active.set(entry.id, entry);
-	}
-	return [...active.values()].map(({ id, amount, unit, expiresAt }) => ({
-		id,
-		amount,
-		unit,
-		expiresAt
-	}));
-}
-function recentBurnRate(usage, now, maxAgeMs, unit) {
-	const measured = usage.filter((entry) => hasUnit(entry.unit) && (unit == null || entry.unit === unit) && amount(entry.amount) && Number.isFinite(entry.startedAt) && entry.endedAt > entry.startedAt && entry.endedAt <= now && now - entry.startedAt < maxAgeMs).sort((left, right) => right.endedAt - left.endedAt || right.startedAt - left.startedAt)[0];
-	if (!measured) return null;
-	const { amount: consumed, unit: measuredUnit, source, startedAt, endedAt } = measured;
-	return {
-		perHour: consumed / ((endedAt - startedAt) / HOUR_MS),
-		unit: measuredUnit,
-		source,
-		startedAt,
-		endedAt
-	};
-}
-function readLimit(limit, { now, maxAgeMs, observations, reservations, usage }) {
-	const balance = limit.window == null ? null : chooseBalance(observations, now, maxAgeMs);
-	const unit = balance?.unit ?? null;
-	const active = activeReservations(reservations, now);
-	const reserved = active.every((entry) => entry.unit === unit && amount(entry.amount)) ? active.reduce((total, entry) => total + entry.amount, 0) : null;
-	const remaining = balance?.remaining ?? null;
-	let available = null;
-	if (remaining === 0) available = 0;
-	else if (remaining != null && reserved != null) available = Math.max(0, remaining - reserved);
-	const resetAt = balance?.resetAt ?? null;
-	return {
-		...limit,
-		remaining,
-		reserved,
-		available,
-		unit,
-		resetAt,
-		timeToResetMs: resetAt == null ? null : resetAt - now,
-		status: available == null ? "unknown" : available === 0 ? "exhausted" : "available",
-		source: balance?.source ?? null,
-		observedAt: balance?.observedAt ?? null,
-		reservations: active,
-		burnRate: recentBurnRate(usage, now, maxAgeMs, unit)
-	};
-}
-function capacityEvidence({ poolIds, ...inputs }) {
-	const context = createCapacityContext(inputs);
-	const { now, maxAgeMs } = inputs;
-	const observations = datedObservations(inputs.observations ?? [], now).filter((entry) => entry.source === "rejection" || BALANCE_SOURCES.includes(entry.source) && amount(entry.remaining) && hasUnit(entry.unit));
-	const latestByLimit = /* @__PURE__ */ new Map();
-	for (const entry of observations) {
-		const canonical = context.canonicalRecord(entry);
-		const key = limitKey(canonical);
-		if (entry.observedAt > (latestByLimit.get(key)?.observedAt ?? -1e400)) latestByLimit.set(key, canonical);
-	}
-	return [...context.resolveLimits(poolIds).values()].map((limit) => {
-		const reading = context.readLimit(limit);
-		const latest = latestByLimit.get(limitKey(limit));
-		const stale = reading.observedAt == null && latest != null && (latest.resetAt <= now && latest.resetAt != null || latest.expiresAt <= now && latest.expiresAt != null || latest.source !== "rejection" && now - latest.observedAt >= maxAgeMs);
-		return stale ? {
-			...reading,
-			stale,
-			observedAt: latest.observedAt,
-			resetAt: latest.resetAt ?? null
-		} : {
-			...reading,
-			stale: false
-		};
-	});
-}
-
-// ../tools/routing/preferences.mjs
-const PROJECT_PREFERENCES_FILE = ".upshot-routing.json";
-const STRATEGIES = [
-	"balanced",
-	"quality",
-	"conserve",
-	"utilize",
-	"manual"
-];
-const SHARED_FIELDS = [
-	"modelProvider",
-	"modelId",
-	"modelRevision",
-	"host",
-	"harness"
-];
-const FILTER_FIELDS = {
-	personal: [
-		...SHARED_FIELDS,
-		"providerInstance",
-		"subscriptionId"
-	],
-	project: SHARED_FIELDS
-};
-const SESSION_KEYS = [
-	"pin",
-	"allow",
-	"prefer",
-	"strategy",
-	"limits",
-	"loosenLimits"
-];
-const TOP_KEYS = [
-	"version",
-	"pin",
-	"allow",
-	"prefer",
-	"strategy",
-	"limits",
-	"override"
-];
-const OVERRIDE_KEYS = [
-	"pin",
-	"allow",
-	"prefer",
-	"strategy",
-	"expiresAt"
-];
-const STORED = [
-	"pin",
-	"allow",
-	"prefer",
-	"strategy",
-	"override"
-];
-const EXPIRY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-const CURRENCY = /^[A-Z]{3}$/;
-const isObject$1 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const defined = (value) => value !== void 0;
-function checker(scope) {
-	const fail = (message) => {
-		throw new TypeError(`${scope} routing preferences: ${message}`);
-	};
-	const object = (value, name) => {
-		if (!isObject$1(value)) fail(`${name} must be an object`);
-	};
-	const only = (value, keys, prefix) => {
-		for (const key of Object.keys(value)) if (!keys.includes(key)) fail(`unknown field "${prefix}${key}"`);
-	};
-	const filter = (value, name) => {
-		object(value, name);
-		if (!Object.keys(value).length) fail(`${name} must name at least one route field`);
-		for (const [key, field] of Object.entries(value)) {
-			if (!FILTER_FIELDS[scope].includes(key)) fail(`unknown field "${name}.${key}"`);
-			if (typeof field !== "string" || !field) fail(`${name}.${key} must be a nonempty string`);
-		}
-		return { ...value };
-	};
-	const list = (value, name, empty) => {
-		if (!Array.isArray(value) || !empty && !value.length) fail(`${name} must be ${empty ? "an array" : "a nonempty array"} of filters`);
-		return value.map((entry, index) => filter(entry, `${name}[${index}]`));
-	};
-	const strategy = (value, name) => {
-		if (!STRATEGIES.includes(value)) fail(`${name} must be one of ${STRATEGIES.join(", ")}`);
-		return value;
-	};
-	return {
-		fail,
-		object,
-		only,
-		filter,
-		list,
-		strategy
-	};
-}
-function parseLimits(value, check) {
-	check.object(value, "limits");
-	check.only(value, ["allowMetered", "maxCost"], "limits.");
-	const limits = {};
-	if (defined(value.allowMetered)) {
-		if (typeof value.allowMetered !== "boolean") check.fail("limits.allowMetered must be a boolean");
-		limits.allowMetered = value.allowMetered;
-	}
-	if (defined(value.maxCost)) {
-		const { maxCost } = value;
-		check.object(maxCost, "limits.maxCost");
-		check.only(maxCost, ["amount", "currency"], "limits.maxCost.");
-		if (!Number.isFinite(maxCost.amount) || maxCost.amount < 0) check.fail("limits.maxCost.amount must be a nonnegative number");
-		if (typeof maxCost.currency !== "string" || !CURRENCY.test(maxCost.currency)) check.fail("limits.maxCost.currency must be a three-letter uppercase code");
-		limits.maxCost = {
-			amount: maxCost.amount,
-			currency: maxCost.currency
-		};
-	}
-	return limits;
-}
-function parseShared(value, check, out) {
-	if (defined(value.pin)) out.pin = check.filter(value.pin, "pin");
-	if (defined(value.allow)) out.allow = check.list(value.allow, "allow", false);
-	if (defined(value.prefer)) out.prefer = check.list(value.prefer, "prefer", true);
-	if (defined(value.strategy)) out.strategy = check.strategy(value.strategy, "strategy");
-}
-function parseOverride(value, check) {
-	check.object(value, "override");
-	check.only(value, OVERRIDE_KEYS, "override.");
-	const expiresAt = typeof value.expiresAt === "string" && EXPIRY.test(value.expiresAt) ? Date.parse(value.expiresAt) : NaN;
-	if (!Number.isFinite(expiresAt)) check.fail("override.expiresAt must be an ISO 8601 date-time with a zone");
-	if (![
-		"pin",
-		"allow",
-		"prefer",
-		"strategy"
-	].some((key) => defined(value[key]))) check.fail("override must set a pin, allow, prefer or strategy");
-	const override = {};
-	parseShared(value, {
-		...check,
-		filter: (entry, name) => check.filter(entry, `override.${name}`),
-		list: (entry, name, empty) => check.list(entry, `override.${name}`, empty),
-		strategy: (entry, name) => check.strategy(entry, `override.${name}`)
-	}, override);
-	return {
-		...override,
-		expiresAt
-	};
-}
-function parseRoutingPreferences(value, scope) {
-	if (!Object.hasOwn(FILTER_FIELDS, scope)) throw new TypeError("Expected a personal or project scope");
-	const check = checker(scope);
-	check.object(value, "file");
-	check.only(value, TOP_KEYS, "");
-	if (value.version !== 1) check.fail("version must be 1");
-	const out = {};
-	parseShared(value, check, out);
-	if (defined(value.limits)) out.limits = parseLimits(value.limits, check);
-	if (defined(value.override)) out.override = parseOverride(value.override, check);
-	return out;
-}
-function checkSession(session) {
-	const fail = (message) => {
-		throw new TypeError(`session routing preferences: ${message}`);
-	};
-	if (!isObject$1(session)) fail("session must be an object");
-	for (const key of Object.keys(session)) if (!SESSION_KEYS.includes(key)) fail(`unknown field "${key}"`);
-	if (defined(session.loosenLimits) && typeof session.loosenLimits !== "boolean") fail("loosenLimits must be a boolean");
-	const { limits } = session;
-	if (limits == null) return;
-	if (!isObject$1(limits)) fail("limits must be an object");
-	for (const key of Object.keys(limits)) if (![
-		"allowMetered",
-		"maxCost",
-		"requireCapacity"
-	].includes(key)) fail(`unknown field "limits.${key}"`);
-	for (const key of ["allowMetered", "requireCapacity"]) if (defined(limits[key]) && typeof limits[key] !== "boolean") fail(`limits.${key} must be a boolean`);
-	const { maxCost } = limits;
-	if (defined(maxCost) && (!isObject$1(maxCost) || !Number.isFinite(maxCost.amount) || maxCost.amount < 0 || typeof maxCost.currency !== "string" || !CURRENCY.test(maxCost.currency))) fail("limits.maxCost must hold a nonnegative amount and a three-letter uppercase currency");
-}
-function scopeRecord(source) {
-	const record = {};
-	for (const key of STORED) if (source?.[key] != null) record[key] = source[key];
-	return Object.keys(record).length ? record : void 0;
-}
-function mergeMetered(stored, session, loosen, notes) {
-	const wanted = session.limits?.allowMetered;
-	if (loosen && typeof wanted === "boolean") {
-		if (wanted) {
-			for (const [scope, entry] of stored) if (entry?.limits?.allowMetered === false) notes.push({
-				code: "loosened-by-member",
-				scope,
-				field: "allowMetered"
-			});
-		}
-		return wanted;
-	}
-	const values = [...stored.map(([, entry]) => entry?.limits?.allowMetered), wanted].filter(defined);
-	if (values.includes(false)) return false;
-	return values.includes(true) ? true : void 0;
-}
-function mergeMaxCost(stored, session, loosen, notes) {
-	const wanted = session.limits?.maxCost;
-	if (loosen && wanted != null) {
-		for (const [scope, entry] of stored) {
-			const own = entry?.limits?.maxCost;
-			if (own && (own.currency !== wanted.currency || wanted.amount > own.amount)) notes.push({
-				code: "loosened-by-member",
-				scope,
-				field: "maxCost"
-			});
-		}
-		return { maxCost: {
-			amount: wanted.amount,
-			currency: wanted.currency
-		} };
-	}
-	const costs = [...stored.map(([, entry]) => entry?.limits?.maxCost), wanted].filter((cost) => cost != null);
-	if (!costs.length) return {};
-	if (new Set(costs.map((cost) => cost.currency)).size > 1) {
-		notes.push({ code: "max-cost-currency-mismatch" });
-		return { mismatch: true };
-	}
-	const lowest = costs.reduce((best, cost) => cost.amount < best.amount ? cost : best);
-	return { maxCost: {
-		amount: lowest.amount,
-		currency: lowest.currency
-	} };
-}
-function mergeRoutingPreferences({ personal = null, project = null, session = {}, now }) {
-	if (!Number.isFinite(now)) throw new RangeError("Merging preferences requires a clock");
-	checkSession(session);
-	const notes = [];
-	const stored = [["project", project], ["personal", personal]].map(([scope, entry]) => [scope, entry ? structuredClone(entry) : null]);
-	for (const [scope, entry] of stored) if (entry?.override && entry.override.expiresAt <= now) {
-		delete entry.override;
-		notes.push({
-			code: "override-expired",
-			scope
-		});
-	}
-	for (const field of ["pin", "allow"]) for (const [scope, entry] of stored) {
-		const replaced = session[field] != null || field === "allow" && scope === "personal" && session.pin != null;
-		if (!entry || !replaced) continue;
-		if (entry[field] != null) {
-			delete entry[field];
-			notes.push({
-				code: "replaced-by-session",
-				scope,
-				field
-			});
-		}
-		if (entry.override?.[field] != null) {
-			delete entry.override[field];
-			notes.push({
-				code: "replaced-by-session",
-				scope,
-				field: `override.${field}`
-			});
-			if (Object.keys(entry.override).length === 1) delete entry.override;
-		}
-	}
-	const preferences = {};
-	const task = scopeRecord(session);
-	if (task) preferences.task = task;
-	for (const [scope, entry] of stored) {
-		const record = scopeRecord(entry);
-		if (record) preferences[scope] = record;
-	}
-	const loosen = session.loosenLimits === true;
-	const metered = mergeMetered(stored, session, loosen, notes);
-	const cost = mergeMaxCost(stored, session, loosen, notes);
-	const limits = {};
-	const allowMetered = cost.mismatch ? false : metered;
-	if (defined(allowMetered)) limits.allowMetered = allowMetered;
-	if (cost.maxCost) limits.maxCost = cost.maxCost;
-	if (typeof session.limits?.requireCapacity === "boolean") limits.requireCapacity = session.limits.requireCapacity;
-	return {
-		preferences,
-		limits,
-		notes
-	};
-}
-
-// ../tools/routing/profiles.mjs
-const MODEL_PROVIDERS = Object.freeze({
-	anthropic: Object.freeze({
-		prefix: "claude",
-		bareAlias: true
-	}),
-	openai: Object.freeze({ prefix: "gpt" }),
-	google: Object.freeze({ prefix: "gemini" })
-});
-const PROFILE_KEYS = Object.freeze([
-	"planner",
-	"planner.deep",
-	"worker.narrow",
-	"worker.routine",
-	"worker.difficult"
-]);
-const row = (host, modelProvider, family, key, quality, isDefault) => Object.freeze({
-	host,
-	modelProvider,
-	family,
-	key,
-	quality,
-	default: isDefault
-});
-const PROFILES = Object.freeze([
-	row("claude-code", "anthropic", "opus", "planner", 2, true),
-	row("claude-code", "anthropic", "fable", "planner.deep", 2, true),
-	row("claude-code", "anthropic", "opus", "planner.deep", 1, false),
-	row("claude-code", "anthropic", "haiku", "worker.narrow", 2, true),
-	row("claude-code", "anthropic", "sonnet", "worker.routine", 2, true),
-	row("claude-code", "anthropic", "opus", "worker.difficult", 2, true),
-	row("codex", "openai", "astra", "planner", 2, true),
-	row("codex", "openai", "astra", "planner.deep", 2, true),
-	row("codex", "openai", "luna", "worker.narrow", 2, true),
-	row("codex", "openai", "terra", "worker.routine", 2, true),
-	row("codex", "openai", "sol", "worker.routine", 2, false),
-	row("codex", "openai", "sol", "worker.difficult", 2, true),
-	row("codex", "openai", "astra", "worker.difficult", 2, false),
-	row("antigravity", "google", "neon", "planner", 2, true),
-	row("antigravity", "google", "neon", "planner.deep", 2, true),
-	row("antigravity", "google", "hydrogen", "worker.narrow", 2, true),
-	row("antigravity", "google", "hydrogen", "worker.routine", 2, true),
-	row("antigravity", "google", "neon", "worker.routine", 2, false),
-	row("antigravity", "google", "neon", "worker.difficult", 2, true)
-]);
-
 // ../tools/dashboard/worktrees.mjs
 const MAX_WORKTREES = 32;
 const DEFAULT_GIT_TIMEOUT_MS = 3e3;
@@ -4103,7 +5442,7 @@ function deduplicateAndSortMilestones(rawMilestones) {
 function projectPlans(entry, githubRepo, gitRoot, onPlans) {
 	try {
 		const { loaded, sources, historyAnchor } = loadProjectPlans(entry.path, { gitRoot });
-		onPlans?.(loaded);
+		onPlans?.(loaded, sources.plansRef ? loaded : readDefaultPlanTexts(entry.path, historyAnchor));
 		if (!loaded) return {
 			slices: null,
 			sources
@@ -4865,294 +6204,4 @@ function writeUiPrefs(store, input, expectedRevision) {
 	};
 }
 
-// ../tools/routing/learning.mjs
-const MIN_SAMPLES = 10;
-const Z_95 = 1.96;
-const APPLICATION_ID = 0x5550534c;
-const RESULTS = /* @__PURE__ */ new Set([
-	"accepted",
-	"rejected",
-	"cancelled",
-	"infrastructure-failure"
-]);
-const CONFIDENCE_LEVELS = /* @__PURE__ */ new Set([
-	"low",
-	"medium",
-	"high"
-]);
-const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
-const EFFORT_SUFFIXES = [
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-	"max"
-];
-const OPEN_STATES = /* @__PURE__ */ new Set([
-	"reserved",
-	"pending",
-	"started"
-]);
-function identifier(value, field) {
-	if (typeof value !== "string" || !IDENTIFIER.test(value)) throw new TypeError(`Expected an opaque identifier for ${field}`);
-	return value;
-}
-function modelRevision({ modelProvider, modelId } = {}) {
-	if (typeof modelProvider !== "string" || typeof modelId !== "string") return null;
-	const revision = `${modelProvider}:${modelId}`;
-	return IDENTIFIER.test(revision) ? revision : null;
-}
-function withoutEffort(id) {
-	const suffix = EFFORT_SUFFIXES.find((value) => id.endsWith(`-${value}`));
-	return suffix ? id.slice(0, -(suffix.length + 1)) : id;
-}
-function sameDispatchedModel(dispatchedModelId, executedModelId) {
-	return typeof dispatchedModelId === "string" && typeof executedModelId === "string" && withoutEffort(dispatchedModelId) === withoutEffort(executedModelId);
-}
-function count(value, field, minimum = 0) {
-	if (!Number.isSafeInteger(value) || value < minimum) throw new TypeError(`Expected an integer of at least ${minimum} for ${field}`);
-	return value;
-}
-function workClass({ role, taskClass, difficulty }) {
-	return {
-		role: identifier(role, "role"),
-		taskClass: identifier(taskClass, "taskClass"),
-		difficulty: identifier(difficulty, "difficulty")
-	};
-}
-function measuredUsage({ amount, unit, confidence }) {
-	if (!Number.isFinite(amount) || amount < 0 || !CONFIDENCE_LEVELS.has(confidence)) throw new TypeError("Expected nonnegative measured usage and a confidence level");
-	return {
-		amount,
-		unit: identifier(unit, "usage.unit"),
-		confidence
-	};
-}
-function outcomeRecord(input) {
-	const { result, elapsedMs, usage } = input;
-	if (!RESULTS.has(result)) throw new TypeError("Expected a terminal task result");
-	const attemptedWork = result === "accepted" || result === "rejected";
-	const attempts = count(input.attempts, "attempts", attemptedWork ? 1 : 0);
-	const rework = count(input.rework, "rework");
-	const entry = {
-		...workClass(input),
-		projectId: identifier(input.projectId, "projectId"),
-		taskId: identifier(input.taskId, "taskId"),
-		modelRevision: identifier(input.modelRevision, "modelRevision"),
-		result,
-		attempts,
-		rework,
-		firstPassAccepted: result === "accepted" && attempts === 1 && rework === 0
-	};
-	if (elapsedMs !== void 0) entry.elapsedMs = count(elapsedMs, "elapsedMs");
-	if (usage !== void 0) entry.usage = measuredUsage(usage);
-	return entry;
-}
-function enabled(db) {
-	return db.prepare("SELECT enabled FROM settings WHERE id = 1").get().enabled === 1;
-}
-function outcomes(db) {
-	return db.prepare("SELECT outcome FROM outcomes ORDER BY project, task").all().map(({ outcome }) => outcomeRecord(JSON.parse(outcome)));
-}
-function interval95(successes, samples) {
-	if (samples === 0) return null;
-	const rate = successes / samples;
-	const variance = Z_95 * Z_95 / samples;
-	const center = rate + variance / 2;
-	const margin = Z_95 * Math.sqrt((rate * (1 - rate) + variance / 4) / samples);
-	return {
-		lower: Math.max(0, (center - margin) / (1 + variance)),
-		upper: Math.min(1, (center + margin) / (1 + variance))
-	};
-}
-function comparison(history, request) {
-	const { role, taskClass, difficulty } = workClass(request);
-	const { modelRevisions } = request;
-	if (!Array.isArray(modelRevisions)) throw new TypeError("Expected a list of model revisions");
-	const candidates = new Map(modelRevisions.map((value) => {
-		const modelRevision = identifier(value, "modelRevision");
-		return [modelRevision, {
-			modelRevision,
-			samples: 0,
-			firstPassAccepted: 0,
-			cancellations: 0,
-			infrastructureFailures: 0
-		}];
-	}));
-	for (const entry of history) {
-		const candidate = candidates.get(entry.modelRevision);
-		if (!candidate || entry.role !== role || entry.taskClass !== taskClass || entry.difficulty !== difficulty) continue;
-		if (entry.result === "cancelled") candidate.cancellations += 1;
-		else if (entry.result === "infrastructure-failure") candidate.infrastructureFailures += 1;
-		else {
-			candidate.samples += 1;
-			if (entry.firstPassAccepted) candidate.firstPassAccepted += 1;
-		}
-	}
-	const statistics = [...candidates.values()].map((candidate) => ({
-		...candidate,
-		interval: interval95(candidate.firstPassAccepted, candidate.samples)
-	}));
-	const undecided = {
-		preferredModelRevision: null,
-		candidates: statistics
-	};
-	if (statistics.length < 2) return {
-		...undecided,
-		reason: "fewer-than-two-candidates"
-	};
-	if (statistics.some(({ samples }) => samples < MIN_SAMPLES)) return {
-		...undecided,
-		reason: "insufficient-samples"
-	};
-	const preferred = statistics.find((candidate) => statistics.every((other) => candidate === other || candidate.interval.lower > other.interval.upper));
-	if (!preferred) return {
-		...undecided,
-		reason: "overlapping-intervals"
-	};
-	return {
-		...undecided,
-		preferredModelRevision: preferred.modelRevision,
-		reason: "higher-first-pass-acceptance"
-	};
-}
-function fileState(path) {
-	return lstatSync(path, { throwIfNoEntry: false });
-}
-function rejectLinkedFile(path) {
-	const state = fileState(path);
-	if (state && (!state.isFile() || state.nlink !== 1)) throw new Error("Unsafe learning database path");
-	return state;
-}
-function ensureSchema(db, create) {
-	const { user_version: version } = db.prepare("PRAGMA user_version").get();
-	const { application_id: applicationId } = db.prepare("PRAGMA application_id").get();
-	if (applicationId === APPLICATION_ID && version === 1) return;
-	const existing = db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get();
-	if (!create || applicationId !== 0 || version !== 0 || existing) throw new Error("Unsupported learning database schema");
-	db.exec(`
-    CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL);
-    INSERT INTO settings VALUES (1, 0);
-    CREATE TABLE outcomes (
-      project TEXT NOT NULL,
-      task TEXT NOT NULL,
-      outcome TEXT NOT NULL,
-      PRIMARY KEY (project, task)
-    ) WITHOUT ROWID;
-    PRAGMA application_id = ${APPLICATION_ID};
-    PRAGMA user_version = 1;
-  `);
-}
-function openLearningStore(homeDirectory = homedir()) {
-	if (!isAbsolute(homeDirectory)) throw new TypeError("Expected an absolute user home directory");
-	const directory = join(realpathSync(homeDirectory), ".upshot-learning");
-	const file = join(directory, "outcomes.sqlite");
-	function access(action, empty, { write = false, create = false } = {}) {
-		if (create) mkdirSync(directory, {
-			recursive: true,
-			mode: 448
-		});
-		const root = fileState(directory);
-		if (root && (!root.isDirectory() || process.platform !== "win32" && (root.mode & 63) !== 0)) throw new Error("Expected a private learning directory");
-		if (!rejectLinkedFile(file) && !create) return empty;
-		for (const suffix of [
-			"-journal",
-			"-wal",
-			"-shm"
-		]) rejectLinkedFile(file + suffix);
-		const db = new DatabaseSync(file, { readOnly: !write });
-		try {
-			db.exec("PRAGMA busy_timeout = 5000");
-			if (write) db.exec("PRAGMA secure_delete = ON; BEGIN IMMEDIATE");
-			else db.exec("BEGIN");
-			ensureSchema(db, create);
-			const result = action(db);
-			db.exec("COMMIT");
-			return result;
-		} finally {
-			db.close();
-		}
-	}
-	function save(input) {
-		return access((db) => {
-			if (!enabled(db)) return "disabled";
-			const entry = outcomeRecord(input);
-			const { changes } = db.prepare("INSERT INTO outcomes VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(entry.projectId, entry.taskId, JSON.stringify(entry));
-			return changes === 1 ? "recorded" : "duplicate";
-		}, "disabled", { write: true });
-	}
-	return {
-		setEnabled(value) {
-			if (typeof value !== "boolean") throw new TypeError("Expected a boolean learning preference");
-			access((db) => db.prepare("UPDATE settings SET enabled = ? WHERE id = 1").run(Number(value)), void 0, {
-				write: true,
-				create: true
-			});
-		},
-		inspect() {
-			return access((db) => ({
-				enabled: enabled(db),
-				chosen: true,
-				outcomes: outcomes(db)
-			}), {
-				enabled: false,
-				chosen: false,
-				outcomes: []
-			});
-		},
-		record: save,
-		settle({ assignments, ...input }) {
-			if (!Array.isArray(assignments)) throw new TypeError("Expected the run assignment ledger");
-			const attempts = assignments.filter((record) => record.id === input.taskId);
-			if (attempts.some((record) => OPEN_STATES.has(record.state))) throw new Error("Settle a task only after its attempts settle");
-			const final = attempts.at(-1);
-			if ((input.result === "accepted" || input.result === "rejected") && final?.state !== "completed") throw new Error(`Settle a ${input.result} task only when its last attempt completed`);
-			if (!final) return {
-				status: "skipped",
-				reason: "no-attempt"
-			};
-			const revision = modelRevision(final);
-			if (revision === null) return {
-				status: "skipped",
-				reason: "model-revision-unknown"
-			};
-			if (typeof final.actualModelId !== "string") return {
-				status: "skipped",
-				reason: "executed-model-unknown"
-			};
-			if (!sameDispatchedModel(final.modelId, final.actualModelId)) return {
-				status: "skipped",
-				reason: "executed-model-differs"
-			};
-			const outcome = {
-				...input,
-				modelRevision: revision,
-				attempts: attempts.length
-			};
-			for (const field of ["elapsedMs", "usage"]) if (outcome[field] === void 0) delete outcome[field];
-			return { status: save(outcome) };
-		},
-		correct(input) {
-			const entry = outcomeRecord(input);
-			return access((db) => db.prepare("UPDATE outcomes SET outcome = ? WHERE project = ? AND task = ?").run(JSON.stringify(entry), entry.projectId, entry.taskId).changes === 1, false, { write: true });
-		},
-		forgetProject(projectId) {
-			identifier(projectId, "projectId");
-			return access((db) => db.prepare("DELETE FROM outcomes WHERE project = ?").run(projectId).changes, 0, { write: true });
-		},
-		reset() {
-			return access((db) => db.prepare("DELETE FROM outcomes").run().changes, 0, { write: true });
-		},
-		compare(request) {
-			const off = {
-				preferredModelRevision: null,
-				reason: "disabled",
-				candidates: []
-			};
-			return access((db) => enabled(db) ? comparison(outcomes(db), request) : off, off);
-		}
-	};
-}
-
-export { antigravityRoutingEvidence as C, readLocalJson as D, privateDirectory as E, antigravityGroupFor as S, openRegistry as T, normalizePoolId as _, buildDashboardSnapshot as a, allowanceCost as b, buildSliceSnapshot as c, runGitText as d, safePlanSource as f, listCapacity as g, describePoolIdentity as h, buildDashboardInsights as i, isLocalPath as l, clearCapacity as m, readUiPrefs as n, parseWorktreePorcelainZ as o, readObservations as p, writeUiPrefs as r, parseRoutingPreferences as s, openLearningStore as t, loadProjectPlans as u, readPersistedCapacity as v, canonicalPath as w, codexRoutingEvidence as x, saveCapacity as y };
+export { canonicalPath as $, mergeRoutingPreferences as A, antigravityRoutingEvidence as B, PROFILES as C, profileFor as D, modelFamily as E, runLearning as F, selectAssignment as G, codexRoutingEvidence as H, ANTIGRAVITY_GROUPS$1 as I, openLearningStore as J, EFFORT_SUFFIXES as K, allowanceCost as L, personalPreferencesPath as M, projectPreferencesPath as N, PROJECT_PREFERENCES_FILE as O, readRoutingPreferences as P, interpretCapacity as Q, antigravityGroupFor as R, MODEL_PROVIDERS as S, attachProfile as T, reconcileAssignment as U, claudeRoutingEvidence as V, routeAssignments as W, capacityEvidence as X, sameDispatchedModel as Y, estimateBuild as Z, saveCapacity as _, parseWorktreePorcelainZ as a, ownershipRecordSchema as b, loadProjectPlans as c, readObservations as d, openRegistry as et, clearCapacity as f, readPersistedCapacity as g, normalizePoolId as h, buildDashboardSnapshot as i, parseRoutingPreferences as j, loadRoutingPreferences as k, runGitText as l, listCapacity as m, writeUiPrefs as n, readLocalJson as nt, buildSliceSnapshot as o, describePoolIdentity as p, modelRevision as q, buildDashboardInsights as r, isLocalPath as s, readUiPrefs as t, privateDirectory as tt, safePlanSource as u, openOwnershipLedger as v, PROFILE_KEYS as w, ownershipReleaseDigest as x, ownershipManifestSchema as y, antigravityQuestionGroups as z };

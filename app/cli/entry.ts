@@ -1,0 +1,23 @@
+import { run as runPlanCommand } from "../server/plan-tools/index.ts";
+import type { CommandContext, CommandResult } from "./command/index.ts";
+
+export {
+  checkPlanDocs, headingAnchor, indexProblems, loadPlans, namedRef, namedSlice, parsePlans, planProblems,
+  readySlices, runQuery, sliceFields, statusSlices, USAGE, usage,
+} from "../server/plan-tools/index.ts";
+
+export { runPlanCommand };
+
+/** Runs the dashboard command only after a caller requests it. */
+export async function run(args: readonly string[], changes?: Partial<CommandContext>): Promise<CommandResult> {
+  return (await import("./index.ts")).run(args, changes);
+}
+
+const entry = process.argv[1];
+if (entry !== undefined && pathToFileURL(entry).href === import.meta.url) {
+  const { stdout, stderr, code } = runPlanCommand(process.argv.slice(2));
+  if (stdout !== "") console.log(stdout);
+  if (stderr !== "") console.error(stderr);
+  process.exitCode = code;
+}
+import { pathToFileURL } from "node:url";
