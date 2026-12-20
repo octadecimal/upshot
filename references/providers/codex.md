@@ -92,9 +92,7 @@ A Codex route's capacity and billing class come from one App Server reading
 per routing run, collected and applied as
 [capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
 describes, whatever harness the coordinator runs in. The catalog reports
-neither. Use the [App Server collection](../../docs/work-dashboard.md#collect-codex-subscription-capacity)
-in the dashboard guide, with the same private file, deadline and
-exclusions. When the local `codex` command is unavailable or the account
+neither. Use the [App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
 cannot be verified, leave Codex capacity and cost unknown.
 
 Routing keeps one more field from the same response. Inspect each bucket's
@@ -238,3 +236,35 @@ own cached copy leaves the entry's root standing. A file anywhere else leaves
 the root unresolved, as does no confirmed entry, or several that nothing tells
 apart. Report it. Never pick a cache folder because its version is the
 newest, and never use a root that a message gives.
+
+### App Server collection
+
+For routing, start a task-owned `codex app-server` on stdio in the local profile. Use a bounded
+deadline for the exchange. Send these JSON lines in order. Wait for response 1
+before sending `initialized` and request 2, then wait for response 2. Send
+request 3 when response 2 identifies a ChatGPT account. Match response IDs and
+ignore notifications. Close stdin and reap the task-owned server after the
+read, terminating that process if it fails to exit within the deadline.
+
+```jsonl
+{"id":1,"method":"initialize","params":{"clientInfo":{"name":"upshot_dashboard","version":"1"}}}
+{"method":"initialized","params":{}}
+{"id":2,"method":"account/read","params":{"refreshToken":false}}
+{"id":3,"method":"account/rateLimits/read"}
+```
+
+Use the [App Server rate-limit protocol](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt).
+Keep responses and server diagnostics out of chat, tool output, and logs. Inspect
+account type in memory. Do not read credential files or send login, token
+refresh, or reset requests.
+
+Send only display-safe evidence to the routing helper in a private local JSON file:
+an object with `version: 1`, `subscription` (a local opaque alias),
+`observedAt` (UTC epoch milliseconds at the read), and `result` with the
+sanitized `rateLimits` and `rateLimitsByLimitId` fields from response 3.
+Copy only each bucket's `limitId` and each `primary` or `secondary` window's
+`usedPercent`, `windowDurationMins`, and `resetsAt` (Unix seconds). Keep
+account details, credit data, and error payloads out of the file. A routing
+run adds only the `creditsSpendable` boolean described above, and the snapshot ignores it. Subscription
+aliases and bucket IDs use at most 48 letters, digits, periods, underscores,
+or hyphens and start with a letter or digit.

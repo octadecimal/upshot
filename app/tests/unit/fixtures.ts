@@ -67,3 +67,13 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   running.push(server);
   return server;
 }
+
+/** A private record with the address and key format that 3.x used. */
+export function legacyRecord(home: string, port: number): string {
+  const state = join(home, ".upshot-dashboard", "preview", "state");
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  const file = join(state, "server-info");
+  const url = `http://localhost:${String(port)}/?key=${"a".repeat(64)}`;
+  writeFileSync(file, JSON.stringify({ type: "server-started", host: "127.0.0.1", url_host: "localhost", port, url }), { mode: 0o600 });
+  return file;
+}

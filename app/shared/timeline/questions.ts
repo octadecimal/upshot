@@ -32,3 +32,14 @@ export function openQuestions(inbox: InboxSection | null, projectId: string, sli
     .map((question) => ({ question, next: nextOf(question) }))
     .sort((a, b) => ORDER.indexOf(a.next) - ORDER.indexOf(b.next) || Date.parse(a.question.askedAt) - Date.parse(b.question.askedAt));
 }
+
+export function waitingLabel(on: "you" | "reply"): string {
+  return on === "you" ? "Waiting on you" : "Reply not read yet";
+}
+
+/** A slice may have several open questions. The person's turn takes precedence over pickup. */
+export function waitingOn(inbox: InboxSection | null, projectId: string, slice: { ref: string; state: string }) {
+  if (slice.state === "merged" || slice.state === "superseded" || slice.state === "not kept") return null;
+  const first = openQuestions(inbox, projectId, slice.ref)[0];
+  return first === undefined ? null : { id: first.question.id, label: waitingLabel(first.next === "wait" ? "reply" : "you") };
+}

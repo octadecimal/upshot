@@ -22,7 +22,7 @@ function isOf(harness: string | null, provider: Question["provider"]): boolean {
 /** Questions first, then those that changed. In each, an agent that may be waiting comes before an idle one, and the oldest first. */
 export function inOrder(questions: readonly Question[], projects: readonly ProjectSection[]): Question[] {
   const rank = (question: Question) => (question.previous === null ? 0 : 2) + (agentPresence(question, projects.find(({ id }) => id === question.projectId)) === "idle" ? 1 : 0);
-  return questions.toSorted((a, b) => rank(a) - rank(b) || Date.parse(askedAt(a)) - Date.parse(askedAt(b)));
+  return questions.toSorted((a, b) => rank(a) - rank(b) || Date.parse(a.askedAt) - Date.parse(b.askedAt));
 }
 
 /** When the question got the words that it has now. */

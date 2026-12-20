@@ -34,7 +34,7 @@ export async function turnOn(folder: PrivateFolder, entry: LoginEntry, built: st
 
 export function describeUnavailable(reason: NonNullable<LoginEntry["unavailable"]>): string {
   return reason === "unsupported"
-    ? "Starting at login is not supported yet on this system. You can still run the dashboard by hand: upshot dashboard next"
+    ? "Starting at login is not supported yet on this system. You can still run the dashboard by hand: upshot dashboard"
     : "Starting at login belongs to your Windows account, and this command runs with another home folder.";
 }
 

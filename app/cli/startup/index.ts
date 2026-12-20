@@ -7,10 +7,10 @@ import { messagesOf, tryEach } from "../../server/steps/index.ts";
 import { describeBuild } from "../../shared/build-info.ts";
 import type { Startup } from "../../shared/startup.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "../command/index.ts";
-import { stopServer } from "../next/index.ts";
-import { bringUp, describeVerdict, findServer, statusSchema, unlessGone } from "../server/index.ts";
+import { stopServer } from "../dashboard/index.ts";
+import { bringUp, describeVerdict, findServer, statusSchema, stopLegacy, unlessGone } from "../server/index.ts";
 
-/** `upshot dashboard next startup enable`, `startup disable` and `startup status`. */
+/** `upshot dashboard startup enable`, `startup disable` and `startup status`. */
 export const startupCommand: Command = (args, context) => {
   const flag = { type: "boolean", default: false } as const;
   const { values, positionals } = parseArgs({ args: [...args], options: { replace: flag, retry: flag }, allowPositionals: true, strict: false });
@@ -26,6 +26,8 @@ export const startupCommand: Command = (args, context) => {
 };
 
 async function enable(context: CommandContext, force: Force): Promise<CommandResult> {
+  const problem = await stopLegacy(context.home);
+  if (problem !== null) return failed(problem);
   const own = openPrivateFolder(context.home, { create: true });
   const entry = context.login ?? loginEntry(own, context.home);
   if (entry.unavailable !== null) return failed(describeUnavailable(entry.unavailable));
@@ -35,7 +37,7 @@ async function enable(context: CommandContext, force: Force): Promise<CommandRes
   const state = readState(own);
   const before = running === null || state.current !== null ? "same" : judge(plugin, running, state, force);
   if (before === "older" || before === "different") {
-    return failed(`${describeBuild(running ?? { ...plugin, ready: true })} runs now, and this plugin has ${plugin.version} (build ${plugin.build}). Nothing was changed. To start this one at login instead: upshot dashboard next startup enable --replace`);
+    return failed(`${describeBuild(running ?? { ...plugin, ready: true })} runs now, and this plugin has ${plugin.version} (build ${plugin.build}). Nothing was changed. To start this one at login instead: upshot dashboard startup enable --replace`);
   }
   const verdict = await turnOn(own, entry, context.folder, force);
   if (verdict === "failed") return failed(`${describeVerdict(verdict, plugin, own) ?? ""}\nNothing was changed.`);
@@ -45,7 +47,7 @@ async function enable(context: CommandContext, force: Force): Promise<CommandRes
   return succeeded([
     `Starting at login is on. ${describeBuild(ready.running)} runs at ${ready.running.address}/`,
     describeVerdict(ready.verdict, plugin, own),
-    "It starts again after a crash. Open it from the Start menu, or with: upshot dashboard next",
+    "It starts again after a crash. Open it from the Start menu, or with: upshot dashboard",
   ].filter((line) => line !== null).join("\n"));
 }
 
@@ -82,7 +84,7 @@ async function status(context: CommandContext): Promise<CommandResult> {
 
 export function describeStartup({ login, problem, installed, restarts, lastCrash, failedBuilds, ended }: Startup, runs: boolean): string {
   const lines = [LOGIN[login]];
-  if (problem !== null) lines.push(`${PROBLEMS[problem]} To repair it: upshot dashboard next startup enable`);
+  if (problem !== null) lines.push(`${PROBLEMS[problem]} To repair it: upshot dashboard startup enable`);
   if (installed !== null) lines.push(`Installed: version ${installed.version} (build ${installed.build}).`);
   if (!runs) lines.push("The server is not running.");
   else lines.push(restarts ? "The server runs, and starts again after a crash." : "The server runs. It was started by hand, so it does not start again after a crash.");
@@ -95,7 +97,7 @@ export function describeStartup({ login, problem, installed, restarts, lastCrash
 const LOGIN: Readonly<Record<Startup["login"], string>> = {
   on: "Starting at login is on.",
   off: "Starting at login is off.",
-  blocked: "Starting at login is turned off in Windows, under Settings > Apps > Startup. Turn it on there, or with: upshot dashboard next startup enable",
+  blocked: "Starting at login is turned off in Windows, under Settings > Apps > Startup. Turn it on there, or with: upshot dashboard startup enable",
   broken: "Starting at login is on, and it cannot work.",
 };
 const PROBLEMS: Readonly<Record<NonNullable<Startup["problem"]>, string>> = {

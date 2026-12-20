@@ -5,7 +5,7 @@ import { createDemoHome, isDemoHome, removeDemoHome } from "../../server/demo-ho
 import { takeLock } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "../command/index.ts";
-import { nextCommand } from "../next/index.ts";
+import { dashboardCommand } from "../dashboard/index.ts";
 
 /** The file in the person's private folder that names the demo's home folder. */
 const DEMO_HOME = "demo-home";
@@ -13,7 +13,7 @@ const STOP_DEADLINE = 10_000;
 const LOOK_AGAIN = 100;
 
 /**
- * `upshot dashboard next --demo`, with `--no-open`, `status` and `stop`. It is the same server and the same page
+ * `upshot dashboard --demo`, with `--no-open`, `status` and `stop`. It is the same server and the same page
  * over invented data, in a temporary home folder that goes away when the server stops. It runs beside the person's own.
  */
 export const demoCommand: Command = (args, context) => {
@@ -57,7 +57,7 @@ async function stop(context: CommandContext): Promise<CommandResult> {
 const NOT_RUNNING = "The demo's server is not running.";
 
 async function inDemo(args: readonly string[], context: CommandContext, home: string): Promise<CommandResult> {
-  const result = await nextCommand(args, { ...context, home });
+  const result = await dashboardCommand(args, { ...context, home });
   if (result === null) throw new Error("The demo has no such command.");
   return result;
 }

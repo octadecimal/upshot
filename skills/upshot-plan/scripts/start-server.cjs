@@ -9,12 +9,8 @@ const http = require('node:http');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { browserLauncherForPlatform } = require('./server.cjs');
-const { readDashboardBuildInfo, classifyVersionDrift } = require('../../../tools/dashboard/build-hash.cjs');
-
-const PLUGIN_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SERVER_SCRIPT = path.join(__dirname, 'server.cjs');
 const REQUEST_TIMEOUT_MS = 1500;
-const DEFAULT_RESTART_TIMEOUT_MS = 3000;
 const COMMANDS = new Set(['start', 'status', 'stop']);
 const VALUE_FLAGS = new Map([
   ['--session-dir', 'sessionDir'],
@@ -26,7 +22,7 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const WILDCARD_TO_LOOPBACK = new Map([['0.0.0.0', '127.0.0.1'], ['::', '::1'], ['[::]', '::1']]);
 
 const USAGE = `Usage:
-  node start-server.cjs start --session-dir PATH [--open] [--restart-if-stale] [--allow-downgrade] [--host HOST] [--url-host HOST] [--idle-timeout-minutes N]
+  node start-server.cjs start --session-dir PATH [--open] [--host HOST] [--url-host HOST] [--idle-timeout-minutes N]
   node start-server.cjs status --session-dir PATH [--host HOST] [--url-host HOST]
   node start-server.cjs stop --session-dir PATH [--host HOST] [--url-host HOST]
 `;
@@ -45,19 +41,11 @@ function parseArguments(argv) {
     if (!COMMANDS.has(command)) throw new Error(`Unknown command: ${command}`);
   }
 
-  const options = { command, open: false, restartIfStale: false, allowDowngrade: false };
+  const options = { command, open: false };
   while (rest.length > 0) {
     const flag = rest.shift();
     if (flag === '--open') {
       options.open = true;
-      continue;
-    }
-    if (flag === '--restart-if-stale') {
-      options.restartIfStale = true;
-      continue;
-    }
-    if (flag === '--allow-downgrade') {
-      options.allowDowngrade = true;
       continue;
     }
     if (!VALUE_FLAGS.has(flag)) throw new Error(`Unknown argument: ${flag}`);
@@ -210,78 +198,16 @@ function requestServer(info, method, route, told = {}) {
   });
 }
 
-function nonEmptyString(value) {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-}
-
-function pause(ms) {
-  return new Promise(resolve => { setTimeout(resolve, ms); });
-}
-
-async function runningServer(sessionDir, told, buildOptions = {}) {
+async function runningServer(sessionDir, told) {
   const info = readServerInfo(sessionDir);
   if (!info) return null;
   try {
     const answer = await requestServer(info, 'GET', '/__health', told);
     if (answer.status !== 200) return null;
-    let health = null;
-    try {
-      const parsed = JSON.parse(answer.body);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) health = parsed;
-    } catch {
-      health = null;
-    }
-    const runningVersion = nonEmptyString(health?.upshot_version) ?? nonEmptyString(info.upshot_version) ?? null;
-    const runningBuildHash = nonEmptyString(health?.build_hash) ?? nonEmptyString(info.build_hash) ?? null;
-    const active = readDashboardBuildInfo(buildOptions.pluginRoot || PLUGIN_ROOT);
-    const drift = classifyVersionDrift({
-      runningVersion,
-      runningBuildHash,
-      activeVersion: active.upshotVersion,
-      activeBuildHash: active.buildHash
-    });
-    return {
-      ...info,
-      upshot_version: runningVersion,
-      build_hash: runningBuildHash,
-      active_version: active.upshotVersion,
-      active_build_hash: active.buildHash,
-      version_drift: drift.versionDrift,
-      drift_direction: drift.driftDirection
-    };
+    return info;
   } catch (error) {
     if (error.code === 'RECORD_REFUSED') throw error;
     return null;
-  }
-}
-
-async function isStillHealthy(info, told) {
-  try {
-    const answer = await requestServer(info, 'GET', '/__health', told);
-    return answer.status === 200;
-  } catch (error) {
-    if (error.code === 'RECORD_REFUSED') throw error;
-    return false;
-  }
-}
-
-async function waitForShutdownAndLock(sessionDir, existing, told, timeoutMs) {
-  const stopWaitingAt = Date.now() + timeoutMs;
-  let delay = 25;
-  for (;;) {
-    const alive = await isStillHealthy(existing, told);
-    if (!alive) {
-      try {
-        const release = acquireStartLock(sessionDir);
-        return { ok: true, release };
-      } catch (error) {
-        if (!/already in progress/.test(String(error?.message || ''))) throw error;
-      }
-    }
-    const remaining = stopWaitingAt - Date.now();
-    if (remaining <= 0) return { ok: false };
-    await pause(Math.min(delay, remaining));
-    delay = Math.min(delay * 2, 200);
   }
 }
 
@@ -476,70 +402,17 @@ async function start(options, launchOptions = {}) {
   const told = toldBy(options);
   let existing;
   try {
-    existing = await runningServer(sessionDir, told, { pluginRoot: options.pluginRoot });
+    existing = await runningServer(sessionDir, told);
   } catch (error) {
     if (error.code !== 'RECORD_REFUSED') throw error;
     printRefusal({ ...options, sessionDir }, error, '');
     return undefined;
   }
   if (existing) {
-    const isDowngrade = existing.drift_direction === 'downgrade';
-    const shouldRestart = Boolean(options.restartIfStale) && (
-      existing.drift_direction === 'upgrade'
-      || existing.drift_direction === 'same-version-different-build'
-      || (isDowngrade && Boolean(options.allowDowngrade))
-    );
-    if (!shouldRestart) {
-      const report = { ...existing, type: 'server-existing' };
-      if (isDowngrade && !options.allowDowngrade) {
-        report.downgrade_prevented = true;
-      }
-      if (options.open) {
-        report.browser = await launchBrowser(existing.url, { ...launchOptions, host: existing.host });
-      }
-      printLine(report);
-      return report;
-    }
-
-    let stopAnswer;
-    try {
-      stopAnswer = await requestServer(existing, 'POST', '/__stop', told);
-    } catch (error) {
-      if (error.code === 'RECORD_REFUSED') {
-        printRefusal({ ...options, sessionDir }, error, '');
-        return undefined;
-      }
-      stopAnswer = null;
-    }
-    if (stopAnswer && stopAnswer.status !== 202) {
-      const rejected = {
-        status: 'rejected',
-        session_dir: sessionDir,
-        http_status: stopAnswer.status,
-        error: stopAnswer.body.trim() || `server returned ${stopAnswer.status}`
-      };
-      printLine(rejected);
-      process.exitCode = 1;
-      return rejected;
-    }
-
-    const timeoutMs = typeof options.restartTimeoutMs === 'number'
-      && Number.isFinite(options.restartTimeoutMs)
-      && options.restartTimeoutMs > 0
-      ? options.restartTimeoutMs
-      : DEFAULT_RESTART_TIMEOUT_MS;
-    const settled = await waitForShutdownAndLock(sessionDir, existing, told, timeoutMs);
-    if (!settled.ok) {
-      const timedOut = {
-        status: 'restart_timeout',
-        session_dir: sessionDir,
-        error: `Existing preview server did not exit within ${timeoutMs}ms.`
-      };
-      printLine(timedOut);
-      process.exitCode = 1;
-      return timedOut;
-    }
-    return runServerProcess(sessionDir, options, settled.release);
+    const report = { ...existing, type: 'server-existing' };
+    if (options.open) report.browser = await launchBrowser(existing.url, { ...launchOptions, host: existing.host });
+    printLine(report);
+    return report;
   }
 
   fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
@@ -550,7 +423,7 @@ async function start(options, launchOptions = {}) {
 async function status(options) {
   let info;
   try {
-    info = await runningServer(options.sessionDir, toldBy(options), { pluginRoot: options.pluginRoot });
+    info = await runningServer(options.sessionDir, toldBy(options));
   } catch (error) {
     if (error.code !== 'RECORD_REFUSED') throw error;
     printRefusal(options, error, '');

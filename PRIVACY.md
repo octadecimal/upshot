@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 20, 2026 (UTC), for task preview cleanup.
+Last changed: December 20, 2026 (UTC), for the live dashboard, the transition
+from 3.x, Rust worktree setup guidance, and task preview cleanup.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -9,7 +10,7 @@ with data and changes whenever the behavior it describes changes.
 
 ## In short
 
-The developer collects no personal data. There is no Upshot server, no
+The developer collects no personal data. There is no Upshot-hosted server, no
 account, no telemetry, and no analytics, so nothing you do with the plugin
 reaches the developer.
 
@@ -34,6 +35,9 @@ selected provider. See
 
 - **The skills** are instructions to the agent in your harness. They are
   text, and they run nothing by themselves.
+- **Rust worktree setup** links to local guidance on optional Cargo output
+  paths. Projects own external build output, cache retention, and external
+  services.
 - **Finding the active Upshot installation.** When a session receives a
   [handoff](references/threads.md#skills-in-a-handoff) that names an Upshot
   skill or file, the agent may run your harness's own plugin list commands from
@@ -118,7 +122,7 @@ selected provider. See
   sample state as standalone HTML in task-owned local storage outside the served
   directory. These copies need no preview key or running server. Stopping the
   preview leaves them in place, and they remain until you delete them.
-- **The work dashboard** reads plans, persisted sanitized provider capacity,
+- **The dashboard snapshot command** uses local read-only Git and no other external CLI. It reads plans, persisted sanitized provider capacity,
   and local assignment publications for registered projects. When a registered
   Git checkout is cleanly behind its local remote-tracking default branch, the
   plan reader inspects `docs/plans.md` and `docs/plans/*.md` from that local
@@ -149,62 +153,12 @@ selected provider. See
   status, and ahead/behind counts) and excluding raw paths and lock or prune
   reason text. An explicitly
   supplied local file can replace those publications and supply routing,
-  capacity and decisions. Pass `--synthetic` for demo snapshots to isolate
-  them from persisted local capacity. Ordinary CLI snapshots and staged HTML
-  files never include personal routing preferences or learning statistics
+  capacity and decisions. Pass `--demo` for demo snapshots to isolate
+  them from persisted local capacity. CLI snapshots omit personal routing preferences and learning statistics
   unless `--insights` is explicitly requested, in which case the helper
   reads `~/.upshot-learning/outcomes.sqlite`, `~/.upshot-routing/preferences.json`,
   and each registered project's regular `.upshot-routing.json` locally in
-  memory. On request it stages the same snapshot shown in chat for the
-  authenticated loopback companion, copying only regular single-link `.js` and
-  `.css` dashboard view files (skipping symlinks, hardlinks, and other files).
-  The project page renders slices directly
-  from that snapshot. Assignment counts use fresh local evidence. Dated stale
-  records can still appear in the project timeline. The view keeps selection
-  in the browser and, when live API mode is active, polls `GET /api/snapshot`
-  on the local companion with `X-Upshot-Poll: 1` while the tab is visible.
-  Dashboard sessions disable browser feedback, socket
-  upgrades and event logs. Live staging (without `--synthetic`) enables an
-  authenticated loopback API (`GET /api/snapshot`, `POST /api/settings`,
-  `POST /api/learning`, and `POST /api/capacity`) guarded by the
-  `HttpOnly; SameSite=Strict` session cookie (rejecting `?key=` on `/api/*`),
-  exact server-derived loopback `Host` and `Origin` checks, `Sec-Fetch-Site`
-  checks, an in-memory per-server `X-Upshot-CSRF` token, a 64 KiB body cap,
-  and a strict zero-`'unsafe-inline'` CSP (with a per-response nonce CSP on the
-  key bootstrap page). When staged with `--codex-capacity` or `--observations`
-  (and not `--synthetic`), staging also writes a sanitized, private
-  `state/overlay-evidence.json` file so live `/api/snapshot` polls preserve
-  overlay evidence for up to one hour while letting newer local publications
-  win per attempt. API mutations write only personal local files
-  (`~/.upshot-routing/preferences.json`, `~/.upshot-learning/outcomes.sqlite`,
-  `~/.upshot-dashboard/capacity/`, and `~/.upshot-dashboard/ui-prefs.json`)
-  with symlink/hardlink rejection and optimistic revision checks; tracked
-  repository files stay strictly read-only, the server runs only local
-  read-only Git commands (with lazy fetch and optional index locks disabled) to
-  inspect local plan refs, verified default-branch plan history, and linked Git worktrees, starts no other external CLI, writes nothing to
-  tracked repositories, and makes no outbound network request. To detect
-  version and build drift across plugin installations without touching `.git` or
-  any user repository, `tools/dashboard/build-hash.cjs` hashes only Upshot's
-  own `package.json`, `tools/dashboard/`, `assets/work-dashboard/`, and
-  `skills/upshot-plan/scripts/server.cjs` into a 16-character SHA-256 digest
-  reported in `state/server-info`, authenticated `GET /__health`, live
-  snapshots, and private `state/staged-meta.json`. `dashboard serve`, `status`,
-  and `stop` (`tools/dashboard/launcher.mjs`) delegate strictly to the active
-  plugin's `start-server.cjs` (keeping the single loopback `http.request` and
-  browser-opener permission in `start-server.cjs`), refuse non-loopback server
-  records before touching staged files, and refuse to downgrade a newer running
-  server unless `--allow-downgrade` is passed. Re-staging with `--synthetic`
-  removes `state/dashboard-api`, `state/overlay-evidence.json`, and
-  `state/staged-meta.json`, immediately disabling `/api/*` and CSRF meta
-  injection on a running server. Use only synthetic snapshots in shared demo
-  previews.
-- **Codex capacity on refresh.** The chat coordinator uses the signed-in
-  local Codex App Server to identify the account type and read ChatGPT
-  subscription limits. It passes window usage, timestamps, bucket names
-  derived from metered IDs, and an opaque local subscription alias through a
-  private file. The dashboard helper reads that file locally. Account
-  details, credentials and credits are excluded from the snapshot. The
-  coordinator removes its input file when it is no longer needed.
+  memory.
 - **T3 chat refresh** can read local host thread, run and project metadata to
   confirm already-bound assignments and, when enabled on an explicit refresh
   (`includeUnbound: true`), surface active and recent unbound ad-hoc T3 threads
@@ -272,7 +226,7 @@ selected provider. See
   same records. It writes no files, starts no children, and sends nothing
   to a provider.
 - **Codex capacity in routing.** A coordinator with a Codex route reads
-  the same App Server rate limits as the dashboard refresh, once per
+  App Server rate limits for its own account, once per
   routing run, through the same private file. That file also holds one
   boolean for each limit, whether credits can be spent. The balance and
   other credit data stay out. A local helper turns the file into capacity
@@ -321,7 +275,7 @@ selected provider. See
   transitions, including pauses and releases. It starts no process and sends
   nothing over the network.
 
-The preview's launcher holds the plugin's one outbound request call. It uses
+The mockup launcher makes a local request. It uses
 it to ask a preview's server for its status, when starting or checking a
 session, and to tell that server to stop. Each request carries the session's
 key. It goes to the host and port written in the server record in the session
@@ -343,10 +297,200 @@ an event of its own the same way. The server prints each event for the agent
 and appends each choice to a file in the session folder. The agent reads them
 as part of your conversation.
 
+## The live dashboard
+
+`upshot dashboard --version` reads the bundled build record without starting
+a server. Before opening the live app or installing a login entry, Upshot
+looks for the old server's private `~/.upshot-dashboard/preview/state/server-info`.
+An invalid or unreadable record blocks startup. For a valid record, Upshot
+sends only the keyed stop request to the recorded loopback port on this PC.
+If a different program has taken the port, it can receive that old key.
+Startup continues if the port refuses the connection or the answer clearly
+comes from another service. After an accepted stop, Upshot waits for the
+record to disappear and checks that the port refuses a connection, sending
+no more data. If the old server might still be running, nothing starts.
+Upshot leaves old records and staged pages on disk. It never reads the pages.
+
+- **Server and sign-in.** `upshot dashboard` starts a server on your PC and
+  opens its page in your default browser. With `--no-open` it prints a link instead.
+  The server runs until you run `upshot dashboard stop` or the PC shuts down.
+  It answers only at `127.0.0.1`, which other machines cannot reach. Before it takes a
+  port, it opens one connection to that port on your own PC to see whether another
+  program is there. It sends nothing over it. With phone access on, it also checks its own HTTPS address below.
+  - **On disk.** `~/.upshot-dashboard/app/` holds a private key that proves the server
+    is yours, the port, process number and command key of the running server, a lock
+    file, an empty folder that programs start in, and a log. The log holds times, event
+    names and error codes, and starts again at 1 MB. It holds no address, key or text.
+  - **In your browser.** The page keeps a random sign-in token and the server's public
+    key in the browser's storage for its address. It sets no cookie. The server keeps
+    only a hash of the PC token, in memory, so every PC sign-in ends when the server stops,
+    after 30 days, or with `upshot dashboard sign-out`. `Sign out` on the page
+    deletes everything the page stored.
+  - **Who can read it.** Another program that runs as you can read these files, as it can
+    your other files. On a PC you share with people you do not trust, do not use the
+    dashboard. While the server is stopped, another user could answer at its address. On
+    Linux and macOS, another user may also see the sign-in link in the list of running
+    programs while the browser opens. It works once, for 30 seconds.
+- **The page.** It shows the names, plans, tasks, questions and capacity readings that the
+  server reads, as described below, and the version and build. It gets each change over one
+  connection to your own server, which stays open while the tab is in view. Before that, and
+  before every other request, the server proves that it is yours.
+  - **In your browser.** So that the page can show the last data while the server is away, the
+    browser keeps it in its storage for one day, with its time: the project names, plan and
+    slice titles and states, tasks, capacity readings, whether each quota reader is on and
+    why its last try failed, and the questions with your replies and comments. It holds no
+    plan text, also not the words that a comment is about, and no list of your devices. The
+    copy is deleted when you sign out, when the page finds it a day old or damaged, and when
+    the page opens without a sign-in. If you never open the page again, it stays until you
+    clear the browser's data for this address.
+  - **A plan that you read.** The page gets a plan's text when you open the plan, and forgets
+    it when you leave. It is not in the browser's storage. A comment that you typed and did
+    not send is, beside IDs for its place, until you send it, delete it or sign out.
+  - **The address.** Your browser keeps the project, plan and screen that you look at in the
+    page's address, so they are also in the browser's history. So is the ID of a paragraph or a
+    comment that you opened in a plan, and what you select on the Timeline: the plan and number
+    of a slice, the file name of a plan, the ID of a task, or the kind, time, slice and pull
+    request number of a milestone. The ID of its project can stand beside it.
+    While a tab is open it also keeps how far you scrolled on each screen and in each plan, in
+    that tab's session storage. Closing the tab deletes that, and `Sign out` does not.
+  - **As an app.** The page can be installed as an app. The build also holds a service worker, which
+    keeps the app's own files in a browser and never an answer of the server. Only the paired-device listener
+    gives it out. The PC page has no service worker.
+- **The demo.** `upshot dashboard --demo` starts a second server over invented projects. It
+  reads none of your projects and runs no provider's program. Its home is a new temporary
+  folder named `upshot-demo-…`, which is deleted when you run
+  `upshot dashboard --demo stop` or the server ends normally.
+  `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
+- **Quota.** Off for each provider until you turn it on, with
+  `upshot dashboard quota enable <provider>` or in the dashboard's settings, under
+  Providers. Upshot then runs the provider's own program on your PC and reads the limits that it
+  prints: `codex app-server` for Codex, `claude -p /usage` for Claude and
+  `agy usage --json` for Antigravity. While the dashboard's server runs, it does this every
+  minute when a page is open or work is running, and every five minutes otherwise.
+  `upshot quota read` also does it when the last reading is too old.
+  - **What reaches the provider.** The program asks its own provider with the sign-in it
+    already has, as it does when you use it. Upshot sends nothing of its own, and it never
+    reads, refreshes or stores a sign-in or a credential file. It tells Claude Code to run
+    no hooks and to save no session, and it passes on no API key. If a reply from Claude
+    Code shows a cost, a turn or a token, or anything in those fields that is not clearly
+    zero, the reader turns itself off and says why.
+  - **What is kept.** `dashboard.sqlite` holds, for each provider, whether you turned it on,
+    the name of the subscription as Upshot stores it, the last reading with each limit's
+    percentage and reset time, when it was last read, why the last try failed, and whether
+    credits can be spent once a limit is reached. For Claude that is your own answer and its
+    date. For Codex it comes from the program, whose amounts are dropped. For Antigravity,
+    Upshot reads the one key `useG1Credits` in its settings file, and it drops the model lists
+    and other texts in the program's reply. Your name and address are not kept.
+  - **Your control.** `upshot dashboard quota disable <provider>` turns a reader off and
+    deletes its reading and what it learned about credits. The subscription's name and your
+    own answer about Claude's credits stay in the file, and the answer counts only while the
+    reader is on. Choosing another subscription deletes the answer too.
+- **Settings and insights.** You change them in the dashboard on your PC, and no other device
+  can see them or change them. Upshot reads
+  `~/.upshot-routing/preferences.json` for your routing rules, `~/.upshot-learning/` for the
+  results of finished tasks and whether new ones are recorded, and
+  `~/.upshot-dashboard/capacity/` for the readings that you type. Each project's
+  `.upshot-routing.json` is only read. A project's rules, your own rules and counts of those
+  results reach the page, and no path on your machine does.
+  - **What is written.** The time zone, the default view and whether lists begin with merged
+    slices go in `~/.upshot-dashboard/ui-prefs.json` and in `dashboard.sqlite`. The second
+    file holds what 3.x cannot read, such as Plan as the default view. The copy that the
+    browser keeps for a day holds these three choices too, and none of your rules or results.
+  - **Noticing a change.** While a page is open, the server looks every two seconds at the
+    size and time of these files, so that a change by an agent or a command shows by itself.
+  - **Deleting.** Learning deletes one project's results or all of them, and Providers
+    deletes one typed reading or all of them. Each asks first, except for one reading.
+- **Projects, plans and running work.** The server that `upshot dashboard` starts
+  reads your registered projects, reported tasks and capacity readings while it runs.
+  The page shows them. With read-only Git commands it also reads the planning index
+  and full plans of each registered project and up to 32 of its linked worktrees.
+  Paths on your machine stay inside the server and are taken out of what agents
+  wrote. It stores a local database, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
+  companions that SQLite keeps beside it. For each running task the file holds the
+  project's and the task's identifiers and the times of at most its last 20 reports, so
+  that an unusual silence can be shown. They are deleted once the task has ended or its
+  project is no longer registered. Nothing leaves your machine. To delete the file, remove
+  the `app` folder while no dashboard runs.
+- **Questions, replies and comments.** With the `upshot inbox` commands, an agent on your
+  PC puts up a question, reads what you replied or commented, and reports what it did.
+  The commands work with the server on or off, make no network connection, and run only
+  read-only Git commands. These find the project, the plan in the agent's folder, and the
+  versions of that plan, also in other worktrees, that waiting comments were written on.
+  - **In your browser.** What you write in answer to a question is kept in the browser's storage
+    from the first letter on, so that a reload or a lost connection does not lose it. The draft
+    stays in that browser until you send it or delete it. It also goes when you sign out, and
+    when you open the questions after the question itself was deleted.
+  - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
+    with the words of the option you chose, each comment with the plan paragraph it is about, what the agent reported, the times of
+    each step, and a fingerprint of each plan text that you marked as read. It names the
+    provider of the agent that asked. Paths on your machine are taken out of what agents
+    write. The commands refuse text that looks like a password or key, but they cannot
+    know every kind, so put none in a reply.
+  - **The agent's key.** Each agent session that asks gets a random key in a file of its
+    own, `~/.upshot-dashboard/app/inbox-<id>.key`. The database keeps only its hash. Only
+    the path of the file is printed, and the server's log holds no key and no text.
+  - **Who reads it.** What the agent takes becomes part of its conversation, so your
+    agent's provider receives your reply or comment, as it does what you type in chat.
+    Nothing else leaves your machine. Other programs that run as you can read the files.
+  - **How long.** A finished, dismissed or closed item is deleted after 30 days, and so are
+    read marks of a text that is no longer current and keys that nothing uses. What
+    still waits stays until it is handled. When you remove a project from the dashboard,
+    all its items go.
+- **Starting at login.** Off until you turn it on, with `upshot dashboard startup
+  enable`. Installing, updating or opening the dashboard never does. It works on Windows
+  only so far, and needs no administrator.
+  - **What it adds.** One value named `Upshot dashboard` under your account's `Run` key in
+    the Windows registry, which Windows also lists under Settings > Apps > Startup, and a
+    shortcut with that name in your Start menu, which opens the dashboard. In
+    `~/.upshot-dashboard/app/` it keeps at most two copies of the built files, a small
+    launcher, a script that starts it, and `startup.json`. That file holds the versions, the
+    paths of your Node.js and Python, and the time, the build and a short error code of the
+    last crash and of each build that kept crashing.
+  - **What runs.** At login Windows starts your Python without a window, which starts the
+    launcher with your Node.js. The launcher keeps the dashboard's server running and starts
+    it again after a crash. The dashboard also starts Windows' own `reg.exe` to read, add and
+    remove its value, and reads the switch that Windows keeps beside it.
+  - **Updates.** `upshot dashboard` copies a newer version from your installed plugin
+    and lets it take over. Nothing is downloaded.
+  - **Turning it off.** `upshot dashboard startup disable` removes the value, the
+    shortcut, the copies, the launcher and the script, and stops the server. `startup.json`
+    stays only when a build kept crashing, so that it is not started again. If a part cannot
+    be removed, the command removes the others and names it. A server that stops while the
+    value is gone removes the copies, the launcher and the script too. A link in place of a
+    copy is left alone, with everything behind it. Run the command before you
+    remove the plugin. Afterwards you can turn the entry off under Settings > Apps > Startup,
+    and delete the shortcut and the folder.
+- **Phone access.** This is off until you turn it on from the PC. Use it only on a PC
+  whose other users you trust. While Upshot is stopped someone else could take the port
+  and serve a page that reads your browser’s sign-in.
+  - **Tailscale.** When you ask, Upshot runs `tailscale status --json` and
+    `tailscale serve status --json` locally to check the PC’s owner, HTTPS name, port
+    and public access. After you confirm the command, it uses Serve to forward private
+    HTTPS port 8443 to a separate loopback listener. Confirming off closes access on
+    the PC even if Tailscale is unavailable. Upshot records the rule before setup
+    and retries removal after interrupted setup or shutdown, also after a restart.
+    It removes only the exact rule under the same name and login. If another program
+    takes the device port, Upshot revokes all pairings, remembers why it turned off
+    and tries to remove the rule. Until removal succeeds, Serve may still forward
+    traffic to that program. Check port 8443 in Tailscale before opening the phone
+    page. A rule under an old name may need manual removal. Upshot never turns on Funnel.
+  - **What leaves the PC.** The server sends a random challenge to its own Tailscale
+    HTTPS name on port 8443 at `/api/proof`. It checks the forwarded host, login and
+    signed answer. It checks access at startup, every minute, when you ask and on retries.
+    The QR code is made locally from the address alone. The code you enter travels in
+    the request body. Phones signed in as the owner can read dashboard data and plan
+    text, reply and comment. They cannot manage settings, devices or provider access.
+  - **What stays.** The private database holds the PC’s Tailscale name and login,
+    forwarding port, device names, random IDs, pairing and last-use times and hashes
+    of phone tokens. A code lasts two minutes in memory and works once. A phone keeps
+    its own token in browser storage. It expires after 30 days without use. Removal
+    deletes the device record, ends its stream and clears saved data and drafts when
+    the phone next hears from the server. A disconnected phone cannot be wiped remotely.
+    Replies already sent keep the device name.
+
 ## What reaches a network
 
-Upshot sends nothing by itself. These actions may reach a network on your behalf,
-each with your own account or your own tools:
+These actions may reach a network through your accounts or tools. The [live dashboard](#the-live-dashboard) describes optional quota readers and private phone access.
 
 1. **Your conversation.** What the agent
    reads while following a skill, such as your request, files, diffs, command
@@ -493,11 +637,7 @@ Upshot writes these, and the developer never receives them:
   identifiers, and restrictions. It stores dirty-file fingerprints rather
   than file contents. The ledger stays local. An explicit portable export can
   include a manually selected release record addressed to another ledger.
-- `~/.upshot-dashboard/projects/` holds explicit local registrations. Staging
-  the dashboard replaces the screen under `~/.upshot-dashboard/preview/`.
-  Its content can include project names, plan excerpts, pending decisions,
-  task routing and capacity. The files remain on the device after the
-  companion stops. Use the snapshot command without staging for chat only.
+- `~/.upshot-dashboard/projects/` holds explicit local registrations.
 - `~/.upshot-dashboard/capacity/` holds versioned sanitized provider capacity
   readings saved through `dashboard capacity save` (for Codex, Claude,
   Antigravity, or manual readings). Files are keyed by provider and a SHA-256
@@ -506,9 +646,7 @@ Upshot writes these, and the developer never receives them:
   labels—never account identifiers, credentials, or credit balances. Files
   older than 7 days are pruned automatically on save or clear, while stale
   readings between 1 hour and 7 days remain visible as dated stale evidence.
-- `~/.upshot-dashboard/ui-prefs.json` holds optional local dashboard UI
-  preferences (auto-refresh interval, timezone mode, default slice scope,
-  and default view) validated against a closed allowlist.
+- `~/.upshot-dashboard/ui-prefs.json` holds local preferences such as the saved view. The live page ignores the old refresh interval.
 - `~/.upshot-dashboard/hooks.json` holds your local opt-in choices for
   activity hooks (`{ "version": 1, "claudeActivity": true | false, "antigravityActivity": true | false, "codexActivity": true | false }`,
   reading legacy Claude-only files cleanly with omitted keys defaulting to
@@ -554,13 +692,7 @@ Upshot writes these, and the developer never receives them:
   command lines and secrets.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
-  lock, the stop record, and the click events. A dashboard session's `state/`
-  folder also holds `dashboard-read-only`, `dashboard-api` (present on live
-  stagings and removed when `--synthetic` is set), `staged-meta.json` (`0o600`,
-  holding only `{ version, upshotVersion, buildHash }` of the staged plugin
-  assets and removed when `--synthetic` is set), and optional sanitized
-  `overlay-evidence.json` (`0o600`, ignored after one hour and removed when
-  re-staged without an overlay or with `--synthetic`).
+  lock, the stop record, and the click events.
 - Any other path a helper is told to write to: the task brief and the review
   package each accept an output path.
 
@@ -591,16 +723,12 @@ agent makes for you are your own work, in your own repository.
   [routing learning](references/routing-learning.md).
 
 - Edit or delete your routing preferences file at any time, directly or
-  through the live loopback dashboard's `POST /api/settings` endpoint. Without
+  in the dashboard's Settings. Without
   it, routing follows only the session's instructions and the project file.
 
 - List or clear persisted dashboard capacity readings at any time with
   `node tools/upshot.mjs dashboard capacity list` or
-  `dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]`,
-  through the live loopback dashboard's `POST /api/capacity` endpoint,
-  or by deleting `~/.upshot-dashboard/capacity/` and `~/.upshot-dashboard/ui-prefs.json`.
-  Use `--synthetic` on `dashboard snapshot` to isolate demo snapshots from
-  persisted local capacity and disable the dashboard loopback API.
+  `dashboard capacity clear [--provider <codex|claude|antigravity|manual>] [--scope SCOPE | --all]`. Use `dashboard snapshot --demo` to exclude stored capacity.
 
 - Control opt-in activity hooks at any time with
   `node tools/upshot.mjs dashboard hooks status|enable|disable [--harness <claude|antigravity|codex|all>]`,
@@ -632,195 +760,6 @@ agent makes for you are your own work, in your own repository.
   personal or confidential data before sharing. Bundle contents are readable
   by anyone who can access the file.
 - Remove the plugin with your harness's own plugin command.
-
-## The 4.0 preview
-
-Upshot 4.0 will have a new dashboard, and its built files are already in `dist/`.
-They hold Upshot's code and reviewed open-source packages, which
-`dist/THIRD-PARTY-LICENSES.txt` lists. Nothing is downloaded when they run, and
-only `upshot dashboard next`, `upshot inbox` and `upshot quota` use them. `upshot dashboard next --version` reads
-`dist/build.json` and prints the version and build. It starts no server, writes
-no file and reaches no network.
-
-Each part below says what the preview does with your data once that part exists.
-
-- **Server and sign-in.** `upshot dashboard next` starts a server on your PC and
-  opens its page in your default browser. With `--no-open` it prints a link instead.
-  The server runs until you run `upshot dashboard next stop` or the PC shuts down.
-  It answers only at `127.0.0.1`, which other machines cannot reach. Before it takes a
-  port, it opens one connection to that port on your own PC to see whether another
-  program is there. It sends nothing over it. With phone access on, it also checks its own HTTPS address below.
-  - **On disk.** `~/.upshot-dashboard/app/` holds a private key that proves the server
-    is yours, the port, process number and command key of the running server, a lock
-    file, an empty folder that programs start in, and a log. The log holds times, event
-    names and error codes, and starts again at 1 MB. It holds no address, key or text.
-  - **In your browser.** The page keeps a random sign-in token and the server's public
-    key in the browser's storage for its address. It sets no cookie. The server keeps
-    only a hash of the PC token, in memory, so every PC sign-in ends when the server stops,
-    after 30 days, or with `upshot dashboard next sign-out`. `Sign out` on the page
-    deletes everything the page stored.
-  - **Who can read it.** Another program that runs as you can read these files, as it can
-    your other files. On a PC you share with people you do not trust, do not use the
-    preview: while the server is stopped, another user could answer at its address. On
-    Linux and macOS, another user may also see the sign-in link in the list of running
-    programs while the browser opens. It works once, for 30 seconds.
-- **The page.** It shows the names, plans, tasks, questions and capacity readings that the
-  server reads, as described below, and the version and build. It gets each change over one
-  connection to your own server, which stays open while the tab is in view. Before that, and
-  before every other request, the server proves that it is yours.
-  - **In your browser.** So that the page can show the last data while the server is away, the
-    browser keeps it in its storage for one day, with its time: the project names, plan and
-    slice titles and states, tasks, capacity readings, whether each quota reader is on and
-    why its last try failed, and the questions with your replies and comments. It holds no
-    plan text, also not the words that a comment is about, and no list of your devices. The
-    copy is deleted when you sign out, when the page finds it a day old or damaged, and when
-    the page opens without a sign-in. If you never open the page again, it stays until you
-    clear the browser's data for this address.
-  - **A plan that you read.** The page gets a plan's text when you open the plan, and forgets
-    it when you leave. It is not in the browser's storage. A comment that you typed and did
-    not send is, beside IDs for its place, until you send it, delete it or sign out.
-  - **The address.** Your browser keeps the project, plan and screen that you look at in the
-    page's address, so they are also in the browser's history. So is the ID of a paragraph or a
-    comment that you opened in a plan, and what you select on the Timeline: the plan and number
-    of a slice, the file name of a plan, the ID of a task, or the kind, time, slice and pull
-    request number of a milestone. The ID of its project can stand beside it.
-    While a tab is open it also keeps how far you scrolled on each screen and in each plan, in
-    that tab's session storage. Closing the tab deletes that, and `Sign out` does not.
-  - **As an app.** The page can be installed as an app. The build also holds a service worker, which
-    keeps the app's own files in a browser and never an answer of the server. Only the paired-device listener
-    gives it out. The PC page has no service worker.
-- **The demo.** `upshot dashboard next --demo` starts a second server over invented projects. It
-  reads none of your projects and runs no provider's program. Its home is a new temporary
-  folder named `upshot-demo-…`, which is deleted when you run
-  `upshot dashboard next --demo stop` or the server ends normally.
-  `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
-- **Quota.** Off for each provider until you turn it on, with
-  `upshot dashboard next quota enable <provider>` or in the dashboard's settings, under
-  Providers. Upshot then runs the provider's own program on your PC and reads the limits that it
-  prints: `codex app-server` for Codex, `claude -p /usage` for Claude and
-  `agy usage --json` for Antigravity. While the dashboard's server runs, it does this every
-  minute when a page is open or work is running, and every five minutes otherwise.
-  `upshot quota read` also does it when the last reading is too old.
-  - **What reaches the provider.** The program asks its own provider with the sign-in it
-    already has, as it does when you use it. Upshot sends nothing of its own, and it never
-    reads, refreshes or stores a sign-in or a credential file. It tells Claude Code to run
-    no hooks and to save no session, and it passes on no API key. If a reply from Claude
-    Code shows a cost, a turn or a token, or anything in those fields that is not clearly
-    zero, the reader turns itself off and says why.
-  - **What is kept.** `dashboard.sqlite` holds, for each provider, whether you turned it on,
-    the name of the subscription as Upshot stores it, the last reading with each limit's
-    percentage and reset time, when it was last read, why the last try failed, and whether
-    credits can be spent once a limit is reached. For Claude that is your own answer and its
-    date. For Codex it comes from the program, whose amounts are dropped. For Antigravity,
-    Upshot reads the one key `useG1Credits` in its settings file, and it drops the model lists
-    and other texts in the program's reply. Your name and address are not kept.
-  - **Your control.** `upshot dashboard next quota disable <provider>` turns a reader off and
-    deletes its reading and what it learned about credits. The subscription's name and your
-    own answer about Claude's credits stay in the file, and the answer counts only while the
-    reader is on. Choosing another subscription deletes the answer too.
-- **Settings and insights.** You change them in the dashboard on your PC, and no other device
-  can see them or change them. They use the same files as today's dashboard:
-  `~/.upshot-routing/preferences.json` for your routing rules, `~/.upshot-learning/` for the
-  results of finished tasks and whether new ones are recorded, and
-  `~/.upshot-dashboard/capacity/` for the readings that you type. Each project's
-  `.upshot-routing.json` is only read. A project's rules, your own rules and counts of those
-  results reach the page, and no path on your machine does.
-  - **What is written.** The time zone, the default view and whether lists begin with merged
-    slices go in `~/.upshot-dashboard/ui-prefs.json` and in `dashboard.sqlite`. The second
-    file holds what 3.x cannot read, such as Plan as the default view. The copy that the
-    browser keeps for a day holds these three choices too, and none of your rules or results.
-  - **Noticing a change.** While a page is open, the server looks every two seconds at the
-    size and time of these files, so that a change by an agent or a command shows by itself.
-  - **Deleting.** Learning deletes one project's results or all of them, and Providers
-    deletes one typed reading or all of them. Each asks first, except for one reading.
-- **Projects, plans and running work.** The server that `upshot dashboard next` starts
-  reads the same files as today's dashboard, for as long as it runs: your registered
-  projects, reported tasks and capacity readings. The page shows them. With read-only
-  Git commands it also reads the planning index and the plans of
-  each registered project and of at most 32 of its linked worktrees, now with their whole
-  text. Paths on your machine stay inside the server and are taken out of what agents
-  wrote. It stores one new file, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
-  companions that SQLite keeps beside it. For each running task the file holds the
-  project's and the task's identifiers and the times of at most its last 20 reports, so
-  that an unusual silence can be shown. They are deleted once the task has ended or its
-  project is no longer registered. Nothing leaves your machine. To delete the file, remove
-  the `app` folder while no dashboard runs.
-- **Questions, replies and comments.** With the `upshot inbox` commands, an agent on your
-  PC puts up a question, reads what you replied or commented, and reports what it did.
-  The commands work with the server on or off, make no network connection, and run only
-  read-only Git commands. These find the project, the plan in the agent's folder, and the
-  versions of that plan, also in other worktrees, that waiting comments were written on.
-  - **In your browser.** What you write in answer to a question is kept in the browser's storage
-    from the first letter on, so that a reload or a lost connection does not lose it. The draft
-    stays in that browser until you send it or delete it. It also goes when you sign out, and
-    when you open the questions after the question itself was deleted.
-  - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
-    with the words of the option you chose, each comment with the plan paragraph it is about, what the agent reported, the times of
-    each step, and a fingerprint of each plan text that you marked as read. It names the
-    provider of the agent that asked. Paths on your machine are taken out of what agents
-    write. The commands refuse text that looks like a password or key, but they cannot
-    know every kind, so put none in a reply.
-  - **The agent's key.** Each agent session that asks gets a random key in a file of its
-    own, `~/.upshot-dashboard/app/inbox-<id>.key`. The database keeps only its hash. Only
-    the path of the file is printed, and the server's log holds no key and no text.
-  - **Who reads it.** What the agent takes becomes part of its conversation, so your
-    agent's provider receives your reply or comment, as it does what you type in chat.
-    Nothing else leaves your machine. Other programs that run as you can read the files.
-  - **How long.** A finished, dismissed or closed item is deleted after 30 days, and so are
-    read marks of a text that is no longer current and keys that nothing uses. What
-    still waits stays until it is handled. When you remove a project from the dashboard,
-    all its items go.
-- **Starting at login.** Off until you turn it on, with `upshot dashboard next startup
-  enable`. Installing, updating or opening the dashboard never does. It works on Windows
-  only so far, and needs no administrator.
-  - **What it adds.** One value named `Upshot dashboard` under your account's `Run` key in
-    the Windows registry, which Windows also lists under Settings > Apps > Startup, and a
-    shortcut with that name in your Start menu, which opens the dashboard. In
-    `~/.upshot-dashboard/app/` it keeps at most two copies of the built files, a small
-    launcher, a script that starts it, and `startup.json`. That file holds the versions, the
-    paths of your Node.js and Python, and the time, the build and a short error code of the
-    last crash and of each build that kept crashing.
-  - **What runs.** At login Windows starts your Python without a window, which starts the
-    launcher with your Node.js. The launcher keeps the dashboard's server running and starts
-    it again after a crash. The dashboard also starts Windows' own `reg.exe` to read, add and
-    remove its value, and reads the switch that Windows keeps beside it.
-  - **Updates.** `upshot dashboard next` copies a newer version from your installed plugin
-    and lets it take over. Nothing is downloaded.
-  - **Turning it off.** `upshot dashboard next startup disable` removes the value, the
-    shortcut, the copies, the launcher and the script, and stops the server. `startup.json`
-    stays only when a build kept crashing, so that it is not started again. If a part cannot
-    be removed, the command removes the others and names it. A server that stops while the
-    value is gone removes the copies, the launcher and the script too. A link in place of a
-    copy is left alone, with everything behind it. Run the command before you
-    remove the plugin. Afterwards you can turn the entry off under Settings > Apps > Startup,
-    and delete the shortcut and the folder.
-- **Phone access.** This is off until you turn it on from the PC. Use it only on a PC
-  whose other users you trust. While Upshot is stopped someone else could take the port
-  and serve a page that reads your browser’s sign-in.
-  - **Tailscale.** When you ask, Upshot runs `tailscale status --json` and
-    `tailscale serve status --json` locally to check the PC’s owner, HTTPS name, port
-    and public access. After you confirm the command, it uses Serve to forward private
-    HTTPS port 8443 to a separate loopback listener. Confirming off closes access on
-    the PC even if Tailscale is unavailable. Upshot records the rule before setup
-    and retries removal after interrupted setup or shutdown, also after a restart.
-    It removes only the exact rule under the same name and login. If another program
-    takes the device port, Upshot revokes all pairings, remembers why it turned off
-    and tries to remove the rule. Until removal succeeds, Serve may still forward
-    traffic to that program. Check port 8443 in Tailscale before opening the phone
-    page. A rule under an old name may need manual removal. Upshot never turns on Funnel.
-  - **What leaves the PC.** The server sends a random challenge to its own Tailscale
-    HTTPS name on port 8443 at `/api/proof`. It checks the forwarded host, login and
-    signed answer. It checks access at startup, every minute, when you ask and on retries.
-    The QR code is made locally from the address alone. The code you enter travels in
-    the request body. Phones signed in as the owner can read dashboard data and plan
-    text, reply and comment. They cannot manage settings, devices or provider access.
-  - **What stays.** The private database holds the PC’s Tailscale name and login,
-    forwarding port, device names, random IDs, pairing and last-use times and hashes
-    of phone tokens. A code lasts two minutes in memory and works once. A phone keeps
-    its own token in browser storage. It expires after 30 days without use. Removal
-    deletes the device record, ends its stream and clears saved data and drafts when
-    the phone next hears from the server. A disconnected phone cannot be wiped remotely.
-    Replies already sent keep the device name.
 
 ## Contact
 

@@ -132,7 +132,7 @@ test("only hashes survive and removal ends a session immediately, idle phones ex
 
 test("phone commands need the PC server and a temporary home can never run Tailscale", async () => {
   const home = newHome();
-  const command = (action: string) => run(["dashboard", "next", "phone", action], { home, folder: build });
+  const command = (action: string) => run(["dashboard", "phone", action], { home, folder: build });
   assert.match((await command("status")).stderr, /open the dashboard/i);
   await start({ home });
   assert.match((await command("on")).stderr, /home folder/);
@@ -190,13 +190,14 @@ async function setup() {
   const home = newHome();
   const network = new Fake();
   const running = await start({ home, network });
-  const cli = (...args: string[]) => run(["dashboard", "next", "phone", ...args], { home, folder: build });
+  const cli = (...args: string[]) => run(["dashboard", "phone", ...args], { home, folder: build });
   const enable = async () => {
     const preview = await cli("on");
     const port = /127\.0\.0\.1:(\d+)/.exec(preview.stdout)?.[1];
     assert.ok(port, JSON.stringify(preview));
     assert.equal(network.port, 0);
     assert.ok(preview.stdout.includes("tailscale serve --bg --https=8443 http://127.0.0.1:" + port + " off"));
+    assert.ok(preview.stdout.includes("upshot dashboard phone on --confirm " + port));
     return cli("on", "--confirm", port);
   };
   return { network, cli, enable, running, home };
@@ -290,7 +291,7 @@ test("the PC can abandon a preview and a stale confirmation cannot change Serve"
   const port = /:(\d+)/.exec(preview.stdout)?.[1] ?? "";
   assert.ok(port);
   const { server, address } = running;
-  const login = await run(["dashboard", "next", "--no-open"], { home: runningHome, folder: build });
+  const login = await run(["dashboard", "--no-open"], { home: runningHome, folder: build });
   const pc = { host: new URL(address).host, origin: address };
   const trade = await server.inject({ method: "POST", url: "/api/sign-in", headers: pc, payload: { ticket: login.stdout.split("#ticket=")[1] } });
   const token = signInSchema.parse(trade.json()).token;
@@ -431,4 +432,27 @@ test("previewing off cannot postpone a scheduled security check", async (t) => {
   t.mock.timers.tick(1000);
   await new Promise<void>((resolve) => { setImmediate(resolve); });
   assert.equal(network.calls.length, count + 2);
+});
+
+test("phone access offers a port below the automatic range and retries safely after a collision", async () => {
+  const { cli, network, enable } = await setup();
+  let port = 0;
+  for (let i = 0; i < 16; i += 1) {
+    const preview = await cli("on");
+    port = Number(/--confirm (\d+)/.exec(preview.stdout)?.[1]);
+    assert.ok(port >= 30000 && port < 32768, String(port));
+  }
+  const other = standIn();
+  await new Promise<void>((resolve, reject) => { other.once("error", reject).listen(port, "127.0.0.1", resolve); });
+  try {
+    const result = await cli("on", "--confirm", String(port));
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /holds the device port.*try again/i);
+    assert.equal(network.port, 0);
+    assert.ok(!network.calls.some((call) => call.startsWith("serve --")));
+  } finally {
+    await new Promise<void>((resolve) => other.close(() => { resolve(); }));
+  }
+  assert.equal((await enable()).code, 0);
+  assert.ok(network.port);
 });
