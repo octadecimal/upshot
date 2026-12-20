@@ -1,0 +1,251 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, rmdirSync, unlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+import { openOwnershipLedger } from "../routing/index.ts";
+import { candidateId, check, directory, observations, store, type Apply, type Evidence, type Journal } from "./journal.ts";
+import { inspect } from "./manifest.ts";
+import { local, metadata, same, Scan } from "./paths.ts";
+import { clean, git, isolated, live, merged, registry } from "./verify.ts";
+
+type Store = NonNullable<ReturnType<typeof store>>;
+
+function verifyOwner(common: string, input: Evidence, data?: Journal) {
+  const ownership = join(common, "upshot", "ownership");
+  const task = join(ownership, createHash("sha256").update(input.task).digest("hex"));
+  const scan = new Scan(100_000, 3000);
+  if (metadata(ownership)) directory(ownership, scan);
+  if (metadata(task)) directory(task, scan);
+  check(input.route !== null || !metadata(task), "Reconcile the recorded assignment first.");
+  if (input.route) {
+    check(scan.gitFile(join(ownership, "identity"))?.isFile() && metadata(task), "Missing ownership history.");
+    for (const name of scan.children(task)) {
+      const stat = scan.gitFile(join(task, name));
+      check(stat && stat.isFile() && stat.size <= 1024n * 1024n, "Invalid ownership history.");
+    }
+    const record = openOwnershipLedger(common).read(input.task);
+    check(record?.state === "active" && record.kind === "work" && record.token === input.route.token &&
+      record.attempt === input.route.attempt && record.owner === input.owner && record.grant.source === input.authority &&
+      record.revision.commit === input.head && record.revision.branch === input.branch && record.revision.dirty === null,
+    "Reconcile the active assignment, revision and authority first.");
+  }
+  if (!data) return;
+  check(data.task === input.task && data.authority === input.authority && data.tree === input.tree &&
+    data.id === input.id && data.branch === input.branch && !!data.route === !!input.route, "Run binding changed.");
+  if (data.owner === input.owner) {
+    check(data.attempt === input.attempt && isDeepStrictEqual(data.process, input.process) &&
+      data.route?.attempt === input.route?.attempt && !("previous" in input), "Stale attempt.");
+    data.route = input.route;
+    return;
+  }
+  check(input.action === "apply" && input.previous && input.attempt !== data.attempt, "Missing successor evidence.");
+  const prior = input.previous;
+  check(prior.owner === data.owner && prior.attempt === data.attempt && isDeepStrictEqual(prior.route, data.route) &&
+    isDeepStrictEqual(data.process, prior.process), "Outgoing attempt changed.");
+  if (data.route) {
+    check(prior.state === "reconciled" && input.route?.attempt === data.route.attempt && input.route.token !== data.route.token,
+      "Reconcile routed ownership first.");
+  } else {
+    check(prior.state === "session-exited" || (prior.state === "process-terminated" && prior.process), "Confirm owner and child exit.");
+  }
+  data.owner = input.owner;
+  data.attempt = input.attempt;
+  data.route = input.route;
+  if (input.process) data.process = input.process;
+  else delete data.process;
+}
+
+/** Report disk and registration independently, even if Git stopped mid-removal. */
+function remaining(repo: string, home: string, data: Journal, input: Apply) {
+  const paths = new Set([data.tree, data.location, ...input.checked.filter(path => dirname(path) === dirname(data.tree))]);
+  const details = [];
+  for (const path of paths) {
+    const entries = [];
+    try {
+      const scan = new Scan(100, 1000);
+      check(directory(dirname(path), scan) === data.parent, "Changed parent.");
+      if (!metadata(path)) {
+        details.push({ path, absent: true });
+        continue;
+      }
+      check(directory(path, scan) === data.checkout, "Reused.");
+      for (const name of scan.children(path)) entries.push(name);
+      details.push({ path, entries });
+    } catch {
+      details.push({ path, entries, incomplete: true });
+    }
+  }
+  try {
+    return { details, git: registry(repo, home).rows.filter(row => paths.has(row.path) || row.branchRef === data.branch) };
+  } catch {
+    return { details, git: "Registration could not be verified." };
+  }
+}
+
+function fresh(input: Evidence) {
+  const age = Date.now() - input.observedAt;
+  check(age >= 0 && age <= 300_000, "Refresh local, host and process observations.");
+}
+
+function apply(repo: string, home: string, input: Apply, data: Journal, journal: Store, target: string) {
+  const full = input.action === "apply";
+  const { tree } = data;
+  const state = registry(repo, home);
+  const path = input.checked.at(-1) ?? "";
+  check(path && input.checked[0] === tree && (input.checked.length === 1 || path !== tree) &&
+    dirname(path) === dirname(tree) && candidateId(state.primary, path) === target, "Check both original and current paths.");
+  check(data.release?.pushedHead === input.head && data.head === input.head && data.release.pr === input.pr &&
+    data.phase !== "open" && data.phase !== "sealed", "Expected a completed release for this PR and revision.");
+  check(full || (repo === state.primary && path === tree && ["released", "outputs", "empty"].includes(data.phase)),
+    "Output-only cleanup requires the primary checkout and original owner.");
+  check(data.location === tree || data.location === path, "Recovery location changed.");
+  const registered = state.rows.some(row => same(row.path, path));
+  const retry = data.phase === "removing" || data.phase === "outputs";
+  const empty = data.phase === "empty" || data.phase === "finishing";
+  function recheck() {
+    const current = registry(repo, home);
+    check(directory(journal.common, current.scan) === data.common && directory(dirname(tree), current.scan) === data.parent,
+      "Parent or repository changed.");
+    isolated(path, current, home);
+    if (registered) {
+      check(tree === path && live(current, tree, data.branch, data.head) === data.admin, "Registration changed.");
+    } else {
+      check(full && !current.rows.some(row => same(row.path, tree) || same(row.path, path) || row.branchRef === data.branch)
+        && (tree === path || !metadata(tree)), "Registration or original path reused.");
+    }
+    merged(repo, input);
+    verifyOwner(journal.common, input);
+    fresh(input);
+    if (metadata(path)) check(directory(path, current.scan) === data.checkout, "Checkout identity changed.");
+  }
+  recheck();
+  const file = journal.manifest(data.run);
+  const finish = () => {
+    check(!metadata(path) && !metadata(tree) && !registry(repo, home).rows.some(row => same(row.path, path) || same(row.path, tree)),
+      "Checkout or registration remains.");
+    const retire = data.seal !== null;
+    data.phase = "done";
+    data.seal = null;
+    journal.save(data);
+    if (retire && metadata(file)) unlinkSync(file);
+  };
+  if (!metadata(path)) {
+    check(!registered && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location,
+      "Missing checkout without matching removal intent.");
+    finish();
+    return { phase: data.phase };
+  }
+  check(data.phase !== "done", "Completed checkout path reused.");
+  clean(data, path, registered, empty);
+  const pass = empty ? null : inspect(data, path, file, false, retry);
+  try {
+    recheck();
+    clean(data, path, registered, empty);
+    data.location = path;
+    data.phase = full ? (empty ? "finishing" : "removing") : (empty ? "empty" : "outputs");
+    journal.save(data);
+    pass?.remove();
+    recheck();
+    clean(data, path, registered, true);
+    if (!full) {
+      data.phase = "empty";
+      data.seal = null;
+      journal.save(data);
+      if (metadata(file)) unlinkSync(file);
+    } else {
+      if (registered) git(repo, "worktree", "remove", "--", tree);
+      else {
+        check(directory(path, new Scan(100, 3000)) === data.checkout, "Remnant changed.");
+        rmdirSync(path);
+      }
+      finish();
+    }
+    return { phase: data.phase, bytes: pass?.bytes ?? 0, files: pass?.files ?? 0, entries: pass?.entries ?? 0 };
+  } finally {
+    pass?.close();
+  }
+}
+
+function record(repo: string, home: string, journal: Store, input: Exclude<Evidence, Apply>) {
+  const state = registry(repo, home);
+  const { tree, branch, head } = input;
+  isolated(tree, state, home);
+  const parent = directory(dirname(tree), state.scan);
+  const checkout = directory(tree, state.scan);
+  const admin = live(state, tree, branch, head);
+  if (input.action === "begin") {
+    verifyOwner(journal.common, input);
+    for (const previous of journal.records()) {
+      check(previous.phase === "done" || previous.checkout !== checkout, "Checkout already has a run.");
+    }
+    const roots = input.disposable.map(name => {
+      const path = join(tree, name);
+      check(!metadata(path), "Pre-existing output: " + path);
+      return { name, path };
+    }).map(({ name, path }) => {
+      mkdirSync(path, { mode: 0o700 });
+      return { name, identity: directory(path, state.scan) };
+    });
+    const run = randomUUID();
+    journal.save({ id: input.id, tree, branch, head, task: input.task, authority: input.authority,
+      owner: input.owner, attempt: input.attempt, route: input.route, process: input.process,
+      version: 1, run, common: journal.identity, parent, checkout, admin, roots,
+      phase: "open", release: null, seal: null, location: tree });
+    return { run, phase: "open" };
+  }
+  const data = journal.read(input.run);
+  verifyOwner(journal.common, input, data);
+  check(parent === data.parent && checkout === data.checkout && admin === data.admin, "Run directory changed.");
+  data.head = head;
+  const file = journal.manifest(data.run);
+  if (input.action === "release") {
+    check(data.phase === "sealed" && head === input.pushedHead && metadata(file), "Seal and confirm the last push first.");
+    data.release = { pushedHead: head, pr: input.pr };
+    data.phase = "released";
+    journal.save(data);
+    return { run: data.run, phase: data.phase };
+  }
+  const capture = input.action === "seal";
+  check(data.phase === (capture ? "open" : "sealed"), "Unexpected seal state.");
+  if (capture) {
+    data.phase = "capturing";
+    journal.save(data);
+  }
+  const pass = inspect(data, tree, file, capture, false);
+  try {
+    data.phase = capture ? "sealed" : "open";
+    data.seal = capture ? pass.seal : null;
+    journal.save(data);
+    return { run: data.run, phase: data.phase, bytes: pass.bytes, files: pass.files, entries: pass.entries };
+  } finally {
+    pass.close();
+  }
+}
+
+export function cleanup(root: string, userHome: string, action: string, target: string | undefined, raw: unknown) {
+  const input = observations.parse(raw);
+  const repo = local.parse(root);
+  const home = local.parse(userHome);
+  const { primary, scan } = registry(repo, home);
+  check(input.action === action && input.id === candidateId(primary, input.tree) && !same(repo, input.tree), "Wrong candidate or operation.");
+  fresh(input);
+  const journal = store(primary, scan, input.action === "begin");
+  check(journal, "Missing cleanup journal.");
+  const unlock = journal.lock();
+  try {
+    fresh(input);
+    if (input.action !== "apply" && input.action !== "outputs") return record(repo, home, journal, input);
+    check(target, "Expected one candidate.");
+    const data = journal.read(input.run);
+    try {
+      verifyOwner(journal.common, input, data);
+      return apply(repo, home, input, data, journal, target);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Verification failed.";
+      throw new Error(reason + " Inspect " + JSON.stringify(remaining(repo, home, data, input)));
+    }
+  } finally {
+    unlock();
+  }
+}

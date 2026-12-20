@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { test } from "node:test";
+
+import { z } from "zod";
+
+import { run } from "../../cli/index.ts";
+import { openOwnershipLedger } from "../../server/routing/index.ts";
+import { inventory } from "../../server/worktrees/index.ts";
+import { commit, git, repository, temporaryFolder, write } from "./git-fixture.ts";
+
+function fixture() {
+  assert.ok(!Object.keys(process.env).some(name => /^GIT_(DIR|INDEX_FILE|WORK_TREE|COMMON_DIR|OBJECT_DIRECTORY)$/i.test(name)));
+  const home = temporaryFolder();
+  assert.equal(dirname(home), realpathSync.native(tmpdir()));
+  const repo = repository(home);
+  const tree = join(home, "runs", "atlas", "task");
+  git(repo, "worktree", "add", "-q", "-b", "task", tree);
+  commit(tree, { ".gitignore": "target/\nnode_modules/\n.env\n", "change": "new" });
+  const head = git(tree, "rev-parse", "HEAD").trim();
+  const candidate = inventory(repo, [], home).candidates.find(row => row.path === tree);
+  assert.ok(candidate);
+  const id = candidate.id;
+  const identity = { owner: "worker", attempt: "first", route: null };
+  const common = { task: "build", id, tree, branch: "refs/heads/task", head, authority: "original assignment", exclusive: true, ...identity };
+  const request = (action: string, extra: object, target = id) => {
+    const words = action === "apply" || action === "outputs"
+      ? ["sweep", "--apply", target, ...(action === "outputs" ? ["--outputs-only"] : [])]
+      : ["record", action];
+    const input = { ...common, action, observedAt: Date.now(), ...extra };
+    return { args: ["worktrees", ...words, "--repo", repo], options: { home, input: JSON.stringify(input) } };
+  };
+  const call = async (action: string, extra: object, expected = 0, target = id) => {
+    const { args, options } = request(action, extra, target);
+    const result = await run(args, options);
+    assert.equal(result.code, expected, result.stderr || result.stdout);
+    return result;
+  };
+  async function begin() {
+    const result = await call("begin", { disposable: ["target", "node_modules"] });
+    return z.object({ run: z.uuid() }).parse(JSON.parse(result.stdout));
+  }
+  function merge() {
+    git(repo, "update-ref", "refs/remotes/origin/task", head);
+    git(repo, "merge", "--squash", "task");
+    git(repo, "commit", "-qm", "feat: integrate");
+    const merge = git(repo, "rev-parse", "HEAD").trim();
+    git(repo, "update-ref", "refs/remotes/origin/main", merge);
+    git(repo, "update-ref", "-d", "refs/remotes/origin/task");
+    return { pr: "fixture/1", mergedHead: head, pushedHead: head, merge, base: "refs/remotes/origin/main", fetched: merge,
+      idle: true, processesExited: true, hostReleased: true, checked: [tree], treeReleased: true };
+  }
+  async function ready() {
+    const run = await begin();
+    write(tree, { "target/out": "hello" });
+    await call("seal", { ...run, writersExited: true });
+    const release = { ...run, pushedHead: head, pr: "fixture/1", writersExited: true };
+    await call("release", release);
+    return { ...run, ...merge() };
+  }
+  function detach() {
+    renameSync(join(repo, ".git/worktrees/task"), join(home, "registration"));
+    for (const name of [".git", ".gitignore", "change"]) unlinkSync(join(tree, name));
+    rmSync(join(tree, "docs"), { recursive: true });
+  }
+  return { home, repo, tree, head, call, begin, merge, ready, identity, request, detach };
+}
+
+test("squash after upstream deletion removes one sealed tree and retains branch and shared store", async () => {
+  const { home, tree, repo, head, call, begin, merge } = fixture();
+  const run = await begin();
+  write(home, { "store/package": "shared" });
+  linkSync(join(home, "store/package"), join(tree, "node_modules/package"));
+  symlinkSync(join(home, "store"), join(tree, "node_modules/link"), "junction");
+  await call("seal", { ...run, writersExited: true });
+  await call("release", { ...run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { ...run, ...merge() };
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+  assert.equal(git(repo, "rev-parse", "task").trim(), head);
+  assert.equal(readFileSync(join(home, "store/package"), "utf8"), "shared");
+  await call("apply", evidence);
+});
+
+test("pre-existing roots, unsealed runs, drift and substitution never authorize cleanup", async () => {
+  const { home, tree, repo, call, begin, head, merge } = fixture();
+  write(tree, { "target/private": "operator" });
+  await call("begin", { disposable: ["target"] }, 1);
+  renameSync(join(tree, "target"), join(home, "private"));
+  const run = await begin();
+  const seal = { ...run, writersExited: true };
+  write(tree, { "target/file": "first" });
+  await call("seal", seal);
+  await call("reopen", seal);
+  write(tree, { "target/file": "second" });
+  await call("release", { ...seal, pushedHead: head, pr: "fixture/1" }, 1);
+  await call("seal", seal);
+  await call("release", { ...seal, pushedHead: head, pr: "fixture/1" });
+  const evidence = { ...run, ...merge() };
+  await call("apply", { ...evidence, observedAt: 1 }, 1);
+  await call("apply", { ...evidence, mergedHead: "a".repeat(40) }, 1);
+  await call("apply", { ...evidence, fetched: head }, 1);
+  await call("apply", { ...evidence, hostReleased: false }, 1);
+  git(repo, "worktree", "lock", tree);
+  await call("apply", evidence, 1);
+  git(repo, "worktree", "unlock", tree);
+  write(tree, { "untracked": "keep" });
+  await call("apply", evidence, 1);
+  git(tree, "add", "untracked");
+  await call("apply", evidence, 1);
+  git(tree, "restore", "--staged", "untracked");
+  unlinkSync(join(tree, "untracked"));
+  write(tree, { ".env": "keep" });
+  await call("apply", evidence, 1);
+  assert.equal(readFileSync(join(tree, ".env"), "utf8"), "keep");
+  unlinkSync(join(tree, ".env"));
+  git(tree, "update-index", "--assume-unchanged", "change");
+  await call("apply", evidence, 1);
+  git(tree, "update-index", "--no-assume-unchanged", "change");
+  const file = join(repo, ".git/upshot/cleanup", run.run + ".json");
+  const original = readFileSync(file, "utf8");
+  writeFileSync(file, original.replace('"released"', '"removing"'));
+  await call("apply", evidence, 1);
+  writeFileSync(file, original);
+  renameSync(join(tree, "target"), join(tree, "saved"));
+  symlinkSync(join(home, "private"), join(tree, "target"), "junction");
+  renameSync(join(tree, "saved"), join(home, "saved"));
+  await call("apply", evidence, 1);
+  unlinkSync(join(tree, "target"));
+  mkdirSync(join(tree, "target"));
+  await call("apply", evidence, 1);
+  renameSync(join(tree, "target"), join(home, "empty"));
+  renameSync(join(home, "saved"), join(tree, "target"));
+  write(tree, { "target/file": "edited" });
+  await call("apply", evidence, 1);
+  assert.equal(readFileSync(join(tree, "target/file"), "utf8"), "edited");
+  assert.equal(readFileSync(join(home, "private/private"), "utf8"), "operator");
+  commit(tree, { "change": "unpushed" });
+  await call("apply", evidence, 1);
+  assert.ok(existsSync(join(tree, "change")));
+});
+
+test("routed cleanup requires the reconciled ledger owner, grant and token", async () => {
+  const { tree, repo, head, call, merge, identity } = fixture();
+  const ledger = openOwnershipLedger(join(repo, ".git"));
+  const revision = { commit: head, branch: "refs/heads/task", dirty: null, pr: { id: "fixture/1", head }, design: null };
+  const assignment = { id: "build", attemptId: "assigned", kind: "work", state: "started" } as const;
+  const grant = { source: "original assignment", task: "build", kind: "work", scope: null, revision, constraints: [] } as const;
+  const live = { revision, processesReconciled: true };
+  const initial = ledger.change({ operation: "begin", owner: "worker", expected: null, assignment,
+    authority: { ...grant, owner: "worker", operation: "begin" },
+    live: { ...live, initialOwner: { owner: "worker", attempt: "assigned", source: "dispatch" } } });
+  const route = { token: initial.token, attempt: "assigned" };
+  await call("begin", { disposable: [] }, 1);
+  const started = await call("begin", { route, disposable: [] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  await call("seal", { run, route, writersExited: true });
+  await call("release", { run, route, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { run, ...merge() };
+  const resumed = ledger.change({ operation: "resume", owner: "next", expected: initial.token,
+    assignment: { ...assignment, state: "completed" }, authority: { ...grant, owner: "next", operation: "resume" },
+    live: { ...live, outgoing: { owner: "worker", attempt: "assigned", state: "stopped", source: "harness" } } });
+  await call("apply", { ...evidence, route }, 1);
+  const previous = { ...identity, route, source: "harness", childrenExited: true, state: "reconciled" };
+  await call("apply", { ...evidence, owner: "next", attempt: "second", route: { ...route, token: resumed.token }, previous });
+  assert.ok(!existsSync(tree));
+});
+
+test("output-only retains Git, then full retry requires complete tracked content and registration", async () => {
+  const { tree, repo, ready, call } = fixture();
+  const evidence = await ready();
+  const { treeReleased, ...rest } = evidence;
+  assert.ok(treeReleased);
+  await call("outputs", { ...rest, shellOnly: true, directSinceCreation: true });
+  assert.ok(!existsSync(join(tree, "target")));
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  unlinkSync(join(tree, "change"));
+  await call("apply", evidence, 1);
+  git(tree, "restore", "change");
+  const marker = readFileSync(join(tree, ".git"));
+  unlinkSync(join(tree, ".git"));
+  await call("apply", evidence, 1);
+  writeFileSync(join(tree, ".git"), marker);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("recorded parent finds a renamed remnant, refuses reuse and recovers only after release", async () => {
+  const { home, tree, repo, ready, call, detach } = fixture();
+  const evidence = await ready();
+  detach();
+  const moved = tree + ".renamed";
+  renameSync(tree, moved);
+  const candidate = inventory(repo, [], home).candidates.find(row => row.path === moved);
+  assert.ok(candidate);
+  const recovery = { ...evidence, checked: [tree, moved] };
+  write(tree, { "operator": "keep" });
+  await call("apply", recovery, 1, candidate.id);
+  assert.ok(existsSync(join(tree, "operator")));
+  renameSync(tree, join(home, "operator"));
+  await call("apply", recovery, 0, candidate.id);
+  assert.ok(!existsSync(moved));
+  await call("apply", recovery, 0, candidate.id);
+});
+
+test("original path recovers and a newer run at that path survives replay", async () => {
+  const { tree, repo, ready, call, detach, begin } = fixture();
+  const evidence = await ready();
+  detach();
+  await call("apply", evidence);
+  git(repo, "worktree", "add", "-q", tree, "task");
+  await begin();
+  await call("apply", evidence, 1);
+  assert.ok(existsSync(join(tree, ".git")));
+});
+
+test("host rename without release protects the remaining files", async () => {
+  const { home, tree, repo, begin, merge, call, detach } = fixture();
+  const run = await begin();
+  const evidence = { ...run, ...merge() };
+  detach();
+  const moved = tree + ".removing-1";
+  renameSync(tree, moved);
+  const candidate = inventory(repo, [], home).candidates.find(row => row.path === moved);
+  assert.ok(candidate);
+  await call("apply", { ...evidence, checked: [tree, moved] }, 1, candidate.id);
+  assert.ok(existsSync(join(moved, "target")));
+});
+
+const command = pathToFileURL(join(import.meta.dirname, "../../cli/index.ts")).href;
+type Request = ReturnType<ReturnType<typeof fixture>["request"]>;
+function child(request: Request, interrupt = "") {
+  return ["--input-type=module", "-e", String.raw`
+    import fs from "node:fs";
+    import cp from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    ${interrupt}
+    syncBuiltinESMExports();
+    const { run } = await import(${JSON.stringify(command)});
+    const { args, options } = ${JSON.stringify(request)};
+    const result = await run(args, options);
+    if (result.code) console.error(result.stderr);
+    process.exitCode = result.code;
+  `];
+}
+function crash(request: Request, interruption: string) {
+  const result = spawnSync(process.execPath, child(request, interruption), { encoding: "utf8", windowsHide: true, timeout: 60_000 });
+  assert.equal(result.status, 73, result.stderr);
+}
+
+test("death during capture never publishes a seal", async () => {
+  const { tree, begin, request, head, call } = fixture();
+  const run = await begin();
+  write(tree, { "target/output": "keep" });
+  crash(request("seal", { ...run, writersExited: true }), 'const write = fs.writeFileSync; fs.writeFileSync = (fd,...args) => { if(typeof fd === "number") process.exit(73); return write(fd,...args); };');
+  await call("release", { ...run, writersExited: true, pushedHead: head, pr: "fixture/1" }, 1);
+  assert.ok(existsSync(join(tree, "target/output")));
+});
+
+test("crashed claimant releases the OS lock but only one proven successor can finish", async () => {
+  const { tree, ready, identity, request, call } = fixture();
+  const evidence = await ready();
+  const previous = { ...identity, state: "session-exited", source: "terminal", childrenExited: true };
+  const claimant = { owner: "second", attempt: "two", route: null };
+  crash(request("apply", { ...evidence, ...claimant, previous }), 'const unlink = fs.unlinkSync; fs.unlinkSync = path => { unlink(path); if(path.endsWith("out")) process.exit(73); };');
+  assert.ok(!existsSync(join(tree, "target/out")));
+  await call("apply", evidence, 1);
+  const next = { ...previous, ...claimant };
+  await call("apply", { ...evidence, previous: { ...next, childrenExited: false } }, 1);
+  write(tree, { "target/new": "operator" });
+  await call("apply", { ...evidence, previous: next }, 1);
+  assert.ok(existsSync(join(tree, "target/new")));
+  unlinkSync(join(tree, "target/new"));
+  const results = await Promise.all(["three", "four"].map(async owner => {
+    const contender = spawn(process.execPath, child(request("apply", { ...evidence, owner, attempt: owner, previous: next })), { windowsHide: true });
+    return z.number().parse((await once(contender, "exit"))[0]);
+  }));
+  assert.deepEqual(results.sort(), [0, 1]);
+  assert.ok(!existsSync(tree));
+});
+
+for (const point of ["before", "after"]) test("resume " + point + " ordinary Git removal", async () => {
+  const { tree, ready, request, call } = fixture();
+  const evidence = await ready();
+  crash(request("apply", evidence), 'const git = cp.execFileSync; cp.execFileSync = (cmd, args, opts) => { const removing = args.includes("remove"); if(removing && ' + JSON.stringify(point === "before") + ') process.exit(73); const result = git(cmd,args,opts); if(removing) process.exit(73); return result; };');
+  assert.equal(existsSync(tree), point === "before");
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("Windows executable handle blocks unlink and preserves retry evidence", { skip: process.platform !== "win32" }, async () => {
+  const { tree, begin, head, merge, call } = fixture();
+  const run = await begin();
+  const executable = join(tree, "target", "held.exe");
+  copyFileSync(process.execPath, executable);
+  await call("seal", { ...run, writersExited: true });
+  await call("release", { ...run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { ...run, ...merge() };
+  const held = spawn(executable, ["-e", "process.stdin.resume(); console.log('ready')"], { windowsHide: true });
+  try {
+    await once(held.stdout, "data");
+    const result = await call("apply", evidence, 1);
+    assert.match(result.stderr, /held\.exe/);
+    assert.ok(existsSync(executable));
+  } finally {
+    const ended = once(held, "exit");
+    held.stdin.end();
+    await ended;
+  }
+  await call("apply", evidence);
+});

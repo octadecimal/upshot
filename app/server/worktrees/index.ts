@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
 
 import { list } from "./git.ts";
+import { candidateId, directory, store } from "./journal.ts";
+export { cleanup } from "./cleanup.ts";
 import { key, local, metadata, protectedRoot, same, Scan } from "./paths.ts";
 
 type Registration = ReturnType<typeof list>["rows"][number];
@@ -96,7 +97,7 @@ function estimate(path: string, scan: Scan) {
 }
 
 function candidate(common: string, path: string, scan: Scan, git?: Registration) {
-  const id = createHash("sha256").update(key(common) + "\0" + key(path)).digest("hex");
+  const id = candidateId(common, path);
   const verified = git?.verified === true;
   const state = !git ? "unverified" : git.primary ? "primary" : "registered";
   const size = !git || verified ? estimate(path, scan) : {
@@ -119,6 +120,29 @@ export function inventory(checkout: string, folders: string[], userHome: string,
   const paths = new Set(rows.map((row) => key(row.path)));
   const issues: string[] = [];
   const remnants: string[] = [];
+  try {
+    const journal = store(primary, scan, false);
+    const byParent = new Map<string, Set<string>>();
+    if (journal) for (const data of journal.records()) {
+      if (data.phase === "done") continue;
+      const parent = dirname(data.tree);
+      if (directory(parent, scan) !== data.parent) throw new Error("Changed parent.");
+      const ids = byParent.get(parent) ?? new Set<string>();
+      ids.add(data.checkout);
+      byParent.set(parent, ids);
+    }
+    for (const [parent, ids] of byParent) {
+      for (const name of scan.children(parent)) {
+        const child = join(parent, name);
+        if (paths.has(key(child)) || scan.mounted(child) || !metadata(child)?.isDirectory()) continue;
+        if (!ids.has(directory(child, scan)) || repositoryAt(child)) continue;
+        paths.add(key(child));
+        remnants.push(child);
+      }
+    }
+  } catch {
+    issues.push("Recorded parent inspection incomplete. Check journal and directory identities.");
+  }
   for (const parent of new Map(parents.map((path) => [key(path), path])).values()) {
     if (protectedRoot(parent, home) || protectedRoot(parent, primary) || protectedRoot(parent, tmpdir())
       || key(basename(parent)) !== key(basename(primary))) {

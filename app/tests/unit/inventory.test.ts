@@ -21,12 +21,12 @@ function snapshot(home: string) {
   });
 }
 
-test("only capabilities and dry sweep are available", async () => {
+test("capabilities advertise explicit mutations and reject ambiguous commands", async () => {
   const home = temporaryFolder();
   const query = (...words: string[]) => run(["worktrees", ...words], { home, folder: build });
   const result = await query("capabilities");
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { operations: ["sweep"], dryRun: true });
+  assert.deepEqual(JSON.parse(result.stdout), { operations: ["sweep", "record"], dryRun: true, apply: true, outputsOnly: true, version: 1 });
   for (const words of [["record"], ["sweep", "--apply", "abc"], ["sweep", "--force"], ["capabilities", "--apply"]]) {
     assert.equal((await query(...words)).code, 2);
   }

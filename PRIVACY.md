@@ -1,7 +1,7 @@
 # Privacy policy
 
 Last changed: December 20, 2026 (UTC), for the dashboard inbox, task preview
-guidance, local worktree inventory, bounded offline dashboard Git reads, and
+guidance, local worktree inventory and removal, bounded offline dashboard Git reads, and
 the built plan and routing tools.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
@@ -45,10 +45,22 @@ selected provider. See
   reads local Git registration metadata and estimates logical file sizes in
   `target` and `node_modules` at checkout roots. With `--parent`, it also
   checks direct children of the specified repository-specific folder for
-  possible removal remnants. It reads file metadata for estimates and skips
+  possible removal remnants. It also checks recorded parents for matching
+  directory identities. It reads file metadata for estimates and skips
   links. Its local JSON output includes full paths, branch names and commit
   IDs. Keep it private. The command writes no records, publishes no
-  observations, contacts no remote and removes nothing.
+  observations, contacts no remote and removes nothing by default.
+- **Explicit worktree cleanup.** In builds with [record and apply](docs/worktree-cleanup.md),
+  these commands take private owner, process, revision and PR observations
+  on standard input. They read the local ownership ledger when routed,
+  inspect Git and disk, hash disposable files and use a temporary SQLite
+  index. Under the Git common directory, `upshot/cleanup` holds the writer
+  lock, signing key, run records and manifests of paths, identities, metadata,
+  link targets and hashes. Interrupted work can leave temporary files.
+  Recording creates new output directories. Explicit apply can unlink sealed
+  outputs and remove one verified checkout or remnant. Completion retains
+  the run record and retires its detailed manifest. Local progress and
+  errors can identify paths and Git entries. No remote is contacted.
 - **Rust worktree setup** links to local guidance on optional Cargo output
   paths. Projects own external build output, cache retention, and external
   services.
