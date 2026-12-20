@@ -101,7 +101,7 @@ test("a list that may lack tasks says which project was not read, and never that
   await openRunning(page, demo);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "No running task is known" })).toBeVisible();
-  await expect(main).toContainText("Project unavailable: Grove. Tasks for these projects are missing.");
+  await expect(main).toContainText("Project unavailable: Grove. Some activity may be missing.");
   await expect(main).toContainText("Relay. Only reported tasks are shown.");
   await expect(main).not.toContainText("could not be read.");
   await expect(main).toContainText("2 more tasks began and have not reported for an hour or more.");
