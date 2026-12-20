@@ -27,12 +27,17 @@ on an approved host after capacity and permissions checks.
 - Verify the intended packaged receiver build and Node runtime against
   their publisher's release or controlled build records. Follow
   [Requirements](../README.md#requirements). Stage both in
-  `/usr/local/lib/upshot-receiver/releases/<release-id>/` with the runtime under
-  `node/` and the installed package under `upshot/`. Keep the directory
+  `/usr/local/lib/upshot-receiver/releases/<release-id>/` with the verified
+  Node executable at `node/bin/node` and the installed package under
+  `upshot/`. Use regular files and directories throughout. Keep the tree
   tree administrator-owned, with no writable nodes for group or others.
   Point the administrator-owned `/usr/local/lib/upshot-receiver/current` symlink
   at that release. Allow disk space for the complete current, previous and
   incoming releases at the same time. No global Node or Upshot is needed.
+- Review any pending unrelated systemd changes before staging, activation
+  or a planned withdrawal. The system manager reloads unit definitions
+  after unit-file changes. Settle pending work with its owner before
+  running a planned operation that reloads the manager.
 
 ## Stage the account and units
 
@@ -81,10 +86,10 @@ release=$(realpath -e "$app/current") || refuse "Stage the verified runtime and 
 node=$release/node/bin/node
 entry=$release/upshot/tools/upshot.mjs
 [[ -x "$node" && -f "$entry" ]] || refuse "The staged release lacks Node or Upshot."
-version=$("$node" -p 'Number(process.versions.node.split(".")[0])')
+version=$(runuser -u nobody -- env -i HOME=/nonexistent PATH=/usr/bin:/bin \
+    "$node" -p 'Number(process.versions.node.split(".")[0])')
 [[ "$version" =~ ^[0-9]+$ ]] && (( version >= 24 )) ||
     refuse "The staged runtime does not meet the Upshot requirements."
-"$node" "$entry" dashboard --version
 
 mountpoint -q "$state" || refuse "Mount the dedicated state filesystem first."
 options=$(findmnt -n -o OPTIONS --mountpoint "$state")
@@ -160,6 +165,8 @@ systemd-sysusers "$src/upshot-receiver.sysusers"
 verify_account
 systemd-tmpfiles --create "$src/upshot-receiver.tmpfiles"
 verify_account
+runuser -u "$user" -- env -i HOME="$state/home" PATH=/usr/bin:/bin \
+    "$node" "$entry" dashboard --version
 install -d -m 0755 "$units"
 for name in "${names[@]}"; do
     install -m 0644 "$src/$name" "$units/$name"
@@ -171,10 +178,17 @@ done
 ```
 <!-- receiver-setup-end -->
 
-Verify both ports are closed. Use a temporary systemd unit with the same
-user, home and sandbox to run only `tailscale status --json` and
-`tailscale serve status --json`. Compare the results privately to the
-preflight. Discard the temporary unit after the check.
+Verify both ports are closed. In a private root terminal, prepare a
+temporary oneshot unit copied from the reviewed `[Service]` section.
+Keep the account, home, environment, cgroup controls and sandbox. Drop the
+socket, restart and failure dependencies and the receiver's `ExecStart`.
+Run only `tailscale status --json` and `tailscale serve status --json`,
+with output sent to a root-only file rather than the journal. Verify that
+the CLI is available in the unit's PATH and can reach its LocalAPI socket,
+normally under `/run/tailscale`. The service hides Tailscale's state
+directory, `/opt`, `/srv`, `/var/www` and user homes. Review any other
+host-specific path that would remain readable. Compare the results
+privately to the preflight and discard the temporary unit and output.
 
 ## Activate and administer
 
@@ -188,7 +202,9 @@ start limit and trigger persistent blocking.
 
 ```bash
 systemctl unmask upshot-receiver.socket upshot-receiver.service
-systemctl reset-failed upshot-receiver.socket upshot-receiver.service upshot-receiver-block.service
+for unit in upshot-receiver.socket upshot-receiver.service upshot-receiver-block.service; do
+    if systemctl is-failed --quiet "$unit"; then systemctl reset-failed "$unit"; fi
+done
 systemctl start upshot-receiver.service
 ```
 
@@ -206,6 +222,7 @@ receiver() {
 receiver status
 ```
 
+The service requires its effective cgroup settings before launching Node.
 Check the service's PID, command and cgroup against the expected build.
 On cgroup v2, the unit's `cpu.max` must cap it at half a core,
 `memory.high` must be 201326592, `memory.max` 268435456,
@@ -227,14 +244,15 @@ fails, proceed directly to the systemd block. Keep unverified access
 offline. The same operation handles a failed activation.
 
 ```bash
+systemctl disable --no-reload upshot-receiver.socket
 systemctl mask --now upshot-receiver.socket upshot-receiver.service
-systemctl disable upshot-receiver.socket
 systemctl is-enabled upshot-receiver.socket upshot-receiver.service
 systemctl show -p ActiveState -p MainPID upshot-receiver.service
 ss -H -ltn 'sport = :1023 or sport = :18240'
 ```
 
-Confirm both units report `masked`, the service has no PID, neither port
+Confirm the socket's boot enablement link is gone, both units report
+`masked`, the service has no PID, neither port
 listens, and a client request cannot reactivate either unit. Verify an
 unprivileged process cannot claim TCP 1023 while the socket is closed.
 Keep the masks and keep the port dedicated if any part of cleanup is

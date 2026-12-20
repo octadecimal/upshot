@@ -15,6 +15,16 @@ WorkingDirectory=/var/lib/upshot-receiver/home
 Environment=HOME=/var/lib/upshot-receiver/home PATH=/usr/local/bin:/usr/bin:/bin
 UnsetEnvironment=NODE_OPTIONS NODE_PATH LD_PRELOAD LD_LIBRARY_PATH
 Sockets=upshot-receiver.socket
+ExecStartPre=:/bin/sh -ec '\
+    IFS=: read -r hierarchy controllers path </proc/self/cgroup; \
+    test "$hierarchy" = 0; test -z "$controllers"; \
+    path=/sys/fs/cgroup$path; \
+    read -r quota period <"$path/cpu.max"; \
+    test "$quota" -gt 0; test "$((quota * 2))" -eq "$period"; \
+    read -r high <"$path/memory.high"; test "$high" = 201326592; \
+    read -r memory <"$path/memory.max"; test "$memory" = 268435456; \
+    read -r swap <"$path/memory.swap.max"; test "$swap" = 0; \
+    read -r tasks <"$path/pids.max"; test "$tasks" = 32'
 ExecStart=/usr/local/lib/upshot-receiver/current/node/bin/node /usr/local/lib/upshot-receiver/current/upshot/tools/upshot.mjs dashboard receiver serve --admin-port 18240 --device-port 1023
 Restart=on-failure
 RestartMode=direct
@@ -42,7 +52,7 @@ SystemCallArchitectures=native
 ReadWritePaths=/var/lib/upshot-receiver/home
 NoExecPaths=/var/lib/upshot-receiver/home /tmp /var/tmp
 TemporaryFileSystem=/tmp:rw,nosuid,nodev,noexec,size=8M,mode=1777 /var/tmp:rw,nosuid,nodev,noexec,size=8M,mode=1777
-InaccessiblePaths=-/dev/shm -/run/credentials -/run/user
+InaccessiblePaths=-/dev/shm -/run/credentials -/run/user -/opt -/srv -/var/www -/var/lib/tailscale
 CPUAccounting=yes
 CPUQuota=50%
 MemoryAccounting=yes

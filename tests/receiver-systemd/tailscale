@@ -8,6 +8,8 @@ import sys
 FIXTURE = Path("/run/upshot-receiver-fixture")
 HOME = Path(os.environ["HOME"])
 inode = (FIXTURE / "socket-inode").read_text().strip()
+if any(name in os.environ for name in ("LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES")):
+    sys.exit("Inherited systemd activation environment")
 for fd in Path("/proc/self/fd").iterdir():
     try:
         inherited = os.readlink(fd)

@@ -7,10 +7,10 @@ on:
       - "deployment/systemd/**"
       - "docs/receiver-systemd.md"
       - "tests/receiver-systemd/**"
-      - "app/cli/receiver/**"
-      - "app/server/receiver/**"
-      - "app/server/devices/**"
-      - "app/server/programs/**"
+      - "app/**"
+      - "assets/slice-browser/**"
+      - "tools/**"
+      - "package.json"
 
 permissions:
   contents: read

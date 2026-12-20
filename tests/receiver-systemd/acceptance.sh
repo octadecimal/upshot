@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Systemd acceptance failed at line %s\n" "$LINENO" >&2' ERR
 archive=$1 node_binary=$2 runner_temp=$3
 app=/usr/local/lib/upshot-receiver
 state=/var/lib/upshot-receiver
@@ -32,11 +33,12 @@ cleanup() {
         journalctl --no-pager -u "$socket" -u "$service" -u "$block" -n 70 || true
     fi
     if [[ -n ${holder:-} ]]; then kill "$holder" 2>/dev/null || true; fi
+    if [[ -n ${canary_pid:-} ]]; then systemctl stop upshot-receiver-canary.service || status=1; fi
+    if [[ -e "$units/$socket" ]]; then systemctl disable --no-reload "$socket" || status=1; fi
     systemctl mask --now "$socket" "$service" || status=1
     if [[ -e "$units/$block" ]]; then systemctl stop "$block" || status=1; fi
-    if [[ -e "$units/$socket" ]]; then systemctl disable "$socket" || status=1; fi
     rm -f "$units/$socket" "$units/$service" "$units/$block" \
-        "/run/systemd/system/$service.d/fixture.conf"
+        "/run/systemd/system/$service.d/fixture.conf" "/run/systemd/system/$service.d/limit-fixture.conf"
     systemctl unmask "$socket" "$service" || status=1
     systemctl daemon-reload || status=1
     if mountpoint -q "$state"; then umount "$state" || status=1; fi
@@ -146,8 +148,16 @@ systemctl daemon-reload
 
 activate_socket() {
     systemctl unmask "$socket" "$service"
-    systemctl reset-failed "$socket" "$service" "$block"
+    for unit in "$socket" "$service" "$block"; do
+        [[ $(systemctl show -p LoadState --value "$unit") == loaded ]]
+        if systemctl is-failed --quiet "$unit"; then systemctl reset-failed "$unit"; fi
+    done
     systemctl start "$socket"
+}
+withdraw() {
+    systemctl disable --no-reload "$socket"
+    systemctl mask --now "$socket" "$service"
+    [[ ! -L "/etc/systemd/system/sockets.target.wants/$socket" ]]
 }
 receiver() {
     runuser -u "$user" -- env -i HOME="$home" PATH=/usr/bin:/bin \
@@ -173,6 +183,22 @@ load() {
     RECEIVER_CGROUP="$cgroup" "$node_binary" "$test_root/load.mts" "$1" "$work" "$home" "$fixture"
 }
 
+systemd-run --unit=upshot-receiver-canary.service /usr/bin/sleep 300
+canary_pid=$(systemctl show -p MainPID --value upshot-receiver-canary.service)
+[[ "$canary_pid" != 0 ]]
+
+# This host has working controllers. A bad effective limit must still
+# reject activation and produce the same persistent block.
+printf '[Service]\nMemoryMax=infinity\n' > "/run/systemd/system/$service.d/limit-fixture.conf"
+systemctl daemon-reload
+activate_socket
+python3 "$test_root/check-port.py" "$device_port" listening
+wait_for masked
+wait_for closed
+offline
+rm "/run/systemd/system/$service.d/limit-fixture.conf"
+systemctl daemon-reload
+
 activate_socket
 systemctl enable "$socket"
 ! systemctl is-active --quiet "$service"
@@ -195,16 +221,24 @@ receiver preview owner@example.test --acknowledge-outbound
 grep -Fx 'status --json' "$home/fixture-status-calls"
 grep -Fx 'serve status --json' "$home/fixture-status-calls"
 [[ ! -e "$home/inherited-device-socket" ]]
-printf 'Startup memory peak: %s bytes\n' "$(<"/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")/memory.peak")"
+cgroup=/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")
+cpu_usec() { awk '$1 == "usage_usec" {print $2}' "$cgroup/cpu.stat"; }
+printf 'Startup: cpu_us=%s memory_peak_bytes=%s task_count=%s\n' \
+    "$(cpu_usec)" "$(<"$cgroup/memory.peak")" "$(<"$cgroup/pids.current")"
+before_idle=$(cpu_usec)
 sleep 2
-printf 'Idle memory: %s bytes\n' "$(<"/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")/memory.current")"
+printf 'Idle (2s): cpu_us=%s memory_bytes=%s task_count=%s\n' \
+    "$(($(cpu_usec) - before_idle))" "$(<"$cgroup/memory.current")" "$(<"$cgroup/pids.current")"
 load load
 [[ ! -e "$home/inherited-device-socket" ]]
 
 receiver off
-systemctl mask --now "$socket" "$service"
-systemctl disable "$socket"
+withdraw
 offline
+systemctl daemon-reexec
+offline
+grep -Fq 'http://127.0.0.1:1023' "$fixture/serve.json"
+[[ $(systemctl show -p MainPID --value upshot-receiver-canary.service) == "$canary_pid" ]]
 
 # Both releases use the candidate package. The release-slot switch and
 # subsequent rollback must preserve the current home and identity.
@@ -222,7 +256,7 @@ for slot in test-b test-a; do
     [[ $(receiver status | grep '^Local receiver identity: ') == "$identity" ]]
     verify_limits
     if [[ "$slot" == test-a ]]; then load rollback; fi
-    systemctl mask --now "$socket" "$service"
+    withdraw
     offline
 done
 
@@ -274,4 +308,11 @@ kill -KILL "$(main_pid)"
 wait_for masked
 wait_for closed
 offline
+rm "$units/$socket" "$units/$service" "$units/$block"
+systemctl daemon-reload
+offline
+[[ -f "$home/.upshot-dashboard/app/machines.json" ]]
+[[ $(systemctl show -p MainPID --value upshot-receiver-canary.service) == "$canary_pid" ]]
+systemctl stop upshot-receiver-canary.service
+unset canary_pid
 printf 'Systemd socket activation, descriptor isolation, limits, release switch, rollback and fail-closed withdrawal passed.\n'
