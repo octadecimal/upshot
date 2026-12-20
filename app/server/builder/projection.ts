@@ -13,7 +13,7 @@ import { timeSchema } from "../../shared/values.ts";
  */
 
 type Fields = Readonly<Record<string, unknown>>;
-const storedTaskSchema = taskSchema.omit({ machine: true, reporter: true, machineGroup: true, expiresAt: true, planKey: true });
+const storedTaskSchema = taskSchema.omit({ machine: true, reporter: true, machineGroup: true, machineExpiresAt: true, expiresAt: true, planKey: true });
 
 /** Takes only the contract's fields and gives each missing one its empty value. */
 function pick<Shape extends z.ZodRawShape>(schema: z.ZodObject<Shape>, fields: Fields): z.infer<z.ZodObject<Shape>> {

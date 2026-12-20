@@ -90,6 +90,7 @@ function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string |
     harness: null, model: null, subscription: null, rationale: null, learning: null, poolIds: [],
   };
   return { ...task, role, state: row.state, active: true, evidence: "current", machine: row.machine, reporter: row.reporter, machineGroup: row.group,
+    machineExpiresAt: row.machineExpiresAt === undefined ? undefined : Math.floor(row.machineExpiresAt),
     ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md" }),
     expiresAt: Number.isFinite(row.expiresAt) ? Math.max(0, Math.floor(row.expiresAt)) : undefined,
     reportedAt: new Date(row.observedAt).toISOString(),

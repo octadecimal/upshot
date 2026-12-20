@@ -32,6 +32,7 @@ export interface CombinedWork {
   observedAt: number;
   startedAt: number | undefined;
   expiresAt: number;
+  machineExpiresAt?: number | undefined;
 }
 
 function owner({ source, row }: Evidence): string {
@@ -49,11 +50,6 @@ function matches({ source, row }: Evidence, sample: Sample): boolean {
     return sample.execution.source === "environment" && sample.execution.key === row.execution.key;
   }
   return true;
-}
-
-function distinct(items: readonly string[]): string | null {
-  const [one] = items;
-  return one !== undefined && items.every(item => item === one) ? one : null;
 }
 
 function deadline(source: ActivitySource, observedAt: number, lifetime: number): number {
@@ -119,7 +115,10 @@ export class CombinedActivity {
     const candidates = Map.groupBy(assignments, ({ row }) => row.t3Key);
     const endings = Map.groupBy(this.#terminals.values(), ({ row }) => row.t3Key);
     const published = Map.groupBy(this.#published.values(), ({ row }) => row.t3Key);
-    const environment = Map.groupBy(fresh.flatMap(source => source.report.environments.map(key => ({ key, source }))), row => row.key);
+    const environment = Map.groupBy(fresh.flatMap(source => source.report.environments.flatMap(row => {
+      const expiresAt = deadline(source, row.observedAt, MINUTE);
+      return expiresAt > at ? [{ key: row.key, source, expiresAt }] : [];
+    })), row => row.key);
     const claimed = new Set<Sample>();
     const work: CombinedWork[] = [];
     for (const evidence of assignments) {
@@ -134,15 +133,16 @@ export class CombinedActivity {
         ? group(source.id, { runKey: row.runKey, sliceRef: row.reference.key }) : undefined;
       const expiry = deadline(source, row.observedAt, HOUR);
       const bound = row.execution.source === "environment" ? environment.get(row.execution.key) ?? [] : [];
-      const machine = row.execution.source === "reporter" ? source.name : match?.machine
-        ?? distinct(bound.map(({ source }) => source.name));
+      const verified = bound.length === 1 ? bound[0] : undefined;
+      const machine = row.execution.source === "reporter" ? source.name : match?.machine ?? verified?.source.name ?? null;
       const conflict = row.t3Key !== undefined && peers.some(sample => matches(evidence, sample)) && !match;
       const owners = new Set((row.t3Key === undefined ? [] : candidates.get(row.t3Key) ?? [])
         .filter(candidate => !candidate.retired).map(owner));
       if (conflict || bound.length > 1 || (owners.size > 1 && !match)) continue;
       if (row.kind === "current" && expiry > at) {
         work.push({ key: row.assignmentKey, source: source.id, reporter: source.name, group: runGroup, reference: row.reference, role: row.role, state: row.state,
-          machine, observedAt: row.observedAt, startedAt: row.startedAt, expiresAt: expiry });
+          machine, machineExpiresAt: row.execution.source === "reporter" ? undefined : match?.expiresAt ?? verified?.expiresAt,
+          observedAt: row.observedAt, startedAt: row.startedAt, expiresAt: expiry });
       } else if (match) {
         work.push({ key: row.assignmentKey, source: source.id, reporter: source.name, group: runGroup, reference: row.reference, role: row.role, state: match.state,
           machine: match.machine, observedAt: row.observedAt, startedAt: undefined,

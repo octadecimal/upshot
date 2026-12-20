@@ -271,6 +271,9 @@ export class LiveData {
     for (const { data } of currentSections()) {
       if (!("sharing" in data) || !data.sharing) continue;
       const { waits, sources, receiver } = data.sharing;
+      for (const row of data.tasks ?? []) {
+        if (row.machineExpiresAt !== undefined && row.machineExpiresAt > now) next = Math.min(next, row.machineExpiresAt);
+      }
       for (const value of [...waits, ...sources, ...data.tasks ?? [], ...receiver ? [receiver] : []]) {
         if (value.expiresAt !== undefined && value.expiresAt > now) next = Math.min(next, value.expiresAt);
       }

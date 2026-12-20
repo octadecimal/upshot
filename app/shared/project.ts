@@ -48,6 +48,7 @@ export const taskSchema = z.object({
   machine: z.string().nullable().optional(),
   reporter: z.string().optional(),
   machineGroup: z.string().optional(),
+  machineExpiresAt: countSchema.optional(),
   expiresAt: countSchema.optional(),
   planKey: planNameSchema.optional(),
 });
@@ -204,12 +205,15 @@ export function overviewOf(projects: readonly ProjectSection[]): OverviewSection
 export function expireProjectActivity(project: ProjectSection, now: number): ProjectSection {
   const sharing = project.sharing;
   if (!sharing) return project;
-  const tasks = project.tasks?.filter(row => row.expiresAt === undefined || row.expiresAt > now) ?? [];
+  const previous = project.tasks ?? [];
+  const tasks = previous.filter(row => row.expiresAt === undefined || row.expiresAt > now)
+    .map(row => row.machineExpiresAt !== undefined && row.machineExpiresAt <= now && row.machine !== null
+      ? { ...row, machine: null } : row);
   const waits = sharing.waits.filter(row => row.expiresAt > now);
   const sources = sharing.sources.map(row => row.expiresAt !== undefined && row.expiresAt <= now && row.status !== "offline"
     ? { ...row, status: "offline" } : row);
   const receiver = sharing.receiver && sharing.receiver.expiresAt > now ? sharing.receiver : null;
-  if (tasks.length === (project.tasks?.length ?? 0) && waits.length === sharing.waits.length
+  if (tasks.length === previous.length && tasks.every((row, i) => row === previous[i]) && waits.length === sharing.waits.length
       && receiver === sharing.receiver && sources.every((row, i) => row === sharing.sources[i])) return project;
   const next = { ...sharing, waits, receiver, sources };
   return project.state === "available"

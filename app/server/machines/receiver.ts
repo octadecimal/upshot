@@ -32,6 +32,7 @@ interface Report {
 function evidenceFits(report: ActivityReport, limit: number): boolean {
   return report.assignments.every(row => row.observedAt <= limit)
     && report.samples.every(row => row.observedAt <= limit)
+    && report.environments.every(row => row.observedAt <= limit)
     && report.transitions.every(row => row.at <= limit);
 }
 interface Session { channel: Channel | null; client: string; scope: string; unverified: boolean; origin: string; until: number }

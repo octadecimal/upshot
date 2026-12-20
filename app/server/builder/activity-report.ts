@@ -155,11 +155,14 @@ export function readLocalActivity(input: LocalActivity): { report: ActivityRepor
     const checked = sampleSchema.safeParse(row).data;
     return checked ? [checked] : [];
   });
-  const environments = new Set<string>();
+  const environments = new Map<string, number>();
   for (const { attemptId, observedAt, state, executionEnvironment, crossEnvironmentParent, sessionKey } of
     currentActivitySamples(checkedSamples, input.checkouts, now)) {
     const t3Key = activityKey(key, "t3-attempt", attemptId);
-    if (executionEnvironment !== undefined) environments.add(activityKey(key, "environment", executionEnvironment));
+    if (executionEnvironment !== undefined) {
+      const environment = activityKey(key, "environment", executionEnvironment);
+      environments.set(environment, Math.max(observedAt, environments.get(environment) ?? 0));
+    }
     // A foreign delegation sample can confirm an exact assignment, but cannot create independent work.
     if (!crossEnvironmentParent) ids.set(t3Key, "t3-" + sessionKey.slice(0, 16));
     const execution: ActivitySample["execution"] = executionEnvironment === undefined ? { source: "reporter" }
@@ -170,7 +173,7 @@ export function readLocalActivity(input: LocalActivity): { report: ActivityRepor
     }
   }
   const report = activityReportSchema.parse({
-    version: 1, grantId, assignments, transitions, environments: [...environments],
+    version: 1, grantId, assignments, transitions, environments: [...environments].map(([key, observedAt]) => ({ key, observedAt })),
     samples: joinSamples(assignments, [...samples.values()]),
     readHealth: project.assignmentsReadFailed ? "partial" : "ok",
     sampleHealth: suppliedSamples.length === checkedSamples.length ? sampleHealth : "failed",

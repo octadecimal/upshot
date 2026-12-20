@@ -43,7 +43,7 @@ export const sampleHealthSchema = z.enum(["disabled", "unread", "ok", "failed"])
 export const activityReportSchema = z.strictObject({
   version: z.literal(1), grantId: grant, readHealth: z.enum(["ok", "partial"]),
   sampleHealth: sampleHealthSchema,
-  environments: z.array(hashSchema),
+  environments: z.array(z.strictObject({ key: hashSchema, observedAt: countSchema })),
   assignments: z.array(assignments), samples: z.array(sample), transitions: z.array(transition),
 }).refine(report => report.assignments.every(row => row.kind === "suppression" || (row.firstObservedAt <= row.observedAt
   && (row.kind !== "current" || row.startedAt === undefined || row.startedAt <= row.observedAt)))
