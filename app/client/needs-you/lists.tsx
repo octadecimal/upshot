@@ -10,7 +10,7 @@ import { clockTime, Icon, ProviderMark, ReplyMark, shortDuration } from "../ui/i
 import { CloseButton } from "./outcome.tsx";
 import { agentName, commentLink, placeOf, questionLink, replyText, Tag, Where } from "./parts.tsx";
 import { changedAt, type Listed } from "./situation.ts";
-import { agentPresence, askedAt, inOrder } from "./words.ts";
+import { agentPresence, inOrder } from "./words.ts";
 
 /** What a phone's card and a desktop's row show of one thing that waits for the person. */
 interface Need {
@@ -33,7 +33,7 @@ function useNeeds({ questions, plans, chat }: NeedsYou, projects: readonly Proje
     const { id, provider, previous, text, answerIn } = question;
     const agent = agentName(provider);
     const isIdle = agentPresence(question, projects.find((project) => project.id === question.projectId)) === "idle";
-    const age = now - Date.parse(askedAt(question));
+    const age = now - Date.parse(question.askedAt);
     const common = { key: id, to: linkOf(question), text, time: age < 60_000 ? "now" : shortDuration(age), where: <><ProviderMark provider={provider} /><Where place={placeOf(question, projects)} /></> };
     if (answerIn === "chat") return { ...common, kind: "chat", isUrgent: false, foot: `Answer in ${provider === "other" ? "the agent" : agent}'s chat`, action: "Read" };
     const foot = isIdle ? `${agent} is idle and reads it at its next run` : `${agent} waits for your answer`;

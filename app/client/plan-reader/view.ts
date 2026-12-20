@@ -24,7 +24,7 @@ export interface View {
   /** Set on a phone, where a tap anywhere on a paragraph chooses it. */
   tap: ((id: string) => void) | null;
   /** The open question of each slice that has one, by the slice's reference. */
-  questions: ReadonlyMap<string, string>;
+  questions: ReadonlyMap<string, { id: string; label: string }>;
 }
 
 /** The comments that show at a paragraph, with those on text near it that is gone. */

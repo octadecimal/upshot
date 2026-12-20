@@ -98,7 +98,7 @@ function PlanCard({ project, versions: [version, ...others], needs, comments }: 
   return (
     <Link className="flex flex-col gap-2 rounded-[1.25rem] border border-edge bg-surface px-4 py-3.5" to={linkTo("/plan", { project: project.id, plan, worktree: source.kind === "worktree" ? source.id : null })}>
       <h3 className="font-semibold">{title}</h3>{" "}
-      <span className="flex items-center gap-2.5 text-compact text-sub"><Pips slices={slices} /><span className="flex-1">{progress}</span><Icon className="size-4 text-dim" name="forward" /></span>{" "}
+      <span className="flex items-center gap-2.5 text-compact text-sub"><Pips projectId={project.id} slices={slices} /><span className="flex-1">{progress}</span><Icon className="size-4 text-dim" name="forward" /></span>{" "}
       <span className="flex flex-wrap gap-1.5 empty:hidden">
         {isNew ? <Tag tone="border-sky/45 text-sky">New plan</Tag> : null}
         {questions === 0 ? null : <Tag tone="border-amber/45 text-amber">{plural(questions, "question")}</Tag>}

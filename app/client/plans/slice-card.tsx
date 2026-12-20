@@ -41,7 +41,7 @@ export function SliceCard({ slice, view, isShown }: CardProps) {
       <header>
         <p className="font-mono text-xs text-dim phone:hidden">{ref}</p>
         <h2 ref={heading} className="mt-0.5 text-base/snug font-semibold" tabIndex={-1}>{title}</h2>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1"><StatusTag slice={slice} tasks={project.tasks} /><span className="text-sub">{project.plans.find(({ name }) => name === plan)?.title ?? plan}</span></p>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1"><StatusTag project={project} slice={slice} /><span className="text-sub">{project.plans.find(({ name }) => name === plan)?.title ?? plan}</span></p>
       </header>
       {isShown ? null : <Hidden slice={slice} view={view} />}
       {summary === "" ? null : <p className="whitespace-pre-line">{summary}</p>}

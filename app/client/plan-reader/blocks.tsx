@@ -134,7 +134,7 @@ function SliceCard({ block, header, view }: { block: Extract<Block, { type: "hea
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-x-4">
             <Heading block={block} className="min-w-0 flex-1 text-[0.9375rem]/[1.4] phone:text-[1.0625rem]/[1.35]" view={view}><span className="label block">Slice {slice.id} </span>{slice.title}</Heading>
-            <p className="mt-3 text-xs font-semibold text-sub phone:mt-0 phone:w-full phone:text-compact">{status}</p>
+            <p className="mt-3 text-xs font-semibold text-sub phone:mt-0 phone:w-full phone:text-compact">{question?.label ?? status}</p>
           </div>
           <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs phone:text-compact">
             <div className="flex flex-wrap gap-x-1.5">
@@ -145,7 +145,7 @@ function SliceCard({ block, header, view }: { block: Extract<Block, { type: "hea
           </dl>
           {question === undefined && !isPhone ? null : (
             <p className="mt-1.5 flex flex-wrap gap-x-4 text-xs font-semibold phone:mt-1 phone:text-compact">
-              {question === undefined ? null : <Link className={`${action} text-amber`} to={linkTo("/question", { project, question })}><Icon name="inbox" />Open question</Link>}
+              {question === undefined ? null : <Link className={`${action} text-amber`} to={linkTo("/question", { project, question: question.id })}><Icon name="inbox" />Open question</Link>}
               {isPhone ? <Link className={`${action} text-mint`} to={linkTo("/slice", { project, slice: slice.ref })}><Icon name="pulse" />Live status of this slice</Link> : null}
             </p>
           )}
