@@ -225,6 +225,7 @@ function endTree(child: ChildProcess, folder: string): void {
 export interface GitOptions {
   maxBuffer?: number;
   timeout?: number;
+  repositoryOnly?: boolean;
 }
 
 const OFFLINE_GIT = [
@@ -237,18 +238,23 @@ const GIT_BUFFER = 32 * 1024 * 1024;
 
 const GIT_DEADLINE = 3000;
 
-function gitEnvironment(): NodeJS.ProcessEnv {
+function gitEnvironment(repositoryOnly = false): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
   env["GIT_NO_LAZY_FETCH"] = "1";
   env["GIT_OPTIONAL_LOCKS"] = "0";
   env["GIT_TERMINAL_PROMPT"] = "0";
+  if (repositoryOnly) {
+    env["GIT_CONFIG_NOSYSTEM"] = "1";
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null";
+    env["GIT_ALLOW_PROTOCOL"] = "";
+  }
   return env;
 }
 
 function gitOptions(input: Buffer | undefined, options: GitOptions): ExecFileSyncOptions {
   const { maxBuffer = GIT_BUFFER, timeout } = options;
   return {
-    env: gitEnvironment(),
+    env: gitEnvironment(options.repositoryOnly),
     ...(input === undefined ? {} : { input }),
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
     windowsHide: true,

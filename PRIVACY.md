@@ -1,7 +1,8 @@
 # Privacy policy
 
 Last changed: December 20, 2026 (UTC), for the dashboard inbox, task preview
-guidance, bounded offline dashboard Git reads, and the built plan and routing tools.
+guidance, local worktree inventory, bounded offline dashboard Git reads, and
+the built plan and routing tools.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -40,6 +41,14 @@ selected provider. See
   outcomes or when you use a learning command.
 - **The skills** are instructions to the agent in your harness. They are
   text, and they run nothing by themselves.
+- **Worktree inventory.** In builds that advertise it, `worktrees sweep`
+  reads local Git registration metadata and estimates logical file sizes in
+  `target` and `node_modules` at checkout roots. With `--parent`, it also
+  checks direct children of the specified repository-specific folder for
+  possible removal remnants. It reads file metadata for estimates and skips
+  links. Its local JSON output includes full paths, branch names and commit
+  IDs. Keep it private. The command writes no records, publishes no
+  observations, contacts no remote and removes nothing.
 - **Rust worktree setup** links to local guidance on optional Cargo output
   paths. Projects own external build output, cache retention, and external
   services.

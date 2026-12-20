@@ -9,6 +9,7 @@ import { inboxCommand } from "./inbox/index.ts";
 import { dashboardCommand } from "./dashboard/index.ts";
 import { quotaCommand } from "./quota/index.ts";
 import { startupCommand } from "./startup/index.ts";
+import { worktreesCommand } from "./worktrees/index.ts";
 
 export * from "../server/routing/index.ts";
 
@@ -49,6 +50,7 @@ const COMMANDS: readonly (readonly [words: string, command: Command])[] = [
   ["dashboard", dashboard],
   ["inbox", inboxCommand],
   ["quota", quotaCommand],
+  ["worktrees", worktreesCommand],
 ];
 
 /** Runs a command that `tools/upshot.mjs` hands over, given every argument after `upshot`. */
