@@ -1,6 +1,6 @@
 # Dashboard inbox
 
-Use the same local commands in Claude Code, Codex and Antigravity. Run
+Use the same local commands in every supported host. Run
 `node <active-plugin-root>/tools/upshot.mjs inbox …` when `upshot` is not on
 the path. The project must already be registered. The commands use the local
 inbox and can work while the dashboard server is stopped.
@@ -74,9 +74,13 @@ upshot inbox withdraw --key FILE --id QUESTION [--answered-in-chat]
 ```
 
 All forms accept `--folder PATH` to name the checkout when it differs from the
-current directory. For a new session use `--provider` with `claude`, `codex`,
-`antigravity` or `other`. Use `--key` on subsequent calls. `take` requires a
-key, a plan name, or both. The `.md` ending on a plan name is optional.
+current directory. For a new session use the inbox name on the
+[`claude-code.md`](providers/claude-code.md#inbox-session),
+[`codex.md`](providers/codex.md#inbox-session) or
+[`antigravity.md`](providers/antigravity.md#inbox-session) page with `--provider`,
+or use `--provider other` for an unlisted host. Use `--key` on subsequent
+calls. `take` requires a key, a plan name, or both. The `.md` ending on a plan
+name is optional.
 `ask` and `revise` accept a JSON file or `--input -` for standard input.
 Use a private temporary file if standard input is unavailable.
 
@@ -104,18 +108,24 @@ The inbox verbs return JSON on stdout. Read `result` and the exit status.
 - **1** means failed or unsaved. A blocked private directory can report
   “PATH must be a folder that only you can use.”
 - **2** means wrong call or invalid input. A wrong call includes command
-  usage. A missing verb in the built dispatcher reports
+  usage. For example, an out-of-range wait reports “--wait takes a number of
+  seconds, at most 540.” A missing verb in the built dispatcher reports
   “Upshot dashboard … does not have `upshot inbox …`.” on stderr instead.
 - **3** means nothing waiting. “Nothing is waiting, and no question of this
   session is open in the dashboard.” means there is nothing to wait for.
   “Nothing is waiting yet. The person may still reply or comment.” leaves
   the question or comment pickup open.
-- **4** means conflict. Reconcile state before retrying.
+- **4** means conflict. Reconcile state before retrying. For example, a
+  withdrawal or revision after pickup reports `picked-up` with “The reply to
+  this question was already picked up. Finish that instead.”
 - **5** means not allowed or not found. `not-registered` reports “This folder
   belongs to no registered project, or to more than one. Ask in chat, or
   register it with `upshot dashboard register`.” Use chat for this session.
-  A `wrong-key` means the key file does not match a session here or was lost.
-  A new ask without `--key` starts a session if a dashboard ask is still needed.
+  `no-plan` reports “This checkout has no plan with that name in docs/plans/.”
+  If the key file was lost, `wrong-key` reports “That is not the key file of a
+  session here, or it is lost. Ask again without --key to start a new session.
+  The person can dismiss what the old one asked.” Start a new session only
+  if a dashboard question still needs asking.
 
 ## Quota for routing
 

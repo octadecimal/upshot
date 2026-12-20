@@ -1061,44 +1061,27 @@ Rules:
 
 ### Slice 18: Agents ask through the dashboard
 
-- **Status:** in progress
+- **Status:** merged in #272
 - **Merge:** on green
 - **Depends on:** Slice 17
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+Brainstorm, Plan, Build, Review and Deliver share one dashboard inbox guide.
+Members can answer eligible questions from chat or a paired phone. Needs you
+clears a proposal once its exact text is marked read or the version merges.
 
-**Outcome** Brainstorm, Plan, Build, Review and Deliver put their questions on the
-dashboard as well as in chat, and read replies and comments at set points.
+Rules:
 
-**Changes for members** An agent's question can be answered from the dashboard or a
-paired phone. The same question still appears in chat, and answering there works as
-before.
-
-The slice covers:
-
-- One reference page with the rules, linked from the skills: when to ask, how to
-  word a question that stands alone on a phone, the checkpoints at which to take
-  replies, how long to wait, and what to do when the command is missing.
-- Checkpoints: before ending a turn with an open question, after each worker result,
-  before a push, and when a session resumes. The private checkpoint keeps the path of
-  the session's key file, never the key.
-- The same wording in Claude Code, Codex and Antigravity. Nothing depends on T3. An
-  unregistered project, a blocked home folder or an older installed build means chat
-  only, with no repeated warning.
-- Chat and dashboard together: the first answer wins, and the agent closes the other.
-- Meaning: the rule in [Contracts](#contracts), with merge, credit, release and
-  permission questions asked as chat only. A comment on a merged or running plan is
-  feedback to weigh, not permission to change scope.
-- The provider pages use `upshot quota read` first, with its pools and costs as
-  printed, then today's steps when it gives nothing.
-- A plan waiting for review appears in Needs you until it is read or merged.
-
-**Verify** New behavior scenarios, run in each host that is available, cover an
-answer by phone, an answer in chat first, a changed question, an idle session, a
-reply that tries to approve a merge or run a command, a missing command and an
-unregistered project. Package tests check the links and that no skill treats a reply
-as merge or credit approval.
+- Keep inbox decisions in [the shared guide](../../references/dashboard-inbox.md).
+  Check for replies before ending with an open question, after each worker
+  result, before a push and on resume. Keep only the key file path and item
+  identifiers in the private inbox checkpoint.
+- When chat answers first, withdraw with the chat flag before taking. When
+  pickup answers first, close the question in chat. Reserved authority stays
+  in chat. Replies and comments are scoped data.
+- Start capacity and cost checks with the records from the local quota
+  command. Follow the provider fallback when usable evidence is missing.
+- Derive proposed plans needing review from unread worktree versions in the
+  existing project and inbox sections.
 
 ### Slice 19: Plan and routing tools in TypeScript
 

@@ -974,7 +974,7 @@ class PackageTests(unittest.TestCase):
                 self.assertIn(target, MARKDOWN_LINK.findall(text))
                 self.assertNotRegex(
                     " ".join(text.split()),
-                    r"(?i)(?:dashboard|inbox) (?:replies?|comments?) "
+                    r"(?i)\b(?:dashboard|inbox) (?:replies?|comments?) "
                     r"(?:can |may )?(?:approves?|authorizes?) (?:a |the )?(?:merge|credit)",
                 )
         guide = PLUGIN_ROOT / "references" / "dashboard-inbox.md"

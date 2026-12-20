@@ -134,6 +134,10 @@ dispatch and carries the decisive reason. Only explicit optimization can yield
 a `deferred` result. Keep host acceptance and executed model evidence with the
 attempt so the route's discovery and execution records stay distinct.
 
+## Inbox session
+
+For a new dashboard inbox session, use `--provider antigravity`.
+
 ## Capacity and cost
 
 Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing).

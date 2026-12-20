@@ -86,6 +86,10 @@ and on T3 Code routes whose `orchestrator_capabilities` provider entry reports
 `driverKind: "codex"`, while keeping native Codex and T3 `harness` and
 `providerInstance` values distinct.
 
+## Inbox session
+
+For a new dashboard inbox session, use `--provider codex`.
+
 ## Capacity and cost
 
 Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing).

@@ -104,6 +104,10 @@ model as the planner.
 "Astra" in a request or instruction means the planner role, which resolves to the
 selection above. It does not ask for deep planning.
 
+## Inbox session
+
+For a new dashboard inbox session, use `--provider claude`.
+
 ## Capacity and cost
 
 Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing).
