@@ -6589,7 +6589,7 @@ function DesktopBar() {
 		status
 	};
 	return import_jsx_runtime.jsxs("header", {
-		className: "flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-2",
+		className: "flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-1 compact:px-2.5",
 		children: [
 			import_jsx_runtime.jsx("button", {
 				className: "sr-only focus:not-sr-only focus:rounded-lg focus:bg-mint focus:px-3 focus:py-1.5 focus:font-semibold focus:text-on-fill",
@@ -6602,10 +6602,31 @@ function DesktopBar() {
 			import_jsx_runtime.jsxs(Link, {
 				className: "inline-flex min-h-7.5 items-center gap-1.5 text-sm font-bold tracking-tight",
 				to: "/plans",
-				children: ["Upshot", server === null ? null : import_jsx_runtime.jsxs("span", {
-					className: "rounded-full border border-edge px-1.5 font-mono text-2xs font-semibold text-dim compact:hidden",
-					children: ["v", server.data.version.replace(/-.*/, "")]
-				})]
+				children: [
+					import_jsx_runtime.jsxs("svg", {
+						"aria-hidden": "true",
+						className: "size-[17px] shrink-0",
+						viewBox: "0 0 512 512",
+						children: [import_jsx_runtime.jsx("path", {
+							d: "M152 214V306a104 104 0 0 0 208 0V236",
+							fill: "none",
+							stroke: "currentColor",
+							strokeWidth: "48",
+							strokeLinecap: "round",
+							strokeLinejoin: "round"
+						}), import_jsx_runtime.jsx("circle", {
+							className: "fill-amber",
+							cx: "360",
+							cy: "132",
+							r: "54"
+						})]
+					}),
+					"Upshot",
+					server === null ? null : import_jsx_runtime.jsxs("span", {
+						className: "rounded-full border border-edge px-1.5 font-mono text-2xs font-semibold text-dim compact:hidden",
+						children: ["v", server.data.version.replace(/-.*/, "")]
+					})
+				]
 			}),
 			import_jsx_runtime.jsxs("nav", {
 				"aria-label": "Project and plan",

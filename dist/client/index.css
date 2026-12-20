@@ -1119,6 +1119,11 @@
     height: calc(var(--spacing) * 12);
   }
 
+  .size-\[17px\] {
+    width: 17px;
+    height: 17px;
+  }
+
   .size-full {
     width: 100%;
     height: 100%;
@@ -2473,6 +2478,10 @@
 
   .to-70\% {
     --tw-gradient-to-position: 70%;
+  }
+
+  .fill-amber {
+    fill: var(--color-amber);
   }
 
   .fill-dim\/55 {
@@ -4452,8 +4461,8 @@
       gap: var(--spacing);
     }
 
-    .compact\:gap-x-2 {
-      column-gap: calc(var(--spacing) * 2);
+    .compact\:gap-x-1 {
+      column-gap: var(--spacing);
     }
 
     .compact\:gap-y-0\.75 {
@@ -4466,6 +4475,10 @@
 
     .compact\:px-2 {
       padding-inline: calc(var(--spacing) * 2);
+    }
+
+    .compact\:px-2\.5 {
+      padding-inline: calc(var(--spacing) * 2.5);
     }
 
     .compact\:pl-1\.5 {
