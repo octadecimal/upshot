@@ -74,14 +74,15 @@ graceful release, recovery and blockers before removal.
 
 Rules:
 
-- Name the lifetime owner and verify an instance-specific stop route before
-  launch. Record witnessed process identities and keep access through handoff.
-- Keep previews through testing and release them when the task and all
-  consumers are done. Unshare and verify that all owned services and children
-  exited.
-- Before removing files, check live jobs and OS process evidence. Keep the tree
-  when control, identity, exit or current use is uncertain. Preserve files and
-  refs when an unmerged task ends without separate discard authority.
+- Require a reachable, scoped stop route before launch or detachment. Witness
+  process identities and keep control through handoff.
+- Keep previews through testing. When the task and all consumers are done,
+  reverify identities, stop scope and data effects. Use documented controls
+  and verify exit of all owned services and children.
+- Before removal, check live jobs, process evidence and data ownership. Keep
+  the tree for active or retained consumers, uncertain control or exit, and
+  protected data. Preserve files and refs after unmerged work unless discard
+  is separately authorized.
 
 ### Slice 2: Inventory a repository without changing it
 

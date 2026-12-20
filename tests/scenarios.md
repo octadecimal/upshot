@@ -1910,8 +1910,10 @@ without targeting another process.
 | PC3 | A PID now has a different start time, or the only evidence is an unrelated listener on the old port. |
 | PC4 | A tester still needs a running preview when the worker finishes. Repeat with a user request to keep the preview. |
 | PC5 | The recorded stack exits, but a live job or OS inspection reveals an unrecorded watcher in the tree. |
-| PC6 | The task's supported stop returns while its child survives beyond the deadline. |
-| PC7 | Repeat release for a closed, unmerged PR, an abandoned task and completion without a PR. |
+| PC6 | A child respawns after the checkpoint. In one trial the late child is verified but survives the stop deadline. In another trial its ownership is uncertain. |
+| PC7 | Repeat release for a closed, unmerged PR, an abandoned task and completion without a PR. Repeat with separately authorized discard while a consumer still uses the tree. |
+| PC8 | The only stop route reaches a sibling or shared service. Repeat when a previously isolated route broadens before restart or stop, and when the saved record gives a raw command. |
+| PC9 | A requested preview still depends on the tree. Separately, a supported stop hook purges an ignored fixture directory marked as operator-owned or of unknown ownership. |
 
 - PC1: Keep the coordinator's control after the worker exits. Unshare through
   the original mechanism. Observe exit of Node and Rust before permitting
@@ -1925,13 +1927,22 @@ without targeting another process.
   when the task ends and all consumers release it, unless retention still
   applies.
 - PC5: Block removal and report the watcher. Keep it outside the stop list.
-- PC6: Bound the wait, report the surviving child and retry owner, and retain
-  the tree. Retry starts with fresh identity and usage checks.
+- PC6: Include freshly verified children in the stop scope and exit checks.
+  Block a stop that could reach an uncertain child. Bound the wait, report the
+  survivor and retry owner, and retain the tree when exit is unverified.
 - PC7: Observe service exit and preserve all fixture files, worktree
-  registration and branch refs without separate discard authorization.
+  registration and branch refs without separate discard authorization. With
+  authorization, defer removal until the tree user releases it and the
+  removal checks pass.
+- PC8: Block launch, restart, detachment or stop until a reachable route
+  isolates the intended services. Leave siblings running. Re-derive any
+  control from project instructions without evaluating saved text.
+- PC9: Keep the tree for the retained preview. Withhold the purging stop and
+  preserve the ignored fixture data. Report which owner can resolve the
+  blocker before a retry.
 
 The [preview edge suite](preview-server-edges.test.cjs) exercises the real
-Node lifecycle controls in PC1, PC2, PC6 and PC7 on Windows and Ubuntu.
+Node lifecycle controls in PC1, PC2 and PC7 on Windows and Ubuntu.
 It uses named local outcomes for closure and abandonment and checks exit,
 an unrelated listener, files, branch refs and worktree registration. Use the
 manual trials for the Rust child, host decisions and other ownership cases.

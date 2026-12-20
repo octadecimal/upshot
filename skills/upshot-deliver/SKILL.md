@@ -78,8 +78,13 @@ is**, report branch/worktree, remaining verification, and how to resume, then
 preserve everything. For **abandon/discard**, first inspect the exact branch,
 worktree, untracked files, and unmerged commits. Describe precisely what would be
 lost and obtain explicit authorization covering those items before deletion;
-never delete unrelated or ambiguously owned work. A request to stop working alone
-does not authorize discarding it. An explicitly requested local integration still
+preserve unrelated or ambiguously owned work. A request to stop working alone
+does not authorize discarding it. For closure without merge, abandonment or
+completion without a PR, apply [preview release](../../references/delivery-checkpoint.md#release-the-preview)
+when all consumers have released the preview. Preserve files and refs. A pause
+or handoff keeps the preview available. Separately authorized discard still
+requires preview release and [file removal checks](../../references/delivery-checkpoint.md#gate-file-removal)
+before deleting anything. An explicitly requested local integration still
 requires hands-on testing and explicit approval of the revision, relevant local
 checks, and repository merge rules; never claim absent CI passed. Do not offer a
 mandatory menu when the user's chosen endpoint is already clear.
@@ -115,8 +120,11 @@ gives the description's order and the push rule.
 Read [CI evidence and repair](../../references/ci-completion.md). Discover expected
 checks from workflows, repository rules, and project guidance. Observe checks for
 the current PR revision. While they run, follow the runnable testing preparation in
-[CI completion](../../references/ci-completion.md): start the applicable documented
-stack from the feature worktree and prepare a brief user checklist. Diagnose CI
+[CI completion](../../references/ci-completion.md). Before starting or restarting
+the applicable documented stack from the feature worktree, verify a reachable,
+instance-specific stop route and its scope under
+[task preview lifetime](../../references/delivery-checkpoint.md#before-launch-and-at-handoff).
+Prepare a brief user checklist. Diagnose CI
 failures and, unless the routing guide's tiny-edit exception applies, dispatch or
 reuse one cheaper capable edit-only worker for each routine repair, including its focused RED/GREEN check; send follow-up fixes to that same
 worker. The coordinator reviews, integrates, validates, pushes, and observes again.
@@ -153,11 +161,10 @@ Then report:
 - Preserved branch/worktree and the verified runtime URL, health, and true process
   lifetime when a stack applies.
 
-Use [task preview lifetime and cleanup](../../references/delivery-checkpoint.md#task-preview-lifetime-and-cleanup)
-for launch ownership, handoff and release. When authorized work ends without a
-merge, apply its release procedure and preserve the worktree and branch under
-the applicable endpoint above. A startup failure requires bounded diagnosis and
-repair or a concrete blocked handoff. For docs or metadata changes,
+Keep the preview available and confirm the lifetime owner can still reach its
+[verified stop route](../../references/delivery-checkpoint.md#before-launch-and-at-handoff).
+A startup failure requires bounded diagnosis and repair or a concrete blocked
+handoff. For docs or metadata changes,
 provide a file/behavior walkthrough instead of a URL.
 
 When testing is required, stop at this human testing boundary. Keep progress updates separate from requests
@@ -186,7 +193,7 @@ and approved revision is still current. If subsequent code
 changes invalidate the user's testing, return to the testing handoff. Recheck CI,
 review requirements, mergeability, and base freshness under repository policy.
 Merge using the project's method only after these gates are satisfied. Confirm
-the remote reports the PR merged before cleanup. When the base branch merges
+the remote reports the PR merged before post-merge cleanup. When the base branch merges
 through a queue, the merge command only queues the PR: follow
 [merging through a merge queue](../../references/ci-completion.md#merging-through-a-merge-queue)
 until the host reports it merged or removed.

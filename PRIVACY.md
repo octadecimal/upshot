@@ -549,8 +549,9 @@ Upshot writes these, and the developer never receives them:
   witnessed launch and control evidence, service and child identities, paths,
   the data source and ownership, and the stop and unshare routes. At release
   the agent checks live jobs and local process evidence and uses the project's
-  supported stop controls for verified task-owned previews. The checkpoint
-  stays local and omits raw command lines and secrets.
+  supported stop controls for verified task-owned previews only after checking
+  their scope and effects on data. The checkpoint stays local and omits raw
+  command lines and secrets.
 - A preview's session folder. Its `content/` folder holds the screens. Its
   `state/` folder holds the port, the key, the server record, the start
   lock, the stop record, and the click events. A dashboard session's `state/`

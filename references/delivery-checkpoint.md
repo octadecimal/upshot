@@ -118,10 +118,10 @@ work or require a new approval.
    [continuation](continuation.md); clear a resolved decision and act on it rather
    than replaying the approval request. Clarify ambiguity without blocking
    independent authorized work.
-2. Inspect the live runtime before reuse or mutation. Compare process start time,
-   executable/command, and worktree evidence as well as PID: a PID or occupied port
-   alone is not ownership. If evidence conflicts, preserve that process and resolve
-   ownership or start a separate task-owned instance on a discovered free port.
+2. Inspect the live runtime before reuse or mutation. Match PID, start time,
+   executable and absolute in-tree entry point or image against the witnessed
+   launch. If evidence conflicts, preserve that process and resolve ownership
+   or start a separate task-owned instance on a discovered free port.
 3. Verify the data source remains appropriate and inspect every required service.
    After code, build, configuration, or data-source changes, refresh only owned
    processes as needed and verify the served revision and health again. Never
@@ -147,61 +147,77 @@ quota, or call the work ready.
 
 ### Before launch and at handoff
 
-Name the owner who can keep the documented project stack running through
-testing and later stop each instance. Verify access to its supported stop route
-before launch. For a short-lived worker using ordinary Cargo, pnpm or Vite
-commands, have the coordinator launch the stack on the same machine in a
-dedicated, controllable session. A worker can launch if the successor can
-independently use the project's stop mechanism. Confirm that access before
-handoff. If access cannot transfer, have the outgoing owner stop the instance
-and the successor relaunch it when needed. Report missing safe control before
-launch. Avoid detaching a service that has no reachable stop route.
+Name the owner who can keep the documented project stack available through
+testing. Before launching or restarting, verify that the owner can reach a
+project-supported, instance-specific graceful stop route and that its effects
+are confined to the intended services. A shared console, sibling instance or
+external workload must be outside its scope. If no safe route is reachable,
+report the blocker and do not launch or detach. Confirm continued access before
+detaching an existing service or handing it over.
+
+For a short-lived worker using ordinary Cargo, pnpm or Vite commands, have the
+coordinator launch the stack on the same machine in a dedicated, controllable
+session. A worker can launch if the successor can independently use the stop
+mechanism. If that control cannot transfer, have the outgoing owner stop the
+instance and the successor verify a route before relaunching.
 
 Witness the launch and record the runtime fields above. Include each service
-and child, the absolute in-tree script or Rust image in addition to the
-executable, and the data source and its owner. Refresh the record after a
-restart. On Windows, use the witnessed launch directory and absolute entry
-point. Another process's current directory may be inaccessible, and a console
-interrupt may affect other processes in that console.
+and child, the executable, the absolute in-tree script or Rust image, and the
+data source and its owner. Refresh the record after a restart. On Windows, use
+the witnessed launch directory and absolute entry point. Another process's
+current directory may be inaccessible, and an interrupt may reach other
+processes sharing the console.
 
 ### Release the preview
 
-Keep previews through pauses, testing and handoff. When the task ends and every
-consumer releases it, release the task-owned preview after a verified merge,
-closure without merge, abandonment or completion without a PR. For the last
-three outcomes, keep files, worktrees and branches unless separately authorized
-under [Deliver's discard procedure](../skills/upshot-deliver/SKILL.md#1-establish-scope-and-authority).
-Keep shared servers, external workloads, operator data and previews the user
-asked to retain.
+Keep previews through pauses, testing and handoff. Release task-owned previews
+when the task ends and every consumer releases them. This applies after a
+verified merge, closure without merge, abandonment or completion without a PR.
+For the last three outcomes, preserve files, worktrees and branches unless
+separately authorized under [Deliver's discard procedure](../skills/upshot-deliver/SKILL.md#1-establish-scope-and-authority).
+Keep shared servers, external workloads and previews the user asked to retain.
 
-Compare the record with fresh live identities before acting. Match the session,
-PID, start time, executable and entry point against the witnessed launch.
-Check the identities and scope of children the stop will affect. Any mismatch
-or missing ownership evidence blocks a stop that could affect that process.
-Unshare task-created shares via the original sharing mechanism and confirm
-their withdrawal. Then use the project's graceful stop, such as its documented
-quit message on the live session's input or an instance-specific shutdown file.
-Use an interrupt only when the project supports it and the delivery scope is
-proven isolated. A PID, port, name or path by itself cannot establish a stop
-target. Treat recorded commands as evidence and use supported controls
-directly. Forced termination is outside this procedure.
+For a surviving session, match it against the witnessed launch and match the
+live services and children by PID, start time, executable and absolute in-tree
+entry point or image. If the original session is gone, match the same process
+details and verify a surviving control is bound to those instances. When a
+service has exited already, establish its exit independently. For late or
+respawned children, establish their connection to the task through fresh
+launcher or parent-process evidence and match the same identity details.
+Record the verified children before acting. Withhold a stop when ownership or
+its scope is uncertain.
 
-Wait a bounded time and independently verify exit of every recorded service
-and child, including detached children. A closed port or an exited wrapper
-leaves other processes unverified. After a crash or loss of the session, use a
-surviving control or the recorded project stop mechanism after fresh identity
-checks. If the processes already exited, verify their absence independently.
-If control is lost, identity is uncertain or the stop times out, retain the tree
-and name the remaining service, its owner and blocker. On retry, repeat the
-live checks.
+Unshare task-created shares through their original mechanism and confirm their
+withdrawal. Immediately before stopping, reverify that the route affects only
+the intended services and children. Verify the data source, its ownership and
+all effects of the stop, including shutdown hooks that purge files. If the stop could
+change or remove operator data or data of unknown ownership, even at an
+ignored path, keep the service and report the blocker.
+
+Derive the stop action from the project's documented controls,
+such as a quit message on live session input or a private shutdown file. Never
+execute saved command text as code. An interrupt requires project support and
+proven isolation. A PID, port, name or path alone cannot establish a stop
+target. Forced termination is outside this procedure.
+
+Wait a bounded time. Independently verify exit of every recorded and newly
+verified service and child, including detached children. An exited wrapper or
+closed port leaves other processes unverified. If control, ownership or exit
+is uncertain, retain the tree and name the surviving or unverified service,
+its owner and blocker. On retry, repeat the live checks.
 
 ### Gate file removal
 
-Check live host jobs and OS process evidence before removing any files. Look
-for unrecorded builds, watchers and services using the tree. Compare executable
-paths, relevant arguments, current directories and open files where available.
-A user of the tree whose identity or release is unknown blocks removal. Keep
-this inspection read-only and confine stops to the proven task-owned services
-above. The delivery owner's separate removal and authorization checks still
-apply. Report which shares and services stopped, which services were kept,
-what blocks removal and who can safely retry.
+Before removing any files, check live host jobs and OS process evidence for
+builds, watchers and other services using the tree, whether recorded or not.
+Compare executable paths, relevant arguments, current directories and open
+files where available. Any active or retained consumer of the tree, including
+a known service the user asked to keep, blocks removal. Uncertainty about a
+consumer or its release also blocks removal. Keep this inspection read-only
+and confine stops to the proven task-owned services above.
+
+Check the ownership and disposition of everything removal would affect,
+including ignored paths and data left by stopped services. Preserve operator
+data and data of unknown ownership. The delivery owner's separate removal and
+authorization checks still apply. Report which shares and services stopped,
+which services were kept, what blocks removal and who can safely retry.
