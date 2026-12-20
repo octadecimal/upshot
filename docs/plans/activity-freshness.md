@@ -1,6 +1,6 @@
 # Activity freshness
 
-**Status:** proposed
+**Status:** complete
 
 Requested Dec 20, 2026. Both slices can start independently once authorized.
 
