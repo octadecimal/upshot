@@ -11,6 +11,11 @@ Review that nobody asked for enters at the second part: a person's comments on a
 
 **Core principles:** review the actual change at a named revision against the actual requirements. Verify first, then implement. Technical correctness outranks social agreement.
 
+If you talk directly with the member, run `upshot inbox ask` for each question
+before you ask it in chat, and `upshot inbox take` when you continue. Its result
+says if no dashboard is set up. Read [dashboard inbox](../../references/dashboard-inbox.md)
+before your first question.
+
 ## Asking for a review
 
 Keep review evidence out of the coordinator's context when a file can carry it.

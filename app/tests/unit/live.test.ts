@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test, type TestContext } from "node:test";
 
-import { ConnectionProblem, type Reason } from "../../client/connection/index.ts";
+import { ConnectionProblem, type Reason, signOut } from "../../client/connection/index.ts";
 import { LiveData } from "../../client/data/live.ts";
 import { SavedData } from "../../client/data/saved.ts";
 import { clear, currentData } from "../../client/data/store.ts";
@@ -547,4 +547,46 @@ test("a server that has not read its projects yet does not replace the copy", as
   await goLive(page, []);
   await page.pass(10 * SECOND);
   assert.equal(page.memory.kept.get(KEY), copy);
+});
+
+test("a signed-out tab removes a late cache or draft written from another tab", async (t) => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  const events = new EventTarget();
+  const fakes = {
+    localStorage: storage,
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+  };
+  for (const [key, value] of Object.entries(fakes)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => {
+      if (previous === undefined) Reflect.deleteProperty(globalThis, key);
+      else Object.defineProperty(globalThis, key, previous);
+    });
+  }
+  const write = (key: string, newValue = "late text") => {
+    values.set(key, newValue);
+    events.dispatchEvent(Object.assign(new Event("storage"), { key, newValue, storageArea: storage }));
+  };
+
+  write("upshot.draft");
+  assert.equal(values.get("upshot.draft"), "late text", "a session ended by a restart can retain drafts");
+  values.clear();
+  await signOut();
+  write("upshot.last-data");
+  write("upshot.draft");
+  write("other.preference");
+  assert.deepEqual([...values.keys()], ["other.preference"]);
+
+  write("upshot.sign-in", JSON.stringify({ token: "a".repeat(43), publicKey: "b" }));
+  write("upshot.draft");
+  assert.equal(values.get("upshot.draft"), "late text", "a new sign-in may keep data");
+  values.delete("upshot.sign-in");
+  write("upshot.draft");
+  assert.equal(values.get("upshot.draft"), "late text", "a restart after the new sign-in can retain drafts");
 });

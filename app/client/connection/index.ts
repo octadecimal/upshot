@@ -38,7 +38,7 @@ export function takeTicket(): string | null {
 /** Trades a ticket for the token that this browser keeps. The command proved the server just before it opened the page. */
 export async function signIn(ticket: string): Promise<void> {
   const answer = signInSchema.parse(await readAnswer(await send("POST", "/api/sign-in", { body: { ticket }, deadline: AbortSignal.timeout(DEADLINE) })));
-  localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+  keepSignIn(answer);
 }
 
 /** Pairing is the phone's sign-in. Only the signed-in requests that follow it carry a bearer token. */
@@ -46,7 +46,7 @@ export async function pairPhone(code: string, name: string): Promise<void> {
   const response = await send("POST", "/api/pair", { body: { code, name }, deadline: AbortSignal.timeout(DEADLINE) });
   if (response.status === 404) throw new ConnectionProblem("refused", "not-found");
   const answer = signInSchema.parse(await readAnswer(response));
-  localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+  keepSignIn(answer);
 }
 
 export function isSignedIn(): boolean {
@@ -162,8 +162,26 @@ function savedSignIn(): SignIn | null {
   }
 }
 
+function keepSignIn(answer: SignIn): void {
+  localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+  removeEventListener("storage", removeLateSave);
+}
+
 function deleteSaved(): void {
+  addEventListener("storage", removeLateSave);
+  localStorage.removeItem(SIGN_IN);
   for (const name of Object.keys(localStorage)) if (name.startsWith(SAVED)) localStorage.removeItem(name);
+}
+
+/** Another tab can finish a write that began before it saw the sign-out. */
+function removeLateSave(event: StorageEvent): void {
+  const { key, newValue, storageArea } = event;
+  if (storageArea !== localStorage || key === null || newValue === null || !key.startsWith(SAVED)) return;
+  if (isSignedIn()) {
+    removeEventListener("storage", removeLateSave);
+  } else if (key !== SIGN_IN) {
+    localStorage.removeItem(key);
+  }
 }
 
 async function prove({ publicKey }: SignIn, deadline: AbortSignal): Promise<void> {

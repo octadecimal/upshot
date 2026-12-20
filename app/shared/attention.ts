@@ -8,7 +8,7 @@ export type ProjectPlan = PlanVersion & { projectId: string };
 export interface NeedsYou {
   /** Open questions without a reply that still waits for the agent. A question that changed after its reply is back here. */
   questions: Question[];
-  /** Proposed versions of plans whose exact text the person has not marked as read. */
+  /** Proposed versions whose exact text has neither been marked as read nor reached the default branch. */
   plans: ProjectPlan[];
   /** What only the agent's own chat can answer. It is shown and never counted. */
   chat: Question[];
@@ -23,7 +23,7 @@ export function needsYou(inbox: InboxSection, projects: readonly ProjectSection[
   const questions = open.filter(({ answerIn, id }) => answerIn === "dashboard" && !replied.has(id));
   const read = new Set(inbox.readPlans.map(planKey));
   const plans = projects.flatMap((project) => project.state === "available" && wanted(project.id)
-    ? project.planVersions.filter(({ state }) => state === "proposed").map((version) => ({ ...version, projectId: project.id }))
+    ? project.planVersions.filter(({ state, textOnDefaultBranch }) => state === "proposed" && textOnDefaultBranch !== true).map((version) => ({ ...version, projectId: project.id }))
     : []).filter((version) => !read.has(planKey(version)));
   return { questions, plans, chat: open.filter(({ answerIn }) => answerIn === "chat"), count: questions.length + plans.length };
 }

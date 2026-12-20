@@ -4,7 +4,8 @@ Keep one short Markdown checkpoint at
 `<git-common-dir>/upshot/<task-id>.md` for work spanning turns or tasks.
 Reuse the existing checkpoint; link an execution ledger rather than copying it.
 This is local continuity evidence, not a committed deliverable or new approval.
-Omit secrets, credentials, and authentication query strings.
+Omit secrets, credentials, and authentication query strings. For the
+[dashboard inbox](dashboard-inbox.md), keep the key file path and identifiers only.
 
 For design discussions that need to survive a reset or handoff, use the
 [design checkpoint](design-checkpoint.md) to record decisions, link study
@@ -33,6 +34,7 @@ Slice / merge policy: <not applicable with no docs/plans.md or no slice; else th
                        read, and who merges>
 Pending decision: <none, or exact question, artifact/revision, options,
                    existing authority, and action each answer unlocks>
+Dashboard inbox: <session key file path, open question IDs and revisions, pickup IDs>
 Resolved decision: <answer and user-message source, revision, next authorized action>
 Workspace: <repository, worktree, branch, base>
 Workers / ledger: <task, agent, actual model/effort, status, evidence pointer>

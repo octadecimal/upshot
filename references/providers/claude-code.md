@@ -104,14 +104,22 @@ model as the planner.
 "Astra" in a request or instruction means the planner role, which resolves to the
 selection above. It does not ask for deep planning.
 
+## Inbox session
+
+For a new dashboard inbox session, use `--provider claude`.
+
 ## Capacity and cost
+
+Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing).
+Use its pools and costs as printed. Follow the steps below when it gives no
+usable evidence for this route.
 
 A Claude route's capacity and billing class come from one reading per routing
 run, collected and applied as
 [capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
 describes. The catalog reports neither.
 
-Claude Code documents one reading of the subscription allowance: the
+For the fallback, Claude Code documents one reading of the subscription allowance: the
 `rate_limits` object it passes to a
 [status line command](https://code.claude.com/docs/en/statusline). Its
 `five_hour` and `seven_day` windows each hold `used_percentage`, from 0 to

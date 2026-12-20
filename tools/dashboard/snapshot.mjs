@@ -24,7 +24,7 @@ import {
   sliceRefPattern,
 } from './observations.mjs';
 import { readPlanHistory } from './plan-history.mjs';
-import { inspectLocalGitRoot, loadProjectPlans } from './plan-source.mjs';
+import { inspectLocalGitRoot, loadProjectPlans, readDefaultPlanTexts } from './plan-source.mjs';
 import { canonicalPath } from './registry.mjs';
 import { buildSliceSnapshot, computePlanCompletedAt, earliestIso } from './slice-browser.mjs';
 import { inspectProjectWorktrees } from './worktrees.mjs';
@@ -131,7 +131,7 @@ function deduplicateAndSortMilestones(rawMilestones) {
 function projectPlans(entry, githubRepo, gitRoot, onPlans) {
   try {
     const { loaded, sources, historyAnchor } = loadProjectPlans(entry.path, { gitRoot });
-    onPlans?.(loaded);
+    onPlans?.(loaded, sources.plansRef ? loaded : readDefaultPlanTexts(entry.path, historyAnchor));
     if (!loaded) return { slices: null, sources };
     const declaredFields = sliceFields(loaded.indexText).fields;
     const history = historyAnchor?.commitOid
@@ -593,7 +593,7 @@ function joinCapacity(observed, projects, workspacePoolIds, now) {
  * @param {{
  *   buildInfo?: { upshotVersion: string | null, buildHash: string | null },
  *   taskDetails?: boolean,
- *   onPlans?: (loaded: unknown) => void,
+ *   onPlans?: (loaded: unknown, defaultPlans: unknown) => void,
  *   onWorktree?: (worktree: unknown) => void,
  *   remember?: (part: string, read: () => unknown) => any,
  * }} [options]

@@ -26,6 +26,11 @@ formal planning starts in this thread, and never rename a `Plan:`, `Build:`,
 `Batch:`, or `Slice` thread back. Without the capability, skip the rename and
 say nothing about it.
 
+If you talk directly with the member, run `upshot inbox ask` for each question
+before you ask it in chat, and `upshot inbox take` when you continue. Its result
+says if no dashboard is set up. Read [dashboard inbox](../../references/dashboard-inbox.md)
+before your first question.
+
 ## Work through the choices
 
 1. Read relevant context, prior choices and constraints. For a large product,
