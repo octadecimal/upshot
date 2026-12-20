@@ -87,6 +87,11 @@ Read repository instructions and lockfiles, then run the documented setup comman
 
 Do not guess a package manager from `package.json` when lockfiles or instructions choose one. Do not copy credentials, runtime databases, local secrets, or dependency directories from the primary checkout unless the project explicitly documents that operation.
 
+Before launching, restarting or detaching a task stack, name its lifetime owner
+and verify a reachable, instance-specific stop route confined to that stack.
+If the route cannot be verified, report the blocker and leave the stack
+unstarted or attached under the [preview lifetime procedure](../../references/delivery-checkpoint.md#before-launch-and-at-handoff).
+
 ## 5. Establish a baseline
 
 Run the narrowest meaningful clean-baseline check required by the plan and repository policy. If the full gate is cheap and documented, use it. Record the command, result, revision, branch, and worktree path.
@@ -108,7 +113,12 @@ The main coordinator owns staging, commits, pushes, PRs, and CI. Workers may edi
 
 Each branch has one Git owner, so a worktree has one too. In a repository that has `docs/plans.md`, a slice run as its own thread, or as a subagent a build launched in its own worktree, owns that worktree's branch: it stages, commits, pushes, and opens the PR, and nobody else commits there. Its branch is the one its launcher or the host made for that worktree, or exactly `<plan>-<id>`, with no prefix, when the slice creates the branch itself, as [branch names](../../references/plan-format.md#branch-names) says. Edit-only workers under the slice still make no Git mutations. See [one Git owner](../../references/ci-completion.md#one-git-owner). Without `docs/plans.md`, and for work that is not a slice, the paragraph above is the whole rule.
 
-Cleanup belongs to `upshot:upshot-deliver` after integration. Before removal, verify the exact absolute path, ownership, clean state, merged or abandoned status, and absence of a running test stack that depends on it. Remove only the task-owned worktree. A lock or stale metadata is a diagnosis target, not permission to force deletion.
+Cleanup belongs to `upshot:upshot-deliver`. Before removing files, apply
+[preview release and removal checks](../../references/delivery-checkpoint.md#release-the-preview).
+Verify the exact absolute path, ownership, clean state and evidence of
+integration or separately authorized discard. Remove only the task-owned
+worktree. Diagnose a lock or stale metadata and preserve the worktree while
+its state remains unresolved.
 
 ## Quick reference
 
