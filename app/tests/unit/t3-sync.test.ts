@@ -590,3 +590,25 @@ test("a timed out read cannot publish late output and the next cycle discovers w
   sync.follow(new Map());
   assert.equal(samples.length, 0);
 });
+
+test("the first visible T3 batch carries the health of the same read", async t => {
+  const home = temporaryFolder();
+  const { id, root } = openStore(home).register("Atlas");
+  const cli: Cli = query => Promise.resolve(reply("list" in query ? [thread] : { thread, messages: [] }));
+  const seen: string[] = [];
+  const sync = new T3Sync({ home, now: () => first, cli, changed: (project, samples) => {
+    if (samples.length) {
+      const batch = sync.activity(project, first);
+      assert.deepEqual(batch.samples, samples);
+      seen.push(batch.sampleHealth);
+    }
+  } });
+  t.after(() => sync.close());
+  consent(home, true);
+  sync.follow(new Map([[id, { root, common: hash(root), checkouts: [id] }]]));
+  await until(() => seen.length > 0);
+  assert.deepEqual(seen, ["ok"]);
+  assert.deepEqual(sync.activity(id, first + 60_000), { sampleHealth: "unread", samples: [] });
+  consent(home, false);
+  assert.deepEqual(sync.activity(id, first), { sampleHealth: "disabled", samples: [] });
+});

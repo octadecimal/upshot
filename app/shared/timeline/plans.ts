@@ -195,7 +195,8 @@ export function currentStage(project: AvailableProject, slice: Slice): StageNow 
 
 function stageOfProject(project: AvailableProject, slice: Slice, tasks: readonly Task[], segments: readonly Segment[], reports?: readonly SliceReport[]): StageNow {
   const stage = stageOf(slice, tasks, segments, reports);
-  if (!project.sharing || project.sharing.localOnly || stage.stage === "closed" || stage.stage === "merged") return stage;
+  if (!project.sharing || project.sharing.localOnly || stage.stage === "closed" || stage.stage === "merged"
+      || stage.waitsFor === "you" || stage.waitsFor === "reply") return stage;
   const phases = ["implementation", "review", "planning"] as const;
   const waits = project.sharing.waits.filter(wait => wait.sliceRef === slice.ref);
   const groups = Map.groupBy(tasks, ({ machineGroup }) => machineGroup);
@@ -211,7 +212,7 @@ function stageOfProject(project: AvailableProject, slice: Slice, tasks: readonly
   }
   const outstanding = waits.toSorted((a, b) => a.at - b.at)[0];
   if (outstanding) return { stage: "waiting", since: outstanding.at, waitsFor: outstanding.state };
-  return stage.stage === "waiting" && stage.waitsFor !== "you" && stage.waitsFor !== "reply"
+  return stage.stage === "waiting" && project.sharing.localWaitsProjected === true
     ? { stage: "unknown", since: null, waitsFor: null } : stage;
 }
 

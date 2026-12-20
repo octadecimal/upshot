@@ -103,7 +103,7 @@ function workOf(project: ProjectSection, waits: ReadonlyMap<string, Wait>): { wo
       wait: slice === null || (runs && task?.machine !== undefined) ? null : waits.get(placeOf(id, slice.ref)) ?? null,
     };
   };
-  const busy = new Set(running.map(({ sliceRef }) => sliceRef));
+  const busy = new Set(running.filter(task => task.machine === undefined).map(({ sliceRef }) => sliceRef));
   const paused = slices.filter(({ ref, state }) => !busy.has(ref) && state !== "merged" && waits.has(placeOf(id, ref)));
   return {
     work: [

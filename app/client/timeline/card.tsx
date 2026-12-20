@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import type { InboxSection } from "../../shared/inbox.ts";
-import type { Slice, Task } from "../../shared/project.ts";
+import { type Slice, type Task, taskMachineLabel } from "../../shared/project.ts";
 import { isLongWait, lastNote, modelName, type Next, type OpenQuestion, openQuestions, phaseDuration, providerOf, type SliceNode, waitedFor } from "../../shared/timeline/index.ts";
 import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
 import { linkTo } from "../frame/index.ts";
@@ -208,7 +208,7 @@ export function TaskPicks({ tasks, slice, onPick }: TasksProps & { onPick: (task
     <ul aria-label="Tasks" className="flex flex-col gap-1.5">
       {tasks.map((task) => {
         const { word, detail } = taskState(task, at);
-        const title = [taskName(task, slice), ...task.model === null ? [] : [modelName(task.model)], task.machine === undefined ? null : task.machine ?? "Machine unverified"].filter(Boolean).join(" · ");
+        const title = [taskName(task, slice), ...task.model === null ? [] : [modelName(task.model)], taskMachineLabel(task)].filter(Boolean).join(" · ");
         return <PickRow key={task.id} detail={detail ?? word} mark={<ProviderMark provider={providerOf(task)} />} title={title} onPick={() => { onPick(task); }} />;
       })}
     </ul>
@@ -223,7 +223,7 @@ export function TaskList({ tasks, slice, zone }: TasksProps & { zone: Zone }) {
       {tasks.map((task) => {
         const name = taskName(task, slice);
         const { word, detail } = taskState(task, at);
-        const about = [word, ...name === task.role ? [] : [task.role], ...task.model === null ? [] : [modelName(task.model)], task.machine === undefined ? null : task.machine ?? "Machine unverified"].filter(Boolean).join(" · ");
+        const about = [word, ...name === task.role ? [] : [task.role], ...task.model === null ? [] : [modelName(task.model)], taskMachineLabel(task)].filter(Boolean).join(" · ");
         return (
           <li key={task.id} className="flex gap-3 rounded-2xl border border-edge bg-surface px-3.5 py-2.5">
             <span className="pt-0.5"><ProviderMark provider={providerOf(task)} /></span>

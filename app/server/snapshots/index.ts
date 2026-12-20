@@ -10,7 +10,7 @@ import type { Report, Sample, Scan, Target } from "../protocol/index.ts";
 import type { SectionStore } from "../sections/index.ts";
 import { NoAnswer, type NoAnswerReason, SnapshotClient } from "./client.ts";
 import { CombinedActivity } from "./combined.ts";
-import { type MachineActivity, sharedProject } from "./sharing.ts";
+import { localWaits, type MachineActivity, sharedProject } from "./sharing.ts";
 import { type FolderWatcher, watchFolders } from "./watcher.ts";
 
 export type { FolderWatcher } from "./watcher.ts";
@@ -107,7 +107,7 @@ export class Snapshots {
     const held = this.#projects.get(projectId);
     const now = this.#options.now();
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
-      checkouts: held?.target?.checkouts ?? [], samples: held?.samples ?? [], sampleHealth: this.sync.health(projectId) });
+      checkouts: held?.target?.checkouts ?? [], ...this.sync.activity(projectId, now) });
   }
 
   #publishActivity(): void {
@@ -130,10 +130,11 @@ export class Snapshots {
         data = sharedProject(data, this.#machines, held.combined, now(), (grant, key) => this.localActivity(id, grant, key));
       } catch {
         // A failed sharing read withdraws shared data while keeping the latest local projection.
-        held.combined = new CombinedActivity();
+        held.combined?.collect([], now(), performance.now(), null);
+        data = held.stored ?? data;
         const old = before && "sharing" in before.data && before.data.sharing;
         if (old) {
-          const sharing = { ...old, receiver: null, waits: [],
+          const sharing = { ...old, receiver: null, waits: localWaits(data, now(), "This PC"), localWaitsProjected: true,
             sources: old.sources.map(row => ({ ...row, status: "unavailable" })) };
           data = data.state === "available"
             ? { ...data, sharing, activeCount: { ...data.activeCount, coverage: "incomplete" } }

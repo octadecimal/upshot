@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Slice, Task } from "../../shared/project.ts";
-import { isLongWait, type Segment, showsTasks, sliceSegments, stageOf, waitedFor, waitsOf, workedFor } from "../../shared/timeline/index.ts";
-import { anInbox, aQuestion, aReply, aSlice, at, aTask, done, MINUTE, NOON } from "./timeline-fixture.ts";
+import { currentStage, isLongWait, timelineOf, type Segment, showsTasks, sliceSegments, stageOf, waitedFor, waitsOf, workedFor } from "../../shared/timeline/index.ts";
+import { anInbox, aQuestion, aReply, aSlice, aProject, at, aTask, done, MINUTE, NOON } from "./timeline-fixture.ts";
 
 const segments = sliceSegments;
 const clock = (time: number) => time === Infinity ? "…" : new Date(time).toISOString().slice(11, 16);
@@ -198,4 +198,22 @@ test("only verified reservations supply queue time and waiting pauses a pending 
   ]);
   assert.deepEqual(drawn(list), ["queued 11:00-11:05", "waiting 11:05-11:10", "queued 11:10-…"]);
   assert.equal(stageOf(slice, [pending], list).stage, "queued");
+});
+
+test("inbox waits keep precedence over a concurrently reported machine phase", () => {
+  const slice = aSlice("alpha/1");
+  const project = aProject({ slices: [slice], plans: [{ name: slice.plan }],
+    tasks: [aTask("remote", { sliceRef: slice.ref, startedAt: at("11:20"), machine: "Laptop", machineGroup: "remote" })],
+    sharing: { localOnly: false, receiver: null, sources: [], waits: [] } });
+  const question = aQuestion(1, slice.ref, "11:40");
+  const stage = (inbox: ReturnType<typeof anInbox>) => timelineOf(project, inbox).plans[0]?.slices[0]?.waitsFor;
+  assert.equal(stage(anInbox([question])), "you");
+  assert.equal(stage(anInbox([question], [aReply(1, { sentAt: at("11:45") })])), "reply");
+});
+
+test("a project with pending sharing keeps a coordinator's local CI wait", () => {
+  const slice = aSlice("alpha/1");
+  const project = aProject({ slices: [slice], reports: [{ sliceRef: slice.ref, state: "ci", at: Date.parse(at("11:40")) }],
+    sharing: { localOnly: false, receiver: null, sources: [{ name: "Laptop", status: "pending", lastContact: null }], waits: [] } });
+  assert.equal(currentStage(project, slice).waitsFor, "ci");
 });

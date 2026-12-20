@@ -63,8 +63,9 @@ export class Sender {
     this.#timer = setTimeout(() => {
       const began = Date.now();
       void this.poll().then(online => {
-        this.#delay = online ? CONTACT_INTERVAL : Math.min(this.#delay * 2, 60_000);
-        this.#schedule(Math.max(0, this.#delay - (Date.now() - began)));
+        const next = online ? CONTACT_INTERVAL : this.#delay;
+        this.#delay = online ? CONTACT_INTERVAL : Math.min(next * 2, 60_000);
+        this.#schedule(Math.max(0, next - (Date.now() - began)));
       });
     }, delay).unref();
   }

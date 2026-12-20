@@ -43,6 +43,11 @@ function group(source: string, row: Pick<ActivityTransition, "runKey" | "sliceRe
   return JSON.stringify([source, row.runKey, row.sliceRef]);
 }
 
+function assignmentGroup({ source, row }: Evidence): string | undefined {
+  return row.kind !== "suppression" && row.reference.kind === "slice"
+    ? group(source.id, { runKey: row.runKey, sliceRef: row.reference.key }) : undefined;
+}
+
 function matches({ source, row }: Evidence, sample: Sample): boolean {
   if (row.t3Key !== sample.t3Key) return false;
   if (row.execution.source === "reporter") return source.id === sample.source;
@@ -60,31 +65,49 @@ function deadline(source: ActivitySource, observedAt: number, lifetime: number):
 export class CombinedActivity {
   readonly #published = new Map<string, Evidence>();
   readonly #terminals = new Map<string, Evidence & { until: number }>();
-  readonly #resets = new Map<string, { source: string; at: number }>();
+  readonly #resets = new Map<string, { source: string; at: number; until: number }>();
   #wall: number | undefined;
   #tick = 0;
 
-  collect(sources: readonly ActivitySource[], now: number, tick: number, allowed = new Set(sources.map(source => source.id))) {
+  /** Clear ownership only against a successfully read list of current grants. */
+  forgetRevoked(allowed: ReadonlySet<string>): void {
+    for (const [key, reset] of this.#resets) if (!allowed.has(reset.source)) this.#resets.delete(key);
+    for (const [key, terminal] of this.#terminals) if (!allowed.has(terminal.source.id)) this.#terminals.delete(key);
+    for (const [key, evidence] of this.#published) if (!allowed.has(evidence.source.id)) this.#published.delete(key);
+  }
+
+  collect(sources: readonly ActivitySource[], now: number, tick: number, allowed: ReadonlySet<string> | null = new Set(sources.map(source => source.id))) {
     const at = this.#wall = this.#wall === undefined ? now : Math.max(now, this.#wall + Math.max(0, tick - this.#tick));
     this.#tick = tick;
+    if (allowed) this.forgetRevoked(allowed);
     const fresh = sources.filter(source => source.deadline > at);
     const rows = fresh.flatMap(source => source.report.assignments.map(row => ({ source, row })));
     const transitions = fresh.flatMap(source => source.report.transitions.map(row => ({ source, row })));
-    for (const [key, reset] of this.#resets) {
-      if (!allowed.has(reset.source) || reset.at + 2 * HOUR <= at) this.#resets.delete(key);
-    }
+    const observations = Map.groupBy(rows, assignmentGroup);
     for (const { source, row } of transitions) {
       const reset = row.state === "reset" ? row.at : row.lastResetAt;
+      if (reset === undefined) continue;
       const key = group(source.id, row);
-      if (reset !== undefined && reset + 2 * HOUR > at && reset > (this.#resets.get(key)?.at ?? -1)) {
-        this.#resets.set(key, { source: source.id, at: reset });
+      const previous = this.#resets.get(key);
+      if (reset < (previous?.at ?? -1)) continue;
+      const until = Math.max(reset + 2 * HOUR, previous?.until ?? 0,
+        ...((observations.get(key) ?? []).flatMap(({ row }) =>
+          row.kind !== "suppression" && row.firstObservedAt <= reset ? [row.observedAt + 2 * HOUR] : [])));
+      if (until > at) this.#resets.set(key, { source: source.id, at: reset, until });
+    }
+    for (const row of rows) {
+      const key = assignmentGroup(row);
+      const reset = key === undefined ? undefined : this.#resets.get(key);
+      if (reset && row.row.kind !== "suppression" && row.row.firstObservedAt <= reset.at) {
+        reset.until = Math.max(reset.until, row.row.observedAt + 2 * HOUR);
       }
     }
+    for (const [key, reset] of this.#resets) if (reset.until <= at) this.#resets.delete(key);
     for (const [key, terminal] of this.#terminals) {
-      if (!allowed.has(terminal.source.id) || terminal.until <= at) this.#terminals.delete(key);
+      if (terminal.until <= at) this.#terminals.delete(key);
     }
     for (const [key, evidence] of this.#published) {
-      if (!allowed.has(evidence.source.id) || evidence.row.observedAt + 2 * HOUR <= at) this.#published.delete(key);
+      if (evidence.row.observedAt + 2 * HOUR <= at) this.#published.delete(key);
     }
     for (const evidence of rows) {
       if (evidence.row.kind !== "suppression") this.#published.set(owner(evidence), evidence);
@@ -103,8 +126,8 @@ export class CombinedActivity {
     const assignments = rows.flatMap(evidence => {
       const { row, source } = evidence;
       if (row.kind === "suppression" || deadline(source, row.observedAt, 2 * HOUR) <= at || this.#terminals.has(owner(evidence))) return [];
-      const reset = row.reference.kind === "slice"
-        ? this.#resets.get(group(source.id, { runKey: row.runKey, sliceRef: row.reference.key }))?.at : undefined;
+      const key = assignmentGroup(evidence);
+      const reset = key === undefined ? undefined : this.#resets.get(key)?.at;
       return [{ source, row, retired: reset !== undefined && row.firstObservedAt <= reset }];
     });
     const samples = fresh.flatMap(source => source.report.samples.flatMap(row => {
@@ -124,21 +147,21 @@ export class CombinedActivity {
     for (const evidence of assignments) {
       const { source, row, retired } = evidence;
       const peers = row.t3Key === undefined ? [] : byAttempt.get(row.t3Key) ?? [];
-      const matching = peers.filter(sample => matches(evidence, sample)
-        && candidates.get(sample.t3Key)?.filter(candidate => matches(candidate, sample)).length === 1);
-      const match = matching.length === 1 ? matching[0] : undefined;
+      const matching = peers.filter(sample => matches(evidence, sample));
+      const [sample] = matching;
+      const bound = row.execution.source === "environment" ? environment.get(row.execution.key) ?? [] : [];
+      const match = sample && matching.length === 1 && bound.length <= 1
+        && candidates.get(sample.t3Key)?.filter(candidate => matches(candidate, sample)).length === 1
+        && !endings.get(sample.t3Key)?.some(ending => matches(ending, sample)) ? sample : undefined;
       if (match) claimed.add(match);
       if (retired) continue;
-      const runGroup = row.reference.kind === "slice"
-        ? group(source.id, { runKey: row.runKey, sliceRef: row.reference.key }) : undefined;
+      const runGroup = assignmentGroup(evidence);
       const expiry = deadline(source, row.observedAt, HOUR);
-      const bound = row.execution.source === "environment" ? environment.get(row.execution.key) ?? [] : [];
-      const verified = bound.length === 1 ? bound[0] : undefined;
-      const machine = row.execution.source === "reporter" ? source.name : match?.machine ?? verified?.source.name ?? null;
-      const conflict = row.t3Key !== undefined && peers.some(sample => matches(evidence, sample)) && !match;
       const owners = new Set((row.t3Key === undefined ? [] : candidates.get(row.t3Key) ?? [])
         .filter(candidate => !candidate.retired).map(owner));
-      if (conflict || bound.length > 1 || (owners.size > 1 && !match)) continue;
+      const ambiguous = bound.length > 1 || (!match && (matching.length > 0 || owners.size > 1));
+      const verified = !ambiguous && bound.length === 1 ? bound[0] : undefined;
+      const machine = ambiguous ? null : row.execution.source === "reporter" ? source.name : match?.machine ?? verified?.source.name ?? null;
       if (row.kind === "current" && expiry > at) {
         work.push({ key: row.assignmentKey, source: source.id, reporter: source.name, group: runGroup, reference: row.reference, role: row.role, state: row.state,
           machine, machineExpiresAt: row.execution.source === "reporter" ? undefined : match?.expiresAt ?? verified?.expiresAt,

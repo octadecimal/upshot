@@ -54,6 +54,12 @@ export const taskSchema = z.object({
 });
 export type Task = z.infer<typeof taskSchema>;
 
+/** The same attribution for a task in lists, slice details and plan details. */
+export function taskMachineLabel(task: Pick<Task, "machine" | "reporter">): string | null {
+  if (task.machine === undefined) return null;
+  return task.machine ?? (task.reporter ? `Machine unverified (reported by ${task.reporter})` : "Machine unverified");
+}
+
 export const sliceSchema = z.object({
   ...planSliceSchema.shape,
   plan: planNameSchema,
@@ -138,6 +144,7 @@ const sharingSchema = z.object({
   sources: z.array(z.object({ name: z.string(), status: z.string(), lastContact: countSchema.nullable(), expiresAt: countSchema.optional() })),
   waits: z.array(machineWaitSchema),
   localOnly: z.boolean(),
+  localWaitsProjected: z.boolean().optional(),
   receiver: z.object({ origin: z.string().regex(/^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/), expiresAt: countSchema }).nullable(),
 });
 export type ProjectSharing = z.infer<typeof sharingSchema>;

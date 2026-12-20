@@ -552,3 +552,32 @@ test("approved snapshots join local work across two homes without a shared plan 
   await desktop.refresh();
   assert.equal(tasks(desktop, local.id).length, 1);
 });
+
+test("scheduled machine reports survive a single dropped polling interval", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: fixture.now() });
+  const sender = new Sender(fixture.b, fixture.senderKey, fixture.transport, fixture.now, undefined, (_project, id) => payload(id));
+  t.after(() => sender.close());
+  const poll = t.mock.method(sender, "poll");
+  const tick = (ms: number) => {
+    const before = poll.mock.callCount();
+    fixture.advance(ms);
+    t.mock.timers.tick(ms);
+    assert.equal(poll.mock.callCount(), before + 1, `the scheduler polls by ${fixture.now() - 100_000} ms`);
+  };
+  sender.start();
+  tick(0);
+  assert.equal(await sender.poll(), true);
+  assert.equal(fixture.receiver.latest()[0]?.snapshot.grantId, grant);
+
+  fixture.offline(true);
+  tick(20_000);
+  assert.equal(await sender.poll(), false);
+  fixture.offline(false);
+  tick(20_000);
+  assert.equal(await sender.poll(), true);
+  fixture.advance(20_000);
+  assert.equal(fixture.receiver.latest()[0]?.seen, 140_000);
+});

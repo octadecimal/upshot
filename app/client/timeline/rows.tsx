@@ -1,6 +1,6 @@
 import { memo, type ReactNode, useId } from "react";
 
-import type { Task } from "../../shared/project.ts";
+import { taskMachineLabel, type Task } from "../../shared/project.ts";
 import {
   flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, showsTasks, type SliceNode,
 } from "../../shared/timeline/index.ts";
@@ -189,8 +189,8 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
           <>
             <span className="font-mono text-sub">{isFlat ? slice.ref : `#${slice.id}`}</span>
             {hasRows ? ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}` : null}
-            {hasRows ? [...new Set(tasks.flatMap(task => task.machine ? [task.machine] : []))].map(machine => <span key={machine}> · <bdi>{machine}</bdi></span>) : null}
-            {folded === null ? null : <> · <ProviderMark provider={providerOf(folded)} /> {[folded.model === null ? null : modelName(folded.model), folded.role, folded.machine ?? null].filter((part) => part !== null).join(" · ")}</>}
+            {hasRows ? [...new Set(tasks.map(taskMachineLabel).filter(label => label !== null))].map(machine => <span key={machine}> · <bdi>{machine}</bdi></span>) : null}
+            {folded === null ? null : <> · <ProviderMark provider={providerOf(folded)} /> {[folded.model === null ? null : modelName(folded.model), folded.role, taskMachineLabel(folded)].filter((part) => part !== null).join(" · ")}</>}
             <Alarm node={node} />
           </>
         )}
@@ -247,7 +247,7 @@ const TaskRow = memo(function TaskRow({ task, sliceTitle, depth, isSelected, mod
       <Row
         below={(
           <>
-            {[model, isNamed ? task.role : null, task.machine ?? null].filter((part) => part !== null).join(" · ")}
+            {[model, isNamed ? task.role : null, taskMachineLabel(task)].filter((part) => part !== null).join(" · ")}
             <TaskAlarm task={task} />
           </>
         )}

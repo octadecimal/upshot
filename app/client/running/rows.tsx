@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import type { Task } from "../../shared/project.ts";
+import { type Task, taskMachineLabel } from "../../shared/project.ts";
 import { useConnection, useDataTime, useNow } from "../data/index.ts";
 import { linkTo, useIsPhone } from "../frame/index.ts";
 import { clockTime, LiveDot, longDuration, ProviderMark, type Stage, StageMark } from "../ui/index.ts";
@@ -131,7 +131,7 @@ export function PanelRow({ work }: { work: Work }) {
   );
 }
 
-function machineOf(task: Task | null): string {
-  if (task?.machine === undefined) return "";
-  return task.machine === null ? ` · Reported by ${task.reporter ?? "an unverified machine"}` : ` · ${task.machine}`;
+function machineOf(task: Task | null) {
+  const label = task === null ? null : taskMachineLabel(task);
+  return label === null ? null : <> · <bdi>{label}</bdi></>;
 }

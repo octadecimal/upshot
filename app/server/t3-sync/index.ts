@@ -116,11 +116,14 @@ export class T3Sync {
     return { enabled, lastSuccess: this.#lastSuccess, failed: this.#failed };
   }
 
-  health(id: string): ActivityReport["sampleHealth"] {
-    if (!this.status().enabled) return "disabled";
+  activity(id: string, now: number): { sampleHealth: ActivityReport["sampleHealth"]; samples: readonly Sample[] } {
+    if (!this.status().enabled) return { sampleHealth: "disabled", samples: [] };
     const last = this.#health.get(id);
-    if (!last || this.#options.now() - last.at >= PERIOD * 2) return "unread";
-    return last.ok ? "ok" : "failed";
+    if (!last || last.at > now || now - last.at >= PERIOD * 2) return { sampleHealth: "unread", samples: [] };
+    return {
+      sampleHealth: last.ok ? "ok" : "failed",
+      samples: (this.#samples.get(id) ?? []).filter(sample => sample.observedAt <= now && now - sample.observedAt < PERIOD * 2),
+    };
   }
 
   close(): void {
@@ -200,12 +203,15 @@ export class T3Sync {
         if (this.#cancelled(signal)) return false;
         if (this.#roots.get(id) !== target) continue;
         const now = this.#options.now();
+        this.#health.set(id, { at: now, ok: complete });
         this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2 && target.checkouts.includes(s.checkout))
           .sort((a, b) => a.observedAt - b.observedAt));
       } catch {
-        if (this.#roots.get(id) === target) complete = false;
+        if (this.#roots.get(id) === target && this.#enabled) {
+          complete = false;
+          this.#health.set(id, { at: this.#options.now(), ok: false });
+        }
       }
-      if (this.#roots.get(id) === target) this.#health.set(id, { at: this.#options.now(), ok: complete });
       success &&= complete;
     }
     return success;

@@ -1,4 +1,4 @@
-import type { ProjectSection, ProjectSharing, Task } from "../../shared/project.ts";
+import type { MachineWait, ProjectSection, ProjectSharing, Task } from "../../shared/project.ts";
 import { isClosed, isRunning } from "../../shared/timeline/index.ts";
 import { reportAge, REPORT_CLOCK_TOLERANCE, type Receiver, type Sender } from "../machines/index.ts";
 import type { readLocalActivity } from "../builder/index.ts";
@@ -30,12 +30,17 @@ export function sharedProject(
     id: report.grant, name: report.name, report: report.snapshot,
     deadline: Math.ceil(now + MINUTE - reportAge(report, now, tick)), clockTolerance: REPORT_CLOCK_TOLERANCE,
   }));
+  const allowed = new Set([LOCAL_ID, ...sources.map(row => row.grant)]);
+  combined.forgetRevoked(allowed);
   const local = key === undefined ? undefined : read(LOCAL_ID, key);
   if (local) input.push({ id: LOCAL_ID, name: localName, report: local.report, deadline: Infinity });
 
-  const allowed = new Set([LOCAL_ID, ...sources.map(row => row.grant)]);
-  const { work, waits } = combined.collect(input, now, tick, allowed);
-  const sharing: ProjectSharing = { localOnly: destination !== undefined, receiver: destination ?? null, waits,
+  const { work, waits } = combined.collect(input, now, tick, null);
+  if (local?.report.readHealth !== "ok") {
+    waits.push(...localWaits(project, now, localName).filter(wait =>
+      !waits.some(current => current.machine === localName && current.sliceRef === wait.sliceRef)));
+  }
+  const sharing: ProjectSharing = { localOnly: destination !== undefined, receiver: destination ?? null, waits, localWaitsProjected: true,
     sources: sources.map(({ grant, name, status, lastContact }) => {
       const current = remote.get(grant);
       const expiresAt = current ? Math.ceil(now + MINUTE - reportAge(current, now, tick)) : undefined;
@@ -73,6 +78,21 @@ export function sharedProject(
     && (project.activeCount.coverage === "complete" || (project.sources.assignments === "available" && !project.sources.assignmentsReadFailed))
     ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
   return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length } };
+}
+
+/** A project may have local wait evidence before it has a usable sharing key. */
+export function localWaits(project: ProjectSection, now: number, machine: string): MachineWait[] {
+  if (project.state !== "available") return [];
+  const reports = Map.groupBy(project.reports ?? [], row => row.sliceRef);
+  return [...reports].flatMap(([sliceRef, history]) => {
+    const latest = history.at(-1);
+    if (!latest) return [];
+    const { state, at } = latest;
+    const expiresAt = at + 60 * MINUTE;
+    return expiresAt <= now || (state !== "ci" && state !== "approval" && state !== "dependency") ? [] : [{
+      id: `local-wait:${sliceRef}`, sliceRef, machine, state, at, expiresAt,
+    }];
+  });
 }
 
 function health(report: ActivitySource["report"]): string {
