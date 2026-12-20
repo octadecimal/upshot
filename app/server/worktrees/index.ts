@@ -1,10 +1,24 @@
 import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { list } from "./git.ts";
-import { local, metadata, protectedRoot, same, Scan } from "./paths.ts";
+import { key, local, metadata, protectedRoot, same, Scan } from "./paths.ts";
 
 type Registration = ReturnType<typeof list>["rows"][number];
+
+const maximum = { entries: 100_000, milliseconds: 10_000 };
+const request = z.object({
+  root: local,
+  parents: z.array(local).max(16),
+  home: local,
+  limits: z.strictObject({
+    entries: z.int().positive().max(maximum.entries),
+    milliseconds: z.int().positive().max(maximum.milliseconds),
+  }),
+});
 
 function repositoryAt(path: string) {
   return !!metadata(join(path, ".git")) || (!!metadata(join(path, "HEAD")) && !!metadata(join(path, "objects")));
@@ -38,8 +52,11 @@ function estimate(path: string, scan: Scan) {
       }
       const stat = metadata(output);
       if (!stat) continue;
-      if (!stat.isDirectory() && !stat.isSymbolicLink()) continue;
-      outputs.push(output);
+      if (stat.isSymbolicLink() || stat.dev !== device) {
+        issues.add("Skipped linked or mounted output.");
+        continue;
+      }
+      if (!stat.isDirectory()) continue;
       pending.push(output);
     }
     for (let entry = pending.pop(); entry !== undefined; entry = pending.pop()) {
@@ -48,6 +65,7 @@ function estimate(path: string, scan: Scan) {
         issues.add("Skipped link, mount, missing directory or nested repository.");
         continue;
       }
+      if (dirname(entry) === path) outputs.push(entry);
       for (const name of scan.children(entry)) {
         const file = join(entry, name);
         if (scan.mounted(file)) {
@@ -78,7 +96,7 @@ function estimate(path: string, scan: Scan) {
 }
 
 function candidate(common: string, path: string, scan: Scan, git?: Registration) {
-  const id = createHash("sha256").update(common + "\0" + path).digest("hex");
+  const id = createHash("sha256").update(key(common) + "\0" + key(path)).digest("hex");
   const verified = git?.verified === true;
   const state = !git ? "unverified" : git.primary ? "primary" : "registered";
   const size = !git || verified ? estimate(path, scan) : {
@@ -94,16 +112,16 @@ function candidate(common: string, path: string, scan: Scan, git?: Registration)
   };
 }
 
-export function inventory(root: string, parents: string[], home: string, limits = { entries: 100_000, milliseconds: 10_000 }) {
+export function inventory(checkout: string, folders: string[], userHome: string, budget = maximum) {
+  const { root, parents, home, limits } = request.parse({ root: checkout, parents: folders, home: userHome, limits: budget });
   const scan = new Scan(limits.entries, limits.milliseconds);
-  const { primary, rows } = list(local.parse(root), home, scan);
-  const paths = new Set(rows.map((row) => row.path));
+  const { primary, rows } = list(root, home, scan);
+  const paths = new Set(rows.map((row) => key(row.path)));
   const issues: string[] = [];
   const remnants: string[] = [];
-  for (const value of parents) {
-    const parent = local.parse(value);
-    const sibling = rows.some((row) => !row.primary && row.verified && same(dirname(row.path), parent));
-    if (protectedRoot(parent, home) || (!sibling && basename(parent) !== basename(primary))) {
+  for (const parent of new Map(parents.map((path) => [key(path), path])).values()) {
+    if (protectedRoot(parent, home) || protectedRoot(parent, primary) || protectedRoot(parent, tmpdir())
+      || key(basename(parent)) !== key(basename(primary))) {
       throw new Error("Expected a repository-specific worktree parent.");
     }
     try {
@@ -113,14 +131,14 @@ export function inventory(root: string, parents: string[], home: string, limits 
       for (const name of scan.children(parent)) {
         if (!/^.+\.removing-.+$/s.test(name)) continue;
         const child = join(parent, name);
-        if (paths.has(child)) continue;
+        if (paths.has(key(child))) continue;
         if (scan.crossing(child, device)) {
           issues.push("Skipped link, mount or missing sibling.");
           continue;
         }
         if (!metadata(child)?.isDirectory() || repositoryAt(child)) continue;
         if (remnants.length >= 4096) throw new Error("Too many remnants.");
-        paths.add(child);
+        paths.add(key(child));
         remnants.push(child);
       }
     } catch {

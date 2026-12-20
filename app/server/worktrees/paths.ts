@@ -8,6 +8,10 @@ import { isLocalPath } from "../library/index.ts";
 export const local = z.string().refine((path) => isLocalPath(path) && !path.includes("\0")
   && !path.includes("\ufffd") && (process.platform !== "win32" || /^[a-z]:[\\/]/i.test(path))).transform((path) => resolve(path));
 
+export function key(path: string) {
+  return process.platform === "win32" ? path.toLowerCase() : path;
+}
+
 export function same(a: string, b: string) {
   return relative(a, b) === "";
 }
@@ -41,24 +45,38 @@ export function administrativeFile(path: string) {
   return text;
 }
 
-/** Device numbers alone do not identify Linux bind mounts. */
+// Only recognized local filesystems may be crossed on the way to a scan root.
+// After that root even a same-device bind mount is out of scope.
+const LOCAL_FILESYSTEMS = new Set(["ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "tmpfs", "ramfs", "overlay", "f2fs", "vfat", "exfat", "ntfs3"]);
+
 function mounts() {
-  const paths = new Set<string>();
+  const paths = new Map<string, string>();
   if (process.platform === "linux") {
-    for (const line of readText("/proc/self/mountinfo", 2 ** 20).split("\n")) {
-      const path = line.split(" ", 5)[4];
-      if (path) paths.add(path.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8))));
+    const mountPath = z.string().startsWith("/");
+    const filesystem = z.string().min(1);
+    for (const line of readText("/proc/self/mountinfo", 2 ** 20).trimEnd().split("\n")) {
+      const path = mountPath.parse(line.split(" ", 5)[4]);
+      const kind = filesystem.parse(line.split(" - ")[1]?.split(" ")[0]);
+      paths.set(path.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8))), kind);
     }
   }
   return paths;
 }
 
+/** macOS exposes the local Data volume through firmlinks at these system paths. */
+function dataVolume(path: string, device: bigint) {
+  return process.platform === "darwin"
+    && ["/Users", "/private", "/Applications", "/Library", "/opt", "/usr/local", "/System/Volumes/Data"].includes(path)
+    && metadata("/System/Volumes/Data")?.dev === device;
+}
+
 export class Scan {
-  private readonly mounts = mounts();
+  private readonly mounts: ReadonlyMap<string, string>;
   private readonly end: number;
   private remaining: number;
 
-  constructor(entries: number, milliseconds: number) {
+  constructor(entries: number, milliseconds: number, volumes: ReadonlyMap<string, string> = mounts()) {
+    this.mounts = volumes;
     this.end = performance.now() + milliseconds;
     this.remaining = entries;
   }
@@ -90,6 +108,13 @@ export class Scan {
     return this.mounts.has(path);
   }
 
+  gitFile(path: string) {
+    if (this.mounted(path)) throw new Error("Mounted Git metadata.");
+    const stat = metadata(path);
+    if (stat && (stat.isSymbolicLink() || stat.dev !== metadata(dirname(path))?.dev)) throw new Error("Redirected Git metadata.");
+    return stat;
+  }
+
   crossing(path: string, device: bigint) {
     if (this.mounts.has(path)) return true;
     const stat = metadata(path);
@@ -97,19 +122,30 @@ export class Scan {
   }
 
   /** Check every component before opening anything beneath it, including .git pointers. */
-  directory(path: string) {
+  directory(path: string, boundary = path) {
     const root = parse(path).root;
     let current = root;
-    const device = metadata(root)?.dev;
-    if (device === undefined || same(root, path)) throw new Error("Expected a local directory.");
+    if (same(root, path)) throw new Error("Expected a local directory.");
+    const rootKind = this.mounts.get(root);
+    if (rootKind !== undefined && !LOCAL_FILESYSTEMS.has(rootKind)) throw new Error("Unsafe root filesystem.");
+    let device = metadata(root)?.dev;
+    if (device === undefined) return false;
+    let inside = false;
     for (const part of relative(root, path).split(sep)) {
       this.timeLeft();
       current = join(current, part);
-      if (this.mounts.has(current)) throw new Error("Mount boundary.");
+      const kind = this.mounts.get(current);
+      if (kind !== undefined && (inside || !LOCAL_FILESYSTEMS.has(kind))) throw new Error("Mount boundary.");
       const stat = metadata(current);
       if (!stat) return false;
-      if (!stat.isDirectory() || stat.dev !== device || stat.isSymbolicLink()) throw new Error("Unsafe directory.");
+      if (stat.isSymbolicLink() || (stat.dev !== device && (inside || (kind === undefined && !dataVolume(current, stat.dev))))) {
+        throw new Error("Unsafe directory.");
+      }
+      if (!stat.isDirectory()) return false;
+      device = stat.dev;
+      if (same(current, boundary)) inside = true;
     }
+    if (!inside) throw new Error("Directory outside the expected root.");
     return true;
   }
 }

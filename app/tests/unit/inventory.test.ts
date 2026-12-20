@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
-import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import fs, { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
@@ -9,6 +9,7 @@ import { run } from "../../cli/index.ts";
 import { parseWorktreePorcelainZ } from "../../server/library/index.ts";
 import { inventory } from "../../server/worktrees/index.ts";
 import { registrations } from "../../server/worktrees/git.ts";
+import { Scan } from "../../server/worktrees/paths.ts";
 import { build } from "./fixtures.ts";
 import { git, repository, temporaryFolder, write } from "./git-fixture.ts";
 
@@ -80,7 +81,189 @@ test("links to external stores make an estimate incomplete", async () => {
   const result = await run(["worktrees", "sweep", "--repo", repo], { home, folder: build });
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /"complete":\s*false/);
+  assert.doesNotMatch(result.stdout, /node_modules/);
   assert.doesNotMatch(result.stdout, /"logicalBytes":\s*12\b/);
+});
+
+test("skipped root outputs are absent even when a nested repository or a different device looks like a store", (t) => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  repository(repo, "target");
+  const store = join(repo, "node_modules");
+  write(store, { data: "external" });
+  const original = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    const stat = original(path, { bigint: true, throwIfNoEntry: false });
+    if (path === store && stat) stat.dev += 1n;
+    return stat;
+  });
+  syncBuiltinESMExports();
+  try {
+    const row = inventory(repo, [], home).candidates[0];
+    assert.ok(row && !row.complete && row.issues.length > 0);
+    assert.deepEqual(row.outputs, []);
+    assert.equal(row.logicalBytes, 0);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("a known local volume may hold the checkout, but mounts inside it and unknown volumes are refused", (t) => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const admin = join(repo, ".git");
+  const original = fs.lstatSync;
+  const probed = new Set<string>();
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    probed.add(path);
+    const stat = original(path, { bigint: true, throwIfNoEntry: false });
+    if (stat) stat.dev = path.startsWith(home) ? 2n : 1n;
+    return stat;
+  });
+  syncBuiltinESMExports();
+  try {
+    const scan = new Scan(100, 5000, new Map([[home, "tmpfs"], [admin, "ext4"]]));
+    assert.ok(scan.directory(repo));
+    assert.throws(() => scan.directory(admin, repo));
+    for (const kind of ["nfs", "cifs", "unknown"]) {
+      probed.clear();
+      assert.throws(() => new Scan(100, 5000, new Map([[home, kind]])).directory(repo));
+      assert.ok(!probed.has(home));
+    }
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("a linked sibling cannot authorize a shared workspace or the primary checkout's parent", () => {
+  const home = temporaryFolder();
+  const workspace = join(home, "workspace");
+  const repo = repository(workspace);
+  repository(workspace, "other");
+  for (const parent of [workspace, join(home, "temp")]) {
+    git(repo, "worktree", "add", "-q", "--detach", join(parent, "linked"));
+    write(parent, { "foreign.removing-1/target/file": "skip" });
+    assert.throws(() => inventory(repo, [parent], home));
+  }
+});
+
+test("a duplicate parent costs one traversal and returns the same candidate identities", () => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const parent = join(home, "runs", "atlas");
+  write(parent, { "old.removing-1/target/item": "one" });
+  const alias = process.platform === "win32" ? parent.toUpperCase() : join(parent, ".");
+  const first = inventory(repo, [parent], home);
+  const second = inventory(repo, [parent, alias], home, { entries: 2, milliseconds: 10_000 });
+  assert.equal(second.complete, true);
+  assert.deepEqual(second.candidates.map((row) => row.id), first.candidates.map((row) => row.id));
+});
+
+test("a case variant of a prunable registration never becomes a second candidate", { skip: process.platform !== "win32" }, () => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const parent = join(home, "runs", "atlas");
+  const linked = join(parent, "old.removing-1");
+  git(repo, "worktree", "add", "-q", "--detach", linked);
+  rmSync(linked, { recursive: true });
+  write(parent, { "OLD.removing-1/target/file": "skip" });
+  const result = inventory(repo, [parent], home);
+  assert.equal(result.candidates.length, 2);
+  assert.equal(result.candidates[1]?.git?.prunable, true);
+  assert.equal(result.candidates[1].logicalBytes, null);
+});
+
+test("bad checkout markers and file replacements preserve healthy rows and have no estimate", () => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  write(repo, { "target/main": "healthy" });
+  const broken = ["", "broken", "x".repeat(65537), "gitdir: invalid\n", null];
+  for (const i of broken.keys()) git(repo, "worktree", "add", "-q", "--detach", join(home, "tree-" + String(i)));
+  for (const [i, marker] of broken.entries()) {
+    const path = join(home, "tree-" + String(i));
+    rmSync(join(path, ".git"));
+    if (marker === null) {
+      rmSync(path, { recursive: true });
+      write(home, { ["tree-" + String(i)]: "file" });
+    } else write(path, { ".git": marker, "target/skip": "skip" });
+  }
+  const result = inventory(repo, [], home);
+  assert.equal(result.candidates.length, 6);
+  assert.equal(result.candidates[0]?.logicalBytes, 7);
+  for (const row of result.candidates.slice(1)) {
+    assert.equal(row.git?.verified, false);
+    assert.equal(row.logicalBytes, null);
+  }
+});
+
+test("a disconnected local registration stays visible without probing beneath its missing device", (t) => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const volume = join(home, "offline");
+  git(repo, "worktree", "add", "-q", "--detach", join(volume, "tree"));
+  rmSync(volume, { recursive: true });
+  const original = fs.lstatSync;
+  const probes: string[] = [];
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    if (path.startsWith(volume)) {
+      probes.push(path);
+      throw Object.assign(new Error("disconnected"), { code: "ENODEV" });
+    }
+    return original(path, { bigint: true, throwIfNoEntry: false });
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = inventory(repo, [], home);
+    assert.equal(result.candidates[0]?.git?.verified, true);
+    assert.equal(result.candidates[1]?.git?.prunable, true);
+    assert.equal(result.candidates[1].logicalBytes, null);
+    assert.deepEqual(probes, [volume]);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("invalid public arguments fail before any filesystem inspection", (t) => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const stub = t.mock.method(fs, "lstatSync", () => { throw new Error("unexpected scan"); });
+  const open = t.mock.method(fs, "openSync", () => { throw new Error("unexpected read"); });
+  syncBuiltinESMExports();
+  try {
+    for (const bad of ["", "relative"]) assert.throws(() => inventory(repo, [], bad));
+    assert.throws(() => inventory(repo, Array.from({ length: 17 }, () => home), home));
+    assert.throws(() => inventory(repo, ["relative"], home));
+    for (const value of [NaN, Infinity, -1, 0, 0.5, Number.MAX_SAFE_INTEGER]) {
+      assert.throws(() => inventory(repo, [], home, { milliseconds: value, entries: 10 }));
+      assert.throws(() => inventory(repo, [], home, { milliseconds: 1000, entries: value }));
+    }
+    assert.equal(stub.mock.callCount() + open.mock.callCount(), 0);
+  } finally {
+    stub.mock.restore();
+    open.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("inline worktree configuration in either config file is rejected before Git starts", (t) => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const stub = t.mock.method(childProcess, "execFileSync", () => { throw new Error("unexpected Git"); });
+  syncBuiltinESMExports();
+  try {
+    for (const name of ["config.worktree", "config"]) {
+      write(repo, { [".git/" + name]: "[core] WoRkTrEe = ../elsewhere\n" });
+      assert.throws(() => inventory(repo, [], home));
+      rmSync(join(repo, ".git", name));
+    }
+    assert.equal(stub.mock.callCount(), 0);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test("strict inventory rejects partial or contradictory output without changing the dashboard parser", () => {
