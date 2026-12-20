@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 20, 2026 (UTC), for the dashboard inbox, task preview
+Last changed: December 20, 2026 (UTC), for Running report coverage, the dashboard inbox, task preview
 guidance, local worktree cleanup during delivery, bounded offline dashboard Git reads, and
 the built plan and routing tools.
 
@@ -153,6 +153,8 @@ selected provider. See
   directory. These copies need no preview key or running server. Stopping the
   preview leaves them in place, and they remain until you delete them.
 - The built dashboard tools use the same local registry, observations, capacity files and hook preferences. Installed activity hooks load their storage helpers only after the opt-in check.
+  Running can receive a boolean indicating a failed observation read. The
+  dashboard sends no filenames or error text with this indicator.
 - **The dashboard snapshot command** uses local read-only Git and no other external CLI. It reads plans, persisted sanitized provider capacity,
   and local assignment publications for registered projects. When a registered
   Git checkout is cleanly behind its local remote-tracking default branch, the

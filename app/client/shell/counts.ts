@@ -1,12 +1,22 @@
-import type { useOverview } from "../data/index.ts";
+import { useOldProjects, useOverview } from "../data/index.ts";
+import { useCachedTime } from "../running/index.tsx";
 
-/** How many tasks run now. When not every project could be read, the number is only the least that it can be. */
-export function runningCount(overview: ReturnType<typeof useOverview>): { text: string; words: string; isSome: boolean } {
-  if (overview === null) return { text: "–", words: "Running tasks not known yet", isSome: false };
+/** The overview count, qualified when any of it is cached or its coverage is partial. */
+export function useRunningCount() {
+  const overview = useOverview();
+  const cachedAt = useCachedTime();
+  const hasOldProjects = useOldProjects().length > 0;
+  if (overview === null) return { text: "–", words: "Running tasks not known yet", phoneNote: null, label: "running", isCached: false, isSome: false };
   const { coverage, verified } = overview.data.activeCount;
-  // Without projects nothing is missing from the count.
-  const isExact = coverage === "complete" || overview.data.projects.length === 0;
-  return isExact
-    ? { text: String(verified), words: `${String(verified)} running`, isSome: verified > 0 }
-    : { text: `${String(verified)}+`, words: `At least ${String(verified)} running`, isSome: verified > 0 };
+  const isPartial = coverage !== "complete" && overview.data.projects.length > 0;
+  const isCached = cachedAt !== null || hasOldProjects;
+  const count = String(verified);
+  const text = isPartial ? `${count}+` : count;
+  const qualifier = cachedAt !== null ? ` at ${cachedAt}` : hasOldProjects ? " with cached data" : "";
+  const words = `${isPartial ? "At least " : ""}${count} running${qualifier}`;
+  return {
+    text, words, phoneNote: isCached || verified > 0 ? text + qualifier : null, isCached,
+    label: cachedAt !== null ? `at ${cachedAt}` : hasOldProjects ? "cached" : "running",
+    isSome: verified > 0,
+  };
 }

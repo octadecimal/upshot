@@ -104,7 +104,8 @@ interface Evidence {
 }
 interface ObservedProject {
   id: string;
-  observedAt: number;
+  observedAt: number | null;
+  assignmentsReadFailed?: boolean;
   attempts: Map<string, ObservedAttempt>;
 }
 interface Candidate {
@@ -304,7 +305,7 @@ function analyzeT3Evidence(registry: Registry, input: Evidence, now: number, { i
       continue;
     }
     mergeAttempt(project.attempts, { ...record, firstObservedAt: previous?.firstObservedAt ?? requestedAt });
-    project.observedAt = Math.max(project.observedAt, observedAt);
+    project.observedAt = Math.max(project.observedAt ?? 0, observedAt);
     projects.set(entry.id, project);
 
     let boundChildren = reconciledBoundChildrenByProject.get(entry.id);
@@ -462,7 +463,7 @@ export function reconcileT3Observations(registry: Registry, value: unknown, now 
       for (const record of sessions) {
         const project = projects.get(projectId) ?? { id: projectId, observedAt: record.observedAt, attempts: new Map<string, ObservedAttempt>() };
         mergeAttempt(project.attempts, record);
-        project.observedAt = Math.max(project.observedAt, record.observedAt);
+        project.observedAt = Math.max(project.observedAt ?? 0, record.observedAt);
         projects.set(projectId, project);
       }
     }
@@ -470,10 +471,11 @@ export function reconcileT3Observations(registry: Registry, value: unknown, now 
 
   return {
     version: 1,
-    projects: [...projects.values()].map(({ id, observedAt, attempts }) => ({
+    projects: [...projects.values()].map(({ id, observedAt, assignmentsReadFailed, attempts }) => ({
       id,
       observedAt,
       assignmentsComplete: false,
+      ...(assignmentsReadFailed === true ? { assignmentsReadFailed } : {}),
       assignments: [...attempts.values()].sort((a, b) =>
         (a.firstObservedAt - b.firstObservedAt) || ((a.sequence ?? 0) - (b.sequence ?? 0))),
     })),
