@@ -433,3 +433,26 @@ test("previewing off cannot postpone a scheduled security check", async (t) => {
   await new Promise<void>((resolve) => { setImmediate(resolve); });
   assert.equal(network.calls.length, count + 2);
 });
+
+test("phone access offers a port below the automatic range and retries safely after a collision", async () => {
+  const { cli, network, enable } = await setup();
+  let port = 0;
+  for (let i = 0; i < 16; i += 1) {
+    const preview = await cli("on");
+    port = Number(/--confirm (\d+)/.exec(preview.stdout)?.[1]);
+    assert.ok(port >= 30000 && port < 32768, String(port));
+  }
+  const other = standIn();
+  await new Promise<void>((resolve, reject) => { other.once("error", reject).listen(port, "127.0.0.1", resolve); });
+  try {
+    const result = await cli("on", "--confirm", String(port));
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /holds the device port.*try again/i);
+    assert.equal(network.port, 0);
+    assert.ok(!network.calls.some((call) => call.startsWith("serve --")));
+  } finally {
+    await new Promise<void>((resolve) => other.close(() => { resolve(); }));
+  }
+  assert.equal((await enable()).code, 0);
+  assert.ok(network.port);
+});
