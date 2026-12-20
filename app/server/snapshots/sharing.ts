@@ -58,7 +58,13 @@ export function sharedProject(
     const existingId = row.source === LOCAL_ID ? ids.get(row.key) : undefined;
     return [taskOf(row, existingId === undefined ? undefined : localById.get(existingId), slice?.title, project.state === "unavailable")];
   });
-  const tasks = [...existing.filter(row => !owned.has(row.id) || (!row.active && row.state !== "started")), ...active];
+  const tasks = [...existing.flatMap(row => {
+    if (owned.has(row.id) && row.active) return [];
+    if (!local || !row.active) return [row];
+    const reported = row.reportedAt === null ? null : Date.parse(row.reportedAt);
+    const expiresAt = reported === null ? 0 : reported + (row.source === "t3" ? MINUTE : 60 * MINUTE);
+    return expiresAt > now ? [{ ...row, expiresAt }] : [];
+  }), ...active];
   if (project.state === "unavailable") return { ...project, sharing, tasks };
   const coverage = local && sharing.sources.every(row => row.status === "current")
     && (project.activeCount.coverage === "complete" || (project.sources.assignments === "available" && !project.sources.assignmentsReadFailed))
@@ -83,7 +89,7 @@ function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string |
     note: null, noteAt: null, quietSince: null, endedAt: null, prOpenedAt: null, ciGreenAt: null,
     harness: null, model: null, subscription: null, rationale: null, learning: null, poolIds: [],
   };
-  return { ...task, role, state: row.state, active: true, evidence: "current", machine: row.machine, machineGroup: row.group,
+  return { ...task, role, state: row.state, active: true, evidence: "current", machine: row.machine, reporter: row.reporter, machineGroup: row.group,
     ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md" }),
     expiresAt: Number.isFinite(row.expiresAt) ? Math.max(0, Math.floor(row.expiresAt)) : undefined,
     reportedAt: new Date(row.observedAt).toISOString(),

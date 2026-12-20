@@ -13,6 +13,7 @@ import { timeSchema } from "../../shared/values.ts";
  */
 
 type Fields = Readonly<Record<string, unknown>>;
+const storedTaskSchema = taskSchema.omit({ machine: true, reporter: true, machineGroup: true, expiresAt: true, planKey: true });
 
 /** Takes only the contract's fields and gives each missing one its empty value. */
 function pick<Shape extends z.ZodRawShape>(schema: z.ZodObject<Shape>, fields: Fields): z.infer<z.ZodObject<Shape>> {
@@ -43,7 +44,7 @@ export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions,
   const groups = new Map(pools.map((pool) => [pool.id, pool.groupId]));
   const poolIds = (ids: readonly string[]) => [...new Set(ids.map((pool) => groups.get(pool) ?? pool))];
 
-  const projectTask = (task: typeof project.tasks[number]) => pick(taskSchema, {
+  const projectTask = (task: typeof project.tasks[number]) => pick(storedTaskSchema, {
     ...clean(task, "title", "subscription", "rationale", "note"),
     learning: task.learning === undefined ? null : filled(clean(task.learning, "summary", "detail"), "detail"),
     state: task.status,

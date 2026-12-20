@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
 
 import { run } from "../../cli/index.ts";
+import { openDataCore } from "../../server/data/index.ts";
 import { Identity, openIdentity } from "../../server/identity/index.ts";
-import { openRegistry, runGitText } from "../../server/library/index.ts";
+import { openRegistry, publishObservation, runGitText } from "../../server/library/index.ts";
 import { takeLock } from "../../server/lock/index.ts";
 import { MachineStore, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
 import { begin } from "../../server/machines/channel.ts";
@@ -487,4 +489,47 @@ test("pairing-era grants and timestamps outside tolerance cannot start real repo
   fixture.advance(60_001);
   assert.deepEqual(fixture.receiver.latest(), []);
   assert.equal(fixture.receiver.expected(fixture.a.read().grants[0]?.receiver?.id ?? "")[0]?.status, "offline");
+});
+
+test("approved snapshots join local work across two homes without a shared plan file", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant, local, remote } = await fixture.approve("atlas");
+  const core = (home: string) => openDataCore({ home, now: fixture.now, build: "001122334455", version: "4.1.0",
+    workerFile: fileURLToPath(new URL("../../server/worker.ts", import.meta.url)) });
+  const desktop = core(fixture.left);
+  const laptop = core(fixture.right);
+  t.after(async () => { await Promise.all([desktop.close(), laptop.close()]); });
+  const publish = (home: string, projectId: string, id: string) => {
+    const observedAt = fixture.now();
+    publishObservation(openRegistry(home), { version: 1, projectId, runId: randomUUID(), observedAt,
+      assignments: [{ id, attemptId: "first", state: "started", title: id, sliceRef: "sync/28", startedAt: observedAt - 1_000 }] }, observedAt);
+  };
+  publish(fixture.left, local.id, "desktop-task");
+  publish(fixture.right, remote.id, "laptop-task");
+  const sender = new Sender(fixture.b, fixture.senderKey, fixture.transport, fixture.now, undefined, laptop.activityReport);
+  t.after(() => sender.close());
+  desktop.followMachines?.({ receiver: fixture.receiver, sender: fixture.sender });
+  laptop.followMachines?.({ receiver: fixture.receiver, sender });
+  const tasks = (side: ReturnType<typeof core>, id: string) => {
+    const data = side.sections.get(`project:${id}`)?.data;
+    return data && "state" in data ? data.tasks ?? [] : [];
+  };
+  await Promise.all([desktop.refresh(), laptop.refresh()]);
+  assert.equal(tasks(desktop, local.id).length, 1);
+  assert.equal(await sender.poll(), true);
+  assert.equal(fixture.receiver.latest()[0]?.snapshot.grantId, grant);
+  await desktop.refresh();
+  const joined = tasks(desktop, local.id);
+  assert.equal(joined.length, 2);
+  assert.equal(joined.filter(task => task.sliceRef === "sync/28").length, 2);
+  assert.equal(tasks(laptop, remote.id).length, 1);
+
+  fixture.offline(true);
+  fixture.advance(40_000);
+  await desktop.refresh();
+  assert.equal(tasks(desktop, local.id).length, 2);
+  fixture.advance(21_000);
+  await desktop.refresh();
+  assert.equal(tasks(desktop, local.id).length, 1);
 });

@@ -131,6 +131,14 @@ export class Snapshots {
       } catch {
         // A failed sharing read withdraws shared data while keeping the latest local projection.
         held.combined = new CombinedActivity();
+        const old = before && "sharing" in before.data && before.data.sharing;
+        if (old) {
+          const sharing = { ...old, receiver: null, waits: [],
+            sources: old.sources.map(row => ({ ...row, status: "unavailable" })) };
+          data = data.state === "available"
+            ? { ...data, sharing, activeCount: { ...data.activeCount, coverage: "incomplete" } }
+            : { ...data, sharing };
+        }
       }
     }
     if (activityOnly && !data.sharing && (before === undefined || !("sharing" in before.data))) return;
@@ -142,6 +150,7 @@ export class Snapshots {
   /** Builds everything again, and resolves when the sections have it. */
   refresh(): Promise<void> {
     this.#rebuildWanted = true;
+    this.#publishActivity();
     return this.#look();
   }
 

@@ -132,5 +132,6 @@ export function PanelRow({ work }: { work: Work }) {
 }
 
 function machineOf(task: Task | null): string {
-  return task?.machine === undefined ? "" : ` · ${task.machine ?? "Machine unverified"}`;
+  if (task?.machine === undefined) return "";
+  return task.machine === null ? ` · Reported by ${task.reporter ?? "an unverified machine"}` : ` · ${task.machine}`;
 }

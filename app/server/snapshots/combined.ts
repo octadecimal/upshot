@@ -22,6 +22,7 @@ interface Evidence {
 export interface CombinedWork {
   key: string;
   source: string;
+  reporter: string;
   group: string | undefined;
   reference: Reference;
   role: Phase | "session";
@@ -62,11 +63,11 @@ function deadline(source: ActivitySource, observedAt: number, lifetime: number):
 export class CombinedActivity {
   readonly #terminals = new Map<string, Evidence & { until: number }>();
   readonly #resets = new Map<string, { source: string; at: number }>();
-  #wall = 0;
+  #wall: number | undefined;
   #tick = 0;
 
   collect(sources: readonly ActivitySource[], now: number, tick: number, allowed = new Set(sources.map(source => source.id))) {
-    const at = this.#wall = Math.max(now, this.#wall + Math.max(0, tick - this.#tick));
+    const at = this.#wall = this.#wall === undefined ? now : Math.max(now, this.#wall + Math.max(0, tick - this.#tick));
     this.#tick = tick;
     const fresh = sources.filter(source => source.deadline > at);
     const rows = fresh.flatMap(source => source.report.assignments.map(row => ({ source, row })));
@@ -128,10 +129,10 @@ export class CombinedActivity {
         .filter(candidate => !candidate.retired).map(owner));
       if (conflict || bound.length > 1 || (owners.size > 1 && !match)) continue;
       if (row.kind === "current" && expiry > at) {
-        work.push({ key: row.assignmentKey, source: source.id, group: runGroup, reference: row.reference, role: row.role, state: row.state,
+        work.push({ key: row.assignmentKey, source: source.id, reporter: source.name, group: runGroup, reference: row.reference, role: row.role, state: row.state,
           machine, observedAt: row.observedAt, startedAt: row.startedAt, expiresAt: expiry });
       } else if (match) {
-        work.push({ key: row.assignmentKey, source: source.id, group: runGroup, reference: row.reference, role: row.role, state: match.state,
+        work.push({ key: row.assignmentKey, source: source.id, reporter: source.name, group: runGroup, reference: row.reference, role: row.role, state: match.state,
           machine: match.machine, observedAt: row.observedAt, startedAt: undefined,
           expiresAt: Math.min(match.expiresAt, source.deadline, row.observedAt + 2 * HOUR) });
       }
@@ -141,7 +142,7 @@ export class CombinedActivity {
       const terminal = endings.get(sample.t3Key)?.filter(evidence => matches(evidence, sample));
       const rivals = candidates.get(sample.t3Key)?.some(evidence => matches(evidence, sample));
       if (!rivals && terminal?.length === 1 && byAttempt.get(sample.t3Key)?.length === 1) continue;
-      work.push({ key: sample.t3Key, source: sample.source, group: undefined, reference: { kind: "project" }, role: "session", state: sample.state,
+      work.push({ key: sample.t3Key, source: sample.source, reporter: sample.machine, group: undefined, reference: { kind: "project" }, role: "session", state: sample.state,
         machine: sample.machine, observedAt: sample.observedAt, startedAt: undefined, expiresAt: sample.expiresAt });
     }
     const waits: MachineWait[] = transitions.flatMap(({ source, row }) => {

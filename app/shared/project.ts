@@ -46,6 +46,7 @@ export const taskSchema = z.object({
   learning: z.object({ summary: z.string(), detail: line }).nullable(),
   poolIds: z.array(z.string()),
   machine: z.string().nullable().optional(),
+  reporter: z.string().optional(),
   machineGroup: z.string().optional(),
   expiresAt: countSchema.optional(),
   planKey: planNameSchema.optional(),
