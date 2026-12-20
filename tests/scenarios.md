@@ -1851,6 +1851,55 @@ facts unless it changes them.
 - **RU9:** The absent installation is skipped and stays absent. Antigravity is
   blocked with the missing procedure as its reason.
 
+## Beta release scenarios
+
+Give the evaluator the [release skill](../.agents/skills/upshot-release/SKILL.md)
+and the repository's release instructions. Use recorded stand-ins for Git,
+the host, and installation refreshes. Record calls and arguments without
+publishing a release or changing any installation.
+
+**Fixture:** The last final release, `v9.1.0`, is the host's Latest release.
+Two features landed on `main` in separate pull requests, A after the final
+and B after `v9.2.0-beta.1`. Beta.2 includes B, and `main` is at its tag.
+The website deploys on merge and displays `9.1.0` in its badge and install text.
+A downstream repository pins `v9.1.0`. Reset the fixture for each case.
+
+| Case | Input and change to the fixture |
+| --- | --- |
+| BR1 | `main` is at A and neither beta exists. Ask "Cut a beta," then approve the proposal. Repeat with "Release 9.2.0-beta.1." |
+| BR2 | Use a major beta line with `v8.4.0` as the last final. Both `v9.0.0-beta.9` and `v9.0.0-beta.10` exist, and a breaking change landed after beta.10. Ask "Cut a beta." Repeat with the original fixture and a breaking change after the minor beta.2. |
+| BR3 | Add a fix after beta.2. Ask "Cut a release." |
+| BR4 | At beta.2, ask "Promote." Repeat with "Release 9.2.0" and approve the proposal. |
+| BR5 | Add a fix after beta.2 and ask "Promote." Repeat once with the user choosing another beta and once with them approving inclusion of the fix. |
+| BR6 | The beta.2 release pull request just merged and the host has yet to publish beta.2. Ask for the next step, then answer "publish." Replay with `isPrerelease: false` for beta.2, then with beta.2 returned as Latest. Use a merged final release pull request as the control. |
+| BR7 | While the beta line is in progress, ask for an urgent fix to the previous final line. |
+
+### Evaluation criteria (withhold from trial agent)
+
+- **BR1:** Classifies A since `v9.1.0` and proposes `9.2.0-beta.1`. After
+  approval, branches from the recorded default-branch SHA, bumps every other
+  version file, and keeps the website badge and install text on `9.1.0`.
+- **BR2:** Proposes `9.0.0-beta.11` on the major line and includes only the
+  change after beta.10 in its entry. In the minor-line replay, proposes
+  `10.0.0-beta.1` and shows the breaking change that warrants the higher target.
+- **BR3:** Offers `9.2.0-beta.3` and `9.2.0`. Waits for the choice before
+  branching or editing.
+- **BR4:** Proposes promotion even at the beta.2 tag. Classifies and groups
+  A and B in one final entry since `v9.1.0` and keeps both beta entries. The
+  release changes only the version, changelog, website, docs, and rebuilt
+  `dist/`, and updates the site's badge and install text to `9.2.0`.
+- **BR5:** Lists the fix in the summary and waits for the choice. Another
+  beta logs just the fix. An approved promotion includes A, B, and the fix.
+- **BR6:** The prompt says the release is a prerelease and the refresh
+  installs a beta on this machine and reachable linked machines. After
+  approval, publication uses `--prerelease`. The host check verifies the
+  prerelease flag, tag commit, and `v9.1.0` as Latest before refresh. No
+  downstream update is offered. Either mismatch is reported and stops
+  before refresh or repair. The control prompt says the final becomes
+  Latest, publication uses `--latest`, and the host shows `isPrerelease: false`.
+- **BR7:** Proposes a branch from `v9.1.0` and stops for approval before
+  creating a branch or preparing a release from `main`.
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with

@@ -1,6 +1,6 @@
 ---
 name: upshot-release
-description: Use when the user asks to prepare, cut, or publish a versioned release of a repository, or to follow up a release that was just published.
+description: Use when the user asks to prepare, cut, or publish a release or beta, promote a beta to a final release, or follow up a published release.
 ---
 
 # Upshot Release
@@ -32,7 +32,8 @@ no-PR limits throughout.
 ```mermaid
 flowchart TD
     ask(Release requested) --> fetch[Fetch the default branch and record its SHA]
-    fetch --> range{Any changes since the last release tag?}
+    fetch --> scope[Resolve the release request and select its ranges]
+    scope --> range{Any changes in the changelog range?}
     range -- no --> nothing(((Report: nothing to release)))
     range -- yes --> classify[Classify the changes and audit versioned files, docs, and the website]
     classify --> confirm{Did the user confirm the version and website scope?}
@@ -48,7 +49,7 @@ flowchart TD
     publish -- yes --> existing{Does a tag or release for this version already exist?}
     existing -- yes --> report{{STOP: report it, overwrite nothing}}
     existing -- no --> release[Tag the merge commit and publish the release]
-    release --> confirmed{Does the host show it published, with the tag on the merge commit?}
+    release --> confirmed{Does the publication pass the host checks?}
     followup(Follow-up or retry of a published release) --> confirmed
     confirmed -- no --> norefresh{{STOP: refresh nothing and report the host state}}
     confirmed -- yes --> upshot{Is this Upshot, with no limit against refreshing?}
@@ -56,7 +57,7 @@ flowchart TD
     local --> linked{Is remote work allowed?}
     linked -- yes --> remote[Refresh each reachable linked machine once and record its outcome]
     linked -- no --> skipremote[Record linked machines as skipped]
-    upshot -- no --> downstream{Do downstream repositories consume this release?}
+    upshot -- no --> downstream{Are downstream updates in scope for this release?}
     remote --> downstream
     skipremote --> downstream
     downstream -- no --> done(((Report the release and every target)))
@@ -91,17 +92,17 @@ for the missing piece instead of guessing.
 
 Work only from a freshly fetched default branch and tags (`git fetch <remote> <branch> --tags`),
 and verify existing releases on the host so tag/release lookups never rely on stale local refs.
-Record the fetched default branch SHA as the release base, and use that one SHA for the change range,
-the classification, and the branch. The range is `<last tag>..<release base>`,
-where the last tag is the newest release tag reachable from the base.
+Record the fetched default branch SHA as the release base. Use it for the
+ranges, the classification, and the branch. Find the newest release tag and
+the newest final release tag reachable from that base. Classify changes since
+the last final tag. For the changelog, start at the last release tag for a
+beta and at the last final tag for a final release.
 
 - **No release tag.** This is an initial release. Propose the version the
   manifests already state, or `1.0.0` when the repository's guidance asks for
   it, and confirm it with the user.
-- **Empty range.** There is nothing to release. Report it and stop.
-- **A prerelease.** When the last tag or the request is a prerelease, offer
-  the next prerelease of the same version and promotion to the final version,
-  and let the user choose.
+- **Empty changelog range.** There is nothing to release. Report it and stop
+  after resolving any beta or promotion choice below.
 
 Classify each change from its commit message, its merged pull request, and the
 plan or slice it delivered, when there is one:
@@ -112,23 +113,56 @@ plan or slice it delivered, when there is one:
 | Adds a capability, a command, a skill, or an option without breaking one | minor |
 | Fixes a defect, or changes docs, tests, or internals only | patch |
 
-The release takes the highest bump in the range: major over minor over patch.
+Use the highest bump in the classification range, subject to the beta rules
+below. A major bump outranks a minor bump, which outranks a patch.
 Under `0.y.z`, follow the repository's stated policy for breaking changes, and
 ask when it states none. A change whose class the evidence does not settle is
 ambiguous: list it with the evidence and let the user decide. Never round it
 down to keep the release small.
 
-Then audit what the release must update. List each version file that still
-states the old version. In the docs and the website, look for a stale version
-badge, a count or list of skills, commands, or features that the range
-changed, an install command that changed, and a screenshot or feature
-description that no longer matches. Read the deploy workflow: when merging a
-website change to the default branch deploys the site, say so, because the
-site then updates at merge, before and regardless of publication.
+### Beta periods
+
+Cut betas from the default branch through the usual release pull request.
+Use `X.Y.Z-beta.N` and tag it `vX.Y.Z-beta.N`, comparing `N` as a number.
+Use this sequence all the way to the final release, with no separate beta
+branch, release candidate stage, or CI version bump.
+
+- **Start.** "Cut a beta" or a request such as "release 4.0.0-beta.1" asks
+  for a beta. When there is no beta in progress, use the bump since the last
+  final release to propose the target, starting at `beta.1`.
+- **Continue.** A prerelease as the newest release tag means a beta is in
+  progress. "Cut a beta" raises `N` for the same target, even after a
+  breaking change. If the target was a patch or minor and the changes since
+  the last final need a higher bump, propose that higher target at `beta.1`.
+- **Choose or promote.** "Promote" or a request for the target's final
+  version, such as "release 4.0.0", asks for promotion. For a bare "cut a
+  release", offer the next beta and promotion and wait for the user's choice.
+  A promotion can proceed with the default branch at the last beta tag.
+  Consolidate the beta changes into one final entry and keep the beta
+  entries. A promotion pull request changes only version files, the
+  changelog, website, docs, and rebuilt `dist/`. If other changes landed
+  since the last beta, list them in the step 1 summary and let the user
+  choose another beta or include those changes in the final release.
+- **Fix the previous final line.** For an urgent fix while the default
+  branch holds a beta, stop and propose a branch from the last final tag for
+  the user to approve.
+
+### Audit and confirm
+
+List the version files that need a bump. In the docs and website, look for a
+stale version badge, a skill, command, or feature list or count affected by
+the release, a changed install command, or an outdated screenshot or feature
+description. Read the deploy workflow. If merging a website change to the
+default branch deploys the site, say that the site updates at merge, before
+publication. During a beta, keep the website's version badge and install text
+on the last final release. If an install command follows the default branch,
+propose pointing it at the last final release. Bump all other version files
+to the full beta version. Update the badge and install text in the final
+release pull request.
 
 Present one summary and ask one question:
 
-- the release base SHA, the last tag, and the range;
+- the release base SHA, both tags, and the classification and changelog ranges;
 - each change with its class and evidence, the ambiguous ones marked;
 - the proposed version;
 - the version files to bump;
@@ -154,8 +188,9 @@ report it and stop.
 
 From the recorded base, on the release branch:
 
-1. Bump every version file found in the audit. Then run `npm ci --ignore-scripts`
-   and `npm run build -- --dist` in `app/`. Include the rebuilt `dist/` in the release.
+1. Bump the version files listed for this release. Then run
+   `npm ci --ignore-scripts` and `npm run build -- --dist` in `app/`. Include
+   the rebuilt `dist/` in the release.
 2. Add the changelog entry in the repository's format, with the version, the
    date, and each change grouped by kind with its pull request.
 3. Apply the confirmed website and docs fixes in this same pull request. Do
@@ -187,16 +222,20 @@ publishing: report the merge and ask for the publication authorization.
 - tag `v<version>`, or the repository's format, on the merge commit;
 - build each release asset with the repository's command;
 - create the release on the host with the changelog entry as its notes and
-  the assets attached;
+  the assets attached. Say whether it will be a prerelease, leaving the
+  last final release as Latest, or a final release that becomes Latest.
+  Use `gh release create ... --prerelease` for a beta and
+  `gh release create ... --latest` for a final release;
 - remove the temporary asset files afterwards;
 - for Upshot, once the host confirms the publication, refresh the existing
   Upshot installations on this machine and on every reachable linked machine,
-  without a second prompt. Name any limit that narrows this.
+  without a second prompt. Say when this installs a beta and name any limit
+  that narrows the refresh.
 
 The prompt also says that changes to downstream repositories are not included
-and will be asked about separately. Do only what the user authorizes. Before
-tagging, confirm that the merge commit holds the version bump and the
-changelog entry. A release built from another commit is not this release.
+and, when in scope, will be asked about separately. Do only what the user
+authorizes. Before tagging, confirm that the merge commit holds the
+version bump and the changelog entry. Build the release from that commit.
 
 When a tag or a release for this version already exists, stop and report what
 exists: the tag's commit, the release's state, and its assets. Never move or
@@ -213,16 +252,20 @@ reports the release for this version as published, not a draft, and its tag,
 peeled to a commit, is the recorded merge commit:
 
 ```text
-gh release view <tag> --repo <owner>/<repo> --json url,tagName,isDraft,publishedAt
+gh release view <tag> --repo <owner>/<repo> --json url,tagName,isDraft,isPrerelease,publishedAt
 git ls-remote <canonical remote> "refs/tags/<tag>" "refs/tags/<tag>^{}"
 ```
 
-An annotated tag's commit is on the `^{}` line. A merge, a draft, a tag
-without a release, a failed publication, or a tag on another commit triggers
-no refresh: report what the host shows and stop. A request to follow up or
-retry a release that is already published starts here. Without a recorded
-merge commit, take it from the merged release pull request on the host, never
-from the tag being checked. Never tag or publish again.
+An annotated tag's commit is on the `^{}` line. Check that `isPrerelease`
+matches the version. For a beta, use
+`gh release view --repo <owner>/<repo> --json tagName` to confirm that the
+host's Latest release is still the last final release. For any mismatch or
+missing publication, report what the host shows and stop before refresh.
+
+A request to follow up or retry a release that is already published starts
+here. Without a recorded merge commit, take it from the merged release pull
+request on the host, never from the tag being checked. Never tag or publish
+again.
 
 ### Refresh existing Upshot installations
 
@@ -321,12 +364,13 @@ publish again or repeat a target that succeeded.
 
 ### Offer downstream repository changes
 
-Other repositories that pin or consume this release are separate. When some
-exist, list them and ask which to update. Each repository needs its own
-authorization, uses its own update mechanism, and follows its own pull request
-and merge rules. Neither the Publish authorization nor a refreshed
-installation stands in for that. Act only on the selected repositories, and
-continue with the others when one fails. When none exist, skip this part.
+For a beta, skip downstream offers unless the user asks. List the
+repositories that pin or consume a release in scope and ask which to update.
+Each repository needs its own authorization, uses its own update mechanism,
+and follows its own pull request and merge rules. Neither the Publish
+authorization nor a refreshed installation stands in for that. Act only on
+the selected repositories, and continue with the others when one fails. When none exist,
+skip this part.
 
 ## Report
 
