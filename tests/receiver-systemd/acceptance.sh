@@ -93,14 +93,15 @@ wait_for() {
     printf 'Timed out waiting for %s\n' "$*" >&2
     return 1
 }
-hold_admin_port() {
+hold_port() {
+    local port=$1
     mkfifo "$work/holder-input"
     exec 8<>"$work/holder-input"
-    python3 "$test_root/check-port.py" "$admin_port" hold <&8 > "$work/holder-ready" &
+    python3 "$test_root/check-port.py" "$port" hold <&8 > "$work/holder-ready" &
     holder=$!
     wait_for grep -q ready "$work/holder-ready"
 }
-release_admin_port() {
+release_port() {
     kill "$holder"
     wait "$holder" 2>/dev/null || true
     unset holder
@@ -113,9 +114,11 @@ install -m 0755 "$node_binary" "$app/releases/test-a/node/bin/node"
 chmod 0777 "$state"
 refuses "without group or other write access: $state" bash "$work/setup.sh"
 chmod 0755 "$state"
-hold_admin_port
-refuses "TCP port $admin_port is already listening" bash "$work/setup.sh"
-release_admin_port
+for port in "$admin_port" "$device_port"; do
+    hold_port "$port"
+    refuses "TCP port $port is already listening" bash "$work/setup.sh"
+    release_port
+done
 [[ ! -e "$app/.prepared" ]]
 must_fail getent passwd "$user"
 
@@ -216,6 +219,7 @@ python3 "$test_root/check-port.py" "$device_port" listening
 wait_for masked
 wait_for closed
 offline
+[[ ! -d "$home/.upshot-dashboard" ]]
 rm "/run/systemd/system/$service.d/limit-fixture.conf"
 systemctl daemon-reload
 
@@ -255,6 +259,7 @@ printf 'Idle (2s): cpu_us=%s memory_bytes=%s task_count=%s\n' \
 load load
 [[ ! -e "$home/inherited-device-socket" ]]
 printf 'Receiver home after workload: %s bytes of apparent file data.\n' "$(du -sb "$home" | cut -f1)"
+printf 'Candidate runtime and package: %s bytes of apparent file data.\n' "$(du -sb "$app/releases/test-a" | cut -f1)"
 
 receiver off
 withdraw
@@ -316,11 +321,11 @@ install -o "$user" -g "$user" -m 0600 "$work/current-config.json" "$config"
 
 # A startup failure while the other loopback listener is occupied must end
 # in the same persistent block as a withdrawal.
-hold_admin_port
+hold_port "$admin_port"
 activate_socket
 python3 "$test_root/check-port.py" "$device_port" listening
 wait_for masked
-release_admin_port
+release_port
 wait_for closed
 offline
 

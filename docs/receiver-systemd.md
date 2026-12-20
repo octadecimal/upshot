@@ -261,6 +261,7 @@ offline. The same operation handles a failed activation.
 systemctl disable --no-reload upshot-receiver.socket
 systemctl mask --now upshot-receiver.socket upshot-receiver.service
 systemctl is-enabled upshot-receiver.socket upshot-receiver.service
+test ! -L /etc/systemd/system/sockets.target.wants/upshot-receiver.socket
 systemctl show -p ActiveState -p MainPID upshot-receiver.service
 ss -H -ltn 'sport = :1023 or sport = :18240'
 ```

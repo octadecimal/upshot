@@ -12,6 +12,7 @@ import { MachineStore, originFingerprint, peerId, REPORT_CONSENT, Sender } from 
 import { openPrivateFolder } from "../../app/server/private-folder/index.ts";
 import { accessStatus, receiverResult, receiverStatus } from "../../app/server/receiver/index.ts";
 import type { ActivityReport } from "../../app/shared/activity-report.ts";
+import { streamEventSchema } from "../../app/shared/sections.ts";
 import { signInSchema } from "../../app/shared/sign-in.ts";
 
 const [, , mode, work, home, fixture] = process.argv;
@@ -114,27 +115,33 @@ try {
     proxy.once("error", reject);
     proxy.listen(8443, "127.0.0.1", resolve);
   });
-  const found = await findServer(home);
-  assert.equal(found.state, "running");
-  const connection = found.server;
-  const change = (body: object) => connection.tell("/api/command/receiver-access", accessStatus, body);
+  // Each authenticated Loopback connection is deliberately limited to one
+  // command after its proof. Use the same lifetime as a terminal invocation.
+  const admin = async () => {
+    const found = await findServer(home);
+    assert.equal(found.state, "running");
+    return found.server;
+  };
+  const change = async (body: object) => (await admin()).tell("/api/command/receiver-access", accessStatus, body);
   const command = async (body: object) => {
-    const result = await connection.tell("/api/command/receiver", receiverResult, body);
+    const result = await (await admin()).tell("/api/command/receiver", receiverResult, body);
     assert.equal(result.error, undefined);
     return result;
   };
+  console.log(`Checking the synthetic Serve rule and self-probe (${mode}).`);
   mapping(false);
   assert.equal((await change({ action: "preview", owner, acknowledged: true })).problem, null);
   mapping(true);
   const access = await change({ action: "confirm" });
   assert.equal(access.address, origin, access.problem ?? "Fixture Serve check failed");
-  const status = await connection.get("/api/command/receiver", receiverStatus);
+  const status = await (await admin()).get("/api/command/receiver", receiverStatus);
   const receiver = status.machines.identity;
   assert.ok(receiver);
 
   const senders = [0, 1].map(makeSender);
   const credentialFile = join(work, "synthetic-credentials.json");
   if (mode === "load") {
+    console.log("Pairing three synthetic viewers and two synthetic senders.");
     const tokens: string[] = [];
     for (const name of ["Fixture phone", "Fixture laptop", "Fixture browser"]) {
       const { code } = await command({ action: "viewer-code" });
@@ -162,6 +169,7 @@ try {
     }));
     const publish = () => granted.map(({ sender, grant, index }) => until(() => sender.sendReport(grant, report(grant, index))));
     await Promise.all(publish());
+    console.log("Reconnecting viewers while both synthetic senders report.");
     const cgroup = process.env["RECEIVER_CGROUP"];
     assert.ok(cgroup);
     const cpuUse = () => Number(/^usage_usec (\d+)$/m.exec(readFileSync(join(cgroup, "cpu.stat"), "utf8"))?.[1]);
@@ -176,7 +184,11 @@ try {
       await Promise.all([
         ...tokens.map(token => hit("/api/events", { token, stream: true }).then(answer => {
           assert.equal(answer.code, 200);
-          assert.match(answer.body, /"coverage":"complete","verified":2/);
+          const events = answer.body.split("\n\n").filter(line => line.startsWith("data: "))
+            .map(line => streamEventSchema.parse(JSON.parse(line.slice(6))));
+          const overview = events.find(event => event.event === "section" && event.section.name === "overview");
+          assert.ok(overview?.event === "section" && overview.section.name === "overview");
+          assert.deepEqual(overview.section.data.activeCount, { coverage: "complete", verified: 2 });
         })),
         ...publish(),
       ]);
