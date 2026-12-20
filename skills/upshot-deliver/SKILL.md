@@ -35,9 +35,10 @@ Without `docs/plans.md`, or for work that is not a slice, skip every such
 paragraph and follow the rest of this skill unchanged: such work is verified
 first, pushed once, and then opened as a pull request, in every repository.
 
-If you talk directly with the member, post each question to the dashboard
-as well as in chat and pick up replies when you continue. Read the
-[dashboard inbox](../../references/dashboard-inbox.md) before your first question.
+If you talk directly with the member, run `upshot inbox ask` for each question
+before you ask it in chat, and `upshot inbox take` when you continue. Its result
+says if no dashboard is set up. Read [dashboard inbox](../../references/dashboard-inbox.md)
+before your first question.
 
 ## 1. Establish scope and authority
 

@@ -35,7 +35,8 @@ to that session so comments are picked up once by the person-facing agent.
   Its revision rises and a waiting answer to the old wording becomes outdated.
   If the question no longer applies, withdraw it. For a dismissal, close the
   matching chat question and revisit whether anything still needs a decision.
-- If the build lacks the command, the checkout is unregistered, or the home
+- Run the first `ask` without guessing whether it will work. If its result says
+  that the build lacks the command, the checkout is unregistered, or the home
   folder is blocked, continue in chat. Mention the fallback at most once per
   session. Skip further inbox calls while the blocker remains. Never register
   a project, repair permissions, or install a plugin just to mirror a question.
@@ -99,8 +100,8 @@ An `ask` input needs `text` (up to 500 characters). It can also carry
 optional `effect` and optional `suggested`, and `allowText` (default
 `true`). Set `suggested: true` on a recommended option and keep the
 recommendation out of its label. Optional `plan` and `slice` identify the work.
-`answerIn` defaults to `dashboard`. The command accepts `chat` for a marker
-with no dashboard answer form. Keep the authority questions above in chat.
+Leave `answerIn` out for an ordinary question. Set it to `chat` only for the
+approvals listed above. A chat marker has no dashboard answer form.
 `revise` takes changed text, detail, options or free-text setting, plus an
 optional `reason`. Omitted fields stay as they were.
 

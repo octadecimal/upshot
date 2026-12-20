@@ -12,9 +12,10 @@ skill explicitly permits bounded subagent delegation and model selection.
 If you are already a dispatched worker, perform only your assigned task. Do not
 restart this workflow, create another planner, or broaden your authority.
 
-If you talk directly with the member, post each question to the dashboard
-as well as in chat and pick up replies when you continue. Read the
-[dashboard inbox](../../references/dashboard-inbox.md) before your first question.
+If you talk directly with the member, run `upshot inbox ask` for each question
+before you ask it in chat, and `upshot inbox take` when you continue. Its result
+says if no dashboard is set up. Read [dashboard inbox](../../references/dashboard-inbox.md)
+before your first question.
 
 ## Resolve intent first
 
