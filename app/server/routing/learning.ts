@@ -62,6 +62,9 @@ function workClass({ role, taskClass, difficulty }: WorkClass) {
 }
 
 function measuredUsage(input: unknown) {
+  if (input === null) {
+    throw new TypeError("Cannot destructure property 'amount' of 'object null' as it is null.");
+  }
   const record = recordSchema.safeParse(input);
   if (!record.success) throw new TypeError('Expected nonnegative measured usage and a confidence level');
   const { amount, unit, confidence } = record.data;
@@ -73,6 +76,9 @@ function measuredUsage(input: unknown) {
 }
 
 function outcomeRecord(input: unknown) {
+  if (input == null) {
+    throw new TypeError(`Cannot destructure property 'result' of 'input' as it is ${String(input)}.`);
+  }
   const record = recordSchema.safeParse(input);
   if (!record.success) throw new TypeError('Expected a terminal task result');
   const { result: rawResult, elapsedMs, usage } = record.data;
@@ -256,7 +262,10 @@ export function openLearningStore(homeDirectory = homedir()) {
     settle({ assignments, ...input }: { assignments?: unknown; taskId?: unknown; result?: unknown } & Record<string, unknown>) {
       if (!Array.isArray(assignments)) throw new TypeError('Expected the run assignment ledger');
       const records: unknown[] = assignments;
-      const attempts = records.map(record => recordSchema.parse(record)).filter(record => record['id'] === input.taskId);
+      const attempts = records.map(record => {
+        if (record == null) throw new TypeError(`Cannot read properties of ${String(record)} (reading 'id')`);
+        return recordSchema.safeParse(record).data ?? {};
+      }).filter(record => record['id'] === input.taskId);
       if (attempts.some((record) => typeof record['state'] === 'string' && OPEN_STATES.has(record['state']))) {
         throw new Error('Settle a task only after its attempts settle');
       }

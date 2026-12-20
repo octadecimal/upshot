@@ -13,7 +13,7 @@ type Strategy = z.infer<typeof strategySchema>;
 export type RouteFilter = z.infer<typeof filterSchema>;
 export interface RouteLimits { allowMetered?: boolean; maxCost?: { amount: number; currency: string }; requireCapacity?: boolean }
 interface SharedPreferences { pin?: RouteFilter; allow?: RouteFilter[]; prefer?: RouteFilter[]; strategy?: Strategy }
-export type ScopedPreferences = SharedPreferences & { override?: SharedPreferences & { expiresAt: number } };
+export type ScopedPreferences = SharedPreferences & { override?: (SharedPreferences & { expiresAt: number }) | null };
 export type SelectorPreferences = Partial<Record<'task' | Scope, ScopedPreferences>>;
 type StoredPreferences = ScopedPreferences & { limits?: RouteLimits };
 type Session = StoredPreferences & { loosenLimits?: boolean };

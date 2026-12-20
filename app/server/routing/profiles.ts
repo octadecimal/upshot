@@ -66,8 +66,11 @@ export function profileFor(modelId: unknown, key: unknown, host?: unknown) {
 type CuratedProfile = NonNullable<ReturnType<typeof profileFor>>;
 
 export function attachProfile<T extends { modelId?: unknown; host?: unknown; profile?: unknown }>(
-  candidate: T, key: unknown,
+  candidate: T | null | undefined, key: unknown,
 ): Omit<T, "profile"> & { profile?: CuratedProfile } {
+  if (candidate == null) {
+    throw new TypeError(`Cannot destructure property 'profile' of 'candidate' as it is ${String(candidate)}.`);
+  }
   const rest: Omit<T, "profile"> = { ...candidate };
   Reflect.deleteProperty(rest, "profile");
   const curated = profileFor(candidate.modelId, key, candidate.host);

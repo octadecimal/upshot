@@ -81,6 +81,20 @@ void describe("routing learning", () => {
     assert.deepEqual(store.inspect().outcomes, [{ ...corrected, firstPassAccepted: false }]);
   });
 
+  test('correction reports the original errors for null or missing outcomes and usage', (t) => {
+    const { store } = fixture(t);
+    for (const input of [null, undefined]) {
+      assert.throws(() => store.correct(input), {
+        name: 'TypeError',
+        message: `Cannot destructure property 'result' of 'input' as it is ${String(input)}.`,
+      });
+    }
+    assert.throws(() => store.correct(outcome('one', 'model-a@1', 'accepted', { usage: null })), {
+      name: 'TypeError',
+      message: "Cannot destructure property 'amount' of 'object null' as it is null.",
+    });
+  });
+
   test('ranks only statistically distinguishable, comparable terminal work', (t) => {
     const { store } = fixture(t);
     store.setEnabled(true);
@@ -202,6 +216,17 @@ void describe("routing learning", () => {
     assert.throws(() => store.settle(task('t3', 'nope')), TypeError);
     assert.deepEqual(store.settle(task('none', [], { result: 'cancelled', attempts: 0 })),
       { status: 'skipped', reason: 'no-attempt' });
+  });
+
+  test('settlement retains the error for null entries and skips unrelated primitive entries', (t) => {
+    const { store } = fixture(t);
+    assert.throws(() => store.settle(task('t1', [null])), {
+      name: 'TypeError',
+      message: "Cannot read properties of null (reading 'id')",
+    });
+    for (const value of [false, 37, 'wrong']) {
+      assert.deepEqual(store.settle(task('t1', [value, attempt('t1', 'a1', 'completed')])), { status: 'disabled' });
+    }
   });
 
   test('settle skips outcomes it cannot attribute', (t) => {

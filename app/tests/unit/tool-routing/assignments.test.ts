@@ -139,6 +139,14 @@ void describe("routing assignments", () => {
     assert.equal(present(decision({ ...retry, preferences: { task: { pin: { modelId: 'beta-model' } } } })).status, 'held');
     assert.equal(present(decision({ ...retry, replacement: { ...retry.replacement, allowedRouteIds: [] } })).reason.code,
       'review-replacement-not-authorized');
+    for (const replacement of [
+      { allowedRouteIds: ['gamma'] },
+      { previous: rejected },
+      { previous: null, allowedRouteIds: ['gamma'] },
+      { previous: rejected, allowedRouteIds: null },
+    ]) {
+      assert.equal(present(decision({ ...retry, replacement })).reason.code, 'review-replacement-not-authorized');
+    }
     assert.equal(present(decision({ ...retry, replacement: null })).reason.code, 'review-attempt-settled');
     assert.equal(present(decision({ ...retry, review: { ...present(retry.review), scopeId: 'changed-head' } })).status, 'held');
     assert.throws(() => decision({ ...retry, attemptId: rejected.attemptId }));

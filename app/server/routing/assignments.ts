@@ -6,7 +6,7 @@ import type { RouteLimits, SelectorPreferences } from './preferences.ts';
 interface Review { scopeId: string; independentOf: readonly string[]; approved?: boolean }
 interface AssignmentRequest {
   id: string; attemptId: string; task: Task; review?: Review | null;
-  replacement?: { previous: { attemptId: string }; allowedRouteIds: readonly string[] } | null;
+  replacement?: { previous?: { attemptId: string } | null; allowedRouteIds?: readonly string[] | null } | null;
   preferences?: SelectorPreferences; limits?: RouteLimits; candidates?: readonly Candidate[];
 }
 type AssignmentState = 'reserved' | 'pending' | 'started' | 'completed' | 'cancelled' | 'failed';
@@ -52,14 +52,14 @@ function hasReviewScope(review: Review) {
 
 function permitsReplacement(request: AssignmentRequest, latest: Assignment | undefined, review: Review) {
   const { replacement } = request;
-  if (latest === undefined || latest.attemptId !== replacement?.previous.attemptId) return false;
+  if (latest === undefined || latest.attemptId !== replacement?.previous?.attemptId) return false;
   return latest.kind === 'review' && latest.state === 'failed'
     && latest.scopeId === review.scopeId && !latest.replacesAttemptId
     && latest.failure != null && replacementFailures.has(latest.failure) && latest.substantiveOutput === false
     && isDeepStrictEqual(latest.independentOf, [...new Set(review.independentOf)].sort())
     && isDeepStrictEqual(latest.preferences, request.preferences ?? {})
     && isDeepStrictEqual(latest.limits, request.limits ?? {})
-    && replacement.allowedRouteIds.some(routeId => routeId !== latest.routeId);
+    && replacement.allowedRouteIds?.some(routeId => routeId !== latest.routeId) === true;
 }
 
 function heldReason(request: AssignmentRequest, latest: Assignment | undefined, active: readonly Assignment[], { mode, maxConcurrent, now }: { mode: Mode; maxConcurrent: number; now: number }) {
@@ -91,7 +91,7 @@ function reserve(request: AssignmentRequest, route: Candidate, capacity: Selecto
     })),
     ...(review && { scopeId: review.scopeId, independentOf: [...new Set(review.independentOf)].sort(),
       preferences: structuredClone(request.preferences ?? {}), limits: structuredClone(request.limits ?? {}),
-      replacesAttemptId: replacement?.previous.attemptId ?? null }),
+      replacesAttemptId: replacement?.previous?.attemptId ?? null }),
   };
 }
 
@@ -138,7 +138,7 @@ export function routeAssignments({
     }
     if (attempts.has(request.attemptId)) throw new Error('A replacement needs a fresh attempt ID');
     const routes = (request.candidates ?? candidates).filter(route => !replacement
-      || (route.routeId !== latest?.routeId && replacement.allowedRouteIds.includes(route.routeId)));
+      || (route.routeId !== latest?.routeId && replacement.allowedRouteIds?.includes(route.routeId)));
     const decision = selectAssignment({ candidates: routes, preferences, limits, learningHome,
       task: review ? { ...task, authorized: true, independentOf: review.independentOf,
         requiredCapabilities: [...new Set([...task.requiredCapabilities, 'read-only'])] }

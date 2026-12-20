@@ -106,6 +106,12 @@ void describe("routing selector", () => {
     assert.equal(result.routeId, null);
   });
 
+  test('a null override uses the saved routing preference', t => {
+    const input = fixture(t);
+    input.preferences = { task: { prefer: [pick('b')], override: null } };
+    assert.equal(selectAssignment(input).routeId, 'b');
+  });
+
   test('expired overrides restore the saved preferences and reserved capacity is released at expiry', t => {
     const input = fixture(t);
     input.preferences = { project: { prefer: [pick('a')],
@@ -394,6 +400,15 @@ void describe("routing profiles", () => {
     for (const id of ['gemini-4-neon-low', 'gemini-4-hydrogen-low', 'gpt-6-terra-mini', 'terra',
       'claude-opus-5-5[1m]', 'claude-opus-sonnet', 'mystery-model', '', null, 5]) {
       assert.equal(modelFamily(id), null, String(id));
+    }
+  });
+
+  test('profile attachment retains the original diagnostic for a missing candidate', () => {
+    for (const candidate of [null, undefined]) {
+      assert.throws(() => attachProfile(candidate, 'worker.routine'), {
+        name: 'TypeError',
+        message: `Cannot destructure property 'profile' of 'candidate' as it is ${String(candidate)}.`,
+      });
     }
   });
 

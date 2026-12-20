@@ -63,7 +63,7 @@ function validateFilter(filter: RouteFilter) {
 function routingPolicy(preferences: SelectorPreferences, now: number) {
   const scopes = SCOPES.map(scope => {
     const { override, ...saved } = preferences[scope] ?? {};
-    const temporary: ScopedPreferences = override !== undefined && Number.isFinite(override.expiresAt) && override.expiresAt > now ? override : {};
+    const temporary: ScopedPreferences = override != null && Number.isFinite(override.expiresAt) && override.expiresAt > now ? override : {};
     const pins = [saved.pin, temporary.pin].filter(pin => pin != null);
     const allow = [saved.allow, temporary.allow].filter(filters => filters != null);
     const prefer = temporary.prefer ?? saved.prefer ?? [];
