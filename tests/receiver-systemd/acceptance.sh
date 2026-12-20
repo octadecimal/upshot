@@ -55,6 +55,7 @@ mount -o loop,nosuid,nodev,noexec "$work/state.ext4" "$state"
 tar -xf "$archive" -C "$app/releases/test-a/upshot" --strip-components=1 --no-same-owner
 ln -s releases/test-a "$app/current"
 install -m 0755 "$test_root/tailscale" "$fixture/tailscale"
+install -m 0644 "$test_root/check-port.py" "$fixture/check-port.py"
 printf '{}\n' > "$fixture/serve.json"
 cp /etc/hosts "$fixture/hosts"
 printf '\n127.0.0.1 receiver.example.ts.net\n' >> "$fixture/hosts"
@@ -123,7 +124,7 @@ offline() {
     closed
     ! systemctl start "$socket" "$service" >/dev/null 2>&1
     ! python3 "$test_root/check-port.py" "$device_port" listening
-    runuser -u nobody -- python3 "$test_root/check-port.py" "$device_port" privileged
+    runuser -u nobody -- python3 "$fixture/check-port.py" "$device_port" privileged
     masked
     closed
 }
