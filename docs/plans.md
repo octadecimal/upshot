@@ -34,3 +34,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Worktree cleanup](plans/worktree-cleanup.md) | Stopping task previews after merge, recovering interrupted worktree removals, and managing Rust build output across worktrees |
 | [Routing defaults](plans/routing-defaults.md) | Comparing Sol and Terra for routine Codex work, choosing the default from trial results, and recommending optional cross-provider review during builds |
 | [Activity freshness](plans/activity-freshness.md) | Keeping independent T3 sessions current and explaining gaps in Running |
+| [Cross-machine activity](plans/cross-machine-activity.md) | Combining desktop and laptop work, identifying machines on plans and slices, managing pairing, project grants, plan sources and hosting in Settings → Machines, or preparing a shared Linux VPS for a private receiver |
