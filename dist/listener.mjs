@@ -1,18 +1,20 @@
 import { o as __toESM } from "./rolldown-runtime.mjs";
-import { A as uuid$1, C as strictObject, D as union, T as templateLiteral, _ as literal, b as object, f as array, h as int, m as discriminatedUnion, p as boolean, u as _enum, w as string } from "./zod.mjs";
-import { createHash, randomInt, randomUUID } from "node:crypto";
-import { homedir } from "node:os";
-import { extname, join } from "node:path";
+import { A as uuid$1, C as strictObject, D as union, O as unknown, S as record$1, T as templateLiteral, b as number, f as array, g as json$1, h as int, j as ZodError, m as discriminatedUnion, p as boolean, u as _enum, v as literal, w as string, x as object, y as looseObject } from "./zod.mjs";
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { homedir, userInfo } from "node:os";
+import { dirname, extname, join } from "node:path";
 import { t as require_fastify } from "./fastify.mjs";
-import { B as SIGNED_OUT, C as addChecks, D as openLog, E as noLog, F as openIdentity, I as randomText, N as openDatabase, O as Problem, P as Identity, S as routeWithoutSession, T as codeOf, U as proofRequestSchema, X as removeInstalled, a as LoginRefused, at as readRecord, b as noBody, ct as clearDemoHome, d as seedInbox, dt as removeDemoHome, ft as openPrivateFolder, i as turnOn, k as inboxSectionSchema, l as ReaderStore, n as loginEntry, o as addReadings, ot as writeRecord, q as signInRequestSchema, r as readStartup, s as openQuota, st as takeLock, tt as readState, u as openInbox, ut as isDemoHome, v as addRoutes, w as refuseUnreadable, x as route, y as emptyBody, z as SESSION_ENDED } from "./login.mjs";
-import { A as planTextQuerySchema, D as planDocumentSchema, M as hashSchema, N as lineSchema, R as timeSchema, S as isSameSource, _ as projectSectionSchema, b as versionKey, g as overviewSectionSchema, h as overviewOf, n as readPlanSet, u as quotaSectionSchema, v as isRegistered, x as readPlan, z as readBuildInfo } from "./builder.mjs";
+import { $ as randomText, B as generalSchema, C as addChecks, Ct as writeRecord, D as openLog, Dt as isDemoHome, E as noLog, F as pairRequest, G as readingRemovalSchema, H as learningForgetSchema, J as routingCheckSchema, K as readingsSchema, L as serverSectionSchema, Mt as replace, N as openDatabase, O as Problem, Ot as removeDemoHome, P as devicesSectionSchema, Q as openIdentity, R as DEFAULT_GENERAL, S as routeWithoutSession, St as readRecord, T as codeOf, Tt as clearDemoHome, U as learningResetSchema, V as learningChangeSchema, W as readingChangeSchema, X as routingValuesSchema, Y as routingClearSchema, Z as Identity, a as LoginRefused, b as noBody, d as seedInbox, i as turnOn, jt as removeFile, k as inboxSectionSchema, kt as openPrivateFolder, l as ReaderStore, n as loginEntry, nt as SESSION_ENDED, o as addReadings, ot as proofRequestSchema, pt as removeInstalled, q as routingChangeSchema, r as readStartup, rt as SIGNED_OUT, s as openQuota, st as proofSchema, u as openInbox, ut as signInRequestSchema, v as addRoutes, vt as readState, w as refuseUnreadable, wt as takeLock, x as route, y as emptyBody, z as generalChangeSchema } from "./login.mjs";
+import { B as timeSchema, F as lineSchema, L as providerSchema, N as countSchema$1, O as quotaSectionSchema, P as hashSchema, V as readBuildInfo, a as overviewSectionSchema, c as readRegistrations, d as versionKey, f as readPlan, i as overviewOf, l as storeFolder, n as readPlanSet, o as projectSectionSchema, p as isSameSource, s as isRegistered, v as planDocumentSchema, x as planTextQuerySchema } from "./builder.mjs";
+import { _ as normalizePoolId, g as listCapacity, h as describePoolIdentity, i as buildDashboardInsights, m as clearCapacity, n as readUiPrefs, r as writeUiPrefs, s as parseRoutingPreferences, t as openLearningStore, w as canonicalPath, y as saveCapacity } from "./library.mjs";
 import { Worker } from "node:worker_threads";
 import { i as scanSchema, n as messageSchema, t as builtProjectSchema } from "./protocol.mjs";
-import fs, { existsSync, watch } from "node:fs";
-import { s as EXIT_CODES } from "./programs.mjs";
+import fs, { existsSync, lstatSync, mkdirSync, realpathSync, watch, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import { request as request$1 } from "node:https";
+import { n as runProgram, o as findProgram, s as EXIT_CODES } from "./programs.mjs";
 import { once } from "node:events";
 import { gzipSync } from "node:zlib";
-import { connect } from "node:net";
 
 // server/activity/index.ts
 var import_fastify = /* @__PURE__ */ __toESM(require_fastify(), 1);
@@ -85,26 +87,6 @@ function attemptOf({ taskId, attemptId }) {
 	return `${taskId} ${attemptId}`;
 }
 
-// shared/server.ts
-const serverSectionSchema = object({
-	runId: uuid$1(),
-	version: string().min(1),
-	build: string().regex(/^[0-9a-f]{12}$/),
-	ready: boolean(),
-	startedAt: timeSchema
-});
-const devicesSectionSchema = object({ devices: array(object({
-	id: hashSchema,
-	name: lineSchema(60),
-	kind: _enum([
-		"phone",
-		"tablet",
-		"computer"
-	]),
-	pairedAt: timeSchema,
-	seenAt: timeSchema.nullable()
-})) });
-
 // shared/sections.ts
 const envelope = {
 	revision: int().positive(),
@@ -175,6 +157,7 @@ var SectionStore = class {
 	#held = /* @__PURE__ */ new Map();
 	#revisions = /* @__PURE__ */ new Map();
 	#listeners = /* @__PURE__ */ new Set();
+	#areas = /* @__PURE__ */ new Set();
 	constructor(now = Date.now) {
 		this.#now = now;
 	}
@@ -236,11 +219,17 @@ var SectionStore = class {
 			this.#listeners.delete(changed);
 		};
 	}
+	watch(changed) {
+		this.#areas.add(changed);
+		return () => {
+			this.#areas.delete(changed);
+		};
+	}
 	#publish(held) {
 		const { section } = held;
 		this.#held.set(section.name, held);
 		this.#revisions.set(section.name, section.revision);
-		for (const changed of this.#listeners) changed(section);
+		for (const changed of [...this.#listeners, ...this.#areas]) changed(section);
 	}
 	#nextRevision(name) {
 		return (this.#revisions.get(name) ?? 0) + 1;
@@ -461,7 +450,7 @@ var Snapshots = class {
 		try {
 			scan = await this.#client.scan(at);
 		} catch (error) {
-			if (!this.#isClosed()) for (const name of this.#names()) sections.markStale(name, reasonOf(error));
+			if (!this.#isClosed()) for (const name of this.#names()) sections.markStale(name, reasonOf$1(error));
 			return;
 		}
 		if (rebuild) {
@@ -517,7 +506,7 @@ var Snapshots = class {
 			});
 		} catch (error) {
 			if (this.#isClosed()) return;
-			if (this.#section(id)?.state === "available") sections.markStale(`project:${id}`, reasonOf(error));
+			if (this.#section(id)?.state === "available") sections.markStale(`project:${id}`, reasonOf$1(error));
 			else sections.set({
 				name: `project:${id}`,
 				data: {
@@ -577,7 +566,7 @@ var Snapshots = class {
 		];
 	}
 };
-function reasonOf(error) {
+function reasonOf$1(error) {
 	return error instanceof NoAnswer ? error.reason : "error";
 }
 function attempt(work) {
@@ -597,7 +586,7 @@ function task(model, provider, role, from, to = 0, more = {}) {
 		...more
 	};
 }
-function merged(title, pr, to, length = 70) {
+function merged$1(title, pr, to, length = 70) {
 	return {
 		title,
 		state: "merged",
@@ -673,7 +662,7 @@ Atlas should keep working with no connection. Changes made offline are saved on 
 - Syncing attachments larger than 25 MB.`,
 		slices: [
 			{
-				...merged("Local change log and outbox queue", 212, -300, 80),
+				...merged$1("Local change log and outbox queue", 212, -300, 80),
 				text: "A local log records each change, and an outbox sends entries in order when a connection is available."
 			},
 			{
@@ -726,10 +715,10 @@ function cartsPlan(quiet) {
 		state: "active",
 		body: "## Goal\n\nPeople can save a cart, come back later and pay in two taps.",
 		slices: [
-			merged("Cart model and persistence", 198, -900),
-			merged("Save for later and restore", 203, -700),
-			merged("Express checkout button and sheet", 219, -420),
-			merged("Address and payment prefill", 224, -190),
+			merged$1("Cart model and persistence", 198, -900),
+			merged$1("Save for later and restore", 203, -700),
+			merged$1("Express checkout button and sheet", 219, -420),
+			merged$1("Address and payment prefill", 224, -190),
 			{
 				title: "Saved cart expiry and cleanup",
 				state: quiet ? "merged" : "active",
@@ -750,7 +739,7 @@ const MEDIA = {
 	state: "active",
 	body: "## Goal\n\nTeams upload images to a shared library with clear limits.",
 	slices: [
-		merged("Upload endpoint and storage layout", 228, -200, 60),
+		merged$1("Upload endpoint and storage layout", 228, -200, 60),
 		{
 			title: "Upload limits and quota messages",
 			state: "active",
@@ -797,7 +786,7 @@ grove index backfill --from-checkpoint
 
 The [layout notes](https://example.com/grove/index-layout) explain the fields.`,
 	slices: [
-		merged("Shadow index and dual writes", 87, -420, 80),
+		merged$1("Shadow index and dual writes", 87, -420, 80),
 		{
 			title: "Backfill job with checkpoints",
 			state: "active",
@@ -861,7 +850,7 @@ const KEYS = {
 	state: "active",
 	body: "## Goal\n\nAPI keys carry only the permissions their owner chooses.",
 	slices: [
-		merged("Key scopes and permission checks", 54, -240, 60),
+		merged$1("Key scopes and permission checks", 54, -240, 60),
 		{
 			title: "Key rotation with an overlap window",
 			state: "active",
@@ -1616,7 +1605,7 @@ const TITLES = [
 function earlier(count, offset) {
 	return Array.from({ length: count }, (_, index) => {
 		const title = TITLES[(index + offset / 7) % TITLES.length] ?? "";
-		return merged(title, 180 + index + offset, -(150 + offset + (count - 1 - index) * 205), 110);
+		return merged$1(title, 180 + index + offset, -(150 + offset + (count - 1 - index) * 205), 110);
 	});
 }
 const active = (title, from, tasks, more = {}) => ({
@@ -1675,7 +1664,7 @@ const TIMELINE_PLANS = [
 		body: goal("Discovery uses every core without a different result."),
 		slices: [
 			{
-				...merged("Work-stealing scheduler behind a feature flag", 212, -21, 129),
+				...merged$1("Work-stealing scheduler behind a feature flag", 212, -21, 129),
 				tasks: [task("Opus 5.5", "claude", "Implementation", -150, -52)]
 			},
 			active("Fast-screened discovery with checkpoint restore", -99, [task("Opus 5.5", "claude", "Implementation", -99, 0, { title: "Discovery screen and checkpoint restore" }), task("Gemini 3", "antigravity", "Implementation", -41, 0, { title: "Discovery replay tests" })], { dependsOn: [1] }),
@@ -1918,10 +1907,12 @@ function openDataCore({ home, build, version, runId = randomUUID(), workerFile =
 	});
 	let closing = null;
 	snapshots.refresh().then(() => {
-		if (closing === null) sections.set({
+		if (closing !== null) return;
+		const held = sections.get("server");
+		sections.set({
 			name: "server",
 			data: {
-				...server,
+				...held?.name === "server" ? held.data : server,
 				ready: true
 			}
 		});
@@ -1946,8 +1937,688 @@ function openDataCore({ home, build, version, runId = randomUUID(), workerFile =
 }
 const WORKER$1 = join(import.meta.dirname, "worker.mjs");
 
+// server/port/index.ts
+const HOST = "127.0.0.1";
+const ATTEMPTS = 20;
+const LOOK_DEADLINE = 1e3;
+function randomPort() {
+	return randomInt(2e4, 3e4);
+}
+async function listenOnFreePort(listen, saved, pickPort = randomPort) {
+	for (let attempt = 1, port = saved ?? pickPort(); attempt <= ATTEMPTS; attempt += 1, port = pickPort()) {
+		if (await isAnswered(port)) continue;
+		try {
+			await listen(port);
+			return port;
+		} catch (error) {
+			if (!(error instanceof Error && "code" in error && (error.code === "EADDRINUSE" || error.code === "EACCES"))) throw error;
+		}
+	}
+	throw Object.assign(/* @__PURE__ */ new Error("Every port that the dashboard's server tried is taken."), { code: "EADDRINUSE" });
+}
+async function isAnswered(port) {
+	const { promise, resolve } = Promise.withResolvers();
+	const socket = connect({
+		host: HOST,
+		port
+	});
+	socket.on("connect", () => {
+		resolve(true);
+	});
+	socket.on("error", (error) => {
+		resolve(!("code" in error && error.code === "ECONNREFUSED"));
+	});
+	const deadline = setTimeout(() => {
+		resolve(true);
+	}, LOOK_DEADLINE);
+	const answered = await promise;
+	clearTimeout(deadline);
+	socket.destroy();
+	return answered;
+}
+
+// server/devices/pairing.ts
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const LIFE = 12e4;
+const IDLE = 2592e6;
+const record = object({
+	id: hashSchema,
+	name: lineSchema(60),
+	paired: int(),
+	seen: int()
+});
+const digest = (value) => createHash("sha256").update(value).digest();
+var Pairing = class {
+	#database;
+	#now;
+	#changed;
+	#active = /* @__PURE__ */ new Map();
+	#state = { kind: "idle" };
+	#tries = 0;
+	#timer;
+	constructor(database, now, changed) {
+		this.#database = database;
+		this.#now = now;
+		this.#changed = changed;
+	}
+	get state() {
+		if (this.#state.kind === "active" && Date.parse(this.#state.expires) <= this.#now()) this.#set({ kind: "expired" });
+		return this.#state;
+	}
+	issue() {
+		const code = Array.from(randomBytes(6), (byte) => ALPHABET.charAt(byte % 32)).join("");
+		this.#tries = 0;
+		this.#set({
+			kind: "active",
+			code,
+			expires: new Date(this.#now() + LIFE).toISOString()
+		});
+		this.#timer = setTimeout(() => {
+			this.#set({ kind: "expired" });
+		}, LIFE).unref();
+		return code;
+	}
+	cancel() {
+		this.#set({ kind: "idle" });
+	}
+	#set(state) {
+		clearTimeout(this.#timer);
+		this.#state = state;
+		this.#changed();
+	}
+	pair(code, name) {
+		const state = this.state;
+		if (state.kind !== "active") throw new Problem(404, "not-found", "This server has nothing at that address.");
+		if (!timingSafeEqual(digest(state.code), digest(code))) {
+			if (++this.#tries >= 5) this.#set({ kind: "cancelled" });
+			throw new Problem(403, "wrong-code", "That code did not match. Check the code on your PC.");
+		}
+		const token = randomText();
+		const now = this.#now();
+		this.#state = {
+			kind: "paired",
+			name
+		};
+		clearTimeout(this.#timer);
+		this.#database.write("devices", (sql) => sql.prepare("INSERT INTO phones VALUES (?,?,?,?,?)").run(randomBytes(32).toString("hex"), digest(token).toString("hex"), name, now, now));
+		this.#changed();
+		return token;
+	}
+	list() {
+		return this.#database.read((sql) => record.array().parse(sql.prepare("SELECT id,name,paired,seen FROM phones WHERE seen > ? ORDER BY paired DESC").all(this.#now() - IDLE))).map(({ id, name, paired, seen }) => ({
+			id,
+			name,
+			kind: "phone",
+			pairedAt: new Date(paired).toISOString(),
+			seenAt: new Date(seen).toISOString()
+		}));
+	}
+	remove(id) {
+		this.#database.write("devices", (sql) => sql.prepare("DELETE FROM phones WHERE id = ?").run(id));
+		this.#end(id);
+		if (this.#state.kind === "paired") this.cancel();
+	}
+	disconnect() {
+		for (const id of this.#active.keys()) this.#end(id);
+		this.cancel();
+	}
+	#end(id) {
+		const item = this.#active.get(id);
+		this.#active.delete(id);
+		if (item !== void 0) for (const end of item.listeners) end();
+	}
+	find(token) {
+		const hash = digest(token).toString("hex");
+		const now = this.#now();
+		const found = this.#database.read((sql) => record.optional().parse(sql.prepare("SELECT id,name,paired,seen FROM phones WHERE digest = ?").get(hash)));
+		if (found === void 0) return SIGNED_OUT;
+		const { id, name, seen } = found;
+		if (seen <= now - IDLE) {
+			this.remove(id);
+			return SIGNED_OUT;
+		}
+		if (seen !== now && !this.#touch(id, now)) return SIGNED_OUT;
+		const active = this.#active.get(id) ?? {
+			listeners: /* @__PURE__ */ new Set(),
+			minute: 0,
+			writes: 0
+		};
+		this.#active.set(id, active);
+		return {
+			device: name,
+			audience: "phone",
+			isOpen: () => this.#active.get(id) === active && this.#touch(id, this.#now()),
+			onEnd: (end) => {
+				active.listeners.add(end);
+				return () => {
+					active.listeners.delete(end);
+				};
+			},
+			signOut: () => {
+				this.remove(id);
+			},
+			mayWrite: () => {
+				const minute = Math.floor(this.#now() / 6e4);
+				if (minute !== active.minute) Object.assign(active, {
+					minute,
+					writes: 0
+				});
+				return ++active.writes <= 120;
+			}
+		};
+	}
+	#touch(id, now) {
+		return this.#database.write("devices", (sql) => sql.prepare("UPDATE phones SET seen = ? WHERE id = ? AND seen > ?").run(now, id, now - IDLE).changes === 1);
+	}
+};
+
+// server/devices/tailscale.ts
+const PORT = "8443";
+const HTTPS = "--https=8443";
+const MISSING = "Install Tailscale on your PC, then try again.";
+const DENIED = "Tailscale denied the request. Check your permissions and try again.";
+const INVALID = "Could not read Tailscale status. Check Tailscale and try again.";
+const LATE = "Tailscale did not answer in time. Check the connection and try again.";
+var Refused = class extends Error {};
+function localNetwork(home, demo) {
+	return {
+		probe,
+		originOf: (dns) => `https://${dns}:${PORT}`,
+		program: async (args, signal) => {
+			if (demo || home !== userInfo().homedir) throw new Refused("Phone access needs your own home folder outside the demo.");
+			const found = findProgram("tailscale", process.env["PATH"]);
+			if ("problem" in found) throw new Refused(MISSING);
+			const folder = openPrivateFolder(home, { create: true }).emptyFolder();
+			const env = {
+				HOME: home,
+				USERPROFILE: home
+			};
+			const result = await runProgram({
+				command: [...found.command, ...args],
+				folder,
+				env,
+				signal
+			});
+			if (result.ended === "not-started") throw new Refused(MISSING);
+			if (result.ended === "cut-off") throw new Refused(LATE);
+			if (result.code !== 0) throw new Refused(DENIED);
+			return result.output;
+		}
+	};
+}
+function change(port, on) {
+	return [
+		"serve",
+		"--bg",
+		HTTPS,
+		`http://127.0.0.1:${String(port)}`,
+		...on ? [] : ["off"]
+	];
+}
+async function call(network, args, signal) {
+	try {
+		const result = await network.program(args, signal);
+		signal.throwIfAborted();
+		return result;
+	} catch (error) {
+		if (signal.aborted) throw new Refused(LATE);
+		if (error instanceof Refused) throw error;
+		throw new Refused(args[0] === "status" ? MISSING : DENIED);
+	}
+}
+const dnsName = string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$/);
+const machine = object({
+	dns: dnsName,
+	owner: string().min(1).max(256).regex(/^[^\s,]+$/)
+});
+const status = object({
+	Self: object({
+		DNSName: string(),
+		UserID: int(),
+		Tags: array(string()).nullish()
+	}),
+	User: record$1(string(), object({ LoginName: string() })).nullish(),
+	CertDomains: array(string()).nullish()
+});
+const config = strictObject({
+	Services: record$1(string(), unknown()).optional(),
+	TCP: record$1(string(), looseObject({ HTTPS: boolean().optional() })).optional(),
+	Web: record$1(string(), looseObject({ Handlers: record$1(string(), looseObject({ Proxy: string().optional() })) })).optional(),
+	AllowFunnel: record$1(string(), boolean()).optional(),
+	Foreground: record$1(string(), unknown()).optional()
+});
+function json(text) {
+	try {
+		return JSON.parse(text);
+	} catch {
+		throw new Refused(INVALID);
+	}
+}
+async function inspect(network, signal) {
+	const raw = json(await call(network, ["status", "--json"], signal));
+	if (object({ BackendState: string() }).parse(raw).BackendState !== "Running") throw new Refused("Sign in to Tailscale on this PC.");
+	const { Self, User, CertDomains } = status.parse(raw);
+	const owner = User?.[String(Self.UserID)]?.LoginName;
+	if (Self.Tags?.length || !owner || Self.UserID === 0) throw new Refused("This PC is tagged or has no owner. Use a PC with your own Tailscale login.");
+	const dns = Self.DNSName.replace(/\.$/, "");
+	if (!dnsName.safeParse(dns).success || !CertDomains?.includes(dns)) throw new Refused("Enable HTTPS names in Tailscale for this PC.");
+	const account = machine.parse({
+		dns,
+		owner
+	});
+	const settings = json(await call(network, [
+		"serve",
+		"status",
+		"--json"
+	], signal));
+	const parsed = config.parse(settings);
+	for (const nested of Object.values(parsed.Foreground ?? {})) {
+		const foreground = config.parse(nested);
+		if (foreground.Foreground || foreground.TCP?.[PORT] || Object.keys(foreground.Web ?? {}).some((name) => name.endsWith(":8443")) || Object.entries(foreground.AllowFunnel ?? {}).some(([name, allowed]) => allowed && name.endsWith(":8443"))) throw new Refused("Another Serve or Funnel command is using the HTTPS port.");
+	}
+	const key = `${dns}:${PORT}`;
+	const onPort = (name) => name.endsWith(":8443");
+	if (Object.entries(parsed.AllowFunnel ?? {}).some(([name, allowed]) => onPort(name) && allowed)) throw new Refused("Funnel is on for this port. Disable public access in Tailscale.");
+	const web = Object.keys(parsed.Web ?? {}).filter(onPort);
+	const handlers = parsed.Web?.[key]?.Handlers;
+	const tcp = parsed.TCP?.[PORT];
+	const occupied = tcp !== void 0 || web.length > 0;
+	const proxies = web.flatMap((name) => Object.values(parsed.Web?.[name]?.Handlers ?? {}).map((handler) => handler.Proxy));
+	const root = handlers?.["/"];
+	const exact = tcp?.HTTPS && Object.keys(tcp).length === 1 && web.length === 1 && Object.keys(parsed.Web?.[key] ?? {}).length === 1 && handlers && Object.keys(handlers).length === 1 && root && Object.keys(root).length === 1;
+	return {
+		...account,
+		occupied,
+		proxies,
+		target: exact ? root.Proxy : void 0
+	};
+}
+function reason(error) {
+	return error instanceof Refused ? error.message : INVALID;
+}
+function probe(origin, marker, signal) {
+	return new Promise((resolve, reject) => {
+		const call = request$1(new URL("/api/proof", origin), {
+			method: "POST",
+			signal,
+			agent: false,
+			headers: {
+				origin,
+				"content-type": "application/json",
+				"x-upshot-check": marker
+			}
+		}, (response) => {
+			let text = "";
+			response.on("data", (part) => {
+				text += part.toString();
+				if (text.length > 4096) response.destroy(/* @__PURE__ */ new Error("Oversized proof."));
+			});
+			response.once("error", reject);
+			response.once("end", () => {
+				try {
+					resolve(response.statusCode === 200 ? JSON.parse(text) : null);
+				} catch {
+					resolve(null);
+				}
+			});
+		});
+		call.once("error", reject);
+		call.end(JSON.stringify({ challenge: marker }));
+	});
+}
+var PathCheck = class {
+	#marker;
+	#arrived;
+	observe = (marker, host, login) => {
+		if (marker && marker === this.#marker) this.#arrived = {
+			host: host ?? "(none)",
+			login: login ?? "(none)"
+		};
+	};
+	async check(send, origin, owner, identity, run, signal) {
+		const marker = randomText();
+		this.#marker = marker;
+		const response = await send(origin, marker, signal).catch(() => null);
+		const arrived = this.#arrived;
+		this.#arrived = void 0;
+		this.#marker = void 0;
+		const host = new URL(origin).host;
+		if (arrived?.host !== host || arrived.login !== owner) return `Expected host ${host} and login ${owner}. Received ${arrived ? `host ${arrived.host} and login ${arrived.login}` : "no request"}.`;
+		const proof = proofSchema.safeParse(response).data;
+		return proof?.run === run && identity.proves(origin, run, marker, proof.signature) ? null : "Expected this dashboard’s proof. Serve returned a missing or invalid proof.";
+	}
+};
+
+// server/devices/access.ts
+const FIRST_PORT = 3e4;
+const saved = machine.extend({ port: int().min(FIRST_PORT).max(32767) }).extend({
+	enabled: boolean(),
+	collision: boolean().optional()
+}).or(literal("blocked"));
+const targetOf = (rule) => `http://${HOST}:${String(rule.port)}`;
+const COLLISION = "Another program holds the device port. Phone access was turned off and all pairings were removed. Turn it on again to choose a new port.";
+const AGAIN = "The settings changed. Review the change again.";
+const BUSY = "A phone access check is in progress. Try again in a moment.";
+const OCCUPIED = "The HTTPS port is already in use or its settings changed. Check Tailscale Serve.";
+const DELAYS = [5e3, 15e3];
+var Access = class {
+	paired;
+	#context;
+	#network;
+	#path = new PathCheck();
+	#saved = null;
+	#preview = null;
+	#problem = null;
+	#listener = null;
+	#online = false;
+	#retry = 0;
+	#timer;
+	#checking;
+	constructor(context) {
+		const { data, stop, now } = context;
+		this.#context = context;
+		this.#network = context.network ?? localNetwork(data.home, data.isDemo);
+		this.paired = new Pairing(data.database, now, () => {
+			this.#publish();
+		});
+		const row = data.database.read((sql) => sql.prepare("SELECT settings FROM phone_access").get());
+		if (row) try {
+			this.#saved = saved.parse(JSON.parse(string().parse(row["settings"])));
+		} catch {
+			this.#problem = "Could not read phone access settings. Check Tailscale Serve before turning access on.";
+		}
+		const leave = data.database.watch("devices", () => {
+			this.#publish();
+		});
+		stop.add("streams", () => {
+			clearTimeout(this.#timer);
+			this.#checking?.abort();
+			leave();
+			return this.#close();
+		});
+		this.#publish();
+		if (this.#rule) queueMicrotask(() => {
+			this.act("status");
+		});
+	}
+	get #rule() {
+		return this.#saved === "blocked" ? null : this.#saved;
+	}
+	get status() {
+		const pending = this.#preview;
+		const rule = this.#rule;
+		let problem = this.#problem;
+		if (rule && !rule.enabled) {
+			problem = "Phone access is off. The Serve rule may remain. Check port 8443 in Tailscale. Upshot will retry. " + (problem ?? "");
+			if (rule.collision) problem = COLLISION + " " + problem;
+		} else if (this.#saved === "blocked" && !pending) problem ??= COLLISION;
+		return {
+			enabled: rule?.enabled ?? false,
+			online: this.#online,
+			problem,
+			address: this.#online && rule ? this.#network.originOf(rule.dns) : null,
+			change: pending ? ["tailscale", ...change(pending.port, pending.action === "on")].join(" ") : null
+		};
+	}
+	#publish() {
+		const { data, stop } = this.#context;
+		if (stop.stopping) return;
+		data.sections.set({
+			name: "devices",
+			data: {
+				devices: this.paired.list(),
+				phone: this.status,
+				pairing: this.paired.state
+			}
+		});
+	}
+	#save(value) {
+		this.#context.data.database.write("devices", (sql) => {
+			if (value && value !== "blocked" && value.collision) sql.exec("DELETE FROM phones");
+			if (value) sql.prepare("INSERT OR REPLACE INTO phone_access VALUES (1, ?)").run(JSON.stringify(value));
+			else sql.exec("DELETE FROM phone_access");
+		});
+		this.#saved = value;
+	}
+	async #close() {
+		this.#online = false;
+		this.paired.disconnect();
+		const listener = this.#listener;
+		this.#listener = null;
+		if (listener) {
+			const closing = listener.close();
+			listener.server.closeAllConnections();
+			await closing;
+		}
+	}
+	async act(action, confirm) {
+		if (this.#checking || this.#context.stop.stopping) return {
+			...this.status,
+			problem: BUSY
+		};
+		if (action === "cancel") {
+			this.#preview = null;
+			this.#publish();
+			return this.status;
+		}
+		if (action === "off" && confirm === void 0 && this.#rule?.enabled) {
+			this.#preview = {
+				...this.#rule,
+				action
+			};
+			this.#publish();
+			return {
+				...this.status,
+				problem: null
+			};
+		}
+		clearTimeout(this.#timer);
+		this.#checking = new AbortController();
+		const controller = this.#checking;
+		const { signal } = controller;
+		const deadline = setTimeout(() => {
+			controller.abort();
+		}, 8e3);
+		const expired = () => {
+			this.#close();
+		};
+		signal.addEventListener("abort", expired, { once: true });
+		try {
+			this.#problem = null;
+			await this.#perform(action, confirm, signal);
+			signal.throwIfAborted();
+			this.#retry = 0;
+		} catch (error) {
+			this.#problem = reason(error);
+			if (action !== "status" || this.#preview?.action !== "off" || !this.#rule?.enabled) this.#preview = null;
+			await this.#close();
+		} finally {
+			clearTimeout(deadline);
+			signal.removeEventListener("abort", expired);
+			this.#checking = void 0;
+			if (this.#rule && !this.#stopping()) {
+				const delay = this.#online ? 6e4 : DELAYS[this.#retry++] ?? 6e4;
+				this.#timer = setTimeout(() => {
+					this.act("status");
+				}, delay).unref();
+			}
+			this.#publish();
+		}
+		return this.status;
+	}
+	#stopping() {
+		return this.#context.stop.stopping;
+	}
+	async #perform(action, confirm, signal) {
+		const previous = this.#rule;
+		if (action === "off" && previous?.enabled) {
+			if (this.#preview?.action !== action || previous.port !== confirm || this.#preview.port !== confirm) throw new Refused(AGAIN);
+			this.#preview = null;
+			this.#save({
+				...previous,
+				enabled: false
+			});
+			await this.#close();
+		}
+		const pending = this.#rule;
+		if (pending && !pending.enabled) await this.#cleanup(pending, signal);
+		if (action === "off") {
+			this.#preview = null;
+			return;
+		}
+		if (action === "status" && !this.#rule) return;
+		const check = await inspect(this.#network, signal);
+		const { dns, owner } = check;
+		const current = this.#rule;
+		if (current) {
+			if (action === "on") this.#preview = null;
+			if (current.dns !== dns || current.owner !== owner) throw new Refused("The Tailscale name or login changed. Turn phone access off and review your Serve settings.");
+			if (check.target !== targetOf(current)) throw new Refused(OCCUPIED);
+			await this.#open(current, signal);
+		} else {
+			if (check.occupied) throw new Refused(OCCUPIED);
+			if (confirm === void 0) {
+				this.#preview = {
+					dns,
+					owner,
+					action: "on",
+					port: randomInt(FIRST_PORT, 32768)
+				};
+				return;
+			}
+			const preview = this.#preview;
+			this.#preview = null;
+			if (preview?.action !== "on" || preview.port !== confirm || preview.dns !== dns || preview.owner !== owner) throw new Refused(AGAIN);
+			const rule = {
+				dns,
+				owner,
+				port: confirm
+			};
+			await this.#open(rule, signal);
+			this.#save({
+				...rule,
+				enabled: false
+			});
+			await call(this.#network, change(confirm, true), signal);
+			const after = await inspect(this.#network, signal);
+			if (after.dns !== dns || after.owner !== owner || after.target !== targetOf(rule)) {
+				if (!after.proxies.includes(targetOf(rule))) this.#save(null);
+				throw new Refused(OCCUPIED);
+			}
+			this.#save({
+				...rule,
+				enabled: true
+			});
+		}
+		const { identity, run } = this.#context;
+		const problem = await this.#path.check(this.#network.probe, this.#network.originOf(dns), owner, identity, run, signal);
+		if (problem) throw new Refused(problem);
+		signal.throwIfAborted();
+		this.#online = true;
+	}
+	async #cleanup(rule, signal) {
+		const check = await inspect(this.#network, signal);
+		const target = targetOf(rule);
+		if (check.proxies.includes(target)) {
+			if (check.dns !== rule.dns) throw new Refused("Serve cannot remove a rule under the old name. Review that rule in Tailscale.");
+			if (check.owner !== rule.owner) throw new Refused("The login changed. Sign in as the original owner or review the rule in Tailscale.");
+			if (check.target !== target) throw new Refused(OCCUPIED);
+			await call(this.#network, change(rule.port, false), signal);
+			if ((await inspect(this.#network, signal)).proxies.includes(target)) throw new Refused("Serve still forwards to the device port.");
+		}
+		this.#save(this.#rule?.collision ? "blocked" : null);
+	}
+	async #open(settings, signal) {
+		if (this.#listener) return;
+		const { owner, dns, port } = settings;
+		const listener = this.#context.listen({
+			owner,
+			origin: this.#network.originOf(dns),
+			paired: this.paired,
+			ready: () => this.#online && this.#listener === listener,
+			observe: this.#path.observe
+		});
+		this.#listener = listener;
+		try {
+			await listenOnFreePort((candidate) => listener.listen({
+				host: HOST,
+				port: candidate
+			}), port, () => {
+				throw new Refused("Another program holds the device port. Try again to choose a new one.");
+			});
+		} catch (error) {
+			if (this.#rule && error instanceof Refused) {
+				this.#save({
+					...settings,
+					enabled: false,
+					collision: true
+				});
+				await this.#close();
+				await this.#cleanup(settings, signal);
+				throw new Refused(COLLISION);
+			}
+			throw error;
+		}
+	}
+};
+
 // server/devices/index.ts
-const openDevices = () => ({ routes: [] });
+const request = strictObject({
+	action: _enum([
+		"on",
+		"off",
+		"status",
+		"cancel"
+	]),
+	confirm: int().optional()
+});
+function openDevices(context) {
+	const access = new Access(context);
+	const act = ({ body }) => access.act(body.action, body.confirm);
+	return { routes: [
+		routeWithoutSession({
+			method: "POST",
+			path: "/api/command/phone",
+			access: "command",
+			body: request,
+			handle: act
+		}),
+		route({
+			method: "POST",
+			path: "/api/devices/access",
+			body: request,
+			handle: act
+		}),
+		route({
+			method: "POST",
+			path: "/api/devices/code",
+			body: emptyBody,
+			handle: () => {
+				if (!access.status.online) throw new Problem(409, "access-off", "Turn phone access on before pairing.");
+				access.paired.issue();
+				return {};
+			}
+		}),
+		route({
+			method: "POST",
+			path: "/api/devices/cancel",
+			body: emptyBody,
+			handle: () => {
+				access.paired.cancel();
+				return {};
+			}
+		}),
+		route({
+			method: "POST",
+			path: "/api/devices/remove",
+			body: strictObject({ id: hashSchema }),
+			handle: ({ body }) => {
+				access.paired.remove(body.id);
+				return {};
+			}
+		})
+	] };
+}
 
 // server/events/stream.ts
 const MOST_BEHIND = 1048576;
@@ -2158,46 +2829,6 @@ const openPlanText = ({ data }) => ({ routes: [route({
 	}
 })] });
 
-// server/port/index.ts
-const HOST = "127.0.0.1";
-const ATTEMPTS = 20;
-const LOOK_DEADLINE = 1e3;
-function randomPort() {
-	return randomInt(2e4, 3e4);
-}
-async function listenOnFreePort(listen, saved, pickPort = randomPort) {
-	for (let attempt = 1, port = saved ?? pickPort(); attempt <= ATTEMPTS; attempt += 1, port = pickPort()) {
-		if (await isAnswered(port)) continue;
-		try {
-			await listen(port);
-			return port;
-		} catch (error) {
-			if (!(error instanceof Error && "code" in error && (error.code === "EADDRINUSE" || error.code === "EACCES"))) throw error;
-		}
-	}
-	throw Object.assign(/* @__PURE__ */ new Error("Every port that the dashboard's server tried is taken."), { code: "EADDRINUSE" });
-}
-async function isAnswered(port) {
-	const { promise, resolve } = Promise.withResolvers();
-	const socket = connect({
-		host: HOST,
-		port
-	});
-	socket.on("connect", () => {
-		resolve(true);
-	});
-	socket.on("error", (error) => {
-		resolve(!("code" in error && error.code === "ECONNREFUSED"));
-	});
-	const deadline = setTimeout(() => {
-		resolve(true);
-	}, LOOK_DEADLINE);
-	const answered = await promise;
-	clearTimeout(deadline);
-	socket.destroy();
-	return answered;
-}
-
 // server/sessions/index.ts
 const TICKET_LIFE = 3e4;
 const SESSION_LIFE = 2592e6;
@@ -2290,8 +2921,958 @@ function hash(secret) {
 	return createHash("sha256").update(secret).digest("base64url");
 }
 
+// server/settings/changes.ts
+const LOOK = 2e3;
+var FileChanges = class {
+	#files;
+	#changed;
+	#timer;
+	#before;
+	constructor({ files, isNeeded, changed }) {
+		this.#files = files;
+		this.#changed = changed;
+		this.#before = this.#fingerprint();
+		this.#timer = setInterval(() => {
+			if (isNeeded()) this.look();
+		}, LOOK).unref();
+	}
+	look() {
+		const now = this.#fingerprint();
+		if (now === this.#before) return;
+		this.#before = now;
+		this.#changed();
+	}
+	close() {
+		clearInterval(this.#timer);
+	}
+	#fingerprint() {
+		return this.#files().map((file) => {
+			try {
+				const { mtimeMs, size, ino } = lstatSync(file);
+				return [
+					file,
+					mtimeMs,
+					size,
+					ino
+				].join(" ");
+			} catch {
+				return file;
+			}
+		}).join("\n");
+	}
+};
+function watchedFiles(home, store, projects) {
+	return [
+		join(store, "ui-prefs.json"),
+		join(store, "capacity"),
+		join(home, ".upshot-routing", "preferences.json"),
+		join(home, ".upshot-learning", "outcomes.sqlite"),
+		...projects.map((path) => join(path, ".upshot-routing.json"))
+	];
+}
+
+// server/settings/learning.ts
+const countSchema = number();
+var LearningSettings = class {
+	#home;
+	constructor(home) {
+		this.#home = home;
+	}
+	setEnabled(enabled) {
+		openLearningStore(this.#home).setEnabled(enabled);
+	}
+	forget(project) {
+		return countSchema.parse(openLearningStore(this.#home).forgetProject(project));
+	}
+	reset() {
+		return countSchema.parse(openLearningStore(this.#home).reset());
+	}
+	fill(outcomes) {
+		const store = openLearningStore(this.#home);
+		store.setEnabled(true);
+		for (const outcome of outcomes) store.record(outcome);
+	}
+};
+
+// server/settings/refusals.ts
+var ChangedElsewhere = class extends Error {};
+var SettingRefused = class extends Error {};
+var UnsafePath = class extends Error {};
+const READ_ONLY = /* @__PURE__ */ new Set([
+	"EACCES",
+	"EPERM",
+	"EROFS"
+]);
+const INTERNAL = /[A-Za-z]:[\\/]|\\\\[^\\]+\\|(?:^|[\s'"`(])\/[^\s'"`)]+\/|\bE[A-Z]{3,}\b/;
+const LONGEST = 240;
+function refusalOf(error) {
+	if (!(error instanceof Error)) return error;
+	const code = "code" in error && typeof error.code === "string" ? error.code : "";
+	if (error instanceof ChangedElsewhere || code === "REVISION_CONFLICT") return new Problem(409, "changed-elsewhere", "This was changed somewhere else since you opened it. Nothing was saved.");
+	if (isUnsafe(error)) return new Problem(403, "unsafe-path", UNSAFE);
+	if (READ_ONLY.has(code) || /readonly database/i.test(error.message)) return new Problem(409, "read-only", "This PC does not let Upshot write to that file. Nothing was saved.");
+	if (code !== "" || "syscall" in error || error instanceof Problem || error instanceof ZodError) return error;
+	return new Problem(400, "not-accepted", plain(error.message) ?? "The server did not accept this. Nothing was saved.");
+}
+function reasonOf(error) {
+	if (!(error instanceof Error)) return UNREADABLE;
+	if (isUnsafe(error)) return UNSAFE;
+	if (error instanceof ZodError) return UNREADABLE;
+	return plain(error.message) ?? UNREADABLE;
+}
+const UNSAFE = "A link, or a file that others can change, stands where this setting belongs. Upshot leaves it alone.";
+const UNREADABLE = "The file could not be read.";
+function isUnsafe(error) {
+	return error instanceof UnsafePath || error instanceof Error && /unsafe|symlink|hardlink|private learning directory|regular private local/i.test(error.message);
+}
+function plain(message) {
+	const [line = ""] = message.trim().split(/\r?\n/, 1);
+	return line === "" || INTERNAL.test(line) ? null : line.slice(0, LONGEST);
+}
+
+// server/settings/readings.ts
+const recordsSchema = array(object({
+	provider: string(),
+	scope: string(),
+	observedAt: number(),
+	stale: boolean(),
+	pools: array(object({
+		id: string(),
+		name: string().optional()
+	})),
+	observations: array(object({
+		poolId: string(),
+		window: string(),
+		remaining: number(),
+		resetAt: number().nullish()
+	}))
+}));
+const identitySchema = object({ provider: providerSchema });
+const clearedSchema = object({ cleared: number() });
+const timeOf = (time) => new Date(time).toISOString();
+var ReadingSettings = class {
+	#store;
+	constructor(store) {
+		this.#store = store;
+	}
+	read(now) {
+		try {
+			return readingsSchema.parse({
+				problem: null,
+				readings: recordsSchema.parse(listCapacity(this.#store, now)).map(({ provider: source, scope, observedAt, stale, pools, observations }) => ({
+					source,
+					scope,
+					observedAt: timeOf(observedAt),
+					isStale: stale,
+					pools: pools.map(({ id, name }) => ({
+						id,
+						name: name ?? null,
+						provider: identitySchema.parse(describePoolIdentity(id)).provider,
+						windows: observations.filter(({ poolId }) => poolId === id).map(({ window, remaining, resetAt }) => ({
+							window,
+							remaining,
+							resetAt: resetAt === void 0 || resetAt === null ? null : timeOf(resetAt)
+						}))
+					}))
+				}))
+			});
+		} catch (error) {
+			return {
+				readings: [],
+				problem: reasonOf(error)
+			};
+		}
+	}
+	save({ allowance, windows }, now) {
+		const poolId = poolOf(allowance);
+		saveCapacity(this.#store, "manual", {
+			version: 1,
+			observedAt: now,
+			source: "user",
+			scope: fileScope(poolId),
+			pools: [{
+				poolId,
+				windows: windows.map(({ window, remaining, resetAt }) => ({
+					window,
+					remaining,
+					...resetAt === null ? {} : { resetsAt: Date.parse(resetAt) }
+				}))
+			}]
+		}, now);
+	}
+	remove(removal, now) {
+		const which = "all" in removal ? { all: true } : {
+			provider: removal.source,
+			scope: removal.scope
+		};
+		return clearedSchema.parse(clearCapacity(this.#store, which, now)).cleared;
+	}
+};
+function poolOf(allowance) {
+	switch (allowance.provider) {
+		case "codex": return `codex-chatgpt:${allowance.scope}:${allowance.limit}`;
+		case "claude": return `claude-subscription:${allowance.scope}`;
+		case "antigravity": return `antigravity:${allowance.scope}:${allowance.group}`;
+	}
+}
+function fileScope(poolId) {
+	let hash = 14695981039346656037n;
+	for (const character of string().parse(normalizePoolId(poolId))) hash = (hash ^ BigInt(character.charCodeAt(0))) * 1099511628211n & 18446744073709551615n;
+	return `p-${hash.toString(16).padStart(16, "0")}`;
+}
+
+// server/settings/demo.ts
+const HOUR = 36e5;
+function demoPlaces(home, sections) {
+	const overview = sections.get("overview");
+	if (overview?.name !== "overview") return [];
+	const folder = join(realpathSync.native(home), "projects");
+	return overview.data.projects.map(({ id, name }, number) => ({
+		id,
+		name,
+		path: join(folder, String(number + 1))
+	}));
+}
+function seedDemo(home, store, places, now) {
+	const own = join(home, ".upshot-routing", "preferences.json");
+	if (existsSync(own)) return;
+	write(own, {
+		version: 1,
+		strategy: "balanced",
+		prefer: [{ modelProvider: "openai" }, { modelProvider: "google" }],
+		limits: { allowMetered: false },
+		override: {
+			strategy: "conserve",
+			expiresAt: new Date(now + 5 * HOUR).toISOString()
+		}
+	});
+	const [first] = places;
+	if (first !== void 0) write(join(first.path, ".upshot-routing.json"), {
+		version: 1,
+		strategy: "quality",
+		allow: [{ host: "claude-code" }, { host: "codex" }]
+	});
+	new LearningSettings(home).fill(OUTCOMES.flatMap(outcomesOf));
+	new ReadingSettings(store).save({
+		allowance: {
+			provider: "antigravity",
+			scope: "default",
+			group: "claude_gpt"
+		},
+		windows: [{
+			window: "weekly",
+			remaining: 64,
+			resetAt: new Date(now + 60 * HOUR).toISOString()
+		}]
+	}, now);
+}
+function write(file, value) {
+	mkdirSync(dirname(file), {
+		recursive: true,
+		mode: 448
+	});
+	writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, {
+		mode: 384,
+		flag: "wx"
+	});
+}
+const worker = {
+	projectId: "atlas",
+	role: "worker",
+	taskClass: "implementation",
+	difficulty: "routine"
+};
+const hard = {
+	projectId: "lantern",
+	role: "worker",
+	taskClass: "implementation",
+	difficulty: "difficult"
+};
+const planner = {
+	projectId: "lantern",
+	role: "planner",
+	taskClass: "planning",
+	difficulty: "difficult"
+};
+const OUTCOMES = [
+	{
+		...worker,
+		modelRevision: "openai:gpt-6-sol",
+		accepted: 19,
+		others: 1
+	},
+	{
+		...worker,
+		modelRevision: "google:gemini-4-flash",
+		accepted: 7,
+		others: 9,
+		broken: 2
+	},
+	{
+		...hard,
+		modelRevision: "anthropic:claude-opus-5-5",
+		accepted: 11,
+		others: 3
+	},
+	{
+		...hard,
+		modelRevision: "openai:gpt-6-sol",
+		accepted: 8,
+		others: 4
+	},
+	{
+		...planner,
+		modelRevision: "anthropic:claude-opus-5-5",
+		accepted: 4,
+		others: 0
+	}
+];
+function outcomesOf({ accepted, others, broken = 0, ...work }) {
+	return Array.from({ length: accepted + others + broken }, (_, number) => ({
+		...work,
+		taskId: `${work.taskClass}-${work.difficulty}-${work.modelRevision.replace(/[^a-z0-9]/g, "-")}-${String(number)}`,
+		result: number < accepted ? "accepted" : number < accepted + others ? "rejected" : "infrastructure-failure",
+		attempts: 1,
+		rework: 0
+	}));
+}
+
+// server/settings/general.ts
+const VIEW = "view";
+const OLD_VIEWS = [
+	"list",
+	"board",
+	"graph",
+	"timeline"
+];
+const storedSchema = object({
+	prefs: object({
+		refreshIntervalSec: number(),
+		timeZoneMode: generalSchema.shape.timeZone,
+		defaultOpenOnly: boolean(),
+		defaultView: _enum(OLD_VIEWS)
+	}),
+	revision: string().nullable()
+});
+var GeneralSettings = class {
+	#database;
+	#store;
+	constructor(database, store) {
+		this.#database = database;
+		this.#store = store;
+	}
+	read() {
+		const view = this.#database.read(readView);
+		try {
+			const stored = this.#readFile();
+			return {
+				general: generalOf(stored, view),
+				revision: revisionOf$1(stored.revision, view),
+				problem: null
+			};
+		} catch (error) {
+			return {
+				general: {
+					...DEFAULT_GENERAL,
+					...view === null ? {} : { view }
+				},
+				revision: null,
+				problem: reasonOf(error)
+			};
+		}
+	}
+	save(general, revision) {
+		this.#database.write("settings", (sql) => {
+			const view = readView(sql);
+			const stored = this.#readForChange();
+			if (revisionOf$1(stored.revision, view) !== revision) throw new ChangedElsewhere();
+			const defaultView = (general.view !== generalOf(stored, view).view ? OLD_VIEWS.find((one) => one === general.view) : void 0) ?? stored.prefs.defaultView;
+			writeUiPrefs(this.#store, {
+				...stored.prefs,
+				timeZoneMode: general.timeZone,
+				defaultOpenOnly: general.openOnly,
+				defaultView
+			}, stored.revision);
+			if (defaultView === general.view) sql.prepare("DELETE FROM preferences WHERE name = ?").run(VIEW);
+			else sql.prepare("INSERT INTO preferences (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2").run(VIEW, general.view);
+		});
+		return this.read();
+	}
+	#readFile() {
+		return storedSchema.parse(readUiPrefs(this.#store));
+	}
+	#readForChange() {
+		try {
+			return this.#readFile();
+		} catch (error) {
+			if (isUnsafe(error)) throw error;
+			throw new SettingRefused(`The file ui-prefs.json holds something that this version does not know, so nothing was saved. ${reasonOf(error)}`);
+		}
+	}
+};
+function readView(sql) {
+	const row = sql.prepare("SELECT value FROM preferences WHERE name = ?").get(VIEW);
+	return object({ value: generalSchema.shape.view }).safeParse(row).data?.value ?? null;
+}
+function generalOf({ prefs, revision }, view) {
+	const own = revision === null ? DEFAULT_GENERAL.view : prefs.defaultView;
+	return {
+		timeZone: prefs.timeZoneMode,
+		openOnly: prefs.defaultOpenOnly,
+		view: view ?? own
+	};
+}
+function revisionOf$1(file, view) {
+	return file === null && view === null ? null : createHash("sha256").update(JSON.stringify([file, view])).digest("hex");
+}
+
+// shared/insights.ts
+const shareSchema = number().min(0).max(1);
+const candidateSchema = object({
+	model: string(),
+	samples: countSchema$1,
+	accepted: countSchema$1,
+	cancelled: countSchema$1,
+	broken: countSchema$1,
+	interval: object({
+		lower: shareSchema,
+		upper: shareSchema
+	}).nullable()
+});
+const learningGroupSchema = object({
+	role: string(),
+	taskClass: string(),
+	difficulty: string(),
+	host: string().nullable(),
+	reason: _enum([
+		"disabled",
+		"fewer-than-two-candidates",
+		"insufficient-samples",
+		"overlapping-intervals",
+		"higher-first-pass-acceptance"
+	]),
+	preferred: string().nullable(),
+	candidates: array(candidateSchema)
+});
+const learningSchema = object({
+	enabled: boolean(),
+	chosen: boolean(),
+	total: countSchema$1,
+	minSamples: countSchema$1,
+	projects: array(object({
+		id: string(),
+		count: countSchema$1
+	})),
+	groups: array(learningGroupSchema),
+	problem: string().nullable()
+});
+const filterSchema = record$1(string(), string());
+const costSchema = object({
+	amount: number(),
+	currency: string()
+});
+const rules$1 = {
+	strategy: string().nullable(),
+	pin: filterSchema.nullable(),
+	allow: array(filterSchema),
+	prefer: array(filterSchema)
+};
+const limitsSchema$1 = object({
+	allowMetered: boolean().nullable(),
+	maxCost: costSchema.nullable()
+});
+const layerSchema$1 = object({
+	...rules$1,
+	limits: limitsSchema$1,
+	override: object({
+		...rules$1,
+		expiresAt: timeSchema
+	}).nullable()
+});
+const fileSchema = object({
+	layer: layerSchema$1.nullable(),
+	problem: string().nullable()
+});
+const policySchema = object({
+	personal: fileSchema,
+	projects: array(object({
+		id: string(),
+		name: string(),
+		...fileSchema.shape,
+		limits: limitsSchema$1,
+		hasTwoCurrencies: boolean()
+	}))
+});
+const profileSchema = object({
+	host: string(),
+	provider: providerSchema,
+	family: string(),
+	role: string(),
+	quality: number(),
+	isDefault: boolean()
+});
+const insightsSchema = object({
+	learning: learningSchema,
+	policy: policySchema,
+	profiles: array(profileSchema)
+});
+
+// server/settings/insights.ts
+const list = (item) => array(item).optional().transform((items) => items ?? []);
+const rules = {
+	strategy: string().nullable().default(null),
+	pin: filterSchema.nullable().default(null),
+	allow: list(filterSchema),
+	prefer: list(filterSchema)
+};
+const limitsSchema = object({
+	allowMetered: boolean().nullable().default(null),
+	maxCost: costSchema.nullable().default(null)
+});
+const NO_LIMITS = {
+	allowMetered: null,
+	maxCost: null
+};
+const layerSchema = object({
+	...rules,
+	limits: limitsSchema.default(NO_LIMITS),
+	override: object({
+		...rules,
+		expiresAt: number().transform((time) => new Date(time).toISOString())
+	}).nullable().default(null)
+}).nullable();
+const problemSchema = string().nullable().transform((text) => text === null ? null : plain(text) ?? "The file could not be read.");
+const groupSchema = object({
+	role: string(),
+	taskClass: string(),
+	difficulty: string(),
+	host: string().nullish(),
+	reason: learningGroupSchema.shape.reason,
+	preferredModelRevision: string().nullable(),
+	candidates: array(object({
+		modelRevision: string(),
+		samples: number(),
+		firstPassAccepted: number(),
+		cancellations: number(),
+		infrastructureFailures: number(),
+		interval: object({
+			lower: number(),
+			upper: number()
+		}).nullable()
+	}))
+});
+const answerSchema = object({
+	learning: object({
+		enabled: boolean(),
+		chosen: boolean(),
+		totalOutcomes: number(),
+		minSamples: number(),
+		projectIds: array(object({
+			projectId: string(),
+			count: number()
+		})),
+		groups: array(groupSchema),
+		error: problemSchema
+	}),
+	routing: object({
+		personal: layerSchema,
+		personalError: problemSchema,
+		projects: array(object({
+			id: string(),
+			name: string(),
+			project: layerSchema,
+			projectError: problemSchema,
+			effective: object({
+				limits: limitsSchema,
+				notes: array(looseObject({ code: string() }))
+			})
+		}))
+	}),
+	profiles: array(object({
+		host: string(),
+		modelProvider: string(),
+		family: string(),
+		key: string(),
+		quality: number(),
+		default: boolean()
+	}))
+});
+const PROVIDERS = /* @__PURE__ */ new Map([
+	["anthropic", "claude"],
+	["openai", "codex"],
+	["google", "antigravity"]
+]);
+async function readInsights(home, places, now) {
+	const { learning, routing, profiles } = answerSchema.parse(await buildDashboardInsights([...places], home, now, { openLearningStore }));
+	const { projectIds, groups, totalOutcomes, error, ...state } = learning;
+	return insightsSchema.parse({
+		learning: {
+			...state,
+			total: totalOutcomes,
+			problem: error,
+			projects: projectIds.map(({ projectId, count }) => ({
+				id: projectId,
+				count
+			})),
+			groups: groups.map(({ candidates, preferredModelRevision, host, ...group }) => ({
+				...group,
+				host: host ?? null,
+				preferred: preferredModelRevision,
+				candidates: candidates.map(({ modelRevision, samples, firstPassAccepted, cancellations, infrastructureFailures, interval }) => ({
+					model: modelRevision,
+					samples,
+					accepted: firstPassAccepted,
+					cancelled: cancellations,
+					broken: infrastructureFailures,
+					interval
+				}))
+			}))
+		},
+		policy: {
+			personal: {
+				layer: routing.personal,
+				problem: routing.personalError
+			},
+			projects: routing.projects.map(({ id, name, project, projectError, effective: { limits, notes } }) => ({
+				id,
+				name,
+				layer: project,
+				problem: projectError,
+				limits,
+				hasTwoCurrencies: notes.some(({ code }) => code === "max-cost-currency-mismatch")
+			}))
+		},
+		profiles: profiles.map(({ modelProvider, key, default: isDefault, host, family, quality }) => ({
+			host,
+			family,
+			quality,
+			isDefault,
+			role: key,
+			provider: PROVIDERS.get(modelProvider) ?? "other"
+		}))
+	});
+}
+
+// server/settings/routing.ts
+const ONLY_THE_OWNER = 63;
+const isWindows = process.platform === "win32";
+const objectSchema = record$1(string(), unknown());
+var RoutingSettings = class {
+	#folder;
+	#file;
+	constructor(home) {
+		this.#folder = join(canonicalPath(home), ".upshot-routing");
+		this.#file = join(this.#folder, "preferences.json");
+	}
+	read() {
+		let text;
+		try {
+			text = this.#readText();
+		} catch (error) {
+			return {
+				values: valuesOf({}),
+				exists: true,
+				revision: null,
+				problem: reasonOf(error)
+			};
+		}
+		const revision = revisionOf(text);
+		if (text === null) return {
+			values: valuesOf({}),
+			exists: false,
+			revision,
+			problem: null
+		};
+		let raw;
+		try {
+			raw = parseJson(text);
+			parseRoutingPreferences(raw, "personal");
+			return {
+				values: valuesOf(raw),
+				exists: true,
+				revision,
+				problem: null
+			};
+		} catch (error) {
+			return {
+				values: valuesOf(raw),
+				exists: true,
+				revision,
+				problem: raw === void 0 ? "The file is not valid JSON. Saving replaces it." : reasonOf(error)
+			};
+		}
+	}
+	check(values) {
+		parseRoutingPreferences(merged(this.#readRaw(), values), "personal");
+	}
+	save(values, revision) {
+		this.#checkRevision(revision);
+		const preferences = merged(this.#readRaw(), values);
+		parseRoutingPreferences(preferences, "personal");
+		this.#write(`${JSON.stringify(preferences, null, 2)}\n`);
+		return this.read();
+	}
+	clear(revision) {
+		this.#checkRevision(revision);
+		removeFile(this.#file);
+		return this.read();
+	}
+	#checkRevision(revision) {
+		if (revisionOf(this.#readText()) !== revision) throw new ChangedElsewhere();
+	}
+	#readText() {
+		const folder = fs.lstatSync(this.#folder, { throwIfNoEntry: false });
+		if (folder === void 0) return null;
+		if (!folder.isDirectory()) throw new UnsafePath();
+		const file = fs.lstatSync(this.#file, { throwIfNoEntry: false });
+		if (file === void 0) return null;
+		if (!file.isFile() || file.nlink !== 1) throw new UnsafePath();
+		return fs.readFileSync(this.#file, "utf8");
+	}
+	#readRaw() {
+		try {
+			return objectSchema.parse(parseJson(this.#readText() ?? "{}"));
+		} catch (error) {
+			if (error instanceof SyntaxError || error instanceof ZodError) return {};
+			throw error;
+		}
+	}
+	#write(text) {
+		fs.mkdirSync(this.#folder, {
+			recursive: true,
+			mode: 448
+		});
+		if (!isWindows && (fs.lstatSync(this.#folder).mode & ONLY_THE_OWNER) !== 0) fs.chmodSync(this.#folder, 448);
+		const pending = `${this.#file}.${randomUUID()}.tmp`;
+		try {
+			fs.writeFileSync(pending, text, {
+				mode: 384,
+				flag: "wx"
+			});
+			replace(pending, this.#file);
+		} finally {
+			removeFile(pending);
+		}
+	}
+};
+function merged(raw, { strategy, pin, allow, prefer, allowMetered, maxCost, override }) {
+	return changed(raw, {
+		version: 1,
+		strategy,
+		pin,
+		allow,
+		prefer,
+		limits: filled(changed(inner(raw["limits"]), {
+			allowMetered,
+			maxCost
+		})),
+		override: override === null ? null : changed(inner(raw["override"]), override)
+	});
+}
+function changed(raw, changes) {
+	return Object.fromEntries(Object.entries({
+		...raw,
+		...changes
+	}).filter(([name]) => changes[name] !== null));
+}
+function filled(raw) {
+	return Object.keys(raw).length === 0 ? null : raw;
+}
+function inner(value) {
+	return objectSchema.safeParse(value).data ?? {};
+}
+function valuesOf(value) {
+	const raw = inner(value);
+	const limits = inner(raw["limits"]);
+	const { shape } = routingValuesSchema;
+	const rulesOf = (from) => ({
+		strategy: shape.strategy.safeParse(from["strategy"]).data ?? null,
+		pin: jsonOf(from["pin"]),
+		allow: jsonOf(from["allow"]),
+		prefer: jsonOf(from["prefer"])
+	});
+	const override = objectSchema.safeParse(raw["override"]).data;
+	return {
+		...rulesOf(raw),
+		allowMetered: shape.allowMetered.safeParse(limits["allowMetered"]).data ?? null,
+		maxCost: shape.maxCost.safeParse(limits["maxCost"]).data ?? null,
+		override: override === void 0 ? null : {
+			...rulesOf(override),
+			expiresAt: string().safeParse(override["expiresAt"]).data ?? null
+		}
+	};
+}
+function jsonOf(value) {
+	return json$1().safeParse(value).data ?? null;
+}
+function parseJson(text) {
+	return JSON.parse(text.replace(/^\uFEFF/, ""));
+}
+function revisionOf(text) {
+	return text === null ? null : createHash("sha256").update(text).digest("hex");
+}
+
 // server/settings/index.ts
-const openSettings = () => ({ routes: [] });
+const openSettings = ({ data, now, stop, log }) => {
+	const { home, isDemo, sections } = data;
+	const store = storeFolder(home);
+	const general = new GeneralSettings(data.database, store);
+	const routing = new RoutingSettings(home);
+	const learning = new LearningSettings(home);
+	const readings = new ReadingSettings(store);
+	const places = () => isDemo ? demoPlaces(home, sections) : readRegistrations(home).flatMap(({ id, name, path }) => path === null ? [] : [{
+		id,
+		name,
+		path
+	}]);
+	if (isDemo) seedDemo(home, store, places(), now());
+	const insights = async () => {
+		const read = places();
+		paths = read.map(({ path }) => path);
+		return readInsights(home, read, now());
+	};
+	let changes = 0;
+	let paths = [];
+	const publish = () => {
+		const server = sections.get("server");
+		if (server?.name === "server") sections.set({
+			name: "server",
+			data: {
+				...server.data,
+				settings: {
+					general: general.read().general,
+					changes
+				}
+			}
+		});
+	};
+	publish();
+	const files = new FileChanges({
+		files: () => watchedFiles(home, store, paths),
+		isNeeded: () => sections.isFollowed,
+		changed: () => {
+			changes += 1;
+			publish();
+		}
+	});
+	stop.add("streams", () => {
+		files.close();
+	});
+	const change = (event, run) => {
+		try {
+			const answer = run();
+			log(event);
+			return answer;
+		} catch (error) {
+			throw refusalOf(error);
+		} finally {
+			files.look();
+		}
+	};
+	const refreshQuota = () => {
+		data.refresh();
+	};
+	return { routes: [
+		route({
+			method: "GET",
+			path: "/api/insights",
+			body: noBody,
+			handle: insights
+		}),
+		route({
+			method: "GET",
+			path: "/api/settings/general",
+			body: noBody,
+			handle: () => general.read()
+		}),
+		route({
+			method: "PUT",
+			path: "/api/settings/general",
+			body: generalChangeSchema,
+			handle: ({ body }) => {
+				const answer = change("general-saved", () => general.save(body.general, body.revision));
+				publish();
+				return answer;
+			}
+		}),
+		route({
+			method: "GET",
+			path: "/api/settings/routing",
+			body: noBody,
+			handle: () => routing.read()
+		}),
+		route({
+			method: "POST",
+			path: "/api/settings/routing/check",
+			body: routingCheckSchema,
+			handle: ({ body }) => change("routing-checked", () => {
+				routing.check(body.values);
+				return {};
+			})
+		}),
+		route({
+			method: "PUT",
+			path: "/api/settings/routing",
+			body: routingChangeSchema,
+			handle: ({ body }) => change("routing-saved", () => routing.save(body.values, body.revision))
+		}),
+		route({
+			method: "POST",
+			path: "/api/settings/routing/clear",
+			body: routingClearSchema,
+			handle: ({ body }) => change("routing-cleared", () => routing.clear(body.revision))
+		}),
+		route({
+			method: "PUT",
+			path: "/api/settings/learning",
+			body: learningChangeSchema,
+			handle: async ({ body }) => {
+				change(body.enabled ? "learning-on" : "learning-off", () => {
+					learning.setEnabled(body.enabled);
+				});
+				return (await insights()).learning;
+			}
+		}),
+		route({
+			method: "POST",
+			path: "/api/settings/learning/forget",
+			body: learningForgetSchema,
+			handle: ({ body }) => change("learning-forgotten", () => ({ deleted: learning.forget(body.project) }))
+		}),
+		route({
+			method: "POST",
+			path: "/api/settings/learning/reset",
+			body: learningResetSchema,
+			handle: () => change("learning-reset", () => ({ deleted: learning.reset() }))
+		}),
+		route({
+			method: "GET",
+			path: "/api/settings/readings",
+			body: noBody,
+			handle: () => readings.read(now())
+		}),
+		route({
+			method: "POST",
+			path: "/api/settings/readings",
+			body: readingChangeSchema,
+			handle: ({ body }) => change("reading-saved", () => {
+				readings.save(body, now());
+				refreshQuota();
+				return readings.read(now());
+			})
+		}),
+		route({
+			method: "POST",
+			path: "/api/settings/readings/remove",
+			body: readingRemovalSchema,
+			handle: ({ body }) => change("reading-removed", () => {
+				readings.remove(body, now());
+				refreshQuota();
+				return readings.read(now());
+			})
+		})
+	] };
+};
 
 // shared/startup.ts
 const startupSchema = object({
@@ -2486,8 +4067,7 @@ const AREAS = [
 	openInbox,
 	openPlanText,
 	openSettings,
-	openStartup,
-	openDevices
+	openStartup
 ];
 function createServer(changes) {
 	const parts = {
@@ -2508,9 +4088,12 @@ function createServer(changes) {
 		},
 		...changes
 	};
+	const phone = changes.listener === "phone" ? changes.phone : void 0;
+	if (changes.listener === "phone" && (!phone?.owner || !phone.origin.startsWith("https://") || !(phone.paired instanceof Pairing))) throw new Error("Incomplete device listener.");
 	const info = readBuildInfo(parts.folder);
 	let known = null;
 	const address = () => {
+		if (phone) return phone.origin;
 		const [listening] = server.addresses();
 		return known ??= typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
 	};
@@ -2530,37 +4113,75 @@ function createServer(changes) {
 	const sendPage = addPages(server, parts.folder, info, parts.listener);
 	addChecks(server, {
 		address,
-		sessions: parts.sessions,
+		...phone ? { phone } : {},
+		sessions: phone?.paired ?? parts.sessions,
 		control: parts.control,
 		stopping: () => parts.stop.stopping,
 		sendPage,
 		log: parts.log
 	});
+	if (phone) {
+		const shared = phone.routes.filter(({ audience, path, access }) => audience === "pc-and-phone" && path !== "/api/proof" && access === "session");
+		addRoutes(server, [
+			...shared,
+			proof(parts, address),
+			routeWithoutSession({
+				method: "POST",
+				path: "/api/pair",
+				access: "open",
+				audience: "pc-and-phone",
+				body: pairRequest,
+				handle: ({ body }) => ({
+					token: phone.paired.pair(body.code, body.name),
+					publicKey: parts.identity.publicKey
+				})
+			})
+		]);
+	} else addRoutes(server, routesOf(parts, address, info));
+	return server;
+}
+function routesOf(parts, address, info) {
 	const areas = AREAS.map((open) => open(parts));
-	addRoutes(server, [
+	const routes = [
 		signIn(parts, address, info),
 		openEvents({
 			...parts,
 			build: info.build
 		}),
 		...areas
-	].flatMap(({ routes }) => routes));
-	return server;
+	].flatMap((area) => area.routes);
+	const devices = openDevices({
+		...parts,
+		listen: (options) => createServer({
+			...parts,
+			folder: parts.process.built,
+			listener: "phone",
+			phone: {
+				...options,
+				routes
+			}
+		})
+	});
+	routes.push(...devices.routes);
+	return routes;
+}
+function proof({ identity, run }, address) {
+	return routeWithoutSession({
+		method: "POST",
+		path: "/api/proof",
+		access: "open",
+		audience: "pc-and-phone",
+		body: proofRequestSchema,
+		handle: ({ body }) => ({
+			run,
+			signature: identity.prove(address() ?? "", run, body.challenge)
+		})
+	});
 }
 function signIn(parts, address, { build, version, ready }) {
-	const { identity, sessions, run, log, process: { launched } } = parts;
+	const { identity, sessions, log, process: { launched } } = parts;
 	return { routes: [
-		routeWithoutSession({
-			method: "POST",
-			path: "/api/proof",
-			access: "open",
-			audience: "pc-and-phone",
-			body: proofRequestSchema,
-			handle: ({ body }) => ({
-				run,
-				signature: identity.prove(address() ?? "", run, body.challenge)
-			})
-		}),
+		proof(parts, address),
 		routeWithoutSession({
 			method: "POST",
 			path: "/api/sign-in",
@@ -2589,6 +4210,7 @@ function signIn(parts, address, { build, version, ready }) {
 		route({
 			method: "POST",
 			path: "/api/sign-out",
+			audience: "pc-and-phone",
 			body: emptyBody,
 			handle: ({ session }) => {
 				session.signOut();
@@ -2664,6 +4286,7 @@ async function startServer(options = {}) {
 		const stopped = Promise.withResolvers();
 		let stopping;
 		const server = createServer({
+			...options.network ? { network: options.network } : {},
 			folder: built,
 			data,
 			identity: openIdentity(folder),
@@ -2697,7 +4320,7 @@ async function startServer(options = {}) {
 				log(code === EXIT_CODES.handedOver ? "handed-over" : "stopped");
 			} finally {
 				release();
-				if (isDemo && code !== EXIT_CODES.handedOver) removeDemoHome(home);
+				if (isDemo && code !== EXIT_CODES.handedOver) await removeDemoHome(home);
 				stopped.resolve(code);
 			}
 		};

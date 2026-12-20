@@ -1,11 +1,12 @@
-import { A as uuid, C as strictObject, O as unknown, S as record$1, _ as literal, a as number, b as object, c as string$1, d as _undefined, f as array$1, h as int, i as nullable, j as _regex, m as discriminatedUnion, n as boolean, o as object$1, p as boolean$1, r as looseObject, s as record, t as array, u as _enum, v as looseObject$1, w as string, x as partialRecord, y as number$1 } from "./zod.mjs";
-import { C as paragraphKey, F as providerSchema, I as sliceRefSchema, L as textSchema, M as hashSchema, N as lineSchema, O as planReadSchema, P as planNameSchema, R as timeSchema, S as isSameSource, T as plainText, d as readerProblemSchema, f as readerProviderSchema, i as READER_PROVIDERS, k as planSourceSchema, l as quotaReaderSchema, o as disableReaderSchema, p as scopeSchema, s as enableReaderSchema, w as paragraphSchema, x as readPlan, y as loadedPlansSchema } from "./builder.mjs";
+import { A as uuid, C as strictObject, D as union, M as _regex, O as unknown, S as record$1, a as number, b as number$1, c as string$1, d as _undefined, f as array$1, g as json, h as int, i as nullable, l as datetime, m as discriminatedUnion, n as boolean, o as object$1, p as boolean$1, r as looseObject, s as record, t as array, u as _enum, v as literal, w as string, x as object, y as looseObject$1 } from "./zod.mjs";
+import { A as readerProviderSchema, B as timeSchema, D as quotaReaderSchema, F as lineSchema, I as planNameSchema, L as providerSchema, N as countSchema, P as hashSchema, R as sliceRefSchema, S as READER_PROVIDERS, T as enableReaderSchema, b as planSourceSchema, f as readPlan, g as plainText, h as paragraphSchema, j as scopeSchema, k as readerProblemSchema, m as paragraphKey, p as isSameSource, u as loadedPlansSchema, w as disableReaderSchema, y as planReadSchema, z as textSchema } from "./builder.mjs";
 import { i as runRegistryTool, n as runProgram, o as findProgram, r as runPython } from "./programs.mjs";
-import { a as loadProjectPlans, d as allowanceCost, f as codexRoutingEvidence, g as openRegistry, h as canonicalPath, l as describePoolIdentity, m as antigravityRoutingEvidence, n as parseWorktreePorcelainZ, o as runGitText, p as antigravityGroupFor, s as safePlanSource, u as readPersistedCapacity } from "./library.mjs";
+import { C as antigravityRoutingEvidence, S as antigravityGroupFor, T as openRegistry, b as allowanceCost, d as runGitText, f as safePlanSource, h as describePoolIdentity, o as parseWorktreePorcelainZ, u as loadProjectPlans, v as readPersistedCapacity, w as canonicalPath, x as codexRoutingEvidence } from "./library.mjs";
 import { tmpdir, userInfo } from "node:os";
-import fs, { appendFileSync, lstatSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
+import fs, { appendFileSync, lstatSync, mkdtempSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
+import { rm } from "node:fs/promises";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -58,6 +59,21 @@ function openPrivateFolder(home, { create }) {
 			return folder;
 		}
 	};
+}
+function readLegacyServer(home) {
+	let folder = fs.realpathSync.native(home);
+	for (const name of [
+		".upshot-dashboard",
+		"preview",
+		"state"
+	]) {
+		folder = join(folder, name);
+		if (!privateDirectory(folder, false)) return null;
+	}
+	const path = join(folder, "server-info");
+	if (!isPrivateFile(path)) return null;
+	if (fs.lstatSync(path).size > 65536) throw new Error("Oversized server record.");
+	return fs.readFileSync(path, "utf8");
 }
 function privateDirectory(path, create) {
 	if (create) fs.mkdirSync(path, {
@@ -127,10 +143,10 @@ function clearDemoHome(home) {
 		"-shm"
 	]) removeFile(folder.file(`dashboard.sqlite${suffix}`));
 }
-function removeDemoHome(home) {
+async function removeDemoHome(home) {
 	if (!isDemoHome(home)) return;
 	if (!relative(realpathSync.native(home), realpathSync.native(process.cwd())).startsWith("..")) process.chdir(dirname(home));
-	rmSync(home, {
+	await rm(home, {
 		recursive: true,
 		force: true,
 		maxRetries: 10,
@@ -533,6 +549,175 @@ function openIdentity(folder) {
 	return identity;
 }
 
+// shared/settings.ts
+const generalSchema = strictObject({
+	timeZone: _enum(["local", "utc"]),
+	openOnly: boolean$1(),
+	view: _enum([
+		"plan",
+		"list",
+		"board",
+		"graph",
+		"timeline"
+	])
+});
+const DEFAULT_GENERAL = {
+	timeZone: "local",
+	openOnly: true,
+	view: "timeline"
+};
+const revisionSchema = hashSchema.nullable();
+const generalAnswerSchema = object({
+	general: generalSchema,
+	revision: revisionSchema,
+	problem: string().nullable()
+});
+const generalChangeSchema = strictObject({
+	general: generalSchema,
+	revision: revisionSchema
+});
+const rules = {
+	strategy: string().nullable(),
+	pin: json(),
+	allow: json(),
+	prefer: json()
+};
+const routingValuesSchema = strictObject({
+	...rules,
+	allowMetered: boolean$1().nullable(),
+	maxCost: strictObject({
+		amount: union([number$1(), string()]),
+		currency: string()
+	}).nullable(),
+	override: strictObject({
+		...rules,
+		expiresAt: string().nullable()
+	}).nullable()
+});
+const routingAnswerSchema = object({
+	values: routingValuesSchema,
+	exists: boolean$1(),
+	revision: revisionSchema,
+	problem: string().nullable()
+});
+const routingCheckSchema = strictObject({ values: routingValuesSchema });
+const routingChangeSchema = strictObject({
+	values: routingValuesSchema,
+	revision: revisionSchema
+});
+const routingClearSchema = strictObject({ revision: revisionSchema });
+const learningChangeSchema = strictObject({ enabled: boolean$1() });
+const learningForgetSchema = strictObject({ project: string().min(1).max(128) });
+const learningResetSchema = strictObject({ confirm: literal(true) });
+const deletedSchema = object({ deleted: countSchema });
+const allowanceSchema = discriminatedUnion("provider", [
+	strictObject({
+		provider: literal("codex"),
+		scope: scopeSchema,
+		limit: scopeSchema
+	}),
+	strictObject({
+		provider: literal("claude"),
+		scope: scopeSchema
+	}),
+	strictObject({
+		provider: literal("antigravity"),
+		scope: scopeSchema,
+		group: _enum(["gemini", "claude_gpt"])
+	})
+]);
+const readingChangeSchema = strictObject({
+	allowance: allowanceSchema,
+	windows: array$1(strictObject({
+		window: string(),
+		remaining: number$1().min(0).max(100),
+		resetAt: timeSchema.nullable()
+	})).min(1).max(2)
+});
+const readingsSchema = object({
+	readings: array$1(object({
+		source: _enum([
+			"codex",
+			"claude",
+			"antigravity",
+			"manual"
+		]),
+		scope: scopeSchema,
+		observedAt: timeSchema,
+		isStale: boolean$1(),
+		pools: array$1(object({
+			id: string(),
+			provider: providerSchema,
+			name: string().nullable(),
+			windows: array$1(object({
+				window: string(),
+				remaining: number$1(),
+				resetAt: timeSchema.nullable()
+			}))
+		}))
+	})),
+	problem: string().nullable()
+});
+const readingRemovalSchema = union([strictObject({
+	source: readingsSchema.shape.readings.element.shape.source,
+	scope: scopeSchema
+}), strictObject({ all: literal(true) })]);
+
+// shared/server.ts
+const serverSectionSchema = object({
+	runId: uuid(),
+	version: string().min(1),
+	build: string().regex(/^[0-9a-f]{12}$/),
+	ready: boolean$1(),
+	startedAt: timeSchema,
+	settings: object({
+		general: generalSchema,
+		changes: int().nonnegative()
+	}).optional()
+});
+const pairingSchema = discriminatedUnion("kind", [
+	object({
+		kind: literal("active"),
+		code: string().length(6),
+		expires: timeSchema
+	}),
+	object({
+		kind: literal("paired"),
+		name: lineSchema(60)
+	}),
+	object({ kind: _enum([
+		"idle",
+		"expired",
+		"cancelled"
+	]) })
+]);
+const pairRequest = strictObject({
+	name: lineSchema(60),
+	code: string().max(64)
+});
+const phoneStatus = object({
+	enabled: boolean$1(),
+	online: boolean$1(),
+	address: string().nullable(),
+	problem: string().nullable(),
+	change: string().nullable()
+});
+const devicesSectionSchema = object({
+	phone: phoneStatus.optional(),
+	pairing: pairingSchema.optional(),
+	devices: array$1(object({
+		id: hashSchema,
+		name: lineSchema(60),
+		kind: _enum([
+			"phone",
+			"tablet",
+			"computer"
+		]),
+		pairedAt: timeSchema,
+		seenAt: timeSchema.nullable()
+	}))
+});
+
 // server/database/migrations/activity.ts
 const activity = {
 	area: "activity",
@@ -547,7 +732,10 @@ const activity = {
 // server/database/migrations/devices.ts
 const devices = {
 	area: "devices",
-	steps: []
+	steps: [`CREATE TABLE phones (
+    id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, name TEXT NOT NULL, paired INTEGER NOT NULL, seen INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE phone_access (id INTEGER PRIMARY KEY CHECK(id = 1), settings TEXT NOT NULL) STRICT;`]
 };
 
 // server/database/migrations/inbox.ts
@@ -611,7 +799,7 @@ const quota = {
 // server/database/migrations/settings.ts
 const settings = {
 	area: "settings",
-	steps: []
+	steps: ["CREATE TABLE preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT"]
 };
 
 // server/database/index.ts
@@ -978,9 +1166,18 @@ function addChecks(server, checks) {
 	server.addHook("onRequest", async (request, reply) => {
 		reply.headers(SECURITY_HEADERS);
 		const address = checks.address();
+		const { phone } = checks;
+		const login = request.headers["tailscale-user-login"];
+		const marker = request.headers["x-upshot-check"];
+		if (phone && request.url === "/api/proof") phone.observe(typeof marker === "string" ? marker : void 0, request.headers.host, typeof login === "string" ? login : void 0);
 		if (address === null || !isOwnHost(request, address)) return reply.code(421).send();
-		checkOrigin(request, address);
+		if (phone) {
+			if (!phone.owner || login !== phone.owner || request.headers["tailscale-funnel-request"] !== void 0) return reply.code(403).send();
+			if (!phone.ready() && request.url !== "/api/proof") return reply.code(503).send();
+		}
+		checkOrigin(request, address, phone !== void 0);
 		if (checks.stopping()) throw new Problem(503, SERVER_STOPPING, "The dashboard's server is stopping. Open the dashboard again in a moment.");
+		if (phone && request.routeOptions.url === "/api/pair" && phone.paired.state.kind !== "active") return reply.code(404).send();
 		if (!READS.has(request.method) && !isJson(request)) throw new Problem(415, "json-only", "This server accepts only JSON.");
 		if (!isPage(request)) checkAccess(request, checks);
 	});
@@ -991,7 +1188,7 @@ function addChecks(server, checks) {
 	server.setErrorHandler((error, _request, reply) => sendProblem(reply, error, checks.log));
 }
 function isOwnHost(request, address) {
-	return `http://${request.headers.host ?? ""}` === address;
+	return `${address?.startsWith("https://") ? "https" : "http"}://${request.headers.host ?? ""}` === address;
 }
 function refuseUnreadable(error, request, reply, { address, log }) {
 	if (isOwnHost(request, address())) sendProblem(reply, error, log);
@@ -1012,9 +1209,9 @@ function frameworkProblem(error) {
 	if (typeof status === "number" && status >= 400 && status < 500) return new Problem(400, "invalid-request", "The request is not in the form this server accepts.");
 	return new Problem(500, "internal", "Something went wrong in the dashboard's server. Try again.");
 }
-function checkOrigin(request, address) {
+function checkOrigin(request, address, phone) {
 	const { headers } = request;
-	if (Object.keys(headers).some((name) => FORWARDED.test(name))) throw new Problem(403, "forwarded", "This address does not accept forwarded requests.");
+	if (!phone && Object.keys(headers).some((name) => FORWARDED.test(name))) throw new Problem(403, "forwarded", "This address does not accept forwarded requests.");
 	const { origin, "sec-fetch-site": site } = headers;
 	const fromAnotherOrigin = origin !== void 0 && origin !== address;
 	const fromAnotherSite = site !== void 0 && site !== "same-origin" && site !== "none";
@@ -1867,7 +2064,7 @@ function keepCurrent(inbox, plans, { data, log, stop }) {
 			inbox.prune((read) => plans.isCurrent(read));
 		});
 	};
-	const closers = [data.database.watch("inbox", publish), data.sections.subscribe(({ name }) => {
+	const closers = [data.database.watch("inbox", publish), data.sections.watch(({ name }) => {
 		if (name === "overview" || name.startsWith("project:")) settle();
 	})];
 	const settleAndPublish = () => {
@@ -2334,12 +2531,26 @@ const SETTINGS = [
 	"antigravity-cli",
 	"settings.json"
 ];
-const limitSchema = strictObject({
-	remainingPercent: number$1().min(0).max(100),
-	resetsAt: int().positive()
+const bucketSchema$1 = strictObject({
+	id: string().optional(),
+	name: string().optional(),
+	description: string().optional(),
+	window: _enum(["weekly", "5h"]),
+	remaining_fraction: number$1().min(0).max(1),
+	reset_time: datetime({ offset: true }).transform((time) => Date.parse(time)).optional(),
+	disabled: boolean$1().optional()
 });
-const groupSchema = partialRecord(_enum(["five_hour", "weekly"]), limitSchema);
-const replySchema = strictObject({ groups: partialRecord(_enum(["gemini", "claude_gpt"]), groupSchema) });
+const groupSchema = object({
+	name: _enum(["Gemini Models", "Claude and GPT models"]),
+	buckets: array$1(bucketSchema$1)
+});
+const replySchema = object({
+	status: literal("SUCCESS"),
+	command: object({
+		name: literal("usage"),
+		data: object({ groups: array$1(groupSchema).min(1) })
+	})
+});
 async function readAntigravity(context) {
 	const result = await askProgram(context, {
 		program: "agy",
@@ -2357,32 +2568,47 @@ async function readAntigravity(context) {
 		credits
 	};
 	const { data } = replySchema.safeParse(parseJson(result.output));
+	const unknownReply = {
+		problem: "unknown-reply",
+		credits
+	};
+	if (data === void 0) return unknownReply;
 	const observedAt = context.now();
-	const groups = Object.entries(data?.groups ?? {}).map(([group, limits]) => ({
-		group,
-		limits: Object.entries(limits)
-	}));
-	const isPossible = ([window, { resetsAt }]) => canReset(resetsAt * 1e3, {
-		observedAt,
-		length: window === "weekly" ? WEEK : SESSION
-	});
-	const isKnown = groups.length > 0 && groups.every(({ limits }) => limits.length > 0 && limits.every(isPossible));
-	const pools = groups.map(({ group, limits }) => poolOf(`antigravity:${context.scope}:${group}`, {
-		canSpendCredits: credits,
-		windows: limits.map(([window, { remainingPercent, resetsAt }]) => ({
-			window,
-			remaining: remainingPercent,
-			resetAt: resetsAt * 1e3
-		}))
-	}));
-	return isKnown ? {
+	const pools = [];
+	const seenGroups = /* @__PURE__ */ new Set();
+	for (const { name, buckets } of data.command.data.groups) {
+		if (seenGroups.has(name)) return unknownReply;
+		seenGroups.add(name);
+		const group = name === "Gemini Models" ? "gemini" : "claude_gpt";
+		const seenWindows = /* @__PURE__ */ new Set();
+		const windows = [];
+		for (const bucket of buckets) {
+			const { disabled, reset_time: resetAt } = bucket;
+			const window = bucket.window === "weekly" ? "weekly" : "five_hour";
+			if (seenWindows.has(window)) return unknownReply;
+			seenWindows.add(window);
+			if (disabled === true) continue;
+			if (resetAt === void 0 || !canReset(resetAt, {
+				observedAt,
+				length: window === "weekly" ? 6048e5 : 18e6
+			})) return unknownReply;
+			windows.push({
+				window,
+				remaining: bucket.remaining_fraction * 100,
+				resetAt
+			});
+		}
+		if (windows.length === 0) return unknownReply;
+		pools.push(poolOf(`antigravity:${context.scope}:${group}`, {
+			canSpendCredits: credits,
+			windows
+		}));
+	}
+	return {
 		reading: {
 			observedAt,
 			pools
 		},
-		credits
-	} : {
-		problem: "unknown-reply",
 		credits
 	};
 }
@@ -3137,7 +3363,7 @@ async function turnOn(folder, entry, built, force) {
 	return verdict;
 }
 function describeUnavailable(reason) {
-	return reason === "unsupported" ? "Starting at login is not supported yet on this system. You can still run the dashboard by hand: upshot dashboard next" : "Starting at login belongs to your Windows account, and this command runs with another home folder.";
+	return reason === "unsupported" ? "Starting at login is not supported yet on this system. You can still run the dashboard by hand: upshot dashboard" : "Starting at login belongs to your Windows account, and this command runs with another home folder.";
 }
 async function readStartup(folder, entry, restarts) {
 	const state = folder === null ? null : readState(folder);
@@ -3174,4 +3400,4 @@ function problemOf(folder, state) {
 	return isGone(state.node) ? "node-missing" : null;
 }
 
-export { changeState as $, optionSchema as A, SIGNED_OUT$1 as B, addChecks as C, openLog as D, noLog as E, openIdentity as F, randomTextSchema as G, problemSchema as H, randomText as I, installBuild as J, sessionSchema as K, readIdentity as L, DatabaseRefused as M, openDatabase as N, Problem as O, Identity as P, tryEach as Q, SERVER_STOPPING as R, routeWithoutSession as S, codeOf as T, proofRequestSchema as U, TICKET_NAME as V, proofSchema as W, removeInstalled as X, judge as Y, messagesOf as Z, storageRefusal as _, LoginRefused as a, readRecord as at, noBody as b, Quota as c, clearDemoHome as ct, seedInbox as d, removeDemoHome as dt, hasFailed as et, findCheckout as f, openPrivateFolder as ft, Refused as g, checkAnswerable as h, turnOn as i, readBuild as it, questionTextSchema as j, inboxSectionSchema as k, ReaderStore as l, createDemoHome as lt, Inbox as m, loginEntry as n, buildOf as nt, addReadings as o, writeRecord as ot, planReader as p, signInRequestSchema as q, readStartup as r, nameOf as rt, openQuota as s, takeLock as st, describeUnavailable as t, readState as tt, openInbox as u, isDemoHome as ut, addRoutes as v, refuseUnreadable as w, route as x, emptyBody as y, SESSION_ENDED as z };
+export { randomText as $, optionSchema as A, readLegacyServer as At, generalSchema as B, addChecks as C, writeRecord as Ct, openLog as D, isDemoHome as Dt, noLog as E, createDemoHome as Et, pairRequest as F, readingRemovalSchema as G, learningForgetSchema as H, phoneStatus as I, routingCheckSchema as J, readingsSchema as K, serverSectionSchema as L, DatabaseRefused as M, replace as Mt, openDatabase as N, Problem as O, removeDemoHome as Ot, devicesSectionSchema as P, openIdentity as Q, DEFAULT_GENERAL as R, routeWithoutSession as S, readRecord as St, codeOf as T, clearDemoHome as Tt, learningResetSchema as U, learningChangeSchema as V, readingChangeSchema as W, routingValuesSchema as X, routingClearSchema as Y, Identity as Z, storageRefusal as _, hasFailed as _t, LoginRefused as a, problemSchema as at, noBody as b, nameOf as bt, Quota as c, randomTextSchema as ct, seedInbox as d, installBuild as dt, readIdentity as et, findCheckout as f, judge as ft, Refused as g, changeState as gt, checkAnswerable as h, tryEach as ht, turnOn as i, TICKET_NAME as it, questionTextSchema as j, removeFile as jt, inboxSectionSchema as k, openPrivateFolder as kt, ReaderStore as l, sessionSchema as lt, Inbox as m, messagesOf as mt, loginEntry as n, SESSION_ENDED as nt, addReadings as o, proofRequestSchema as ot, planReader as p, removeInstalled as pt, routingChangeSchema as q, readStartup as r, SIGNED_OUT$1 as rt, openQuota as s, proofSchema as st, describeUnavailable as t, SERVER_STOPPING as tt, openInbox as u, signInRequestSchema as ut, addRoutes as v, readState as vt, refuseUnreadable as w, takeLock as wt, route as x, readBuild as xt, emptyBody as y, buildOf as yt, generalChangeSchema as z };
