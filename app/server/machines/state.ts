@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { machineMode } from "../../shared/machines.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
 import { openDatabase } from "../database/index.ts";
 import { Identity } from "../identity/index.ts";
@@ -24,7 +25,7 @@ const grant = z.strictObject({
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
 const state = z.strictObject({
-  version: z.literal(1), resetting: z.boolean(), label: label.nullable(),
+  version: z.literal(1), resetting: z.boolean(), label: label.nullable(), mode: machineMode.optional(),
   peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
@@ -44,6 +45,23 @@ export type State = z.infer<typeof state>;
 export type Peer = z.infer<typeof peer>;
 export type Grant = z.infer<typeof grant>;
 export const peerId = (key: string) => createHash("sha256").update(key).digest("hex");
+
+export function modeOf(state: State): z.infer<typeof machineMode> {
+  const active = state.peers.find(one => !one.revoked);
+  return active ? (active.role === "send" ? "send" : "host") : state.mode ?? "standalone";
+}
+
+export function revisionOf({ label, mode, peers, grants }: State): string {
+  return peerId(JSON.stringify({ label, mode, peers, grants }));
+}
+
+export class SharingConflict extends Error {
+  constructor() { super("Machine sharing changed on this PC. Review the latest settings and confirm again."); }
+}
+
+export function requireRevision(state: State, expected?: string) {
+  if (expected !== undefined && expected !== revisionOf(state)) throw new SharingConflict();
+}
 
 export function resetOutstanding(folder: PrivateFolder): boolean {
   try {
@@ -123,8 +141,9 @@ export class MachineStore {
     return { label: value.label, peers: grouping };
   }
 
-  revoke(id: string): void {
+  revoke(id: string, expected?: string): void {
     this.change(value => {
+      requireRevision(value, expected);
       const peer = value.peers.find(one => peerId(one.key) === id);
       if (peer) {
         revokePeer(value, peer, true);

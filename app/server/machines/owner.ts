@@ -1,0 +1,151 @@
+import { z } from "zod";
+
+import { machineAction, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { noBody, Problem, route } from "../http/index.ts";
+import { openRegistry } from "../library/index.ts";
+import { PeerProofRefused } from "./channel.ts";
+import { projectFingerprint } from "./projects.ts";
+import type { Receiver } from "./receiver.ts";
+import { activityHealth, type Sender } from "./sender.ts";
+import { type Grant, type MachineStore, modeOf, type Peer, peerId, requireRevision, revisionOf, SharingConflict } from "./state.ts";
+import { invitation, REPORT_CONSENT } from "./wire.ts";
+
+interface Services {
+  store: MachineStore; receiver: Receiver; sender: Sender; identity: string;
+  online: () => string | null; now: () => number; demo: boolean;
+}
+
+function inspectCode(code: string) {
+  try {
+    const parsed = invitation.parse(JSON.parse(Buffer.from(code, "base64url").toString("utf8")));
+    return { identity: peerId(parsed.key), origin: parsed.origin };
+  } catch {
+    throw new Problem(400, "code-invalid", "That machine code is invalid. Generate a new code on the receiver.");
+  }
+}
+
+export function ownerRoutes(services: Services) {
+  const { store, receiver, sender, online, identity, demo } = services;
+  return [
+    route({ method: "GET", path: machineSettingsPath, body: noBody, handle: () => readSettings(services) }),
+    route({
+      method: "POST", path: machineSettingsPath, body: machineAction,
+      async handle({ body }): Promise<MachineAnswer> {
+        try {
+          switch (body.action) {
+            case "mode": {
+              if (sender.pairing || receiver.invitation()) throw new Error("Finish pairing or cancel the active code before switching modes.");
+              store.change(state => {
+                requireRevision(state, body.revision);
+                if (modeOf(state) === body.mode) return;
+                if (state.peers.some(peer => !peer.revoked)) throw new Error("Remove the active machine relationships before switching modes.");
+                state.mode = body.mode;
+              });
+              break;
+            }
+            case "invite": {
+              if (sender.pairing || receiver.invitation()) throw new SharingConflict();
+              const address = online();
+              if (!address) throw new Error("Turn on verified, owner-only phone access in Devices before issuing a machine code.");
+              const code = receiver.invite(address, body.label, body.revision);
+              const info = receiver.invitation();
+              if (!info) throw new Error("The code expired. Generate another when both machines are ready.");
+              return { kind: "invitation", code, invitation: info };
+            }
+            case "cancel":
+              receiver.cancelInvitation(body.invitation);
+              break;
+            case "inspect-code":
+              return { kind: "identity", ...inspectCode(body.code) };
+            case "pair": {
+              if (demo) throw new Error("This demo can display sample codes. Pair two installations from their local dashboards.");
+              if (receiver.invitation()) throw new Error("Cancel the receiver code on this PC before pairing as a sender.");
+              if (inspectCode(body.code).identity !== body.identity || body.identity === identity) {
+                throw new Error("The code and confirmed receiver identity do not match. Check the code on the receiver.");
+              }
+              try { await sender.pair(body.code, body.label, body.revision); }
+              catch (error) {
+                if (error instanceof SharingConflict) throw error;
+                if (error instanceof PeerProofRefused) throw new Error("The receiver's identity could not be verified. Compare the identities and request a new code.");
+                throw new Error("Pairing was not confirmed. Check both PCs for the relationship before retrying. If neither is paired, request a fresh code and use distinct machine names.");
+              }
+              break;
+            }
+            case "inspect-project":
+              return { kind: "project", fingerprint: projectFingerprint(store.home, body.project) };
+            case "offer":
+              sender.offer(body.receiver, body.project, body.fingerprint, body.revision);
+              break;
+            case "approve":
+              receiver.approve(body.grant, body.project, body.revision, body.fingerprint);
+              break;
+            case "revoke":
+              sender.revoke(body.id, body.revision);
+              receiver.refresh();
+              break;
+          }
+          return { kind: "ok" };
+        } catch (error) {
+          if (error instanceof Problem) throw error;
+          if (error instanceof SharingConflict) throw new Problem(409, "machine-sharing-changed", error.message);
+          const message = error instanceof Error && !(error instanceof z.ZodError) && !("code" in error)
+            ? error.message : "Machine sharing could not confirm this change.";
+          throw new Problem(409, "machine-sharing-refused", message);
+        }
+      },
+    }),
+  ];
+}
+
+function readSettings({ store, receiver, sender, online, identity, now, demo }: Services): MachineSettings {
+  receiver.refresh();
+  const state = store.read();
+  const mode = modeOf(state);
+  const projects = openRegistry(store.home).list().map(({ id, name }) => ({ id, name }));
+  const names = new Map(projects.map(({ id, name }) => [id, name]));
+  const reports = new Map(receiver.latest(false).map(report => [report.grant, report.snapshot]));
+
+  function grantView(grant: Grant, peer: Peer): MachineGrant {
+    const outbound = peer.role === "send";
+    const contact = sender.contact(grant.id);
+    const report = reports.get(grant.id);
+    const project = outbound ? grant.sender : grant.receiver;
+    return {
+      id: grant.id, project: project ? names.get(project.id) ?? "Unregistered project" : null,
+      fingerprint: grant.sender.fingerprint, notify: grant.notify,
+      state: grant.revoked ? "revoked"
+        : contact?.status === "update-required" || receiver.needsUpdate(grant.id) ? "update-required"
+          : contact?.status === "project-unavailable" || receiver.paused(grant.id) ? "project-unavailable"
+            : contact?.status === "consent-required" || ((outbound || grant.receiver !== null) && grant.consentVersion !== REPORT_CONSENT) ? "renew-approval"
+              : grant.receiver ? "approved"
+                : !outbound ? "approve-here" : contact ? "receiver-approval" : "awaiting-contact",
+      activity: outbound ? sender.activity(grant.id) : report ? activityHealth(report) : "awaiting-report",
+    };
+  }
+
+  function peerView(peer: Peer): MachinePeer {
+    const id = peerId(peer.key);
+    const outbound = peer.role === "send";
+    const contact = sender.contact(id);
+    const lastContact = outbound ? contact?.at ?? null : receiver.lastContact(peer.key);
+    const grants = state.grants.filter(grant => grant.peer === peer.key).map(grant => grantView(grant, peer));
+    const offline = lastContact !== null && lastContact + 60_000 <= now();
+    let health: MachinePeer["health"] = lastContact === null ? "first-contact" : offline ? "offline" : "connected";
+    if (grants.some(grant => grant.state === "update-required")) health = "update-required";
+    if (contact?.status === "offline") health = (contact.failures ?? 0) > 1 || offline ? "offline" : "retrying";
+    if (contact?.status === "pairing required") health = "lost-trust";
+    if (peer.revoked) health = "revoked";
+    return { id, label: peer.label, destination: outbound ? peer.origin : null, lastContact, grants, health, notify: peer.notify };
+  }
+
+  const target = state.peers.find(peer => peer.role === "send" && !peer.revoked) ??
+    state.peers.find(peer => peer.role === "send" && peer.notify);
+  const listed = state.peers.filter(peer => (peer.role === "receive" && mode === "host") || peer === target);
+  const otherPendingRemovals = state.peers.filter(peer =>
+    !listed.includes(peer) && (peer.notify || state.grants.some(grant => grant.peer === peer.key && grant.notify))).length;
+  return {
+    mode, label: state.label, identity, revision: revisionOf(state), canHost: online() !== null, demo, projects,
+    invitation: receiver.invitation(), receiver: target ? peerView(target) : null, otherPendingRemovals,
+    peers: listed.filter(peer => peer.role === "receive").map(peerView),
+  };
+}

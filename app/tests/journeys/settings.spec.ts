@@ -20,7 +20,7 @@ const test = mergeTests(withDemo, checked).extend({
     await use(page);
   },
 });
-const SECTIONS = ["general", "routing", "learning", "providers", "startup"];
+const SECTIONS = ["general", "routing", "learning", "providers", "startup", "machines"];
 const rulesFile = ({ data: { home } }: DemoServer) => join(home, ".upshot-routing", "preferences.json");
 
 /** The browser reports each refusal as an error. These were expected, so anything else still fails the test. */
@@ -48,6 +48,57 @@ test("every section and the insights are sound at each width, also with large te
       }
     }
   }
+});
+
+test("machine codes stay in the open Machines page and can be cancelled @smoke", async ({ page, context, demo }) => {
+  test.slow();
+  await page.goto("/settings?section=machines");
+  const settings = page.getByRole("region", { name: "Machines" });
+  await settings.getByRole("button", { name: "Host on this desktop" }).click();
+  const generate = settings.getByRole("button", { name: "Generate machine code" });
+  await settings.getByLabel("This PC’s name").fill("Demo desktop");
+  await generate.focus();
+  await page.keyboard.press("Enter");
+  const code = settings.getByLabel("One-time machine code");
+  await expect(code).toBeVisible();
+  const generated = await code.innerText();
+  expect(generated).toMatch(/^[\w-]+$/);
+  await expectSound(page, "machine code on the receiver");
+  const browserData: unknown = await page.evaluate(
+    "(async () => ({ local: {...localStorage}, session: {...sessionStorage}, caches: await caches.keys(), url: location.href }))()",
+  );
+  expect(JSON.stringify(browserData)).not.toContain(generated);
+  await settings.getByRole("button", { name: "Hide code" }).click();
+  await expect(code).toHaveCount(0);
+  const another = await context.newPage();
+  await another.goto(demo.address + "/settings?section=machines");
+  await expect(another.getByText("A code is active. Cancel it to issue another.")).toBeVisible();
+  await expect(another.getByLabel("One-time machine code")).toHaveCount(0);
+  await another.close();
+
+  await page.bringToFront();
+  await settings.getByRole("button", { name: "Cancel machine code" }).click();
+  await generate.click();
+  await expect(code).toBeVisible();
+  await page.getByRole("link", { name: "General", exact: true }).click();
+  await page.getByRole("link", { name: "Machines", exact: true }).click();
+  await expect(settings.getByText("A code is active. Cancel it to issue another.")).toBeVisible();
+  await expect(code).toHaveCount(0);
+  await settings.getByRole("button", { name: "Cancel machine code" }).click();
+  await settings.getByRole("button", { name: "Send to a receiver" }).click();
+  const input = settings.getByLabel("Machine code");
+  await expect(input).toHaveAttribute("type", "password");
+  await input.fill(generated);
+  await settings.getByLabel("This PC’s name").fill("Demo laptop");
+  await settings.getByRole("button", { name: "Review pairing" }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirm machine identities" });
+  await expect(dialog).toBeVisible();
+  await expect(input).toHaveValue("");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await expectSound(page, "confirming machine identities");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "Review pairing" })).toBeDisabled();
 });
 
 test("a choice counts at once in the whole page, and after a reload @smoke", async ({ page }, { project }) => {
