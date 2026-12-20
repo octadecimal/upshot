@@ -116,109 +116,27 @@ Rules:
 
 ### Slice 3: Remove one verified tree and recover interruptions
 
-- **Status:** in progress
+- **Status:** merged in #283
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
+Added [record and single-candidate apply](../worktree-cleanup.md) to the
+local command. The next release that rebuilds `dist/` ships this capability.
 
-**Outcome** The sweep can retry one known removal without trusting stale
-state or deleting someone else's files (Decision 1).
+Rules:
 
-**Changes for members** `upshot worktrees sweep --apply <id>` targets one
-inspected candidate. A blocked or incomplete attempt reports what remains
-and returns a nonzero result. There is no bulk or force mode.
-
-Extend Slice 2's inventory, capabilities and CLI. Check caller observations
-with fixtures independently of the skills.
-
-**Record outputs.** Own a versioned local journal and its sole schema
-under `<git-common-dir>/upshot/`, outside the tree. Add `worktrees record`
-to register a fresh run before setup, seal outputs after production and
-record release before handoff to a host that might remove the tree.
-
-- Bind repository, task, attempt, owner, branch, full head, canonical parent,
-  tree and output paths to stable filesystem identities. Use only new,
-  explicitly disposable roots under exclusive task control. Protect
-  pre-existing contents, operator files and shared caches. Names such as
-  `target` and `node_modules` prove nothing. Only this slice adds recorded
-  parents to the inventory.
-- Stream a manifest of relative paths, types, identities, metadata, link
-  targets and content digests after writers finish. Publish it atomically.
-  A controlled rebuild requires checking the preceding seal, reopening
-  only its owned roots and sealing again. Unexpected writes, an incomplete
-  capture or a crash before sealing leave those outputs protected.
-- Apply runs a complete scan of one candidate even if the dry run hit its
-  display budget. Stream comparisons with bounded memory and progress,
-  hash each distinct file once per pass and share the digest for hard links.
-  Verify all contents before deleting any. Under exclusive use, recheck
-  identities and metadata just before unlinking instead of hashing the
-  entire tree again. Stop on drift, interrupted scans or unreliable identity.
-
-**Verify authority.** Require fresh caller observations on standard input
-bound to this candidate, run, revision and action. The owner checks original
-authority, idle state, process release and the merged PR on its actual host.
-The helper checks the schema and corresponding local facts.
-
-- Match the last confirmed pushed head and merged PR head exactly to local
-  HEAD and branch tip. Verify the merge commit on the freshly fetched
-  base. This works for a squash merge after upstream branch deletion.
-  Ahead-of-base counts cannot diagnose unpushed work here. Any extra local
-  commit or uncertain push history blocks apply.
-- Serialize cooperating writers with a stable lock outside the tree using
-  the SQLite lock pattern in `app/server/lock/index.ts`. A crash releases
-  the OS lock. Under that lock reread the journal and reconcile any previous
-  routed owner through [ownership recovery](../../references/ownership-recovery.md).
-  Without a routed assignment require observed session exit or verified
-  termination of the original PID and start-time pair, plus exit of its
-  children including Git. Record the successor and a new attempt atomically.
-  A free lock, timeout or missing session alone cannot transfer ownership.
-- Run the helper from another verified checkout. Reject primary, detached,
-  locked, nested or reused trees, unresolved Git operations, submodules,
-  hidden index changes and any staged, unstaged, untracked or ignored
-  contents outside sealed outputs. Require release of everything targeted.
-  If a shell still occupies the checkout after merge, a separate coordinator
-  session in the primary checkout may request `--outputs-only`. Require
-  the same owner's direct control of those roots since creation, the lock,
-  completed jobs and fresh process checks. Leave registration and branch
-  intact. If a host still controls the tree or writers are unclear, defer.
-
-**Remove and reconcile.** Atomically record intent before mutation.
-Recheck ownership and containment, reject substitutions and escapes, and
-unlink verified package links only as leaves. Never follow them or change
-shared file permissions. Delete sealed outputs, then for a fully released
-Git-managed tree recheck and run ordinary `git worktree remove`. Branch
-deletion stays with the delivery owner. Verify disk and registration
-separately and preserve the journal on failure.
-
-- If a lock or crash interrupted output removal, retry only an unchanged
-  subset of the approved manifest under the recorded intent. A surviving
-  valid checkout must pass all Git checks again. Partial tracked deletion,
-  a missing `.git` with stale registration or conflicting metadata stops
-  automatic recovery. Report the exact paths, remaining contents and Git
-  entry for owner review. Never force removal or prune the repository.
-- For an unregistered remnant at the original path or a renamed sibling,
-  work from the surviving checkout. Require the local removal intent or
-  completed release record, same parent and directory identities, no
-  registration or reuse at either path, no embedded repository and only
-  unchanged disposable entries. Check the recorded pushed head against
-  the merged PR and any surviving branch, verify merge ancestry and repeat
-  idle and process checks at both paths. Record recovery intent before
-  deleting those entries and empty directories. This also covers a host
-  rename before apply without any host rename API. Missing proof stops
-  removal. Retire detailed manifests once absence is confirmed and keep
-  a completion record for idempotent retries.
-
-**Verify** On Windows and Ubuntu remove a clean squash-merged fixture with
-a deleted upstream. Measure bytes, time, memory and hashing passes on a
-many-file pnpm layout and a disposable 11.5 GB local fixture. Interrupt
-capture and each removal phase, test a real Windows open handle and crash
-an unrouted claimant. Race two successors. Use an actual directory rename
-and removal of the fixture's Git pointer, with and without a sealed release
-record. Check original-path failures, output-only removal, repeated recovery,
-a new ignored file, extra commit, swapped directory, forged record,
-junction escape and a newer run at the same path. Verify unrelated
-processes, branches, stores and operator data survive.
+- Create only fresh disposable roots before setup. Keep the run ID, check
+  the last seal before rebuilding, seal after writers exit and record the
+  verified pushed head and release before handoff.
+- Use another verified checkout, reconcile ownership under the repository
+  lock and supply fresh evidence of authority, process exit and merge.
+  Match the merged PR head exactly and check ancestry on the fetched base.
+- Verify all surviving contents before removal. Only recorded intent permits
+  a partial seal. Stop on drift, reuse or ambiguous registration. Remove
+  package links as leaves and keep branches intact.
+- Only the same owner with continuous control may use output-only cleanup
+  from the primary checkout while a shell remains. Check disk and Git
+  independently and keep recovery evidence until completion.
 
 ### Slice 4: Carry cleanup through merge, Finish and settlement
 
