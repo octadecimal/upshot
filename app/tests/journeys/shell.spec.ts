@@ -236,8 +236,14 @@ test.describe("on a wide page", () => {
     await expect(page.getByRole("button", { name: "7 running" })).toBeVisible();
     const link = (name: string | RegExp) => page.getByRole("link", { name, exact: true });
     const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+    const brand = link(/^Upshot/);
+    const logo = brand.locator("svg[aria-hidden=true]");
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveCSS("width", "17px");
+    await expect(logo).toHaveCSS("height", "17px");
+    await expect(logo).toHaveCSS("flex-shrink", "0");
     const order = [
-      button("Skip to the content"), link(/^Upshot/), button("Project Atlas"), button("Plan All plans"), ...VIEWS.map(link),
+      button("Skip to the content"), brand, button("Project Atlas"), button("Plan All plans"), ...VIEWS.map(link),
       link("4 need you"), button("7 running"), button(/^Capacity left/), button("Connection: Demo"), link("Insights"), link("Settings"),
     ];
     for (const control of order) {
