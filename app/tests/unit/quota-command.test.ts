@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { z } from "zod";
 
-import { saveCapacity } from "../../../tools/dashboard/capacity-store.mjs";
+import { saveCapacity } from "../../server/library/index.ts";
 import { run } from "../../cli/index.ts";
 import { readerSettingsSchema } from "../../shared/quota.ts";
 import { build, newHome, start } from "./fixtures.ts";

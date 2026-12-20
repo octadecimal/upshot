@@ -83,12 +83,11 @@ that other projects install.
 
 ## Application code
 
-These rules cover the 4.0 dashboard app in `app/`, its tests, and each file in
-`tools/` once a slice of [the 4.0 plan](docs/plans/dashboard-4.md) converts it.
+These rules cover the 4.0 dashboard app in `app/` and its tests.
 
 - Write strict TypeScript: `strict`, `noUncheckedIndexedAccess`, and
   `exactOptionalPropertyTypes`. Only lifecycle hooks and skill scripts stay
-  JavaScript. Until a slice converts a file in `tools/`, fix that file in place.
+  JavaScript. The loaders under `tools/` hand off to the built modules.
 - Do not bypass types with `any`, double assertions, unchecked casts, non-null
   assertions, suppression comments, or disabled lint rules. Take outside input
   as `unknown` and validate it with Zod. A documented `@ts-expect-error` may

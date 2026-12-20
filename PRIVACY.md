@@ -1,7 +1,7 @@
 # Privacy policy
 
 Last changed: December 20, 2026 (UTC), for the dashboard inbox, task preview
-guidance, and built plan and routing tools.
+guidance, and the built dashboard, plan and routing tools.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -127,6 +127,7 @@ selected provider. See
   sample state as standalone HTML in task-owned local storage outside the served
   directory. These copies need no preview key or running server. Stopping the
   preview leaves them in place, and they remain until you delete them.
+- The built dashboard tools use the same local registry, observations, capacity files and hook preferences. Installed activity hooks load their storage helpers only after the opt-in check.
 - **The dashboard snapshot command** uses local read-only Git and no other external CLI. It reads plans, persisted sanitized provider capacity,
   and local assignment publications for registered projects. When a registered
   Git checkout is cleanly behind its local remote-tracking default branch, the

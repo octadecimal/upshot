@@ -1,18 +1,19 @@
-import { copyFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { join } from "node:path";
 
 import { build, type Plugin } from "rolldown";
+import ts from "typescript";
 
 import { groupByPackage } from "./groups.ts";
 
 const APP = join(import.meta.dirname, "..");
 const BUILT_IN = new Set(builtinModules);
 
-/** The 3.x libraries start Git, so they are in one file of their own, which `tests/built_files.py` names. */
+/** The command, server and snapshot worker share these tools. */
 const LIBRARY = {
   name: "library",
-  test: /[\\/](?:tools[\\/]dashboard[\\/]|server[\\/](?:routing|plan-tools)[\\/])/,
+  test: /[\\/]server[\\/](?:routing[\\/]|plan-tools[\\/]|library[\\/]slice-view-code\.ts$)/,
   priority: 100,
   includeDependenciesRecursively: false,
 };
@@ -46,19 +47,17 @@ const noLogTransports: Plugin = {
   },
 };
 
-const LOADS_RESULTS = "(await import('../routing/learning.mjs')).openLearningStore";
-
-/**
- * The server gives the 3.x library the store of results. The library would load it by itself otherwise, and
- * that load needs a built file of its own, although nothing ever runs it.
- */
-const noSecondStore: Plugin = {
-  name: "upshot-no-second-store",
-  transform: {
-    filter: { id: /[\\/]tools[\\/]dashboard[\\/]snapshot\.mjs$/ },
-    handler(code) {
-      if (!code.includes(LOADS_RESULTS)) throw new Error("tools/dashboard/snapshot.mjs loads the store of results in another way now.");
-      return { code: code.replace(LOADS_RESULTS, "null"), map: null };
+/** The standalone browser has the program in its HTML and needs no asset request. */
+const standaloneSliceView: Plugin = {
+  name: "upshot-standalone-slice-view",
+  load: {
+    filter: { id: /[\\/]server[\\/]library[\\/]slice-view-code\.ts$/ },
+    handler() {
+      const source = readFileSync(join(APP, "slice-view", "slice-view.ts"), "utf8").replaceAll("\r\n", "\n");
+      const { outputText } = ts.transpileModule(source, {
+        compilerOptions: { target: ts.ScriptTarget.ES2024, module: ts.ModuleKind.ESNext },
+      });
+      return `export const sliceViewCode = ${JSON.stringify(outputText)};`;
     },
   },
 };
@@ -71,22 +70,6 @@ const dashboardCommandLink: Plugin = {
   resolveId(source, importer) {
     if (source === "./index.ts" && importer?.replaceAll("\\", "/").endsWith("/cli/entry.ts") === true) {
       return { id: "./cli.mjs", external: true };
-    }
-    return null;
-  },
-};
-
-/** Uses the source when an old dashboard module imports a compatibility path. */
-const toolSources: Plugin = {
-  name: "upshot-tool-sources",
-  resolveId(source, importer) {
-    if (importer?.replaceAll("\\", "/").includes("/tools/dashboard/") === true
-      && /^\.\.\/plans\/(cli|plan-queries|plan-status)\.mjs$/.test(source)) {
-      return join(APP, "server", "plan-tools", "index.ts");
-    }
-    if (importer?.replaceAll("\\", "/").includes("/tools/dashboard/") === true
-      && /^\.\.\/routing\/[a-z-]+\.mjs$/.test(source)) {
-      return join(APP, "server", "routing", "index.ts");
     }
     return null;
   },
@@ -105,7 +88,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
       worker: "server/worker.ts",
     },
     transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
-    plugins: [builtIns, noLogTransports, noSecondStore, toolSources, ...plugins],
+    plugins: [builtIns, noLogTransports, standaloneSliceView, ...plugins],
     output: {
       dir: out,
       ...OUTPUT,

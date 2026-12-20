@@ -19,20 +19,20 @@ import {
   normalizePoolId,
   readPersistedCapacity,
   saveCapacity,
-} from '../tools/dashboard/capacity-store.mjs';
+} from '../dist/cli.mjs';
 import {
   DEFAULT_UI_PREFS,
   readUiPrefs,
   validateUiPrefs,
   writeUiPrefs,
-} from '../tools/dashboard/ui-prefs.mjs';
-import { sanitizeAttempt } from '../tools/dashboard/observations.mjs';
-import { openRegistry } from '../tools/dashboard/registry.mjs';
+} from '../dist/cli.mjs';
+import { sanitizeAttempt } from '../dist/cli.mjs';
+import { openRegistry } from '../dist/cli.mjs';
 import {
   buildDashboardInsights,
   buildDashboardSnapshot,
   summarizeLearningOutcomes,
-} from '../tools/dashboard/snapshot.mjs';
+} from '../dist/cli.mjs';
 import { openLearningStore } from '../tools/routing/learning.mjs';
 import { PROFILES } from '../tools/routing/profiles.mjs';
 

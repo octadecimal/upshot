@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { z } from "zod";
 
-// The reader of 3.5.0: the first test proves that this is still the same file.
-import { readUiPrefs } from "../../../tools/dashboard/ui-prefs.mjs";
+// The TypeScript reader shares the persisted format of the tagged reader.
+import { readUiPrefs } from "../../server/library/index.ts";
 import { type General, generalAnswerSchema } from "../../shared/settings.ts";
 import { openSettingsHome, refused, type SettingsHome } from "./settings-fixture.ts";
 
@@ -20,7 +20,7 @@ const put = (place: SettingsHome, general: General, revision: string | null) => 
 const prefsOf = (home: string) => prefsSchema.parse(readUiPrefs(join(home, ".upshot-dashboard"))).prefs;
 
 test("v3.5.0 accepts ui-prefs.json after every setting changed, with Plan as the default view", async () => {
-  const reader = readFileSync(new URL("../../../tools/dashboard/ui-prefs.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const reader = readFileSync(new URL("../../../tests/fixtures/v3.5.0/ui-prefs.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   // `git show v3.5.0:tools/dashboard/ui-prefs.mjs` has this hash. Who changes the reader keeps a copy of that one here.
   assert.equal(createHash("sha256").update(reader).digest("hex"), V350);
 

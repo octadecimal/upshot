@@ -1,16 +1,19 @@
+import { z } from 'zod';
+
 import { homedir } from 'node:os';
-import { parseArgs } from 'node:util';
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import {
   clearCapacity,
   listCapacity,
   mergeCapacityEvidence,
   readPersistedCapacity,
   saveCapacity,
-} from './capacity-store.mjs';
-import { codexCapacity } from './codex-capacity.mjs';
-import { resolveHooksStatus, setActivityHooks } from './hooks-config.mjs';
+} from './capacity-store.ts';
+import { codexCapacity } from '../routing/index.ts';
+import { resolveHooksStatus, setActivityHooks } from './hooks-config.ts';
 import {
   assignmentStates,
+  type Attempt,
   MAX_NOTE_LENGTH,
   printableField,
   publishObservation,
@@ -18,10 +21,11 @@ import {
   runIdPattern,
   sliceRefPattern,
   tokenPattern,
-} from './observations.mjs';
-import { openRegistry, readLocalJson } from './registry.mjs';
-import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.mjs';
-import { publishT3Sessions } from './t3-reconciliation.mjs';
+} from './observations.ts';
+import { arraySchema, errorCode, errorMessage, recordSchema } from './input.ts';
+import { openRegistry, readLocalJson, type Registry } from './registry.ts';
+import { buildDashboardInsights, buildDashboardSnapshot } from './snapshot.ts';
+import { publishT3Sessions } from './t3-reconciliation.ts';
 
 const usage = [
   'Usage: upshot dashboard register ROOT [--name NAME]',
@@ -43,7 +47,7 @@ const usage = [
   '       upshot dashboard stop',
 ].join('\n');
 
-const options = {
+const options: Readonly<Record<string, ParseArgsOptionsConfig>> = {
   register: { name: { type: 'string' } },
   resolve: {},
   publish: {
@@ -80,7 +84,7 @@ const options = {
   },
 };
 
-const capacityOptions = {
+const capacityOptions: Readonly<Record<string, ParseArgsOptionsConfig>> = {
   save: { provider: { type: 'string' } },
   list: {},
   clear: {
@@ -90,18 +94,31 @@ const capacityOptions = {
   },
 };
 
-function runCapacity(registry, [action, ...rest], now) {
-  if (!Object.hasOwn(capacityOptions, action)) {
+const valuesSchema = z.object({
+  provider: z.string().optional(), scope: z.string().optional(), all: z.boolean().optional(),
+  name: z.string().optional(), project: z.string().optional(), 'project-path': z.string().optional(),
+  observations: z.string().optional(), 'codex-capacity': z.string().optional(), demo: z.boolean().optional(),
+  synthetic: z.boolean().optional(), insights: z.boolean().optional(), stage: z.boolean().optional(),
+  run: z.string().optional(), id: z.string().optional(), attempt: z.string().optional(), state: z.string().optional(),
+  kind: z.string().optional(), slice: z.string().optional(), title: z.string().optional(), model: z.string().optional(),
+  'actual-model': z.string().optional(), harness: z.string().optional(), worktree: z.string().optional(),
+  'started-at': z.string().optional(), 'ended-at': z.string().optional(), 'observed-at': z.string().optional(),
+  note: z.string().optional(), rationale: z.string().optional(), subscription: z.string().optional(), pool: z.array(z.string()).optional(),
+});
+type Values = z.infer<typeof valuesSchema>;
+
+function runCapacity(registry: Registry, [action, ...rest]: readonly string[], now: number) {
+  const flags = action === undefined ? undefined : capacityOptions[action];
+  if (!flags) {
     throw new Error('Invalid dashboard capacity command.');
   }
-  const { values, positionals } = parseArgs({
-    args: rest,
-    allowPositionals: action === 'save',
-    options: capacityOptions[action],
-  });
-  if (action === 'save' && positionals.length === 1) {
+  const parsed = parseArgs({ args: rest, allowPositionals: action === 'save', options: flags });
+  const values = valuesSchema.parse(parsed.values);
+  const [file] = parsed.positionals;
+  const { positionals } = parsed;
+  if (action === 'save' && positionals.length === 1 && file !== undefined) {
     if (!values.provider) throw new Error('Capacity save requires --provider.');
-    return saveCapacity(registry.store, values.provider, readLocalJson(positionals[0]), now);
+    return saveCapacity(registry.store, values.provider, readLocalJson(file), now);
   }
   if (action === 'list' && positionals.length === 0) {
     return listCapacity(registry.store, now);
@@ -118,24 +135,21 @@ function runCapacity(registry, [action, ...rest], now) {
 
 const hooksActions = new Set(['status', 'enable', 'disable']);
 
-function runHooks(registry, [action, ...rest]) {
-  if (!hooksActions.has(action)) {
+function runHooks(registry: Registry, [action, ...rest]: readonly string[]) {
+  if (action === undefined || !hooksActions.has(action)) {
     throw new Error('Invalid dashboard hooks command.');
   }
-  const { values, positionals } = parseArgs({
+  const { values } = parseArgs({
     args: rest,
     allowPositionals: false,
     options: { harness: { type: 'string' } },
   });
-  if (positionals.length !== 0) {
-    throw new Error('Invalid dashboard hooks command.');
-  }
-  const harness = values.harness === undefined ? 'all' : values.harness;
+  const harness = values.harness ?? 'all';
   if (action === 'status') return resolveHooksStatus(registry.store, { harness });
   return setActivityHooks(registry.store, action === 'enable', { harness });
 }
 
-const PUBLISH_FLAG_KEYS = [
+const PUBLISH_FLAG_KEYS: readonly (keyof Values)[] = [
   'project',
   'project-path',
   'run',
@@ -157,7 +171,7 @@ const PUBLISH_FLAG_KEYS = [
   'pool',
 ];
 
-function parseTimestampFlag(raw, flagName, maxBound) {
+function parseTimestampFlag(raw: unknown, flagName: string, maxBound: number) {
   if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
     throw new Error(`Invalid ${flagName}: expected non-negative integer epoch milliseconds.`);
   }
@@ -168,7 +182,7 @@ function parseTimestampFlag(raw, flagName, maxBound) {
   return value;
 }
 
-function runPublish(registry, values, positionals, now) {
+function runPublish(registry: Registry, values: Values, positionals: string[], now: number) {
   if (positionals.length > 1) {
     throw new Error('Invalid dashboard publish command.');
   }
@@ -176,15 +190,18 @@ function runPublish(registry, values, positionals, now) {
     if (PUBLISH_FLAG_KEYS.some(key => values[key] !== undefined)) {
       throw new Error('Cannot combine positional FILE with single-line publish flags.');
     }
-    const payload = readLocalJson(positionals[0]);
-    if (values.worktree !== undefined && payload && typeof payload === 'object' && !Array.isArray(payload)) {
-      const derivedKey = registry.linkedWorktreeKey(values.worktree, payload.projectId);
-      if (derivedKey && Array.isArray(payload.assignments)) {
-        payload.assignments = payload.assignments.map(record => (
-          record && typeof record === 'object' && !Array.isArray(record) && record.worktreeKey === undefined
-            ? { ...record, worktreeKey: derivedKey }
-            : record
-        ));
+    const [file] = positionals;
+    if (file === undefined) throw new Error('Invalid dashboard publish command.');
+    const payload = readLocalJson(file);
+    const publication = recordSchema.safeParse(payload).data;
+    if (values.worktree !== undefined && publication) {
+      const derivedKey = registry.linkedWorktreeKey(values.worktree, publication['projectId']);
+      const assignments = arraySchema.safeParse(publication['assignments']).data;
+      if (derivedKey && assignments) {
+        publication['assignments'] = assignments.map(value => {
+          const record = recordSchema.safeParse(value).data;
+          return record && record['worktreeKey'] === undefined ? { ...record, worktreeKey: derivedKey } : value;
+        });
       }
     }
     return publishObservation(registry, payload, now);
@@ -296,7 +313,7 @@ function runPublish(registry, values, positionals, now) {
     worktreeKey = inspected.worktreeKey;
   }
 
-  const assignment = {
+  const assignment: Attempt = {
     id: values.id,
     attemptId: values.attempt,
     state: values.state,
@@ -328,7 +345,7 @@ function runPublish(registry, values, positionals, now) {
   return { published: true, ...result };
 }
 
-async function prepareSnapshotForCli(registry, values, now) {
+async function prepareSnapshotForCli(registry: Registry, values: Values, now: number) {
   const isSynthetic = values.demo === true || values.synthetic === true;
   const includeInsights = values.insights === true;
   if (isSynthetic && includeInsights) {
@@ -336,10 +353,11 @@ async function prepareSnapshotForCli(registry, values, now) {
   }
   const entries = registry.list();
   const selected = values.project === undefined ? undefined : registry.find(values.project, entries);
-  const evidence = values.observations === undefined
+  const input = values.observations === undefined
     ? readObservations(registry.store, entries, now)
     : readLocalJson(values.observations);
-  if (evidence?.version !== 1) throw new Error('Unsupported dashboard observations.');
+  const evidence = recordSchema.safeParse(input).data;
+  if (evidence?.['version'] !== 1) throw new Error('Unsupported dashboard observations.');
 
   let persisted = null;
   if (!isSynthetic) {
@@ -349,37 +367,36 @@ async function prepareSnapshotForCli(registry, values, now) {
       persisted = null;
     }
   }
-  let overlay = null;
+  let overlay: Record<string, unknown> | null = null;
+  let overlayIds: string[] = [];
   if (values.observations === undefined && values['codex-capacity'] !== undefined) {
-    overlay = { ...codexCapacity(readLocalJson(values['codex-capacity']), now), overlay: true };
+    const converted = codexCapacity(readLocalJson(values['codex-capacity']), now);
+    overlay = { ...converted, overlay: true };
+    overlayIds = converted.pools.map(pool => pool.id);
   } else if (values.observations !== undefined) {
-    if (evidence.capacity) {
-      overlay = { ...evidence.capacity, overlay: true };
+    if (evidence['capacity']) {
+      overlay = { ...recordSchema.safeParse(evidence['capacity']).data, overlay: true };
     }
   }
 
   if (persisted || overlay) {
     const merged = mergeCapacityEvidence(persisted, overlay);
-    evidence.capacity = merged;
+    evidence['capacity'] = merged;
     const mergedIds = new Set(merged.pools.map(pool => pool.id));
     const extraPools = [
       ...(persisted ? persisted.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
-      ...(values.observations === undefined && overlay
-        ? overlay.pools.map(pool => pool.id).filter(id => mergedIds.has(id)) : []),
+      ...overlayIds.filter(id => mergedIds.has(id)),
     ];
     if (extraPools.length > 0) {
-      evidence.workspacePoolIds = [...new Set([...(evidence.workspacePoolIds ?? []), ...extraPools])];
+      evidence['workspacePoolIds'] = [...new Set([...(arraySchema.safeParse(evidence['workspacePoolIds']).data ?? []), ...extraPools])];
     }
   }
 
   const snapshot = buildDashboardSnapshot(entries, evidence, selected?.id, now);
-  if (includeInsights) {
-    snapshot.insights = await buildDashboardInsights(entries, homedir(), now);
-  }
-  return { snapshot };
+  return { snapshot: includeInsights ? { ...snapshot, insights: await buildDashboardInsights(entries, homedir(), now) } : snapshot };
 }
 
-export async function runDashboard([command, ...args]) {
+export async function runDashboard([command, ...args]: readonly string[]) {
   try {
     const registry = openRegistry();
     const now = Date.now();
@@ -390,10 +407,11 @@ export async function runDashboard([command, ...args]) {
     } else if (command === 'hooks') {
       output = runHooks(registry, args);
       const hooksAction = args[0];
+      const status = recordSchema.safeParse(output).data;
       const hooksError = hooksAction === 'disable'
-        ? output?.deregistrationError
+        ? status?.['deregistrationError']
         : hooksAction === 'enable'
-          ? output?.registrationError
+          ? status?.['registrationError']
           : null;
       if (typeof hooksError === 'string' && hooksError) {
         return {
@@ -403,19 +421,21 @@ export async function runDashboard([command, ...args]) {
         };
       }
     } else {
-      const { values, positionals } = parseArgs({
+      const parsed = parseArgs({
         args,
         allowPositionals: true,
-        options: Object.hasOwn(options, command) ? options[command] : {},
+        options: command !== undefined && Object.hasOwn(options, command) ? options[command] ?? {} : {},
       });
+      const values = valuesSchema.parse(parsed.values);
+      const { positionals } = parsed;
       const [project] = positionals;
       if (command === 'list' && positionals.length === 0) output = registry.list();
       else if (command === 'resolve' && positionals.length <= 1) output = registry.resolve(project);
-      else if (command === 'register' && positionals.length === 1) output = registry.register(project, values.name);
-      else if (command === 'remove' && positionals.length === 1) output = registry.remove(project);
+      else if (command === 'register' && positionals.length === 1 && project !== undefined) output = registry.register(project, values.name);
+      else if (command === 'remove' && positionals.length === 1 && project !== undefined) output = registry.remove(project);
       else if (command === 'publish') {
         output = runPublish(registry, values, positionals, now);
-      } else if (command === 't3-publish' && positionals.length === 1) {
+      } else if (command === 't3-publish' && positionals.length === 1 && project !== undefined) {
         output = publishT3Sessions(registry, readLocalJson(project), now);
       } else if (command === 'snapshot' && positionals.length === 0) {
         if (values.stage) throw new Error('--stage was removed. Use upshot dashboard serve for the live page.');
@@ -430,7 +450,7 @@ export async function runDashboard([command, ...args]) {
     return {
       code: 2,
       stdout: '',
-      stderr: (error.code ? 'Could not read or update local dashboard files.' : error.message) + '\n' + usage,
+      stderr: (errorCode(error) ? 'Could not read or update local dashboard files.' : errorMessage(error)) + '\n' + usage,
     };
   }
 }

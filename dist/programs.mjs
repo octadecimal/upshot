@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { accessSync, constants, readFileSync, statSync, writeSync } from "node:fs";
@@ -304,5 +304,80 @@ function endTree(child, folder) {
 		if (code !== 0) child.kill();
 	});
 }
+const OFFLINE_GIT = [
+	"--no-optional-locks",
+	"-c",
+	"core.fsmonitor=false",
+	"-c",
+	"protocol.allow=never",
+	"-c",
+	"core.pager=cat"
+];
+const GIT_BUFFER = 33554432;
+function gitEnvironment(offline) {
+	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
+	if (offline) {
+		env["GIT_NO_LAZY_FETCH"] = "1";
+		env["GIT_OPTIONAL_LOCKS"] = "0";
+		env["GIT_TERMINAL_PROMPT"] = "0";
+	}
+	return env;
+}
+function gitOptions(input, options) {
+	const { maxBuffer = GIT_BUFFER, timeout } = options;
+	return {
+		env: gitEnvironment(true),
+		...input === void 0 ? {} : { input },
+		stdio: [
+			input === void 0 ? "ignore" : "pipe",
+			"pipe",
+			"ignore"
+		],
+		windowsHide: true,
+		maxBuffer,
+		...timeout !== void 0 && Number.isFinite(timeout) && timeout > 0 ? { timeout } : {}
+	};
+}
+function runGitText(root, args, config = [], options = {}) {
+	return execFileSync("git", [
+		...OFFLINE_GIT,
+		...config,
+		"-C",
+		root,
+		...args
+	], {
+		...gitOptions(void 0, options),
+		encoding: "utf8"
+	});
+}
+function runGitBuffer(root, args, input, config = [], options = {}) {
+	return execFileSync("git", [
+		...OFFLINE_GIT,
+		...config,
+		"-C",
+		root,
+		...args
+	], {
+		...gitOptions(input, options),
+		encoding: "buffer"
+	});
+}
+function gitRegistrationRoot(path) {
+	return execFileSync("git", [
+		"-C",
+		path,
+		"rev-parse",
+		"--show-toplevel"
+	], {
+		env: gitEnvironment(false),
+		encoding: "utf8",
+		stdio: [
+			"ignore",
+			"pipe",
+			"ignore"
+		],
+		windowsHide: true
+	});
+}
 
-export { startServerProcess as a, LAUNCHED as c, runRegistryTool as i, announceEnding as l, runProgram as n, findProgram as o, runPython as r, EXIT_CODES as s, openBrowser as t };
+export { runProgram as a, startServerProcess as c, LAUNCHED as d, announceEnding as f, runGitText as i, findProgram as l, openBrowser as n, runPython as o, runGitBuffer as r, runRegistryTool as s, gitRegistrationRoot as t, EXIT_CODES as u };

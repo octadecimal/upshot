@@ -1,12 +1,12 @@
-import { parsePlans } from '../plans/plan-status.mjs';
+import { arraySchema, formatValue } from './input.ts';
+import { parsePlans, type PlanInfo, type PlanOptions, type PlanSlice } from '../plan-tools/index.ts';
 import {
   COMMIT_OID,
   isLocalPath,
   resolveDisabledFilterConfigArgs,
-  runGitBuffer,
-  runGitText,
-} from './plan-source.mjs';
-import { canonicalPath } from './registry.mjs';
+} from './plan-source.ts';
+import { runGitBuffer, runGitText, type GitOptions } from '../programs/index.ts';
+import { canonicalPath } from './registry.ts';
 
 export const MAX_HISTORY_CACHE = 32;
 export const MAX_HISTORY_COMMITS = 500;
@@ -20,7 +20,7 @@ const REGULAR_BLOB_MODES = new Set(['100644', '100755']);
 const ZERO_MODE = '000000';
 const ZERO_OID = /^0{40,64}$/;
 const RAW_ENTRY_PATTERN = /^:([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])(\d*)$/;
-const MONTH_INDEX = {
+const MONTH_INDEX: Readonly<Record<string, number>> = {
   Jan: 0,
   Feb: 1,
   Mar: 2,
@@ -35,10 +35,59 @@ const MONTH_INDEX = {
   Dec: 11,
 };
 
-const historyCache = new Map();
+export interface SliceHistory {
+  authorizedAt: string | null;
+  startedAt: string | null;
+  mergedByPrSet: Map<string, string>;
+}
+
+export interface PlanHistory {
+  createdAt: string | null;
+  completedAt: string | null;
+  anchorState: PlanInfo['state'] | null;
+  anchorAllMergedAt: string | null;
+  slices: Map<string, SliceHistory>;
+}
+
+export interface History {
+  plans: Map<string, PlanHistory>;
+}
+
+interface LogEntry {
+  planName: string;
+  status: string;
+  oldMode: string;
+  newMode: string;
+  oldOid: string;
+  newOid: string;
+}
+
+interface LogCommit {
+  oid: string;
+  timestamp: string;
+  entries: LogEntry[];
+}
+
+interface DeletedPlan {
+  entry: LogEntry;
+  planRec: PlanHistory | null;
+  beforeInfo: PlanInfo | null;
+  matched: boolean;
+}
+
+interface HistoryOptions {
+  fields?: unknown;
+  bypassCache?: boolean;
+  runGitTextImpl?: typeof runGitText;
+  runGitBufferImpl?: typeof runGitBuffer;
+  timeoutMs?: number;
+  maxBuffer?: number;
+}
+
+const historyCache = new Map<string, History>();
 const historyCacheStats = { hits: 0, misses: 0 };
 
-export function emptyPlanHistory() {
+export function emptyPlanHistory(): History {
   return { plans: new Map() };
 }
 
@@ -56,18 +105,20 @@ export function getPlanHistoryCacheStats() {
   };
 }
 
-export function prSetKey(prs) {
-  if (!Array.isArray(prs) || prs.length === 0) return '';
-  const nums = [...new Set(prs.filter(n => Number.isSafeInteger(n) && n > 0))].sort((a, b) => a - b);
+export function prSetKey(prs: unknown) {
+  const values = arraySchema.safeParse(prs).data;
+  if (!values || values.length === 0) return '';
+  const nums = [...new Set(values.filter((n): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0))].sort((a, b) => a - b);
   return nums.join(',');
 }
 
 /** Parse a plan slice's `authorizedOn` date (`"Mon D, YYYY"`) into UTC midnight ISO 8601. */
-export function parseAuthorizedOnUtc(value) {
+export function parseAuthorizedOnUtc(value: unknown) {
   if (typeof value !== 'string') return null;
   const match = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})$/.exec(value.trim());
   if (!match) return null;
-  const month = MONTH_INDEX[match[1]];
+  const month = MONTH_INDEX[match[1] ?? ''];
+  if (month === undefined) return null;
   const day = Number(match[2]);
   const year = Number(match[3]);
   if (!Number.isInteger(day) || day < 1 || day > 31 || !Number.isInteger(year)) return null;
@@ -79,14 +130,14 @@ export function parseAuthorizedOnUtc(value) {
   return date.toISOString();
 }
 
-function normalizeCommitTimestamp(raw) {
+function normalizeCommitTimestamp(raw: unknown) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   const ms = Date.parse(raw.trim());
   if (!Number.isFinite(ms) || Math.abs(ms) > 8.64e15) return null;
   return new Date(ms).toISOString();
 }
 
-function latestIso(values) {
+function latestIso(values: readonly unknown[]) {
   let bestMs = -Infinity;
   let bestIso = null;
   for (const value of values) {
@@ -101,7 +152,7 @@ function latestIso(values) {
   return bestIso;
 }
 
-function extractH1Title(text) {
+function extractH1Title(text: unknown) {
   if (typeof text !== 'string' || !text) return '';
   for (const line of text.split(/\r?\n/)) {
     if (line.startsWith('# ')) return line.slice(2).trim();
@@ -109,7 +160,7 @@ function extractH1Title(text) {
   return '';
 }
 
-function topLevelPlanName(path) {
+function topLevelPlanName(path: unknown) {
   if (typeof path !== 'string' || !path.startsWith('docs/plans/')) return null;
   const rel = path.slice('docs/plans/'.length);
   if (!rel || rel.includes('/') || !rel.endsWith('.md')) return null;
@@ -120,12 +171,12 @@ function topLevelPlanName(path) {
  * Parse NUL-delimited output from:
  * `git log -m --first-parent --format=%x1e%H%x1f%cI%x1f --raw -z --no-abbrev --no-renames ...`
  */
-export function parseGitLogRawZ(buffer) {
-  const text = Buffer.isBuffer(buffer) ? buffer.toString('utf8') : String(buffer ?? '');
+export function parseGitLogRawZ(buffer: unknown): LogCommit[] {
+  const text = Buffer.isBuffer(buffer) ? buffer.toString('utf8') : formatValue(buffer ?? '');
   if (!text) return [];
   const tokens = text.split('\0');
   const commits = [];
-  let current = null;
+  let current: LogCommit | null = null;
 
   for (let i = 0; i < tokens.length; i += 1) {
     const raw = tokens[i];
@@ -149,11 +200,8 @@ export function parseGitLogRawZ(buffer) {
     if (trimmed.startsWith(':') && current) {
       const match = RAW_ENTRY_PATTERN.exec(trimmed);
       if (!match) continue;
-      const oldMode = match[1];
-      const newMode = match[2];
-      const oldOid = match[3];
-      const newOid = match[4];
-      const status = match[5];
+      const [, oldMode, newMode, oldOid, newOid, status] = match;
+      if (!oldMode || !newMode || !oldOid || !newOid || !status) continue;
       const pathToken = tokens[i + 1];
       if (pathToken === undefined) break;
       i += 1;
@@ -180,11 +228,11 @@ export function parseGitLogRawZ(buffer) {
   return commits;
 }
 
-function readRegularBlobs(root, uniqueOids, extraConfigArgs, gitOptions, runBufferImpl) {
+function readRegularBlobs(root: string, uniqueOids: string[], extraConfigArgs: string[], gitOptions: GitOptions, runBufferImpl: typeof runGitBuffer): Map<string, string> | null {
   if (uniqueOids.length === 0) return new Map();
   const input = Buffer.from(uniqueOids.join('\n') + '\n', 'utf8');
   const buf = runBufferImpl(root, ['cat-file', '--batch'], input, extraConfigArgs, gitOptions);
-  const blobs = new Map();
+  const blobs = new Map<string, string>();
   let offset = 0;
   let totalBytes = 0;
 
@@ -197,7 +245,7 @@ function readRegularBlobs(root, uniqueOids, extraConfigArgs, gitOptions, runBuff
       continue;
     }
     const match = /^([0-9a-f]{40,64}) (blob|tree|commit|tag) (\d+)$/.exec(header);
-    if (!match || match[1] !== expectedOid) return null;
+    if (match?.[1] !== expectedOid) return null;
     const size = Number(match[3]);
     if (!Number.isSafeInteger(size) || size < 0) return null;
     const contentStart = nl + 1;
@@ -214,7 +262,7 @@ function readRegularBlobs(root, uniqueOids, extraConfigArgs, gitOptions, runBuff
   return blobs;
 }
 
-function normalizeDeclaredFields(fields) {
+function normalizeDeclaredFields(fields: unknown): { parseOptions: PlanOptions | undefined; key: string } {
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
     return { parseOptions: undefined, key: '' };
   }
@@ -223,14 +271,11 @@ function normalizeDeclaredFields(fields) {
     return { parseOptions: undefined, key: '' };
   }
   // Drop pattern constraints when reading historical blobs so older values still parse cleanly.
-  const relaxed = Object.create(null);
-  for (const name of names) {
-    relaxed[name] = {};
-  }
+  const relaxed = Object.fromEntries(names.map(name => [name, {}]));
   return { parseOptions: { fields: relaxed }, key: JSON.stringify(names) };
 }
 
-function getOrCreatePlanRecord(plansMap, planName) {
+function getOrCreatePlanRecord(plansMap: Map<string, PlanHistory>, planName: string) {
   let rec = plansMap.get(planName);
   if (!rec) {
     rec = {
@@ -245,7 +290,7 @@ function getOrCreatePlanRecord(plansMap, planName) {
   return rec;
 }
 
-function getOrCreateSliceRecord(planRec, sliceId) {
+function getOrCreateSliceRecord(planRec: PlanHistory, sliceId: string) {
   let rec = planRec.slices.get(sliceId);
   if (!rec) {
     rec = {
@@ -258,8 +303,8 @@ function getOrCreateSliceRecord(planRec, sliceId) {
   return rec;
 }
 
-function indexSlicesById(planInfo) {
-  const map = new Map();
+function indexSlicesById(planInfo: PlanInfo | null) {
+  const map = new Map<string, PlanSlice>();
   if (!planInfo || !Array.isArray(planInfo.slices)) return map;
   for (const slice of planInfo.slices) {
     if (!map.has(slice.id)) {
@@ -269,7 +314,7 @@ function indexSlicesById(planInfo) {
   return map;
 }
 
-function invalidateAnchorCompletion(plansMap, planName) {
+function invalidateAnchorCompletion(plansMap: Map<string, PlanHistory>, planName: string) {
   const existing = plansMap.get(planName);
   if (!existing) return;
   existing.completedAt = null;
@@ -277,8 +322,8 @@ function invalidateAnchorCompletion(plansMap, planName) {
   existing.anchorAllMergedAt = null;
 }
 
-function computeAnchorAllMergedAt(afterInfo, afterSlices, planRec) {
-  if (!afterInfo || afterInfo.state === 'superseded') return null;
+function computeAnchorAllMergedAt(afterInfo: PlanInfo, afterSlices: Map<string, PlanSlice>, planRec: PlanHistory) {
+  if (afterInfo.state === 'superseded') return null;
   const afterSliceList = [...afterSlices.values()];
   const mergedSlices = afterSliceList.filter(slice => slice.state === 'merged');
   if (mergedSlices.length === 0) return null;
@@ -292,14 +337,14 @@ function computeAnchorAllMergedAt(afterInfo, afterSlices, planRec) {
       ? slice.prs.filter(n => Number.isSafeInteger(n) && n > 0)
       : [];
     const key = prSetKey(validPrs);
-    const mergedAt = key ? (planRec.slices.get(slice.id)?.mergedByPrSet?.get(key) ?? null) : null;
+    const mergedAt = key ? (planRec.slices.get(slice.id)?.mergedByPrSet.get(key) ?? null) : null;
     if (!mergedAt) return null;
     mergedTimes.push(mergedAt);
   }
   return latestIso(mergedTimes);
 }
 
-function slicesOverlapForRename(beforeSlice, afterSlice) {
+function slicesOverlapForRename(beforeSlice: PlanSlice, afterSlice: PlanSlice) {
   if (beforeSlice.heading === afterSlice.heading) return true;
   if (beforeSlice.state === 'merged' && afterSlice.state === 'merged'
     && Array.isArray(beforeSlice.prs) && Array.isArray(afterSlice.prs)) {
@@ -311,7 +356,7 @@ function slicesOverlapForRename(beforeSlice, afterSlice) {
   return false;
 }
 
-function findRenamedSource(addEntry, afterInfo, deletedInCommit, blobs) {
+function findRenamedSource(addEntry: LogEntry, afterInfo: PlanInfo, deletedInCommit: DeletedPlan[], blobs: Map<string, string>) {
   for (const candidate of deletedInCommit) {
     if (candidate.matched) continue;
     if (candidate.entry.oldOid === addEntry.newOid) {
@@ -322,7 +367,7 @@ function findRenamedSource(addEntry, afterInfo, deletedInCommit, blobs) {
 
   const afterSlices = indexSlicesById(afterInfo);
   const afterTitle = extractH1Title(blobs.get(addEntry.newOid));
-  let best = null;
+  let best: DeletedPlan | null = null;
   let bestScore = -1;
   let bestTitleMatch = false;
 
@@ -359,7 +404,7 @@ function findRenamedSource(addEntry, afterInfo, deletedInCommit, blobs) {
   return best;
 }
 
-function applyPlanTransition(planRec, beforeInfo, afterInfo, commitTimestamp, isAdded) {
+function applyPlanTransition(planRec: PlanHistory, beforeInfo: PlanInfo | null, afterInfo: PlanInfo, commitTimestamp: string, isAdded: boolean) {
   if (isAdded && planRec.createdAt === null) {
     planRec.createdAt = commitTimestamp;
   }
@@ -381,15 +426,11 @@ function applyPlanTransition(planRec, beforeInfo, afterInfo, commitTimestamp, is
     const sliceRec = getOrCreateSliceRecord(planRec, sliceId);
 
     if (beforeSlice?.state !== 'authorized' && afterSlice.state === 'authorized') {
-      if (sliceRec.authorizedAt === null) {
-        sliceRec.authorizedAt = commitTimestamp;
-      }
+      sliceRec.authorizedAt ??= commitTimestamp;
     }
 
     if (beforeSlice?.state !== 'in progress' && afterSlice.state === 'in progress') {
-      if (sliceRec.startedAt === null) {
-        sliceRec.startedAt = commitTimestamp;
-      }
+      sliceRec.startedAt ??= commitTimestamp;
     }
 
     if (afterSlice.state === 'merged' && Array.isArray(afterSlice.prs) && afterSlice.prs.length > 0) {
@@ -407,11 +448,11 @@ function applyPlanTransition(planRec, beforeInfo, afterInfo, commitTimestamp, is
   planRec.anchorAllMergedAt = computeAnchorAllMergedAt(afterInfo, afterSlices, planRec);
 }
 
-function buildHistoryFromCommits(commits, blobs, parseOptions) {
-  const plansMap = new Map();
-  const parsedCache = new Map();
+function buildHistoryFromCommits(commits: LogCommit[], blobs: Map<string, string>, parseOptions: PlanOptions | undefined): History {
+  const plansMap = new Map<string, PlanHistory>();
+  const parsedCache = new Map<string, PlanInfo | null>();
 
-  const parseBlob = (planName, oid) => {
+  const parseBlob = (planName: string, oid: string) => {
     const cacheKey = `${planName}\0${oid}`;
     if (parsedCache.has(cacheKey)) return parsedCache.get(cacheKey);
     const text = blobs.get(oid);
@@ -424,6 +465,7 @@ function buildHistoryFromCommits(commits, blobs, parseOptions) {
   // Process commits chronologically (oldest -> newest) so earliest/latest transitions are deterministic.
   for (let i = commits.length - 1; i >= 0; i -= 1) {
     const commit = commits[i];
+    if (!commit) continue;
     const deleteEntries = [];
     const addEntries = [];
     const otherEntries = [];
@@ -445,7 +487,7 @@ function buildHistoryFromCommits(commits, blobs, parseOptions) {
       }
     }
 
-    const deletedInCommit = [];
+    const deletedInCommit: DeletedPlan[] = [];
     for (const entry of deleteEntries) {
       const existing = plansMap.get(entry.planName) ?? null;
       plansMap.delete(entry.planName);
@@ -517,13 +559,14 @@ function buildHistoryFromCommits(commits, blobs, parseOptions) {
   return { plans: plansMap };
 }
 
-function storeInCache(key, value) {
+function storeInCache(key: string, value: History) {
   if (historyCache.has(key)) {
     historyCache.delete(key);
   }
   historyCache.set(key, value);
   while (historyCache.size > MAX_HISTORY_CACHE) {
     const oldestKey = historyCache.keys().next().value;
+    if (oldestKey === undefined) break;
     historyCache.delete(oldestKey);
   }
 }
@@ -533,7 +576,7 @@ function storeInCache(key, value) {
  * anchored at a verified default-branch `commitOid`. Never reads commit messages, author
  * names/emails, or local paths; runs strictly offline with filters and textconv disabled.
  */
-export function readPlanHistory(root, commitOid, options = {}) {
+export function readPlanHistory(root: unknown, commitOid: unknown, options: HistoryOptions = {}): History {
   if (!isLocalPath(root) || typeof commitOid !== 'string' || !COMMIT_OID.test(commitOid)) {
     return emptyPlanHistory();
   }
@@ -557,9 +600,9 @@ export function readPlanHistory(root, commitOid, options = {}) {
     && options.runGitTextImpl === undefined
     && options.runGitBufferImpl === undefined;
 
-  if (useCache && historyCache.has(cacheKey)) {
+  const hit = useCache ? historyCache.get(cacheKey) : undefined;
+  if (hit !== undefined) {
     historyCacheStats.hits += 1;
-    const hit = historyCache.get(cacheKey);
     historyCache.delete(cacheKey);
     historyCache.set(cacheKey, hit);
     return hit;
@@ -570,10 +613,10 @@ export function readPlanHistory(root, commitOid, options = {}) {
 
   const runTextImpl = options.runGitTextImpl ?? runGitText;
   const runBufferImpl = options.runGitBufferImpl ?? runGitBuffer;
-  const timeout = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+  const timeout = options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
     ? options.timeoutMs
     : HISTORY_TIMEOUT_MS;
-  const maxBuffer = Number.isFinite(options.maxBuffer) && options.maxBuffer > 0
+  const maxBuffer = options.maxBuffer !== undefined && Number.isFinite(options.maxBuffer) && options.maxBuffer > 0
     ? options.maxBuffer
     : HISTORY_MAX_BUFFER;
   const gitOptions = { timeout, maxBuffer };
@@ -609,7 +652,7 @@ export function readPlanHistory(root, commitOid, options = {}) {
         'log',
         '-m',
         '--first-parent',
-        `--max-count=${MAX_HISTORY_COMMITS}`,
+        `--max-count=${String(MAX_HISTORY_COMMITS)}`,
         '--format=%x1e%H%x1f%cI%x1f',
         '--raw',
         '-z',
@@ -633,9 +676,9 @@ export function readPlanHistory(root, commitOid, options = {}) {
       return empty;
     }
 
-    const uniqueOids = [];
+    const uniqueOids: string[] = [];
     const seenOids = new Set();
-    const addBlobOid = (mode, oid) => {
+    const addBlobOid = (mode: string, oid: string) => {
       if (!REGULAR_BLOB_MODES.has(mode)) return;
       if (!COMMIT_OID.test(oid) || ZERO_OID.test(oid)) return;
       if (seenOids.has(oid) || uniqueOids.length >= MAX_HISTORY_BLOBS) return;

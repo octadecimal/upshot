@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { codexCapacity } from './codex-capacity.mjs';
-import { privateDirectory, writePrivate } from './registry.mjs';
-import { antigravityRoutingEvidence } from '../routing/antigravity-evidence.mjs';
-import { claudeRoutingEvidence } from '../routing/claude-evidence.mjs';
+import { antigravityRoutingEvidence, claudeRoutingEvidence, codexCapacity, type Observation } from '../routing/index.ts';
+import { arraySchema, formatValue, recordSchema } from './input.ts';
+import { privateDirectory, writePrivate } from './registry.ts';
 
 export const CAPACITY_PROVIDERS = Object.freeze(['codex', 'claude', 'antigravity', 'manual']);
 export const CAPACITY_MAX_AGE_MS = 60 * 60_000;
@@ -15,7 +14,58 @@ const FILE_PATTERN = /^(codex|claude|antigravity|manual)-([a-f0-9]{64})\.json$/;
 const POOL_TOKEN_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 const CUSTOM_WINDOW_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,47}$/;
 const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/;
-const VALID_SOURCES = new Set(['telemetry', 'user']);
+type CapacityProvider = 'codex' | 'claude' | 'antigravity' | 'manual';
+type PoolProvider = Exclude<CapacityProvider, 'manual'> | 'other';
+
+interface PoolIdentity {
+  provider: PoolProvider;
+  scope?: string;
+  name?: string;
+  subscription?: string;
+}
+
+interface Pool {
+  id: string;
+  windows?: string[];
+  name?: string;
+  subscription?: string;
+  sharedPoolId?: string;
+  parentPoolId?: string;
+}
+
+type PoolRecord = Record<string, unknown> & { poolId: string };
+interface MergedCapacity {
+  pools: Pool[];
+  observations: PoolRecord[];
+  maxAgeMs: number;
+  reservations?: PoolRecord[];
+  usage?: PoolRecord[];
+}
+
+interface StoredCapacity extends Record<string, unknown> {
+  version: 1;
+  provider: string;
+  scope: string;
+  observedAt: number;
+  maxAgeMs?: number;
+  pools: unknown[];
+  observations: unknown[];
+}
+
+interface ClearOptions {
+  provider?: unknown;
+  scope?: unknown;
+  all?: boolean;
+}
+
+interface Sourced<T> {
+  scopeKey: string | null;
+  fromPersisted: boolean;
+  value: T;
+}
+
+const isProvider = (value: unknown): value is CapacityProvider =>
+  typeof value === 'string' && CAPACITY_PROVIDERS.includes(value);
 const CANONICAL_WINDOWS = {
   codex: new Set(['300 min', '10080 min']),
   claude: new Set(['five_hour', 'seven_day']),
@@ -23,26 +73,25 @@ const CANONICAL_WINDOWS = {
 };
 const ANTIGRAVITY_GROUPS = new Set(['gemini', 'claude_gpt']);
 
-const isScope = value => typeof value === 'string' && SCOPE_PATTERN.test(value);
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
+const isScope = (value: unknown): value is string => typeof value === 'string' && SCOPE_PATTERN.test(value);
+const isTime = (value: unknown, now: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= now;
 
-function printableLabel(value, maxLength = 80) {
+function printableLabel(value: unknown, maxLength = 80) {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (!trimmed || value.length > maxLength || CONTROL_CHARS.test(value)) return undefined;
   return trimmed;
 }
 
-function hashScope(scope) {
+function hashScope(scope: string) {
   return createHash('sha256').update(scope).digest('hex');
 }
 
-function fileNameFor(provider, scope) {
+function fileNameFor(provider: string, scope: string) {
   return `${provider}-${hashScope(scope)}.json`;
 }
 
-function assertPrivateCapacityFile(filePath, allowMissing = false) {
+function assertPrivateCapacityFile(filePath: string, allowMissing = false) {
   const stat = lstatSync(filePath, { throwIfNoEntry: false });
   if (!stat) {
     if (allowMissing) return null;
@@ -58,7 +107,7 @@ function assertPrivateCapacityFile(filePath, allowMissing = false) {
 }
 
 /** Normalize only known provider-prefix aliases while preserving opaque account/subscription segments. */
-export function normalizePoolId(id) {
+export function normalizePoolId<T>(id: T): T | string {
   if (typeof id !== 'string') return id;
   const parts = id.split(':');
   if (parts.length === 2 && (parts[0] === 'claude' || parts[0] === 'claude-code') && isScope(parts[1])) {
@@ -71,12 +120,13 @@ export function normalizePoolId(id) {
 }
 
 /** Derive provider, scope, and human-readable fallback labels from a canonical or aliased pool ID. */
-export function describePoolIdentity(poolId) {
+export function describePoolIdentity(poolId: unknown): PoolIdentity {
   const canonical = normalizePoolId(poolId);
   if (typeof canonical !== 'string') return { provider: 'other' };
   const parts = canonical.split(':');
   if (parts.length === 3 && parts[0] === 'codex-chatgpt' && isScope(parts[1]) && isScope(parts[2])) {
-    const [, scope, limitId] = parts;
+    const scope = parts[1];
+    const limitId = parts[2];
     return {
       provider: 'codex',
       scope,
@@ -93,7 +143,8 @@ export function describePoolIdentity(poolId) {
     };
   }
   if (parts.length === 3 && parts[0] === 'antigravity' && isScope(parts[1]) && isScope(parts[2])) {
-    const [, scope, group] = parts;
+    const scope = parts[1];
+    const group = parts[2];
     const label = group === 'gemini' ? 'Antigravity · Gemini Models'
       : group === 'claude_gpt' ? 'Antigravity · Claude & GPT'
         : `Antigravity · ${group}`;
@@ -111,7 +162,7 @@ export function describePoolIdentity(poolId) {
 }
 
 /** Resolve a pool's display name, upgrading raw Antigravity group names and applying fallback labels. */
-export function displayPoolName(poolId, explicitName) {
+export function displayPoolName(poolId: string, explicitName: unknown) {
   const identity = describePoolIdentity(poolId);
   const clean = printableLabel(explicitName);
   if (!clean) return identity.name;
@@ -122,11 +173,11 @@ export function displayPoolName(poolId, explicitName) {
   return clean;
 }
 
-function sanitizePools(pools) {
+function sanitizePools(pools: readonly Pool[]): Pool[] {
   return pools.map(pool => {
     const id = normalizePoolId(pool.id);
     const identity = describePoolIdentity(id);
-    const out = {
+    const out: Pool = {
       id,
       windows: [...new Set((Array.isArray(pool.windows) ? pool.windows : []).filter(w => typeof w === 'string' && w.trim()))],
     };
@@ -138,9 +189,9 @@ function sanitizePools(pools) {
   });
 }
 
-function sanitizeObservations(observations) {
+function sanitizeObservations(observations: readonly Observation[]): Observation[] {
   return observations.map(entry => {
-    const out = {
+    const out: Observation = {
       poolId: normalizePoolId(entry.poolId),
       window: entry.window,
       source: entry.source,
@@ -153,58 +204,62 @@ function sanitizeObservations(observations) {
   });
 }
 
-function validateManualPool(entry, topScope, observedAt, source) {
-  if (!isObject(entry)) throw new Error('Invalid manual capacity pool entry.');
+function validateManualPool(value: unknown, topScope: unknown, observedAt: number, source: string) {
+  const entry = recordSchema.safeParse(value).data;
+  if (!entry) throw new Error('Invalid manual capacity pool entry.');
   let poolId;
   let targetProvider;
   let extractedScope;
 
-  if (entry.poolId !== undefined) {
-    if (typeof entry.poolId !== 'string' || !POOL_TOKEN_PATTERN.test(entry.poolId)) {
+  if (entry['poolId'] !== undefined) {
+    if (typeof entry['poolId'] !== 'string' || !POOL_TOKEN_PATTERN.test(entry['poolId'])) {
       throw new Error('Invalid manual capacity poolId.');
     }
-    poolId = normalizePoolId(entry.poolId);
+    poolId = normalizePoolId(entry['poolId']);
     const identity = describePoolIdentity(poolId);
     targetProvider = identity.provider;
     extractedScope = identity.scope;
-    if (entry.targetProvider !== undefined && entry.targetProvider !== targetProvider) {
+    if (entry['targetProvider'] !== undefined && entry['targetProvider'] !== targetProvider) {
       throw new Error('Manual capacity targetProvider does not match poolId.');
     }
     if (targetProvider === 'antigravity') {
       const group = poolId.split(':')[2];
-      if (!ANTIGRAVITY_GROUPS.has(group)) throw new Error('Invalid Antigravity quota group.');
+      if (group === undefined || !ANTIGRAVITY_GROUPS.has(group)) throw new Error('Invalid Antigravity quota group.');
     }
   } else {
-    targetProvider = entry.targetProvider;
-    if (!['codex', 'claude', 'antigravity', 'other'].includes(targetProvider)) {
+    targetProvider = entry['targetProvider'];
+    if (targetProvider !== 'codex' && targetProvider !== 'claude' && targetProvider !== 'antigravity' && targetProvider !== 'other') {
       throw new Error('Invalid manual capacity targetProvider.');
     }
-    const localScope = entry.scope ?? topScope;
+    const localScope = entry['scope'] ?? topScope;
     if (!isScope(localScope)) throw new Error('Invalid manual capacity scope.');
     extractedScope = localScope;
     if (targetProvider === 'codex') {
-      const limitId = entry.limitId === undefined ? 'codex' : entry.limitId;
+      const limitId = entry['limitId'] === undefined ? 'codex' : entry['limitId'];
       if (!isScope(limitId)) throw new Error('Invalid Codex limitId.');
       poolId = `codex-chatgpt:${localScope}:${limitId}`;
     } else if (targetProvider === 'claude') {
       poolId = `claude-subscription:${localScope}`;
     } else if (targetProvider === 'antigravity') {
-      if (!ANTIGRAVITY_GROUPS.has(entry.group)) throw new Error('Invalid Antigravity quota group.');
-      poolId = `antigravity:${localScope}:${entry.group}`;
+      const group = entry['group'];
+      if (typeof group !== 'string' || !ANTIGRAVITY_GROUPS.has(group)) throw new Error('Invalid Antigravity quota group.');
+      poolId = `antigravity:${localScope}:${group}`;
     } else {
       poolId = `manual:${localScope}`;
     }
   }
 
-  if (!Array.isArray(entry.windows) || entry.windows.length === 0) {
+  const rows = arraySchema.safeParse(entry['windows']).data;
+  if (!rows || rows.length === 0) {
     throw new Error('Manual capacity requires at least one window reading.');
   }
-  const allowedWindows = CANONICAL_WINDOWS[targetProvider];
-  const seenWindows = new Set();
+  const allowedWindows = targetProvider === 'other' ? undefined : CANONICAL_WINDOWS[targetProvider];
+  const seenWindows = new Set<string>();
   const observations = [];
-  for (const row of entry.windows) {
-    if (!isObject(row)) throw new Error('Invalid manual capacity window entry.');
-    const win = row.window;
+  for (const value of rows) {
+    const row = recordSchema.safeParse(value).data;
+    if (!row) throw new Error('Invalid manual capacity window entry.');
+    const win = row['window'];
     if (typeof win !== 'string' || (allowedWindows ? !allowedWindows.has(win) : !CUSTOM_WINDOW_PATTERN.test(win))) {
       throw new Error(`Invalid canonical window name for ${targetProvider}: ${String(win)}`);
     }
@@ -214,10 +269,10 @@ function validateManualPool(entry, topScope, observedAt, source) {
     if (typeof remaining !== 'number' || !Number.isFinite(remaining) || remaining < 0 || remaining > 100) {
       throw new Error('Manual capacity remaining must be a number between 0 and 100.');
     }
-    const rawReset = row.resetsAt !== undefined ? row.resetsAt : row.resetAt;
+    const rawReset = row['resetsAt'] !== undefined ? row['resetsAt'] : row['resetAt'];
     let resetAt;
     if (rawReset !== undefined && rawReset !== null) {
-      if (!Number.isSafeInteger(rawReset) || rawReset <= observedAt || rawReset > 8.64e15) {
+      if (typeof rawReset !== 'number' || !Number.isSafeInteger(rawReset) || rawReset <= observedAt || rawReset > 8.64e15) {
         throw new Error('Manual capacity resetsAt must be an integer timestamp after observedAt.');
       }
       resetAt = rawReset;
@@ -234,43 +289,42 @@ function validateManualPool(entry, topScope, observedAt, source) {
   }
 
   const identity = describePoolIdentity(poolId);
-  const pool = {
+  const pool: Pool = {
     id: poolId,
     windows: [...seenWindows],
   };
-  const name = displayPoolName(poolId, entry.name);
+  const name = displayPoolName(poolId, entry['name']);
   if (name !== undefined) pool.name = name;
-  const subscription = printableLabel(entry.subscription) ?? identity.subscription;
+  const subscription = printableLabel(entry['subscription']) ?? identity.subscription;
   if (subscription !== undefined) pool.subscription = subscription;
   return { pool, observations, extractedScope };
 }
 
-function validateManualCapacity(input, now) {
-  if (!isObject(input) || input.version !== 1) {
+function validateManualCapacity(value: unknown, now: number) {
+  const input = recordSchema.safeParse(value).data;
+  if (input?.['version'] !== 1) {
     throw new Error('Invalid manual capacity evidence.');
   }
   const { observedAt } = input;
   if (!isTime(observedAt, now)) {
     throw new Error('Invalid manual capacity observedAt.');
   }
-  const source = input.source === undefined ? 'user' : input.source;
-  if (!VALID_SOURCES.has(source)) {
+  const source = input['source'] === undefined ? 'user' : input['source'];
+  if (source !== 'telemetry' && source !== 'user') {
     throw new Error('Invalid manual capacity source.');
   }
-  if (input.scope !== undefined && !isScope(input.scope)) {
+  if (input['scope'] !== undefined && !isScope(input['scope'])) {
     throw new Error('Invalid manual capacity scope.');
   }
-  const entries = Array.isArray(input.pools)
-    ? input.pools
-    : [{
-      poolId: input.poolId,
-      targetProvider: input.targetProvider,
-      scope: input.scope,
-      limitId: input.limitId,
-      group: input.group,
-      name: input.name,
-      subscription: input.subscription,
-      windows: input.windows,
+  const entries = arraySchema.safeParse(input['pools']).data ?? [{
+      poolId: input['poolId'],
+      targetProvider: input['targetProvider'],
+      scope: input['scope'],
+      limitId: input['limitId'],
+      group: input['group'],
+      name: input['name'],
+      subscription: input['subscription'],
+      windows: input['windows'],
     }];
   if (entries.length === 0) throw new Error('Manual capacity requires at least one pool.');
 
@@ -278,12 +332,12 @@ function validateManualCapacity(input, now) {
   const observations = [];
   const extractedScopes = new Set();
   for (const poolEntry of entries) {
-    const validated = validateManualPool(poolEntry, input.scope, observedAt, source);
+    const validated = validateManualPool(poolEntry, input['scope'], observedAt, source);
     pools.push(validated.pool);
     observations.push(...validated.observations);
     if (validated.extractedScope) extractedScopes.add(validated.extractedScope);
   }
-  const scope = input.scope ?? (extractedScopes.size === 1 ? [...extractedScopes][0] : undefined);
+  const scope = input['scope'] ?? (extractedScopes.size === 1 ? [...extractedScopes][0] : undefined);
   if (!isScope(scope)) {
     throw new Error('Manual capacity requires a valid scope token.');
   }
@@ -296,69 +350,56 @@ function validateManualCapacity(input, now) {
   };
 }
 
-function validateProviderInput(provider, input, now) {
-  if (!CAPACITY_PROVIDERS.includes(provider)) {
-    throw new Error(`Unsupported capacity provider: ${String(provider)}.`);
+function validateProviderInput(provider: unknown, input: unknown, now: number) {
+  if (!isProvider(provider)) {
+    throw new Error(`Unsupported capacity provider: ${formatValue(provider)}.`);
   }
   if (!Number.isSafeInteger(now) || now < 0) {
     throw new RangeError('Capacity store requires a valid clock.');
   }
-  if (provider === 'codex') {
-    const converted = codexCapacity(input, now);
-    return {
-      scope: input.subscription,
-      observedAt: input.observedAt,
-      maxAgeMs: converted.maxAgeMs,
-      pools: sanitizePools(converted.pools),
-      observations: sanitizeObservations(converted.observations),
-    };
-  }
-  if (provider === 'claude') {
-    const converted = claudeRoutingEvidence(input, now);
-    return {
-      scope: input.subscription,
-      observedAt: input.observedAt,
-      maxAgeMs: converted.maxAgeMs,
-      pools: sanitizePools(converted.pools),
-      observations: sanitizeObservations(converted.observations),
-    };
-  }
-  if (provider === 'antigravity') {
-    const converted = antigravityRoutingEvidence(input, now);
-    return {
-      scope: input.account,
-      observedAt: input.observedAt,
-      maxAgeMs: converted.maxAgeMs,
-      pools: sanitizePools(converted.pools),
-      observations: sanitizeObservations(converted.observations),
-    };
-  }
-  return validateManualCapacity(input, now);
+  if (provider === 'manual') return validateManualCapacity(input, now);
+  const convert = provider === 'codex' ? codexCapacity
+    : provider === 'claude' ? claudeRoutingEvidence : antigravityRoutingEvidence;
+  const converted = convert(input, now);
+  const record = recordSchema.safeParse(input).data;
+  const scope = record?.[provider === 'antigravity' ? 'account' : 'subscription'];
+  const observedAt = record?.['observedAt'];
+  if (!isScope(scope) || !isTime(observedAt, now)) throw new Error('Invalid provider capacity evidence.');
+  return {
+    scope, observedAt, maxAgeMs: converted.maxAgeMs,
+    pools: sanitizePools(converted.pools),
+    observations: sanitizeObservations(converted.observations),
+  };
 }
 
-function readStoredRecord(filePath, expectedProvider, expectedHash) {
+function readStoredRecord(filePath: string, expectedProvider?: string, expectedHash?: string): StoredCapacity {
   assertPrivateCapacityFile(filePath, false);
-  let parsed;
+  let value: unknown;
   try {
-    parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+    value = JSON.parse(readFileSync(filePath, 'utf8'));
   } catch {
     throw new Error('Invalid persisted dashboard capacity JSON.');
   }
-  if (!isObject(parsed) || parsed.version !== 1 || parsed.provider !== expectedProvider
-    || !isScope(parsed.scope) || hashScope(parsed.scope) !== expectedHash
-    || !Number.isSafeInteger(parsed.observedAt) || parsed.observedAt < 0
-    || !Array.isArray(parsed.pools) || !Array.isArray(parsed.observations)) {
+  const parsed = recordSchema.safeParse(value).data;
+  const { version, provider, scope, observedAt, maxAgeMs } = parsed ?? {};
+  const pools = arraySchema.safeParse(parsed?.['pools']).data;
+  const observations = arraySchema.safeParse(parsed?.['observations']).data;
+  if (version !== 1 || typeof provider !== 'string' || provider !== expectedProvider
+    || !isScope(scope) || hashScope(scope) !== expectedHash
+    || typeof observedAt !== 'number' || !Number.isSafeInteger(observedAt) || observedAt < 0
+    || !pools || !observations) {
     throw new Error('Invalid persisted dashboard capacity record.');
   }
-  return parsed;
+  return { ...parsed, version, provider, scope, observedAt, pools, observations,
+    ...(typeof maxAgeMs === 'number' ? { maxAgeMs } : {}) };
 }
 
-function capacityDirectory(store, create = false) {
+function capacityDirectory(store: string, create = false) {
   const root = privateDirectory(store, create);
   return root && privateDirectory(join(root, 'capacity'), create);
 }
 
-function pruneExpiredFiles(dir, now, excludeFileName = null) {
+function pruneExpiredFiles(dir: string, now: number, excludeFileName: string | null = null) {
   let pruned = 0;
   for (const name of readdirSync(dir).sort()) {
     if (name === excludeFileName) continue;
@@ -379,9 +420,10 @@ function pruneExpiredFiles(dir, now, excludeFileName = null) {
 }
 
 /** Validate, strip secrets, auto-prune >7d files, and atomically save one provider capacity record. */
-export function saveCapacity(store, provider, input, now = Date.now()) {
+export function saveCapacity(store: string, provider: string, input: unknown, now = Date.now()) {
   const validated = validateProviderInput(provider, input, now);
   const dir = capacityDirectory(store, true);
+  if (!dir) throw new Error('Unsafe dashboard directory.');
   const fileName = fileNameFor(provider, validated.scope);
   const filePath = join(dir, fileName);
   assertPrivateCapacityFile(filePath, true);
@@ -400,7 +442,7 @@ export function saveCapacity(store, provider, input, now = Date.now()) {
 }
 
 /** List persisted non-expired (<= 7d) capacity records without mutating disk. */
-export function listCapacity(store, now = Date.now()) {
+export function listCapacity(store: string, now = Date.now()) {
   const dir = capacityDirectory(store, false);
   if (!dir) return [];
   const records = [];
@@ -416,7 +458,7 @@ export function listCapacity(store, now = Date.now()) {
       continue;
     }
     if (record.observedAt > now || now - record.observedAt > CAPACITY_PRUNE_AGE_MS) continue;
-    const maxAgeMs = Number.isFinite(record.maxAgeMs) && record.maxAgeMs > 0
+    const maxAgeMs = record.maxAgeMs !== undefined && Number.isFinite(record.maxAgeMs) && record.maxAgeMs > 0
       ? record.maxAgeMs : CAPACITY_MAX_AGE_MS;
     records.push({
       ...record,
@@ -428,7 +470,7 @@ export function listCapacity(store, now = Date.now()) {
 }
 
 /** Read and merge all persisted non-expired (<= 7d) capacity records, or null when none exist. */
-export function readPersistedCapacity(store, now = Date.now()) {
+export function readPersistedCapacity(store: string, now = Date.now()) {
   const records = listCapacity(store, now);
   if (!records.length) return null;
   const merged = mergeCapacityEvidence(...records.map(record => ({ ...record, persisted: true })));
@@ -436,7 +478,7 @@ export function readPersistedCapacity(store, now = Date.now()) {
 }
 
 /** Clear matching persisted capacity records and auto-prune files older than 7 days. */
-export function clearCapacity(store, { provider, scope, all } = {}, now = Date.now()) {
+export function clearCapacity(store: string, { provider, scope, all }: ClearOptions = {}, now = Date.now()) {
   if (all) {
     if (provider !== undefined || scope !== undefined) {
       throw new Error('Cannot combine --all with --provider or --scope.');
@@ -445,8 +487,8 @@ export function clearCapacity(store, { provider, scope, all } = {}, now = Date.n
     if (provider === undefined && scope === undefined) {
       throw new Error('Specify --all, --provider, or --scope to clear capacity.');
     }
-    if (provider !== undefined && !CAPACITY_PROVIDERS.includes(provider)) {
-      throw new Error(`Unsupported capacity provider: ${String(provider)}.`);
+    if (provider !== undefined && !isProvider(provider)) {
+      throw new Error(`Unsupported capacity provider: ${formatValue(provider)}.`);
     }
     if (scope !== undefined && !isScope(scope)) {
       throw new Error('Invalid capacity scope token.');
@@ -454,7 +496,7 @@ export function clearCapacity(store, { provider, scope, all } = {}, now = Date.n
   }
   const dir = capacityDirectory(store, false);
   if (!dir) return { cleared: 0, pruned: 0 };
-  const targetHash = scope === undefined ? null : hashScope(scope);
+  const targetHash = isScope(scope) ? hashScope(scope) : null;
   let cleared = 0;
   let pruned = 0;
   for (const name of readdirSync(dir).sort()) {
@@ -480,7 +522,7 @@ export function clearCapacity(store, { provider, scope, all } = {}, now = Date.n
     }
     if (fileProvider === 'manual' && record.pools.length > 0) {
       const remainingPools = record.pools.filter(pool => {
-        const identity = describePoolIdentity(pool?.id);
+        const identity = describePoolIdentity(recordSchema.safeParse(pool).data?.['id']);
         const providerOk = provider === undefined || identity.provider === provider;
         const scopeOk = scope === undefined || identity.scope === scope;
         return !(providerOk && scopeOk);
@@ -489,8 +531,8 @@ export function clearCapacity(store, { provider, scope, all } = {}, now = Date.n
         if (remainingPools.length === 0 || now - record.observedAt > CAPACITY_PRUNE_AGE_MS) {
           unlinkSync(fullPath);
         } else {
-          const keptIds = new Set(remainingPools.map(pool => normalizePoolId(pool.id)));
-          const remainingObservations = record.observations.filter(obs => keptIds.has(normalizePoolId(obs?.poolId)));
+          const keptIds = new Set(remainingPools.map(pool => normalizePoolId(recordSchema.safeParse(pool).data?.['id'])));
+          const remainingObservations = record.observations.filter(obs => keptIds.has(normalizePoolId(recordSchema.safeParse(obs).data?.['poolId'])));
           writePrivate(fullPath, JSON.stringify({
             ...record,
             pools: remainingPools,
@@ -509,13 +551,13 @@ export function clearCapacity(store, { provider, scope, all } = {}, now = Date.n
   return { cleared, pruned };
 }
 
-function scopeKeyFor(poolId, source) {
+function scopeKeyFor(poolId: string, source: Record<string, unknown>) {
   const identity = describePoolIdentity(poolId);
   if (identity.provider !== 'other' && identity.scope) {
     return `${identity.provider}:${identity.scope}`;
   }
-  if (source?.provider && source?.scope) {
-    return `${source.provider}:${source.scope}`;
+  if (source['provider'] && source['scope']) {
+    return `${formatValue(source['provider'])}:${formatValue(source['scope'])}`;
   }
   return null;
 }
@@ -525,33 +567,34 @@ function scopeKeyFor(poolId, source) {
  * never throws on duplicates. Later overlay sources replace earlier persisted readings
  * for the same (provider, scope).
  */
-export function mergeCapacityEvidence(...sources) {
-  const poolsById = new Map();
-  let observations = [];
-  const reservations = [];
-  const usage = [];
+export function mergeCapacityEvidence(...sources: unknown[]): MergedCapacity {
+  const poolsById = new Map<string, Sourced<Pool>>();
+  let observations: Sourced<PoolRecord>[] = [];
+  const reservations: PoolRecord[] = [];
+  const usage: PoolRecord[] = [];
   let maxAgeMs;
 
-  for (const source of sources) {
-    if (!isObject(source)) continue;
-    if (Number.isFinite(source.maxAgeMs) && source.maxAgeMs > 0) maxAgeMs = source.maxAgeMs;
-    const isPersisted = source.persisted === true;
-    const isOverlay = source.overlay === true;
-    const rawPools = Array.isArray(source.pools) ? source.pools : [];
-    const rawObservations = Array.isArray(source.observations) ? source.observations : [];
+  for (const value of sources) {
+    const source = recordSchema.safeParse(value).data;
+    if (!source) continue;
+    if (typeof source['maxAgeMs'] === 'number' && Number.isFinite(source['maxAgeMs']) && source['maxAgeMs'] > 0) maxAgeMs = source['maxAgeMs'];
+    const isPersisted = source['persisted'] === true;
+    const isOverlay = source['overlay'] === true;
+    const rawPools = (arraySchema.safeParse(source['pools']).data ?? []).map(value => recordSchema.safeParse(value).data);
+    const rawObservations = (arraySchema.safeParse(source['observations']).data ?? []).map(value => recordSchema.safeParse(value).data);
 
     const sourceScopeKeys = new Set();
-    if (source.provider && source.scope && source.provider !== 'manual') {
-      sourceScopeKeys.add(`${source.provider}:${source.scope}`);
+    if (source['provider'] && source['scope'] && source['provider'] !== 'manual') {
+      sourceScopeKeys.add(`${formatValue(source['provider'])}:${formatValue(source['scope'])}`);
     }
     for (const pool of rawPools) {
-      if (typeof pool?.id !== 'string' || !pool.id) continue;
-      const key = scopeKeyFor(pool.id, source);
+      if (typeof pool?.['id'] !== 'string' || !pool['id']) continue;
+      const key = scopeKeyFor(pool['id'], source);
       if (key) sourceScopeKeys.add(key);
     }
     for (const obs of rawObservations) {
-      if (typeof obs?.poolId !== 'string' || !obs.poolId) continue;
-      const key = scopeKeyFor(obs.poolId, source);
+      if (typeof obs?.['poolId'] !== 'string' || !obs['poolId']) continue;
+      const key = scopeKeyFor(obs['poolId'], source);
       if (key) sourceScopeKeys.add(key);
     }
 
@@ -566,71 +609,66 @@ export function mergeCapacityEvidence(...sources) {
     }
 
     for (const rawPool of rawPools) {
-      if (!isObject(rawPool) || typeof rawPool.id !== 'string' || !rawPool.id.trim()) continue;
-      const id = normalizePoolId(rawPool.id);
+      if (typeof rawPool?.['id'] !== 'string' || !rawPool['id'].trim()) continue;
+      const id = normalizePoolId(rawPool['id']);
       const identity = describePoolIdentity(id);
       const existing = poolsById.get(id);
-      const incomingWindows = Array.isArray(rawPool.windows)
-        ? rawPool.windows.filter(w => typeof w === 'string' && w.trim()) : [];
-      const mergedWindows = [...new Set([...(existing?.pool.windows ?? []), ...incomingWindows])];
-      const pool = {
-        ...(existing?.pool ?? {}),
+      const incomingWindows = (arraySchema.safeParse(rawPool['windows']).data ?? []).filter((w): w is string => typeof w === 'string' && Boolean(w.trim()));
+      const mergedWindows = [...new Set([...(existing?.value.windows ?? []), ...incomingWindows])];
+      const pool: Pool = {
+        ...(existing?.value ?? {}),
         id,
       };
       if (mergedWindows.length > 0) pool.windows = mergedWindows;
-      else if (existing?.pool.windows) pool.windows = existing.pool.windows;
-      const resolvedName = displayPoolName(id, rawPool.name) ?? existing?.pool.name ?? identity.name;
+      else if (existing?.value.windows) pool.windows = existing.value.windows;
+      const resolvedName = displayPoolName(id, rawPool['name']) ?? existing?.value.name ?? identity.name;
       if (resolvedName !== undefined) pool.name = resolvedName;
-      const resolvedSub = printableLabel(rawPool.subscription) ?? existing?.pool.subscription ?? identity.subscription;
+      const resolvedSub = printableLabel(rawPool['subscription']) ?? existing?.value.subscription ?? identity.subscription;
       if (resolvedSub !== undefined) pool.subscription = resolvedSub;
-      if (typeof rawPool.sharedPoolId === 'string' && rawPool.sharedPoolId.trim()) {
-        pool.sharedPoolId = normalizePoolId(rawPool.sharedPoolId);
+      if (typeof rawPool['sharedPoolId'] === 'string' && rawPool['sharedPoolId'].trim()) {
+        pool.sharedPoolId = normalizePoolId(rawPool['sharedPoolId']);
       }
-      if (typeof rawPool.parentPoolId === 'string' && rawPool.parentPoolId.trim()) {
-        pool.parentPoolId = normalizePoolId(rawPool.parentPoolId);
+      if (typeof rawPool['parentPoolId'] === 'string' && rawPool['parentPoolId'].trim()) {
+        pool.parentPoolId = normalizePoolId(rawPool['parentPoolId']);
       }
       poolsById.set(id, {
-        pool,
+        value: pool,
         scopeKey: scopeKeyFor(id, source),
         fromPersisted: existing ? (existing.fromPersisted && isPersisted) : isPersisted,
       });
     }
 
     for (const obs of rawObservations) {
-      if (!isObject(obs) || typeof obs.poolId !== 'string' || !obs.poolId.trim()) continue;
-      const normalized = { ...obs, poolId: normalizePoolId(obs.poolId) };
+      if (typeof obs?.['poolId'] !== 'string' || !obs['poolId'].trim()) continue;
+      const normalized = { ...obs, poolId: normalizePoolId(obs['poolId']) };
       observations.push({
-        obs: normalized,
+        value: normalized,
         scopeKey: scopeKeyFor(normalized.poolId, source),
         fromPersisted: isPersisted,
       });
     }
 
-    if (Array.isArray(source.reservations)) {
-      for (const hold of source.reservations) {
-        if (!isObject(hold) || typeof hold.poolId !== 'string') continue;
-        reservations.push({ ...hold, poolId: normalizePoolId(hold.poolId) });
-      }
-    }
-    if (Array.isArray(source.usage)) {
-      for (const entry of source.usage) {
-        if (!isObject(entry) || typeof entry.poolId !== 'string') continue;
-        usage.push({ ...entry, poolId: normalizePoolId(entry.poolId) });
+    for (const [key, target] of Object.entries({ reservations, usage })) {
+      for (const value of arraySchema.safeParse(source[key]).data ?? []) {
+        const record = recordSchema.safeParse(value).data;
+        if (typeof record?.['poolId'] === 'string') {
+          target.push({ ...record, poolId: normalizePoolId(record['poolId']) });
+        }
       }
     }
   }
 
   const seenObs = new Set();
   const dedupedObservations = [];
-  for (const { obs } of observations) {
-    const key = JSON.stringify([obs.poolId, obs.window, obs.source, obs.observedAt, obs.remaining, obs.unit, obs.resetAt ?? null, obs.expiresAt ?? null]);
+  for (const { value: obs } of observations) {
+    const key = JSON.stringify([obs.poolId, obs['window'], obs['source'], obs['observedAt'], obs['remaining'], obs['unit'], obs['resetAt'] ?? null, obs['expiresAt'] ?? null]);
     if (seenObs.has(key)) continue;
     seenObs.add(key);
     dedupedObservations.push(obs);
   }
 
-  const result = {
-    pools: [...poolsById.values()].map(entry => entry.pool),
+  const result: MergedCapacity = {
+    pools: [...poolsById.values()].map(entry => entry.value),
     observations: dedupedObservations,
     maxAgeMs: maxAgeMs ?? CAPACITY_MAX_AGE_MS,
   };

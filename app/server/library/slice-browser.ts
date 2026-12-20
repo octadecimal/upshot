@@ -1,14 +1,34 @@
 import { readFileSync as readTemplate } from "node:fs";
 import { parseArgs } from "node:util";
-import { loadPlans } from "../plans/cli.mjs";
-import { statusSlices } from "../plans/plan-queries.mjs";
-import { checkPlanDocs, parsePlans, sliceFields } from "../plans/plan-status.mjs";
-import { parseAuthorizedOnUtc, prSetKey } from "./plan-history.mjs";
+import { join } from 'node:path';
 
-const template = new URL("./slice-browser.html", import.meta.url);
-const assets = new URL("../../assets/slice-browser/", import.meta.url);
+import { checkPlanDocs, loadPlans, parsePlans, sliceFields, statusSlices, type ResolvedDependency } from '../plan-tools/index.ts';
+import { errorMessage } from './input.ts';
+import { pluginRoot } from './layout.ts';
+import { parseAuthorizedOnUtc, prSetKey, type PlanHistory } from './plan-history.ts';
+import { sliceViewCode } from "./slice-view-code.ts";
+import type { LoadedPlans } from './plan-source.ts';
 
-export function earliestIso(values) {
+const template = join(pluginRoot, 'tools', 'dashboard', 'slice-browser.html');
+const assets = join(pluginRoot, 'assets', 'slice-browser');
+
+interface SliceOptions {
+  project?: string | undefined;
+  githubRepo?: string | undefined;
+  history?: { plans: Map<string, PlanHistory> } | null | undefined;
+}
+interface SliceCompletion {
+  state: string;
+  mergedAt: string | null;
+}
+export type SliceSnapshot = ReturnType<typeof buildSliceSnapshot>;
+
+interface GraphSlice {
+  ref: string;
+  dependsOn: readonly { target?: string | null | undefined; resolved: boolean }[];
+}
+
+export function earliestIso(values: readonly unknown[]) {
   let bestMs = Infinity;
   let bestIso = null;
   for (const value of values) {
@@ -23,7 +43,7 @@ export function earliestIso(values) {
   return bestIso;
 }
 
-export function latestIso(values) {
+export function latestIso(values: readonly unknown[]) {
   let bestMs = -Infinity;
   let bestIso = null;
   for (const value of values) {
@@ -38,7 +58,7 @@ export function latestIso(values) {
   return bestIso;
 }
 
-export function computePlanCompletedAt(planState, planSlices, planHist = null) {
+export function computePlanCompletedAt(planState: unknown, planSlices: readonly SliceCompletion[], planHist: PlanHistory | null = null) {
   if (!planHist || typeof planHist !== "object") return null;
   if (
     planState === "complete"
@@ -62,12 +82,12 @@ export function computePlanCompletedAt(planState, planSlices, planHist = null) {
   return latestIso([...mergedSlices.map((slice) => slice.mergedAt), planHist.anchorAllMergedAt]);
 }
 
-function describeSlice(lines, line) {
+function describeSlice(lines: readonly string[], line: number) {
   const body = [];
   let afterFields = false;
   for (let index = line - 1; index < lines.length; index += 1) {
     const text = lines[index];
-    if (/^#{1,3}\s/.test(text)) break;
+    if (text === undefined || /^#{1,3}\s/.test(text)) break;
     if (text.trim() === "") afterFields = true;
     if (afterFields) body.push(text);
   }
@@ -79,7 +99,7 @@ function describeSlice(lines, line) {
 }
 
 /** Build one read-only project snapshot from the same parser and readiness query as the plans commands. */
-export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, history } = {}) {
+export function buildSliceSnapshot({ indexText, plans }: LoadedPlans, { project, githubRepo, history }: SliceOptions = {}) {
   if (githubRepo !== undefined && !/^[\w-]+\/[\w.-]+$/.test(githubRepo)) {
     throw new Error("Expected --github-repo OWNER/REPO.");
   }
@@ -87,11 +107,11 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, 
   const sections = new Map(plans.map(({ name, text }) => [name, text.split(/\r?\n/)]));
   const options = { fields: sliceFields(indexText).fields };
   const parsed = parsePlans(plans, options);
-  const slices = statusSlices(parsed, undefined, { dependencyTargets: true }).map((row) => {
+  const slices = (statusSlices(parsed, undefined, { dependencyTargets: true }) ?? []).map((row) => {
     const { id, ref, heading, anchor, state, authorizedOn, prs, gates, merge } = row.slice;
     const path = "docs/plans/" + row.plan;
-    const planHist = history?.plans?.get(row.plan) ?? null;
-    const sliceHist = planHist?.slices?.get(id) ?? null;
+    const planHist = history?.plans.get(row.plan) ?? null;
+    const sliceHist = planHist?.slices.get(id) ?? null;
     const validPrs = prs.filter((number) => Number.isSafeInteger(number) && number > 0);
     const authorizedAt = state === "proposed"
       ? null
@@ -101,18 +121,18 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, 
       : (sliceHist?.startedAt ?? null);
     // Use the highest positive integer PR number when a merged slice lists multiple PRs.
     const mergePr = state === "merged" && validPrs.length > 0
-      ? validPrs.reduce((highest, n) => (n > highest ? n : highest), validPrs[0])
+      ? Math.max(...validPrs)
       : null;
     const mergedAt = state === "merged" && validPrs.length > 0
-      ? (sliceHist?.mergedByPrSet?.get(prSetKey(validPrs)) ?? null)
+      ? (sliceHist?.mergedByPrSet.get(prSetKey(validPrs)) ?? null)
       : null;
     return {
       id, ref, state, authorizedOn, gates, merge, path, anchor, plan: row.plan,
       title: heading.replace(/^(?:Slice \S+|\d+[a-z]?\.)(?:\s*[:—–-])?\s*/, "") || heading,
-      summary: describeSlice(sections.get(row.plan), row.slice.line),
+      summary: describeSlice(sections.get(row.plan) ?? [], row.slice.line),
       planUrl: github === null ? null : github + "/blob/HEAD/docs/plans/" + encodeURIComponent(row.plan) + "#" + encodeURIComponent(anchor),
-      prs: prs.map((number) => ({ number, url: github === null ? null : github + "/pull/" + number })),
-      dependsOn: row.dependsOn,
+      prs: prs.map((number) => ({ number, url: github === null ? null : github + "/pull/" + String(number) })),
+      dependsOn: row.dependsOn.map((dependency): ResolvedDependency => dependency),
       ready: row.ready,
       authorizedAt,
       startedAt,
@@ -122,8 +142,9 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, 
   });
   const groups = parsed.map((planInfo) => {
     const { name, state } = planInfo;
-    const title = sections.get(name).find((line) => line.startsWith("# "))?.slice(2).trim() || name;
-    const planHist = history?.plans?.get(name) ?? null;
+    const heading = sections.get(name)?.find((line) => line.startsWith("# "))?.slice(2).trim();
+    const title = heading === undefined || heading === "" ? name : heading;
+    const planHist = history?.plans.get(name) ?? null;
     const planSlices = slices.filter((slice) => slice.plan === name);
     const planState = state ?? null;
     const startedAt = earliestIso([
@@ -134,7 +155,7 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, 
     return { name, title, state: planState, startedAt, completedAt };
   });
   return {
-    project: project || "",
+    project: project ?? "",
     plans: groups,
     slices,
     problems: checkPlanDocs(indexText, plans, options).problems,
@@ -143,45 +164,49 @@ export function buildSliceSnapshot({ indexText, plans }, { project, githubRepo, 
 }
 
 /** In finish order, every slice appears after the dependencies reachable from it. */
-function finishOrder(refs, adjacency) {
+function finishOrder(refs: string[], adjacency: Map<string, Set<string>>) {
   const seen = new Set();
   const ordered = [];
   for (const start of refs) {
     if (seen.has(start)) continue;
     seen.add(start);
-    const stack = [[start, adjacency.get(start).values()]];
+    const stack: [string, SetIterator<string>][] = [[start, (adjacency.get(start) ?? new Set<string>()).values()]];
     while (stack.length) {
-      const [ref, next] = stack.at(-1);
+      const frame = stack.at(-1);
+      if (!frame) break;
+      const [ref, next] = frame;
       const step = next.next();
       if (step.done) {
         ordered.push(ref);
         stack.pop();
       } else if (!seen.has(step.value)) {
         seen.add(step.value);
-        stack.push([step.value, adjacency.get(step.value).values()]);
+        stack.push([step.value, (adjacency.get(step.value) ?? new Set<string>()).values()]);
       }
     }
   }
   return ordered;
 }
 
-function layoutGraph(slices) {
+function layoutGraph(slices: readonly GraphSlice[]) {
   const refs = slices.map(({ ref }) => ref);
-  const forward = new Map(refs.map((ref) => [ref, new Set()]));
-  const reverse = new Map(refs.map((ref) => [ref, new Set()]));
+  const forward = new Map(refs.map((ref) => [ref, new Set<string>()]));
+  const reverse = new Map(refs.map((ref) => [ref, new Set<string>()]));
   const edges = [];
   for (const slice of slices) {
     for (const { target, resolved } of slice.dependsOn) {
-      if (!forward.has(target) || reverse.get(slice.ref).has(target)) continue;
-      forward.get(target).add(slice.ref);
-      reverse.get(slice.ref).add(target);
+      const outgoing = target == null ? undefined : forward.get(target);
+      const incoming = reverse.get(slice.ref);
+      if (target == null || !outgoing || !incoming || incoming.has(target)) continue;
+      outgoing.add(slice.ref);
+      incoming.add(target);
       edges.push({ from: target, to: slice.ref, resolved });
     }
   }
 
   // Collapse cycles before assigning depth, then keep their member slices individually selectable.
-  const owner = new Map();
-  const components = [];
+  const owner = new Map<string, number>();
+  const components: { members: string[]; depth: number }[] = [];
   for (const ref of finishOrder(refs, forward).reverse()) {
     if (owner.has(ref)) continue;
     const members = [ref];
@@ -189,7 +214,7 @@ function layoutGraph(slices) {
     components.push({ members, depth: 0 });
     owner.set(ref, index);
     for (const member of members) {
-      for (const prior of reverse.get(member)) {
+      for (const prior of reverse.get(member) ?? []) {
         if (owner.has(prior)) continue;
         owner.set(prior, index);
         members.push(prior);
@@ -199,23 +224,26 @@ function layoutGraph(slices) {
 
   const cycles = [];
   for (const [index, { members, depth }] of components.entries()) {
-    if (members.length > 1 || forward.get(members[0]).has(members[0])) cycles.push(members);
+    if (members.length > 1 || members.some(member => forward.get(member)?.has(member))) cycles.push(members);
     for (const ref of members) {
-      for (const next of forward.get(ref)) {
+      for (const next of forward.get(ref) ?? []) {
         const target = owner.get(next);
-        if (target !== index) components[target].depth = Math.max(components[target].depth, depth + 1);
+        const component = target === undefined ? undefined : components[target];
+        if (component && target !== index) component.depth = Math.max(component.depth, depth + 1);
       }
     }
   }
 
-  const columns = [];
+  const columns: string[][] = [];
   const independent = [];
   for (const slice of slices) {
     const ref = slice.ref;
-    if (reverse.get(ref).size === 0 && forward.get(ref).size === 0) {
+    if (reverse.get(ref)?.size === 0 && forward.get(ref)?.size === 0) {
       independent.push(ref);
     } else {
-      const depth = components[owner.get(ref)].depth;
+      const index = owner.get(ref);
+      const depth = index === undefined ? undefined : components[index]?.depth;
+      if (depth === undefined) continue;
       columns[depth] ??= [];
       columns[depth].push(ref);
     }
@@ -224,22 +252,24 @@ function layoutGraph(slices) {
 }
 
 /** Embed one snapshot for the existing companion. Escaping prevents data from ending the script element. */
-export function renderSliceBrowser(snapshot) {
+export function renderSliceBrowser(snapshot: unknown) {
+  const code = sliceViewCode;
+  if (code === null) throw new Error("Build Upshot before rendering the standalone slice browser.");
   const payload = JSON.stringify(snapshot).replace(/[<>&]/g, (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
   return readTemplate(template, "utf8")
-    .replace("<!-- SLICE_STYLE -->", () => readTemplate(new URL("slice-view.css", assets), "utf8"))
-    .replace("<!-- SLICE_VIEW -->", () => readTemplate(new URL("slice-view.js", assets), "utf8"))
+    .replace("<!-- SLICE_STYLE -->", () => readTemplate(join(assets, "slice-view.css"), "utf8"))
+    .replace("<!-- SLICE_VIEW -->", () => code)
     .replace("<!-- SLICE_SNAPSHOT -->", () => payload);
 }
 
-export function runSliceBrowser(args, root = process.cwd()) {
+export function runSliceBrowser(args: readonly string[], root = process.cwd()) {
   try {
-    const { values } = parseArgs({ args, options: { project: { type: "string" }, "github-repo": { type: "string" } } });
+    const { values } = parseArgs({ args: [...args], options: { project: { type: "string" }, "github-repo": { type: "string" } } });
     const loaded = loadPlans(root);
-    if (loaded.error !== undefined) throw new Error(loaded.error);
+    if ("error" in loaded) throw new Error(loaded.error);
     const snapshot = buildSliceSnapshot(loaded, { project: values.project, githubRepo: values["github-repo"] });
     return { code: 0, stdout: renderSliceBrowser(snapshot), stderr: "" };
   } catch (error) {
-    return { code: 2, stdout: "", stderr: error.message + "\nUsage: upshot dashboard slices [--project NAME] [--github-repo OWNER/REPO]" };
+    return { code: 2, stdout: "", stderr: errorMessage(error) + "\nUsage: upshot dashboard slices [--project NAME] [--github-repo OWNER/REPO]" };
   }
 }

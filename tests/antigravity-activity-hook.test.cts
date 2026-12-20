@@ -343,7 +343,7 @@ test('multi-turn PreInvocation throttle, model backfill, >1h heartbeat preservat
 
   const { readObservations } = await import('../tools/dashboard/observations.mjs');
   const { openRegistry } = await import('../tools/dashboard/registry.mjs');
-  const { buildDashboardSnapshot } = await import('../tools/dashboard/snapshot.mjs');
+  const { buildDashboardSnapshot } = await import('../dist/cli.mjs');
 
   const t0 = Date.parse('2026-12-18T12:00:00Z');
   const convA = 'raw-antigravity-conv-id-alpha';

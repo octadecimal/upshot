@@ -12,13 +12,13 @@ type Scope = 'personal' | 'project';
 type Strategy = z.infer<typeof strategySchema>;
 export type RouteFilter = z.infer<typeof filterSchema>;
 export interface RouteLimits { allowMetered?: boolean; maxCost?: { amount: number; currency: string }; requireCapacity?: boolean }
-interface SharedPreferences { pin?: RouteFilter; allow?: RouteFilter[]; prefer?: RouteFilter[]; strategy?: Strategy }
+export interface SharedPreferences { pin?: RouteFilter; allow?: RouteFilter[]; prefer?: RouteFilter[]; strategy?: Strategy }
 export type ScopedPreferences = SharedPreferences & { override?: (SharedPreferences & { expiresAt: number }) | null };
 export type SelectorPreferences = Partial<Record<'task' | Scope, ScopedPreferences>>;
 type StoredPreferences = ScopedPreferences & { limits?: RouteLimits };
 type Session = StoredPreferences & { loosenLimits?: boolean };
 type StoredLayers = [Scope, StoredPreferences | null][];
-interface MergeNote { code: string; scope?: Scope; field?: string }
+export interface MergeNote { code: string; scope?: Scope; field?: string }
 interface ReadOptions { home?: string | undefined; projectRoot?: string | undefined }
 
 export const PROJECT_PREFERENCES_FILE = '.upshot-routing.json';

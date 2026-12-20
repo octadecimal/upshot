@@ -3,19 +3,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import {
-  buildScopedGraph,
-  computeDependencyChain,
-  computePlanProgress,
-  describeSliceTag,
-  filterSlices,
-  groupBoardLanes,
-  mountSliceView,
-} from '../assets/slice-browser/slice-view.js';
-import { buildSliceSnapshot, renderSliceBrowser } from '../tools/dashboard/slice-browser.mjs';
+import { buildSliceSnapshot, renderSliceBrowser, sliceViewCode } from '../dist/cli.mjs';
 import { loadPlans } from '../tools/plans/cli.mjs';
 
-const sliceViewPath = fileURLToPath(new URL('../assets/slice-browser/slice-view.js', import.meta.url));
+const codeUrl = 'data:text/javascript;base64,' + Buffer.from(sliceViewCode, 'utf8').toString('base64');
+const {
+  buildScopedGraph, computeDependencyChain, computePlanProgress, describeSliceTag, filterSlices,
+  groupBoardLanes, matchesSliceQuery, mountSliceView, normalizeSliceSnapshot,
+} = await import(codeUrl);
+
 const sliceCssPath = fileURLToPath(new URL('../assets/slice-browser/slice-view.css', import.meta.url));
 const fixtureRepo = fileURLToPath(new URL('./fixtures/slice-browser/', import.meta.url));
 
@@ -339,7 +335,7 @@ test('slice-view.js exports mountSliceView and helpers without a DOM and stays z
   assert.equal(typeof buildScopedGraph, 'function');
   assert.equal(typeof computeDependencyChain, 'function');
 
-  const source = readFileSync(sliceViewPath, 'utf8');
+  const source = sliceViewCode;
   assert.doesNotMatch(source, /\bimport\b/, 'slice-view.js must stay zero-import for standalone embedding');
   assert.doesNotMatch(source, /\bfetch\s*\(/, 'slice-view.js must not call fetch');
   assert.doesNotMatch(source, /<\/script/i, 'slice-view.js must contain no closing script literal');

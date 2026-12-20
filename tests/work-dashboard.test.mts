@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
-import { resolveDisabledFilterConfigArgs } from '../tools/dashboard/plan-source.mjs';
-import { inspectProjectWorktrees, MAX_WORKTREES, parseWorktreePorcelainZ } from '../tools/dashboard/worktrees.mjs';
+import { buildDashboardSnapshot } from '../dist/cli.mjs';
+import { resolveDisabledFilterConfigArgs } from '../dist/cli.mjs';
+import { inspectProjectWorktrees, MAX_WORKTREES, parseWorktreePorcelainZ } from '../dist/cli.mjs';
 
-import { canonicalPath, linkedWorktreeKey, openRegistry } from '../tools/dashboard/registry.mjs';
-import { runDashboard } from '../tools/dashboard/cli.mjs';
+import { canonicalPath, linkedWorktreeKey, openRegistry } from '../dist/cli.mjs';
+import { runDashboard } from '../dist/cli.mjs';
 
 function runGit(cwd, args, { input, env } = {}) {
   const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));

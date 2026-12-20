@@ -8,10 +8,10 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { reconcileAssignment, routeAssignments } from '../tools/routing/assignments.mjs';
-import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../tools/dashboard/hooks-config.mjs';
-import { mergeAttempt, publishObservation, readObservations, sanitizeAttempt } from '../tools/dashboard/observations.mjs';
-import { openRegistry } from '../tools/dashboard/registry.mjs';
-import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
+import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../dist/cli.mjs';
+import { mergeAttempt, publishObservation, readObservations, sanitizeAttempt } from '../dist/cli.mjs';
+import { openRegistry } from '../dist/cli.mjs';
+import { buildDashboardSnapshot } from '../dist/cli.mjs';
 
 const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
 

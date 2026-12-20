@@ -272,7 +272,7 @@ test('multi-turn lifecycle, missed-Stop cancellation, concurrent sessions, priva
 
   const { readObservations } = await import('../tools/dashboard/observations.mjs');
   const { openRegistry } = await import('../tools/dashboard/registry.mjs');
-  const { buildDashboardSnapshot } = await import('../tools/dashboard/snapshot.mjs');
+  const { buildDashboardSnapshot } = await import('../dist/cli.mjs');
 
   const t0 = Date.parse('2026-12-18T12:00:00Z');
   const sessionA = 'raw-claude-session-id-alpha';

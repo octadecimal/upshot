@@ -8,6 +8,7 @@
     { "path": "client" },
     { "path": "client/service-worker" },
     { "path": "build" },
+    { "path": "slice-view" },
     { "path": "tests" }
   ]
 }

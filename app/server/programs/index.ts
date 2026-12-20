@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, type ExecFileSyncOptions, execFileSync, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -219,4 +219,56 @@ function endTree(child: ChildProcess, folder: string): void {
   const killer = spawn(windowsProgram("taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { cwd: folder, stdio: "ignore", windowsHide: true });
   killer.once("error", () => { child.kill(); });
   killer.once("exit", (code) => { if (code !== 0) child.kill(); });
+}
+
+
+export interface GitOptions {
+  maxBuffer?: number;
+  timeout?: number;
+}
+
+const OFFLINE_GIT = [
+  "--no-optional-locks",
+  "-c", "core.fsmonitor=false",
+  "-c", "protocol.allow=never",
+  "-c", "core.pager=cat",
+];
+const GIT_BUFFER = 32 * 1024 * 1024;
+
+function gitEnvironment(offline: boolean): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
+  if (offline) {
+    env["GIT_NO_LAZY_FETCH"] = "1";
+    env["GIT_OPTIONAL_LOCKS"] = "0";
+    env["GIT_TERMINAL_PROMPT"] = "0";
+  }
+  return env;
+}
+
+function gitOptions(input: Buffer | undefined, options: GitOptions): ExecFileSyncOptions {
+  const { maxBuffer = GIT_BUFFER, timeout } = options;
+  return {
+    env: gitEnvironment(true),
+    ...(input === undefined ? {} : { input }),
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
+    windowsHide: true,
+    maxBuffer,
+    ...(timeout !== undefined && Number.isFinite(timeout) && timeout > 0 ? { timeout } : {}),
+  };
+}
+
+/** Reads a local Git checkout with filters supplied by the caller and network protocols disabled. */
+export function runGitText(root: string, args: readonly string[], config: readonly string[] = [], options: GitOptions = {}): string {
+  return execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(undefined, options), encoding: "utf8" });
+}
+
+export function runGitBuffer(root: string, args: readonly string[], input?: Buffer, config: readonly string[] = [], options: GitOptions = {}): Buffer {
+  return execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(input, options), encoding: "buffer" });
+}
+
+/** Identifies the registration root using only Git's checkout metadata. */
+export function gitRegistrationRoot(path: string): string {
+  return execFileSync("git", ["-C", path, "rev-parse", "--show-toplevel"], {
+    env: gitEnvironment(false), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true,
+  });
 }

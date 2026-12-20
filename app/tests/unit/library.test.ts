@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,9 +8,7 @@ import { after, test } from "node:test";
 
 import { z } from "zod";
 
-import { readObservations } from "../../../tools/dashboard/observations.mjs";
-import { openRegistry } from "../../../tools/dashboard/registry.mjs";
-import { buildDashboardInsights, buildDashboardSnapshot } from "../../../tools/dashboard/snapshot.mjs";
+import { buildDashboardInsights, buildDashboardSnapshot, openRegistry, readObservations, runDashboard } from "../../server/library/index.ts";
 
 const home = realpathSync.native(mkdtempSync(join(tmpdir(), "upshot-library-")));
 after(() => { rmSync(home, { recursive: true, force: true }); });
@@ -18,15 +16,22 @@ const root = join(home, "atlas");
 mkdirSync(root);
 execFileSync("git", ["init", "-q", root]);
 const registry = openRegistry(home);
-const project = z.object({ id: z.string(), name: z.string(), path: z.string() }).parse(registry.register(root, "Atlas"));
-const COMMAND = join(import.meta.dirname, "..", "..", "..", "tools", "upshot.mjs");
+const project = registry.register(root, "Atlas");
+const oldHome = process.env["HOME"];
+const oldProfile = process.env["USERPROFILE"];
+process.env["HOME"] = home;
+process.env["USERPROFILE"] = home;
+after(() => {
+  if (oldHome === undefined) delete process.env["HOME"];
+  else process.env["HOME"] = oldHome;
+  if (oldProfile === undefined) delete process.env["USERPROFILE"];
+  else process.env["USERPROFILE"] = oldProfile;
+});
 
 function publish(run: string, ...options: string[]) {
-  return spawnSync(
-    process.execPath,
-    [COMMAND, "dashboard", "publish", "--project", project.id, "--run", run, "--id", "backfill", "--attempt", "a1", "--state", "started", ...options],
-    { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } },
-  );
+  return runDashboard([
+    "publish", "--project", project.id, "--run", run, "--id", "backfill", "--attempt", "a1", "--state", "started", ...options,
+  ]);
 }
 
 function stored(run: string): unknown {
@@ -40,23 +45,23 @@ function tasks(options?: { taskDetails: boolean }): unknown {
   return z.object({ projects: z.tuple([z.object({ tasks: z.array(z.unknown()) })]) }).parse(snapshot).projects[0].tasks;
 }
 
-test("publish keeps a note with the time of its report, and a later report without one leaves both", () => {
+test("publish keeps a note with the time of its report, and a later report without one leaves both", async () => {
   const run = randomUUID();
   const at = Date.now() - 60_000;
-  assert.equal(publish(run, "--note", "Backfilled 3 of 8 shards", "--observed-at", String(at)).status, 0);
-  assert.equal(publish(run).status, 0);
+  assert.equal((await publish(run, "--note", "Backfilled 3 of 8 shards", "--observed-at", String(at))).code, 0);
+  assert.equal((await publish(run)).code, 0);
   const record = z.object({ note: z.string(), noteAt: z.number(), observedAt: z.number() }).parse(stored(run));
   assert.equal(record.note, "Backfilled 3 of 8 shards");
   assert.equal(record.noteAt, at);
   assert.ok(record.observedAt > at);
-  assert.equal(publish(run, "--note", "Backfilled 4 of 8 shards").status, 0);
+  assert.equal((await publish(run, "--note", "Backfilled 4 of 8 shards")).code, 0);
   assert.equal(z.object({ note: z.string() }).parse(stored(run)).note, "Backfilled 4 of 8 shards");
 });
 
 for (const [label, note] of [["121 characters", "x".repeat(121)], ["a control character", "one\ttwo"], ["nothing", " "]] as const) {
-  test(`publish refuses a note of ${label}`, () => {
-    const result = publish(randomUUID(), "--note", note);
-    assert.equal(result.status, 2);
+  test(`publish refuses a note of ${label}`, async () => {
+    const result = await publish(randomUUID(), "--note", note);
+    assert.equal(result.code, 2);
     assert.match(result.stderr, /^Invalid --note/);
   });
 }

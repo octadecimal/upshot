@@ -1,7 +1,7 @@
 // Read-only queries over docs/plans: every slice's status, and which authorized slices are ready to start.
 import { checkPlanDocs, namedRef, namedSlice, parsePlans, type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice } from "./plan-status.ts";
 
-interface ResolvedDependency { text: string; resolved: boolean; target?: string | null }
+export interface ResolvedDependency { text: string; resolved: boolean; target?: string | null }
 interface QueryRow { plan: string; slice: PlanSlice; dependsOn: ResolvedDependency[]; ready: boolean; reasons: string[] }
 
 const LINK = /\[[^\]]*\]\(([^)]*)\)/;

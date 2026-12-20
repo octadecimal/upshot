@@ -12,18 +12,18 @@ import {
   parseAuthorizedOnUtc,
   prSetKey,
   readPlanHistory,
-} from '../tools/dashboard/plan-history.mjs';
-import { loadProjectPlans } from '../tools/dashboard/plan-source.mjs';
+} from '../dist/cli.mjs';
+import { loadProjectPlans } from '../dist/cli.mjs';
 import {
   mergeAttempt,
   publishObservation,
   readObservations,
   sanitizeAttempt,
   sanitizeMilestone,
-} from '../tools/dashboard/observations.mjs';
-import { openRegistry } from '../tools/dashboard/registry.mjs';
-import { buildSliceSnapshot } from '../tools/dashboard/slice-browser.mjs';
-import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
+} from '../dist/cli.mjs';
+import { openRegistry } from '../dist/cli.mjs';
+import { buildSliceSnapshot } from '../dist/cli.mjs';
+import { buildDashboardSnapshot } from '../dist/cli.mjs';
 
 const cliPath = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
 

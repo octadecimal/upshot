@@ -49,7 +49,7 @@ WINDOWS = sys.platform == "win32"
 # in the environment's own folder, so the real interpreter is the one it was made from.
 REAL_PYTHON = Path((getattr(sys, "_base_executable", "") if WINDOWS else "") or sys.executable)
 
-STEPS = ("preview", "plan tools", "hook", "python helpers", "capacity", "local learning", "assignment selection")
+STEPS = ("preview", "plan tools", "hook", "python helpers", "capacity", "local learning", "assignment selection", "plan and routing imports")
 
 
 @dataclass(frozen=True)
@@ -70,19 +70,11 @@ HELPERS: dict[str, Helper] = {
     "skills/upshot-plan/scripts/helper.js": Helper("preview", page_socket=True),
     "skills/upshot-plan/scripts/frame-template.html": Helper("preview"),
     "tools/upshot.mjs": Helper("plan tools"),
-    "tools/dashboard/capacity-store.mjs": Helper("plan tools"),
     "tools/dashboard/cli.mjs": Helper("plan tools"),
-    "tools/dashboard/codex-capacity.mjs": Helper("plan tools"),
-    "tools/dashboard/codex-hooks.mjs": Helper("plan tools"),
-    "tools/dashboard/hooks-config.mjs": Helper("plan tools"),
-    "tools/dashboard/observations.mjs": Helper("plan tools"),
-    "tools/dashboard/plan-history.mjs": Helper("plan tools"),
-    "tools/dashboard/plan-source.mjs": Helper("plan tools"),
-    "tools/dashboard/registry.mjs": Helper("plan tools"),
-    "tools/dashboard/snapshot.mjs": Helper("plan tools"),
-    "tools/dashboard/t3-reconciliation.mjs": Helper("plan tools"),
-    "tools/dashboard/ui-prefs.mjs": Helper("plan tools"),
-    "tools/dashboard/worktrees.mjs": Helper("plan tools"),
+    "tools/dashboard/observations.mjs": Helper("hook"),
+    "tools/dashboard/plan-history.mjs": Helper("plan and routing imports"),
+    "tools/dashboard/registry.mjs": Helper("hook"),
+    "tools/dashboard/t3-reconciliation.mjs": Helper("plan and routing imports"),
     "tools/dashboard/slice-browser.mjs": Helper("plan tools"),
     "tools/dashboard/slice-browser.html": Helper("plan tools"),
     "tools/plans/cli.mjs": Helper("plan tools"),
@@ -1191,7 +1183,7 @@ def with_coverage(env: Mapping[str, str], folder: str) -> dict[str, str]:
 def helpers_part(narrow: Narrow, problems: list[str]) -> None:
     heading("The helpers")
     node = narrow.node
-    preview = ["tests/preview-companion.test.cjs", "tests/preview-server-edges.test.cjs"]
+    preview = ["tests/preview-companion.test.cts", "tests/preview-server-edges.test.cts"]
     with tempfile.TemporaryDirectory() as folder:
         env = with_coverage(narrow.env, folder)
         settle(problems, run_step("preview", [node, "--test", *preview], env, ROOT))
@@ -1209,12 +1201,12 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         settle(problems, run_step("plan tools: render the slice browser", command, env, sample,
                                   check=lambda view: None if 'id="slice-snapshot"' in view else "missing slice browser"))
         command = [
-            node, "--test", "tests/dashboard-capacity-store.test.mjs",
-            "tests/dashboard-integration.test.mjs", "tests/plan-history.test.mjs", "tests/t3-dashboard.test.mjs",
+            node, "--test", "tests/dashboard-capacity-store.test.mts",
+            "tests/dashboard-integration.test.mts", "tests/plan-history.test.mts", "tests/t3-dashboard.test.mts",
         ]
         settle(problems, run_step("plan tools: dashboard integration", command, env, ROOT))
         command = [
-            node, "--test", "tests/work-dashboard.test.mjs", "tests/slice-view.test.mjs",
+            node, "--test", "tests/work-dashboard.test.mts", "tests/slice-view.test.mts",
         ]
         settle(problems, run_step("plan tools: snapshots and standalone slices", command, env, ROOT))
         settle(problems, *unreached_problems("plan tools", node_helpers("plan tools"), loaded_scripts(Path(folder))))
@@ -1273,7 +1265,7 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
                 problems,
                 run_step(
                     "hook: activity tests",
-                    [node, "--test", "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs", "tests/codex-activity-hook.test.cjs"],
+                    [node, "--test", "tests/claude-activity-hook.test.cts", "tests/antigravity-activity-hook.test.cts", "tests/codex-activity-hook.test.cts"],
                     hook_env,
                     ROOT,
                 ),
@@ -1287,10 +1279,10 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
     settle(problems, run_step("python helper tests", [*next(iter(narrow.launchers.values())), *tests], narrow.env, ROOT))
     with tempfile.TemporaryDirectory() as folder:
         env = with_coverage(narrow.env, folder)
-        command = [node, "tests/tool-exports.test.mjs"]
+        command = [node, "tests/tool-exports.test.mts"]
         settle(problems, run_step("plan and routing imports", command, env, ROOT))
         reached = loaded_scripts(Path(folder))
-        for step in ("capacity", "local learning", "assignment selection"):
+        for step in ("capacity", "local learning", "assignment selection", "plan and routing imports"):
             settle(problems, *unreached_problems(step, node_helpers(step), reached))
 
 

@@ -665,14 +665,14 @@ CODEX_ZIP_LEFT_OUT = (
     ".claude-plugin/",
     "hooks.json",
     "scripts/claude-session-start.cjs",
-    "tests/claude-session-start.test.cjs",
+    "tests/claude-session-start.test.cts",
     "scripts/claude-activity-hook.cjs",
-    "tests/claude-activity-hook.test.cjs",
+    "tests/claude-activity-hook.test.cts",
     "scripts/antigravity-activity-hook.cjs",
-    "tests/antigravity-activity-hook.test.cjs",
+    "tests/antigravity-activity-hook.test.cts",
     "scripts/activity-hook-core.cjs",
     "scripts/codex-activity-hook.cjs",
-    "tests/codex-activity-hook.test.cjs",
+    "tests/codex-activity-hook.test.cts",
 )
 CODEX_ZIP_REQUIRED = (*ROOT_PAGES, "LICENSE", "LICENSE-MIT", "NOTICE", "README.md")
 CODEX_ZIP_FORBIDDEN_NAMES = {"hooks.json", ".app.json", "mcp.json", ".mcp.json"}
@@ -1879,6 +1879,26 @@ class PackageTests(unittest.TestCase):
         for name in (".mcp.json", "mcp.json", ".app.json"):
             self.assertFalse((PLUGIN_ROOT / name).exists(), name)
 
+    def test_javascript_files_are_scripts_loaders_builds_or_fixtures(self) -> None:
+        paths = tracked_files(PLUGIN_ROOT)
+        unexpected = []
+        for name in paths:
+            if not name.endswith((".js", ".mjs", ".cjs")):
+                continue
+            if name.startswith(("dist/", "tests/fixtures/")):
+                continue
+            if name.startswith("scripts/") and name.endswith(".cjs") and ("-hook" in name or name == "scripts/claude-session-start.cjs"):
+                continue
+            if re.fullmatch(r"skills/[^/]+/scripts/[^/]+\.(?:js|mjs|cjs)", name):
+                continue
+            if name in {"tools/upshot.mjs", "site/app.js"}:
+                # site/app.js runs only on the independent marketing site.
+                continue
+            if name.startswith("tools/") and re.fullmatch(r'export \{ [^;]+ \} from "\.\./\.\./dist/[^"\n]+";\s*', tracked_text(name, PLUGIN_ROOT)):
+                continue
+            unexpected.append(name)
+        self.assertEqual(unexpected, [])
+
     def test_tracked_files_fit_the_directory_limits(self) -> None:
         # Anthropic's pre-submission checklist: 512 files or fewer, each file that is not an image
         # or a font under 256 KiB, and a README of at least 40 words outside code blocks. The user chose
@@ -2002,7 +2022,7 @@ class PackageTests(unittest.TestCase):
             "hooks.json", "hooks/hooks.json", "skills/x/hooks/run.sh", ".app.json", "mcp.json", ".mcp.json", "plugin.json",
             "scripts/claude-session-start.cjs", "scripts/claude-activity-hook.cjs",
             "scripts/antigravity-activity-hook.cjs", "scripts/codex-activity-hook.cjs", "scripts/activity-hook-core.cjs",
-            "tests/claude-activity-hook.test.cjs", "tests/antigravity-activity-hook.test.cjs", "tests/codex-activity-hook.test.cjs",
+            "tests/claude-activity-hook.test.cts", "tests/antigravity-activity-hook.test.cts", "tests/codex-activity-hook.test.cts",
             ".claude-plugin/plugin.json", "docs/hooks.json",
         ):
             cases[f"adds {name}"] = ({**real, name: b"{}"}, (name,))
@@ -2049,16 +2069,16 @@ class PackageTests(unittest.TestCase):
             ("README.md", "scripts/claude-session-start.cjs"),
         )
         cases["link to the Claude hook's test"] = (
-            {**real, "README.md": real["README.md"] + b"\n[t](tests/claude-session-start.test.cjs)\n"},
-            ("README.md", "tests/claude-session-start.test.cjs"),
+            {**real, "README.md": real["README.md"] + b"\n[t](tests/claude-session-start.test.cts)\n"},
+            ("README.md", "tests/claude-session-start.test.cts"),
         )
         cases["link to the Claude activity hook"] = (
             {**real, "README.md": real["README.md"] + b"\n[a](scripts/claude-activity-hook.cjs)\n"},
             ("README.md", "scripts/claude-activity-hook.cjs"),
         )
         cases["link to the Claude activity hook's test"] = (
-            {**real, "README.md": real["README.md"] + b"\n[at](tests/claude-activity-hook.test.cjs)\n"},
-            ("README.md", "tests/claude-activity-hook.test.cjs"),
+            {**real, "README.md": real["README.md"] + b"\n[at](tests/claude-activity-hook.test.cts)\n"},
+            ("README.md", "tests/claude-activity-hook.test.cts"),
         )
         cases["link to root hooks.json"] = (
             {**real, "README.md": real["README.md"] + b"\n[h](hooks.json)\n"},
@@ -2069,16 +2089,16 @@ class PackageTests(unittest.TestCase):
             ("README.md", "scripts/antigravity-activity-hook.cjs"),
         )
         cases["link to the Antigravity activity hook's test"] = (
-            {**real, "README.md": real["README.md"] + b"\n[agt](tests/antigravity-activity-hook.test.cjs)\n"},
-            ("README.md", "tests/antigravity-activity-hook.test.cjs"),
+            {**real, "README.md": real["README.md"] + b"\n[agt](tests/antigravity-activity-hook.test.cts)\n"},
+            ("README.md", "tests/antigravity-activity-hook.test.cts"),
         )
         cases["link to the Codex activity hook"] = (
             {**real, "README.md": real["README.md"] + b"\n[ca](scripts/codex-activity-hook.cjs)\n"},
             ("README.md", "scripts/codex-activity-hook.cjs"),
         )
         cases["link to the Codex activity hook's test"] = (
-            {**real, "README.md": real["README.md"] + b"\n[cat](tests/codex-activity-hook.test.cjs)\n"},
-            ("README.md", "tests/codex-activity-hook.test.cjs"),
+            {**real, "README.md": real["README.md"] + b"\n[cat](tests/codex-activity-hook.test.cts)\n"},
+            ("README.md", "tests/codex-activity-hook.test.cts"),
         )
         # A link inside a fenced block, an address on another site, and an autolink are not local links.
         harmless = (

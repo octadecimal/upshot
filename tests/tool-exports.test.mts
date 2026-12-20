@@ -6,6 +6,12 @@ import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const expected = new Map([
+  ["tools/dashboard/cli.mjs", ["runDashboard"]],
+  ["tools/dashboard/observations.mjs", ["publishObservation", "readObservations"]],
+  ["tools/dashboard/plan-history.mjs", ["readPlanHistory"]],
+  ["tools/dashboard/registry.mjs", ["openRegistry", "privateDirectory", "readLocalJson", "writePrivate"]],
+  ["tools/dashboard/slice-browser.mjs", ["runSliceBrowser"]],
+  ["tools/dashboard/t3-reconciliation.mjs", ["reconcileT3Observations"]],
   [
     "tools/plans/cli.mjs",
     [
@@ -131,19 +137,19 @@ function documentedModules(folder) {
   const paths = new Set();
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
-    if (entry.isDirectory()) {
+    if (entry.isDirectory() && entry.name !== "plans") {
       for (const name of documentedModules(path)) paths.add(name);
     } else if (entry.name.endsWith(".md")) {
       const text = readFileSync(path, "utf8");
-      for (const [module] of text.matchAll(/tools\/(?:plans|routing)\/[a-z-]+\.mjs/g)) paths.add(module);
+      for (const [module] of text.matchAll(/tools\/(?:dashboard|plans|routing)\/[a-z0-9-]+\.mjs/g)) paths.add(module);
     }
   }
   return paths;
 }
 
 test("every documented plan and routing path has a named export contract", () => {
-  for (const path of documentedModules(join(import.meta.dirname, "..", "references"))) {
-    assert.ok(expected.has(path), path);
+  for (const folder of ["docs", "references"]) {
+    for (const path of documentedModules(join(import.meta.dirname, "..", folder))) assert.ok(expected.has(path), path);
   }
 });
 

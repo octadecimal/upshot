@@ -93,7 +93,8 @@ jobs:
       - name: Built files - a pull request that changes dist/ commits exactly what its head builds
         if: github.event_name == 'pull_request'
         run: python tests/built_files.py pull-request HEAD^1 HEAD^2
-      - run: node --test tests/tool-exports.test.mjs
+      - run: node --test tests/tool-exports.test.mts
+      - run: node --test tests/dashboard-snapshot-compat.test.mts
       - run: node --test
         working-directory: tests/fixtures/sample-repo
       - run: node tools/upshot.mjs plans check
@@ -101,9 +102,9 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - run: python -m unittest discover -s tests -v
       - run: python tests/baseline_lines.py check
-      - run: node --test tests/preview-companion.test.cjs tests/preview-server-edges.test.cjs
-      - run: node --test tests/claude-session-start.test.cjs tests/claude-activity-hook.test.cjs tests/antigravity-activity-hook.test.cjs tests/codex-activity-hook.test.cjs
-      - run: node --test tests/work-dashboard.test.mjs tests/plan-history.test.mjs
+      - run: node --test tests/preview-companion.test.cts tests/preview-server-edges.test.cts
+      - run: node --test tests/claude-session-start.test.cts tests/claude-activity-hook.test.cts tests/antigravity-activity-hook.test.cts tests/codex-activity-hook.test.cts
+      - run: node --test tests/work-dashboard.test.mts tests/plan-history.test.mts
 
   # Calls the tools the way an adopting repo does: one pinned npx command, no install step, no npm
   # cache, from a clean directory outside the checkout. The pin is a commit that exists on GitHub:

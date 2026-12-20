@@ -6,7 +6,7 @@ import { selectAssignment, claudeRoutingEvidence, ANTIGRAVITY_GROUPS, antigravit
 import { join } from "node:path";
 import { tmpdir as tempDirectory } from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
-import { codexCapacity } from "../../../../tools/dashboard/codex-capacity.mjs";
+import { codexCapacity } from "../../../server/routing/index.ts";
 
 void describe("capacity", () => {
   const hour = 3_600_000;

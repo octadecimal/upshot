@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 
 import { z } from "zod";
 
-import { saveCapacity } from "../../../tools/dashboard/capacity-store.mjs";
+import { saveCapacity } from "../../server/library/index.ts";
 import { selectAssignment } from "../../server/routing/index.ts";
 import { type DataCore, openDataCore } from "../../server/data/index.ts";
 import { noLog } from "../../server/log/index.ts";

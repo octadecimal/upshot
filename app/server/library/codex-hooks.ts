@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   lstatSync,
+  type Stats,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -23,39 +24,70 @@ export const UPSHOT_CODEX_COMMAND_PATTERN = /^\s*node\s+(?:"([^"\r\n]*[\\/]scrip
 
 export const CODEX_TRUST_NOTE = 'Approve (or re-approve after path updates) Upshot hooks once via /hooks in Codex and confirm [features] hooks is not disabled.';
 
+import { arraySchema, errorCode, errorMessage, recordSchema } from './input.ts';
+
+interface CodexHomeOptions {
+  homeDir?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+interface CodexHookOptions extends CodexHomeOptions {
+  pluginRoot?: string;
+  createCodexHome?: boolean;
+}
+
+export interface CodexStatus {
+  registered: boolean;
+  targetExists: boolean;
+  commandCurrent: boolean;
+  trustNote: string;
+  trustRequired?: boolean;
+  registrationError?: string;
+  deregistrationError?: string;
+  manualCleanupNote?: string;
+  skipped?: boolean;
+  reason?: string;
+  ok?: boolean;
+  changed?: boolean;
+}
+
+type HookCommand =
+  | { available: true; pathInvalid: false; scriptPath: string; posixScriptPath: string; command: string }
+  | { available: boolean; pathInvalid: boolean; error: string };
+
 const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/;
 const UNSAFE_COMMAND_PATH_CHARS = /[\x00-\x1f\x7f-\x9f"'`$;&|<>]/;
 const sleepCell = new Int32Array(new SharedArrayBuffer(4));
 
-function pauseMs(ms) {
+function pauseMs(ms: number) {
   Atomics.wait(sleepCell, 0, 0, ms);
 }
 
-function isPlainObject(value) {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return recordSchema.safeParse(value).success;
 }
 
-function isUncPath(value) {
+function isUncPath(value: unknown) {
   return typeof value === 'string' && (value.startsWith('\\\\') || /^[\\/]{2}/.test(value));
 }
 
-export function isUpshotCodexHookEntry(entry) {
+export function isUpshotCodexHookEntry(entry: unknown): entry is Record<string, unknown> & { command: string } {
   return (
     isPlainObject(entry)
-    && entry.type === 'command'
-    && typeof entry.command === 'string'
-    && UPSHOT_CODEX_COMMAND_PATTERN.test(entry.command)
+    && entry['type'] === 'command'
+    && typeof entry['command'] === 'string'
+    && UPSHOT_CODEX_COMMAND_PATTERN.test(entry['command'])
   );
 }
 
-export function extractUpshotScriptPath(command) {
+export function extractUpshotScriptPath(command: unknown) {
   if (typeof command !== 'string') return null;
   const match = UPSHOT_CODEX_COMMAND_PATTERN.exec(command);
   return match ? (match[1] ?? match[2] ?? null) : null;
 }
 
-export function resolveCodexHome({ homeDir = homedir(), env = process.env } = {}) {
-  const envCodexHome = env?.CODEX_HOME;
+export function resolveCodexHome({ homeDir = homedir(), env = process.env }: CodexHomeOptions = {}) {
+  const envCodexHome = env['CODEX_HOME'];
   if (typeof envCodexHome === 'string' && envCodexHome.trim().length > 0) {
     if (CONTROL_CHARS.test(envCodexHome)) {
       throw new Error('Unsafe CODEX_HOME: control characters are not allowed.');
@@ -88,7 +120,7 @@ export function resolveCodexHome({ homeDir = homedir(), env = process.env } = {}
   return join(resolvedHome, '.codex');
 }
 
-function validateCodexHomeDir(codexHome, { create = false } = {}) {
+function validateCodexHomeDir(codexHome: string, { create = false } = {}) {
   let stat = lstatSync(codexHome, { throwIfNoEntry: false });
   if (!stat) {
     if (!create) return { exists: false, dir: codexHome };
@@ -108,7 +140,7 @@ function validateCodexHomeDir(codexHome, { create = false } = {}) {
   return { exists: true, dir: codexHome };
 }
 
-function assertSafeCodexHooksStat(stat) {
+function assertSafeCodexHooksStat(stat: Stats) {
   if (stat.isSymbolicLink() || !stat.isFile()) {
     throw new Error('Unsafe Codex hooks.json: expected a regular file, not a symlink or directory.');
   }
@@ -120,12 +152,12 @@ function assertSafeCodexHooksStat(stat) {
   }
 }
 
-function readAndValidateCodexHooksFile(hooksFile) {
+function readAndValidateCodexHooksFile(hooksFile: string): { exists: true; data: Record<string, unknown> } | { exists: false; data: null } {
   const stat = lstatSync(hooksFile, { throwIfNoEntry: false });
   if (!stat) return { exists: false, data: null };
   assertSafeCodexHooksStat(stat);
 
-  let parsed;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(hooksFile, 'utf8'));
   } catch {
@@ -135,19 +167,20 @@ function readAndValidateCodexHooksFile(hooksFile) {
     throw new Error('Malformed Codex hooks.json: expected a top-level JSON object.');
   }
   if (Object.hasOwn(parsed, 'hooks')) {
-    if (!isPlainObject(parsed.hooks)) {
+    if (!isPlainObject(parsed['hooks'])) {
       throw new Error('Malformed Codex hooks.json: expected "hooks" to be a JSON object.');
     }
-    for (const [eventName, groups] of Object.entries(parsed.hooks)) {
-      if (!Array.isArray(groups)) {
+    for (const [eventName, groups] of Object.entries(parsed['hooks'])) {
+      const values = arraySchema.safeParse(groups).data;
+      if (!values) {
         throw new Error(`Malformed Codex hooks.json: expected "hooks.${eventName}" to be an array.`);
       }
       if (CODEX_HOOK_EVENTS.includes(eventName)) {
-        for (const group of groups) {
+        for (const group of values) {
           if (!isPlainObject(group)) {
             throw new Error(`Malformed Codex hooks.json: expected each entry in "hooks.${eventName}" to be an object.`);
           }
-          if (Object.hasOwn(group, 'hooks') && !Array.isArray(group.hooks)) {
+          if (Object.hasOwn(group, 'hooks') && !Array.isArray(group['hooks'])) {
             throw new Error(`Malformed Codex hooks.json: expected "hooks" array inside "hooks.${eventName}" group.`);
           }
         }
@@ -157,7 +190,7 @@ function readAndValidateCodexHooksFile(hooksFile) {
   return { exists: true, data: parsed };
 }
 
-function writeCodexHooksFile(hooksFile, content) {
+function writeCodexHooksFile(hooksFile: string, content: string) {
   const existing = lstatSync(hooksFile, { throwIfNoEntry: false });
   if (existing) assertSafeCodexHooksStat(existing);
   const pending = hooksFile + '.' + randomUUID() + '.tmp';
@@ -168,7 +201,7 @@ function writeCodexHooksFile(hooksFile, content) {
         renameSync(pending, hooksFile);
         break;
       } catch (error) {
-        const transient = process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY');
+        const transient = process.platform === 'win32' && (errorCode(error) === 'EPERM' || errorCode(error) === 'EBUSY');
         if (!transient || attempt >= 4) throw error;
         pauseMs(10 * (2 ** attempt));
       }
@@ -178,7 +211,7 @@ function writeCodexHooksFile(hooksFile, content) {
   }
 }
 
-export function resolveCodexHookCommand(pluginRoot) {
+export function resolveCodexHookCommand(pluginRoot: unknown): HookCommand {
   if (typeof pluginRoot !== 'string' || !pluginRoot.trim() || isUncPath(pluginRoot)) {
     return {
       available: false,
@@ -254,7 +287,7 @@ export function resolveCodexHookCommand(pluginRoot) {
   };
 }
 
-function isRegularSingleLinkTarget(scriptPath) {
+function isRegularSingleLinkTarget(scriptPath: unknown) {
   if (typeof scriptPath !== 'string' || !scriptPath.trim() || CONTROL_CHARS.test(scriptPath) || isUncPath(scriptPath)) {
     return false;
   }
@@ -266,23 +299,24 @@ function isRegularSingleLinkTarget(scriptPath) {
   }
 }
 
-function codexHooksDisplayPath(env) {
-  return typeof env?.CODEX_HOME === 'string' && env.CODEX_HOME.trim().length > 0
+function codexHooksDisplayPath(env: NodeJS.ProcessEnv) {
+  return typeof env['CODEX_HOME'] === 'string' && env['CODEX_HOME'].trim().length > 0
     ? '$CODEX_HOME/hooks.json'
     : '~/.codex/hooks.json';
 }
 
-function updateUpshotEntriesInPlace(groups, expectedCommand) {
+function updateUpshotEntriesInPlace(groups: unknown[], expectedCommand: string) {
   let replacedFirst = false;
   let changed = false;
   const nextGroups = [];
 
   for (const group of groups) {
-    if (isPlainObject(group) && Array.isArray(group.hooks)) {
+    const hooks = isPlainObject(group) ? arraySchema.safeParse(group['hooks']).data : undefined;
+    if (hooks) {
       let groupRemovedDuplicate = false;
       let groupChanged = false;
       const nextHooks = [];
-      for (const entry of group.hooks) {
+      for (const entry of hooks) {
         if (isUpshotCodexHookEntry(entry)) {
           if (!replacedFirst) {
             replacedFirst = true;
@@ -305,7 +339,7 @@ function updateUpshotEntriesInPlace(groups, expectedCommand) {
       if (groupRemovedDuplicate && nextHooks.length === 0) {
         continue;
       }
-      nextGroups.push(groupChanged ? { ...group, hooks: nextHooks } : group);
+      nextGroups.push(groupChanged ? { ...(isPlainObject(group) ? group : {}), hooks: nextHooks } : group);
     } else {
       nextGroups.push(group);
     }
@@ -326,7 +360,7 @@ function updateUpshotEntriesInPlace(groups, expectedCommand) {
   return { groups: nextGroups, changed };
 }
 
-export function inspectCodexHooks({ homeDir = homedir(), env = process.env, pluginRoot } = {}) {
+export function inspectCodexHooks({ homeDir = homedir(), env = process.env, pluginRoot }: CodexHookOptions = {}): CodexStatus {
   try {
     const codexHome = resolveCodexHome({ homeDir, env });
     const dirState = validateCodexHomeDir(codexHome, { create: false });
@@ -350,38 +384,35 @@ export function inspectCodexHooks({ homeDir = homedir(), env = process.env, plug
       };
     }
 
-    const hooksObj = isPlainObject(fileState.data.hooks) ? fileState.data.hooks : {};
-    const matchesByEvent = {};
+    const hooksObj = isPlainObject(fileState.data['hooks']) ? fileState.data['hooks'] : {};
+    const matchesByEvent = new Map<string, (Record<string, unknown> & { command: string })[]>();
     for (const event of CODEX_HOOK_EVENTS) {
-      const groups = Array.isArray(hooksObj[event]) ? hooksObj[event] : [];
+      const groups = arraySchema.safeParse(hooksObj[event]).data ?? [];
       const found = [];
       for (const group of groups) {
-        if (isPlainObject(group) && Array.isArray(group.hooks)) {
-          for (const entry of group.hooks) {
-            if (isUpshotCodexHookEntry(entry)) found.push(entry);
-          }
+        const hooks = isPlainObject(group) ? arraySchema.safeParse(group['hooks']).data : undefined;
+        for (const entry of hooks ?? []) {
+          if (isUpshotCodexHookEntry(entry)) found.push(entry);
         }
       }
-      matchesByEvent[event] = found;
+      matchesByEvent.set(event, found);
     }
 
-    const registered = CODEX_HOOK_EVENTS.every(event => matchesByEvent[event].length > 0);
-    const allMatches = CODEX_HOOK_EVENTS.flatMap(event => matchesByEvent[event]);
+    const registered = CODEX_HOOK_EVENTS.every(event => (matchesByEvent.get(event)?.length ?? 0) > 0);
+    const allMatches = CODEX_HOOK_EVENTS.flatMap(event => matchesByEvent.get(event) ?? []);
     const allPaths = allMatches.map(entry => extractUpshotScriptPath(entry.command));
     const targetExists = allPaths.length > 0 && allPaths.every(scriptPath => isRegularSingleLinkTarget(scriptPath));
 
     let expectedCommand = null;
     if (pluginRoot !== undefined) {
       const resolved = resolveCodexHookCommand(pluginRoot);
-      if (resolved.available && !resolved.pathInvalid) {
+      if ('command' in resolved) {
         expectedCommand = resolved.command;
       }
     }
-    const commandCurrent = Boolean(
-      registered
+    const commandCurrent = (registered
       && expectedCommand !== null
-      && allMatches.every(entry => entry.command === expectedCommand),
-    );
+      && allMatches.every(entry => entry.command === expectedCommand));
 
     return {
       registered,
@@ -395,21 +426,22 @@ export function inspectCodexHooks({ homeDir = homedir(), env = process.env, plug
       targetExists: false,
       commandCurrent: false,
       trustNote: CODEX_TRUST_NOTE,
-      registrationError: error.message,
+      registrationError: errorMessage(error),
     };
   }
 }
 
-function stripUpshotEntriesFromGroups(groups) {
+function stripUpshotEntriesFromGroups(groups: unknown[]) {
   let removed = false;
   const keptGroups = [];
   for (const group of groups) {
-    if (isPlainObject(group) && Array.isArray(group.hooks)) {
-      const keptHooks = group.hooks.filter(entry => !isUpshotCodexHookEntry(entry));
-      if (keptHooks.length !== group.hooks.length) {
+    const hooks = isPlainObject(group) ? arraySchema.safeParse(group['hooks']).data : undefined;
+    if (hooks) {
+      const keptHooks = hooks.filter(entry => !isUpshotCodexHookEntry(entry));
+      if (keptHooks.length !== hooks.length) {
         removed = true;
         if (keptHooks.length > 0) {
-          keptGroups.push({ ...group, hooks: keptHooks });
+          keptGroups.push({ ...(isPlainObject(group) ? group : {}), hooks: keptHooks });
         }
       } else {
         keptGroups.push(group);
@@ -426,7 +458,7 @@ export function registerCodexHooks({
   env = process.env,
   pluginRoot,
   createCodexHome = false,
-} = {}) {
+}: CodexHookOptions = {}): CodexStatus {
   const codexHome = resolveCodexHome({ homeDir, env });
   if (!createCodexHome) {
     const dirState = validateCodexHomeDir(codexHome, { create: false });
@@ -443,7 +475,7 @@ export function registerCodexHooks({
   }
 
   const resolved = resolveCodexHookCommand(pluginRoot);
-  if (!resolved.available || resolved.pathInvalid) {
+  if ('error' in resolved) {
     throw new Error(resolved.error);
   }
 
@@ -453,23 +485,22 @@ export function registerCodexHooks({
 
   const hooksFile = join(codexHome, 'hooks.json');
   const { exists, data } = readAndValidateCodexHooksFile(hooksFile);
-  const rootObj = exists ? { ...data } : {};
-  const hadHooksObj = exists && isPlainObject(rootObj.hooks);
-  const nextHooks = hadHooksObj ? { ...rootObj.hooks } : {};
-  let changed = !exists || !hadHooksObj;
+  const rootObj: Record<string, unknown> = exists ? { ...data } : {};
+  const hooks = recordSchema.safeParse(rootObj['hooks']).data;
+  const nextHooks = { ...hooks };
+  let changed = !exists || !hooks;
 
   for (const event of CODEX_HOOK_EVENTS) {
-    const hadEventArray = Array.isArray(nextHooks[event]);
-    const existingGroups = hadEventArray ? nextHooks[event] : [];
-    const updated = updateUpshotEntriesInPlace(existingGroups, resolved.command);
-    if (!hadEventArray || updated.changed) {
+    const existingGroups = arraySchema.safeParse(nextHooks[event]).data;
+    const updated = updateUpshotEntriesInPlace(existingGroups ?? [], resolved.command);
+    if (!existingGroups || updated.changed) {
       nextHooks[event] = updated.groups;
       changed = true;
     }
   }
 
   if (changed) {
-    rootObj.hooks = nextHooks;
+    rootObj['hooks'] = nextHooks;
     writeCodexHooksFile(hooksFile, JSON.stringify(rootObj, null, 2) + '\n');
   }
 
@@ -483,7 +514,7 @@ export function registerCodexHooks({
   };
 }
 
-export function deregisterCodexHooks({ homeDir = homedir(), env = process.env } = {}) {
+export function deregisterCodexHooks({ homeDir = homedir(), env = process.env }: CodexHomeOptions = {}): CodexStatus {
   try {
     const codexHome = resolveCodexHome({ homeDir, env });
     const dirState = validateCodexHomeDir(codexHome, { create: false });
@@ -500,7 +531,7 @@ export function deregisterCodexHooks({ homeDir = homedir(), env = process.env } 
 
     const hooksFile = join(codexHome, 'hooks.json');
     const { exists, data } = readAndValidateCodexHooksFile(hooksFile);
-    if (!exists || !isPlainObject(data.hooks)) {
+    if (!exists || !isPlainObject(data['hooks'])) {
       return {
         ok: true,
         changed: false,
@@ -511,23 +542,23 @@ export function deregisterCodexHooks({ homeDir = homedir(), env = process.env } 
       };
     }
 
-    const nextHooks = { ...data.hooks };
+    const nextHooks = new Map(Object.entries(data['hooks']));
     let changed = false;
     for (const event of CODEX_HOOK_EVENTS) {
-      if (!Object.hasOwn(nextHooks, event)) continue;
-      const { groups, removed } = stripUpshotEntriesFromGroups(nextHooks[event]);
+      if (!nextHooks.has(event)) continue;
+      const { groups, removed } = stripUpshotEntriesFromGroups(arraySchema.safeParse(nextHooks.get(event)).data ?? []);
       if (removed) {
         changed = true;
         if (groups.length > 0) {
-          nextHooks[event] = groups;
+          nextHooks.set(event, groups);
         } else {
-          delete nextHooks[event];
+          nextHooks.delete(event);
         }
       }
     }
 
     if (changed) {
-      writeCodexHooksFile(hooksFile, JSON.stringify({ ...data, hooks: nextHooks }, null, 2) + '\n');
+      writeCodexHooksFile(hooksFile, JSON.stringify({ ...data, hooks: Object.fromEntries(nextHooks) }, null, 2) + '\n');
     }
 
     return {
@@ -542,7 +573,7 @@ export function deregisterCodexHooks({ homeDir = homedir(), env = process.env } 
     const targetLabel = codexHooksDisplayPath(env);
     return {
       ok: false,
-      deregistrationError: error.message,
+      deregistrationError: errorMessage(error),
       manualCleanupNote: `Updated ~/.upshot-dashboard/hooks.json to disable Codex activity hooks, but left ${targetLabel} untouched because it could not be safely parsed or validated. Inspect ${targetLabel} and remove any Upshot codex-activity-hook.cjs entries manually.`,
       registered: false,
       targetExists: false,

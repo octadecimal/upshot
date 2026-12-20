@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { codexBuckets, codexCapacity } from '../../../tools/dashboard/codex-capacity.mjs';
+import { codexBuckets, codexCapacity } from './codex-capacity.ts';
 import type { Observation } from './capacity.ts';
 
 type AllowanceCost = { kind: 'included' } | { kind: 'metered'; includedExhausted: true } | null;

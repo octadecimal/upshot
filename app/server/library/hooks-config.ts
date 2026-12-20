@@ -1,16 +1,30 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   CODEX_TRUST_NOTE,
+  type CodexStatus,
   deregisterCodexHooks,
   inspectCodexHooks,
   registerCodexHooks,
-} from './codex-hooks.mjs';
-import { privateDirectory, writePrivate } from './registry.mjs';
+} from './codex-hooks.ts';
+import { errorMessage, recordSchema } from './input.ts';
+import { pluginRoot } from './layout.ts';
+import { privateDirectory, writePrivate } from './registry.ts';
 
-export const HOOK_HARNESSES = Object.freeze(['claude', 'antigravity', 'codex']);
+type Harness = 'claude' | 'antigravity' | 'codex';
+interface HookOptions {
+  harness?: unknown;
+  env?: NodeJS.ProcessEnv;
+  pluginRoot?: string;
+  homeDir?: string;
+}
+
+type HarnessMeta = typeof HOOK_HARNESS_CONFIG[Harness];
+type HookConfig = ReturnType<typeof defaultHooksConfig>;
+type HookState = CodexStatus & { skippedCodexHomeAbsent?: boolean };
+
+export const HOOK_HARNESSES: readonly Harness[] = Object.freeze(['claude', 'antigravity', 'codex']);
 
 export const HOOK_HARNESS_CONFIG = Object.freeze({
   claude: Object.freeze({
@@ -40,7 +54,10 @@ export const HOOKS_ENV_VARS = Object.freeze({
   codex: HOOK_HARNESS_CONFIG.codex.envVar,
 });
 
-const DEFAULT_PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const DEFAULT_PLUGIN_ROOT = pluginRoot;
+
+const isHarness = (value: unknown): value is Harness =>
+  typeof value === 'string' && Object.hasOwn(HOOK_HARNESS_CONFIG, value);
 
 function defaultHooksConfig() {
   return {
@@ -51,20 +68,20 @@ function defaultHooksConfig() {
   };
 }
 
-function normalizeHarnessTarget(harness) {
+function normalizeHarnessTarget(harness: unknown) {
   if (harness === undefined || harness === 'all') return 'all';
-  if (typeof harness === 'string' && Object.hasOwn(HOOK_HARNESS_CONFIG, harness)) {
+  if (isHarness(harness)) {
     return harness;
   }
   throw new Error('Invalid --harness value. Expected claude, antigravity, codex, or all.');
 }
 
-export function hooksConfigPath(store) {
+export function hooksConfigPath(store: string) {
   return join(store, 'hooks.json');
 }
 
-export function isHookScriptAvailable(harness, pluginRoot = DEFAULT_PLUGIN_ROOT) {
-  if (typeof harness !== 'string' || !Object.hasOwn(HOOK_HARNESS_CONFIG, harness)) {
+export function isHookScriptAvailable(harness: unknown, pluginRoot = DEFAULT_PLUGIN_ROOT) {
+  if (!isHarness(harness)) {
     return false;
   }
   if (typeof pluginRoot !== 'string' || !pluginRoot.trim()) {
@@ -84,19 +101,19 @@ export function isHookScriptAvailable(harness, pluginRoot = DEFAULT_PLUGIN_ROOT)
   }
 }
 
-function readEnvOverride(envVar, env = process.env) {
-  const value = env?.[envVar];
+function readEnvOverride(envVar: string, env = process.env) {
+  const value = env[envVar];
   if (value === '0') return '0';
   if (value === '1') return '1';
   return null;
 }
 
-function envOverrideNote(meta, envOverride, effective) {
+function envOverrideNote(meta: HarnessMeta, envOverride: string, effective: boolean) {
   return `${meta.envVar}="${envOverride}" is set in the current environment and still `
     + `${effective ? 'enables' : 'disables'} the ${meta.label} activity hook for this process.`;
 }
 
-function assertSafeHooksTarget(store) {
+function assertSafeHooksTarget(store: string) {
   const dir = privateDirectory(store, false);
   if (!dir) return;
   const existing = lstatSync(hooksConfigPath(dir), { throwIfNoEntry: false });
@@ -107,7 +124,7 @@ function assertSafeHooksTarget(store) {
 }
 
 /** Fail closed to disabled whenever the store, file, permissions, or schema are absent or unsafe. */
-export function readHooksConfig(store) {
+export function readHooksConfig(store: string) {
   try {
     const dir = privateDirectory(store, false);
     if (!dir) return defaultHooksConfig();
@@ -119,8 +136,9 @@ export function readHooksConfig(store) {
     if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
       return defaultHooksConfig();
     }
-    const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.version !== 1) {
+    const value: unknown = JSON.parse(readFileSync(filePath, 'utf8'));
+    const parsed = recordSchema.safeParse(value).data;
+    if (parsed?.['version'] !== 1) {
       return defaultHooksConfig();
     }
     const config = defaultHooksConfig();
@@ -139,7 +157,7 @@ export function readHooksConfig(store) {
   }
 }
 
-function resolveEffectiveHomeDir(store, homeDir) {
+function resolveEffectiveHomeDir(store: string, homeDir: unknown) {
   if (typeof homeDir === 'string' && homeDir.trim()) return homeDir;
   if (typeof store === 'string' && basename(store) === '.upshot-dashboard') {
     return dirname(store);
@@ -148,14 +166,14 @@ function resolveEffectiveHomeDir(store, homeDir) {
 }
 
 function buildHarnessStatus(
-  config,
-  harness,
-  env,
-  pluginRoot,
-  { skippedUnavailable = false, codexState = null } = {},
+  config: HookConfig,
+  harness: Harness,
+  env: NodeJS.ProcessEnv,
+  pluginRoot: string,
+  { skippedUnavailable = false, codexState = null }: { skippedUnavailable?: boolean; codexState?: HookState | null } = {},
 ) {
   const meta = HOOK_HARNESS_CONFIG[harness];
-  const configured = config[meta.key] === true;
+  const configured = config[meta.key];
   const envOverride = readEnvOverride(meta.envVar, env);
   const scriptAvailable = isHookScriptAvailable(harness, pluginRoot);
   const effective = scriptAvailable && (envOverride === '0' ? false : envOverride === '1' ? true : configured);
@@ -217,8 +235,8 @@ function buildHarnessStatus(
 }
 
 export function resolveHooksStatus(
-  store,
-  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT, homeDir } = {},
+  store: string,
+  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT, homeDir }: HookOptions = {},
 ) {
   const target = normalizeHarnessTarget(harness);
   const config = readHooksConfig(store);
@@ -230,7 +248,7 @@ export function resolveHooksStatus(
     return buildHarnessStatus(config, target, env, pluginRoot, { codexState });
   }
   const codexState = inspectCodexHooks({ homeDir: effectiveHomeDir, env, pluginRoot });
-  const harnesses = {};
+  const harnesses: Partial<Record<Harness, ReturnType<typeof buildHarnessStatus>>> = {};
   const notes = [];
   for (const name of HOOK_HARNESSES) {
     const entry = buildHarnessStatus(config, name, env, pluginRoot, {
@@ -241,15 +259,15 @@ export function resolveHooksStatus(
   }
   return {
     harnesses,
-    envOverrideActive: HOOK_HARNESSES.some(name => harnesses[name].envOverrideActive),
+    envOverrideActive: HOOK_HARNESSES.some(name => harnesses[name]?.envOverrideActive),
     ...(notes.length > 0 ? { note: notes.join(' ') } : {}),
   };
 }
 
 export function setActivityHooks(
-  store,
-  enabled,
-  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT, homeDir } = {},
+  store: string,
+  enabled: unknown,
+  { harness = 'all', env = process.env, pluginRoot = DEFAULT_PLUGIN_ROOT, homeDir }: HookOptions = {},
 ) {
   if (typeof enabled !== 'boolean') {
     throw new TypeError('Hook preference must be a boolean.');
@@ -262,7 +280,7 @@ export function setActivityHooks(
   if (target !== 'all') {
     const meta = HOOK_HARNESS_CONFIG[target];
     if (enabled) {
-      let codexState = null;
+      let codexState: HookState | null = null;
       if (target === 'codex') {
         codexState = registerCodexHooks({
           homeDir: effectiveHomeDir,
@@ -293,7 +311,7 @@ export function setActivityHooks(
 
   const nextConfig = { ...current };
   const skippedUnavailable = new Set();
-  let codexState = null;
+  let codexState: HookState | null = null;
   let shouldWrite = !enabled;
 
   if (enabled) {
@@ -328,7 +346,7 @@ export function setActivityHooks(
             targetExists: false,
             commandCurrent: false,
             trustNote: CODEX_TRUST_NOTE,
-            registrationError: error.message,
+            registrationError: errorMessage(error),
           };
         }
       } else {
@@ -350,7 +368,7 @@ export function setActivityHooks(
     codexState = deregisterCodexHooks({ homeDir: effectiveHomeDir, env });
   }
 
-  const harnesses = {};
+  const harnesses: Partial<Record<Harness, ReturnType<typeof buildHarnessStatus>>> = {};
   const notes = [];
   for (const name of HOOK_HARNESSES) {
     const entry = buildHarnessStatus(nextConfig, name, env, pluginRoot, {
@@ -362,13 +380,13 @@ export function setActivityHooks(
   }
   return {
     harnesses,
-    envOverrideActive: HOOK_HARNESSES.some(name => harnesses[name].envOverrideActive),
+    envOverrideActive: HOOK_HARNESSES.some(name => harnesses[name]?.envOverrideActive),
     ...(codexState?.registrationError ? { registrationError: codexState.registrationError } : {}),
     ...(codexState?.deregistrationError ? { deregistrationError: codexState.deregistrationError } : {}),
     ...(notes.length > 0 ? { note: notes.join(' ') } : {}),
   };
 }
 
-export function setClaudeActivityHook(store, enabled, env = process.env, options = {}) {
+export function setClaudeActivityHook(store: string, enabled: unknown, env = process.env, options: HookOptions = {}) {
   return setActivityHooks(store, enabled, { ...options, harness: 'claude', env });
 }

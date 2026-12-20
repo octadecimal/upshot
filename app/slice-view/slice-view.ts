@@ -1,4 +1,97 @@
-const SLICE_STATES = [
+interface Dependency {
+  target: string | null;
+  text: string;
+  resolved: boolean;
+}
+
+interface Edge {
+  from: string;
+  to: string;
+  resolved: boolean;
+}
+
+interface ExternalDependency {
+  target: string;
+  plan: string;
+  planTitle: string;
+  title: string;
+  resolved: boolean;
+}
+
+interface Slice {
+  ref: string;
+  plan: string;
+  title: string;
+  summary: string;
+  state: string;
+  ready: boolean;
+  prs: { number: number; url: string | null }[];
+  dependsOn: Dependency[];
+  authorizedOn?: string | undefined;
+  gates?: string | undefined;
+  merge?: string | undefined;
+  planUrl?: string | undefined;
+  path?: string | undefined;
+  anchor?: string | undefined;
+}
+
+interface Position { x: number; y: number }
+type EdgeNode = [Edge, SVGGElement];
+type FocusInfo =
+  | { kind: "search"; start: number | null; end: number | null }
+  | { kind: "status-chip" | "scope-chip" | "mode-btn"; key: string }
+  | { kind: "slice-node"; ref: string; view: string }
+  | { kind: "insp-link"; ref: string; section: string }
+  | { kind: "plan-select" | "search-clear" | "merged-banner" | "insp-title" };
+interface UiState {
+  laneScroll: Map<string, number>;
+  graphScroll: { left: number; top: number } | null;
+  focus: FocusInfo | null;
+}
+
+interface ViewOptions {
+  document?: Document;
+  planFilter?: string;
+  openOnly?: boolean;
+  inspectorEl?: HTMLElement;
+  onSelect?: (ref: string) => void;
+}
+
+interface FilterOptions {
+  planFilter?: string;
+  openOnly?: boolean;
+  statusFilter?: string;
+  query?: string;
+  mergedExpanded?: boolean;
+}
+
+type Attributes = Record<string, string | number | boolean | null | undefined>;
+type PlanProgress = ReturnType<typeof computePlanProgress>['plans'][number];
+type GraphState = ReturnType<typeof buildScopedGraph>;
+type FilteredSlices = ReturnType<typeof filterSlices>;
+
+function object(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  return Object.fromEntries(Object.entries(value));
+}
+
+function array(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function string(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function nonempty(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function strings(value: unknown): string[] {
+  return array(value).filter(value => typeof value === 'string');
+}
+
+const SLICE_STATES: readonly (readonly [string, string])[] = [
   ["in progress", "In progress"],
   ["authorized", "Authorized"],
   ["proposed", "Proposed"],
@@ -12,54 +105,78 @@ const ARCHIVED_STATES = new Set(["not kept", "superseded"]);
 const VALID_VIEWS = new Set(["list", "board", "graph"]);
 
 /** Normalize a slices snapshot defensively so partial fixtures never throw. */
-export function normalizeSliceSnapshot(snapshot) {
-  const rawPlans = Array.isArray(snapshot?.plans) ? snapshot.plans : [];
-  const rawSlices = Array.isArray(snapshot?.slices) ? snapshot.slices : [];
-  const rawProblems = Array.isArray(snapshot?.problems) ? snapshot.problems : [];
-  const planMap = new Map();
-
-  for (const plan of rawPlans) {
-    if (!plan || typeof plan.name !== "string") continue;
-    planMap.set(plan.name, { name: plan.name, title: plan.title || plan.name });
+export function normalizeSliceSnapshot(value: unknown) {
+  const snapshot = object(value);
+  const planMap = new Map<string, { name: string; title: string }>();
+  for (const input of array(snapshot?.['plans'])) {
+    const plan = object(input);
+    const name = string(plan?.['name']);
+    if (plan && name !== undefined) planMap.set(name, { name, title: nonempty(plan['title']) ?? name });
   }
 
-  const slices = rawSlices
-    .filter((slice) => slice && typeof slice.ref === "string")
-    .map((slice) => {
-      const plan = typeof slice.plan === "string" && slice.plan ? slice.plan : "default";
-      if (!planMap.has(plan)) planMap.set(plan, { name: plan, title: plan });
-      return {
-        ...slice,
-        plan,
-        title: typeof slice.title === "string" && slice.title ? slice.title : slice.ref,
-        summary: typeof slice.summary === "string" ? slice.summary : "",
-        state: typeof slice.state === "string" ? slice.state : "proposed",
-        ready: Boolean(slice.ready),
-        prs: Array.isArray(slice.prs) ? slice.prs : [],
-        dependsOn: Array.isArray(slice.dependsOn) ? slice.dependsOn : [],
-      };
+  const slices: Slice[] = [];
+  for (const input of array(snapshot?.['slices'])) {
+    const slice = object(input);
+    const ref = string(slice?.['ref']);
+    if (!slice || ref === undefined) continue;
+    const plan = nonempty(slice['plan']) ?? 'default';
+    if (!planMap.has(plan)) planMap.set(plan, { name: plan, title: plan });
+    const prs = array(slice['prs']).flatMap(input => {
+      const pr = object(input);
+      const number = pr?.['number'];
+      return typeof number === 'number' ? [{ number, url: string(pr?.['url']) ?? null }] : [];
     });
+    const dependsOn = array(slice['dependsOn']).flatMap(input => {
+      const dependency = object(input);
+      return dependency ? [{
+        target: string(dependency['target']) ?? null,
+        text: string(dependency['text']) ?? '',
+        resolved: Boolean(dependency['resolved']),
+      }] : [];
+    });
+    slices.push({
+      ...slice,
+      ref,
+      plan,
+      title: nonempty(slice['title']) ?? ref,
+      summary: string(slice['summary']) ?? '',
+      state: string(slice['state']) ?? 'proposed',
+      ready: Boolean(slice['ready']),
+      prs,
+      dependsOn,
+      authorizedOn: string(slice['authorizedOn']),
+      gates: string(slice['gates']),
+      merge: string(slice['merge']),
+      planUrl: string(slice['planUrl']),
+      path: string(slice['path']),
+      anchor: string(slice['anchor']),
+    });
+  }
 
-  const graph = snapshot?.graph && typeof snapshot.graph === "object"
-    ? {
-      columns: Array.isArray(snapshot.graph.columns) ? snapshot.graph.columns : [],
-      independent: Array.isArray(snapshot.graph.independent) ? snapshot.graph.independent : [],
-      edges: Array.isArray(snapshot.graph.edges) ? snapshot.graph.edges : [],
-      cycles: Array.isArray(snapshot.graph.cycles) ? snapshot.graph.cycles : [],
-    }
-    : { columns: [], independent: [], edges: [], cycles: [] };
-
+  const rawGraph = object(snapshot?.['graph']);
+  const edges = array(rawGraph?.['edges']).flatMap(input => {
+    const edge = object(input);
+    const from = string(edge?.['from']);
+    const to = string(edge?.['to']);
+    return from && to ? [{ from, to, resolved: Boolean(edge?.['resolved']) }] : [];
+  });
+  const graph = {
+    columns: array(rawGraph?.['columns']).map(strings),
+    independent: strings(rawGraph?.['independent']),
+    edges,
+    cycles: array(rawGraph?.['cycles']).map(strings),
+  };
   return {
-    project: typeof snapshot?.project === "string" ? snapshot.project : "",
+    project: string(snapshot?.['project']) ?? '',
     plans: [...planMap.values()],
     slices,
-    problems: rawProblems.map((problem) => String(problem)),
+    problems: array(snapshot?.['problems']).map(problem => String(problem)),
     graph,
   };
 }
 
 /** Return the Study 02 badge descriptor for a slice. */
-export function describeSliceTag(slice) {
+export function describeSliceTag(slice: Pick<Slice, "state" | "ready">) {
   if (slice.state === "in progress") return { label: "In progress", toneClass: "t-prog" };
   if (slice.state === "merged") return { label: "Merged", toneClass: "t-merg" };
   if (slice.state === "authorized") {
@@ -73,7 +190,7 @@ export function describeSliceTag(slice) {
 }
 
 /** Compute per-plan progress bars and summary labels from a slices snapshot. */
-export function computePlanProgress(snapshot) {
+export function computePlanProgress(snapshot: unknown) {
   const normalized = normalizeSliceSnapshot(snapshot);
   const byPlan = new Map(normalized.plans.map((plan) => [plan.name, {
     id: plan.name,
@@ -113,7 +230,7 @@ export function computePlanProgress(snapshot) {
     return {
       ...entry,
       pct,
-      optionLabel: entry.title + " (" + entry.merged + "/" + entry.total + " merged)",
+      optionLabel: entry.title + " (" + String(entry.merged) + "/" + String(entry.total) + " merged)",
     };
   });
 
@@ -125,8 +242,8 @@ export function computePlanProgress(snapshot) {
   const openPlans = plans.filter((plan) => plan.open > 0).length;
   const pct = total > 0 ? Math.round((merged / total) * 100) : 0;
   const allOptionLabel = openPlans > 0
-    ? "All plans (" + openPlans + " open)"
-    : "All plans (" + plans.length + ")";
+    ? "All plans (" + String(openPlans) + " open)"
+    : "All plans (" + String(plans.length) + ")";
 
   return {
     plans,
@@ -146,7 +263,7 @@ export function computePlanProgress(snapshot) {
 }
 
 /** Check whether a slice matches a quick-search query across ref, title, summary, and plan title. */
-export function matchesSliceQuery(slice, query, planTitle = "") {
+export function matchesSliceQuery(slice: Slice, query: unknown, planTitle = "") {
   const trimmed = typeof query === "string" ? query.trim().toLowerCase() : "";
   if (!trimmed) return true;
   const haystack = [slice.ref, slice.title, slice.summary, planTitle].join(" ").toLowerCase();
@@ -154,19 +271,19 @@ export function matchesSliceQuery(slice, query, planTitle = "") {
   return tokens.every((token) => haystack.includes(token));
 }
 
-function matchesStatusFilter(slice, statusFilter) {
+function matchesStatusFilter(slice: Slice, statusFilter: string) {
   if (!statusFilter || statusFilter === "all") return true;
   if (statusFilter === "blocked") return slice.state === "authorized" && !slice.ready;
   return slice.state === statusFilter;
 }
 
 /** Filter slices by plan, Open-only toggle, status chip, and quick search. */
-export function filterSlices(snapshot, {
+export function filterSlices(snapshot: unknown, {
   planFilter = "all",
   openOnly = true,
   statusFilter = "all",
   query = "",
-} = {}) {
+}: FilterOptions = {}) {
   const normalized = normalizeSliceSnapshot(snapshot);
   const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));
   const activePlan = planFilter && planFilter !== "all" && planTitles.has(planFilter) ? planFilter : "all";
@@ -186,7 +303,7 @@ export function filterSlices(snapshot, {
   const effectiveStatus = openOnly && statusFilter === "merged" ? "all" : (statusFilter || "all");
   const slices = queryMatchedScope.filter((slice) => matchesStatusFilter(slice, effectiveStatus));
 
-  const counts = {
+  const counts: Record<string, number> & { all: number; blocked: number } = {
     all: queryMatchedScope.length,
     "in progress": 0,
     authorized: 0,
@@ -197,12 +314,12 @@ export function filterSlices(snapshot, {
     superseded: 0,
   };
   for (const slice of queryMatchedScope) {
-    if (Object.hasOwn(counts, slice.state)) counts[slice.state] += 1;
+    if (Object.hasOwn(counts, slice.state)) counts[slice.state] = (counts[slice.state] ?? 0) + 1;
     if (slice.state === "authorized" && !slice.ready) counts.blocked += 1;
   }
 
   const chips = [{ key: "all", label: "All", count: counts.all }];
-  const orderedChips = [
+  const orderedChips: readonly (readonly [string, string])[] = [
     ["in progress", "In progress"],
     ["authorized", "Authorized"],
     ["blocked", "Blocked"],
@@ -213,14 +330,15 @@ export function filterSlices(snapshot, {
   ];
   for (const [key, label] of orderedChips) {
     if (key === "merged" && openOnly) continue;
-    if (counts[key] > 0 || key === effectiveStatus) {
-      chips.push({ key, label, count: counts[key] });
+    const count = counts[key] ?? 0;
+    if (count > 0 || key === effectiveStatus) {
+      chips.push({ key, label, count });
     }
   }
 
   return {
     planFilter: activePlan,
-    openOnly: Boolean(openOnly),
+    openOnly: openOnly,
     statusFilter: effectiveStatus,
     query: typeof query === "string" ? query : "",
     planScoped,
@@ -234,12 +352,12 @@ export function filterSlices(snapshot, {
 }
 
 /** Group slices into Study 02 Board lanes with collapsible Merged lane and non-empty archived grouping. */
-export function groupBoardLanes(snapshot, {
+export function groupBoardLanes(snapshot: unknown, {
   planFilter = "all",
   openOnly = true,
   query = "",
   mergedExpanded,
-} = {}) {
+}: FilterOptions = {}) {
   const normalized = normalizeSliceSnapshot(snapshot);
   const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));
   const activePlan = planFilter && planFilter !== "all" && planTitles.has(planFilter) ? planFilter : "all";
@@ -295,22 +413,24 @@ export function groupBoardLanes(snapshot, {
   };
 }
 
-function finishOrder(refs, adjacency) {
+function finishOrder(refs: string[], adjacency: Map<string, Set<string>>) {
   const seen = new Set();
   const ordered = [];
   for (const start of refs) {
     if (seen.has(start)) continue;
     seen.add(start);
-    const stack = [[start, adjacency.get(start).values()]];
+    const stack: [string, SetIterator<string>][] = [[start, (adjacency.get(start) ?? new Set<string>()).values()]];
     while (stack.length) {
-      const [ref, next] = stack[stack.length - 1];
+      const frame = stack.at(-1);
+      if (!frame) break;
+      const [ref, next] = frame;
       const step = next.next();
       if (step.done) {
         ordered.push(ref);
         stack.pop();
       } else if (!seen.has(step.value)) {
         seen.add(step.value);
-        stack.push([step.value, adjacency.get(step.value).values()]);
+        stack.push([step.value, (adjacency.get(step.value) ?? new Set<string>()).values()]);
       }
     }
   }
@@ -318,17 +438,17 @@ function finishOrder(refs, adjacency) {
 }
 
 /** Build a plan-scoped dependency graph with cross-plan external dependency badges and SCC-safe columns. */
-export function buildScopedGraph(snapshot, {
+export function buildScopedGraph(snapshot: unknown, {
   planFilter = "all",
   openOnly = true,
-} = {}) {
+}: FilterOptions = {}) {
   const normalized = normalizeSliceSnapshot(snapshot);
   const progress = computePlanProgress(normalized);
   const byRef = new Map(normalized.slices.map((slice) => [slice.ref, slice]));
   const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));
   const activePlan = planFilter && planFilter !== "all" && planTitles.has(planFilter) ? planFilter : "all";
 
-  let scopedSlices = [];
+  let scopedSlices: Slice[] = [];
   let scopeLabel = "";
   let hiddenCompletedPlans = 0;
 
@@ -341,7 +461,7 @@ export function buildScopedGraph(snapshot, {
     hiddenCompletedPlans = progress.plans.length - activePlanIds.size;
     scopedSlices = normalized.slices.filter((slice) => activePlanIds.has(slice.plan));
     scopeLabel = activePlanIds.size > 0
-      ? "All active plans (" + activePlanIds.size + " open)"
+      ? "All active plans (" + String(activePlanIds.size) + " open)"
       : "No active plans";
   } else {
     scopedSlices = normalized.slices;
@@ -350,29 +470,29 @@ export function buildScopedGraph(snapshot, {
 
   const refs = scopedSlices.map((slice) => slice.ref);
   const scopedSet = new Set(refs);
-  const forward = new Map(refs.map((ref) => [ref, new Set()]));
-  const reverse = new Map(refs.map((ref) => [ref, new Set()]));
-  const edges = [];
-  const externalDepsByRef = new Map();
+  const forward = new Map(refs.map((ref) => [ref, new Set<string>()]));
+  const reverse = new Map(refs.map((ref) => [ref, new Set<string>()]));
+  const edges: Edge[] = [];
+  const externalDepsByRef = new Map<string, ExternalDependency[]>();
 
   for (const slice of scopedSlices) {
     const external = [];
     for (const dep of slice.dependsOn) {
-      if (!dep || !dep.target) continue;
+      if (!dep.target) continue;
       if (scopedSet.has(dep.target)) {
-        if (!reverse.get(slice.ref).has(dep.target)) {
-          forward.get(dep.target).add(slice.ref);
-          reverse.get(slice.ref).add(dep.target);
-          edges.push({ from: dep.target, to: slice.ref, resolved: Boolean(dep.resolved) });
+        if (!reverse.get(slice.ref)?.has(dep.target)) {
+          forward.get(dep.target)?.add(slice.ref);
+          reverse.get(slice.ref)?.add(dep.target);
+          edges.push({ from: dep.target, to: slice.ref, resolved: dep.resolved });
         }
       } else {
         const targetSlice = byRef.get(dep.target);
         external.push({
           target: dep.target,
-          plan: targetSlice?.plan || dep.target.split("/")[0] || "",
-          planTitle: targetSlice ? (planTitles.get(targetSlice.plan) || targetSlice.plan) : "",
-          title: targetSlice?.title || "",
-          resolved: Boolean(dep.resolved),
+          plan: targetSlice?.plan ?? dep.target.split("/")[0] ?? "",
+          planTitle: targetSlice ? (nonempty(planTitles.get(targetSlice.plan)) ?? targetSlice.plan) : "",
+          title: targetSlice?.title ?? "",
+          resolved: dep.resolved,
         });
       }
     }
@@ -380,16 +500,16 @@ export function buildScopedGraph(snapshot, {
   }
 
   // Collapse cycles via Kosaraju SCC so depth assignment always terminates cleanly.
-  const owner = new Map();
-  const components = [];
+  const owner = new Map<string, number>();
+  const components: { members: string[]; depth: number }[] = [];
   for (const ref of finishOrder(refs, forward).reverse()) {
     if (owner.has(ref)) continue;
     const members = [ref];
     const index = components.length;
     components.push({ members, depth: 0 });
     owner.set(ref, index);
-    for (let cursor = 0; cursor < members.length; cursor += 1) {
-      for (const prior of reverse.get(members[cursor])) {
+    for (const member of members) {
+      for (const prior of reverse.get(member) ?? []) {
         if (owner.has(prior)) continue;
         owner.set(prior, index);
         members.push(prior);
@@ -399,33 +519,36 @@ export function buildScopedGraph(snapshot, {
 
   const cycles = [];
   for (const [index, { members, depth }] of components.entries()) {
-    if (members.length > 1 || forward.get(members[0]).has(members[0])) cycles.push(members);
+    if (members.length > 1 || members.some(member => forward.get(member)?.has(member))) cycles.push(members);
     for (const ref of members) {
-      for (const next of forward.get(ref)) {
+      for (const next of forward.get(ref) ?? []) {
         const target = owner.get(next);
-        if (target !== index) components[target].depth = Math.max(components[target].depth, depth + 1);
+        const component = target === undefined ? undefined : components[target];
+        if (component && target !== index) component.depth = Math.max(component.depth, depth + 1);
       }
     }
   }
 
-  const columns = [];
+  const columns: string[][] = [];
   const independent = [];
   const connected = new Set();
   for (const slice of scopedSlices) {
     const ref = slice.ref;
-    if (reverse.get(ref).size === 0 && forward.get(ref).size === 0) {
+    if (reverse.get(ref)?.size === 0 && forward.get(ref)?.size === 0) {
       independent.push(ref);
     } else {
       connected.add(ref);
-      const depth = components[owner.get(ref)].depth;
-      if (!columns[depth]) columns[depth] = [];
+      const index = owner.get(ref);
+      const depth = index === undefined ? undefined : components[index]?.depth;
+      if (depth === undefined) continue;
+      columns[depth] ??= [];
       columns[depth].push(ref);
     }
   }
 
   return {
     planFilter: activePlan,
-    openOnly: Boolean(openOnly),
+    openOnly: openOnly,
     scopeLabel,
     hiddenCompletedPlans,
     slices: scopedSlices,
@@ -440,13 +563,13 @@ export function buildScopedGraph(snapshot, {
 }
 
 /** Compute full transitive upstream and downstream dependency chains for a selected slice. */
-export function computeDependencyChain(edges, selectedRef) {
+export function computeDependencyChain(edges: readonly Edge[], selectedRef: string | null) {
   const upstream = new Set();
   const downstream = new Set();
   const upstreamEdges = new Set();
   const downstreamEdges = new Set();
 
-  if (!selectedRef || !Array.isArray(edges)) {
+  if (!selectedRef) {
     return {
       selected: null,
       upstream,
@@ -458,21 +581,21 @@ export function computeDependencyChain(edges, selectedRef) {
     };
   }
 
-  const incoming = new Map();
-  const outgoing = new Map();
+  const incoming = new Map<string, Edge[]>();
+  const outgoing = new Map<string, Edge[]>();
   for (const edge of edges) {
-    if (!edge || !edge.from || !edge.to) continue;
+    if (!edge.from || !edge.to) continue;
     if (!incoming.has(edge.to)) incoming.set(edge.to, []);
-    incoming.get(edge.to).push(edge);
+    incoming.get(edge.to)?.push(edge);
     if (!outgoing.has(edge.from)) outgoing.set(edge.from, []);
-    outgoing.get(edge.from).push(edge);
+    outgoing.get(edge.from)?.push(edge);
   }
 
   const upVisited = new Set([selectedRef]);
   const upQueue = [selectedRef];
   while (upQueue.length) {
     const current = upQueue.shift();
-    for (const edge of incoming.get(current) ?? []) {
+    for (const edge of (current === undefined ? [] : incoming.get(current)) ?? []) {
       upstreamEdges.add(edge.from + "->" + edge.to);
       if (!upVisited.has(edge.from)) {
         upVisited.add(edge.from);
@@ -486,7 +609,7 @@ export function computeDependencyChain(edges, selectedRef) {
   const downQueue = [selectedRef];
   while (downQueue.length) {
     const current = downQueue.shift();
-    for (const edge of outgoing.get(current) ?? []) {
+    for (const edge of (current === undefined ? [] : outgoing.get(current)) ?? []) {
       downstreamEdges.add(edge.from + "->" + edge.to);
       if (!downVisited.has(edge.to)) {
         downVisited.add(edge.to);
@@ -509,7 +632,7 @@ export function computeDependencyChain(edges, selectedRef) {
   };
 }
 
-function normalizeViewMode(mode) {
+function normalizeViewMode(mode: unknown) {
   if (typeof mode !== "string") return null;
   const lower = mode.trim().toLowerCase();
   return VALID_VIEWS.has(lower) ? lower : null;
@@ -520,33 +643,33 @@ function isNarrowViewport() {
 }
 
 /** Mount the Study 02 plan-isolated List, Board, and Graph slice explorer. */
-export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
-  const doc = initialOptions?.document ?? root?.ownerDocument ?? globalThis.document;
-  let currentOptions = { ...(initialOptions || {}) };
+export function mountSliceView(root: HTMLElement, initialSnapshot: unknown, initialOptions: ViewOptions = {}) {
+  const doc = initialOptions.document ?? root.ownerDocument;
+  let currentOptions = { ...initialOptions };
   let snapshot = normalizeSliceSnapshot(initialSnapshot);
 
-  let byRef = new Map();
-  let planNames = new Map();
-  let dependents = new Map();
-  let cycleByRef = new Map();
+  let byRef = new Map<string, Slice>();
+  let planNames = new Map<string, string>();
+  let dependents = new Map<string, Edge[]>();
+  let cycleByRef = new Map<string, string[]>();
   let planProgress = computePlanProgress(snapshot);
 
-  function reindexSnapshot(nextSnap) {
+  function reindexSnapshot(nextSnap: unknown) {
     snapshot = normalizeSliceSnapshot(nextSnap);
     byRef = new Map(snapshot.slices.map((slice) => [slice.ref, slice]));
     planNames = new Map(snapshot.plans.map(({ name, title }) => [name, title]));
     dependents = new Map(snapshot.slices.map(({ ref }) => [ref, []]));
     for (const slice of snapshot.slices) {
       for (const dep of slice.dependsOn) {
-        if (!dep || !dep.target || !dependents.has(dep.target)) continue;
+        if (!dep.target || !dependents.has(dep.target)) continue;
         const list = dependents.get(dep.target);
-        if (!list.some((edge) => edge.to === slice.ref)) {
-          list.push({ from: dep.target, to: slice.ref, resolved: Boolean(dep.resolved) });
+        if (list && !list.some((edge) => edge.to === slice.ref)) {
+          list.push({ from: dep.target, to: slice.ref, resolved: dep.resolved });
         }
       }
     }
     cycleByRef = new Map(
-      (snapshot.graph.cycles ?? []).flatMap((cycle) => cycle.map((ref) => [ref, cycle])),
+      snapshot.graph.cycles.flatMap((cycle) => cycle.map((ref) => [ref, cycle])),
     );
     planProgress = computePlanProgress(snapshot);
   }
@@ -557,18 +680,18 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
   let view = "list";
   let planFilter = typeof currentOptions.planFilter === "string" ? (currentOptions.planFilter || "all") : "all";
-  let openOnly = lastOptionOpenOnly !== undefined ? lastOptionOpenOnly : true;
+  let openOnly = lastOptionOpenOnly ?? true;
   let boardMergedExpanded = !openOnly;
   let statusFilter = "all";
   let searchQuery = "";
-  let selected = null;
+  let selected: string | null = null;
   let standaloneSheetOpen = false;
 
-  let sliceNodes = new Map();
-  let graphState = null;
-  let edgeNodes = [];
+  let sliceNodes = new Map<string, HTMLElement>();
+  let graphState: GraphState | null = null;
+  let edgeNodes: EdgeNode[] = [];
   let restoreToken = 0;
-  let pendingRafId = null;
+  let pendingRafId: number | null = null;
 
   function isPlanControlled() {
     return typeof currentOptions.planFilter === "string";
@@ -600,7 +723,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
   selected = pickDefaultSelection();
 
-  function make(tag, attributes = {}, text) {
+  function make<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, attributes: Attributes = {}, text?: string) {
     const node = doc.createElement(tag);
     for (const [name, value] of Object.entries(attributes)) {
       if (value === undefined || value === null || name.toLowerCase() === "style") continue;
@@ -610,7 +733,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return node;
   }
 
-  function svgShape(tag, attributes = {}) {
+  function svgShape<Tag extends keyof SVGElementTagNameMap>(tag: Tag, attributes: Attributes = {}) {
     const node = doc.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [name, value] of Object.entries(attributes)) {
       if (value === undefined || value === null || name.toLowerCase() === "style") continue;
@@ -619,13 +742,13 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return node;
   }
 
-  function button(text, attributes, action) {
+  function button(text: string | undefined, attributes: Attributes, action?: (event: MouseEvent) => void) {
     const node = make("button", { type: "button", ...attributes }, text);
     if (action) node.addEventListener("click", action);
     return node;
   }
 
-  function externalLink(value, label) {
+  function externalLink(value: string, label: string) {
     try {
       const url = new URL(value);
       if (url.origin !== "https://github.com" || url.username || url.password) return label;
@@ -635,11 +758,11 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
   }
 
-  function countWord(number, word) {
-    return number + " " + word + (number === 1 ? "" : "s");
+  function countWord(number: number, word: string) {
+    return String(number) + " " + word + (number === 1 ? "" : "s");
   }
 
-  function createTagNode(slice) {
+  function createTagNode(slice: Slice) {
     const { label, toneClass } = describeSliceTag(slice);
     return make("span", { class: "tag " + toneClass }, label);
   }
@@ -649,7 +772,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   root.addEventListener("pointerdown", cancelPendingRestore);
   root.addEventListener("keydown", (event) => {
     cancelPendingRestore();
-    if (event?.key === "Escape" && standaloneSheetOpen && !currentOptions.inspectorEl) {
+    if (event.key === "Escape" && standaloneSheetOpen && !currentOptions.inspectorEl) {
       closeStandaloneSheet();
     }
   });
@@ -664,8 +787,8 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   const planWrap = make("div", { class: "sel-wrap slice-plan-wrap" });
   const planLabel = make("label", { for: "slice-plan-sel" }, "Plan");
   const planSelect = make("select", { id: "slice-plan-sel", "aria-label": "Filter by plan" });
-  planSelect.addEventListener("change", (event) => {
-    const nextPlan = event?.target?.value || "all";
+  planSelect.addEventListener("change", () => {
+    const nextPlan = planSelect.value || "all";
     planFilter = nextPlan;
     standaloneSheetOpen = false;
     renderAll();
@@ -673,7 +796,8 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   planWrap.append(planLabel, planSelect);
 
   const modes = make("div", { class: "seg views", role: "group", "aria-label": "Slice view" });
-  for (const [modeKey, modeLabel] of [["list", "List"], ["board", "Board"], ["graph", "Graph"]]) {
+  const views: readonly (readonly [string, string])[] = [["list", "List"], ["board", "Board"], ["graph", "Graph"]];
+  for (const [modeKey, modeLabel] of views) {
     modes.append(button(modeLabel, { "data-mode": modeKey }, () => {
       if (view === modeKey) return;
       view = modeKey;
@@ -734,13 +858,13 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     searchClearBtn.hidden = !searchQuery;
   }
 
-  searchInput.addEventListener("input", (event) => {
-    searchQuery = String(event?.target?.value ?? "");
+  searchInput.addEventListener("input", () => {
+    searchQuery = searchInput.value;
     syncSearchClear();
     renderWorkspace();
   });
   searchInput.addEventListener("keydown", (event) => {
-    if (event?.key === "Escape" && searchQuery) {
+    if (event.key === "Escape" && searchQuery) {
       searchQuery = "";
       searchInput.value = "";
       syncSearchClear();
@@ -803,7 +927,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   root.replaceChildren(header, notices, layout);
 
   function getInspectorTarget() {
-    return currentOptions.inspectorEl || standaloneInspector;
+    return currentOptions.inspectorEl ?? standaloneInspector;
   }
 
   function syncLayoutChrome() {
@@ -829,8 +953,8 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     counts.textContent = [
       countWord(planProgress.summary.totalPlans, "plan"),
       countWord(planProgress.summary.total, "slice"),
-      planProgress.summary.inProgress + " in progress",
-      planProgress.summary.blocked + " blocked",
+      String(planProgress.summary.inProgress) + " in progress",
+      String(planProgress.summary.blocked) + " blocked",
     ].join(" · ");
 
     planSelect.replaceChildren();
@@ -863,7 +987,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     notices.append(notice);
   }
 
-  function renderStatusChips(filtered) {
+  function renderStatusChips(filtered: FilteredSlices) {
     statusChipsEl.replaceChildren();
     if (view !== "list") {
       statusChipsEl.hidden = true;
@@ -871,7 +995,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
     statusChipsEl.hidden = false;
     for (const chip of filtered.chips) {
-      const node = button(chip.label + " " + chip.count, {
+      const node = button(chip.label + " " + String(chip.count), {
         class: "chip",
         "data-filter": chip.key,
         "aria-pressed": String(filtered.statusFilter === chip.key),
@@ -884,23 +1008,24 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
   }
 
-  function focusNoScroll(node) {
-    if (!node || typeof node.focus !== "function") return;
+  function focusNoScroll(node: Element | null | undefined) {
+    const focus: unknown = node && 'focus' in node ? node.focus : undefined;
+    if (typeof focus !== 'function') return;
     try {
-      node.focus({ preventScroll: true });
+      Reflect.apply(focus, node, [{ preventScroll: true }]);
     } catch {
-      node.focus();
+      Reflect.apply(focus, node, []);
     }
   }
 
   function focusInspector() {
     cancelPendingRestore();
-    focusNoScroll(getInspectorTarget()?.querySelector?.(".insp-title"));
+    focusNoScroll(getInspectorTarget().querySelector(".insp-title"));
   }
 
-  function selectInternal(ref, { jump = false, notify = false, fromInspector = false } = {}) {
-    if (!ref || !byRef.has(ref)) return false;
+  function selectInternal(ref: string, { jump = false, notify = false, fromInspector = false } = {}) {
     const slice = byRef.get(ref);
+    if (!slice) return false;
     const planControlled = isPlanControlled();
     const openOnlyControlled = isOpenOnlyControlled();
     const canRevealMerged = !openOnlyControlled || (!fromInspector && jump);
@@ -953,25 +1078,25 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return true;
   }
 
-  function renderPlanHeader(planMeta) {
+  function renderPlanHeader(planMeta: PlanProgress) {
     const hdr = make("div", { class: "plan-hdr" });
     hdr.append(make("strong", {}, planMeta.title));
 
     const prog = make("span", { class: "plan-prog" });
-    prog.append(make("span", {}, planMeta.merged + "/" + planMeta.total + " merged"));
+    prog.append(make("span", {}, String(planMeta.merged) + "/" + String(planMeta.total) + " merged"));
     if (planMeta.inProgress > 0) {
-      prog.append(make("span", { class: "plan-prog-active" }, "· " + planMeta.inProgress + " in progress"));
+      prog.append(make("span", { class: "plan-prog-active" }, "· " + String(planMeta.inProgress) + " in progress"));
     }
     const bar = make("span", { class: "prog-bar", "aria-hidden": "true" });
     const fill = make("i");
-    fill.style.setProperty("--w", planMeta.pct + "%");
+    fill.style.setProperty("--w", String(planMeta.pct) + "%");
     bar.append(fill);
     prog.append(bar);
     hdr.append(prog);
     return hdr;
   }
 
-  function renderSliceRow(slice) {
+  function renderSliceRow(slice: Slice) {
     const node = button(undefined, {
       class: "slice-row",
       "data-ref": slice.ref,
@@ -991,7 +1116,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return node;
   }
 
-  function renderBoardCard(slice, showTag = false) {
+  function renderBoardCard(slice: Slice, showTag = false) {
     const node = button(undefined, {
       class: "card",
       "data-ref": slice.ref,
@@ -1014,17 +1139,17 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return node;
   }
 
-  function renderListView(filtered) {
+  function renderListView(filtered: FilteredSlices) {
     const container = make("div", { class: "list-view" });
-    const grouped = new Map();
+    const grouped = new Map<string, Slice[]>();
     for (const slice of filtered.slices) {
       if (!grouped.has(slice.plan)) grouped.set(slice.plan, []);
-      grouped.get(slice.plan).push(slice);
+      grouped.get(slice.plan)?.push(slice);
     }
 
     for (const planMeta of planProgress.plans) {
       const list = grouped.get(planMeta.name);
-      if (!list || !list.length) continue;
+      if (!list?.length) continue;
       const group = make("section", { class: "plan-group" });
       group.append(renderPlanHeader(planMeta));
       for (const slice of list) group.append(renderSliceRow(slice));
@@ -1035,12 +1160,12 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
       const empty = make("div", { class: "slice-empty", role: "status" });
       if (openOnly && filtered.mergedCount > 0 && !searchQuery) {
         empty.append(
-          make("p", { class: "dim" }, "All " + filtered.mergedCount + " slices in this view are merged."),
+          make("p", { class: "dim" }, "All " + String(filtered.mergedCount) + " slices in this view are merged."),
         );
         if (isOpenOnlyControlled()) {
           empty.append(make("p", { class: "dim" }, "Switch to Include merged above to view them."));
         } else {
-          empty.append(button("Include merged (" + filtered.mergedCount + ")", { class: "slice-action-btn" }, () => {
+          empty.append(button("Include merged (" + String(filtered.mergedCount) + ")", { class: "slice-action-btn" }, () => {
             openOnly = false;
             boardMergedExpanded = true;
             renderAll();
@@ -1087,7 +1212,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
     if (model.merged.totalInPlan > 0) {
       const bannerCount = searchQuery
-        ? model.merged.count + "/" + model.merged.totalInPlan
+        ? String(model.merged.count) + "/" + String(model.merged.totalInPlan)
         : String(model.merged.count);
       const bannerText = model.merged.expanded
         ? "Merged (" + bannerCount + ")"
@@ -1127,7 +1252,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return wrap;
   }
 
-  function renderGraphNode(slice, externalDeps, isSearchMatch) {
+  function renderGraphNode(slice: Slice, externalDeps: ExternalDependency[] | undefined, isSearchMatch: boolean) {
     const classes = ["g-node"];
     if (slice.state === "merged") classes.push("merged");
     if (isSearchMatch) classes.push("search-match");
@@ -1146,7 +1271,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     );
     const metaRow = make("div", { class: "g-node-meta" });
     metaRow.append(createTagNode(slice));
-    if (externalDeps && externalDeps.length) {
+    if (externalDeps?.length) {
       for (const ext of externalDeps) {
         const badge = make("span", {
           class: "ext-badge " + (ext.resolved ? "ext-resolved" : "ext-waiting"),
@@ -1160,7 +1285,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return node;
   }
 
-  function drawGraphEdges(image, edges, positions, width, height) {
+  function drawGraphEdges(image: SVGSVGElement, edges: Edge[], positions: Map<string, Position>, width: number, height: number) {
     for (const edge of edges) {
       const source = positions.get(edge.from);
       const target = positions.get(edge.to);
@@ -1179,10 +1304,10 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
       });
       group.append(
         svgShape("path", {
-          d: "M" + start + " " + y + " C" + bend + " " + y + " " + bend + " " + endY + " " + tip + " " + endY,
+          d: `M${String(start)} ${String(y)} C${String(bend)} ${String(y)} ${String(bend)} ${String(endY)} ${String(tip)} ${String(endY)}`,
         }),
         svgShape("polygon", {
-          points: end + "," + endY + " " + tip + "," + (endY - 5) + " " + tip + "," + (endY + 5),
+          points: `${String(end)},${String(endY)} ${String(tip)},${String(endY - 5)} ${String(tip)},${String(endY + 5)}`,
         }),
       );
       image.append(group);
@@ -1257,12 +1382,12 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
         "aria-label": "Dependency graph",
       });
       const chart = make("div", { class: "graph" });
-      const positions = new Map();
+      const positions = new Map<string, Position>();
       const rows = Math.max(...graphState.columns.map((col) => col.length));
-      chart.style.gridTemplateColumns = "repeat(" + graphState.columns.length + ", " + width + "px)";
-      chart.style.gridAutoRows = height + "px";
-      chart.style.gap = gapY + "px " + gapX + "px";
-      chart.style.paddingRight = (gapX / 2) + "px";
+      chart.style.gridTemplateColumns = "repeat(" + String(graphState.columns.length) + ", " + String(width) + "px)";
+      chart.style.gridAutoRows = String(height) + "px";
+      chart.style.gap = String(gapY) + "px " + String(gapX) + "px";
+      chart.style.paddingRight = String(gapX / 2) + "px";
 
       const image = svgShape("svg", {
         class: "graph-svg",
@@ -1278,12 +1403,12 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
           if (!slice) return;
           const node = renderGraphNode(
             slice,
-            graphState.externalDepsByRef.get(ref),
+            graphState?.externalDepsByRef.get(ref),
             hasQuery && matchingRefs.has(ref),
           );
           positions.set(ref, { x: colIdx * (width + gapX), y: rowIdx * (height + gapY) });
-          node.style.gridArea = (rowIdx + 1) + " / " + (colIdx + 1);
-          node.style.height = height + "px";
+          node.style.gridArea = String(rowIdx + 1) + " / " + String(colIdx + 1);
+          node.style.height = String(height) + "px";
           chart.append(node);
         });
       });
@@ -1352,16 +1477,16 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
   }
 
-  function addFact(facts, label, value) {
+  function addFact(facts: HTMLElement, label: string, value: string | Node | null) {
     const row = make("div", { class: "fact-row" });
     const dt = make("dt", {}, label);
     const dd = make("dd");
-    dd.append(value);
+    if (value !== null) dd.append(value);
     row.append(dt, dd);
     facts.append(row);
   }
 
-  function renderFactList(values, renderItem) {
+  function renderFactList<T>(values: readonly T[], renderItem: (item: HTMLElement, value: T) => void) {
     if (!values.length) return make("span", { class: "fact-none" }, "None");
     const list = make("ul", { class: "fact-list" });
     for (const value of values) {
@@ -1372,7 +1497,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return list;
   }
 
-  function refButton(ref, currentPlan, section = "") {
+  function refButton(ref: string, currentPlan: string, section = "") {
     const target = byRef.get(ref);
     const label = target ? ref + " · " + target.title : ref;
     const node = button(label, {
@@ -1388,8 +1513,6 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
   function renderInspector() {
     const target = getInspectorTarget();
-    if (!target) return;
-
     const slice = selected ? byRef.get(selected) : null;
     if (!slice) {
       const emptyHead = make("div", { class: "insp-head" });
@@ -1414,7 +1537,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
     const titleNode = make("h4", { class: "insp-title", tabindex: "-1" }, slice.title);
 
-    const planTitle = planNames.get(slice.plan) || slice.plan;
+    const planTitle = nonempty(planNames.get(slice.plan)) ?? slice.plan;
     const statusRow = make("div", { class: "slice-insp-meta" });
     statusRow.append(
       createTagNode(slice),
@@ -1427,7 +1550,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     const hiddenByOpenOnly = openOnly && slice.state === "merged" && (
       view === "list"
       || (view === "board" && !boardMergedExpanded)
-      || (view === "graph" && (!graphState || !graphState.scopedSet.has(slice.ref)))
+      || (view === "graph" && (!graphState?.scopedSet.has(slice.ref)))
     );
     let filterNote = "";
     if (hiddenByPlan && hiddenByOpenOnly) {
@@ -1446,7 +1569,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
 
     const facts = make("dl", { class: "facts slice-facts" });
-    addFact(facts, "Status", STATE_LABELS.get(slice.state) || slice.state);
+    addFact(facts, "Status", STATE_LABELS.get(slice.state) ?? slice.state);
     if (slice.state === "authorized") {
       addFact(
         facts,
@@ -1465,13 +1588,13 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
 
     if (slice.prs.length) {
       addFact(facts, "Delivered in", renderFactList(slice.prs, (item, pr) => {
-        const label = "PR #" + pr.number;
+        const label = "PR #" + String(pr.number);
         item.append(pr.url ? externalLink(pr.url, label) : label);
       }));
     }
 
     if (cycleByRef.has(slice.ref)) {
-      addFact(facts, "Cycle", renderFactList(cycleByRef.get(slice.ref), (item, ref) => {
+      addFact(facts, "Cycle", renderFactList(cycleByRef.get(slice.ref) ?? [], (item, ref) => {
         item.append(refButton(ref, slice.plan, "cycle"));
       }));
     }
@@ -1500,10 +1623,10 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     target.replaceChildren(wrapper);
   }
 
-  function isNodeInside(container, target) {
+  function isNodeInside(container: Node | null | undefined, target: Node | null | undefined) {
     if (!container || !target) return false;
     if (typeof container.contains === "function") return container.contains(target);
-    let cursor = target;
+    let cursor: Node | null = target;
     while (cursor) {
       if (cursor === container) return true;
       cursor = cursor.parentNode;
@@ -1512,14 +1635,14 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
   }
 
   function canRestoreFocus() {
-    const active = doc?.activeElement;
+    const active = doc.activeElement;
     if (!active) return true;
-    if (active === doc?.body || active === doc?.documentElement) return true;
+    if (active === doc.body || active === doc.documentElement) return true;
     return isNodeInside(root, active) || isNodeInside(getInspectorTarget(), active);
   }
 
-  function captureFocus() {
-    const active = doc?.activeElement;
+  function captureFocus(): FocusInfo | null {
+    const active = doc.activeElement;
     if (!active) return null;
     const inspTarget = getInspectorTarget();
     const inRoot = isNodeInside(root, active);
@@ -1536,38 +1659,38 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     if (active === planSelect) return { kind: "plan-select" };
     if (active === searchClearBtn) return { kind: "search-clear" };
 
-    const filterKey = active.getAttribute?.("data-filter");
+    const filterKey = active.getAttribute("data-filter");
     if (filterKey) return { kind: "status-chip", key: filterKey };
-    const scopeKey = active.getAttribute?.("data-scope");
+    const scopeKey = active.getAttribute("data-scope");
     if (scopeKey) return { kind: "scope-chip", key: scopeKey };
-    const modeKey = active.getAttribute?.("data-mode");
+    const modeKey = active.getAttribute("data-mode");
     if (modeKey) return { kind: "mode-btn", key: modeKey };
-    if (active.getAttribute?.("data-toggle-merged")) return { kind: "merged-banner" };
+    if (active.getAttribute("data-toggle-merged")) return { kind: "merged-banner" };
 
-    const ref = active.getAttribute?.("data-ref");
+    const ref = active.getAttribute("data-ref");
     if (ref) return { kind: "slice-node", ref, view };
 
     if (inInspector) {
-      const inspRef = active.getAttribute?.("data-insp-ref");
+      const inspRef = active.getAttribute("data-insp-ref");
       if (inspRef) {
         return {
           kind: "insp-link",
           ref: inspRef,
-          section: active.getAttribute?.("data-insp-section") || "",
+          section: active.getAttribute("data-insp-section") ?? "",
         };
       }
-      if (active.classList?.contains?.("insp-title")) return { kind: "insp-title" };
+      if (active.classList.contains("insp-title")) return { kind: "insp-title" };
     }
     return null;
   }
 
   function captureUiState(preserveFocus = true) {
-    const laneScroll = new Map();
-    for (const laneList of workspace.querySelectorAll?.(".lane-list") ?? []) {
+    const laneScroll = new Map<string, number>();
+    for (const laneList of workspace.querySelectorAll(".lane-list")) {
       const id = laneList.getAttribute("data-lane");
       if (id) laneScroll.set(id, laneList.scrollTop || 0);
     }
-    const viewport = workspace.querySelector?.(".viewport");
+    const viewport = workspace.querySelector(".viewport");
     const graphScroll = viewport
       ? { left: viewport.scrollLeft || 0, top: viewport.scrollTop || 0 }
       : null;
@@ -1578,15 +1701,15 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     };
   }
 
-  function restoreScrollPositions({ laneScroll, graphScroll }) {
-    if (laneScroll && laneScroll.size) {
-      for (const laneList of workspace.querySelectorAll?.(".lane-list") ?? []) {
+  function restoreScrollPositions({ laneScroll, graphScroll }: UiState) {
+    if (laneScroll.size) {
+      for (const laneList of workspace.querySelectorAll(".lane-list")) {
         const id = laneList.getAttribute("data-lane");
-        if (id && laneScroll.has(id)) laneList.scrollTop = laneScroll.get(id);
+        if (id && laneScroll.has(id)) laneList.scrollTop = laneScroll.get(id) ?? 0;
       }
     }
     if (graphScroll) {
-      const viewport = workspace.querySelector?.(".viewport");
+      const viewport = workspace.querySelector(".viewport");
       if (viewport) {
         viewport.scrollLeft = graphScroll.left;
         viewport.scrollTop = graphScroll.top;
@@ -1594,84 +1717,80 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
   }
 
-  function findFocusTarget(focusInfo) {
+  function findFocusTarget(focusInfo: FocusInfo | null) {
     if (!focusInfo) return null;
     if (focusInfo.kind === "search") return searchInput;
     if (focusInfo.kind === "plan-select") return planWrap.hidden ? null : planSelect;
     if (focusInfo.kind === "search-clear") return searchClearBtn.hidden ? null : searchClearBtn;
     if (focusInfo.kind === "status-chip") {
-      return [...statusChipsEl.children].find((node) => node.getAttribute?.("data-filter") === focusInfo.key) ?? null;
+      return [...statusChipsEl.children].find((node) => node.getAttribute("data-filter") === focusInfo.key) ?? null;
     }
     if (focusInfo.kind === "scope-chip") {
       return standaloneScope.hidden
         ? null
-        : ([...standaloneScope.children].find((node) => node.getAttribute?.("data-scope") === focusInfo.key) ?? null);
+        : ([...standaloneScope.children].find((node) => node.getAttribute("data-scope") === focusInfo.key) ?? null);
     }
     if (focusInfo.kind === "mode-btn") {
-      return [...modes.children].find((node) => node.getAttribute?.("data-mode") === focusInfo.key) ?? null;
+      return [...modes.children].find((node) => node.getAttribute("data-mode") === focusInfo.key) ?? null;
     }
     if (focusInfo.kind === "merged-banner") {
-      return workspace.querySelector?.(".merged-banner") ?? null;
+      return workspace.querySelector(".merged-banner") ?? null;
     }
     if (focusInfo.kind === "slice-node") {
       return focusInfo.view === view ? (sliceNodes.get(focusInfo.ref) ?? null) : null;
     }
     const inspTarget = getInspectorTarget();
-    if (focusInfo.kind === "insp-link" && inspTarget) {
-      const links = [...(inspTarget.querySelectorAll?.(".insp-link") ?? [])];
+    if (focusInfo.kind === "insp-link") {
+      const links = [...inspTarget.querySelectorAll(".insp-link")];
       return links.find((node) => (
-        node.getAttribute?.("data-insp-ref") === focusInfo.ref
-        && (!focusInfo.section || node.getAttribute?.("data-insp-section") === focusInfo.section)
-      )) ?? links.find((node) => node.getAttribute?.("data-insp-ref") === focusInfo.ref) ?? null;
+        node.getAttribute("data-insp-ref") === focusInfo.ref
+        && (!focusInfo.section || node.getAttribute("data-insp-section") === focusInfo.section)
+      )) ?? links.find((node) => node.getAttribute("data-insp-ref") === focusInfo.ref) ?? null;
     }
-    if (focusInfo.kind === "insp-title" && inspTarget) {
-      return inspTarget.querySelector?.(".insp-title") ?? null;
-    }
-    return null;
+    return inspTarget.querySelector(".insp-title");
   }
 
-  function restoreFocus(focusInfo) {
+  function restoreFocus(focusInfo: FocusInfo | null) {
     if (!focusInfo || !canRestoreFocus()) return;
     const target = findFocusTarget(focusInfo);
     if (!target) return;
     focusNoScroll(target);
     if (
       focusInfo.kind === "search"
-      && typeof target.setSelectionRange === "function"
+      && target === searchInput
+      && typeof searchInput.setSelectionRange === "function"
       && focusInfo.start !== null
       && focusInfo.end !== null
     ) {
       try {
-        target.setSelectionRange(focusInfo.start, focusInfo.end);
+        searchInput.setSelectionRange(focusInfo.start, focusInfo.end);
       } catch {
         // Ignore selection range errors on non-selectable inputs.
       }
     }
   }
 
-  function applyRestoredState(saved) {
+  function applyRestoredState(saved: UiState) {
     restoreScrollPositions(saved);
     restoreFocus(saved.focus);
   }
 
-  function scheduleDeferredRestore(saved) {
+  function scheduleDeferredRestore(saved: UiState) {
     cancelPendingRestore();
     const token = restoreToken;
-    const hasScroll = Boolean(
-      (saved.graphScroll && (saved.graphScroll.left > 0 || saved.graphScroll.top > 0))
-      || (saved.laneScroll && [...saved.laneScroll.values()].some((val) => val > 0)),
-    );
+    const hasScroll = (saved.graphScroll !== null && (saved.graphScroll.left > 0 || saved.graphScroll.top > 0))
+      || [...saved.laneScroll.values()].some((value) => value > 0);
     if (!saved.focus && !hasScroll) return;
 
     const run = () => {
-      if (token !== restoreToken || root.isConnected === false) return;
+      if (token !== restoreToken || !root.isConnected) return;
       applyRestoredState(saved);
     };
 
     if (typeof globalThis.queueMicrotask === "function") {
       globalThis.queueMicrotask(run);
     } else {
-      Promise.resolve().then(run);
+      void Promise.resolve().then(run);
     }
 
     if (typeof globalThis.requestAnimationFrame === "function") {
@@ -1682,7 +1801,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     }
   }
 
-  function renderWorkspace({ saved, preserveFocus = true } = {}) {
+  function renderWorkspace({ saved, preserveFocus = true }: { saved?: UiState; preserveFocus?: boolean } = {}) {
     const uiState = saved ?? captureUiState(preserveFocus);
     sliceNodes = new Map();
     edgeNodes = [];
@@ -1730,7 +1849,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     renderWorkspace({ saved, preserveFocus });
   }
 
-  function update(nextSnapshot, nextOptions) {
+  function update(nextSnapshot?: unknown, nextOptions?: ViewOptions) {
     if (nextOptions && typeof nextOptions === "object") {
       currentOptions = { ...currentOptions, ...nextOptions };
       if (typeof nextOptions.planFilter === "string") {
@@ -1761,7 +1880,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     renderAll();
   }
 
-  function setView(mode) {
+  function setView(mode: unknown) {
     const next = normalizeViewMode(mode);
     if (!next || next === view) return false;
     view = next;
@@ -1769,7 +1888,7 @@ export function mountSliceView(root, initialSnapshot, initialOptions = {}) {
     return true;
   }
 
-  function select(ref, jump = false) {
+  function select(ref: string, jump = false) {
     return selectInternal(ref, { jump, notify: false, fromInspector: false });
   }
 

@@ -5,13 +5,13 @@ import { homedir, userInfo } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { t as require_fastify } from "./fastify.mjs";
 import { $ as listenOnFreePort, At as isDemoHome, B as generalSchema, C as addChecks, D as openLog, Dt as takeLock, E as noLog, Et as writeRecord, F as pairRequest, Ft as replace, G as readingRemovalSchema, H as learningForgetSchema, J as routingCheckSchema, K as readingsSchema, L as serverSectionSchema, Mt as openPrivateFolder, N as openDatabase, O as Problem, Ot as clearDemoHome, P as devicesSectionSchema, Pt as removeFile, R as DEFAULT_GENERAL, S as routeWithoutSession, T as codeOf, Tt as readRecord, U as learningResetSchema, V as learningChangeSchema, W as readingChangeSchema, X as routingValuesSchema, Y as routingClearSchema, Z as HOST, a as LoginRefused, at as SESSION_ENDED, b as noBody, d as seedInbox, et as Identity, gt as removeInstalled, i as turnOn, jt as removeDemoHome, k as inboxSectionSchema, l as ReaderStore, lt as proofRequestSchema, n as loginEntry, nt as randomText, o as addReadings, ot as SIGNED_OUT, pt as signInRequestSchema, q as routingChangeSchema, r as readStartup, s as openQuota, tt as openIdentity, u as openInbox, ut as proofSchema, v as addRoutes, w as refuseUnreadable, x as route, xt as readState, y as emptyBody, z as generalChangeSchema } from "./login.mjs";
-import { B as timeSchema, F as lineSchema, L as providerSchema, N as countSchema$1, O as quotaSectionSchema, P as hashSchema, V as readBuildInfo, a as overviewSectionSchema, c as readRegistrations, d as versionKey, f as readPlan, i as overviewOf, l as storeFolder, n as readPlanSet, o as projectSectionSchema, p as isSameSource, s as isRegistered, v as planDocumentSchema, x as planTextQuerySchema } from "./builder.mjs";
-import { $ as canonicalPath, J as openLearningStore, _ as saveCapacity, f as clearCapacity, h as normalizePoolId, j as parseRoutingPreferences, m as listCapacity, n as writeUiPrefs, p as describePoolIdentity, r as buildDashboardInsights, t as readUiPrefs } from "./library.mjs";
+import { $ as clearCapacity, Bt as readBuildInfo, Dt as quotaSectionSchema, It as providerSchema, Mt as countSchema$1, Nt as hashSchema, Pt as lineSchema, _t as planDocumentSchema, a as overviewSectionSchema, at as saveCapacity, b as buildDashboardInsights, bt as planTextQuerySchema, c as readRegistrations, d as versionKey, et as describePoolIdentity, f as readPlan, ft as isSameSource, g as writeUiPrefs, i as overviewOf, l as storeFolder, m as readUiPrefs, n as readPlanSet, o as projectSectionSchema, ot as canonicalPath, rt as normalizePoolId, s as isRegistered, tt as listCapacity, zt as timeSchema } from "./builder.mjs";
+import { b as parseRoutingPreferences, z as openLearningStore } from "./library.mjs";
 import { Worker } from "node:worker_threads";
 import { i as scanSchema, n as messageSchema, t as builtProjectSchema } from "./protocol.mjs";
 import fs, { existsSync, lstatSync, mkdirSync, realpathSync, watch, writeFileSync } from "node:fs";
 import { request as request$1 } from "node:https";
-import { n as runProgram, o as findProgram, s as EXIT_CODES } from "./programs.mjs";
+import { a as runProgram, l as findProgram, u as EXIT_CODES } from "./programs.mjs";
 import { once } from "node:events";
 import { gzipSync } from "node:zlib";
 

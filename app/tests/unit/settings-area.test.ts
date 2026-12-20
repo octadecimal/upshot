@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 
 import { z } from "zod";
 
-import { listCapacity } from "../../../tools/dashboard/capacity-store.mjs";
+import { listCapacity } from "../../server/library/index.ts";
 import { type DataCore, openDataCore, openDemoCore } from "../../server/data/index.ts";
 import { Identity } from "../../server/identity/index.ts";
 import { createServer, routesOf } from "../../server/listener/index.ts";

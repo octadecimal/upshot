@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, type Page } from "@playwright/test";
 
-import { saveCapacity } from "../../../tools/dashboard/capacity-store.mjs";
+import { saveCapacity } from "../../server/library/index.ts";
 import type { QuotaPool, QuotaReader, QuotaSection, QuotaWindow } from "../../shared/quota.ts";
 import type { DemoServer } from "../unit/demo-server.ts";
 import { opened, test as built } from "./built-server.ts";

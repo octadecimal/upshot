@@ -5,11 +5,11 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync 
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { publishObservation, readObservations } from '../tools/dashboard/observations.mjs';
-import { openRegistry } from '../tools/dashboard/registry.mjs';
-import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
-import { codexCapacity } from '../tools/dashboard/codex-capacity.mjs';
-import { publishT3Sessions, reconcileT3Observations } from '../tools/dashboard/t3-reconciliation.mjs';
+import { publishObservation, readObservations } from '../dist/cli.mjs';
+import { openRegistry } from '../dist/cli.mjs';
+import { buildDashboardSnapshot } from '../dist/cli.mjs';
+import { codexCapacity } from '../dist/cli.mjs';
+import { publishT3Sessions, reconcileT3Observations } from '../dist/cli.mjs';
 
 const now = Date.parse('2026-12-16T08:00:00Z');
 const checked = now - 1000;

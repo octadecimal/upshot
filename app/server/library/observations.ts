@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { privateDirectory, readLocalJson, writePrivate } from './registry.mjs';
+import { arraySchema, errorCode, recordSchema } from './input.ts';
+import { privateDirectory, readLocalJson, type Registry, type RegistryEntry, writePrivate } from './registry.ts';
 
 export const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
@@ -11,23 +12,79 @@ const sha256Pattern = /^[a-f0-9]{64}$/;
 const sessionSources = new Set(['t3', 'claude-hook', 'antigravity-hook', 'codex-hook']);
 const controlChars = /[\x00-\x1f\x7f-\x9f]/;
 export const assignmentStates = ['reserved', 'pending', 'started', 'completed', 'cancelled', 'failed'];
-const terminal = state => assignmentStates.indexOf(state) >= 3;
-const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
-const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now;
+const terminal = (state: string) => assignmentStates.indexOf(state) >= 3;
+const matches = (value: unknown, pattern: RegExp): value is string => typeof value === 'string' && pattern.test(value);
+const isTime = (value: unknown, now: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= now;
 
 /** A task's last checkpoint in one line. Only the 4.0 dashboard shows it, with the time of its report. */
 export const MAX_NOTE_LENGTH = 120;
 
 export const MILESTONE_KINDS = Object.freeze(['pr-opened', 'ci-green', 'pr-merged', 'plan-finished']);
 const milestoneKinds = new Set(MILESTONE_KINDS);
+export interface Milestone {
+  kind: string;
+  at: string;
+  plan?: string;
+  sliceRef?: string;
+  prNumber?: number;
+  label?: string;
+}
+
+export interface Attempt {
+  id: string;
+  attemptId: string;
+  state: string;
+  observedAt: number;
+  kind?: 'plan' | 'review' | 'session';
+  source?: string;
+  sessionKey?: string;
+  worktreeKey?: string;
+  sequence?: number;
+  modelId?: string;
+  actualModelId?: string;
+  harness?: string;
+  sliceRef?: string;
+  title?: string;
+  subscription?: string;
+  rationale?: string;
+  note?: string;
+  noteAt?: number;
+  learning?: { summary: string; detail?: string };
+  startedAt?: number;
+  endedAt?: number;
+  prOpenedAt?: number;
+  ciGreenAt?: number;
+  poolIds?: string[];
+}
+
+export interface ObservedAttempt extends Attempt {
+  firstObservedAt: number;
+}
+
+interface PublicationOptions {
+  removeAttemptIds?: Iterable<unknown>;
+  skipIfNoop?: boolean;
+  defaultStartedAt?: boolean;
+  validateEndedAfterStarted?: boolean;
+  lockTimeoutMs?: number;
+}
+
+interface Publication {
+  projectId: string;
+  runId: string;
+  observedAt: number;
+  removed?: number;
+  written?: boolean;
+}
+
 const planNamePattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const strictIsoPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
 
-export function sanitizeOptionalEpochMs(value, now) {
+export function sanitizeOptionalEpochMs(value: unknown, now: number) {
   return isTime(value, now) ? value : undefined;
 }
 
-export function sanitizeMilestoneTimestamp(value, now) {
+export function sanitizeMilestoneTimestamp(value: unknown, now: number) {
   if (typeof value === 'number') {
     return isTime(value, now) ? new Date(value).toISOString() : null;
   }
@@ -50,9 +107,10 @@ export function sanitizeMilestoneTimestamp(value, now) {
     || calendarCheck.getUTCDate() !== day) {
     return null;
   }
-  if (match[8] !== 'Z') {
-    const tzHour = Number(match[8].slice(1, 3));
-    const tzMinute = Number(match[8].slice(4, 6));
+  const zone = match[8];
+  if (zone && zone !== 'Z') {
+    const tzHour = Number(zone.slice(1, 3));
+    const tzMinute = Number(zone.slice(4, 6));
     if (tzHour > 23 || tzMinute > 59) return null;
   }
   const ms = Date.parse(trimmed);
@@ -60,43 +118,43 @@ export function sanitizeMilestoneTimestamp(value, now) {
   return new Date(ms).toISOString();
 }
 
-export function sanitizeMilestoneLabel(value) {
+export function sanitizeMilestoneLabel(value: unknown) {
   return printableField(value, 120);
 }
 
 /** Validate one optional overlay milestone entry against closed allowlists and clock bounds. */
-export function sanitizeMilestone(record, now) {
-  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  if (typeof record.kind !== 'string' || !milestoneKinds.has(record.kind)) return null;
-  const at = sanitizeMilestoneTimestamp(record.at, now);
+export function sanitizeMilestone(input: unknown, now: number): Milestone | null {
+  const record = recordSchema.safeParse(input).data;
+  if (!record) return null;
+  if (typeof record['kind'] !== 'string' || !milestoneKinds.has(record['kind'])) return null;
+  const at = sanitizeMilestoneTimestamp(record['at'], now);
   if (at === null) return null;
-  const out = { kind: record.kind, at };
-  if (record.plan !== undefined && record.plan !== null) {
-    if (typeof record.plan !== 'string' || !planNamePattern.test(record.plan) || record.plan.includes('..')) {
+  const out: Milestone = { kind: record['kind'], at };
+  if (record['plan'] !== undefined && record['plan'] !== null) {
+    if (typeof record['plan'] !== 'string' || !planNamePattern.test(record['plan']) || record['plan'].includes('..')) {
       return null;
     }
-    out.plan = record.plan;
+    out.plan = record['plan'];
   }
-  if (record.sliceRef !== undefined && record.sliceRef !== null) {
-    if (!matches(record.sliceRef, sliceRefPattern)) return null;
-    out.sliceRef = record.sliceRef;
+  if (record['sliceRef'] !== undefined && record['sliceRef'] !== null) {
+    if (!matches(record['sliceRef'], sliceRefPattern)) return null;
+    out.sliceRef = record['sliceRef'];
   }
-  if (Number.isSafeInteger(record.prNumber) && record.prNumber > 0) {
-    out.prNumber = record.prNumber;
+  if (typeof record['prNumber'] === 'number' && Number.isSafeInteger(record['prNumber']) && record['prNumber'] > 0) {
+    out.prNumber = record['prNumber'];
   }
-  const label = sanitizeMilestoneLabel(record.label);
+  const label = sanitizeMilestoneLabel(record['label']);
   if (label !== undefined) {
     out.label = label;
   }
   return out;
 }
 
-export function sanitizeMilestones(records, now) {
-  if (!Array.isArray(records)) return [];
-  return records.map(record => sanitizeMilestone(record, now)).filter(Boolean);
+export function sanitizeMilestones(records: unknown, now: number) {
+  return (arraySchema.safeParse(records).data ?? []).map(record => sanitizeMilestone(record, now)).filter(record => record !== null);
 }
 
-const CARRY_FORWARD_FIELDS = [
+const CARRY_FORWARD_FIELDS: readonly (keyof ObservedAttempt)[] = [
   'startedAt',
   'kind',
   'source',
@@ -123,103 +181,112 @@ const MAX_SESSION_HISTORICAL = 200;
 
 const sleepCell = new Int32Array(new SharedArrayBuffer(4));
 
-function pauseMs(ms) {
+function pauseMs(ms: number) {
   Atomics.wait(sleepCell, 0, 0, ms);
 }
 
-export function printableField(value, maxLength) {
+export function printableField(value: unknown, maxLength: number) {
   if (typeof value !== 'string' || !value.trim() || value.length > maxLength || controlChars.test(value)) {
     return undefined;
   }
   return value;
 }
 
-export function compareAttempts(a, b) {
+export function compareAttempts(a: Partial<ObservedAttempt>, b: Partial<ObservedAttempt>) {
   const firstA = a.firstObservedAt ?? a.observedAt ?? 0;
   const firstB = b.firstObservedAt ?? b.observedAt ?? 0;
   if (firstA !== firstB) return firstA - firstB;
-  const seqA = Number.isSafeInteger(a.sequence) ? a.sequence : 0;
-  const seqB = Number.isSafeInteger(b.sequence) ? b.sequence : 0;
+  const seqA = a.sequence !== undefined && Number.isSafeInteger(a.sequence) ? a.sequence : 0;
+  const seqB = b.sequence !== undefined && Number.isSafeInteger(b.sequence) ? b.sequence : 0;
   if (seqA !== seqB) return seqA - seqB;
   const obsA = a.observedAt ?? 0;
   const obsB = b.observedAt ?? 0;
   if (obsA !== obsB) return obsA - obsB;
-  return String(a.attemptId ?? '').localeCompare(String(b.attemptId ?? ''));
+  return (a.attemptId ?? '').localeCompare((b.attemptId ?? ''));
 }
 
-export function sanitizeAttempt(record, observedAt, now) {
-  if (!matches(record?.id, tokenPattern) || !matches(record.attemptId, tokenPattern) || !assignmentStates.includes(record.state)) {
+export function sanitizeAttempt(input: unknown, observedAt: number, now: number): Attempt {
+  const record = recordSchema.safeParse(input).data;
+  if (!matches(record?.['id'], tokenPattern) || !matches(record['attemptId'], tokenPattern) || typeof record['state'] !== 'string' || !assignmentStates.includes(record['state'])) {
     throw new Error('Invalid dashboard assignment identity or state.');
   }
-  const attempt = { id: record.id, attemptId: record.attemptId, state: record.state, observedAt };
-  if (record.kind === 'plan' || record.kind === 'review' || record.kind === 'session') attempt.kind = record.kind;
-  if (attempt.kind === 'session' && typeof record.source === 'string' && sessionSources.has(record.source)) {
-    attempt.source = record.source;
+  const attempt: Attempt = { id: record['id'], attemptId: record['attemptId'], state: record['state'], observedAt };
+  if (record['kind'] === 'plan' || record['kind'] === 'review' || record['kind'] === 'session') attempt.kind = record['kind'];
+  if (attempt.kind === 'session' && typeof record['source'] === 'string' && sessionSources.has(record['source'])) {
+    attempt.source = record['source'];
   }
-  if (matches(record.sessionKey, sha256Pattern)) attempt.sessionKey = record.sessionKey;
-  if (matches(record.worktreeKey, sha256Pattern)) attempt.worktreeKey = record.worktreeKey;
-  if (Number.isSafeInteger(record.sequence) && record.sequence >= 0) attempt.sequence = record.sequence;
-  for (const field of ['modelId', 'actualModelId', 'harness']) {
-    if (matches(record[field], tokenPattern)) attempt[field] = record[field];
+  if (matches(record['sessionKey'], sha256Pattern)) attempt.sessionKey = record['sessionKey'];
+  if (matches(record['worktreeKey'], sha256Pattern)) attempt.worktreeKey = record['worktreeKey'];
+  if (typeof record['sequence'] === 'number' && Number.isSafeInteger(record['sequence']) && record['sequence'] >= 0) attempt.sequence = record['sequence'];
+  const modelFields: readonly ('modelId' | 'actualModelId' | 'harness')[] = ['modelId', 'actualModelId', 'harness'];
+  for (const field of modelFields) {
+    const value = record[field];
+    if (matches(value, tokenPattern)) attempt[field] = value;
   }
-  if (matches(record.sliceRef, sliceRefPattern)) attempt.sliceRef = record.sliceRef;
-  if (typeof record.title === 'string' && record.title.length <= 160 && !/[\x00-\x1f\x7f]/.test(record.title)) {
-    attempt.title = record.title;
+  if (matches(record['sliceRef'], sliceRefPattern)) attempt.sliceRef = record['sliceRef'];
+  if (typeof record['title'] === 'string' && record['title'].length <= 160 && !/[\x00-\x1f\x7f]/.test(record['title'])) {
+    attempt.title = record['title'];
   }
-  const subscription = printableField(record.subscription, 80);
+  const subscription = printableField(record['subscription'], 80);
   if (subscription !== undefined) attempt.subscription = subscription;
-  const rationale = printableField(record.rationale, 400);
+  const rationale = printableField(record['rationale'], 400);
   if (rationale !== undefined) attempt.rationale = rationale;
-  const note = printableField(record.note, MAX_NOTE_LENGTH);
+  const note = printableField(record['note'], MAX_NOTE_LENGTH);
   if (note !== undefined) {
     attempt.note = note;
-    attempt.noteAt = isTime(record.noteAt, observedAt) ? record.noteAt : observedAt;
+    attempt.noteAt = isTime(record['noteAt'], observedAt) ? record['noteAt'] : observedAt;
   }
-  if (record.learning && typeof record.learning === 'object' && !Array.isArray(record.learning)) {
-    const summary = printableField(record.learning.summary, 160);
+  const learning = recordSchema.safeParse(record['learning']).data;
+  if (learning) {
+    const summary = printableField(learning['summary'], 160);
     if (summary !== undefined) {
-      const detail = printableField(record.learning.detail, 400);
+      const detail = printableField(learning['detail'], 400);
       attempt.learning = detail !== undefined ? { summary, detail } : { summary };
     }
   }
-  for (const field of ['startedAt', 'endedAt', 'prOpenedAt', 'ciGreenAt']) {
+  const timeFields: readonly ('startedAt' | 'endedAt' | 'prOpenedAt' | 'ciGreenAt')[] = ['startedAt', 'endedAt', 'prOpenedAt', 'ciGreenAt'];
+  for (const field of timeFields) {
     const ts = sanitizeOptionalEpochMs(record[field], now);
     if (ts !== undefined) attempt[field] = ts;
   }
-  if (Array.isArray(record.poolIds)) attempt.poolIds = record.poolIds.filter(id => matches(id, tokenPattern));
+  const poolIds = arraySchema.safeParse(record['poolIds']).data;
+  if (poolIds) attempt.poolIds = poolIds.filter(id => matches(id, tokenPattern));
   return attempt;
 }
 
-function readRun(path, projectId, runId, now) {
+function readRun(path: string, projectId: string, runId: string, now: number) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat) return undefined;
   if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
     throw new Error('Unsafe dashboard observation file.');
   }
-  const input = readLocalJson(path);
-  if (input?.version !== 1 || input.projectId !== projectId || input.runId !== runId
-    || !isTime(input.observedAt, now) || !Array.isArray(input.assignments)) {
+  const input = recordSchema.safeParse(readLocalJson(path)).data;
+  const records = arraySchema.safeParse(input?.['assignments']).data;
+  if (input?.['version'] !== 1 || input['projectId'] !== projectId || input['runId'] !== runId
+    || !isTime(input['observedAt'], now) || !records) {
     throw new Error('Invalid stored dashboard observation.');
   }
-  const assignments = input.assignments.map(record => {
-    if (!isTime(record?.observedAt, input.observedAt) || !isTime(record.firstObservedAt, record.observedAt)) {
+  const { observedAt } = input;
+  const assignments = records.map(value => {
+    const record = recordSchema.safeParse(value).data;
+    if (!isTime(record?.['observedAt'], observedAt) || !isTime(record['firstObservedAt'], record['observedAt'])) {
       throw new Error('Invalid stored assignment time.');
     }
-    return { ...sanitizeAttempt(record, record.observedAt, now), firstObservedAt: record.firstObservedAt };
+    return { ...sanitizeAttempt(record, record['observedAt'], now), firstObservedAt: record['firstObservedAt'] };
   });
-  return { observedAt: input.observedAt, assignments };
+  return { observedAt: input['observedAt'], assignments };
 }
 
-function earliestEpochMs(a, b) {
-  const aOk = Number.isSafeInteger(a) && a >= 0;
-  const bOk = Number.isSafeInteger(b) && b >= 0;
+function earliestEpochMs(a: number | undefined, b: number | undefined) {
+  const aOk = a !== undefined && Number.isSafeInteger(a) && a >= 0;
+  const bOk = b !== undefined && Number.isSafeInteger(b) && b >= 0;
   if (aOk && bOk) return Math.min(a, b);
   if (aOk) return a;
   if (bOk) return b;
   return undefined;
 }
 
-export function mergeAttempt(attempts, next) {
+export function mergeAttempt(attempts: Map<string, ObservedAttempt>, next: ObservedAttempt) {
   const previous = attempts.get(next.attemptId);
   if (!previous) {
     attempts.set(next.attemptId, next);
@@ -231,34 +298,33 @@ export function mergeAttempt(attempts, next) {
   const nextWins = !terminal(previous.state) && (terminal(next.state) || advances);
   const merged = nextWins ? { ...next } : { ...previous };
   if (nextWins) {
-    for (const field of CARRY_FORWARD_FIELDS) {
-      if (merged[field] === undefined && previous[field] !== undefined) {
-        if (field === 'source' && merged.kind !== 'session') continue;
-        merged[field] = previous[field];
+    function carry<Field extends keyof ObservedAttempt>(field: Field, value: ObservedAttempt[Field]) {
+      if (merged[field] === undefined && value !== undefined && (field !== 'source' || merged.kind === 'session')) {
+        merged[field] = value;
       }
     }
+    for (const field of CARRY_FORWARD_FIELDS) carry(field, previous[field]);
   }
   merged.firstObservedAt = Math.min(previous.firstObservedAt, next.firstObservedAt);
-  for (const field of ['prOpenedAt', 'ciGreenAt']) {
+  const milestoneFields: readonly ('prOpenedAt' | 'ciGreenAt')[] = ['prOpenedAt', 'ciGreenAt'];
+  for (const field of milestoneFields) {
     const preserved = earliestEpochMs(previous[field], next[field]);
     if (preserved !== undefined) merged[field] = preserved;
   }
   attempts.set(next.attemptId, merged);
 }
 
-function withRunLock(lockPath, fn, lockTimeoutMs = LOCK_TIMEOUT_MS) {
+function withRunLock<Result>(lockPath: string, fn: () => Result, lockTimeoutMs = LOCK_TIMEOUT_MS): Result {
   const timeoutMs = Number.isFinite(lockTimeoutMs) && lockTimeoutMs >= 0 ? lockTimeoutMs : LOCK_TIMEOUT_MS;
   const lockPayload = JSON.stringify({ pid: process.pid, token: randomUUID() });
   const lockDeadline = Date.now() + timeoutMs;
-  let acquired = false;
   for (let attempt = 0; ; attempt += 1) {
     try {
       writeFileSync(lockPath, lockPayload, { flag: 'wx', mode: 0o600 });
-      acquired = true;
       break;
     } catch (error) {
-      const retryable = error?.code === 'EEXIST'
-        || (process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY'));
+      const retryable = errorCode(error) === 'EEXIST'
+        || (process.platform === 'win32' && (errorCode(error) === 'EPERM' || errorCode(error) === 'EBUSY'));
       if (!retryable) throw error;
       const stat = lstatSync(lockPath, { throwIfNoEntry: false });
       if (stat && stat.nlink !== 0) {
@@ -289,35 +355,34 @@ function withRunLock(lockPath, fn, lockTimeoutMs = LOCK_TIMEOUT_MS) {
   try {
     return fn();
   } finally {
-    if (acquired) {
-      try {
-        const current = readFileSync(lockPath, 'utf8');
-        if (current === lockPayload) {
-          for (let attempt = 0; ; attempt += 1) {
-            try {
-              unlinkSync(lockPath);
-              break;
-            } catch (error) {
-              if (error?.code === 'ENOENT') break;
-              const transient = process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EBUSY');
-              if (!transient || attempt >= 4) break;
-              pauseMs(10 * (2 ** attempt));
-            }
+    try {
+      const current = readFileSync(lockPath, 'utf8');
+      if (current === lockPayload) {
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            unlinkSync(lockPath);
+            break;
+          } catch (error) {
+            if (errorCode(error) === 'ENOENT') break;
+            const transient = process.platform === 'win32' && (errorCode(error) === 'EPERM' || errorCode(error) === 'EBUSY');
+            if (!transient || attempt >= 4) break;
+            pauseMs(10 * (2 ** attempt));
           }
         }
-      } catch {
-        // Lock was already removed or replaced after expiry.
       }
+    } catch {
+      // Lock was already removed or replaced after expiry.
     }
+
   }
 }
 
-function boundSessionAttempts(attemptList, now) {
+function boundSessionAttempts(attemptList: ObservedAttempt[], now: number) {
   if (attemptList.length === 0 || !attemptList.every(record => record.kind === 'session')) {
     return attemptList;
   }
   const sorted = [...attemptList].sort(compareAttempts);
-  const latestById = new Map();
+  const latestById = new Map<string, ObservedAttempt>();
   for (const record of sorted) {
     latestById.set(record.id, record);
   }
@@ -336,45 +401,51 @@ function boundSessionAttempts(attemptList, now) {
   return [...live, ...keptHistorical].sort(compareAttempts);
 }
 
-function projectDirectory(store, projectId, create = false) {
+function projectDirectory(store: string, projectId: string, create = false) {
   const root = privateDirectory(store, create);
   const observations = root && privateDirectory(join(root, 'observations'), create);
   return observations && privateDirectory(join(observations, projectId), create);
 }
 
-export function publishObservation(registry, input, now = Date.now(), options = {}) {
-  if (input?.version !== 1 || !matches(input.runId, runIdPattern) || !isTime(input.observedAt, now)
-    || !Array.isArray(input.assignments)) {
+export function publishObservation(registry: Registry, value: unknown, now = Date.now(), options: PublicationOptions | null = {}): Publication {
+  const input = recordSchema.safeParse(value).data;
+  const records = arraySchema.safeParse(input?.['assignments']).data;
+  if (input?.['version'] !== 1 || !matches(input['runId'], runIdPattern) || !isTime(input['observedAt'], now)
+    || !records) {
     throw new Error('Invalid dashboard publication.');
   }
-  const project = registry.list().find(entry => entry.id === input.projectId);
+  const project = registry.list().find(entry => entry.id === input['projectId']);
   if (!project) throw new Error('Dashboard publication requires a registered project ID.');
-  const updates = input.assignments.map(record => {
-    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+  const { runId, observedAt: publicationAt } = input;
+  const updates = records.map(value => {
+    const record = recordSchema.safeParse(value).data;
+    if (!record) {
       throw new Error('Invalid dashboard assignment identity or state.');
     }
-    const recordObservedAt = record.observedAt === undefined ? input.observedAt : record.observedAt;
-    if (!isTime(recordObservedAt, input.observedAt)) {
+    const recordObservedAt = record['observedAt'] === undefined ? publicationAt : record['observedAt'];
+    if (!isTime(recordObservedAt, publicationAt)) {
       throw new Error('Invalid dashboard assignment time.');
     }
-    const recordFirstObservedAt = record.firstObservedAt === undefined ? recordObservedAt : record.firstObservedAt;
+    const recordFirstObservedAt = record['firstObservedAt'] === undefined ? recordObservedAt : record['firstObservedAt'];
     if (!isTime(recordFirstObservedAt, recordObservedAt)) {
       throw new Error('Invalid dashboard assignment time.');
     }
     return { ...sanitizeAttempt(record, recordObservedAt, now), firstObservedAt: recordFirstObservedAt };
   });
-  const removeIds = options?.removeAttemptIds
-    ? [...new Set([...options.removeAttemptIds].filter(id => matches(id, tokenPattern)))]
+  const config = options ?? {};
+  const removeIds = config.removeAttemptIds
+    ? [...new Set([...config.removeAttemptIds].filter(id => matches(id, tokenPattern)))]
     : [];
-  const skipIfNoop = options?.skipIfNoop === true;
-  const defaultStartedAt = options?.defaultStartedAt === true;
-  const validateEndedAfterStarted = options?.validateEndedAfterStarted === true;
-  const lockTimeoutMs = options?.lockTimeoutMs;
+  const skipIfNoop = config.skipIfNoop === true;
+  const defaultStartedAt = config.defaultStartedAt === true;
+  const validateEndedAfterStarted = config.validateEndedAfterStarted === true;
+  const lockTimeoutMs = config.lockTimeoutMs;
   const dir = projectDirectory(registry.store, project.id, true);
-  const path = join(dir, input.runId + '.json');
-  const lockPath = join(dir, input.runId + '.lock');
+  if (dir === null) throw new Error('Unsafe dashboard directory.');
+  const path = join(dir, runId + '.json');
+  const lockPath = join(dir, runId + '.lock');
   return withRunLock(lockPath, () => {
-    const previous = readRun(path, project.id, input.runId, now);
+    const previous = readRun(path, project.id, runId, now);
     const attempts = new Map(previous?.assignments.map(record => [record.attemptId, record]));
     let removed = 0;
     const isSessionOnly = (!previous || previous.assignments.every(record => record.kind === 'session'))
@@ -387,8 +458,8 @@ export function publishObservation(registry, input, now = Date.now(), options = 
     if (skipIfNoop && updates.length === 0 && removed === 0) {
       return {
         projectId: project.id,
-        runId: input.runId,
-        observedAt: previous?.observedAt ?? input.observedAt,
+        runId,
+        observedAt: previous?.observedAt ?? publicationAt,
         removed: 0,
         written: false,
       };
@@ -396,7 +467,7 @@ export function publishObservation(registry, input, now = Date.now(), options = 
     for (const update of updates) {
       mergeAttempt(attempts, update);
       let merged = attempts.get(update.attemptId);
-      if (defaultStartedAt && merged && merged.state === 'started' && merged.startedAt === undefined) {
+      if (defaultStartedAt && merged?.state === 'started' && merged.startedAt === undefined) {
         merged = { ...merged, startedAt: update.observedAt };
         attempts.set(update.attemptId, merged);
       }
@@ -408,13 +479,13 @@ export function publishObservation(registry, input, now = Date.now(), options = 
         }
       }
     }
-    const observedAt = Math.max(input.observedAt, previous?.observedAt ?? 0);
+    const observedAt = Math.max(publicationAt, previous?.observedAt ?? 0);
     const assignments = boundSessionAttempts([...attempts.values()], now);
     writePrivate(path, JSON.stringify({
-      version: 1, projectId: project.id, runId: input.runId, observedAt, assignments,
+      version: 1, projectId: project.id, runId, observedAt, assignments,
     }));
-    const result = { projectId: project.id, runId: input.runId, observedAt };
-    if (options?.removeAttemptIds || skipIfNoop) {
+    const result: Publication = { projectId: project.id, runId, observedAt };
+    if (config.removeAttemptIds || skipIfNoop) {
       result.removed = removed;
       result.written = true;
     }
@@ -422,17 +493,19 @@ export function publishObservation(registry, input, now = Date.now(), options = 
   }, lockTimeoutMs);
 }
 
-function readProject(store, projectId, now) {
+function readProject(store: string, projectId: string, now: number) {
   const directory = projectDirectory(store, projectId);
   if (!directory) return undefined;
-  const attempts = new Map();
+  const attempts = new Map<string, ObservedAttempt>();
   let observedAt;
   for (const name of readdirSync(directory).filter(name => filePattern.test(name)).sort()) {
     try {
       const run = readRun(join(directory, name), projectId, name.slice(0, -5), now);
       if (!run) continue;
-      if (run.assignments.some(record => attempts.has(record.attemptId)
-        && attempts.get(record.attemptId).id !== record.id)) continue;
+      if (run.assignments.some(record => {
+        const previous = attempts.get(record.attemptId);
+        return previous !== undefined && previous.id !== record.id;
+      })) continue;
       for (const record of run.assignments) mergeAttempt(attempts, record);
       observedAt = Math.max(observedAt ?? 0, run.observedAt);
     } catch {
@@ -444,6 +517,6 @@ function readProject(store, projectId, now) {
   return { id: projectId, observedAt, assignments, assignmentsComplete: false };
 }
 
-export function readObservations(store, entries, now) {
-  return { version: 1, projects: entries.map(entry => readProject(store, entry.id, now)).filter(Boolean) };
+export function readObservations(store: string, entries: readonly Pick<RegistryEntry, 'id'>[], now: number) {
+  return { version: 1, projects: entries.map(entry => readProject(store, entry.id, now)).filter(project => project !== undefined) };
 }

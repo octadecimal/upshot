@@ -267,7 +267,7 @@ test('multi-turn lifecycle, Interrupt, missed-Stop cancellation, privacy, worktr
 
   const { readObservations } = await import('../tools/dashboard/observations.mjs');
   const { openRegistry } = await import('../tools/dashboard/registry.mjs');
-  const { buildDashboardSnapshot } = await import('../tools/dashboard/snapshot.mjs');
+  const { buildDashboardSnapshot } = await import('../dist/cli.mjs');
 
   const t0 = Date.parse('2026-12-18T12:00:00Z');
   const sessionA = 'raw-codex-session-id-alpha';
@@ -558,7 +558,7 @@ test('codex-hooks.mjs enforces ownership matcher, preserves user hooks, replaces
     inspectCodexHooks,
     isUpshotCodexHookEntry,
     registerCodexHooks,
-  } = await import('../tools/dashboard/codex-hooks.mjs');
+  } = await import('../dist/cli.mjs');
 
   // Anchored ownership matcher accepts exact Upshot entries and rejects user wrapper scripts.
   assert.equal(isUpshotCodexHookEntry({ type: 'command', command: 'node "/opt/upshot/scripts/codex-activity-hook.cjs"' }), true);
