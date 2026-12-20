@@ -64,13 +64,15 @@ bash "$test_root/layout.sh"
 awk '/<!-- receiver-setup-start -->/{reading=1; next}
      /<!-- receiver-setup-end -->/{reading=0}
      reading && !/^```/{print}' docs/receiver-systemd.md > "$work/setup.sh"
-install -d -m 0755 "$app/releases/test-a/node/bin" "$app/releases/test-a/upshot" "$state" "$fixture"
+install -d -m 0755 "$app/releases/test-a/node/bin" "$app/releases/test-a/upshot" "$app/test-bin" "$state" "$fixture"
 truncate -s 128M "$work/state.ext4"
 mkfs.ext4 -q "$work/state.ext4"
 mount -o loop,nosuid,nodev,noexec "$work/state.ext4" "$state"
 tar -xf "$archive" -C "$app/releases/test-a/upshot" --strip-components=1 --no-same-owner
 ln -s releases/test-a "$app/current"
-install -m 0755 "$test_root/tailscale" "$fixture/tailscale"
+# Place the executable fixture on the same executable filesystem as Node.
+# The runner's /run may be mounted noexec.
+install -m 0755 "$test_root/tailscale" "$app/test-bin/tailscale"
 install -m 0644 "$test_root/check-port.py" "$fixture/check-port.py"
 printf '{}\n' > "$fixture/serve.json"
 cp /etc/hosts "$fixture/hosts"
@@ -162,7 +164,7 @@ must_fail runuser -u "$user" -- test -w "$app/current/node/bin/node"
 install -d -m 0755 "/run/systemd/system/$service.d"
 cat > "/run/systemd/system/$service.d/fixture.conf" <<EOF
 [Service]
-Environment=PATH=$fixture NODE_EXTRA_CA_CERTS=$fixture/cert.pem
+Environment=PATH=$app/test-bin NODE_EXTRA_CA_CERTS=$fixture/cert.pem
 BindReadOnlyPaths=$fixture/hosts:/etc/hosts
 IPAddressDeny=any
 IPAddressAllow=localhost
@@ -235,6 +237,7 @@ ready_at=$(date +%s%N)
 pid=$(main_pid)
 [[ $(readlink "/proc/$pid/exe") == "$app/releases/test-a/node/bin/node" ]]
 grep -Fx "HOME=$home" < <(tr '\0' '\n' < "/proc/$pid/environ")
+grep -Fx "PATH=$app/test-bin" < <(tr '\0' '\n' < "/proc/$pid/environ")
 grep -Fx "LISTEN_PID=$pid" < <(tr '\0' '\n' < "/proc/$pid/environ")
 grep -Fx "LISTEN_FDS=1" < <(tr '\0' '\n' < "/proc/$pid/environ")
 readlink "/proc/$pid/fd/3" > "$fixture/socket-inode"
