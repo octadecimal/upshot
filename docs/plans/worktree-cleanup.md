@@ -140,60 +140,24 @@ Rules:
 
 ### Slice 4: Carry cleanup through merge, Finish and settlement
 
-- **Status:** in progress
+- **Status:** merged in #285
 - **Merge:** on green
-- **Depends on:** Slice 1, Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
+Connected Worktrees, Deliver, Plan, and Build to one
+[cleanup procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+Reports name stopped services, removed paths, deferrals and retry owners.
 
-**Outcome** Each tree has one accountable owner through delivery or a
-recoverable explanation of why it remains (Decision 1).
+Rules:
 
-**Changes for members** Standalone and Build reports name what stopped,
-what was removed, what remains and who can retry it. Settling retains its
-existing inbox meaning.
-
-Wire the shared procedure from Slice 1 to the real record and apply commands
-from Slice 3. Own the integration in Worktrees, Deliver, Plan, Build's slice
-prompt, monitoring and Finish references, and
-[threads](../../references/threads.md#settling).
-
-- Query the active plugin's `worktrees capabilities` before setup. With
-  an older installation use Slice 1 and report unsupported operations.
-  Never substitute a recursive delete. Register before installing or
-  compiling, then carry the run ID in the checkpoint. Seal after the last
-  writer exits and record the verified pushed head and release before
-  relinquishing control. After confirmed merge run teardown, inspect and
-  apply only to this owner's tree. If the shell retains it, check for
-  output-only eligibility. Report any outstanding cleanup. Respect
-  local-only, keep, no-run and discard instructions.
-- An escalated slice thread handles its tree and tells the coordinator.
-  A live delegated owner receives the same responsibility. For an ended
-  subagent, verify terminal status and transfer cleanup to the coordinator
-  on the same machine under the ownership rules. Sequential slices use the
-  same procedure. A ready PR, dropped slice or ended edit worker conveys no
-  removal authority. Each branch retains one Git owner.
-- At Finish reconcile every slice record and the coordinator's own tree
-  even when there is no Finish PR. Preserve trees still needed for reviews,
-  follow-ups, notifications or a build handoff. Apply the same release
-  check before Plan settles. Closing a PR unmerged preserves its work.
-  Report any deferral before settling as the last action. Never settle
-  early to make cleanup eligible.
-- On resume or an explicit sweep, idle means the owner released this tree,
-  all writers and consumers are confirmed done and there is no pending
-  review, test, question, transfer or PR using it. Without T3, use the
-  originating harness's actual completion evidence or direct observation
-  by the sole local owner. Missing tools, silence, age and settled state
-  cannot substitute. Keep unverified legacy remnants for manual inspection,
-  backup and separately authorized disposal.
-
-**Verify** Run end-to-end trials in disposable checkouts with stubbed PR
-and thread hosts. Cover standalone squash merge, a held interactive test,
-an ended delegated worker, sequential fallback, Plan handoff, Finish with
-and without a PR, and a crash between merge and cleanup. Check the actual
-service, registration, disk, checkpoint and final report after replay.
-Repeat without thread tools, with conflicting ownership evidence and with
-an old installed command lacking record or apply support.
+- Check active command capabilities before setup. Record fresh disposable
+  roots, seal after writers exit, and bind release to the confirmed PR head.
+  With older installations use the preview lifecycle and clean Git procedure.
+- Apply only after verifying ownership, merge, process exit and consumer
+  release. For ended delegated owners, verify terminal status through the
+  original harness and reconcile any same-machine transfer.
+- Reconcile cleanup before Plan or Build settlement, including when no
+  Finish PR was needed. Preserve unmerged work and report unresolved paths
+  with their retry owner.
 
 ### Slice 5: Document Rust output choices
 

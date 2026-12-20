@@ -153,6 +153,10 @@ the base moved; rebase only for a conflict or for code the slice needs.
 
 ## 4. Handoff for hands-on testing
 
+Carry the [cleanup checkpoint](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+through handoff. Before giving up control of a recorded tree, follow its
+release step or identify the owner and consumers still holding it.
+
 Once expected checks pass for the current revision and no relevant checks remain
 pending or failed, verify the applicable prepared stack is healthy and serves that
 same revision before asking the user to test. A local-only boundary suppresses
