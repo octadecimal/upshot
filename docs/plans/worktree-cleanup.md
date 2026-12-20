@@ -96,46 +96,23 @@ Rules:
 
 ### Slice 2: Inventory a repository without changing it
 
-- **Status:** in progress
+- **Status:** merged in #282
 - **Merge:** on green
 - **Depends on:** dashboard-4/20
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
+Added a local, read-only worktree inventory and capability query. The next
+release that rebuilds `dist/` ships them.
 
-**Outcome** A member can find registered worktrees and possible remnants
-from one repository, including old runs without records (Decision 1).
+Rules:
 
-**Changes for members** `upshot worktrees sweep` defaults to a dry run.
-Show a local candidate ID, path, Git state, output directories, estimated
-logical bytes, missing evidence and next action. Label incomplete estimates.
-
-Own the `worktrees` dispatch in `app/cli/index.ts`, its command module and
-the inventory service in `app/server/`. The real CLI needs the migrated
-worktree parser and offline Git runner from dashboard-4/20 to verify
-repository identity without maintaining a second implementation.
-
-- Use strict TypeScript, Zod for outside inputs and public module entries.
-  Route fixed, bounded Git calls through `app/server/programs/`. Validate
-  complete NUL-delimited porcelain output. The dashboard's 32-row display
-  limit, shortened identifiers and dirty flag are unsuitable for removal.
-- Inspect registered roots and direct children of exact, repository-specific
-  worktree parents supplied explicitly for inspection. Use fixture roots
-  in tests. No checkpoint or cleanup record is needed. Expose a read-only
-  `worktrees capabilities` query advertising only the supported operations.
-  List plausible `*.removing-*` siblings as unverified. Never crawl a home
-  directory, another repository or a network share. Bound traversal by
-  entries and time. Use metadata only, skip links, junctions and mount
-  crossings, and report inaccessible or truncated results. Account for
-  hard links when possible.
-- Keep the default offline and read-only, including Git optional writes,
-  hooks, filters and lazy fetching. No ledger creation, process operations,
-  age-based verdicts or raw paths in published observations.
-
-**Verify** Compare before and after snapshots in disposable repositories
-with more than 32 trees, whitespace in paths, a locked tree, a prunable
-entry, an unrelated sibling and an orphan containing both artifact types.
-Test malformed output, partial reads, linked stores and bounded scans.
-Assert no writes, external requests or changes to dashboard behavior.
+- Verify the full registration list with bounded offline Git calls and the
+  shared parser. Keep dashboard display limits and summaries separate.
+- Inspect only registered checkouts and plausible removal remnants directly
+  under explicitly named repository-specific parents. Remnants stay
+  unverified. A local candidate ID grants no authority to remove anything.
+- Estimate logical bytes in root-level `target` and `node_modules` from
+  metadata. Bound the scan, skip linked and mounted stores and nested
+  repositories, and label missing or incomplete evidence. Keep paths local.
 
 ### Slice 3: Remove one verified tree and recover interruptions
 
