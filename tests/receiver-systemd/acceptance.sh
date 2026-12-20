@@ -125,6 +125,12 @@ systemctl mask "$socket"
 bash "$work/setup.sh"
 bash "$work/setup.sh"
 
+install -d -m 0755 "$fixture/harness/app" "$fixture/harness/tests/receiver-systemd"
+install -d -o "$user" -g "$user" -m 0700 "$fixture/synthetic"
+cp -a app/{cli,demo,server,shared,node_modules,package.json} "$fixture/harness/app/"
+install -m 0644 "$test_root/load.mts" "$fixture/harness/tests/receiver-systemd/load.mts"
+chown "$user:$user" "$fixture/serve.json" "$fixture/key.pem"
+
 masked() {
     [[ $(systemctl is-enabled "$service" 2>/dev/null || true) == masked &&
        $(systemctl is-enabled "$socket" 2>/dev/null || true) == masked ]]
@@ -192,7 +198,9 @@ main_pid() { systemctl show --property=MainPID --value "$service"; }
 load() {
     local cgroup
     cgroup=/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")
-    RECEIVER_CGROUP="$cgroup" "$node_binary" "$test_root/load.mts" "$1" "$work" "$home" "$fixture"
+    runuser -u "$user" -- env -i HOME="$home" PATH=/usr/bin:/bin RECEIVER_CGROUP="$cgroup" \
+        "$app/current/node/bin/node" "$fixture/harness/tests/receiver-systemd/load.mts" \
+        "$1" "$fixture/synthetic" "$home" "$fixture"
 }
 
 systemd-run --unit=upshot-receiver-canary.service /usr/bin/sleep 300
@@ -225,6 +233,7 @@ readlink "/proc/$pid/fd/3" > "$fixture/socket-inode"
 grep -Eq '^socket:\[[0-9]+\]$' "$fixture/socket-inode"
 flags=$(awk '$1 == "flags:" {print $2}' "/proc/$pid/fdinfo/3")
 (( (8#$flags & 02000000) != 0 ))
+printf 'The receiver owns the systemd device socket at close-on-exec fd 3.\n'
 [[ $(ss -H -ltn "sport = :$device_port" | awk '{print $4}') == 127.0.0.1:$device_port ]]
 [[ $(ss -H -ltn "sport = :$admin_port" | awk '{print $4}') == 127.0.0.1:$admin_port ]]
 verify_limits
@@ -234,6 +243,7 @@ receiver preview owner@example.test --acknowledge-outbound
 grep -Fx 'status --json' "$home/fixture-status-calls"
 grep -Fx 'serve status --json' "$home/fixture-status-calls"
 [[ ! -e "$home/inherited-device-socket" ]]
+printf 'Both Tailscale status subprocesses completed without the activation socket or environment.\n'
 cgroup=/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")
 cpu_usec() { awk '$1 == "usage_usec" {print $2}' "$cgroup/cpu.stat"; }
 printf 'Startup: cpu_us=%s memory_peak_bytes=%s task_count=%s\n' \
@@ -244,6 +254,7 @@ printf 'Idle (2s): cpu_us=%s memory_bytes=%s task_count=%s\n' \
     "$(($(cpu_usec) - before_idle))" "$(<"$cgroup/memory.current")" "$(<"$cgroup/pids.current")"
 load load
 [[ ! -e "$home/inherited-device-socket" ]]
+printf 'Receiver home after workload: %s bytes of apparent file data.\n' "$(du -sb "$home" | cut -f1)"
 
 receiver off
 withdraw
