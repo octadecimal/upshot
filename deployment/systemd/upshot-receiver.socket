@@ -1,0 +1,16 @@
+[Unit]
+Description=Upshot private receiver device socket
+OnFailure=upshot-receiver-block.service
+RequiresMountsFor=/var/lib/upshot-receiver
+
+[Socket]
+ListenStream=127.0.0.1:1023
+Accept=no
+Backlog=64
+# Check again at every start, including activation on boot.
+ExecStartPre=:/bin/sh -ec 'read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start; test "$first" -gt 1023'
+ExecStartPre=/usr/bin/mountpoint -q /var/lib/upshot-receiver
+ExecStartPre=:/bin/sh -ec 'size=$(/usr/bin/df -B1 --output=size /var/lib/upshot-receiver | /usr/bin/tail -n 1); test "$size" -gt 0 && test "$size" -le 268435456'
+
+[Install]
+WantedBy=sockets.target

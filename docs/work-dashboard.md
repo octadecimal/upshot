@@ -658,7 +658,9 @@ with `node /path/to/upshot/tools/upshot.mjs dashboard --version`.
 Run admin commands as the dedicated account with its account home as
 `HOME`. The examples use `upshot` for that packaged command.
 
-Start `upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`
+Use the [systemd setup and withdrawal procedure](receiver-systemd.md) to
+prepare the account, verify resource limits and stage the units. The
+foreground command is `upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`
 in the foreground. Systemd must pass one already listening IPv4 socket at
 descriptor 3 with `ListenStream=127.0.0.1:DEVICE` and `Accept=no`. Choose a
 dedicated port from 1–1023 that unprivileged processes cannot bind. The

@@ -1,0 +1,260 @@
+# Prepare a private Linux receiver
+
+Use the [private receiver instructions](work-dashboard.md#run-the-combined-view-on-a-private-vps)
+for access, pairing and revocation. This procedure prepares one receiver
+under systemd. It starts with both units persistently masked. Use it only
+on an approved host after capacity and permissions checks.
+
+## Preflight
+
+- Use systemd 254 or later with unified cgroup v2 and working CPU, memory
+  and PID controllers. The unit uses `RestartMode=direct` for crash retries
+  before the failure handler masks both units. Confirm the ports TCP 1023
+  and TCP 18240 are dedicated to this receiver. The host must already
+  reserve TCP 1023 against unprivileged binds.
+- Confirm that the account will have access only to the files and local
+  sockets it needs. Check world-readable paths and local service ACLs on
+  the host. Give the account no sudo or Tailscale operator rights. Check
+  outbound policy and existing Tailscale mappings separately. Keep other
+  applications' configuration, sockets and secrets inaccessible.
+- Reserve a separate persistent filesystem at `/var/lib/upshot-receiver`
+  with mount options `nosuid,nodev,noexec`, root ownership and mode 0755.
+  Budget up to 256 MiB for the filesystem and its current home, including
+  database and logs. Provide a mount that is available before the socket
+  starts, has storage reserved separately from other applications, and
+  persists across reboot. Check the filesystem and volume allocation
+  before any activation. The socket refuses a missing or oversized mount.
+- Verify the intended packaged receiver build and Node runtime against
+  their publisher's release or controlled build records. Follow
+  [Requirements](../README.md#requirements). Stage both in
+  `/opt/upshot-receiver/releases/<release-id>/` with the runtime under
+  `node/` and the installed package under `upshot/`. Keep the directory
+  tree administrator-owned, with no writable nodes for group or others.
+  Point the administrator-owned `/opt/upshot-receiver/current` symlink
+  at that release. Allow disk space for the complete current, previous and
+  incoming releases at the same time. No global Node or Upshot is needed.
+
+## Stage the account and units
+
+Run the following as root from the verified checkout containing the units.
+It is repeatable for the same staged release, including after a partial
+setup. A failure after the ownership stamp reserves the names for this
+installation. Investigate a conflict before trying again. Keep exclusive
+administrative control of these paths and units while operating them.
+
+<!-- receiver-setup-start -->
+```bash
+set -euo pipefail
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset NODE_OPTIONS NODE_PATH LD_PRELOAD LD_LIBRARY_PATH
+refuse() { printf '%s\n' "$*" >&2; exit 1; }
+test "$(id -u)" = 0 || refuse "Run staging as root."
+systemd_version=$(systemctl --version | awk 'NR == 1 {print $2}')
+[[ "$systemd_version" =~ ^[0-9]+$ ]] && (( systemd_version >= 254 )) ||
+    refuse "Systemd 254 or later is required."
+for controller in cpu memory pids; do
+    grep -qw "$controller" /sys/fs/cgroup/cgroup.controllers ||
+        refuse "Missing cgroup controller: $controller"
+done
+
+src=$(realpath deployment/systemd)
+app=/opt/upshot-receiver
+state=/var/lib/upshot-receiver
+user=upshot-receiver
+units=/usr/local/lib/systemd/system
+stamp=$app/.prepared
+names=(upshot-receiver.socket upshot-receiver.service upshot-receiver-block.service)
+main=(upshot-receiver.socket upshot-receiver.service)
+for directory in /opt /var/lib "$app" "$app/releases" "$state"; do
+    [[ -d "$directory" && ! -L "$directory" && $(stat -c '%u:%g:%a' "$directory") == 0:0:755 ]] ||
+        refuse "Expected administrator-owned mode 0755: $directory"
+done
+exec 9<"$app"
+flock -n 9 || refuse "Another staging command holds the installation lock."
+release=$(realpath -e "$app/current") || refuse "Stage the verified runtime and receiver first."
+[[ -L "$app/current" && $(stat -c '%u:%g' "$app/current") == 0:0 &&
+   $(dirname "$release") == "$app/releases" ]] || refuse "Unexpected current release path."
+[[ $(find "$release" ! -type d ! -type f -print -quit) == "" &&
+   $(find "$release" \( ! -uid 0 -o ! -gid 0 -o -perm /022 \) -print -quit) == "" ]] ||
+    refuse "The release must contain only administrator-owned files and directories."
+node=$release/node/bin/node
+entry=$release/upshot/tools/upshot.mjs
+[[ -x "$node" && -f "$entry" ]] || refuse "The staged release lacks Node or Upshot."
+version=$("$node" -p 'Number(process.versions.node.split(".")[0])')
+[[ "$version" =~ ^[0-9]+$ ]] && (( version >= 24 )) ||
+    refuse "The staged runtime does not meet the Upshot requirements."
+"$node" "$entry" dashboard --version
+
+mountpoint -q "$state" || refuse "Mount the dedicated state filesystem first."
+options=$(findmnt -n -o OPTIONS --mountpoint "$state")
+for option in rw nodev nosuid noexec; do
+    [[ ",$options," == *",$option,"* ]] || refuse "State mount lacks $option."
+done
+size=$(df -B1 --output=size "$state" | tail -n 1)
+(( size > 0 && size <= 268435456 )) || refuse "State mount exceeds its budget."
+read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start
+(( first > 1023 )) || refuse "The host permits unprivileged use of the device port."
+for port in 1023 18240; do
+    listening=$(ss -H -ltn "sport = :$port")
+    [[ -z "$listening" ]] || refuse "TCP port $port is already listening."
+done
+
+if [[ -e "$stamp" || -L "$stamp" ]]; then
+    [[ -f "$stamp" && ! -L "$stamp" && $(stat -c '%u:%g:%a' "$stamp") == 0:0:600 ]] ||
+        refuse "Unexpected installation stamp."
+else
+    if getent passwd "$user" >/dev/null || getent group "$user" >/dev/null ||
+        [[ -e "$state/home" || -L "$state/home" ]]; then
+        refuse "Receiver account, group or home already exists without a setup stamp."
+    fi
+fi
+
+paths=$(systemd-analyze unit-paths)
+for name in "${names[@]}"; do
+    active=$(systemctl show -p ActiveState --value "$name")
+    [[ "$active" == inactive || "$active" == failed ]] || refuse "$name is $active."
+    installed=$(systemctl is-enabled "$name" 2>/dev/null || true)
+    case "$installed" in
+        not-found|disabled|static|masked|"") ;;
+        *) refuse "Unexpected unit enablement for $name: $installed" ;;
+    esac
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        if [[ -e "$path/$name" || -L "$path/$name" ]]; then
+            [[ -f "$stamp" ]] || refuse "Existing unit without a setup stamp: $path/$name"
+            if [[ "$path" == "$units" && -f "$path/$name" && ! -L "$path/$name" ]] &&
+                [[ $(stat -c '%u:%g:%a' "$path/$name") == 0:0:644 ]] &&
+                cmp -s "$path/$name" "$src/$name"; then
+                continue
+            fi
+            if [[ "$name" != upshot-receiver-block.service && "$path" == /etc/systemd/system &&
+                  -L "$path/$name" && $(readlink "$path/$name") == /dev/null ]]; then
+                continue
+            fi
+            refuse "Existing unit: $path/$name"
+        fi
+    done <<<"$paths"
+    [[ -z $(systemctl show -p DropInPaths --value "$name") ]] ||
+        refuse "Existing systemd overrides for $name."
+done
+
+verify_account() {
+    local name uid gid home shell group
+    IFS=: read -r name _ uid gid _ home shell < <(getent passwd "$user")
+    group=$(getent group "$user" | cut -d: -f3)
+    [[ "$name" == "$user" && "$uid" != 0 && "$gid" != 0 && "$gid" == "$group" &&
+       "$home" == "$state/home" && "$shell" == /usr/sbin/nologin &&
+       $(id -G "$user") == "$gid" ]] || refuse "Unexpected receiver account."
+    if [[ -e "$state/home" || -L "$state/home" ]]; then
+        [[ -d "$state/home" && ! -L "$state/home" &&
+           $(stat -c '%u:%g:%a' "$state/home") == "$uid:$gid:700" ]] ||
+            refuse "Unexpected receiver home."
+    fi
+}
+if getent passwd "$user" >/dev/null; then verify_account; fi
+systemd-analyze verify "${names[@]/#/$src/}"
+[[ -e "$stamp" ]] || install -m 0600 /dev/null "$stamp"
+systemctl mask --now "${main[@]}"
+systemd-sysusers "$src/upshot-receiver.sysusers"
+verify_account
+systemd-tmpfiles --create "$src/upshot-receiver.tmpfiles"
+verify_account
+install -d -m 0755 "$units"
+for name in "${names[@]}"; do
+    install -m 0644 "$src/$name" "$units/$name"
+done
+systemctl daemon-reload
+for name in "${main[@]}"; do
+    [[ $(systemctl is-enabled "$name") == masked ]] || refuse "$name is not masked."
+done
+```
+<!-- receiver-setup-end -->
+
+Verify both ports are closed. Use a temporary systemd unit with the same
+user, home and sandbox to run only `tailscale status --json` and
+`tailscale serve status --json`. Compare the results privately to the
+preflight. Discard the temporary unit after the check.
+
+## Activate and administer
+
+After activation approval, recheck the current release, mount, free ports
+and exact mapping. Unmask both units and reset the failure counters. Start
+the service, which pulls in its socket. Confirm the command listener is
+healthy and matches the packaged release and service PID before enabling
+the socket to start at boot. If activation or limits fail, run the
+withdrawal immediately. Repeated startup failures or crashes exhaust the
+start limit and trigger persistent blocking.
+
+```bash
+systemctl unmask upshot-receiver.socket upshot-receiver.service
+systemctl reset-failed upshot-receiver.socket upshot-receiver.service upshot-receiver-block.service
+systemctl start upshot-receiver.service
+```
+
+Run administration from a private root terminal using the dedicated user
+and its account home. For example, define this function and run
+`receiver status` to check the listener. Do not copy the output of pairing
+or administrative commands into a log or deployment transcript.
+
+```bash
+receiver() {
+    runuser -u upshot-receiver -- env -i HOME=/var/lib/upshot-receiver/home PATH=/usr/bin:/bin \
+        /opt/upshot-receiver/current/node/bin/node \
+        /opt/upshot-receiver/current/upshot/tools/upshot.mjs dashboard receiver "$@"
+}
+receiver status
+```
+
+Check the service's PID, command and cgroup against the expected build.
+On cgroup v2, the unit's `cpu.max` must cap it at half a core,
+`memory.high` must be 201326592, `memory.max` 268435456,
+`memory.swap.max` 0 and `pids.max` 32. Read these files under the service's
+`ControlGroup` in `/sys/fs/cgroup`; check parent limits and available
+headroom too. The receiver's files, including its private log, share the
+dedicated filesystem bound. Standard output and error are discarded.
+Budget for a monitored idle, cold start and two-sender workload with
+reconnects and concurrent viewers before using the shared host.
+
+When healthy, enable `upshot-receiver.socket` for future boots. Continue
+with the private Serve instructions only at the approved activation stage.
+
+## Withdraw, roll back or remove
+
+If the receiver is healthy, run `receiver off` first to persist the access
+block and capture the exact mapping for operator review. If that command
+fails, proceed directly to the systemd block. Keep unverified access
+offline. The same operation handles a failed activation.
+
+```bash
+systemctl mask --now upshot-receiver.socket upshot-receiver.service
+systemctl disable upshot-receiver.socket
+systemctl is-enabled upshot-receiver.socket upshot-receiver.service
+systemctl show -p ActiveState -p MainPID upshot-receiver.service
+ss -H -ltn 'sport = :1023 or sport = :18240'
+```
+
+Confirm both units report `masked`, the service has no PID, neither port
+listens, and a client request cannot reactivate either unit. Verify an
+unprivileged process cannot claim TCP 1023 while the socket is closed.
+Keep the masks and keep the port dedicated if any part of cleanup is
+uncertain. Independently compare the recorded and current Serve rule.
+Remove only the exact rule if it still matches and verify its removal.
+Leave other rules as found.
+
+For an upgrade or rollback, keep the units masked while you atomically
+switch the `current` link to an already staged release on the same
+filesystem and replace only your reviewed unit files if they changed.
+Run `systemctl daemon-reload` and verify the masks again. Keep the current
+home and filesystem, including revocations. Verify state compatibility
+with the selected build offline before unmasking. When compatibility
+cannot be established, use a compatible build or the explicit offline
+reset procedure and fresh pairing. Never restore an older state snapshot.
+After a compatible rollback check identity continuity, revoked access
+and effective limits before considering Serve activation again.
+
+For removal, keep the masks while deleting the inactive vendor units
+and package files you installed. Reload systemd and verify the ports
+again. Retain the dedicated home, filesystem, account, and port reservation
+while the state is retained or mapping cleanup remains uncertain. Remove
+the account and reservation only once you have resolved the mapping and
+explicitly decided what to do with the retained state.

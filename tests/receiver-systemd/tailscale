@@ -1,0 +1,34 @@
+#!/usr/bin/python3
+"""The only Tailscale executable that the disposable service may find."""
+import json
+import os
+from pathlib import Path
+import sys
+
+FIXTURE = Path("/run/upshot-receiver-fixture")
+HOME = Path(os.environ["HOME"])
+inode = (FIXTURE / "socket-inode").read_text().strip()
+for fd in Path("/proc/self/fd").iterdir():
+    try:
+        inherited = os.readlink(fd)
+    except FileNotFoundError:
+        continue
+    if inherited == inode:
+        (HOME / "inherited-device-socket").touch()
+        sys.exit("Inherited the systemd device socket")
+
+name = "receiver.example.ts.net"
+match sys.argv[1:]:
+    case ["status", "--json"]:
+        answer = {
+            "BackendState": "Running", "Self": {"DNSName": name, "UserID": 1},
+            "User": {"1": {"LoginName": "owner@example.test"}}, "CertDomains": [name],
+        }
+    case ["serve", "status", "--json"]:
+        answer = json.loads((FIXTURE / "serve.json").read_text())
+    case _:
+        sys.exit("Unexpected Tailscale command")
+
+with (HOME / "fixture-status-calls").open("a") as evidence:
+    evidence.write(" ".join(sys.argv[1:]) + "\n")
+print(json.dumps(answer))

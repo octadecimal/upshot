@@ -1,0 +1,8 @@
+[Unit]
+Description=Persistently block failed Upshot receiver units
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl mask --now upshot-receiver.socket upshot-receiver.service
+TimeoutStartSec=45s
+StandardOutput=null

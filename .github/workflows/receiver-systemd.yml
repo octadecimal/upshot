@@ -1,0 +1,47 @@
+name: Private receiver systemd acceptance
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/receiver-systemd.yml"
+      - "deployment/systemd/**"
+      - "docs/receiver-systemd.md"
+      - "tests/receiver-systemd/**"
+      - "app/cli/receiver/**"
+      - "app/server/receiver/**"
+      - "app/server/devices/**"
+      - "app/server/programs/**"
+
+permissions:
+  contents: read
+
+jobs:
+  receiver-systemd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build the candidate without modifying dist
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Pack the installed layout
+        run: |
+          package="$RUNNER_TEMP/receiver-package"
+          mkdir "$package"
+          cp -a package.json tools assets LICENSE-MIT NOTICE "$package/"
+          cp -a app/.build "$package/dist"
+          npm pack "$package" --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          git diff --exit-code -- dist
+      - name: Test the packaged receiver and systemd lifecycle
+        run: |
+          [[ $(cat /proc/1/comm) == systemd && $RUNNER_ENVIRONMENT == github-hosted ]]
+          archive=$(find "$RUNNER_TEMP" -maxdepth 1 -name 'upshot-*.tgz')
+          sudo bash tests/receiver-systemd/acceptance.sh "$archive" "$(command -v node)" "$RUNNER_TEMP"
