@@ -117,89 +117,28 @@ Rules:
 
 ### Slice 3: Combine live work on PC and paired devices
 
-- **Status:** in progress
+- **Status:** merged in #304
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Running combines approved PC activity and shows machine labels, outstanding
+waits and the last contact of a disconnected source. The receiver's paired
+browsers see the same activity. The sender labels its view Local only and links
+to the verified receiver. Work and waits stay visible when the receiver's
+checkout cannot resolve their plan or slice.
 
-**Outcome** For Decisions 1 to 3, connect the laptop (B) to the desktop
-(A). Extract a common merge function for validated reports and use it in
-`Snapshots` beside the local projection. This needs both the evidence
-contract and authenticated channel. Own the shared project view and client.
+Rules:
 
-**Changes for members** Running identifies each worker's machine. Existing
-plan and slice details list every active machine, including when one task
-is folded into its slice. A disconnected source shows its last contact.
-Label a sender's own view “Local only” and link to the verified receiver's
-HTTPS origin without credentials. Hide the link when trust is lost.
-
-- Reuse each server's own local reports and already consented T3 samples.
-  Preserve Windows target checks, zero messages, cancellation and waiting
-  parent exclusions. Never poll linked targets or start a second sampler.
-- Keep one project and plan tree on A. If A cannot read a plan or resolve
-  a slice, keep B's verified work and machine label in project-level Running
-  and counts. Extend the shared section and overview to carry activity even
-  when local projection returns only an unavailable reason. Never show idle
-  or invent a plan. Show unresolved waits separately at project level with
-  source and reference. They never count as running. On exact resolution,
-  attach each row once without changing its expiry or count.
-- Derive reporter labels from authenticated identities. Match execution
-  to a unique verified environment or exact local run using Slice 1's keys.
-  Fold duplicate samples into the assignment once. Conflicting bindings
-  stay unverified. Unmatched sessions never drive a slice phase.
-- Scope waits and resets to project, source, owning run and slice. A reset
-  retires that group's older evidence even after a later wait. Withdraw waits
-  on resume, omission, expiry or revocation. Only a resolved slice can
-  supply closed or merged precedence. For open slices apply `stageOf`
-  within each group. Show running
-  phases in implementation, review, planning order ahead of another group's
-  wait. Keep each worker's phase and each outstanding wait visible.
-- Bind assignment ownership to the authenticated reporting installation
-  and coordinator run. Only its verified terminal retires that assignment.
-  Send only matching keys and end time while older evidence could still
-  count (at most one hour from completion). Retain those suppression records
-  in memory through ordinary omissions and disconnects until that deadline,
-  clearing them on revocation. Suppress only the exact bound attempt and
-  its uniquely matched lingering samples across sources. A conflicting
-  ownership claim cannot cancel another worker. Never suppress a retry or
-  let a sample or expired binding assert completion.
-- Send a full snapshot every 20 seconds per project. Merge the latest
-  snapshot per sender with independent expiry. Withdraw omitted rows
-  without inferring completion. Distinguish a reported read failure from
-  lost contact. Coverage stays incomplete until every expected source
-  has a fresh, complete read. Keep received data out of observations and
-  `ActivityLog`.
-- Bound clock skew to five seconds at authentication and refresh. Reject
-  larger skew, future evidence beyond tolerance or reports over a minute
-  old. Age evidence from its source time, counting transit conservatively.
-  Expire at the earlier of its original deadline and one minute without
-  contact. Use monotonic elapsed time and recheck on wake or clock jumps.
-  Repeated delivery never renews evidence. Recompute counts and coverage
-  on expiry even during a stalled rebuild. A disconnected browser must
-  stop showing expired work as current before reconnecting.
-
-**Verify** With two synthetic homes, fake clocks and a stubbed network,
-reproduce the original gap. B's local slice 28 is Unknown while A has a
-bound worker. Open A's view from the paired laptop and phone and see the
-desktop worker and phase. Then run a bound worker only on B and verify
-all three views show the laptop. Add A's concurrent worker and replay B's
-report. Expect two workers, two labels and one slice. Disconnect B,
-keep A's worker, then remove A's evidence and expect Unknown. Reset B's
-slice and report a CI wait. Verify the pre-reset worker stays retired,
-an independent A worker stays visible and the wait expires offline. Exercise
-different concurrent phases, a remote finish with a lingering local sample,
-sleep, skew, automatic reconnect with browsers closed, selective revocation,
-stale browser views, missing plans, legacy bindings without a verified host
-and local-only operation. No disconnect or missing sample implies success.
-Drop one send within a minute and verify still-current work remains visible.
-Let A's assignment expire while B samples its run. Check the label, then
-remove the match or age out the binding and expect an unbound session.
-
-Test A on a divergent branch with an old or missing index, only nested
-mockups and no readable plans, or an unknown slice. Check visibility and
-reattachment of workers and waits with and without a local Git fallback.
-This slice neither requires nor changes that fallback.
+- Require current activity consent on both installations. Keep sampling
+  permission separate, send only the scoped activity fields and surface an
+  oversized report as incomplete.
+- Join work with exact, verified execution evidence. Scope each reset and
+  terminal to its owning project, reporting installation and coordinator run.
+  Keep a wait distinct from running work and preserve the receiver's plan tree.
+- Expire work, waits and machine evidence from their original timestamps.
+  Bound report clocks and withdraw stale reports independently, including in
+  disconnected browsers. Keep received evidence out of the local history and
+  observations.
 
 ### Slice 4: Host the combined view on a private VPS
 
