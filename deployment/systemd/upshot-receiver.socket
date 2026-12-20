@@ -8,10 +8,16 @@ ListenStream=127.0.0.1:1023
 Accept=no
 Backlog=64
 # Check again at every start, including activation on boot.
-ExecStartPre=:/bin/sh -ec 'read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start; test "$first" -gt 1023'
-ExecStartPre=/usr/bin/mountpoint -q /var/lib/upshot-receiver
-ExecStartPre=:/bin/sh -ec 'exec /usr/bin/findmnt -n -O rw,nosuid,nodev,noexec --mountpoint /var/lib/upshot-receiver >/dev/null'
-ExecStartPre=:/bin/sh -ec 'size=$(/usr/bin/df -B1 --output=size /var/lib/upshot-receiver | /usr/bin/tail -n 1); test "$size" -gt 0 && test "$size" -le 268435456'
+ExecStartPre=:/bin/sh -ec '\
+    read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start; \
+    test "$first" -gt 1023 || { echo "Device port is not privileged." >&2; exit 1; }; \
+    state=/var/lib/upshot-receiver; \
+    options=$(/usr/bin/findmnt -n -o OPTIONS --mountpoint "$state") || { echo "Dedicated state mount is missing." >&2; exit 1; }; \
+    for option in rw nosuid nodev noexec; do \
+        case ",$options," in *",$option,"*) ;; *) echo "State mount option is missing: $option" >&2; exit 1;; esac; \
+    done; \
+    size=$(/usr/bin/df -B1 --output=size "$state" | /usr/bin/tail -n 1 | /usr/bin/tr -d "[:space:]"); \
+    test "$size" -gt 0 && test "$size" -le 268435456 || { echo "State mount exceeds its budget." >&2; exit 1; }'
 
 [Install]
 WantedBy=sockets.target

@@ -115,6 +115,15 @@ else
     fi
 fi
 
+listed=$(systemctl list-units --all --plain --no-legend --no-pager --full)
+mapfile -t loaded < <(awk 'NF {print $1}' <<<"$listed")
+if (( ${#loaded[@]} )); then
+    pending=$(systemctl show -p NeedDaemonReload --value -- "${loaded[@]}")
+    if grep -Fxq yes <<<"$pending"; then
+        refuse "The manager reports pending systemd changes. Review them before staging."
+    fi
+fi
+
 paths=$(systemd-analyze unit-paths)
 for name in "${names[@]}"; do
     active=$(systemctl show -p ActiveState --value "$name")
@@ -126,6 +135,11 @@ for name in "${names[@]}"; do
     esac
     while IFS= read -r path; do
         [[ -n "$path" ]] || continue
+        if [[ -d "$path" ]]; then
+            link=$(find "$path/" -mindepth 2 -maxdepth 2 \( -path "*.wants/$name" -o \
+                -path "*.requires/$name" -o -path "*.upholds/$name" \) -print -quit)
+            [[ -z "$link" ]] || refuse "Existing unit dependency link: $link"
+        fi
         if [[ -e "$path/$name" || -L "$path/$name" ]]; then
             [[ -f "$stamp" ]] || refuse "Existing unit without a setup stamp: $path/$name"
             if [[ "$path" == "$units" && -f "$path/$name" && ! -L "$path/$name" ]] &&
@@ -227,7 +241,7 @@ Check the service's PID, command and cgroup against the expected build.
 On cgroup v2, the unit's `cpu.max` must cap it at half a core,
 `memory.high` must be 201326592, `memory.max` 268435456,
 `memory.swap.max` 0 and `pids.max` 32. Read these files under the service's
-`ControlGroup` in `/sys/fs/cgroup`; check parent limits and available
+`ControlGroup` in `/sys/fs/cgroup`. Check parent limits and available
 headroom too. The receiver's files, including its private log, share the
 dedicated filesystem bound. Standard output and error are discarded.
 Budget for a monitored idle, cold start and two-sender workload with

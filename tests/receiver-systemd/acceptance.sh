@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 trap 'printf "Systemd acceptance failed at line %s\n" "$LINENO" >&2' ERR
-archive=$1 node_binary=$2 runner_temp=$3
+archive=$1 upgrade_archive=$2 node_binary=$3 runner_temp=$4
 app=/usr/local/lib/upshot-receiver
 state=/var/lib/upshot-receiver
 fixture=/run/upshot-receiver-fixture
@@ -114,8 +114,8 @@ bash "$work/setup.sh"
 bash "$work/setup.sh"
 
 masked() {
-    [[ $(systemctl is-enabled "$service" 2>/dev/null) == masked &&
-       $(systemctl is-enabled "$socket" 2>/dev/null) == masked ]]
+    [[ $(systemctl is-enabled "$service" 2>/dev/null || true) == masked &&
+       $(systemctl is-enabled "$socket" 2>/dev/null || true) == masked ]]
 }
 closed() {
     ! systemctl is-active --quiet "$service" "$socket" &&
@@ -217,6 +217,7 @@ flags=$(awk '$1 == "flags:" {print $2}' "/proc/$pid/fdinfo/3")
 [[ $(ss -H -ltn "sport = :$admin_port" | awk '{print $4}') == 127.0.0.1:$admin_port ]]
 verify_limits
 identity=$(receiver status | grep '^Local receiver identity: ')
+build_header=$(receiver status | sed -n '1p' | cut -d')' -f1)
 receiver preview owner@example.test --acknowledge-outbound
 grep -Fx 'status --json' "$home/fixture-status-calls"
 grep -Fx 'serve status --json' "$home/fixture-status-calls"
@@ -240,9 +241,11 @@ offline
 grep -Fq 'http://127.0.0.1:1023' "$fixture/serve.json"
 [[ $(systemctl show -p MainPID --value upshot-receiver-canary.service) == "$canary_pid" ]]
 
-# Both releases use the candidate package. The release-slot switch and
-# subsequent rollback must preserve the current home and identity.
-cp -a "$app/releases/test-a" "$app/releases/test-b"
+# The second release has its own fixture version, built and packed from the
+# same sources. Switching versions and rolling back preserves private state.
+install -d -m 0755 "$app/releases/test-b/upshot"
+cp -a "$app/releases/test-a/node" "$app/releases/test-b/"
+tar -xf "$upgrade_archive" -C "$app/releases/test-b/upshot" --strip-components=1 --no-same-owner
 select_release() {
     ln -s "releases/$1" "$app/.next"
     mv -Tf "$app/.next" "$app/current"
@@ -255,7 +258,12 @@ for slot in test-b test-a; do
     [[ $(readlink "/proc/$(main_pid)/exe") == "$app/releases/$slot/node/bin/node" ]]
     [[ $(receiver status | grep '^Local receiver identity: ') == "$identity" ]]
     verify_limits
-    if [[ "$slot" == test-a ]]; then load rollback; fi
+    if [[ "$slot" == test-a ]]; then
+        [[ $(receiver status | sed -n '1p' | cut -d')' -f1) == "$build_header" ]]
+        load rollback
+    else
+        [[ $(receiver status) == *"Upshot dashboard 0.0.0-systemd-fixture"* ]]
+    fi
     withdraw
     offline
 done

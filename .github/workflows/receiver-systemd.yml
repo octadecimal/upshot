@@ -34,14 +34,27 @@ jobs:
           npm run build
       - name: Pack the installed layout
         run: |
-          package="$RUNNER_TEMP/receiver-package"
-          mkdir "$package"
-          cp -a package.json tools assets LICENSE-MIT NOTICE "$package/"
-          cp -a app/.build "$package/dist"
-          npm pack "$package" --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          pack() {
+            local source=$1 staged=$2
+            mkdir "$staged"
+            cp -a "$source"/{package.json,tools,assets,LICENSE-MIT,NOTICE} "$staged/"
+            cp -a "$source/app/.build" "$staged/dist"
+            npm pack "$staged" --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          }
+          pack "$GITHUB_WORKSPACE" "$RUNNER_TEMP/receiver-package"
+          upgrade="$RUNNER_TEMP/receiver-upgrade"
+          mkdir "$upgrade"
+          git archive HEAD | tar -x -C "$upgrade"
+          git -C "$upgrade" init -q
+          cp -a app/node_modules "$upgrade/app/"
+          npm --prefix "$upgrade" pkg set version=0.0.0-systemd-fixture
+          npm --prefix "$upgrade/app" run build
+          pack "$upgrade" "$RUNNER_TEMP/receiver-upgrade-package"
           git diff --exit-code -- dist
       - name: Test the packaged receiver and systemd lifecycle
         run: |
           [[ $(cat /proc/1/comm) == systemd && $RUNNER_ENVIRONMENT == github-hosted ]]
-          archive=$(find "$RUNNER_TEMP" -maxdepth 1 -name 'upshot-*.tgz')
-          sudo bash tests/receiver-systemd/acceptance.sh "$archive" "$(command -v node)" "$RUNNER_TEMP"
+          version=$(node -p 'require("./package.json").version')
+          sudo bash tests/receiver-systemd/acceptance.sh \
+            "$RUNNER_TEMP/upshot-$version.tgz" "$RUNNER_TEMP/upshot-0.0.0-systemd-fixture.tgz" \
+            "$(command -v node)" "$RUNNER_TEMP"
