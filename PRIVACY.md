@@ -707,8 +707,8 @@ Each part below says what the preview does with your data once that part exists.
     percentage and reset time, when it was last read, why the last try failed, and whether
     credits can be spent once a limit is reached. For Claude that is your own answer and its
     date. For Codex it comes from the program, whose amounts are dropped. For Antigravity,
-    Upshot reads the one key `useG1Credits` in its settings file. Your name and address are
-    not kept.
+    Upshot reads the one key `useG1Credits` in its settings file, and it drops the model lists
+    and other texts in the program's reply. Your name and address are not kept.
   - **Your control.** `upshot dashboard next quota disable <provider>` turns a reader off and
     deletes its reading and what it learned about credits. The subscription's name and your
     own answer about Claude's credits stay in the file, and the answer counts only while the
