@@ -225,7 +225,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const senders = ["Desktop", "Laptop"].map(name => {
     const senderHome = newHome();
     const key = openIdentity(openPrivateFolder(senderHome, { create: true }));
-    const sender = new Sender(new MachineStore(senderHome), key, async (_origin, url, payload) => {
+    const store = new MachineStore(senderHome);
+    const sender = new Sender(store, key, async (_origin, url, payload) => {
       if (name === "Desktop" && url === paths.exchange) await pauseDesktop?.();
       const answer = await site.device.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: JSON.stringify(payload) });
       if (answer.statusCode !== 200) throw new Error("Receiver refused the message");
@@ -235,7 +236,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     runGitText(senderHome, ["init"]);
     runGitText(senderHome, ["config", "remote.origin.url", "https://code.example.test/Team/Atlas"]);
     const project = openRegistry(senderHome).register(senderHome);
-    return { sender, key, project, name };
+    return { sender, key, project, name, store };
   });
   for (const { sender, name } of senders) {
     const { code } = await command({ action: "invite", label: "Private VPS" });
@@ -246,12 +247,16 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const addition = { action: "project-add", label: "Atlas", fingerprint, senders: senders.map(({ key }) => peerId(key.publicKey)) };
   const { project } = await command(addition);
   assert.ok(project);
-  const grants = await Promise.all(senders.map(async ({ sender, project: source }) => {
+  const grants = await Promise.all(senders.map(async ({ sender, project: source, store }) => {
     const grant = sender.offer(receiverIdentity, source.id, fingerprint);
-    await sender.poll();
+    await t.waitFor(async () => { assert.equal(await sender.poll(), true); }, { timeout: 8000 });
     assert.match((await command({ action: "approve", grant, project, fingerprint: "0".repeat(64), consentVersion: REPORT_CONSENT })).error ?? "", /matching fingerprint/);
     assert.equal((await command({ action: "approve", grant, project, fingerprint, consentVersion: REPORT_CONSENT })).error, undefined);
-    await sender.poll();
+    await t.waitFor(async () => {
+      await sender.poll();
+      assert.ok(store.read().grants.some(one => one.id === grant && one.approval !== null),
+        "The sender received the receiver's grant approval");
+    }, { timeout: 8000 });
     return { sender, grant };
   }));
   const send = (index: number, kind: "worker" | "coordinator" | "sample" = "worker") => {
@@ -259,6 +264,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.ok(entry);
     return entry.sender.sendReport(entry.grant, report(entry.grant, index, kind));
   };
+  // Like the scheduled sender, retry a missed delivery with fresh evidence.
+  const publish = (...args: Parameters<typeof send>) => t.waitFor(async () => {
+    assert.equal(await send(...args), true);
+    return true;
+  }, { timeout: 8000 });
   const active = async () => {
     const { sections, ended, close } = await readStream(site, token);
     close();
@@ -270,10 +280,10 @@ test("a private receiver keeps viewer, sender and command access separate and me
     return { count: overview.data.activeCount, tasks: row.data.tasks, sources: row.data.sharing?.sources };
   };
   assert.deepEqual((await active()).count, { coverage: "incomplete", verified: 0 });
-  assert.deepEqual(await Promise.all([send(0), send(1)]), [true, true]);
+  assert.deepEqual(await Promise.all([publish(0), publish(1)]), [true, true]);
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
-  assert.equal(await send(0, "coordinator"), true);
-  assert.equal(await send(1, "sample"), true);
+  assert.equal(await publish(0, "coordinator"), true);
+  assert.equal(await publish(1, "sample"), true);
   const joined = await active();
   assert.equal(joined.count.verified, 1);
   assert.deepEqual(joined.tasks?.map(task => task.machine), ["Laptop"]);
@@ -281,8 +291,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   site = await startReceiver(options);
   await status();
   assert.equal((await active()).count.verified, 0);
-  assert.equal(await send(1, "sample"), true);
-  assert.equal(await send(0, "coordinator"), true);
+  assert.equal(await publish(1, "sample"), true);
+  assert.equal(await publish(0, "coordinator"), true);
   assert.equal((await active()).count.verified, 1);
   const left = grants[0];
   assert.ok(left);
