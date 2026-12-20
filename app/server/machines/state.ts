@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { hashSchema } from "../../shared/values.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
 import { openDatabase } from "../database/index.ts";
 import { Identity } from "../identity/index.ts";
@@ -23,13 +24,21 @@ const grant = z.strictObject({
   approval: z.uuid().nullable(), consentVersion: z.literal(REPORT_CONSENT).optional(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
+const receiverProject = selection.extend({ label, senders: z.array(hashSchema).min(1).max(PEER_LIMIT) });
 const state = z.strictObject({
   version: z.literal(1), resetting: z.boolean(), label: label.nullable(),
-  peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
+  peers: z.array(peer).max(PEER_LIMIT),
+  receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
   const active = value.peers.filter(one => !one.revoked);
-  if ((active.some(one => one.role === "send") && active.length !== 1) ||
+  const projects = value.receiverProjects ?? [];
+  if (new Set(projects.map(one => one.id)).size !== projects.length ||
+      new Set(projects.map(one => one.fingerprint)).size !== projects.length ||
+      new Set(projects.map(one => one.generation)).size !== projects.length ||
+      projects.some(one => new Set(one.senders).size !== one.senders.length) ||
+      (value.receiverProjects !== undefined && active.some(one => one.role === "send")) ||
+      (active.some(one => one.role === "send") && active.length !== 1) ||
       new Set(value.peers.map(one => one.key)).size !== value.peers.length ||
       new Set(value.grants.map(one => one.id)).size !== value.grants.length ||
       new Set(value.correlations.map(one => one.project.generation)).size !== value.correlations.length ||
@@ -40,6 +49,7 @@ const state = z.strictObject({
   }
 });
 
+export type ReceiverProject = z.infer<typeof receiverProject>;
 export type State = z.infer<typeof state>;
 export type Peer = z.infer<typeof peer>;
 export type Grant = z.infer<typeof grant>;

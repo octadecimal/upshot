@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { z } from "zod";
 
@@ -54,6 +54,7 @@ export class Receiver {
   readonly #now: () => number;
   readonly #versions: number[] | undefined;
   readonly #tick: () => number;
+  #epoch = 0;
 
   constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[], tick = () => performance.now()) {
     this.#store = store;
@@ -62,6 +63,49 @@ export class Receiver {
     this.#versions = versions;
     this.#tick = tick;
   }
+
+  disconnect(): void {
+    this.#epoch++;
+    this.#invite = null;
+    this.#sessions.clear();
+    this.#latest.clear();
+    this.#reportSeen.clear();
+    this.#seen.clear();
+  }
+
+  addProject(label: string, fingerprint: string, senders: string[]): string {
+    return this.#store.change(state => {
+      const projects = state.receiverProjects;
+      if (!projects) throw new Error("A private receiver is required.");
+      if (projects.some(project => project.fingerprint === fingerprint || project.label === label)) {
+        throw new Error("A project already uses this fingerprint or label.");
+      }
+      if (senders.some(id => !state.peers.some(peer => !peer.revoked && peer.role === "receive" && peerId(peer.key) === id))) {
+        throw new Error("Choose the identities of paired senders.");
+      }
+      const id = randomBytes(32).toString("hex");
+      projects.push({ id, generation: randomUUID(), fingerprint, label, senders });
+      return id;
+    });
+  }
+
+  removeProject(id: string): void {
+    this.#store.change(state => {
+      const projects = state.receiverProjects;
+      const current = projects?.find(project => project.id === id);
+      if (!projects || !current) throw new Error("Choose a receiver project from status.");
+      state.receiverProjects = projects.filter(project => project.id !== id);
+      state.correlations = state.correlations.filter(one => one.project.id !== id);
+      for (const grant of state.grants) {
+        if (grant.receiver?.id === id || (!grant.receiver && grant.sender.fingerprint === current.fingerprint)) {
+          revokeGrant(grant, true);
+        }
+      }
+    });
+    this.refresh();
+  }
+
+  cancelInvite(): void { this.#invite = null; }
 
   invite(address: string, name: string): string {
     this.#store.change(state => {
@@ -100,6 +144,7 @@ export class Receiver {
     this.#sessions.set(id, session);
     try {
       const { answer, channel } = await accept(this.#identity, address, input, id, this.#versions);
+      if (this.#sessions.get(id) !== session) throw new Refused("Machine session expired.");
       session.channel = channel;
       return answer;
     } catch (error) {
@@ -112,13 +157,16 @@ export class Receiver {
     const session = this.#sessions.get(input.id);
     if (session?.origin !== address || session.until <= this.#now() || session.channel === null) throw new Refused("Machine session expired or replayed.");
     const { channel } = session;
+    const epoch = this.#epoch;
     // One request and one response per key pair. A new exchange requires fresh mutual proof.
     this.#sessions.delete(input.id);
     if (input.sequence !== 1) throw new Refused("Machine sequence refused.");
     const message = request.parse(await channel.open("request", input));
-    if (session.until <= this.#now()) throw new Refused("Machine session expired.");
+    if (epoch !== this.#epoch || session.until <= this.#now()) throw new Refused("Machine session expired.");
     const answer = this.#store.change(state => this.#apply(state, channel, address, message));
-    return channel.seal("response", input.sequence, answer);
+    const sealed = await channel.seal("response", input.sequence, answer);
+    if (epoch !== this.#epoch) throw new Refused("Machine session expired.");
+    return sealed;
   }
 
   #apply(state: State, channel: Channel, address: string, message: Request): Response {
@@ -163,6 +211,9 @@ export class Receiver {
       if (message.action === "revoke" || message.action === "ack") return { status: "revoked" };
       if (message.action !== "offer") throw new Refused("Project grant refused.");
       const owned = state.grants.filter(grant => grant.peer === peer.key);
+      if (state.receiverProjects && owned.some(one => !one.revoked && one.sender.fingerprint === message.project.fingerprint)) {
+        throw new Refused("This sender already has a grant for the project fingerprint.");
+      }
       if (owned.filter(grant => !grant.revoked).length >= GRANT_LIMIT || owned.length >= GRANT_RECORD_LIMIT) throw new Refused("The sender's project limit is full.");
       grant = { id: scope.id, peer: key, sender: message.project, receiver: null, approval: null, revoked: false, notify: false };
       state.grants.push(grant);
@@ -173,7 +224,7 @@ export class Receiver {
       grant.notify = false;
     }
     if (grant.receiver && !grant.revoked) {
-      const health = checkProject(this.#store.home, grant.receiver);
+      const health = this.#projectHealth(state, grant.receiver, peerId(peer.key));
       if (health === "changed") revokeGrant(grant, true);
       else if (health === "unavailable") {
         this.#paused.add(grant.id);
@@ -224,12 +275,22 @@ export class Receiver {
     return { status: "approved", project: grant.receiver, approval: grant.approval, correlation: correlation.key };
   }
 
-  approve(id: string, input: string): void {
+  #projectHealth(state: State, selection: Selection, sender?: string): ProjectHealth {
+    if (!state.receiverProjects) return checkProject(this.#store.home, selection);
+    const project = state.receiverProjects.find(project => sameProject(project, selection));
+    return project && (sender === undefined || project.senders.includes(sender)) ? "current" : "changed";
+  }
+
+  approve(id: string, input: string, fingerprint?: string): void {
     this.#store.change(state => {
       const grant = state.grants.find(one => one.id === id && !one.revoked);
       const peer = state.peers.find(one => one.key === grant?.peer && one.role === "receive" && !one.revoked);
       if (!grant || !peer) throw new Error("Choose a pending project grant from machine sharing status.");
-      const local = registeredProject(this.#store.home, input, true);
+      const explicit = state.receiverProjects?.find(project => project.id === input && project.fingerprint === fingerprint &&
+        project.senders.includes(peerId(peer.key)));
+      if (state.receiverProjects && !explicit) throw new Error("Choose a receiver project with the matching fingerprint and expected sender.");
+      const local = explicit ? { id: explicit.id, generation: explicit.generation, fingerprint: explicit.fingerprint }
+        : registeredProject(this.#store.home, input, true);
       if (local.fingerprint !== grant.sender.fingerprint) throw new Error("The origin fingerprints differ. Match the origin URLs on both PCs and request fresh approval.");
       if (grant.receiver && !sameProject(grant.receiver, local)) throw new Error("Revoke the old grant and request new approval.");
       if (state.grants.some(one => one.id !== grant.id && one.peer === grant.peer && !one.revoked && sameProject(one.receiver, local))) {
@@ -258,7 +319,7 @@ export class Receiver {
       const current = (selection: Selection) => {
         const previous = checked.get(selection.generation);
         if (previous !== undefined) return previous;
-        const matches = checkProject(this.#store.home, selection);
+        const matches = this.#projectHealth(state, selection);
         checked.set(selection.generation, matches);
         return matches;
       };
@@ -294,24 +355,31 @@ export class Receiver {
 
   expected(project: string, refresh = true): readonly { grant: string; peer: string; name: string; status: string; lastContact: number | null }[] {
     if (refresh) this.refresh();
-    const { peers, grants } = this.#store.read();
+    const { peers, grants, receiverProjects } = this.#store.read();
+    const explicit = receiverProjects?.find(one => one.id === project);
     let fingerprint: string | null = null;
-    if (grants.some(grant => !grant.revoked && grant.receiver === null)) {
+    if (receiverProjects) fingerprint = explicit?.fingerprint ?? null;
+    else if (grants.some(grant => !grant.revoked && grant.receiver === null)) {
       try { fingerprint = projectFingerprint(this.#store.home, project); } catch { /* The local project is unavailable. */ }
     }
-    return grants.flatMap(grant => {
+    const listed = grants.flatMap(grant => {
       const sender = peers.find(peer => peer.key === grant.peer && peer.role === "receive" && !peer.revoked);
-      if (!sender || grant.revoked || (grant.receiver ? grant.receiver.id !== project : grant.sender.fingerprint !== fingerprint)) return [];
+      if (!sender || (explicit && !explicit.senders.includes(peerId(sender.key))) || grant.revoked || (grant.receiver ? grant.receiver.id !== project : grant.sender.fingerprint !== fingerprint)) return [];
       const activity = !grant.receiver ? "pending" : this.#paused.has(grant.id) ? "project unavailable"
         : this.#upgrade.has(grant.id) ? "update required" : grant.consentVersion !== REPORT_CONSENT ? "consent required"
         : this.#latest.has(grant.id) ? "online" : "offline";
       return [{ grant: grant.id, peer: peerId(sender.key), name: sender.label, status: activity, lastContact: this.#reportSeen.get(grant.id) ?? null }];
     });
+    if (!explicit) return listed;
+    return [...listed, ...explicit.senders.filter(id => !listed.some(row => row.peer === id)).map(id => ({
+      grant: id, peer: id, name: peers.find(peer => peerId(peer.key) === id)?.label ?? "Expected sender",
+      status: "awaiting activity", lastContact: null,
+    }))];
   }
 
   activity(project: string) {
     const state = this.#store.read();
-    if (!state.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
+    if (!state.receiverProjects && !state.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
       return { localName: state.label ?? "This PC", sources: [], reports: [], key: undefined };
     }
     const reports = this.latest().filter(row => row.target.id === project);

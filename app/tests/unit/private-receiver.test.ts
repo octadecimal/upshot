@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import { createServer, request } from "node:http";
+import { readFileSync, readdirSync } from "node:fs";
+import { test } from "node:test";
+
+import { run } from "../../cli/index.ts";
+import { findServer } from "../../cli/server/index.ts";
+import { type Network } from "../../server/devices/index.ts";
+import { openIdentity } from "../../server/identity/index.ts";
+import { readRecord, RECEIVER_FILE } from "../../server/instance/index.ts";
+import { openRegistry, runGitText } from "../../server/library/index.ts";
+import { MachineStore, originFingerprint, peerId, REPORT_CONSENT, Sender } from "../../server/machines/index.ts";
+import { openPrivateFolder } from "../../server/private-folder/index.ts";
+import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
+import type { ActivityReport } from "../../shared/activity-report.ts";
+import { signInSchema } from "../../shared/sign-in.ts";
+import { type Section, streamEventSchema } from "../../shared/sections.ts";
+import { build, newHome } from "./fixtures.ts";
+
+const host = "receiver.example.ts.net:8443";
+const origin = "https://" + host;
+const owner = "person@example.test";
+const headers = { host, origin, "tailscale-user-login": owner };
+const fingerprint = originFingerprint("https://code.example.test/Team/Atlas");
+
+test("the foreground receiver requires explicit distinct admin and privileged device ports", async () => {
+  const result = await run(["dashboard", "receiver", "serve", "--admin-port", "8123", "--device-port", "8123"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /admin port.*device port/i);
+});
+
+test("activation checks the actual listening inode, configured port and account", () => {
+  const activation = {
+    platform: "linux", pid: 45, uid: 1000, accountHome: "/var/lib/upshot",
+    env: { HOME: "/var/lib/upshot", LISTEN_PID: "45", LISTEN_FDS: "1" },
+    privateHome: () => true, link: () => "socket:[456]",
+    read: (path: string) => path.endsWith("port_start") ? "1024" : "0: 0100007F:0320 00000000:0000 0A 0:0 0:0 0 0 0 456",
+  };
+  assert.equal(deviceSocket("/var/lib/upshot", 800, activation), 3);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 801, activation), /loopback/);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 800, { ...activation, uid: 0 }), /unprivileged/);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 800, { ...activation, link: () => "socket:[123]" }), /loopback/);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 800, { ...activation, env: { ...activation.env, LISTEN_FDS: "2" } }), /one systemd/);
+});
+
+test("a private receiver keeps viewer, sender and command access separate and merges two consented installations", async t => {
+  const home = newHome();
+  const bind = createServer();
+  await new Promise<void>(resolve => { bind.listen(0, "127.0.0.1", resolve); });
+  const addr = bind.address();
+  assert.ok(addr && typeof addr !== "string");
+  const adminPort = addr.port;
+  await new Promise<void>((resolve, reject) => { bind.close(error => error ? reject(error) : resolve()); });
+  const checked: string[] = [];
+  let login = owner;
+  let tags: string[] = [];
+  let funnel = false;
+  let allowed = true;
+  let target: string | null = null;
+  let expires: string | null = "2099-01-01T00:00:00Z";
+  let workingProbe = true;
+  let site: Awaited<ReturnType<typeof startReceiver>>;
+  const network: Network = {
+    originOf: () => origin,
+    program: args => Promise.resolve().then(() => {
+      checked.push(args.join(" "));
+      if (!allowed) throw new Error("denied");
+      switch (args.join(" ")) {
+        case "status --json": return JSON.stringify({ BackendState: "Running", Self: { DNSName: "receiver.example.ts.net.", UserID: 1, Tags: tags, KeyExpiry: expires },
+          User: { "1": { LoginName: login } }, CertDomains: ["receiver.example.ts.net"] });
+        case "serve status --json": return JSON.stringify({
+          ...(target === null ? {} : { TCP: { "8443": { HTTPS: true } }, Web: { [host]: { Handlers: { "/": { Proxy: target } } } } }),
+          ...(funnel ? { AllowFunnel: { [host]: true } } : {}),
+        });
+        default: throw new Error("Unexpected program invocation");
+      }
+    }),
+    async probe(_origin, marker) {
+      if (!workingProbe) return null;
+      const response = await site.device.inject({ method: "POST", url: "/api/proof", headers: { ...headers, "x-upshot-check": marker }, payload: { challenge: marker } });
+      return response.json();
+    },
+  };
+  const options = { home, built: build, adminPort, devicePort: 800, network, socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
+  site = await startReceiver(options);
+  t.after(() => site.stop());
+  await assert.rejects(startReceiver(options), /launcher/);
+  const admin = async () => {
+    const found = await findServer(home);
+    assert.equal(found.state, "running");
+    return found.server;
+  };
+  const configure = async (body: object) => (await admin()).tell("/api/command/receiver-access", accessStatus, body);
+  const command = async (body: object) => (await admin()).tell("/api/command/receiver", receiverResult, body);
+  const status = async () => (await admin()).get("/api/command/receiver", receiverStatus);
+  const preview = { action: "preview", owner, acknowledged: true };
+  const local = `http://127.0.0.1:${String(adminPort)}`;
+  const localHeaders = { host: new URL(local).host, origin: local };
+  const privateDir = openPrivateFolder(home, { create: false });
+  assert.ok(privateDir);
+  const record = readRecord(privateDir);
+  assert.ok(record?.run);
+  const controls = { ...localHeaders, authorization: "Upshot-Command " + record.run.control };
+  assert.equal((await site.admin.inject({ url: "/", headers: { ...localHeaders, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } })).statusCode, 404);
+  assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/pair" }), false);
+  assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/command/ticket" }), false);
+  assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: { ...controls, "x-forwarded-for": "127.0.0.1" } })).statusCode, 403);
+  assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: localHeaders })).statusCode, 401);
+  login = "different@example.test";
+  assert.match((await configure(preview)).problem ?? "", /owner/);
+  login = owner;
+  tags = ["tag:fixture"];
+  assert.match((await configure(preview)).problem ?? "", /tagged/);
+  tags = [];
+  funnel = true;
+  assert.match((await configure(preview)).problem ?? "", /Funnel/);
+  funnel = false;
+  target = local;
+  assert.match((await configure(preview)).problem ?? "", /receiver port/);
+  target = "http://127.0.0.1:800";
+  assert.match((await configure(preview)).problem ?? "", /occupied/);
+  target = null;
+  assert.equal((await configure(preview)).change, "tailscale serve --bg --https=8443 http://127.0.0.1:800");
+  await site.stop();
+  site = await startReceiver(options);
+  assert.equal((await status()).access.address, null);
+  target = "http://127.0.0.1:800";
+  workingProbe = false;
+  assert.match((await configure({ action: "confirm" })).problem ?? "", /self-probe/);
+  workingProbe = true;
+  assert.equal((await configure({ action: "confirm" })).address, origin);
+  const pair = (code: string, name = "Phone", header = headers) => site.device.inject({
+    method: "POST", url: "/api/pair", headers: header, payload: { code, name },
+  });
+  const tokens = [];
+  for (const name of ["Desktop browser", "Laptop browser", "Phone"]) {
+    const { code } = await command({ action: "viewer-code" });
+    assert.ok(code);
+    assert.equal((await pair(code, name, { ...headers, "tailscale-user-login": "other@example.test" })).statusCode, 403);
+    const viewer = await pair(code, name);
+    assert.equal(viewer.statusCode, 200);
+    tokens.push(signInSchema.parse(viewer.json()).token);
+    assert.equal((await pair(code)).statusCode, 404);
+  }
+  const token = tokens[2];
+  assert.ok(token);
+  assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 200);
+  for (const path of ["/api/plan-text", "/api/command/receiver", "/api/devices/access", "/api/settings/general", "/api/inbox"]) {
+    assert.equal(site.device.hasRoute({ method: "GET", url: path }), false);
+    assert.equal(site.device.hasRoute({ method: "POST", url: path }), false);
+  }
+  const receiverIdentity = (await status()).machines.identity;
+  assert.ok(receiverIdentity);
+  const senders = ["Desktop", "Laptop"].map(name => {
+    const senderHome = newHome();
+    const key = openIdentity(openPrivateFolder(senderHome, { create: true }));
+    const sender = new Sender(new MachineStore(senderHome), key, async (_origin, url, payload) => {
+      const answer = await site.device.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: JSON.stringify(payload) });
+      if (answer.statusCode !== 200) throw new Error("Receiver refused the message");
+      return answer.json();
+    }, Date.now);
+    t.after(() => sender.close());
+    runGitText(senderHome, ["init"]);
+    runGitText(senderHome, ["config", "remote.origin.url", "https://code.example.test/Team/Atlas"]);
+    const project = openRegistry(senderHome).register(senderHome);
+    return { sender, key, project, name };
+  });
+  for (const { sender, name } of senders) {
+    const { code } = await command({ action: "invite", label: "Private VPS" });
+    assert.ok(code);
+    await sender.pair(code, name);
+  }
+  const addition = { action: "project-add", label: "Atlas", fingerprint, senders: senders.map(({ key }) => peerId(key.publicKey)) };
+  const { project } = await command(addition);
+  assert.ok(project);
+  const grants = await Promise.all(senders.map(async ({ sender, project: source }) => {
+    const grant = sender.offer(receiverIdentity, source.id, fingerprint);
+    await sender.poll();
+    assert.match((await command({ action: "approve", grant, project, fingerprint: "0".repeat(64), consentVersion: REPORT_CONSENT })).error ?? "", /matching fingerprint/);
+    assert.equal((await command({ action: "approve", grant, project, fingerprint, consentVersion: REPORT_CONSENT })).error, undefined);
+    await sender.poll();
+    return { sender, grant };
+  }));
+  const send = (index: number, kind: "worker" | "coordinator" | "sample" = "worker") => {
+    const entry = grants[index];
+    assert.ok(entry);
+    return entry.sender.sendReport(entry.grant, report(entry.grant, index, kind));
+  };
+  const active = async () => {
+    const { sections, ended, close } = await readStream(site, token);
+    close();
+    await ended;
+    const overview = sections.find(section => section.name === "overview");
+    assert.equal(overview?.name, "overview");
+    const row = sections.find(section => section.name === `project:${project}`);
+    assert.ok(row && "tasks" in row.data);
+    return { count: overview.data.activeCount, tasks: row.data.tasks };
+  };
+  assert.deepEqual((await active()).count, { coverage: "incomplete", verified: 0 });
+  assert.deepEqual(await Promise.all([send(0), send(1)]), [true, true]);
+  assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
+  assert.equal(await send(0, "coordinator"), true);
+  assert.equal(await send(1, "sample"), true);
+  const joined = await active();
+  assert.equal(joined.count.verified, 1);
+  assert.deepEqual(joined.tasks?.map(task => task.machine), ["Laptop"]);
+  await site.stop();
+  site = await startReceiver(options);
+  await status();
+  assert.equal((await active()).count.verified, 0);
+  assert.equal(await send(1, "sample"), true);
+  assert.equal(await send(0, "coordinator"), true);
+  assert.equal((await active()).count.verified, 1);
+  const left = grants[0];
+  assert.ok(left);
+  await command({ action: "revoke", id: left.grant });
+  assert.equal(await send(0), false);
+  assert.equal((await active()).count.verified, 1);
+  await command({ action: "project-remove", id: project });
+  const recreated = await command(addition);
+  assert.notEqual(recreated.project, project);
+  assert.equal(await send(1), false);
+  const stream = await readStream(site, token);
+  const viewers = (await command({ action: "viewer-list" })).viewers;
+  const phone = viewers?.find(viewer => viewer.name === "Phone");
+  assert.ok(phone);
+  await command({ action: "viewer-revoke", id: phone.id });
+  await stream.ended;
+  assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 401);
+  allowed = false;
+  assert.equal((await status()).access.address, null);
+  assert.equal((await pair("AAAAAA")).statusCode, 421);
+  allowed = true;
+  expires = "2000-01-01T00:00:00Z";
+  assert.match((await status()).access.problem ?? "", /expired/);
+  expires = null;
+  assert.equal((await status()).access.address, origin);
+  target = local;
+  assert.equal((await status()).access.address, null);
+  assert.match((await configure({ action: "off" })).cleanup ?? "", /operator cleanup/);
+  assert.match(readFileSync(privateDir.file(RECEIVER_FILE), "utf8"), /"kind":"off"/);
+  const reads = checked.length;
+  await site.stop();
+  site = await startReceiver(options);
+  assert.equal((await status()).access.address, null);
+  assert.equal(checked.length, reads);
+  assert.ok(checked.every(cmd => cmd === "status --json" || cmd === "serve status --json"));
+  assert.deepEqual(readdirSync(home), [".upshot-dashboard"]);
+});
+
+function report(grantId: string, index: number, kind: "worker" | "coordinator" | "sample"): ActivityReport {
+  const time = Date.now();
+  const reference = { kind: "slice", key: "atlas/1" } as const;
+  const t3Key = "a".repeat(64);
+  return {
+    version: 1, grantId, readHealth: "ok", sampleHealth: kind === "sample" ? "ok" : "disabled",
+    environments: [], transitions: [],
+    assignments: kind === "sample" ? [] : [{
+      kind: "current", reference, role: "implementation", state: "started", observedAt: time, firstObservedAt: time,
+      assignmentKey: String(index + 1).repeat(64), runKey: String(index + 3).repeat(64),
+      ...(kind === "coordinator" ? { t3Key, execution: { source: "unknown" as const } } : { execution: { source: "reporter" as const } }),
+    }],
+    samples: kind === "sample" ? [{ t3Key, state: "started", observedAt: time, execution: { source: "reporter" } }] : [],
+  };
+}
+
+async function readStream(site: Awaited<ReturnType<typeof startReceiver>>, token: string) {
+  const address = site.device.server.address();
+  assert.ok(address && typeof address !== "string");
+  const first = Promise.withResolvers<Section[]>();
+  const ended = Promise.withResolvers<undefined>();
+  const req = request({ host: "127.0.0.1", port: address.port, path: "/api/events", headers: { ...headers, authorization: "Bearer " + token } }, response => {
+    if (response.statusCode !== 200) first.reject(new Error(`Unexpected stream status ${String(response.statusCode)}`));
+    const sections: Section[] = [];
+    let pending = "";
+    response.setEncoding("utf8");
+    response.on("data", (part: string) => {
+      pending += part;
+      const records = pending.split("\n\n");
+      pending = records.pop() ?? "";
+      for (const record of records) {
+        const event = streamEventSchema.parse(JSON.parse(record.slice(6)));
+        if (event.event === "section") sections.push(event.section);
+        if (event.event === "ready") first.resolve([...sections]);
+      }
+    });
+    response.on("close", () => ended.resolve(undefined));
+  });
+  req.on("error", first.reject);
+  req.setTimeout(3000, () => req.destroy(new Error("The disposable stream timed out")));
+  req.end();
+  return { sections: await first.promise, ended: ended.promise, close: () => req.destroy() };
+}

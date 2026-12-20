@@ -4,6 +4,7 @@ import { useInbox, useIsConnected, useLastContact, useNow, useOldProjects, useOv
 import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { PanelRow, QuietCard, WorkRow } from "./rows.tsx";
+import { PAGE } from "../page/index.ts";
 import { type RunningWork, runningWork } from "./tasks.ts";
 
 function useWork(projectId: string | null): RunningWork {
@@ -51,8 +52,8 @@ export function RunningScreen() {
     one.state !== "available" || !one.slices.some(slice => slice.ref === wait.sliceRef && ["merged", "superseded", "not kept"].includes(slice.state)))
     .map(wait => ({ ...wait, project: one.name })));
   return (
-    <Screen title="Running" top={isPhone ? <RunningTabs current="/running" /> : null}>
-      {isPhone ? <ProjectFilter countOf={countOf} path="/running" /> : null}
+    <Screen title="Running" top={isPhone && !PAGE.isReceiver ? <RunningTabs current="/running" /> : null}>
+      {isPhone || PAGE.isReceiver ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
         <MachineStatus projectId={project} />
         {quiet.length + running.length + waiting.length + machineWaits.length === 0 ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} /></div> : null}

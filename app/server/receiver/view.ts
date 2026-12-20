@@ -1,0 +1,43 @@
+import type { AvailableProject } from "../../shared/project.ts";
+import { overviewOf } from "../../shared/project.ts";
+import type { MachineStore, Receiver, ReceiverProject } from "../machines/index.ts";
+import type { SectionStore } from "../sections/index.ts";
+import { CombinedActivity, receivedProject } from "../snapshots/index.ts";
+
+/** Rebuild synchronously from current grants and reports. No reader or pending build can overwrite this view. */
+export function combinedView(store: MachineStore, receiver: Receiver, sections: SectionStore, now: () => number) {
+  const merged = new Map<string, CombinedActivity>();
+  return () => {
+    try {
+      receiver.refresh();
+      const projects = (store.read().receiverProjects ?? []).map(project => {
+        const { id } = project;
+        const combined = merged.get(id) ?? new CombinedActivity();
+        merged.set(id, combined);
+        return receivedProject(emptyProject(project), receiver, combined, now());
+      });
+      for (const id of merged.keys()) {
+        if (projects.some(project => project.id === id)) continue;
+        sections.remove(`project:${id}`);
+        merged.delete(id);
+      }
+      for (const project of projects) sections.set({ name: `project:${project.id}`, data: project });
+      sections.set({ name: "overview", data: overviewOf(projects) });
+    } catch {
+      receiver.disconnect();
+      for (const id of merged.keys()) sections.remove(`project:${id}`);
+      merged.clear();
+      sections.set({ name: "overview", data: overviewOf([]) });
+    }
+  };
+}
+
+function emptyProject({ id, label }: ReceiverProject): AvailableProject {
+  return {
+    id, name: label, state: "available", progress: null, activeCount: { coverage: "incomplete", verified: 0 }, decision: null,
+    sources: { plans: "unavailable", noPlans: false, assignments: "unavailable", assignmentsObservedAt: null,
+      worktrees: "unavailable", plansRef: null, plansBehindRef: null, plansCheckoutBehind: null, worktreesTotal: null },
+    plans: [], planVersions: [], slices: [], problems: [], graph: { columns: [], independent: [], edges: [], cycles: [] },
+    tasks: [], milestones: [], worktrees: [], poolIds: [],
+  };
+}

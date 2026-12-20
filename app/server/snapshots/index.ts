@@ -14,7 +14,8 @@ import { localWaits, type MachineActivity, sharedProject } from "./sharing.ts";
 import { type FolderWatcher, watchFolders } from "./watcher.ts";
 
 export type { FolderWatcher } from "./watcher.ts";
-export type { MachineActivity } from "./sharing.ts";
+export { type MachineActivity, receivedProject } from "./sharing.ts";
+export { CombinedActivity } from "./combined.ts";
 
 const CHECK_MS = 5_000;
 const REBUILD_MS = 60_000;

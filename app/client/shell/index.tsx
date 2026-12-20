@@ -6,6 +6,7 @@ import { ConnectionSheet, ConnectionStatus, linkTo, type Path, Screen, useIsPhon
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
 import { PlanScreen } from "../plan-reader/index.tsx";
+import { PAGE } from "../page/index.ts";
 import { BoardScreen, GraphScreen, ListScreen, PlansScreen } from "../plans/index.tsx";
 import { QuotaScreen } from "../quota/index.tsx";
 import { RunningScreen } from "../running/index.tsx";
@@ -52,9 +53,9 @@ function Shell() {
   const rememberLink = useFocusAfterNavigation();
   return (
     <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
-      {isPhone ? null : <DesktopBar />}
+      {isPhone || PAGE.isReceiver ? null : <DesktopBar />}
       <Content />
-      {isPhone ? <><PhoneTabs /><ConnectionSheet /></> : null}
+      {isPhone ? <>{PAGE.isReceiver ? null : <PhoneTabs />}<ConnectionSheet /></> : null}
       <ConnectionStatus />
       <ScrollRestoration storageKey="upshot.scroll" />
     </div>
@@ -67,6 +68,7 @@ function Content() {
   const { project } = useParameters();
   const { pathname } = useLocation();
   // The first address only leads on to a screen. It does so at once, so that the tabs are there if the projects are not.
+  if (PAGE.isReceiver && pathname !== "/running") return <Navigate replace to="/running" />;
   if (pathname === "/") return <Outlet />;
   if (progress === "loading") {
     // Not a `Screen`: its header would go with it, under the finger of a person who was about to press something there.

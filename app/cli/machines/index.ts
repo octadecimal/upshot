@@ -2,6 +2,7 @@ import { stdin, stderr } from "node:process";
 
 import { z } from "zod";
 
+import { receiverConfigured } from "../../server/instance/index.ts";
 import { readIdentity } from "../../server/identity/index.ts";
 import { admin, adminResult, consent, invitation, MachineStore, peerId, projectFingerprint, REPORT_CONSENT, sharingStatus } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
@@ -87,6 +88,8 @@ async function confirm(message: string) {
 export const machinesCommand: Command = (args, context) => configure(args, context);
 
 async function configure(args: readonly string[], { home }: CommandContext) {
+  const folder = openPrivateFolder(home, { create: false });
+  if (folder && receiverConfigured(folder)) return failed("Use dashboard receiver to administer this private receiver.");
   const [action, first, second] = args;
   if (args.length === 1 && action === "status") return succeeded(show(await current(home)));
   if (args.length === 2 && first && action === "fingerprint") return succeeded(projectFingerprint(home, first));

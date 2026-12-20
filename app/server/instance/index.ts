@@ -3,6 +3,12 @@ import { z } from "zod";
 import type { PrivateFolder } from "../private-folder/index.ts";
 
 const FILE = "server.json";
+export const RECEIVER_FILE = "private-receiver.json";
+
+/** Its presence reserves this private home for the receiver, including when its contents are unreadable. */
+export function receiverConfigured(folder: PrivateFolder): boolean {
+  return folder.read(RECEIVER_FILE) !== null;
+}
 
 export { EXIT_CODES } from "../ending/index.ts";
 
