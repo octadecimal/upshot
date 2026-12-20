@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { activityPlanSchema } from '../../shared/activity-report.ts';
 import { sliceReportSchema, type SliceReport } from '../../shared/project.ts';
+import { executionEnvironmentSchema } from '../../shared/values.ts';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +12,8 @@ export const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 export const tokenPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 export const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+export const t3AttemptPattern = /^t3-[a-f0-9]{24}$/;
+export const ASSIGNMENT_FRESH_MS = 60 * 60_000;
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const sessionSources = new Set(['t3', 'claude-hook', 'antigravity-hook', 'codex-hook']);
 const controlChars = /[\x00-\x1f\x7f-\x9f]/;
@@ -41,6 +45,8 @@ export interface Attempt {
   source?: string;
   sessionKey?: string;
   t3AttemptId?: string;
+  executionEnvironment?: string;
+  planKey?: string;
   worktreeKey?: string;
   sequence?: number;
   modelId?: string;
@@ -164,6 +170,8 @@ const CARRY_FORWARD_FIELDS: readonly (keyof ObservedAttempt)[] = [
   'source',
   'sessionKey',
   't3AttemptId',
+  'executionEnvironment',
+  'planKey',
   'worktreeKey',
   'sliceRef',
   'title',
@@ -220,7 +228,7 @@ export function sanitizeAttempt(input: unknown, observedAt: number, now: number)
   if (attempt.kind === 'session' && typeof record['source'] === 'string' && sessionSources.has(record['source'])) {
     attempt.source = record['source'];
   }
-  if (matches(record['t3AttemptId'], /^t3-[a-f0-9]{24}$/)) attempt.t3AttemptId = record['t3AttemptId'];
+  if (matches(record['t3AttemptId'], t3AttemptPattern)) attempt.t3AttemptId = record['t3AttemptId'];
   if (matches(record['sessionKey'], sha256Pattern)) attempt.sessionKey = record['sessionKey'];
   if (matches(record['worktreeKey'], sha256Pattern)) attempt.worktreeKey = record['worktreeKey'];
   if (typeof record['sequence'] === 'number' && Number.isSafeInteger(record['sequence']) && record['sequence'] >= 0) attempt.sequence = record['sequence'];
@@ -230,6 +238,20 @@ export function sanitizeAttempt(input: unknown, observedAt: number, now: number)
     if (matches(value, tokenPattern)) attempt[field] = value;
   }
   if (matches(record['sliceRef'], sliceRefPattern)) attempt.sliceRef = record['sliceRef'];
+  if (record['executionEnvironment'] !== undefined) {
+    const environment = executionEnvironmentSchema.safeParse(record['executionEnvironment']).data;
+    if (attempt.kind === 'session' || environment === undefined) {
+      throw new Error('Invalid dashboard executionEnvironment.');
+    }
+    attempt.executionEnvironment = environment;
+  }
+  if (record['planKey'] !== undefined) {
+    const planKey = activityPlanSchema.safeParse(record['planKey']).data;
+    if (attempt.kind !== 'plan' || record['sliceRef'] !== undefined || planKey === undefined) {
+      throw new Error('Invalid dashboard planKey. Supply a plan key only for planning without a slice.');
+    }
+    attempt.planKey = planKey;
+  }
   if (typeof record['title'] === 'string' && record['title'].length <= 160 && !/[\x00-\x1f\x7f]/.test(record['title'])) {
     attempt.title = record['title'];
   }
@@ -290,9 +312,16 @@ function readRun(path: string, projectId: string, runId: string, now: number) {
     if (!isTime(record?.['observedAt'], observedAt) || !isTime(record['firstObservedAt'], record['observedAt'])) {
       throw new Error('Invalid stored assignment time.');
     }
-    return { ...sanitizeAttempt(record, record['observedAt'], now), firstObservedAt: record['firstObservedAt'] };
+    const attempt = sanitizeAttempt(record, record['observedAt'], now);
+    if (record['kind'] !== attempt.kind || record['sliceRef'] !== attempt.sliceRef || record['t3AttemptId'] !== attempt.t3AttemptId) {
+      throw new Error('Invalid stored dashboard assignment binding.');
+    }
+    return { ...attempt, firstObservedAt: record['firstObservedAt'] };
   });
-  return { observedAt, assignments, reports: reportsOf(input['reports'], now) };
+  if (new Set(assignments.map(record => record.attemptId)).size !== assignments.length) {
+    throw new Error('Duplicate dashboard attempt in a run.');
+  }
+  return { runId, observedAt, assignments, reports: reportsOf(input['reports'], now) };
 }
 
 function earliestEpochMs(a: number | undefined, b: number | undefined) {
@@ -451,6 +480,9 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
     if (!isTime(recordFirstObservedAt, recordObservedAt)) {
       throw new Error('Invalid dashboard assignment time.');
     }
+    if (record['t3AttemptId'] !== undefined && !matches(record['t3AttemptId'], t3AttemptPattern)) {
+      throw new Error('Invalid dashboard t3AttemptId.');
+    }
     return { ...sanitizeAttempt(record, recordObservedAt, now), firstObservedAt: recordFirstObservedAt };
   });
   const config = options ?? {};
@@ -486,6 +518,21 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
       };
     }
     for (const update of updates) {
+      const before = attempts.get(update.attemptId);
+      if (before) {
+        const identity = ['executionEnvironment', 't3AttemptId', 'sliceRef', 'planKey'] as const;
+        if ((before.kind === 'session' && update.kind !== 'session')
+          || (update.kind !== undefined && update.kind !== before.kind)
+          || identity.some(field => before[field] !== undefined && update[field] !== undefined && before[field] !== update[field])
+          || (before.planKey !== undefined && update.sliceRef !== undefined)
+          || (before.sliceRef !== undefined && update.planKey !== undefined)) {
+          throw new Error('Conflicting dashboard assignment identity. Publish a new attempt for new work.');
+        }
+      }
+      if (update.kind !== 'session' && update.t3AttemptId !== undefined && [...attempts.values()].some(existing =>
+        existing.kind !== 'session' && existing.attemptId !== update.attemptId && existing.t3AttemptId === update.t3AttemptId)) {
+        throw new Error('A dashboard T3 run already belongs to another attempt.');
+      }
       mergeAttempt(attempts, update);
       let merged = attempts.get(update.attemptId);
       if (defaultStartedAt && merged?.state === 'started' && merged.startedAt === undefined) {
@@ -520,20 +567,18 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
   }, lockTimeoutMs);
 }
 
-function readProject(store: string, projectId: string, now: number) {
+export function readObservationRuns(store: string, projectId: string, now: number) {
+  const runs: NonNullable<ReturnType<typeof readRun>>[] = [];
   let directory: string;
   let names: string[];
   try {
     const path = projectDirectory(store, projectId);
-    if (path === null) return undefined;
+    if (path === null) return { runs, assignmentsReadFailed: false };
     directory = path;
     names = readdirSync(directory).sort();
   } catch {
-    return { id: projectId, observedAt: null, assignments: [], assignmentsComplete: false, assignmentsReadFailed: true };
+    return { runs, assignmentsReadFailed: true };
   }
-  const attempts = new Map<string, ObservedAttempt>();
-  const histories = new Map<string, SliceReport[][]>();
-  let observedAt: number | null = null;
   let assignmentsReadFailed = false;
   for (const name of names) {
     // Publication may briefly leave a lock, reclaimed lock or pending write beside its report.
@@ -543,23 +588,31 @@ function readProject(store: string, projectId: string, now: number) {
     if (name.endsWith('.lock') || name.endsWith('.tmp') || reclaimedLock) continue;
     try {
       const run = filePattern.test(name) ? readRun(join(directory, name), projectId, name.slice(0, -5), now) : undefined;
-      if (!run) {
-        assignmentsReadFailed = true;
-        continue;
-      }
-      const ids = new Map(run.assignments.map(({ attemptId, id }) => [attemptId, id]));
-      if (run.assignments.some(({ attemptId, id }) => ids.get(attemptId) !== id || (attempts.get(attemptId)?.id ?? id) !== id)) {
-        assignmentsReadFailed = true;
-        continue;
-      }
-      for (const record of run.assignments) mergeAttempt(attempts, record);
-      for (const [ref, events] of Map.groupBy(run.reports, report => report.sliceRef)) {
-        histories.set(ref, [...histories.get(ref) ?? [], events.sort((a, b) => a.at - b.at)]);
-      }
-      observedAt = Math.max(observedAt ?? 0, run.observedAt);
+      if (run) runs.push(run);
+      else assignmentsReadFailed = true;
     } catch {
       assignmentsReadFailed = true;
     }
+  }
+  return { runs, assignmentsReadFailed };
+}
+
+function readProject(store: string, projectId: string, now: number) {
+  const evidence = readObservationRuns(store, projectId, now);
+  let { assignmentsReadFailed } = evidence;
+  const attempts = new Map<string, ObservedAttempt>();
+  const histories = new Map<string, SliceReport[][]>();
+  let observedAt: number | null = null;
+  for (const run of evidence.runs) {
+    if (run.assignments.some(({ attemptId, id }) => (attempts.get(attemptId)?.id ?? id) !== id)) {
+      assignmentsReadFailed = true;
+      continue;
+    }
+    for (const record of run.assignments) mergeAttempt(attempts, record);
+    for (const [ref, events] of Map.groupBy(run.reports, report => report.sliceRef)) {
+      histories.set(ref, [...histories.get(ref) ?? [], events.sort((a, b) => a.at - b.at)]);
+    }
+    observedAt = Math.max(observedAt ?? 0, run.observedAt);
   }
   if (observedAt === null && !assignmentsReadFailed) return undefined;
   const assignments = [...attempts.values()].sort(compareAttempts);

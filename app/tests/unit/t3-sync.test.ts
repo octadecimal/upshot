@@ -346,6 +346,26 @@ test("historical foreign delegations contribute neither samples nor parent links
   assert.equal(samples.length, 1);
 });
 
+test("a foreign coordinator can have an explicitly verified worker on this PC", async t => {
+  const home = temporaryFolder();
+  consent(home, true);
+  const worker = {
+    ...thread, environmentId: local, delegatedFrom: { environmentId: "another-pc", threadId: "private-parent" },
+  };
+  let samples: Sample[] = [];
+  const sync = new T3Sync({
+    home, now: Date.now, changed: (_, next) => { samples = next; },
+    cli: query => Promise.resolve(reply("list" in query ? [worker] : { thread: worker })),
+  });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(home));
+  await turn();
+  assert.equal(samples.length, 1);
+  assert.equal(samples[0]?.crossEnvironmentParent, true);
+  assert.equal(samples[0].executionEnvironment, local);
+  assert.doesNotMatch(JSON.stringify(samples), /private-parent|another-pc/);
+});
+
 test("a waiting thread needs reliable detail and no unresolved or active children", async t => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
   const home = temporaryFolder();

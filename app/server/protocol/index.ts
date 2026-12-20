@@ -3,12 +3,14 @@ import { z } from "zod";
 import { planContentSchema } from "../../shared/plan.ts";
 import { projectSectionSchema, taskSchema } from "../../shared/project.ts";
 import { quotaPoolSchema, quotaSectionSchema } from "../../shared/quota.ts";
-import { countSchema, hashSchema } from "../../shared/values.ts";
+import { countSchema, executionEnvironmentSchema, hashSchema } from "../../shared/values.ts";
 
 /** The worker alone knows Git. The server only passes opaque checkout and run keys back. */
 export const sampleSchema = z.strictObject({
   sessionKey: hashSchema, attemptId: z.string().regex(/^t3-[a-f0-9]{24}$/),
   checkout: hashSchema, observedAt: countSchema, state: z.enum(["pending", "started"]),
+  executionEnvironment: executionEnvironmentSchema.optional(),
+  crossEnvironmentParent: z.literal(true).optional(),
 });
 export type Sample = z.infer<typeof sampleSchema>;
 const targetSchema = z.object({ common: hashSchema, checkouts: z.array(hashSchema) });

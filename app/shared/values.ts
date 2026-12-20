@@ -11,6 +11,7 @@ export const planNameSchema = z.string().max(200).regex(/^[^\\/\p{Cc}]+\.md$/u);
 export const sliceRefSchema = z.string().max(300).regex(/^[^\s\\/]+\/[^\s\\/]+$/);
 /** An identifier that another program chose, such as a task's. */
 export const tokenSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
+export const executionEnvironmentSchema = z.string().max(1024).regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/);
 export const providerSchema = z.enum(["claude", "codex", "antigravity", "other"]);
 
 /** One line that a person or an agent wrote. */

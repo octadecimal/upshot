@@ -195,7 +195,21 @@ attempts through their original host before refreshing their timestamps.
 Publish only the rows verified together at that time, and keep attempt IDs
 stable on every retry of the publication. A replacement assignment, follow-up
 slice or triage pass, or resumed child gets a new attempt ID under the same
-task ID.
+task ID. A follow-up in the same T3 thread needs a new attempt ID and the
+digest of its own run.
+
+For a verified start, attach the execution environment ID from the dispatch
+result with `--execution-environment`. For T3, supply `--t3-attempt` with the
+same digest used by local reconciliation. Compute it in the coordinator's
+private context using Node's `createHash("sha256")` over the UTF-8 string
+`"t3:" + threadId + ":" + runId`. Prefix the first 24 lowercase hex digits
+with `t3-`. Verify both identities against the
+dispatch result and the original run, task and attempt in the private ledger.
+Use `--slice` for the original exact reference, or `--kind plan --plan KEY`
+for planning at plan level. A plan key is its lowercase filename stem with
+letters, digits and hyphens. Keep the raw thread and run IDs in the private
+ledger. Omit fields that the host cannot verify. The coordinator's own
+environment, a worktree, a branch, or a thread title cannot fill a gap.
 
 **Coordinator reports.** On a registered build, record selection before
 reservation. Use the same run and slice as the worker assignments.
@@ -217,14 +231,18 @@ required; mutually exclusive with positional `FILE` mode) from the
 [publication format](../docs/work-dashboard.md#publish-assignment-observations):
 
 ```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|pending|started|completed|cancelled|failed> [--kind plan|review] [--slice <plan>/<id>] [--title '<title>'] [--model <model>] [--actual-model <model>] [--harness <harness>] [--worktree <path>] [--started-at <ms>] [--ended-at <ms>] [--observed-at <ms>] [--rationale '<text>'] [--subscription '<text>'] [--pool <poolId>]...
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|pending|started|completed|cancelled|failed> [--kind plan|review] [--slice <plan>/<id> | --plan <plan>] [--execution-environment <id>] [--t3-attempt <digest>] [--title '<title>'] [--model <model>] [--actual-model <model>] [--harness <harness>] [--worktree <path>] [--started-at <ms>] [--ended-at <ms>] [--observed-at <ms>] [--rationale '<text>'] [--subscription '<text>'] [--pool <poolId>]...
 ```
 
 Single-quote `--title` (and other free-text flags) in shell invocations so
 backticks and `$` in slice or plan titles are never expanded by the shell.
 Omit `--kind` for implementation slices; use `--kind plan` (`role: "Planning"`)
 for frontier plan authoring and `--kind review` (`role: "Review"`) for
-cross-provider reviews. Single-line mode validates every supplied flag loudly
+cross-provider reviews. Set the kind on the first publication, including a
+reservation. An omitted kind on the first publication means implementation.
+Later heartbeats can omit the original kind, and changing roles requires a
+new attempt. Session publishers always state their session kind.
+Single-line mode validates every supplied flag loudly
 before writing (exiting `2` with an error naming the invalid flag), defaults
 `--observed-at` to `now`, `startedAt` to `observedAt` on initial `started`, and
 `endedAt` to `observedAt` on terminal states. Follow-up updates for an existing
@@ -232,8 +250,9 @@ before writing (exiting `2` with an error naming the invalid flag), defaults
 fields (`startedAt`, `kind`, `source`, `sessionKey`, `worktreeKey`, `sliceRef`,
 `title`, `modelId`, `actualModelId`, `harness`, `subscription`, `rationale`,
 `learning`, `poolIds`, `sequence`), so concise heartbeat and completion updates
-need not repeat unchanged metadata while explicit values win and terminal states
-remain sticky. When an assignment executes inside a linked Git worktree for
+need not repeat unchanged metadata. The original reference, attempt digest and
+verified execution environment cannot be replaced. Other supplied descriptive
+fields can change, and terminal states remain sticky. When an assignment executes inside a linked Git worktree for
 that registered project, pass `--worktree PATH` explicitly (never relying on
 the coordinator's own working directory, which is never auto-attached as a
 `worktreeKey`) so the dashboard attaches the opaque linked-worktree SHA-256

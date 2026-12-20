@@ -86,10 +86,11 @@ export async function listThreads(cli: Cli, target: Target, signal: AbortSignal)
     if (inactive.has(item.status) && item.activeRunId) throw new Error("Contradictory run.");
     if (item.projectId !== rows[0]?.projectId || keys.has(item.threadId)) throw new Error("Ambiguous list.");
     keys.add(item.threadId);
-    return !foreignDelegation(item, local);
+    // A foreign parent can own work on this PC. Require the list to identify the worker as local explicitly.
+    return !foreignDelegation(item, local) || (item.environmentId === local && active.has(item.status));
   });
   for (const item of eligible) {
-    if (inactive.has(item.status)) continue;
+    if (inactive.has(item.status) || foreignDelegation(item, local)) continue;
     if (item.relationshipToParent === "subagent" && item.parentThreadId) parents.add(item.parentThreadId);
     if (item.delegatedFrom) parents.add(item.delegatedFrom.threadId);
   }
@@ -108,7 +109,10 @@ function waitingOnWorkers(item: Row): boolean {
 export async function showThread(cli: Cli, target: Target, { item, local, parent }: Candidate, signal: AbortSignal, now: () => number): Promise<Sample | null> {
   const result = await read(cli, { show: item.threadId }, signal);
   const { thread, environmentId = local } = detail.parse(result.data);
-  if ((thread.environmentId ?? local) !== local || foreignDelegation(thread, local)) throw new Error("Different environment.");
+  const crossEnvironmentParent = foreignDelegation(item, local);
+  if ((thread.environmentId ?? local) !== local || foreignDelegation(thread, local) !== crossEnvironmentParent
+    || (crossEnvironmentParent && (thread.environmentId !== local || thread.delegatedFrom?.threadId !== item.delegatedFrom?.threadId
+      || thread.delegatedFrom?.environmentId !== item.delegatedFrom?.environmentId))) throw new Error("Different environment.");
   if (local !== result.local || environmentId !== local || thread.projectId !== item.projectId || thread.threadId !== item.threadId) {
     throw new Error("Unrelated thread.");
   }
@@ -127,5 +131,6 @@ export async function showThread(cli: Cli, target: Target, { item, local, parent
   return {
     sessionKey: t3SessionKey(thread.threadId), attemptId: t3AttemptId(thread.threadId, thread.activeRunId),
     checkout, observedAt: now(), state: pending.has(thread.status) ? "pending" : "started",
+    executionEnvironment: local, ...(crossEnvironmentParent && { crossEnvironmentParent: true }),
   };
 }

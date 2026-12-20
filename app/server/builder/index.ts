@@ -7,11 +7,13 @@ import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersi
 import { loadedPlansSchema, readVersions } from "../plans/index.ts";
 import type { PlanSet } from "../../shared/project.ts";
 import type { BuiltProject, Request, Sample, Scan } from "../protocol/index.ts";
+import { currentActivitySamples } from "./activity-report.ts";
 import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
 
 export { pathCleaner } from "./projection.ts";
+export { activityKey, readActivityReport } from "./activity-report.ts";
 export { isRegistered, readRegistrations, storeFolder } from "./registrations.ts";
 
 /** The 3.x snapshot names the plugin that built it. The new dashboard has its own build record, so nothing is named here. */
@@ -134,10 +136,10 @@ function buildProject({ home, registration, now, fresh, known, samples = [] }: P
   // Only the stored projection above may feed ActivityLog. Reuse its Git facts, never its report clock.
   const [stored] = projects;
   const records = stored?.assignments ?? [];
-  const sessions = samples.flatMap(({ checkout, sessionKey, attemptId, observedAt, state }) => {
-    if (!root || observedAt > now || now - observedAt >= 60_000) return [];
+  const liveSamples = target === undefined ? [] : currentActivitySamples(samples, target.checkouts, now);
+  const sessions = liveSamples.flatMap(({ checkout, sessionKey, attemptId, observedAt, state, crossEnvironmentParent }) => {
+    if (!root || crossEnvironmentParent) return [];
     const tree = facts.worktrees.find(one => one.id === checkout);
-    if (!tree && checkout !== id) return [];
     // Bound evidence and published attempts own their ages and outcomes, even after a later poll.
     if (records.some(record => record.t3AttemptId === attemptId || record.attemptId === attemptId ||
       (record.sessionKey === sessionKey && Math.max(record.observedAt, record.endedAt ?? 0) >= observedAt))) return [];
