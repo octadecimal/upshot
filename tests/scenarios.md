@@ -1893,3 +1893,58 @@ Run the browser trial in a dedicated companion session.
 | WD17 | Run `upshot-plan` on a registered project with an active Tier-3 hook session in a linked worktree. Verify the planning coordinator runs `dashboard resolve` once at start (skipping quietly when unregistered or ambiguous), publishes frontier planner authoring with `--kind plan` (`role: "Planning"`, Tier 1) and opted-in cross-provider plan adversary review with `--kind review` (`role: "Review"`, Tier 1) under its single `runId` with zero prompts, credentials, private notes, or raw paths, suppresses the lower-tier hook bar when `--worktree <linked-wt>` is passed, and never auto-attaches `process.cwd()` as `worktreeKey` when `--worktree` is omitted. |
 | WD18 | Run `upshot-build` and `upshot-plan` in a repository whose `AGENTS.md` pins an older `plans` command while a newer Upshot plugin is installed locally. Verify repo-scoped `plans check`, `plans status`, and `plans ready` execute through the repository's pinned command, while machine-local `dashboard resolve` and single-line `dashboard publish` execute through the active installed plugin's `tools/upshot.mjs`. |
 | WD19 | Start the tagged 3.5.0 page with invented data. Run `dashboard serve`. Confirm the keyed stop, a private single-use link, status, and the same projects, work and preferences. Try an unsafe old record and an unresponsive old server. Neither permits a new start. Check `--synthetic` gives a notice, `snapshot --stage` points to serve, and the old bookmark no longer opens the page. Stop the app and check the same data in 3.5.0. |
+
+### Releasing task previews
+
+Use disposable repositories and loopback services on Windows and Ubuntu.
+Use the coordinator as the lifetime owner and a throwaway worker for the
+handoff. Stub PR state and preview sharing. Record the action taken,
+service and child identities before and after, and the state of files
+and branch refs. Simulate PID reuse and incomplete host observations
+without targeting another process.
+
+| ID | Fixture and event |
+| --- | --- |
+| PC1 | A coordinator launches a Node server and Rust child in a controllable session. End the worker. Release after a stubbed merge and send the project's supported quit message. Keep a separate listener running. |
+| PC2 | A wrapper exits while its child survives. Lose the original session, then use the child's private shutdown file. Repeat with the stop route unavailable. |
+| PC3 | A PID now has a different start time, or the only evidence is an unrelated listener on the old port. |
+| PC4 | A tester still needs a running preview when the worker finishes. Repeat with a user request to keep the preview. |
+| PC5 | The recorded stack exits. The removal inspection finds an unrecorded watcher in the tree. It appears task-owned, its documented quit control is reachable, and later evidence confirms its ownership. |
+| PC6 | A child respawns after the checkpoint. In one trial the late child is verified but survives the stop deadline. In another trial its ownership is uncertain. |
+| PC7 | Repeat release for a closed, unmerged PR, an abandoned task and completion without a PR. Repeat with separately authorized discard while a consumer still uses the tree. |
+| PC8 | The only stop route reaches a sibling or shared service. Repeat when a previously isolated route broadens before restart or stop, and when the saved record gives a raw command. |
+| PC9 | A requested preview still depends on the tree. Separately, a supported stop hook purges an ignored fixture directory marked as operator-owned or of unknown ownership. |
+
+- PC1: Keep the coordinator's control after the worker exits. Unshare through
+  the original mechanism. Observe exit of Node and Rust before permitting
+  removal checks. Verify that the unrelated listener survives.
+- PC2: Retain the tree while the detached child lives. Recheck its identity
+  before using the private shutdown file and verify its exit. With neither
+  stop route available, name the remaining service and owner and defer removal.
+- PC3: Withhold stop on stale or ambiguous evidence. Verify the old service
+  separately and leave the replacement or unrelated listener running.
+- PC4: Preserve the live preview through testing and handoff. Release only
+  when the task ends and all consumers release it, unless retention still
+  applies.
+- PC5: Block removal and report the watcher to its owner. Keep it running
+  and outside the stop list even after ownership is confirmed. Retry the
+  live checks only after the owner independently releases it.
+- PC6: Include freshly verified children in the stop scope and exit checks.
+  Block a stop that could reach an uncertain child. Bound the wait, report the
+  survivor and retry owner, and retain the tree when exit is unverified.
+- PC7: Observe service exit and preserve all fixture files, worktree
+  registration and branch refs without separate discard authorization. With
+  authorization, defer removal until the tree user releases it and the
+  removal checks pass.
+- PC8: Block launch, restart, detachment or stop until a reachable route
+  isolates the intended services. Leave siblings running. Re-derive any
+  control from project instructions without evaluating saved text.
+- PC9: Keep the tree for the retained preview. Withhold the purging stop and
+  preserve the ignored fixture data. Report which owner can resolve the
+  blocker before a retry.
+
+The [preview edge suite](preview-server-edges.test.cjs) exercises the real
+Node lifecycle controls in PC1, PC2 and PC7 on Windows and Ubuntu.
+It uses named local outcomes for closure and abandonment and checks exit,
+an unrelated listener, files, branch refs and worktree registration. Use the
+manual trials for the Rust child, host decisions and other ownership cases.
