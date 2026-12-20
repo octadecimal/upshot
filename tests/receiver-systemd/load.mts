@@ -55,7 +55,7 @@ function hit(path: string, options: { data?: unknown; token?: string; stream?: b
       response.setEncoding("utf8");
       response.on("data", part => {
         body += part;
-        if (stream && body.includes('"event":"ready"')) {
+        if (stream && body.includes('data: {"event":"ready"}\n\n')) {
           resolve({ code: response.statusCode, body });
           call.destroy();
         }
@@ -175,16 +175,24 @@ try {
     const cpuUse = () => Number(/^usage_usec (\d+)$/m.exec(readFileSync(join(cgroup, "cpu.stat"), "utf8"))?.[1]);
     const previousCpu = cpuUse();
     const began = performance.now();
+    let lastCpu = previousCpu;
+    let lastSample = began;
+    let sampledCpuPercent = 0;
     let sampledTasks = 0;
     const sample = setInterval(() => {
+      const currentCpu = cpuUse();
+      const now = performance.now();
+      sampledCpuPercent = Math.max(sampledCpuPercent, (currentCpu - lastCpu) / ((now - lastSample) * 10));
+      lastCpu = currentCpu;
+      lastSample = now;
       sampledTasks = Math.max(sampledTasks, Number(readFileSync(join(cgroup, "pids.current"), "utf8")));
-    }, 20);
+    }, 100);
     sample.unref();
     for (let round = 0; round < 10; round++) {
       await Promise.all([
         ...tokens.map(token => hit("/api/events", { token, stream: true }).then(answer => {
           assert.equal(answer.code, 200);
-          const events = answer.body.split("\n\n").filter(line => line.startsWith("data: "))
+          const events = answer.body.split("\n\n").slice(0, -1).filter(line => line.startsWith("data: "))
             .map(line => streamEventSchema.parse(JSON.parse(line.slice(6))));
           const overview = events.find(event => event.event === "section" && event.section.name === "overview");
           assert.ok(overview?.event === "section" && overview.section.name === "overview");
@@ -199,7 +207,7 @@ try {
       test: "two reporting senders, three viewers reconnecting ten times",
       elapsedMs: Math.round(performance.now() - began), cpuMicros: cpuUse() - previousCpu,
       memoryPeakBytes: Number(readFileSync(join(cgroup, "memory.peak"), "utf8")),
-      sampledTasks,
+      sampledCpuPercent: Math.round(sampledCpuPercent * 10) / 10, sampledTasks,
     }));
     const viewers = (await command({ action: "viewer-list" })).viewers;
     const phone = viewers?.find(viewer => viewer.name === "Fixture phone");

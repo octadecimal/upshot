@@ -23,6 +23,8 @@ must_fail() {
 }
 
 [[ $(id -u) == 0 && $(cat /proc/1/comm) == systemd ]]
+printf 'Disposable runner: %s, Linux %s, %s logical CPUs, %s.\n' \
+    "$(systemctl --version | sed -n '1p')" "$(uname -r)" "$(nproc)" "$(grep '^MemTotal:' /proc/meminfo)"
 for reserved in "$app" "$state" "$fixture" "$units/$service" "$units/$socket" "$units/$block"; do
     [[ ! -e "$reserved" && ! -L "$reserved" ]]
 done
@@ -226,8 +228,10 @@ systemctl daemon-reload
 activate_socket
 systemctl enable "$socket"
 must_fail systemctl is-active --quiet "$service"
+started_at=$(date +%s%N)
 python3 "$test_root/check-port.py" "$device_port" listening
 wait_for ready
+ready_at=$(date +%s%N)
 pid=$(main_pid)
 [[ $(readlink "/proc/$pid/exe") == "$app/releases/test-a/node/bin/node" ]]
 grep -Fx "HOME=$home" < <(tr '\0' '\n' < "/proc/$pid/environ")
@@ -243,19 +247,19 @@ printf 'The receiver owns the systemd device socket at close-on-exec fd 3.\n'
 verify_limits
 identity=$(receiver status | grep '^Local receiver identity: ')
 build_header=$(receiver status | sed -n '1p' | cut -d')' -f1)
+cgroup=/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")
+cpu_usec() { awk '$1 == "usage_usec" {print $2}' "$cgroup/cpu.stat"; }
+printf 'Startup: ready_ms=%s cpu_us=%s memory_peak_bytes=%s task_count=%s\n' \
+    "$(((ready_at - started_at) / 1000000))" "$(cpu_usec)" "$(<"$cgroup/memory.peak")" "$(<"$cgroup/pids.current")"
+before_idle=$(cpu_usec)
+sleep 2
+printf 'Idle (2s): cpu_us=%s memory_bytes=%s task_count=%s\n' \
+    "$(($(cpu_usec) - before_idle))" "$(<"$cgroup/memory.current")" "$(<"$cgroup/pids.current")"
 receiver preview owner@example.test --acknowledge-outbound
 grep -Fx 'status --json' "$home/fixture-status-calls"
 grep -Fx 'serve status --json' "$home/fixture-status-calls"
 [[ ! -e "$home/inherited-device-socket" ]]
 printf 'Both Tailscale status subprocesses completed without the activation socket or environment.\n'
-cgroup=/sys/fs/cgroup$(systemctl show --property=ControlGroup --value "$service")
-cpu_usec() { awk '$1 == "usage_usec" {print $2}' "$cgroup/cpu.stat"; }
-printf 'Startup: cpu_us=%s memory_peak_bytes=%s task_count=%s\n' \
-    "$(cpu_usec)" "$(<"$cgroup/memory.peak")" "$(<"$cgroup/pids.current")"
-before_idle=$(cpu_usec)
-sleep 2
-printf 'Idle (2s): cpu_us=%s memory_bytes=%s task_count=%s\n' \
-    "$(($(cpu_usec) - before_idle))" "$(<"$cgroup/memory.current")" "$(<"$cgroup/pids.current")"
 load load
 [[ ! -e "$home/inherited-device-socket" ]]
 printf 'Receiver home after workload: %s bytes of apparent file data.\n' "$(du -sb "$home" | cut -f1)"
