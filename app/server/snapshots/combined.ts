@@ -12,6 +12,7 @@ export interface ActivitySource {
   name: string;
   report: ActivityReport;
   deadline: number;
+  clockTolerance?: number;
 }
 
 interface Evidence {
@@ -56,7 +57,7 @@ function distinct(items: readonly string[]): string | null {
 }
 
 function deadline(source: ActivitySource, observedAt: number, lifetime: number): number {
-  return Math.min(source.deadline, observedAt + lifetime);
+  return Math.min(source.deadline, observedAt + lifetime - (source.clockTolerance ?? 0));
 }
 
 /** Only validated, authenticated sources enter here. It owns no Git state and never writes observations. */
@@ -96,7 +97,7 @@ export class CombinedActivity {
       const { row } = evidence;
       const key = owner(evidence);
       const previous = this.#published.get(key);
-      const until = row.observedAt + HOUR;
+      const until = row.observedAt + HOUR - (evidence.source.clockTolerance ?? 0);
       if (row.kind === "suppression" && until > at && !this.#terminals.has(key)
           && (!previous || (previous.row.t3Key === row.t3Key && previous.row.observedAt <= row.observedAt))) {
         this.#terminals.set(key, { ...evidence, until });
@@ -105,7 +106,7 @@ export class CombinedActivity {
 
     const assignments = rows.flatMap(evidence => {
       const { row, source } = evidence;
-      if (row.kind === "suppression" || row.observedAt + 2 * HOUR <= at || this.#terminals.has(owner(evidence))) return [];
+      if (row.kind === "suppression" || deadline(source, row.observedAt, 2 * HOUR) <= at || this.#terminals.has(owner(evidence))) return [];
       const reset = row.reference.kind === "slice"
         ? this.#resets.get(group(source.id, { runKey: row.runKey, sliceRef: row.reference.key }))?.at : undefined;
       return [{ source, row, retired: reset !== undefined && row.firstObservedAt <= reset }];
@@ -145,7 +146,7 @@ export class CombinedActivity {
       } else if (match) {
         work.push({ key: row.assignmentKey, source: source.id, reporter: source.name, group: runGroup, reference: row.reference, role: row.role, state: match.state,
           machine: match.machine, observedAt: row.observedAt, startedAt: undefined,
-          expiresAt: Math.min(match.expiresAt, source.deadline, row.observedAt + 2 * HOUR) });
+          expiresAt: Math.min(match.expiresAt, deadline(source, row.observedAt, 2 * HOUR)) });
       }
     }
     for (const sample of samples) {

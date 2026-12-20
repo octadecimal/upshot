@@ -1,6 +1,6 @@
 import type { ProjectSection, ProjectSharing, Task } from "../../shared/project.ts";
 import { isClosed, isRunning } from "../../shared/timeline/index.ts";
-import { reportAge, type Receiver, type Sender } from "../machines/index.ts";
+import { reportAge, REPORT_CLOCK_TOLERANCE, type Receiver, type Sender } from "../machines/index.ts";
 import type { readLocalActivity } from "../builder/index.ts";
 import { type ActivitySource, CombinedActivity, type CombinedWork } from "./combined.ts";
 
@@ -28,7 +28,7 @@ export function sharedProject(
   const remote = new Map(reports.map(report => [report.grant, report]));
   const input: ActivitySource[] = reports.map(report => ({
     id: report.grant, name: report.name, report: report.snapshot,
-    deadline: Math.ceil(now + MINUTE - reportAge(report, now, tick)),
+    deadline: Math.ceil(now + MINUTE - reportAge(report, now, tick)), clockTolerance: REPORT_CLOCK_TOLERANCE,
   }));
   const local = key === undefined ? undefined : read(LOCAL_ID, key);
   if (local) input.push({ id: LOCAL_ID, name: localName, report: local.report, deadline: Infinity });

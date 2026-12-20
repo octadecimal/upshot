@@ -10,7 +10,7 @@ import { contact, type Transport } from "./transport.ts";
 import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } from "./wire.ts";
 
 export { Receiver, Sender, MachineStore, peerId };
-export { reportAge } from "./receiver.ts";
+export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
 export { resetOutstanding } from "./state.ts";
 export { type Transport } from "./transport.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";

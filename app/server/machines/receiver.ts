@@ -12,7 +12,7 @@ import { envelope, opening, REPORT_CONSENT, request, response, sameProject, type
 const INVITE_MS = 120_000;
 const SESSION_MS = 15_000;
 const REPORT_MS = 60_000;
-const CLOCK_TOLERANCE = 5_000;
+export const REPORT_CLOCK_TOLERANCE = 5_000;
 const SESSIONS_PER_PEER = 6;
 const UNVERIFIED_SESSIONS = 12;
 
@@ -208,8 +208,8 @@ export class Receiver {
       }
       const { sentAt, snapshot } = message;
       const seen = this.#now();
-      if (snapshot.grantId !== grant.id || Math.abs(sentAt - seen) > CLOCK_TOLERANCE
-          || !evidenceFits(snapshot, Math.min(seen, sentAt) + CLOCK_TOLERANCE)
+      if (snapshot.grantId !== grant.id || Math.abs(sentAt - seen) > REPORT_CLOCK_TOLERANCE
+          || !evidenceFits(snapshot, Math.min(seen, sentAt) + REPORT_CLOCK_TOLERANCE)
           || sentAt < (this.#latest.get(grant.id)?.sentAt ?? 0)) {
         throw new Refused("The report clock or grant does not match.");
       }
@@ -347,5 +347,5 @@ export class Receiver {
 
 /** Age never falls when the receiver clock moves backward. A forward jump expires old work on wake. */
 export function reportAge(report: Pick<Report, "sentAt" | "seen" | "receivedTick">, now: number, tick: number): number {
-  return Math.max(tick - report.receivedTick, now - report.seen, 0) + Math.max(0, report.seen - report.sentAt);
+  return Math.max(tick - report.receivedTick, now - report.seen, 0) + Math.max(0, report.seen - report.sentAt + REPORT_CLOCK_TOLERANCE);
 }
