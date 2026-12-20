@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { _ as union, a as _enum, b as config, c as discriminatedUnion, d as literal, f as number, g as templateLiteral, h as string, i as datetime, l as int, m as strictObject, n as hookstate, o as array, p as object, r as useHookstate, s as boolean, t as require_jsx_runtime, u as lazy, v as url, y as uuid } from "./vendor.js";
+import { C as config, S as uuid, _ as strictObject, a as datetime, b as union, c as boolean, d as json, f as lazy, g as record, h as object, i as useHookstate, l as discriminatedUnion, m as number, n as require_jsx_runtime, o as _enum, p as literal, r as hookstate, s as array, u as int, v as string, x as url, y as templateLiteral } from "./vendor.js";
 import { n as require_react } from "./react-dom.js";
 import { c as useLocation, i as useSearchParams, l as useNavigate, t as Link } from "./router.js";
 // client/setup.ts
@@ -631,7 +631,7 @@ strictObject({
 	canSpendCredits: boolean().optional()
 }).refine(({ provider, canSpendCredits }) => provider === "claude" || canSpendCredits === void 0);
 strictObject({ provider: readerProviderSchema });
-object({ readers: array(object({
+var readerSettingsSchema = object({ readers: array(object({
 	...quotaReaderSchema.shape,
 	scope: string().nullable(),
 	scopes: array(string()),
@@ -687,25 +687,178 @@ function describeReaderProblem({ provider, problem, needs }) {
 		case "unproven": return `${program} did not show that its answer was free. The reader turned itself off.`;
 	}
 }
+// shared/settings.ts
+var generalSchema = strictObject({
+	timeZone: _enum(["local", "utc"]),
+	openOnly: boolean(),
+	view: _enum([
+		"plan",
+		"list",
+		"board",
+		"graph",
+		"timeline"
+	])
+});
+var DEFAULT_GENERAL = {
+	timeZone: "local",
+	openOnly: true,
+	view: "timeline"
+};
+var revisionSchema = hashSchema.nullable();
+var generalAnswerSchema = object({
+	general: generalSchema,
+	revision: revisionSchema,
+	problem: string().nullable()
+});
+strictObject({
+	general: generalSchema,
+	revision: revisionSchema
+});
+var rules$1 = {
+	strategy: string().nullable(),
+	pin: json(),
+	allow: json(),
+	prefer: json()
+};
+var routingValuesSchema = strictObject({
+	...rules$1,
+	allowMetered: boolean().nullable(),
+	maxCost: strictObject({
+		amount: union([number(), string()]),
+		currency: string()
+	}).nullable(),
+	override: strictObject({
+		...rules$1,
+		expiresAt: string().nullable()
+	}).nullable()
+});
+var routingAnswerSchema = object({
+	values: routingValuesSchema,
+	exists: boolean(),
+	revision: revisionSchema,
+	problem: string().nullable()
+});
+strictObject({ values: routingValuesSchema });
+strictObject({
+	values: routingValuesSchema,
+	revision: revisionSchema
+});
+strictObject({ revision: revisionSchema });
+strictObject({ enabled: boolean() });
+strictObject({ project: string().min(1).max(128) });
+strictObject({ confirm: literal(true) });
+var deletedSchema = object({ deleted: countSchema });
+var LIMITS = {
+	codex: ["300 min", "10080 min"],
+	claude: ["five_hour", "seven_day"],
+	antigravity: ["five_hour", "weekly"]
+};
+var allowanceSchema = discriminatedUnion("provider", [
+	strictObject({
+		provider: literal("codex"),
+		scope: scopeSchema,
+		limit: scopeSchema
+	}),
+	strictObject({
+		provider: literal("claude"),
+		scope: scopeSchema
+	}),
+	strictObject({
+		provider: literal("antigravity"),
+		scope: scopeSchema,
+		group: _enum(["gemini", "claude_gpt"])
+	})
+]);
+strictObject({
+	allowance: allowanceSchema,
+	windows: array(strictObject({
+		window: string(),
+		remaining: number().min(0).max(100),
+		resetAt: timeSchema.nullable()
+	})).min(1).max(2)
+});
+var readingsSchema = object({
+	readings: array(object({
+		source: _enum([
+			"codex",
+			"claude",
+			"antigravity",
+			"manual"
+		]),
+		scope: scopeSchema,
+		observedAt: timeSchema,
+		isStale: boolean(),
+		pools: array(object({
+			id: string(),
+			provider: providerSchema,
+			name: string().nullable(),
+			windows: array(object({
+				window: string(),
+				remaining: number(),
+				resetAt: timeSchema.nullable()
+			}))
+		}))
+	})),
+	problem: string().nullable()
+});
+union([strictObject({
+	source: readingsSchema.shape.readings.element.shape.source,
+	scope: scopeSchema
+}), strictObject({ all: literal(true) })]);
 // shared/server.ts
 var serverSectionSchema = object({
 	runId: uuid(),
 	version: string().min(1),
 	build: string().regex(/^[0-9a-f]{12}$/),
 	ready: boolean(),
-	startedAt: timeSchema
+	startedAt: timeSchema,
+	settings: object({
+		general: generalSchema,
+		changes: int().nonnegative()
+	}).optional()
 });
-var devicesSectionSchema = object({ devices: array(object({
-	id: hashSchema,
+var pairingSchema = discriminatedUnion("kind", [
+	object({
+		kind: literal("active"),
+		code: string().length(6),
+		expires: timeSchema
+	}),
+	object({
+		kind: literal("paired"),
+		name: lineSchema(60)
+	}),
+	object({ kind: _enum([
+		"idle",
+		"expired",
+		"cancelled"
+	]) })
+]);
+strictObject({
 	name: lineSchema(60),
-	kind: _enum([
-		"phone",
-		"tablet",
-		"computer"
-	]),
-	pairedAt: timeSchema,
-	seenAt: timeSchema.nullable()
-})) });
+	code: string().max(64)
+});
+var phoneStatus = object({
+	enabled: boolean(),
+	online: boolean(),
+	address: string().nullable(),
+	problem: string().nullable(),
+	change: string().nullable()
+});
+var devicesSectionSchema = object({
+	phone: phoneStatus.optional(),
+	pairing: pairingSchema.optional(),
+	devices: array(object({
+		id: hashSchema,
+		name: lineSchema(60),
+		kind: _enum([
+			"phone",
+			"tablet",
+			"computer"
+		]),
+		pairedAt: timeSchema,
+		seenAt: timeSchema.nullable()
+	}))
+});
 // shared/sections.ts
 var envelope = {
 	revision: int().positive(),
@@ -816,6 +969,18 @@ async function signIn(ticket) {
 		body: { ticket },
 		deadline: AbortSignal.timeout(DEADLINE)
 	})));
+	localStorage.setItem(SIGN_IN, JSON.stringify(answer));
+}
+async function pairPhone(code, name) {
+	const response = await send("POST", "/api/pair", {
+		body: {
+			code,
+			name
+		},
+		deadline: AbortSignal.timeout(DEADLINE)
+	});
+	if (response.status === 404) throw new ConnectionProblem("refused", "not-found");
+	const answer = signInSchema.parse(await readAnswer(response));
 	localStorage.setItem(SIGN_IN, JSON.stringify(answer));
 }
 function isSignedIn() {
@@ -968,6 +1133,199 @@ function toText(bytes) {
 function toBytes(text) {
 	return Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (character) => character.charCodeAt(0));
 }
+// client/zone/index.ts
+var chosen;
+function showTimesIn(zone) {
+	chosen = zone === "utc" ? "UTC" : void 0;
+}
+function shownZone() {
+	return chosen;
+}
+// client/data/store.ts
+var nothing = (stream) => ({
+	stream,
+	isDemo: false,
+	isUpdated: false,
+	refusal: null,
+	now: 0,
+	contactAt: null,
+	sections: {}
+});
+var held = hookstate(nothing("connecting"));
+function currentData() {
+	return held.get({ noproxy: true });
+}
+function show(changes) {
+	held.merge(changes);
+}
+function replaceAll(sections) {
+	const server = sections.find(({ name }) => name === "server");
+	if (server !== void 0) applyZone(server);
+	held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
+}
+function replaceOne(section) {
+	if (section.name !== "overview") {
+		applyZone(section);
+		held.sections.merge({ [section.name]: section });
+		return;
+	}
+	const listed = new Set(section.data.projects.map(({ id }) => `project:${id}`));
+	replaceAll([...currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name))), section]);
+}
+function applyZone(section) {
+	if (section.name === "server") showTimesIn(section.data.settings?.general.timeZone ?? DEFAULT_GENERAL.timeZone);
+}
+function currentSections() {
+	return Object.values(currentData().sections).filter((section) => section !== void 0);
+}
+function clear(stream) {
+	held.set({
+		...nothing(stream),
+		isDemo: currentData().isDemo
+	});
+}
+function useConnection() {
+	const stream = useHookstate(held.stream).get();
+	const isDemo = useHookstate(held.isDemo).get();
+	const isUpdated = useHookstate(held.isUpdated).get();
+	if (stream === "unreadable") return "updated";
+	if (stream !== "live") return stream;
+	if (isUpdated) return "updated";
+	return isDemo ? "demo" : "live";
+}
+function useIsConnected() {
+	return useHookstate(held.stream).get() === "live";
+}
+function useIsDemo() {
+	return useHookstate(held.isDemo).get();
+}
+function useRefusal() {
+	return useHookstate(held.refusal).get();
+}
+function useNow() {
+	useGeneral();
+	return useHookstate(held.now).get();
+}
+function useLastContact() {
+	return useHookstate(held.contactAt).get();
+}
+function useDataTime() {
+	const now = useNow();
+	const contact = useLastContact();
+	return useIsConnected() || contact === null ? now : contact;
+}
+function useHasData() {
+	return useHookstate(held.sections).keys.length > 0;
+}
+function useProgress() {
+	const overview = useOverview();
+	const server = useServer();
+	if (overview !== null) return "ready";
+	return server?.data.ready === true ? "failed" : "loading";
+}
+function useSection(name) {
+	return useHookstate(held.sections).nested(name).get({ noproxy: true }) ?? null;
+}
+function useOverview() {
+	const section = useSection("overview");
+	return section?.name === "overview" ? section : null;
+}
+function useQuota() {
+	const section = useSection("quota");
+	return section?.name === "quota" ? section : null;
+}
+function useInbox() {
+	const section = useSection("inbox");
+	return section?.name === "inbox" ? section : null;
+}
+function useDevices() {
+	const section = useSection("devices");
+	return section?.name === "devices" ? section : null;
+}
+function useServer() {
+	const section = useSection("server");
+	return section?.name === "server" ? section : null;
+}
+function useGeneral() {
+	return useServer()?.data.settings?.general ?? DEFAULT_GENERAL;
+}
+function useSettingsVersion() {
+	return useServer()?.data.settings?.changes ?? 0;
+}
+function useProject(id) {
+	const section = useSection(`project:${id ?? ""}`);
+	return section !== null && isProject(section) ? section : null;
+}
+function useProjects() {
+	const overview = useOverview();
+	const sections = useHookstate(held.sections);
+	return (overview?.data.projects ?? []).flatMap(({ id }) => {
+		const section = sections.nested(`project:${id}`).get({ noproxy: true });
+		return section !== void 0 && isProject(section) ? [section.data] : [];
+	});
+}
+function useOldProjects() {
+	const overview = useOverview();
+	const sections = useHookstate(held.sections);
+	return (overview?.data.projects ?? []).flatMap(({ id, name }) => {
+		const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
+		return stale === null ? [] : [{
+			id,
+			name,
+			since: stale.since
+		}];
+	});
+}
+function isProject(section) {
+	return section.name.startsWith("project:");
+}
+// client/data/answer.ts
+function useAnswer(path, schema, version) {
+	const isConnected = useIsConnected();
+	const [held, setHeld] = import_react.useState({
+		data: null,
+		problem: null
+	});
+	const asked = import_react.useRef(0);
+	const reload = import_react.useCallback(async () => {
+		asked.current += 1;
+		const own = asked.current;
+		try {
+			const data = await ask("GET", path, schema);
+			if (own === asked.current) setHeld({
+				data,
+				problem: null
+			});
+			return data;
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			if (own === asked.current) setHeld(({ data }) => ({
+				data,
+				problem: error
+			}));
+			return null;
+		}
+	}, [path, schema]);
+	const accept = import_react.useCallback((data) => {
+		asked.current += 1;
+		setHeld({
+			data,
+			problem: null
+		});
+	}, []);
+	import_react.useEffect(() => {
+		if (isConnected) reload();
+	}, [
+		isConnected,
+		reload,
+		version
+	]);
+	return {
+		...held,
+		reload,
+		accept
+	};
+}
 // client/data/saved.ts
 var NAME = "upshot.last-data";
 var KEPT_FOR = 864e5;
@@ -1036,127 +1394,6 @@ function listData(section) {
 		};
 	}
 	return section.name === "overview" || section.name === "quota" || section.name === "server" || section.name.startsWith("project:") ? section : null;
-}
-// client/data/store.ts
-var nothing = (stream) => ({
-	stream,
-	isDemo: false,
-	isUpdated: false,
-	refusal: null,
-	now: 0,
-	contactAt: null,
-	sections: {}
-});
-var held = hookstate(nothing("connecting"));
-function currentData() {
-	return held.get({ noproxy: true });
-}
-function show(changes) {
-	held.merge(changes);
-}
-function replaceAll(sections) {
-	held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
-}
-function replaceOne(section) {
-	if (section.name !== "overview") {
-		held.sections.merge({ [section.name]: section });
-		return;
-	}
-	const listed = new Set(section.data.projects.map(({ id }) => `project:${id}`));
-	replaceAll([...currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name))), section]);
-}
-function currentSections() {
-	return Object.values(currentData().sections).filter((section) => section !== void 0);
-}
-function clear(stream) {
-	held.set({
-		...nothing(stream),
-		isDemo: currentData().isDemo
-	});
-}
-function useConnection() {
-	const stream = useHookstate(held.stream).get();
-	const isDemo = useHookstate(held.isDemo).get();
-	const isUpdated = useHookstate(held.isUpdated).get();
-	if (stream === "unreadable") return "updated";
-	if (stream !== "live") return stream;
-	if (isUpdated) return "updated";
-	return isDemo ? "demo" : "live";
-}
-function useIsConnected() {
-	return useHookstate(held.stream).get() === "live";
-}
-function useIsDemo() {
-	return useHookstate(held.isDemo).get();
-}
-function useRefusal() {
-	return useHookstate(held.refusal).get();
-}
-function useNow() {
-	return useHookstate(held.now).get();
-}
-function useLastContact() {
-	return useHookstate(held.contactAt).get();
-}
-function useDataTime() {
-	const now = useNow();
-	const contact = useLastContact();
-	return useIsConnected() || contact === null ? now : contact;
-}
-function useHasData() {
-	return useHookstate(held.sections).keys.length > 0;
-}
-function useProgress() {
-	const overview = useOverview();
-	const server = useServer();
-	if (overview !== null) return "ready";
-	return server?.data.ready === true ? "failed" : "loading";
-}
-function useSection(name) {
-	return useHookstate(held.sections).nested(name).get({ noproxy: true }) ?? null;
-}
-function useOverview() {
-	const section = useSection("overview");
-	return section?.name === "overview" ? section : null;
-}
-function useQuota() {
-	const section = useSection("quota");
-	return section?.name === "quota" ? section : null;
-}
-function useInbox() {
-	const section = useSection("inbox");
-	return section?.name === "inbox" ? section : null;
-}
-function useServer() {
-	const section = useSection("server");
-	return section?.name === "server" ? section : null;
-}
-function useProject(id) {
-	const section = useSection(`project:${id ?? ""}`);
-	return section !== null && isProject(section) ? section : null;
-}
-function useProjects() {
-	const overview = useOverview();
-	const sections = useHookstate(held.sections);
-	return (overview?.data.projects ?? []).flatMap(({ id }) => {
-		const section = sections.nested(`project:${id}`).get({ noproxy: true });
-		return section !== void 0 && isProject(section) ? [section.data] : [];
-	});
-}
-function useOldProjects() {
-	const overview = useOverview();
-	const sections = useHookstate(held.sections);
-	return (overview?.data.projects ?? []).flatMap(({ id, name }) => {
-		const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
-		return stale === null ? [] : [{
-			id,
-			name,
-			since: stale.since
-		}];
-	});
-}
-function isProject(section) {
-	return section.name.startsWith("project:");
 }
 // client/data/live.ts
 var SECOND$1 = 1e3;
@@ -1972,7 +2209,7 @@ function Tab({ to, isCurrent, children }) {
 function Choice({ label, options, value, onChange }) {
 	return import_jsx_runtime.jsx("div", {
 		"aria-label": label,
-		className: frame,
+		className: `${frame} max-w-full flex-wrap`,
 		role: "group",
 		children: options.map((option) => import_jsx_runtime.jsx("button", {
 			"aria-pressed": option.value === value,
@@ -1985,32 +2222,193 @@ function Choice({ label, options, value, onChange }) {
 		}, option.value))
 	});
 }
-// client/ui/time.ts
+// shared/duration.ts
 var MINUTE$1 = 6e4;
 var HOUR$1 = 60 * MINUTE$1;
 var DAY$1 = 24 * HOUR$1;
-function clockTime(time, now) {
-	const clock = new Date(time).toLocaleTimeString("en-GB", {
-		hour: "2-digit",
-		minute: "2-digit"
-	});
-	if (new Date(time).toDateString() === new Date(now).toDateString()) return clock;
-	return `${new Date(time).toLocaleDateString("en-GB", {
-		weekday: "short",
-		day: "numeric",
-		month: "short"
-	})}, ${clock}`;
-}
 function shortDuration(milliseconds) {
 	if (milliseconds < MINUTE$1) return "less than a minute";
 	if (milliseconds < HOUR$1) return `${String(Math.floor(milliseconds / MINUTE$1))}m`;
 	if (milliseconds < DAY$1) return `${String(Math.floor(milliseconds / HOUR$1))}h`;
 	return `${String(Math.floor(milliseconds / DAY$1))}d`;
 }
-function longDuration(milliseconds) {
+function longDuration(milliseconds, brief = false) {
+	if (brief && milliseconds < MINUTE$1) return "<1m";
 	if (milliseconds < HOUR$1) return shortDuration(milliseconds);
 	if (milliseconds < DAY$1) return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % HOUR$1 / MINUTE$1)).padStart(2, "0")}m`;
 	return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % DAY$1 / HOUR$1))}h`;
+}
+// client/ui/time.ts
+function clockTime(time, now) {
+	const moment = new Date(time);
+	const timeZone = shownZone();
+	const clock = moment.toLocaleTimeString("en-GB", {
+		hour: "2-digit",
+		minute: "2-digit",
+		timeZone
+	});
+	if (dayOf(moment) === dayOf(new Date(now))) return clock;
+	return `${moment.toLocaleDateString("en-GB", {
+		weekday: "short",
+		day: "numeric",
+		month: "short",
+		timeZone
+	})}, ${clock}`;
+}
+function dayOf(moment) {
+	return moment.toLocaleDateString("en-GB", { timeZone: shownZone() });
+}
+// client/frame/answered.tsx
+function Answered({ answer, title, children }) {
+	const isConnected = useIsConnected();
+	const { data, problem, reload } = answer;
+	const retry = async () => {
+		await reload();
+	};
+	if (problem?.code === "not-found") return import_jsx_runtime.jsx(EmptyState, {
+		icon: "computer",
+		title: "Only on your PC",
+		children: "Open the dashboard on the PC that Upshot runs on to see this."
+	});
+	if (data !== null) return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [problem?.reason === "refused" ? import_jsx_runtime.jsx(ErrorState, {
+		title: `${title} could not be read again`,
+		onRetry: retry,
+		children: "What you see is from before."
+	}) : null, children(data)] });
+	if (!isConnected) return import_jsx_runtime.jsx(Notice, {
+		icon: "offline",
+		title: `${title} cannot be shown now`,
+		children: "The server on your PC does not answer. This comes by itself once it does."
+	});
+	if (problem === null) return import_jsx_runtime.jsx(Loading, { children: `Loading ${title.slice(0, 1).toLowerCase()}${title.slice(1)}` });
+	return import_jsx_runtime.jsx(ErrorState, {
+		title: `${title} could not be read`,
+		onRetry: retry,
+		children: "Nothing was changed."
+	});
+}
+// client/sign-in/pair.tsx
+var STEPS$1 = [
+	import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		"On your PC, open Upshot and go to ",
+		import_jsx_runtime.jsx("b", {
+			className: "text-ink",
+			children: "Settings, Devices"
+		}),
+		"."
+	] }),
+	import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		"Choose ",
+		import_jsx_runtime.jsx("b", {
+			className: "text-ink",
+			children: "Pair a device"
+		}),
+		". A code appears."
+	] }),
+	import_jsx_runtime.jsx(import_jsx_runtime.Fragment, { children: "Enter it here. It works once and lasts 2 minutes." })
+];
+function PairPhone() {
+	const [code, setCode] = import_react.useState("");
+	const [name, setName] = import_react.useState("My phone");
+	const [busy, setBusy] = import_react.useState(false);
+	const [error, setError] = import_react.useState("");
+	const pair = async () => {
+		if (busy) return;
+		if (code.length !== 6) {
+			setError("Enter all six characters shown on the PC.");
+			return;
+		}
+		setBusy(true);
+		setError("");
+		try {
+			await pairPhone(code, name.trim() || "My phone");
+			startLive();
+		} catch (problem) {
+			if (problem instanceof ConnectionProblem && problem.reason === "refused") setError(problem.code === "not-found" ? "That code expired or was used. Ask for a new code on your PC." : problem.message);
+			else setError("Can’t reach your PC. Check Tailscale and try again.");
+			setBusy(false);
+		}
+	};
+	return import_jsx_runtime.jsxs("main", {
+		className: "mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-5 py-6 text-[0.9375rem]",
+		children: [
+			import_jsx_runtime.jsxs("div", {
+				className: "flex items-center gap-2 text-lg font-bold tracking-tight text-sub",
+				children: [import_jsx_runtime.jsx(Icon, { name: "computer" }), "Upshot"]
+			}),
+			import_jsx_runtime.jsx("h1", {
+				className: "text-[1.6875rem] leading-tight font-bold tracking-tight",
+				children: "Pair with your PC"
+			}),
+			import_jsx_runtime.jsx("ol", {
+				className: "grid gap-2.5 text-sub",
+				children: STEPS$1.map((step, index) => import_jsx_runtime.jsxs("li", {
+					className: "flex items-start gap-3",
+					children: [import_jsx_runtime.jsx("span", {
+						className: "grid size-6 shrink-0 place-items-center rounded-full border border-edge-strong font-mono text-xs font-semibold text-ink",
+						children: index + 1
+					}), import_jsx_runtime.jsx("span", { children: step })]
+				}, index))
+			}),
+			import_jsx_runtime.jsxs("form", {
+				className: "flex flex-1 flex-col gap-4",
+				onSubmit: (event) => {
+					event.preventDefault();
+					pair();
+				},
+				children: [
+					import_jsx_runtime.jsx(Field, {
+						label: "Pairing code",
+						children: (control) => import_jsx_runtime.jsx("input", {
+							...control,
+							className: control.className + " h-16 bg-surface! text-center font-mono text-2xl! font-bold tracking-[0.3em]",
+							value: code,
+							autoComplete: "one-time-code",
+							autoCapitalize: "characters",
+							autoCorrect: "off",
+							spellCheck: false,
+							placeholder: "· · · · · ·",
+							onChange: (event) => {
+								setCode(event.target.value.toUpperCase().replaceAll(/\s/g, "").slice(0, 6));
+							}
+						})
+					}),
+					error ? import_jsx_runtime.jsx("p", {
+						className: "text-sm text-rose",
+						role: "alert",
+						children: error
+					}) : null,
+					import_jsx_runtime.jsx(Field, {
+						label: "Name for this phone",
+						children: (control) => import_jsx_runtime.jsx("input", {
+							...control,
+							maxLength: 60,
+							autoComplete: "off",
+							value: name,
+							onChange: (event) => {
+								setName(event.target.value);
+							}
+						})
+					}),
+					import_jsx_runtime.jsx("p", {
+						className: "text-compact text-sub",
+						children: "Pairing works on your private network only. This phone can read, comment and answer. Devices, providers and settings stay on the PC, where you can remove this phone at any time."
+					}),
+					import_jsx_runtime.jsx("p", {
+						className: "text-compact text-sub",
+						children: "To install Upshot, choose Share in Safari on iPhone or open the Chrome menu on Android. Choose Add to Home Screen."
+					}),
+					import_jsx_runtime.jsx(Button, {
+						type: "submit",
+						tone: "primary",
+						className: "mt-auto min-h-12",
+						pending: busy,
+						children: "Pair"
+					})
+				]
+			})
+		]
+	});
 }
 // client/sign-in/index.tsx
 var isLinkRefused = hookstate(false);
@@ -2022,7 +2420,7 @@ async function startSignIn() {
 		} else endData();
 	});
 	const ticket = takeTicket();
-	if (ticket !== null) try {
+	if (ticket !== null && !PAGE.isPhoneListener) try {
 		await signIn(ticket);
 	} catch (error) {
 		if (!isSignedIn() && !(error instanceof ConnectionProblem && error.reason === "unreachable")) {
@@ -2045,11 +2443,13 @@ function SignInGate({ children }) {
 		children: "A sign-in link works once, for 30 seconds."
 	});
 	switch (connection) {
-		case "sign-in-needed": return import_jsx_runtime.jsx(SignInAgain, {
-			icon: "computer",
-			title: "Open the dashboard again",
-			children: "A sign-in ends when the dashboard's server stops. Drafts stay in this browser."
-		});
+		case "sign-in-needed":
+			if (PAGE.isPhoneListener) return import_jsx_runtime.jsx(PairPhone, {});
+			return import_jsx_runtime.jsx(SignInAgain, {
+				icon: "computer",
+				title: "Open the dashboard again",
+				children: "A sign-in ends when the dashboard's server stops. Drafts stay in this browser."
+			});
 		case "signed-out": return import_jsx_runtime.jsx(SignInAgain, {
 			icon: "check",
 			title: "You are signed out",
@@ -2139,7 +2539,7 @@ function HowToOpen() {
 function OpenCommand() {
 	return import_jsx_runtime.jsx("code", {
 		className: "font-mono whitespace-nowrap text-ink",
-		children: useIsDemo() ? "upshot dashboard next --demo" : "upshot dashboard next"
+		children: useIsDemo() ? "upshot dashboard --demo" : "upshot dashboard"
 	});
 }
 // client/frame/links.ts
@@ -2172,9 +2572,11 @@ function useParameters() {
 		worktree: search.get("worktree"),
 		slice: search.get("slice"),
 		item: search.get("item"),
+		of: search.get("of"),
 		question: search.get("question"),
 		comment: search.get("comment"),
-		show: search.get("show") === "merged" ? "merged" : null,
+		section: search.get("section"),
+		show: ["merged", "open"].find((one) => one === search.get("show")) ?? null,
 		status: search.get("status")
 	};
 }
@@ -2491,6 +2893,11 @@ function useDataFrom() {
 	const now = useNow();
 	return contact === null ? null : clockTime(contact, now);
 }
+// client/frame/first-view.ts
+function useFirstView() {
+	const { view } = useGeneral();
+	return `/${view}`;
+}
 // client/frame/project-filter.tsx
 function ProjectFilter({ path, countOf }) {
 	const overview = useOverview();
@@ -2608,54 +3015,96 @@ function PhoneTitle({ title, place, actions }) {
 		]
 	});
 }
-// client/sending/index.ts
-var post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
-function isSame(a, b) {
-	return a.option === b.option && a.note === b.note;
-}
-async function sendWords(post, target, { id, version, body, sent }) {
-	let known = version;
-	if (known === null) {
-		const saved = await post("send", replySchema, {
-			id,
-			target,
-			body
-		});
-		if (isSame(saved.body, body)) return;
-		if (!sent.some((one) => isSame(one, saved.body))) throw new ConnectionProblem("refused", "edited", "This was edited somewhere else. Your text was not sent.");
-		known = saved.version;
-	}
-	await post("edit", replySchema, {
-		id,
-		version: known,
-		body
-	});
-}
-// shared/attention.ts
-function needsYou(inbox, projects, projectId = null) {
-	const wanted = (id) => projectId === null || id === projectId;
-	const replied = new Set(inbox.replies.flatMap(({ state, target }) => state !== "outdated" && target.kind === "question" ? [target.questionId] : []));
-	const open = inbox.questions.filter((question) => question.state === "open" && wanted(question.projectId));
-	const questions = open.filter(({ answerIn, id }) => answerIn === "dashboard" && !replied.has(id));
-	const read = new Set(inbox.readPlans.map(planKey));
-	const plans = projects.flatMap((project) => project.state === "available" && wanted(project.id) ? project.planVersions.filter(({ state }) => state === "proposed").map((version) => ({
-		...version,
-		projectId: project.id
-	})) : []).filter((version) => !read.has(planKey(version)));
-	return {
-		questions,
-		plans,
-		chat: open.filter(({ answerIn }) => answerIn === "chat"),
-		count: questions.length + plans.length
-	};
-}
-function planKey({ projectId, plan, hash }) {
-	return JSON.stringify([
-		projectId,
-		plan,
-		hash
-	]);
-}
+// shared/insights.ts
+var shareSchema = number().min(0).max(1);
+var candidateSchema = object({
+	model: string(),
+	samples: countSchema,
+	accepted: countSchema,
+	cancelled: countSchema,
+	broken: countSchema,
+	interval: object({
+		lower: shareSchema,
+		upper: shareSchema
+	}).nullable()
+});
+var learningGroupSchema = object({
+	role: string(),
+	taskClass: string(),
+	difficulty: string(),
+	host: string().nullable(),
+	reason: _enum([
+		"disabled",
+		"fewer-than-two-candidates",
+		"insufficient-samples",
+		"overlapping-intervals",
+		"higher-first-pass-acceptance"
+	]),
+	preferred: string().nullable(),
+	candidates: array(candidateSchema)
+});
+var learningSchema = object({
+	enabled: boolean(),
+	chosen: boolean(),
+	total: countSchema,
+	minSamples: countSchema,
+	projects: array(object({
+		id: string(),
+		count: countSchema
+	})),
+	groups: array(learningGroupSchema),
+	problem: string().nullable()
+});
+var filterSchema = record(string(), string());
+var costSchema = object({
+	amount: number(),
+	currency: string()
+});
+var rules = {
+	strategy: string().nullable(),
+	pin: filterSchema.nullable(),
+	allow: array(filterSchema),
+	prefer: array(filterSchema)
+};
+var limitsSchema = object({
+	allowMetered: boolean().nullable(),
+	maxCost: costSchema.nullable()
+});
+var layerSchema = object({
+	...rules,
+	limits: limitsSchema,
+	override: object({
+		...rules,
+		expiresAt: timeSchema
+	}).nullable()
+});
+var fileSchema = object({
+	layer: layerSchema.nullable(),
+	problem: string().nullable()
+});
+var policySchema = object({
+	personal: fileSchema,
+	projects: array(object({
+		id: string(),
+		name: string(),
+		...fileSchema.shape,
+		limits: limitsSchema,
+		hasTwoCurrencies: boolean()
+	}))
+});
+var profileSchema = object({
+	host: string(),
+	provider: providerSchema,
+	family: string(),
+	role: string(),
+	quality: number(),
+	isDefault: boolean()
+});
+var insightsSchema = object({
+	learning: learningSchema,
+	policy: policySchema,
+	profiles: array(profileSchema)
+});
 // shared/timeline/milestones.ts
 var KINDS = [
 	"pr-opened",
@@ -2697,6 +3146,43 @@ function cluster(pins, { from, to }) {
 		}];
 	});
 }
+// shared/timeline/questions.ts
+function answeredBy(inbox) {
+	return repliesWith(inbox, (state) => state !== "outdated");
+}
+function repliesWith(inbox, wants) {
+	return new Set(inbox?.replies.flatMap(({ state, target }) => target.kind === "question" && wants(state) ? [target.questionId] : []));
+}
+var ORDER$1 = [
+	"answer",
+	"answer-again",
+	"chat",
+	"wait"
+];
+function openQuestions(inbox, projectId, sliceRef) {
+	const replied = answeredBy(inbox);
+	const outdated = repliesWith(inbox, (state) => state === "outdated");
+	const nextOf = ({ id, answerIn }) => {
+		if (replied.has(id)) return "wait";
+		if (answerIn === "chat") return "chat";
+		return outdated.has(id) ? "answer-again" : "answer";
+	};
+	return (inbox?.questions ?? []).filter((question) => question.state === "open" && question.projectId === projectId && question.sliceRef === sliceRef).map((question) => ({
+		question,
+		next: nextOf(question)
+	})).sort((a, b) => ORDER$1.indexOf(a.next) - ORDER$1.indexOf(b.next) || Date.parse(a.question.askedAt) - Date.parse(b.question.askedAt));
+}
+function waitingLabel(on) {
+	return on === "you" ? "Waiting on you" : "Reply not read yet";
+}
+function waitingOn(inbox, projectId, slice) {
+	if (slice.state === "merged" || slice.state === "superseded" || slice.state === "not kept") return null;
+	const first = openQuestions(inbox, projectId, slice.ref)[0];
+	return first === void 0 ? null : {
+		id: first.question.id,
+		label: waitingLabel(first.next === "wait" ? "reply" : "you")
+	};
+}
 // shared/timeline/work.ts
 var MINUTE = 6e4;
 var HOUR = 60 * MINUTE;
@@ -2725,6 +3211,11 @@ function before(span, end) {
 		from: span.from,
 		to: Math.min(span.to, end)
 	};
+}
+function lastNote(tasks) {
+	const said = tasks.filter(({ note }) => note !== null);
+	const when = ({ noteAt }) => timeOf(noteAt) ?? -1e400;
+	return said.reduce((last, task) => last === null || when(task) > when(last) ? task : last, null);
 }
 var PROVIDERS = [
 	["codex", /\b(?:codex|openai|chatgpt|astra|terra|luna|sol)\b|gpt[-_ ]?\d/i],
@@ -2765,7 +3256,7 @@ var RANK = {
 var LONG_WAIT = 15 * MINUTE;
 function waitsOf(inbox, projectId) {
 	const waits = new Map();
-	const replied = new Set(inbox?.replies.flatMap(({ state, target }) => state !== "outdated" && target.kind === "question" ? [target.questionId] : []));
+	const replied = answeredBy(inbox);
 	for (const question of inbox?.questions ?? []) {
 		const { sliceRef, state } = question;
 		if (question.projectId !== projectId || sliceRef === null) continue;
@@ -2956,6 +3447,9 @@ function showsTasks({ title }, tasks) {
 	const own = tasks.filter((task) => !isSession(task));
 	return own.length > 1 || own.some((task) => task.title !== title);
 }
+function foldedTask(slice, tasks) {
+	return showsTasks(slice, tasks) ? null : tasks[0] ?? null;
+}
 // shared/timeline/plans.ts
 function timelineOf(project, inbox) {
 	const known = new Set(project.slices.map(({ ref }) => ref));
@@ -3080,6 +3574,9 @@ function isInside({ from, to }, window, at) {
 	return Math.min(to, at) > Math.max(from, window.from) && from < window.to;
 }
 var MOST_LANES = 6;
+function isAtWork({ stage, mergedAt }, { from, to }) {
+	return stage === "merged" ? mergedAt !== null && mergedAt >= from && mergedAt <= to : !IDLE.has(stage);
+}
 function previewLanes(slices, window, at) {
 	const all = slices.filter(({ stage, segments }) => (stage === "merged" || !IDLE.has(stage)) && segments.some((segment) => isInside(segment, window, at)));
 	return {
@@ -3093,6 +3590,20 @@ function runningNow({ activeCount, slices, tasks }, plan) {
 	return {
 		count: plan === null ? activeCount.verified : inPlan(),
 		isComplete: activeCount.coverage === "complete"
+	};
+}
+function summaryOf({ plans }) {
+	const slices = plans.flatMap((plan) => plan.slices);
+	const longest = (stage) => slices.filter((node) => node.stage === stage).toSorted(by(({ since }) => since ?? 1e400));
+	const [waiting, inReview] = [longest("waiting"), longest("review")];
+	return {
+		counts: {
+			waiting: waiting.length,
+			inReview: inReview.length,
+			merged: slices.filter(({ stage }) => stage === "merged").length
+		},
+		needsAttention: [...waiting, ...inReview],
+		latestMerges: slices.filter(({ mergedAt }) => mergedAt !== null).toSorted(by(({ mergedAt }) => -(mergedAt ?? 0))).slice(0, 3)
 	};
 }
 function tasksOf({ plans, others }) {
@@ -3114,6 +3625,58 @@ function earliestIn({ milestones }, shown, { plan }) {
 				slice.mergedAt
 			])
 		]), ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at)])
+	};
+}
+// shared/timeline/overview.ts
+var RESTS_ON = {
+	running: ["tasks"],
+	waiting: [
+		"plans",
+		"tasks",
+		"questions"
+	],
+	inReview: ["plans", "tasks"],
+	merged: ["plans"]
+};
+function gapsOf({ sources: { plans, noPlans, assignments }, activeCount }, inbox) {
+	const tasks = assignments === "available" && activeCount.coverage === "incomplete" ? "partial" : assignments;
+	return [
+		...plans === "available" || noPlans ? [] : [{
+			what: "plans",
+			state: plans
+		}],
+		...tasks === "available" ? [] : [{
+			what: "tasks",
+			state: tasks
+		}],
+		...inbox === null ? [{
+			what: "questions",
+			state: "unavailable"
+		}] : []
+	];
+}
+function rightNow(project, timeline, inbox, plan) {
+	const { counts, ...lists } = summaryOf({
+		...timeline,
+		plans: timeline.plans.filter(({ name }) => plan === null || name === plan)
+	});
+	const gaps = gapsOf(project, inbox);
+	const countOf = (name, count) => {
+		const missing = gaps.filter(({ what }) => RESTS_ON[name].includes(what));
+		return count === 0 && missing.some(({ state }) => state === "unavailable") ? null : {
+			count,
+			isAtLeast: missing.length > 0
+		};
+	};
+	return {
+		...lists,
+		gaps,
+		counts: {
+			running: countOf("running", runningNow(project, plan).count),
+			waiting: countOf("waiting", counts.waiting),
+			inReview: countOf("inReview", counts.inReview),
+			merged: countOf("merged", counts.merged)
+		}
 	};
 }
 // shared/timeline/window.ts
@@ -3202,8 +3765,8 @@ var STEPS = [
 	4 * DAY
 ];
 var MOST_TICKS = 8;
-function ticksIn({ from, to }, offsetAt) {
-	const step = STEPS.find((length) => (to - from) / length <= MOST_TICKS * 1.045) ?? 3456e5;
+function ticksIn({ from, to }, offsetAt, most = MOST_TICKS) {
+	const step = STEPS.find((length) => (to - from) / length <= most * 1.045) ?? 3456e5;
 	const ticks = [];
 	for (let clock = Math.ceil((from + offsetAt(from)) / step) * step;; clock += step) {
 		const time = clock - offsetAt(clock - offsetAt(from));
@@ -3248,4 +3811,104 @@ function concurrencyIn(work, window, at, steps = 48) {
 		peak: Math.max(...counts)
 	};
 }
-export { Notice as $, sendWords as A, useServer as At, usePath as B, hasNoResult as Bt, providerOf as C, useNow as Ct, needsYou as D, useProject as Dt, milestonesIn as E, useProgress as Et, ConnectionStatus as F, poolState as Ft, longDuration as G, paragraphKey as Gt, SignInGate as H, replySchema as Ht, PARENTS as I, windowName as It, Tab as J, PAGE as Jt, shortDuration as K, plainText as Kt, linkTo as L, CLOSED_BY_PERSON as Lt, ProjectFilter as M, ask as Mt, ConnectionButton as N, bindingWindow as Nt, isSame as O, useProjects as Ot, ConnectionSheet as P, describeReaderProblem as Pt, Loading as Q, useIsPhone as R, closeRequestSchema as Rt, modelName as S, useLastContact as St, cluster as T, useOverview as Tt, startSignIn as U, findVersion as Ut, useSheet as V, replyBodySchema as Vt, clockTime as W, isSameSource as Wt, EmptyState as X, Tabs as Y, installWorker as Yt, ErrorState as Z, phaseOf as _, useConnection as _t, zoomedTo as a, Meter as at, isRunning as b, useIsConnected as bt, flatSlices as c, StageMark as ct, runningNow as d, Field as dt, SaveStatus as et, timelineOf as f, Button as ft, isLongWait as g, Icon as gt, showsTasks as h, iconButtonClass as ht, windowOf as i, LiveDot as it, Screen as j, ConnectionProblem as jt, post as k, useQuota as kt, isInside as l, isLow as lt, workIn as m, buttonClass as mt, panned as n, Dialog as nt, activeSlices as o, ProviderMark as ot, viewOf as p, IconButton as pt, Choice as q, planDocumentSchema as qt, ticksIn as r, Sheet as rt, earliestIn as s, ReplyMark as st, concurrencyIn as t, Popover as tt, previewLanes as u, providerName as ut, DAY as v, useDataTime as vt, spanOf as w, useOldProjects as wt, isSession as x, useIsDemo as xt, MINUTE as y, useInbox as yt, useParameters as z, dismissRequestSchema as zt };
+// client/sending/index.ts
+var post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
+function isSame(a, b) {
+	return a.option === b.option && a.note === b.note;
+}
+async function sendWords(post, target, { id, version, body, sent }) {
+	let known = version;
+	if (known === null) {
+		const saved = await post("send", replySchema, {
+			id,
+			target,
+			body
+		});
+		if (isSame(saved.body, body)) return;
+		if (!sent.some((one) => isSame(one, saved.body))) throw new ConnectionProblem("refused", "edited", "This was edited somewhere else. Your text was not sent.");
+		known = saved.version;
+	}
+	await post("edit", replySchema, {
+		id,
+		version: known,
+		body
+	});
+}
+// shared/attention.ts
+function needsYou(inbox, projects, projectId = null) {
+	const wanted = (id) => projectId === null || id === projectId;
+	const replied = new Set(inbox.replies.flatMap(({ state, target }) => state !== "outdated" && target.kind === "question" ? [target.questionId] : []));
+	const open = inbox.questions.filter((question) => question.state === "open" && wanted(question.projectId));
+	const questions = open.filter(({ answerIn, id }) => answerIn === "dashboard" && !replied.has(id));
+	const read = new Set(inbox.readPlans.map(planKey));
+	const plans = projects.flatMap((project) => project.state === "available" && wanted(project.id) ? project.planVersions.filter(({ state }) => state === "proposed").map((version) => ({
+		...version,
+		projectId: project.id
+	})) : []).filter((version) => !read.has(planKey(version)));
+	return {
+		questions,
+		plans,
+		chat: open.filter(({ answerIn }) => answerIn === "chat"),
+		count: questions.length + plans.length
+	};
+}
+function planKey({ projectId, plan, hash }) {
+	return JSON.stringify([
+		projectId,
+		plan,
+		hash
+	]);
+}
+// shared/build-info.ts
+var sha256 = string().regex(/^[0-9a-f]{64}$/);
+object({
+	build: string().regex(/^[0-9a-f]{12}$/),
+	version: string().min(1),
+	ready: boolean(),
+	source: sha256,
+	files: record(string(), sha256)
+});
+function describeBuild(info) {
+	const preview = info.ready ? "" : ", a preview";
+	return `Upshot dashboard ${info.version} (build ${info.build}${preview})`;
+}
+// shared/startup.ts
+var startupSchema = object({
+	unavailable: _enum(["unsupported", "other-home"]).nullable(),
+	login: _enum([
+		"on",
+		"off",
+		"blocked",
+		"broken"
+	]),
+	problem: _enum([
+		"python-missing",
+		"node-missing",
+		"files-missing"
+	]).nullable(),
+	installed: object({
+		version: string(),
+		build: string()
+	}).nullable(),
+	restarts: boolean(),
+	lastCrash: object({
+		at: timeSchema,
+		build: string(),
+		reason: string()
+	}).nullable(),
+	failedBuilds: array(string()),
+	ended: object({
+		at: timeSchema,
+		reason: _enum([
+			"crashed",
+			"damaged",
+			"other-server",
+			"data-newer",
+			"data-unreadable",
+			"data-unsafe",
+			"unknown"
+		])
+	}).nullable()
+});
+strictObject({ login: _enum(["on", "off"]) });
+export { usePath as $, allowanceSchema as $t, isRunning as A, Icon as At, cluster as B, useNow as Bt, foldedTask as C, isLow as Ct, waitedFor as D, IconButton as Dt, phaseOf as E, Button as Et, spanOf as F, useGeneral as Ft, useFirstView as G, useProjects as Gt, insightsSchema as H, useOverview as Ht, timeOf as I, useInbox as It, ConnectionStatus as J, useSettingsVersion as Jt, ConnectionButton as K, useQuota as Kt, openQuestions as L, useIsConnected as Lt, lastNote as M, useConnection as Mt, modelName as N, useDataTime as Nt, DAY as O, buttonClass as Ot, providerOf as P, useDevices as Pt, useParameters as Q, LIMITS as Qt, waitingLabel as R, useIsDemo as Rt, workIn as S, installWorker as Sn, StageMark as St, isLongWait as T, Field as Tt, Screen as U, useProgress as Ut, milestonesIn as V, useOldProjects as Vt, ProjectFilter as W, useProject as Wt, linkTo as X, ask as Xt, PARENTS as Y, ConnectionProblem as Yt, useIsPhone as Z, phoneStatus as Zt, isInside as _, isSameSource as _n, Sheet as _t, post as a, describeReaderProblem as an, longDuration as at, timelineOf as b, planDocumentSchema as bn, ProviderMark as bt, panned as c, scopeSchema as cn, Tab as ct, zoomedTo as d, closeRequestSchema as dn, ErrorState as dt, deletedSchema as en, useSheet as et, rightNow as f, dismissRequestSchema as fn, Loading as ft, isAtWork as g, findVersion as gn, Dialog as gt, flatSlices as h, replySchema as hn, Popover as ht, isSame as i, bindingWindow as in, clockTime as it, isSession as j, useAnswer as jt, MINUTE as k, iconButtonClass as kt, ticksIn as l, windowName as ln, Tabs as lt, earliestIn as m, replyBodySchema as mn, SaveStatus as mt, describeBuild as n, readingsSchema as nn, startSignIn as nt, sendWords as o, poolState as on, shortDuration as ot, activeSlices as p, hasNoResult as pn, Notice as pt, ConnectionSheet as q, useServer as qt, needsYou as r, routingAnswerSchema as rn, Answered as rt, concurrencyIn as s, readerSettingsSchema as sn, Choice as st, startupSchema as t, generalAnswerSchema as tn, SignInGate as tt, windowOf as u, CLOSED_BY_PERSON as un, EmptyState as ut, previewLanes as v, paragraphKey as vn, LiveDot as vt, showsTasks as w, providerName as wt, viewOf as x, PAGE as xn, ReplyMark as xt, runningNow as y, plainText as yn, Meter as yt, waitingOn as z, useLastContact as zt };

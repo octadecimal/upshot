@@ -18,7 +18,9 @@ process.exitCode = result.code;
 
 /** The commands of the 4.0 dashboard, whose built files are in dist/. */
 function isBuilt([command, subcommand]) {
-  return command === "inbox" || command === "quota" || (command === "dashboard" && subcommand === "next");
+  if (command !== "dashboard") return command === "inbox" || command === "quota";
+  return subcommand === undefined || subcommand.startsWith("-") ||
+    ["serve", "status", "stop", "startup", "sign-out", "phone", "quota", "next"].includes(subcommand);
 }
 
 async function runBuilt(args) {

@@ -50,6 +50,7 @@ test("the list groups slices by plan and leaves out merged ones until they are a
   const plan = main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Offline sync and conflict handling" }) });
   await expect(plan).toContainText("1 of 5 merged · 3 in progress");
   await expect(slice(plan, "sync/2")).toContainText("In progress · review");
+  await expect(slice(plan, "sync/3")).toContainText("Waiting on you");
   await expect(slice(plan, "sync/5")).toContainText("Blocked");
   await expect(slice(plan, "sync/1")).toBeHidden();
   await page.getByRole("button", { name: "Include merged" }).click();
@@ -79,6 +80,7 @@ test("the board has a lane for each state, with the merged slices apart", async 
   await page.goto(`/board?project=${atlas}&plan=sync.md`);
   const lane = (name: string) => page.getByRole("region", { name: "Board" }).locator("section").filter({ has: page.getByRole("heading", { name }) });
   await expect(lane("In progress").locator("[data-slice]")).toHaveCount(3);
+  await expect(slice(lane("In progress"), "sync/3")).toContainText("Waiting on you");
   await expect(lane("Authorized").locator("[data-slice]")).toHaveCount(1);
   await expect(lane("Proposed")).toContainText("None");
   const merged = page.getByRole("button", { name: "Show merged" });

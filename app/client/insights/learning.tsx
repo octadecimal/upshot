@@ -50,7 +50,7 @@ function Model({ candidate, group, learning }: { candidate: Candidate; group: Le
   const { label, tone, note, share, range } = describeCandidate(candidate, group, learning);
   const others = [...(cancelled === 0 ? [] : [`${String(cancelled)} cancelled`]), ...(broken === 0 ? [] : [`${String(broken)} ended by a broken tool`])].join(", ");
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-3">
+    <li className="grid grid-cols-[minmax(0,1fr)_[verdict]_auto] items-center gap-x-4 gap-y-1.5 py-3">
       <span className="flex min-w-0 items-center gap-2 font-semibold" title={model}><ProviderMark provider={modelProvider(model)} /><span className="min-w-0">{modelName(model)}</span></span>
       <Tag tone={tone}>{label}</Tag>
       {interval === null ? null : (

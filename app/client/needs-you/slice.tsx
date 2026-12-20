@@ -6,7 +6,7 @@ import { useNow } from "../data/index.ts";
 import { linkTo } from "../frame/index.ts";
 import { buttonClass, clockTime, Icon, shortDuration, type Stage, StageMark } from "../ui/index.ts";
 import { agentName, type Place } from "./parts.tsx";
-import { askedAt, type Presence } from "./words.ts";
+import type { Presence } from "./words.ts";
 
 interface SliceProps {
   question: Question;
@@ -29,7 +29,7 @@ function statusOf(slice: Slice, { question, reply, presence }: SliceProps, now: 
   if (reply?.state === "waiting") return { stage: "waiting", text: "Waits until the agent reads your reply" };
   if (question.state === "open" && slice.state !== "merged") {
     if (question.answerIn === "chat") return { stage: "waiting", text: `Waiting on you in ${question.provider === "other" ? "the agent" : agentName(question.provider)}'s chat` };
-    const time = shortDuration(now - Date.parse(askedAt(question)));
+    const time = shortDuration(now - Date.parse(question.askedAt));
     return { stage: "waiting", text: presence === "idle" ? `Waiting on you for ${time}, agent idle` : `Waiting on you for ${time}` };
   }
   const [stage, text] = STATES[slice.state];

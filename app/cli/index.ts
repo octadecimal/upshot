@@ -6,20 +6,45 @@ import { type Command, type CommandContext, type CommandResult, failed, succeede
 import { demoCommand } from "./demo/index.ts";
 import { devicesCommand } from "./devices/index.ts";
 import { inboxCommand } from "./inbox/index.ts";
-import { nextCommand } from "./next/index.ts";
+import { dashboardCommand } from "./dashboard/index.ts";
 import { quotaCommand } from "./quota/index.ts";
 import { startupCommand } from "./startup/index.ts";
 
 const version: Command = (args, { folder }) => (args.length === 0 ? Promise.resolve(succeeded(describeBuild(readBuildInfo(folder)))) : null);
 
+/** The bare command opens the browser. A server command prints a sign-in link unless asked to open it. */
+async function dashboard(args: readonly string[], context: CommandContext): Promise<CommandResult> {
+  const serve = args[0] === "serve";
+  const words = serve ? args.slice(1) : args;
+  if (words[0] === "next") return failed("The preview ended. Use upshot dashboard.", 2);
+  for (const word of words) {
+    const flag = word.split("=")[0] ?? "";
+    if (["--project", "--observations", "--codex-capacity"].includes(flag)) {
+      return failed(`${flag} is for JSON only. Use upshot dashboard snapshot ${flag} VALUE.`, 2);
+    }
+    if (["--stage", "--allow-downgrade", "--idle-timeout-minutes"].includes(flag)) {
+      return failed(`${flag} was removed. Use upshot dashboard serve${flag === "--allow-downgrade" ? " --replace" : ""}.`, 2);
+    }
+  }
+  const synthetic = words.includes("--synthetic");
+  const demo = synthetic || words.includes("--demo");
+  const open = words.includes("--open");
+  const rest = words.filter((word) => !["--synthetic", "--demo", "--open"].includes(word));
+  if (open && rest.includes("--no-open")) return failed("Choose --open or --no-open.", 2);
+  if ((serve || open) && rest.some((word) => !word.startsWith("--"))) return failed("Use upshot dashboard serve [--demo] [--open].", 2);
+  if (serve && !open && !rest.includes("--no-open")) rest.push("--no-open");
+  const result = await (demo ? demoCommand : dashboardCommand)(rest, context);
+  if (result === null) return failed(`${describeBuild(readBuildInfo(context.folder))} does not have \`upshot dashboard ${args.join(" ")}\`.`, 2);
+  return synthetic ? { ...result, stderr: "Use --demo in place of --synthetic." + (result.stderr ? "\n" + result.stderr : "") } : result;
+}
+
 /** Every command by its words, with the longest first. Each later slice fills the module of its own area. */
 const COMMANDS: readonly (readonly [words: string, command: Command])[] = [
-  ["dashboard next --version", version],
-  ["dashboard next quota", quotaCommand],
-  ["dashboard next startup", startupCommand],
-  ["dashboard next phone", devicesCommand],
-  ["dashboard next --demo", demoCommand],
-  ["dashboard next", nextCommand],
+  ["dashboard --version", version],
+  ["dashboard quota", quotaCommand],
+  ["dashboard startup", startupCommand],
+  ["dashboard phone", devicesCommand],
+  ["dashboard", dashboard],
   ["inbox", inboxCommand],
   ["quota", quotaCommand],
 ];

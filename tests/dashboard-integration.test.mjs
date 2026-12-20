@@ -1,7 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import http from 'node:http';
 import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
@@ -12,10 +11,7 @@ import { reconcileAssignment, routeAssignments } from '../tools/routing/assignme
 import { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from '../tools/dashboard/hooks-config.mjs';
 import { mergeAttempt, publishObservation, readObservations, sanitizeAttempt } from '../tools/dashboard/observations.mjs';
 import { openRegistry } from '../tools/dashboard/registry.mjs';
-import { dashboardServe, dashboardStatus, dashboardStop } from '../tools/dashboard/launcher.mjs';
 import { buildDashboardSnapshot } from '../tools/dashboard/snapshot.mjs';
-import { sanitizeOverlayEvidence, stageDashboard } from '../tools/dashboard/stage.mjs';
-import { describeWork } from '../assets/work-dashboard/work-model.js';
 
 const cli = fileURLToPath(new URL('../tools/upshot.mjs', import.meta.url));
 
@@ -73,22 +69,21 @@ test('Codex quota enriches persisted work only through an exact subscription and
     rateLimitsByLimitId: { codex: bucket, codex_extra: { limitId: 'codex_extra' } },
     privateAccount: 'private-account-identifier',
   } }));
-  const { snapshot, sessionDir } = json('snapshot', '--codex-capacity', file, '--stage');
-  const work = describeWork(snapshot);
+  const { snapshot } = json('snapshot', '--codex-capacity', file);
+  const work = snapshot;
+  const projectsFor = row => snapshot.projects.filter(project => project.poolIds.includes(row.id));
   const shared = work.pools.filter(row => row.groupId === pool);
   assert.deepEqual(shared.map(row => [row.window, row.remaining, row.unit]),
     [['300 min', 0, '%'], ['10080 min', 60, '%']]);
-  for (const row of shared) assert.deepEqual(row.projects.map(entry => entry.name).sort(), ['Alpha', 'Beta']);
+  for (const row of shared) assert.deepEqual(projectsFor(row).map(entry => entry.name).sort(), ['Alpha', 'Beta']);
   const idle = work.pools.find(row => row.groupId === 'codex-chatgpt:demo:codex_extra');
   assert.equal(idle.remaining, null);
-  assert.deepEqual(idle.projects, []);
+  assert.deepEqual(projectsFor(idle), []);
   const task = name => snapshot.projects.find(entry => entry.name === name).tasks[0];
   assert.equal(task('Alpha').subscription, 'Codex ChatGPT');
   assert.equal(task('Other').subscription, undefined);
   assert.equal(task('Unbound').subscription, undefined);
-  const staged = readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8');
-  assert.ok(staged.includes(JSON.stringify(snapshot)));
-  assert.doesNotMatch(staged, /private-account-identifier/);
+  assert.doesNotMatch(JSON.stringify(snapshot), /private-account-identifier/);
   assert.deepEqual(json('snapshot', '--codex-capacity', file).snapshot.pools, snapshot.pools);
   const override = join(scratch, 'override-capacity.json');
   writeFileSync(override, JSON.stringify({ version: 1, projects: [] }));
@@ -194,10 +189,6 @@ test('reports complete, missing, partial and stale active-count coverage in one 
   assert.deepEqual(snapshot.projects[1].progress, { completed: 2, total: 9, inProgress: 3 });
   assert.equal(snapshot.projects[3].tasks[0].activityEvidence, 'stale');
   assert.equal(snapshot.projects[3].sources.assignmentsObservedAt, '2026-12-15T09:30:00.000Z');
-  const work = describeWork(snapshot);
-  assert.deepEqual(work.active.map(project => project.id), ['partial', 'malformed']);
-  assert.deepEqual(work.byModel, [['First', 2], ['Second', 1]]);
-
   const idle = buildDashboardSnapshot(entries.slice(0, 1), evidence, undefined, now);
   assert.deepEqual(idle.activeCount, { coverage: 'complete', verified: 0 });
 });
@@ -295,7 +286,7 @@ test('refreshes registered projects into the same snapshot with or without a bro
     },
   }));
   assert.equal(command('snapshot', '--project', neighbor).code, 2);
-  const result = json('snapshot', '--project', a.id, '--observations', evidence, '--stage');
+  const result = json('snapshot', '--project', a.id, '--observations', evidence);
   const { snapshot } = result;
   assert.equal(snapshot.projectId, a.id);
   assert.equal(snapshot.projects.length, 2);
@@ -311,98 +302,12 @@ test('refreshes registered projects into the same snapshot with or without a bro
   assert.equal(selected.decision.title, 'Review the preview');
   assert.equal(snapshot.projects.find(({ id }) => id === b.id).sources.assignments, 'stale');
   assert.doesNotMatch(JSON.stringify(result), /neighbor-secret|private-handle|javascript:/);
-  const html = readFileSync(join(result.sessionDir, 'content', 'dashboard.html'), 'utf8');
-  const embedded = html.match(/id="work-snapshot" type="application\/json">([\s\S]*?)<\/script>/)[1];
-  assert.deepEqual(JSON.parse(embedded), snapshot);
-  assert.deepEqual([...html.matchAll(/<script[^>]+type="application\/json"/g)].map(([tag]) => tag),
-    ['<script id="work-snapshot" type="application/json"']);
-  assert.ok(readFileSync(join(result.sessionDir, 'content', 'slice-view.js'), 'utf8').length > 0);
-  assert.doesNotMatch(html, /<script>globalThis\.dashboardInjected/);
   const browserless = json('snapshot', '--project', a.id, '--observations', evidence);
   assert.ok(!browserless.sessionDir);
   assert.deepEqual({ ...browserless.snapshot, observedAt: snapshot.observedAt }, snapshot);
   assert.equal(json('snapshot').snapshot.projects[0].sources.assignments, 'unavailable');
   json('remove', b.id);
   assert.equal(json('snapshot').snapshot.projects.length, 1);
-});
-
-test('dynamic dashboard staging copies regular single-link JS/CSS assets and skips symlinks, hardlinks, and other files', (t) => {
-  const { scratch, home } = setup(t);
-  const store = join(home, '.upshot-dashboard');
-  const snapshot = { version: 1, observedAt: new Date().toISOString(), projects: [], pools: [] };
-
-  // Default staging copies all Command Center assets and skips README.md.
-  const session = stageDashboard(store, snapshot);
-  const contentDir = join(session, 'content');
-  for (const expected of [
-    'dashboard.html',
-    'work-boot.js',
-    'work-view.js',
-    'work-model.js',
-    'work-icons.js',
-    'slice-view.js',
-    'timeline-view.js',
-    'insights-view.js',
-    'settings-view.js',
-    'work-view.css',
-    'slice-view.css',
-    'timeline-view.css',
-    'panels-view.css',
-  ]) {
-    assert.equal(existsSync(join(contentDir, expected)), true, `expected staged asset: ${expected}`);
-  }
-  assert.equal(existsSync(join(contentDir, 'README.md')), false, 'non-JS/CSS README.md must not be staged');
-
-  // Custom asset directory verifying symlink, hardlink, subdirectory, and non-JS/CSS skipping.
-  const customAssets = join(scratch, 'custom-assets');
-  const externalFile = join(scratch, 'outside.js');
-  const hardlinkTarget = join(scratch, 'hardlink-source.js');
-  mkdirSync(customAssets);
-  mkdirSync(join(customAssets, 'subdir.js'));
-  writeFileSync(join(customAssets, 'work.html'), '<!doctype html><script id="work-snapshot" type="application/json">{"projects":[],"pools":[]}</script>');
-  for (const core of ['work-boot.js', 'work-view.js', 'work-model.js', 'work-view.css']) {
-    writeFileSync(join(customAssets, core), `/* ${core} */\n`);
-  }
-  writeFileSync(join(customAssets, 'regular.js'), 'export const ok = 1;\n');
-  writeFileSync(join(customAssets, 'regular.css'), 'body {}\n');
-  writeFileSync(join(customAssets, 'notes.txt'), 'ignore me\n');
-  writeFileSync(externalFile, 'export const secret = true;\n');
-  writeFileSync(hardlinkTarget, 'export const linked = true;\n');
-  linkSync(hardlinkTarget, join(customAssets, 'hardlinked.js'));
-  let symlinkCreated = false;
-  try {
-    symlinkSync(externalFile, join(customAssets, 'symlinked.js'));
-    symlinkCreated = true;
-  } catch {
-    // Platform without file symlink privilege
-  }
-
-  const customStore = join(scratch, 'custom-store');
-  const customSession = stageDashboard(customStore, snapshot, { assetsDir: customAssets });
-  const customContent = join(customSession, 'content');
-  assert.equal(existsSync(join(customContent, 'regular.js')), true);
-  assert.equal(existsSync(join(customContent, 'regular.css')), true);
-  assert.equal(existsSync(join(customContent, 'notes.txt')), false);
-  assert.equal(existsSync(join(customContent, 'subdir.js')), false);
-  assert.equal(existsSync(join(customContent, 'hardlinked.js')), false, 'hardlinked JS file must be skipped');
-  if (symlinkCreated) {
-    assert.equal(existsSync(join(customContent, 'symlinked.js')), false, 'symlinked JS file must be skipped');
-  }
-
-  // Missing or hardlinked required core asset fails fast without writing dashboard.html.
-  const brokenAssets = join(scratch, 'broken-assets');
-  mkdirSync(brokenAssets);
-  writeFileSync(join(brokenAssets, 'work.html'), '<!doctype html><script id="work-snapshot" type="application/json">{"projects":[],"pools":[]}</script>');
-  for (const core of ['work-view.js', 'work-model.js', 'work-view.css']) {
-    writeFileSync(join(brokenAssets, core), `/* ${core} */\n`);
-  }
-  linkSync(hardlinkTarget, join(brokenAssets, 'work-boot.js'));
-  const brokenStore = join(scratch, 'broken-store');
-  assert.throws(
-    () => stageDashboard(brokenStore, snapshot, { assetsDir: brokenAssets }),
-    /Missing or unsafe required dashboard asset: work-boot\.js/,
-  );
-  assert.equal(existsSync(join(brokenStore, 'preview', 'content', 'dashboard.html')), false);
 });
 
 test('ad-hoc session schema validation, per-record timestamps, sequence ordering, and sticky terminal attempts', (t) => {
@@ -471,25 +376,6 @@ test('ad-hoc session schema validation, per-record timestamps, sequence ordering
   }, now - 1000, now);
   assert.equal(codexHook.source, 'codex-hook');
   assert.equal(codexHook.harness, 'codex');
-
-  const overlayClean = sanitizeOverlayEvidence({
-    observedAt: now,
-    projects: [{
-      id: projectId,
-      observedAt: now,
-      assignments: [antigravityHook, codexHook, {
-        id: 'bad-src',
-        attemptId: 'att-bad-src',
-        state: 'started',
-        kind: 'session',
-        source: 'unknown-hook',
-      }],
-    }],
-  }, registry.list(), now);
-  assert.deepEqual(
-    overlayClean.projects[0].assignments.map(a => a.source),
-    ['antigravity-hook', 'codex-hook', undefined],
-  );
 
   const rejected = sanitizeAttempt({
     id: 't3-bad',
@@ -844,7 +730,7 @@ test('dashboard publish --worktree attaches linked-worktree worktreeKey only for
   assert.equal(byId.get('t5').worktreeKey, undefined);
 });
 
-test('staged dashboard snapshot includes passive linked worktrees without leaking paths or inflating activeCount', (t) => {
+test('dashboard snapshot includes passive linked worktrees without leaking paths or inflating activeCount', (t) => {
   const { json, project, scratch } = setup(t);
   const root = project('atlas');
   const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {
@@ -872,7 +758,7 @@ test('staged dashboard snapshot includes passive linked worktrees without leakin
     projects: [{ id: entry.id, observedAt: now, assignments: [] }],
   }));
 
-  const result = json('snapshot', '--observations', evidence, '--stage');
+  const result = json('snapshot', '--observations', evidence);
   const [proj] = result.snapshot.projects;
   assert.equal(proj.sources.worktrees, 'available');
   assert.equal(proj.worktrees.length, 1);
@@ -885,9 +771,7 @@ test('staged dashboard snapshot includes passive linked worktrees without leakin
   assert.deepEqual(result.snapshot.activeCount, { coverage: 'complete', verified: 0 });
   assert.deepEqual(result.snapshot.pools, []);
 
-  const html = readFileSync(join(result.sessionDir, 'content', 'dashboard.html'), 'utf8');
-  assert.equal(html.includes(linked), false, 'staged HTML must not leak raw linked worktree path');
-  assert.equal(html.includes(root), false, 'staged HTML must not leak raw repository path');
+  assert.equal(JSON.stringify(result.snapshot).includes(root), false);
   assert.equal(JSON.stringify(result.snapshot).includes(linked), false, 'snapshot JSON must not leak raw worktree path');
 });
 
@@ -943,8 +827,8 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
     assert.doesNotMatch(res.stdout, /SECRET_CLI_|cli-thread-|cli-run-/);
   }
 
-  // Every concurrent session survived without lost updates and integrates cleanly into snapshot + staged HTML.
-  const { snapshot, sessionDir } = json('snapshot', '--stage');
+  // Every concurrent session survived without lost updates and integrates cleanly into snapshot.
+  const { snapshot } = json('snapshot');
   const proj = snapshot.projects.find(item => item.id === entry.id);
   assert.equal(proj.sources.assignments, 'partial');
   assert.deepEqual(proj.activeCount, { coverage: 'incomplete', verified: 6 });
@@ -962,9 +846,9 @@ test('dashboard t3-publish CLI persists unbound sessions concurrently without lo
     assert.equal(task.worktreeKey, undefined);
     assert.equal(task.sequence, undefined);
   }
-  const stagedHtml = readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8');
-  assert.doesNotMatch(stagedHtml, /SECRET_CLI_|cli-thread-|cli-run-/);
-  assert.equal(stagedHtml.includes(root), false, 'staged HTML must never contain raw repository root path');
+  const snapshotText = JSON.stringify(snapshot);
+  assert.doesNotMatch(snapshotText, /SECRET_CLI_|cli-thread-|cli-run-/);
+  assert.equal(snapshotText.includes(root), false, 'snapshot JSON must never contain raw repository root path');
 
   // Lockfile cleaned up and invalid invocation returns exit code 2.
   const runHex = sha('upshot-t3-sessions-v1:' + entry.id).slice(0, 32);
@@ -1259,17 +1143,6 @@ test('mergeAttempt carries forward omitted descriptive and correlation fields wh
   }, now - 30_000, now);
   assert.equal(planAttempt.kind, 'plan');
   assert.equal(planAttempt.source, undefined, 'source is only allowed on kind: "session"');
-
-  const overlay = sanitizeOverlayEvidence({
-    version: 1,
-    observedAt: now,
-    projects: [{
-      id: 'proj-1',
-      observedAt: now,
-      assignments: [{ id: 'plan-task', attemptId: 'plan-att-1', state: 'started', kind: 'plan', title: 'Overlay plan' }],
-    }],
-  }, [{ id: 'proj-1', path: root, name: 'Carry' }], now);
-  assert.equal(overlay.projects[0].assignments[0].kind, 'plan');
 
   // Concise terminal update carries forward all omitted descriptive/correlation fields while explicit values win.
   const attempts = new Map();
@@ -1747,249 +1620,6 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
   assert.equal(combo.title, 'Combo slice');
   assert.equal(combo.modelId, 'model-a');
   assert.equal(combo.harness, 'harness-a');
-});
-
-async function startMockDashboardServer(sessionDir, { version, buildHash, ignoreStop = false, hangHealth = false } = {}) {
-  const key = randomBytes(32).toString('hex');
-  const stateDir = join(sessionDir, 'state');
-  const contentDir = join(sessionDir, 'content');
-  for (const dir of [sessionDir, stateDir, contentDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
-  let stopCalls = 0;
-  const server = http.createServer((req, res) => {
-    const reqUrl = new URL(req.url, 'http://localhost');
-    if (reqUrl.searchParams.get('key') !== key) {
-      res.writeHead(403);
-      res.end('Forbidden');
-      return;
-    }
-    if (req.method === 'GET' && reqUrl.pathname === '/__health') {
-      if (hangHealth) return;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'ok', port: server.address().port, upshot_version: version, build_hash: buildHash }));
-      return;
-    }
-    if (req.method === 'POST' && reqUrl.pathname === '/__stop') {
-      stopCalls += 1;
-      res.writeHead(202, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'stopping' }));
-      if (!ignoreStop) {
-        res.on('finish', () => {
-          rmSync(join(stateDir, 'server-info'), { force: true });
-          server.close();
-          server.closeAllConnections();
-        });
-      }
-      return;
-    }
-    res.writeHead(404);
-    res.end('Not found');
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
-  writeFileSync(join(stateDir, 'port'), `${port}\n`, { mode: 0o600 });
-  writeFileSync(join(stateDir, 'token'), `${key}\n`, { mode: 0o600 });
-  const info = {
-    type: 'server-started',
-    port,
-    host: '127.0.0.1',
-    url_host: 'localhost',
-    url: `http://localhost:${port}/?key=${key}`,
-    screen_dir: contentDir,
-    state_dir: stateDir,
-    session_dir: sessionDir,
-    idle_timeout_ms: 60000,
-    upshot_version: version,
-    build_hash: buildHash,
-  };
-  writeFileSync(join(stateDir, 'server-info'), `${JSON.stringify(info)}\n`, { mode: 0o600 });
-  return {
-    port,
-    key,
-    info,
-    get stopCalls() { return stopCalls; },
-    close: () => new Promise(resolve => {
-      server.close(() => resolve());
-      server.closeAllConnections();
-    }),
-  };
-}
-
-test('dashboard serve, status, and stop enforce pre-stage ordering, upgrade drifted servers, protect downgrades, and reject npx caches', { timeout: 25000 }, async (t) => {
-  const { command, json, project, scratch, home } = setup(t);
-  const canonicalHome = realpathSync.native(home);
-  const store = join(canonicalHome, '.upshot-dashboard');
-  const sessionDir = join(store, 'preview');
-  json('register', project('atlas'), '--name', 'Atlas');
-
-  // 1. Non-blocking status when server is not running.
-  const coldStatus = json('status');
-  assert.equal(coldStatus.running, false);
-  assert.equal(coldStatus.sessionDir, sessionDir);
-  assert.match(coldStatus.activeBuildHash, /^[a-f0-9]{16}$/);
-  assert.equal(coldStatus.runningVersion, null);
-  assert.equal(coldStatus.runningBuildHash, null);
-  assert.equal(coldStatus.stagedVersion, null);
-  assert.equal(coldStatus.stagedBuildHash, null);
-  assert.equal(coldStatus.versionDrift, false);
-  assert.equal(coldStatus.driftDirection, 'none');
-  assert.equal(Object.hasOwn(coldStatus, 'url'), false);
-
-  // 2. Missing start-server.cjs (simulating repo-pinned npx cache) exits with actionable error.
-  const npxRoot = join(scratch, 'npx-cache');
-  mkdirSync(npxRoot, { recursive: true });
-  await assert.rejects(() => dashboardStatus(store, { pluginRoot: npxRoot }), /active installed Upshot plugin root/i);
-  await assert.rejects(() => dashboardStop(store, { pluginRoot: npxRoot }), /active installed Upshot plugin root/i);
-  await assert.rejects(() => dashboardServe(store, { pluginRoot: npxRoot }), /active installed Upshot plugin root/i);
-
-  // 3. Refused non-loopback record leaves content/ and state/staged-meta.json untouched.
-  for (const dir of [sessionDir, join(sessionDir, 'state'), join(sessionDir, 'content')]) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-  }
-  const sentinelHtml = '<!doctype html><body>SENTINEL</body>';
-  const sentinelMeta = JSON.stringify({ version: 1, upshotVersion: '9.9.9', buildHash: 'ffffffffffffffff' });
-  writeFileSync(join(sessionDir, 'content', 'dashboard.html'), sentinelHtml, { mode: 0o600 });
-  writeFileSync(join(sessionDir, 'state', 'staged-meta.json'), sentinelMeta, { mode: 0o600 });
-  writeFileSync(
-    join(sessionDir, 'state', 'server-info'),
-    JSON.stringify({ host: '203.0.113.7', port: 4321, url: 'http://203.0.113.7:4321/?key=abc' }),
-    { mode: 0o600 },
-  );
-  const refusedServe = command('serve');
-  assert.equal(refusedServe.code, 1);
-  assert.equal(JSON.parse(refusedServe.stdout).status, 'refused');
-  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
-  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
-  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
-
-  // 4. Downgrade protection: newer running server skips staging, preserves files, emits downgrade_prevented: true.
-  const newerMock = await startMockDashboardServer(sessionDir, { version: '9.9.9', buildHash: 'eeeeeeeeeeeeeeee' });
-  t.after(() => newerMock.close());
-  const downgradeRes = await dashboardServe(store, {
-    stage: () => { throw new Error('stage must not run on downgrade'); },
-  });
-  assert.equal(downgradeRes.code, 0);
-  assert.equal(downgradeRes.output.downgrade_prevented, true);
-  assert.equal(newerMock.stopCalls, 0);
-  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
-  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
-  await newerMock.close();
-  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
-
-  // 4b. Busy newer (99.0.0) server holding start.lock that hangs /__health -> returns busy without clobbering staged files.
-  const busyMock = await startMockDashboardServer(sessionDir, {
-    version: '99.0.0',
-    buildHash: '9999999999999999',
-    hangHealth: true,
-  });
-  t.after(() => busyMock.close());
-  const lockPath = join(sessionDir, 'state', 'start.lock');
-  writeFileSync(lockPath, JSON.stringify({ pid: process.pid, instance_id: 'busy-test-lock' }) + '\n', { mode: 0o600 });
-  const busyRes = await dashboardServe(store, {
-    stage: () => { throw new Error('stage must not run when start.lock is active after /__health timeout'); },
-  });
-  assert.equal(busyRes.code, 1);
-  assert.equal(busyRes.output.status, 'busy');
-  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
-  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
-  rmSync(lockPath, { force: true });
-  await busyMock.close();
-  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
-
-  // 5. restart_timeout leaves content/ and state/staged-meta.json untouched.
-  const stuckMock = await startMockDashboardServer(sessionDir, {
-    version: '3.0.0',
-    buildHash: '1111111111111111',
-    ignoreStop: true,
-  });
-  t.after(() => stuckMock.close());
-  const timeoutRes = await dashboardServe(store, {
-    restartTimeoutMs: 250,
-    stage: () => { throw new Error('stage must not run on restart_timeout'); },
-  });
-  assert.equal(timeoutRes.code, 1);
-  assert.equal(timeoutRes.output.status, 'restart_timeout');
-  assert.equal(stuckMock.stopCalls, 1);
-  assert.equal(readFileSync(join(sessionDir, 'content', 'dashboard.html'), 'utf8'), sentinelHtml);
-  assert.equal(readFileSync(join(sessionDir, 'state', 'staged-meta.json'), 'utf8'), sentinelMeta);
-  await stuckMock.close();
-  rmSync(join(sessionDir, 'state', 'server-info'), { force: true });
-
-  // 6. Live CLI `dashboard serve` upgrades a same-SemVer-drifted server preserving port/key, updates staged-meta, status reports aligned, stop shuts down cleanly.
-  const driftedMock = await startMockDashboardServer(sessionDir, {
-    version: coldStatus.activeVersion,
-    buildHash: '0000000000000000',
-  });
-  t.after(() => driftedMock.close());
-
-  const serveChild = spawn(process.execPath, [cli, 'dashboard', 'serve'], {
-    cwd: scratch,
-    env: { ...process.env, HOME: canonicalHome, USERPROFILE: canonicalHome },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-  });
-  let serveOut = '';
-  let serveErr = '';
-  serveChild.stdout.on('data', chunk => { serveOut += chunk.toString('utf8'); });
-  serveChild.stderr.on('data', chunk => { serveErr += chunk.toString('utf8'); });
-  const serveClosed = new Promise(resolve => serveChild.once('close', resolve));
-  t.after(async () => {
-    if (serveChild.exitCode === null) {
-      command('stop');
-      await Promise.race([serveClosed, new Promise(r => setTimeout(r, 2000))]);
-      if (serveChild.exitCode === null) serveChild.kill('SIGTERM');
-    }
-  });
-
-  const startedInfo = await new Promise((resolve, reject) => {
-    const deadline = Date.now() + 8000;
-    const poll = () => {
-      if (serveChild.exitCode !== null) {
-        reject(new Error(`dashboard serve exited ${serveChild.exitCode}: ${serveErr || serveOut}`));
-        return;
-      }
-      for (const line of serveOut.split(/\r?\n/)) {
-        if (!line.trim()) continue;
-        try {
-          const parsed = JSON.parse(line);
-          if (parsed.type === 'server-started') {
-            resolve(parsed);
-            return;
-          }
-        } catch {
-          // ignore partial lines
-        }
-      }
-      if (Date.now() >= deadline) {
-        reject(new Error(`timed out waiting for dashboard serve: ${serveErr || serveOut}`));
-        return;
-      }
-      setTimeout(poll, 30);
-    };
-    poll();
-  });
-
-  assert.equal(driftedMock.stopCalls, 1);
-  assert.equal(startedInfo.port, driftedMock.port);
-  assert.equal(new URL(startedInfo.url).searchParams.get('key'), driftedMock.key);
-  assert.equal(startedInfo.upshot_version, coldStatus.activeVersion);
-  assert.equal(startedInfo.build_hash, coldStatus.activeBuildHash);
-
-  const liveStatus = json('status');
-  assert.equal(liveStatus.running, true);
-  assert.equal(liveStatus.versionDrift, false);
-  assert.equal(liveStatus.driftDirection, 'none');
-  assert.equal(liveStatus.runningVersion, coldStatus.activeVersion);
-  assert.equal(liveStatus.runningBuildHash, coldStatus.activeBuildHash);
-  assert.equal(liveStatus.stagedVersion, coldStatus.activeVersion);
-  assert.equal(liveStatus.stagedBuildHash, coldStatus.activeBuildHash);
-  assert.equal(liveStatus.url, startedInfo.url);
-
-  const stopped = json('stop');
-  assert.equal(stopped.status, 'stopping');
-  await serveClosed;
-
-  const afterStop = json('status');
-  assert.equal(afterStop.running, false);
 });
 
 test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, safety guards, and stripped-ZIP handling', (t) => {

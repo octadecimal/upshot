@@ -10,7 +10,10 @@ import { HOST, listenOnFreePort } from "../port/index.ts";
 import { Pairing } from "./pairing.ts";
 import { call, change, inspect, localNetwork, machine, type Network, PathCheck, reason, Refused } from "./tailscale.ts";
 
-const ruleSchema = machine.extend({ port: z.int().min(30000).max(39999) });
+// Keep saved ports below Linux's automatic range and apart from the PC listener.
+const FIRST_PORT = 30_000;
+const LAST_PORT = 32_767;
+const ruleSchema = machine.extend({ port: z.int().min(FIRST_PORT).max(LAST_PORT) });
 type Rule = z.infer<typeof ruleSchema>;
 const saved = ruleSchema.extend({ enabled: z.boolean(), collision: z.boolean().optional() }).or(z.literal("blocked"));
 type Saved = z.infer<typeof saved>;
@@ -189,7 +192,7 @@ export class Access {
     } else {
       if (check.occupied) throw new Refused(OCCUPIED);
       if (confirm === undefined) {
-        this.#preview = { dns, owner, action: "on", port: randomInt(30000, 40000) };
+        this.#preview = { dns, owner, action: "on", port: randomInt(FIRST_PORT, LAST_PORT + 1) };
         return;
       }
       const preview = this.#preview;

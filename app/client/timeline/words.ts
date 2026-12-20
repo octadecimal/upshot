@@ -1,5 +1,6 @@
+import { longDuration } from "../../shared/duration.ts";
 import type { Task } from "../../shared/project.ts";
-import { type Count, type Gap, isInside, isRunning, type Mark, MINUTE, type Phase, type Pin, type SliceNode, type Span, spanOf, type Tick, type TimeWindow, type WaitsFor } from "../../shared/timeline/index.ts";
+import { type Count, type Gap, isInside, isRunning, type Mark, MINUTE, type Phase, type Pin, type SliceNode, type Span, spanOf, type Tick, type TimeWindow, waitingLabel, type WaitsFor } from "../../shared/timeline/index.ts";
 
 export type Zone = "local" | "utc";
 
@@ -35,11 +36,7 @@ function moment(time: number, zone: Zone, withSeconds = false): string {
 
 /** How long something takes, in its two largest units. */
 export function duration(milliseconds: number): string {
-  const minutes = Math.floor(milliseconds / MINUTE);
-  if (minutes < 1) return "<1m";
-  const [days, hours, rest] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60];
-  if (days > 0) return `${String(days)}d ${String(hours)}h`;
-  return hours > 0 ? `${String(hours)}h ${String(rest).padStart(2, "0")}m` : `${String(rest)}m`;
+  return longDuration(milliseconds, true);
 }
 
 /** What the window shows. A live one ends at now, without the little that it shows after it. */
@@ -64,7 +61,7 @@ export function phaseWord(phase: Phase, waitsFor: WaitsFor): string {
     case "failed": return "Failed";
     case "merged": return "Merged";
     case "in-progress": return "In progress";
-    case "waiting": return waitsFor === "you" ? "Waiting on you" : waitsFor === "reply" ? "Reply not read yet" : "Waiting";
+    case "waiting": return waitsFor === null ? "Waiting" : waitingLabel(waitsFor);
   }
 }
 

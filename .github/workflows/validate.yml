@@ -79,6 +79,9 @@ jobs:
         if: needs.changes.outputs.docs_only == 'true'
         working-directory: app
         run: node --test tests/unit/blocks.test.ts
+      - name: Fetch the two dashboard builds for the upgrade and return journeys
+        if: needs.changes.outputs.docs_only != 'true'
+        run: git fetch --no-tags --depth=1 origin 4cfdd3251fd2bdcb899889b221eb2a9b5810c4fa 9b1707fad624582b5b13d6a48c3e429474d7f0e9
       - name: Dashboard app - every browser journey in Chromium, and the sign-in in Firefox
         if: runner.os == 'Linux' && needs.changes.outputs.docs_only != 'true'
         working-directory: app
@@ -140,6 +143,7 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}/sample-repo
         run: |
-          version=$(npx --yes "github:$UPSHOT_REPO#$UPSHOT_PIN" dashboard next --version)
+          version=$(npx --yes "github:$UPSHOT_REPO#$UPSHOT_PIN" dashboard --version)
           echo "$version"
-          [[ "$version" == "Upshot dashboard 4."* ]]
+          expected=$(node -p "require(process.env.GITHUB_WORKSPACE + '/package.json').version")
+          [[ "$version" == "Upshot dashboard $expected (build "* ]]

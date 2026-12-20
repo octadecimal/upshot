@@ -70,20 +70,16 @@ HELPERS: dict[str, Helper] = {
     "skills/upshot-plan/scripts/helper.js": Helper("preview", page_socket=True),
     "skills/upshot-plan/scripts/frame-template.html": Helper("preview"),
     "tools/upshot.mjs": Helper("plan tools"),
-    "tools/dashboard/api.mjs": Helper("plan tools"),
-    "tools/dashboard/build-hash.cjs": Helper("plan tools"),
     "tools/dashboard/capacity-store.mjs": Helper("plan tools"),
     "tools/dashboard/cli.mjs": Helper("plan tools"),
     "tools/dashboard/codex-capacity.mjs": Helper("plan tools"),
     "tools/dashboard/codex-hooks.mjs": Helper("plan tools"),
     "tools/dashboard/hooks-config.mjs": Helper("plan tools"),
-    "tools/dashboard/launcher.mjs": Helper("plan tools"),
     "tools/dashboard/observations.mjs": Helper("plan tools"),
     "tools/dashboard/plan-history.mjs": Helper("plan tools"),
     "tools/dashboard/plan-source.mjs": Helper("plan tools"),
     "tools/dashboard/registry.mjs": Helper("plan tools"),
     "tools/dashboard/snapshot.mjs": Helper("plan tools"),
-    "tools/dashboard/stage.mjs": Helper("plan tools"),
     "tools/dashboard/t3-reconciliation.mjs": Helper("plan tools"),
     "tools/dashboard/ui-prefs.mjs": Helper("plan tools"),
     "tools/dashboard/worktrees.mjs": Helper("plan tools"),
@@ -1213,15 +1209,14 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         settle(problems, run_step("plan tools: render the slice browser", command, env, sample,
                                   check=lambda view: None if 'id="slice-snapshot"' in view else "missing slice browser"))
         command = [
-            node, "--test", "tests/dashboard-api.test.mjs", "tests/dashboard-capacity-store.test.mjs",
+            node, "--test", "tests/dashboard-capacity-store.test.mjs",
             "tests/dashboard-integration.test.mjs", "tests/plan-history.test.mjs", "tests/t3-dashboard.test.mjs",
         ]
         settle(problems, run_step("plan tools: dashboard integration", command, env, ROOT))
         command = [
             node, "--test", "tests/work-dashboard.test.mjs", "tests/slice-view.test.mjs",
-            "tests/timeline-view.test.mjs", "tests/insights-settings.test.mjs",
         ]
-        settle(problems, run_step("plan tools: dashboard views", command, env, ROOT))
+        settle(problems, run_step("plan tools: snapshots and standalone slices", command, env, ROOT))
         settle(problems, *unreached_problems("plan tools", node_helpers("plan tools"), loaded_scripts(Path(folder))))
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     hook = manifest["hooks"]["SessionStart"][0]["hooks"][0]["command"]

@@ -39,12 +39,12 @@ export async function listenOnFreePort(
  * `127.0.0.1` to a second program while another one holds the same port for every address. The look opens a
  * connection, sends nothing and closes it. Only a refusal shows that nobody is there.
  */
-async function isAnswered(port: number): Promise<boolean> {
+export async function isAnswered(port: number, timeout = LOOK_DEADLINE): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();
   const socket = connect({ host: HOST, port });
   socket.on("connect", () => { resolve(true); });
   socket.on("error", (error) => { resolve(!("code" in error && error.code === "ECONNREFUSED")); });
-  const deadline = setTimeout(() => { resolve(true); }, LOOK_DEADLINE);
+  const deadline = setTimeout(() => { resolve(true); }, timeout);
   const answered = await promise;
   clearTimeout(deadline);
   socket.destroy();

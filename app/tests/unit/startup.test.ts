@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -16,7 +18,7 @@ import { runPython, runServer, type ToolResult } from "../../server/programs/ind
 import { CleanStop } from "../../server/stop/index.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { startupSchema } from "../../shared/startup.ts";
-import { build, BUILD_INFO, newHome, start } from "./fixtures.ts";
+import { build, BUILD_INFO, legacyRecord, newHome, start } from "./fixtures.ts";
 import { openStream } from "./stream-fixture.ts";
 
 // What the launcher and the login script need from a build besides the page.
@@ -345,4 +347,24 @@ test("a hand-over ends the open pages' streams before it looks at what starts at
   assert.equal((await command("/api/command/hand-over")).statusCode, 200);
   assert.equal(await running.stopped, EXIT_CODES.handedOver);
   assert.deepEqual(order, ["stream", "writes", "login"]);
+});
+
+test("startup enable changes nothing when 3.x refuses the stop", async () => {
+  const home = newHome();
+  const login = fakeEntry();
+  const old = createServer((_request, response) => { response.writeHead(403).end(); }).listen(0, "127.0.0.1");
+  await once(old, "listening");
+  try {
+    const address = old.address();
+    assert.ok(address !== null && typeof address !== "string");
+    legacyRecord(home, address.port);
+    const result = await startupCommand(["enable"], { home, folder: build, login });
+    assert.equal(result?.code, 1);
+    assert.match(result.stderr, /3.x/);
+    assert.deepEqual(login.added, []);
+    assert.equal(login.state, "off");
+    assert.ok(!existsSync(join(home, ".upshot-dashboard", "app")));
+  } finally {
+    old.close();
+  }
 });

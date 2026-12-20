@@ -416,3 +416,11 @@ test.describe("on a quiet day", () => {
     await expect(page.getByRole("main").getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
   });
 });
+
+test("a revision keeps the age of the wait and names when the words changed", async ({ page, demo }) => {
+  await page.goto(`${demo.address}/needs-you`);
+  const changed = page.getByRole("main").getByRole("link", { name: /largest upload/ });
+  await expect(changed).toContainText("41m");
+  await changed.click();
+  await expect(page.getByText(/changed the question 9m ago/)).toBeVisible();
+});

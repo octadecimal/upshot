@@ -154,7 +154,8 @@ report it and stop.
 
 From the recorded base, on the release branch:
 
-1. Bump every version file found in the audit.
+1. Bump every version file found in the audit. Then run `npm ci --ignore-scripts`
+   and `npm run build -- --dist` in `app/`. Include the rebuilt `dist/` in the release.
 2. Add the changelog entry in the repository's format, with the version, the
    date, and each change grouped by kind with its pull request.
 3. Apply the confirmed website and docs fixes in this same pull request. Do

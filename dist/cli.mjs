@@ -1,10 +1,10 @@
 import "./rolldown-runtime.mjs";
-import { C as strictObject, E as tuple, b as object, f as array, h as int, p as boolean, u as _enum, w as string, y as number } from "./zod.mjs";
+import { C as strictObject, E as tuple, b as number, f as array, h as int, p as boolean, u as _enum, v as literal, w as string, x as object } from "./zod.mjs";
 import { homedir } from "node:os";
-import { B as describeBuild, F as providerSchema, I as sliceRefSchema, L as textSchema, N as lineSchema, P as planNameSchema, a as describeReaderProblem, f as readerProviderSchema, i as READER_PROVIDERS, m as windowName, p as scopeSchema, r as pathCleaner, v as isRegistered, z as readBuildInfo } from "./builder.mjs";
-import { existsSync, rmSync } from "node:fs";
+import { A as readerProviderSchema, C as describeReaderProblem, F as lineSchema, H as describeBuild, I as planNameSchema, L as providerSchema, M as windowName, R as sliceRefSchema, S as READER_PROVIDERS, V as readBuildInfo, j as scopeSchema, r as pathCleaner, s as isRegistered, z as textSchema } from "./builder.mjs";
+import { existsSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
-import { $ as changeState, A as optionSchema, E as noLog, G as randomTextSchema, H as problemSchema, I as randomText, J as installBuild, K as sessionSchema, L as readIdentity, N as openDatabase, Q as tryEach, R as SERVER_STOPPING, V as TICKET_NAME, W as proofSchema, X as removeInstalled, Y as judge, Z as messagesOf, _ as storageRefusal, at as readRecord, c as Quota, dt as removeDemoHome, et as hasFailed, f as findCheckout, ft as openPrivateFolder, g as Refused, h as checkAnswerable, i as turnOn, it as readBuild, j as questionTextSchema, lt as createDemoHome, m as Inbox, n as loginEntry, nt as buildOf, p as planReader, r as readStartup, rt as nameOf$1, st as takeLock, t as describeUnavailable, tt as readState, ut as isDemoHome } from "./login.mjs";
+import { A as optionSchema, At as isDemoHome, Ct as nameOf$1, Dt as takeLock, E as noLog, I as phoneStatus, Mt as openPrivateFolder, N as openDatabase, Nt as readLegacyServer, Pt as removeFile, Q as isAnswered, St as buildOf, Tt as readRecord, _ as storageRefusal, _t as messagesOf, bt as hasFailed, c as Quota, ct as problemSchema, dt as randomTextSchema, f as findCheckout, ft as sessionSchema, g as Refused, gt as removeInstalled, h as checkAnswerable, ht as judge, i as turnOn, it as SERVER_STOPPING, j as questionTextSchema, jt as removeDemoHome, kt as createDemoHome, m as Inbox, mt as installBuild, n as loginEntry, nt as randomText, p as planReader, r as readStartup, rt as readIdentity, st as TICKET_NAME, t as describeUnavailable, ut as proofSchema, vt as tryEach, wt as readBuild, xt as readState, yt as changeState } from "./login.mjs";
 import { parseArgs } from "node:util";
 import { a as startServerProcess, s as EXIT_CODES, t as openBrowser } from "./programs.mjs";
 import { basename, join, resolve } from "node:path";
@@ -69,7 +69,13 @@ var Loopback = class {
 	close() {
 		this.#agent.destroy();
 	}
-	ask(method, path, { body, authorization } = {}) {
+	stopLegacy(key) {
+		return this.#send("POST", `/__stop?key=${encodeURIComponent(key)}`, {});
+	}
+	ask(method, path, question = {}) {
+		return this.#send(method, path, question);
+	}
+	#send(method, path, { body, authorization }) {
 		const { promise, resolve, reject } = Promise.withResolvers();
 		const payload = body === void 0 ? void 0 : JSON.stringify(body);
 		const call = request({
@@ -78,9 +84,9 @@ var Loopback = class {
 			method,
 			path,
 			agent: this.#agent,
-			signal: AbortSignal.timeout(DEADLINE),
+			signal: AbortSignal.timeout(path === "/api/command/phone" ? 1e4 : DEADLINE),
 			headers: {
-				origin: loopbackAddress(this.#port),
+				...path.startsWith("/api/") ? { origin: loopbackAddress(this.#port) } : {},
 				...payload === void 0 ? {} : {
 					"content-type": "application/json",
 					"content-length": Buffer.byteLength(payload)
@@ -156,11 +162,11 @@ async function findServer(home, lookAgain = true) {
 		address,
 		pid
 	};
-	const ask = async (method, path, schema) => {
+	const ask = async (method, path, schema, body = {}) => {
 		try {
 			const answer = await connection.ask(method, path, {
 				authorization: `Upshot-Command ${control}`,
-				...method === "POST" ? { body: {} } : {}
+				...method === "POST" ? { body } : {}
 			});
 			if (isStopping(answer)) throw new Stopping();
 			if (answer.status !== 200) throw new Error(`The dashboard's server refused ${path} with status ${String(answer.status)}.`);
@@ -177,7 +183,7 @@ async function findServer(home, lookAgain = true) {
 			address,
 			pid,
 			get: (path, schema) => ask("GET", path, schema),
-			tell: (path, schema) => ask("POST", path, schema)
+			tell: (path, schema, body) => ask("POST", path, schema, body)
 		}
 	};
 }
@@ -207,10 +213,13 @@ async function unlessStopping(request) {
 async function waitFor(deadline, look) {
 	const end = performance.now() + deadline;
 	for (;;) {
-		const result = await look();
+		const remaining = end - performance.now();
+		if (remaining <= 0) return null;
+		const result = await look(remaining);
 		if (result !== null) return result;
-		if (performance.now() >= end) return null;
-		await setTimeout$1(LOOK_AGAIN$1);
+		const left = end - performance.now();
+		if (left <= 0) return null;
+		await setTimeout$1(Math.min(LOOK_AGAIN$1, left));
 	}
 }
 async function hasStopped(home) {
@@ -323,19 +332,19 @@ function describeVerdict(verdict, plugin, own) {
 	switch (verdict) {
 		case "same":
 		case "newer": return null;
-		case "older": return `This plugin has the older version ${plugin.version}. To run that one instead: upshot dashboard next --replace`;
-		case "different": return `This plugin has another build of that version, ${plugin.build}. To run that one instead: upshot dashboard next --replace`;
+		case "older": return `This plugin has the older version ${plugin.version}. To run that one instead: upshot dashboard --replace`;
+		case "different": return `This plugin has another build of that version, ${plugin.build}. To run that one instead: upshot dashboard --replace`;
 		case "failed": return describeFailed(plugin, readState(own));
 	}
 }
 function describeFailed({ version, build }, { failed }) {
-	return `Version ${version} (build ${build}) kept crashing (${failed.find((failure) => failure.build === build)?.reason ?? "unknown"}), so it does not start again by itself. To try it once more: upshot dashboard next --retry`;
+	return `Version ${version} (build ${build}) kept crashing (${failed.find((failure) => failure.build === build)?.reason ?? "unknown"}), so it does not start again by itself. To try it once more: upshot dashboard --retry`;
 }
 function describeEnd(state, own) {
 	const current = state.current === null ? null : buildOf(state.current);
 	switch (state.ended?.reason) {
 		case "crashed": return current === null ? notStarted(null, own) : describeFailed(current, state);
-		case "damaged": return "The installed copy of the dashboard is damaged. To install it again: upshot dashboard next startup enable";
+		case "damaged": return "The installed copy of the dashboard is damaged. To install it again: upshot dashboard startup enable";
 		case "data-newer": return notStarted(EXIT_CODES.newer, own);
 		case "data-unreadable": return notStarted(EXIT_CODES.unreadable, own);
 		case "data-unsafe": return notStarted(EXIT_CODES.unsafe, own);
@@ -353,9 +362,58 @@ function notStarted(code, own) {
 	}
 }
 
-// cli/next/index.ts
+// cli/server/legacy.ts
+const record = object({
+	type: literal("server-started"),
+	host: literal("127.0.0.1"),
+	url_host: _enum(["localhost", "127.0.0.1"]),
+	port: int().min(1).max(65535),
+	url: string()
+});
+const stopping = object({ status: literal("stopping") });
+const INVALID = "The 3.x dashboard record at ~/.upshot-dashboard/preview/state/server-info is unreadable or invalid. After checking that the old dashboard is stopped, rename the record and try again. Nothing started.";
+const BUSY = "The 3.x dashboard may still be running. Stop it with the old plugin or restart this PC, then try again. Nothing started.";
+async function stopLegacy(home) {
+	let port;
+	let key;
+	try {
+		const text = readLegacyServer(home);
+		if (text === null) return null;
+		const info = record.parse(JSON.parse(text));
+		port = info.port;
+		key = new URL(info.url).searchParams.get("key") ?? "";
+		if (!/^[a-f0-9]{64}$/.test(key) || info.url !== `http://${info.url_host}:${String(port)}/?key=${key}`) return INVALID;
+	} catch {
+		return INVALID;
+	}
+	const connection = new Loopback(port);
+	try {
+		const answer = await connection.stopLegacy(key);
+		const accepted = stopping.safeParse(answer.body).success;
+		if (!accepted && [
+			200,
+			404,
+			405
+		].includes(answer.status)) return null;
+		if (answer.status !== 202 || !accepted) return BUSY;
+	} catch (error) {
+		return error instanceof NoAnswer && error.reason === "refused" ? null : BUSY;
+	} finally {
+		connection.close();
+	}
+	try {
+		return await waitFor(3e3, async (remaining) => {
+			if (readLegacyServer(home) !== null || await isAnswered(port, remaining)) return null;
+			return true;
+		}) ? null : BUSY;
+	} catch {
+		return BUSY;
+	}
+}
+
+// cli/dashboard/index.ts
 const ticketSchema = object({ ticket: randomTextSchema });
-const nextCommand = (args, context) => {
+const dashboardCommand = (args, context) => {
 	switch (args.join(" ")) {
 		case "status": return status$3(context);
 		case "stop": return stopServer(context);
@@ -386,6 +444,8 @@ function openWith(args, context) {
 	}, noOpen === true ? () => Promise.resolve(false) : openBrowser);
 }
 async function open$1(context, force, show) {
+	const problem = await stopLegacy(context.home);
+	if (problem !== null) return failed(problem);
 	const ready = await bringUp(context, {
 		force,
 		use: (server) => unlessGone(() => server.tell("/api/command/ticket", ticketSchema))
@@ -463,7 +523,7 @@ async function stop(context) {
 	const release = takeLock(openPrivateFolder(home, { create: true }));
 	if (release !== null) {
 		release();
-		removeDemoHome(home);
+		await removeDemoHome(home);
 		return succeeded(NOT_RUNNING);
 	}
 	const answer = await inDemo(["stop"], context, home).catch(() => null);
@@ -474,7 +534,7 @@ async function stop(context) {
 }
 const NOT_RUNNING = "The demo's server is not running.";
 async function inDemo(args, context, home) {
-	const result = await nextCommand(args, {
+	const result = await dashboardCommand(args, {
 		...context,
 		home
 	});
@@ -487,7 +547,26 @@ function demoHome({ home }) {
 }
 
 // cli/devices/index.ts
-const devicesCommand = () => null;
+const devicesCommand = (args, { home }) => {
+	const [action, flag, port] = args;
+	if (action !== "on" && action !== "off" && action !== "status") return null;
+	if (args.length !== 1 && (action === "status" || args.length !== 3 || flag !== "--confirm" || !/^3\d{4}$/.test(port ?? ""))) return null;
+	return findServer(home).then(async (found) => {
+		if (found.state !== "running") return failed("Open the dashboard on this PC before managing phone access.");
+		const status = await found.server.tell("/api/command/phone", phoneStatus, {
+			action,
+			...port ? { confirm: Number(port) } : {}
+		});
+		if (status.problem) return failed(status.problem);
+		if (status.change && action !== "status") {
+			const local = /127\.0\.0\.1:(\d+)/.exec(status.change)?.[1];
+			if (!local) return failed("Could not read the proposed change.");
+			const recovery = action === "on" ? "\nIf setup is interrupted or another program takes the device port, Upshot will remove its matching rule with\n" + status.change + " off" : "\nPhones disconnect on confirmation. Upshot retries removal until it can verify the rule is gone.";
+			return succeeded(`Review this change to Tailscale Serve before continuing. Use only a PC you trust.\n${status.change}${recovery}\nTo confirm, run upshot dashboard phone ${action} --confirm ${local}`);
+		}
+		return succeeded(status.online ? `Phone access is on. Open ${status.address ?? ""} on your private network.` : "Phone access is off.");
+	});
+};
 
 // cli/inbox/text.ts
 var WrongCall = class extends Error {};
@@ -762,7 +841,7 @@ function startSession(inbox, folder, provider) {
 	try {
 		inbox.addSession(session, key);
 	} catch (error) {
-		rmSync(folder.file(name), { force: true });
+		removeFile(folder.file(name));
 		throw error;
 	}
 	return {
@@ -781,7 +860,7 @@ function resumeSession(inbox, folder, path) {
 	};
 }
 function forgetOldSessions(inbox, folder) {
-	for (const id of inbox.forgetOldSessions()) rmSync(folder.file(nameOf(id)), { force: true });
+	for (const id of inbox.forgetOldSessions()) removeFile(folder.file(nameOf(id)));
 }
 function nameOf(id) {
 	return `inbox-${id}.key`;
@@ -1009,7 +1088,7 @@ const USAGE = `Usage: upshot quota status
        upshot quota disable <codex|claude|antigravity>
        upshot quota read [--max-age <seconds>] [--route <provider>:<model>]...
 
-\`upshot dashboard next quota\` takes the same words. \`--credits\` is for Claude only. \`--max-age\` is at most 3600, and 600
+\`upshot dashboard quota\` takes the same words. \`--credits\` is for Claude only. \`--max-age\` is at most 3600, and 600
 without it. \`read\` prints JSON for the routing selector.`;
 const NAMES = {
 	codex: "Codex",
@@ -1125,7 +1204,7 @@ async function enable$1(quota, provider, { scope, credits }) {
 }
 function status$1(quota) {
 	const { readers } = quota.settings();
-	const hint = "Turn one on with `upshot dashboard next quota enable <provider>`. Upshot then asks that provider's own program for its limits.";
+	const hint = "Turn one on with `upshot dashboard quota enable <provider>`. Upshot then asks that provider's own program for its limits.";
 	return succeeded([...readers.map((reader) => describe(quota, reader)), ...readers.some(({ state }) => state === "on") ? [] : [hint]].join("\n"));
 }
 function readerOf(quota, provider) {
@@ -1218,6 +1297,8 @@ const startupCommand = (args, context) => {
 	}
 };
 async function enable(context, force) {
+	const problem = await stopLegacy(context.home);
+	if (problem !== null) return failed(problem);
 	const own = openPrivateFolder(context.home, { create: true });
 	const entry = context.login ?? loginEntry(own, context.home);
 	if (entry.unavailable !== null) return failed(describeUnavailable(entry.unavailable));
@@ -1228,7 +1309,7 @@ async function enable(context, force) {
 	if (before === "older" || before === "different") return failed(`${describeBuild(running ?? {
 		...plugin,
 		ready: true
-	})} runs now, and this plugin has ${plugin.version} (build ${plugin.build}). Nothing was changed. To start this one at login instead: upshot dashboard next startup enable --replace`);
+	})} runs now, and this plugin has ${plugin.version} (build ${plugin.build}). Nothing was changed. To start this one at login instead: upshot dashboard startup enable --replace`);
 	const verdict = await turnOn(own, entry, context.folder, force);
 	if (verdict === "failed") return failed(`${describeVerdict(verdict, plugin, own) ?? ""}\nNothing was changed.`);
 	const ready = await bringUp(context, {
@@ -1240,7 +1321,7 @@ async function enable(context, force) {
 	return succeeded([
 		`Starting at login is on. ${describeBuild(ready.running)} runs at ${ready.running.address}/`,
 		describeVerdict(ready.verdict, plugin, own),
-		"It starts again after a crash. Open it from the Start menu, or with: upshot dashboard next"
+		"It starts again after a crash. Open it from the Start menu, or with: upshot dashboard"
 	].filter((line) => line !== null).join("\n"));
 }
 async function runningBuild(home) {
@@ -1269,7 +1350,7 @@ async function status(context) {
 }
 function describeStartup({ login, problem, installed, restarts, lastCrash, failedBuilds, ended }, runs) {
 	const lines = [LOGIN[login]];
-	if (problem !== null) lines.push(`${PROBLEMS[problem]} To repair it: upshot dashboard next startup enable`);
+	if (problem !== null) lines.push(`${PROBLEMS[problem]} To repair it: upshot dashboard startup enable`);
 	if (installed !== null) lines.push(`Installed: version ${installed.version} (build ${installed.build}).`);
 	if (!runs) lines.push("The server is not running.");
 	else lines.push(restarts ? "The server runs, and starts again after a crash." : "The server runs. It was started by hand, so it does not start again after a crash.");
@@ -1281,7 +1362,7 @@ function describeStartup({ login, problem, installed, restarts, lastCrash, faile
 const LOGIN = {
 	on: "Starting at login is on.",
 	off: "Starting at login is off.",
-	blocked: "Starting at login is turned off in Windows, under Settings > Apps > Startup. Turn it on there, or with: upshot dashboard next startup enable",
+	blocked: "Starting at login is turned off in Windows, under Settings > Apps > Startup. Turn it on there, or with: upshot dashboard startup enable",
 	broken: "Starting at login is on, and it cannot work."
 };
 const PROBLEMS = {
@@ -1301,13 +1382,47 @@ const ENDS = {
 
 // cli/index.ts
 const version = (args, { folder }) => args.length === 0 ? Promise.resolve(succeeded(describeBuild(readBuildInfo(folder)))) : null;
+async function dashboard(args, context) {
+	const serve = args[0] === "serve";
+	const words = serve ? args.slice(1) : args;
+	if (words[0] === "next") return failed("The preview ended. Use upshot dashboard.", 2);
+	for (const word of words) {
+		const flag = word.split("=")[0] ?? "";
+		if ([
+			"--project",
+			"--observations",
+			"--codex-capacity"
+		].includes(flag)) return failed(`${flag} is for JSON only. Use upshot dashboard snapshot ${flag} VALUE.`, 2);
+		if ([
+			"--stage",
+			"--allow-downgrade",
+			"--idle-timeout-minutes"
+		].includes(flag)) return failed(`${flag} was removed. Use upshot dashboard serve${flag === "--allow-downgrade" ? " --replace" : ""}.`, 2);
+	}
+	const synthetic = words.includes("--synthetic");
+	const demo = synthetic || words.includes("--demo");
+	const open = words.includes("--open");
+	const rest = words.filter((word) => ![
+		"--synthetic",
+		"--demo",
+		"--open"
+	].includes(word));
+	if (open && rest.includes("--no-open")) return failed("Choose --open or --no-open.", 2);
+	if ((serve || open) && rest.some((word) => !word.startsWith("--"))) return failed("Use upshot dashboard serve [--demo] [--open].", 2);
+	if (serve && !open && !rest.includes("--no-open")) rest.push("--no-open");
+	const result = await (demo ? demoCommand : dashboardCommand)(rest, context);
+	if (result === null) return failed(`${describeBuild(readBuildInfo(context.folder))} does not have \`upshot dashboard ${args.join(" ")}\`.`, 2);
+	return synthetic ? {
+		...result,
+		stderr: "Use --demo in place of --synthetic." + (result.stderr ? "\n" + result.stderr : "")
+	} : result;
+}
 const COMMANDS = [
-	["dashboard next --version", version],
-	["dashboard next quota", quotaCommand],
-	["dashboard next startup", startupCommand],
-	["dashboard next phone", devicesCommand],
-	["dashboard next --demo", demoCommand],
-	["dashboard next", nextCommand],
+	["dashboard --version", version],
+	["dashboard quota", quotaCommand],
+	["dashboard startup", startupCommand],
+	["dashboard phone", devicesCommand],
+	["dashboard", dashboard],
 	["inbox", inboxCommand],
 	["quota", quotaCommand]
 ];

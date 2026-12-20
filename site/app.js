@@ -74,31 +74,31 @@
     syncChecklist();
   }
 
-  /* 4. Command Center Dashboard Tour: 3s auto-cycle with cross-fade, stops on user click */
+  /* 4. Dashboard Tour: 3s auto-cycle with cross-fade, stops on user click */
   const DASH_META = {
     timeline: {
-      title: "Command Center · Timeline",
-      caption: "<strong>Timeline:</strong> Active slices pinned first, live shared capacity strip, and sticky routing inspector explaining why Astra took over independent review when Fable hit 0%."
+      title: "Dashboard · Timeline",
+      caption: "<strong>Timeline.</strong> Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it."
     },
     board: {
-      title: "Command Center · Board",
-      caption: "<strong>Board:</strong> Slices grouped into In progress, Authorized, Proposed, and Merged, with a docked inspector showing dependencies and readiness."
+      title: "Dashboard · Board",
+      caption: "<strong>Board.</strong> Atlas has three slices in progress. One needs an answer before the blocked retry work can proceed."
     },
     graph: {
-      title: "Command Center · Dependency Graph",
-      caption: "<strong>Dependency Graph:</strong> Live slice graph showing merged prerequisites in mint and waiting prerequisites in dashed amber."
+      title: "Dashboard · Dependency Graph",
+      caption: "<strong>Dependency Graph.</strong> Follow the merged prerequisite in purple and unfinished dependencies in dashed amber."
     },
     insights: {
-      title: "Command Center · Insights",
-      caption: "<strong>Insights:</strong> Opt-in local learning (non-overlapping 95% Wilson confidence intervals), merged routing policy, and curated host-by-role model profiles."
+      title: "Dashboard · Insights",
+      caption: "<strong>Insights.</strong> Compare first-try acceptance within each kind of work and see which routing rules apply."
     },
     settings: {
-      title: "Command Center · Settings",
-      caption: "<strong>Settings:</strong> Personal routing strategy, metered credit guards, local learning controls, live refresh defaults, and manual provider capacity readings."
+      title: "Dashboard · Settings",
+      caption: "<strong>Settings.</strong> Choose the default project view, whether to show merged slices and which time zone to use."
     },
     overview: {
-      title: "Command Center · All-projects Overview",
-      caption: "<strong>Overview:</strong> Only repositories you explicitly register appear here, highlighting active model allocation and any project waiting for human testing."
+      title: "Dashboard · All projects",
+      caption: "<strong>All projects.</strong> Three registered projects have seven running tasks. Relay needs a test of its key permissions."
     }
   };
 
