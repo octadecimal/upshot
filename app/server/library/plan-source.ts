@@ -396,6 +396,18 @@ function loadWorkingTreePlans(root: string): LoadedPlans | null {
   }
 }
 
+function workingTreePlansAbsent(root: string) {
+  try {
+    const docs = join(root, 'docs');
+    const docStat = lstatSync(docs, { throwIfNoEntry: false });
+    return !docStat || (docStat.isDirectory()
+      && !lstatSync(join(docs, 'plans.md'), { throwIfNoEntry: false })
+      && !lstatSync(join(docs, 'plans'), { throwIfNoEntry: false }));
+  } catch {
+    return false;
+  }
+}
+
 function resolveLocalHistoryAnchor(root: string, headOid: string): HistoryAnchor | null {
   const hasRemoteRef = readOptionalGitLine(
     root,
@@ -409,9 +421,9 @@ function resolveLocalHistoryAnchor(root: string, headOid: string): HistoryAnchor
 }
 
 /**
- * Load plans for a registered project root. When the root is a verified Git repository cleanly
- * behind its local remote-tracking default branch, read plans from that local Git ref without
- * network access or repository writes. Also returns a verified default-branch `historyAnchor`
+ * Load plans for a registered project root. Read from a verified local remote-tracking default
+ * branch when the checkout is cleanly behind or has no local plan paths and no plan changes.
+ * Git reads use no network access or repository writes. Also returns a verified `historyAnchor`
  * for passive Git plan-history inspection, or `null` when no verified default-branch commit exists.
  */
 export function loadProjectPlans(root: unknown, { gitRoot }: { gitRoot?: ReturnType<typeof inspectLocalGitRoot> } = {}): ProjectPlans {
@@ -444,34 +456,21 @@ export function loadProjectPlans(root: unknown, { gitRoot }: { gitRoot?: ReturnT
     return { loaded: loadWorkingTreePlans(root), sources: {}, historyAnchor: remoteHistoryAnchor };
   }
 
-  const ahead = counts.left;
   const behind = counts.right;
+  const defaultBranchBehind = resolved.onDefaultBranch && counts.left === 0;
 
-  if (!resolved.onDefaultBranch || ahead > 0 || !isPlansTreeClean(root)) {
-    return {
-      loaded: loadWorkingTreePlans(root),
-      sources: { plansCheckoutBehind: behind, plansBehindRef: resolved.shortRef },
-      historyAnchor: remoteHistoryAnchor,
-    };
-  }
-
-  const remote = readRemoteRefPlans(root, resolved.defaultOid);
-  if (remote.status === 'ok') {
-    return {
-      loaded: remote.loaded,
-      sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },
-      historyAnchor: remoteHistoryAnchor,
-    };
-  }
-  if (remote.status === 'refused') {
-    return { loaded: null, sources: {}, historyAnchor: null };
-  }
-  if (remote.status === 'missing') {
-    return {
-      loaded: null,
-      sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },
-      historyAnchor: remoteHistoryAnchor,
-    };
+  if ((defaultBranchBehind || workingTreePlansAbsent(root)) && isPlansTreeClean(root)) {
+    const remote = readRemoteRefPlans(root, resolved.defaultOid);
+    if (remote.status === 'refused') {
+      return { loaded: null, sources: {}, historyAnchor: null };
+    }
+    if (remote.status === 'ok' || (remote.status === 'missing' && defaultBranchBehind)) {
+      return {
+        loaded: remote.status === 'ok' ? remote.loaded : null,
+        sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },
+        historyAnchor: remoteHistoryAnchor,
+      };
+    }
   }
 
   return {
