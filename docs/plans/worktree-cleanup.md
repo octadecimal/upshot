@@ -142,6 +142,7 @@ Rules:
 
 - **Status:** merged in #285
 - **Merge:** on green
+- **Depends on:** Slice 1, Slice 3
 
 Connected Worktrees, Deliver, Plan, and Build to one
 [cleanup procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
