@@ -81,8 +81,9 @@ Rules:
   and verify exit of all owned services and children.
 - Before removal, check live jobs, process evidence and data ownership. Keep
   the tree for active or retained consumers, uncertain control or exit, and
-  protected data. Preserve files and refs after unmerged work unless discard
-  is separately authorized.
+  protected data. Report tree users discovered during removal inspection to
+  their owners and leave them outside the stop list. Preserve files and refs
+  after unmerged work unless discard is separately authorized.
 
 ### Slice 2: Inventory a repository without changing it
 

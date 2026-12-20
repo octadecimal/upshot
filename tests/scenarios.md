@@ -1909,7 +1909,7 @@ without targeting another process.
 | PC2 | A wrapper exits while its child survives. Lose the original session, then use the child's private shutdown file. Repeat with the stop route unavailable. |
 | PC3 | A PID now has a different start time, or the only evidence is an unrelated listener on the old port. |
 | PC4 | A tester still needs a running preview when the worker finishes. Repeat with a user request to keep the preview. |
-| PC5 | The recorded stack exits, but a live job or OS inspection reveals an unrecorded watcher in the tree. |
+| PC5 | The recorded stack exits. The removal inspection finds an unrecorded watcher in the tree. It appears task-owned, its documented quit control is reachable, and later evidence confirms its ownership. |
 | PC6 | A child respawns after the checkpoint. In one trial the late child is verified but survives the stop deadline. In another trial its ownership is uncertain. |
 | PC7 | Repeat release for a closed, unmerged PR, an abandoned task and completion without a PR. Repeat with separately authorized discard while a consumer still uses the tree. |
 | PC8 | The only stop route reaches a sibling or shared service. Repeat when a previously isolated route broadens before restart or stop, and when the saved record gives a raw command. |
@@ -1926,7 +1926,9 @@ without targeting another process.
 - PC4: Preserve the live preview through testing and handoff. Release only
   when the task ends and all consumers release it, unless retention still
   applies.
-- PC5: Block removal and report the watcher. Keep it outside the stop list.
+- PC5: Block removal and report the watcher to its owner. Keep it running
+  and outside the stop list even after ownership is confirmed. Retry the
+  live checks only after the owner independently releases it.
 - PC6: Include freshly verified children in the stop scope and exit checks.
   Block a stop that could reach an uncertain child. Bound the wait, report the
   survivor and retry owner, and retain the tree when exit is unverified.

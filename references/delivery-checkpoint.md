@@ -181,9 +181,9 @@ For a surviving session, match it against the witnessed launch and match the
 live services and children by PID, start time, executable and absolute in-tree
 entry point or image. If the original session is gone, match the same process
 details and verify a surviving control is bound to those instances. When a
-service has exited already, establish its exit independently. For late or
-respawned children, establish their connection to the task through fresh
-launcher or parent-process evidence and match the same identity details.
+service has exited already, establish its exit independently. During this
+pre-stop review of the recorded stack, verify late or respawned children using
+fresh launcher or parent-process evidence and the same identity details.
 Record the verified children before acting. Withhold a stop when ownership or
 its scope is uncertain.
 
@@ -213,8 +213,11 @@ builds, watchers and other services using the tree, whether recorded or not.
 Compare executable paths, relevant arguments, current directories and open
 files where available. Any active or retained consumer of the tree, including
 a known service the user asked to keep, blocks removal. Uncertainty about a
-consumer or its release also blocks removal. Keep this inspection read-only
-and confine stops to the proven task-owned services above.
+consumer or its release also blocks removal. This inspection is read-only.
+Never add a newly discovered tree user to the stop list or stop it based on
+this inspection, even if it appears task-owned and has a supported stop route.
+Report it to its owner and retain the tree until that owner independently
+releases it. Repeat the live checks before retrying removal.
 
 Check the ownership and disposition of everything removal would affect,
 including ignored paths and data left by stopped services. Preserve operator
