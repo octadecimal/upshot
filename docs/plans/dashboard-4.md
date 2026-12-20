@@ -997,55 +997,40 @@ Rules:
 
 ### Slice 16: Phone access and pairing
 
-- **Status:** in progress
+- **Status:** merged in #265
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 11
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/244
-(cd8c24eb8c93cf4744823daa5807b603e6ad9c14) on 2026-12-19.
+A member can turn on phone access from the PC, check the private HTTPS path,
+pair a named phone with a one-use code and remove it in Settings. The phone
+gets live changes, installation help and a way back when a code has expired.
 
-Mockup: [Phone and desktop study](mockups/dashboard-4/5.html), Devices, pairing,
-the expired code and removal
+Rules:
 
-**Outcome** A member can pair a phone over their own Tailscale network, use the
-dashboard there, and remove the phone at any time.
-
-The slice covers:
-
-- The device listener and its route list, as [Security model](#security-model)
-  describes, and `dashboard next phone on`, `off` and `status`.
-- Turning access on, from the PC only. Upshot shows the exact change first, then
-  runs a fixed `tailscale serve` command for one HTTPS port. It reads the current
-  settings, refuses a port already in use, and never runs Funnel or a reset. Turning
-  access off removes only that port. When Tailscale is missing, signed out, has no
-  HTTPS names, or runs this PC as a tagged device with no owner, the page says which,
-  and the PC app works as before.
-- **A check of the real path.** Before access counts as on, the server requests its own
-  Tailscale address once and reads what arrived at the device listener. Tailscale
-  1.106.4's source keeps the original `Host` and adds the login, but its
-  documentation does not promise the first. If the name, the login or the proof is
-  wrong, access stays off and the page shows what was expected and what came. `phone
-  status` runs the check again.
-- The Funnel check in the threat table. A failed check retries after 5 and 15 seconds,
-  then each minute, with the reason in Settings.
-- Pairing with the rules in the threat table, a name for the phone, its token, and a
-  list with last-seen times. Only the latest code works.
-- Removal with confirmation. It ends the phone's stream within a second, and the
-  phone deletes its stored data when it is told.
-- The QR code of the address only, drawn locally (design choice 7).
-- The Devices section in Settings, and install hints for iPhone and Android in plain
-  words.
-
-**Verify** A fake `tailscale` program covers every state: missing, signed out, tagged,
-port used, denied, Funnel on, a name change, a status that hangs and one that cannot
-be read. A stand-in for Serve forwards with the right name, with a changed `Host` and
-without a login, and the check passes only the first. Tests guess codes past the
-limit, reuse a code, race two phones for one, pair with no active code, use a removed,
-an expired and a PC token on the device listener, send another user's login, no login
-and a Funnel mark, forge the right login without a token, and request every PC-only
-route. All are refused. A journey pairs, receives a live update, is removed, and shows
-the signed-out page. Logs and URLs hold no code or token. No test changes real
-Tailscale settings.
+- Both listeners bind loopback. The PC requires its exact numeric host, rejects
+  forwarded headers and keeps its tickets, tokens and command key to itself.
+  Only the PC can manage Serve, issue codes, remove phones or change settings.
+- A route defaults to the PC. To share it, register a session route with
+  `audience: "pc-and-phone"` and test both listeners. The device listener checks
+  the exact HTTPS host, owner's Serve login, absence of a Funnel mark, browser
+  origin and fetch site, then its own token. Only page files, proof and pairing
+  skip the token. Proof signs the phone's HTTPS origin.
+- Show the fixed change before running it through the program runner. Use only
+  private Serve port 8443 and remove only the matching rule. Check the name,
+  owner, Serve settings and signed path before opening access and every minute.
+  Missing, late, public or unreadable status closes access. Retry after 5 and
+  15 seconds, then every minute. Use stand-ins and temporary homes in tests.
+- Record the rule before asking Serve to add it. A confirmed off persists and
+  closes access locally even if Serve is unavailable. Retry interrupted setup
+  cleanup and removal across restarts. Remove only the exact forwarding rule
+  under the original name and login. Warn when it might remain. A collision
+  on the saved device port revokes all phones, triggers removal and keeps the
+  reason visible until the person turns access on again.
+- Only the PC sees the devices section, including optional `phone` and `pairing`.
+  Draw the address alone in the QR code. One code works once within two minutes,
+  until replaced or cancelled by five wrong guesses. Store only phone token hashes.
+  End sessions after 30 idle days or immediately on removal, including open streams.
+  A phone clears its data when told. Keep credentials and addresses out of logs.
 
 ### Slice 17: Cutover to the new dashboard
 

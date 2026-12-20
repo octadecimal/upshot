@@ -18,8 +18,21 @@ export const serverSectionSchema = z.object({
 });
 export type ServerSection = z.infer<typeof serverSectionSchema>;
 
+export const pairingSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("active"), code: z.string().length(6), expires: timeSchema }),
+  z.object({ kind: z.literal("paired"), name: lineSchema(60) }),
+  z.object({ kind: z.enum(["idle", "expired", "cancelled"]) }),
+]);
+export const pairRequest = z.strictObject({ name: lineSchema(60), code: z.string().max(64) });
+export const phoneStatus = z.object({
+  enabled: z.boolean(), online: z.boolean(), address: z.string().nullable(), problem: z.string().nullable(),
+  change: z.string().nullable(),
+});
+
 /** The section `devices`, which only the PC sees. */
 export const devicesSectionSchema = z.object({
+  phone: phoneStatus.optional(),
+  pairing: pairingSchema.optional(),
   devices: z.array(z.object({
     id: hashSchema,
     name: lineSchema(60),

@@ -1,8 +1,6 @@
 # Privacy policy
 
-Last changed: December 19, 2026 (UTC), for the 4.0 preview: its live data, the demo, the quota readings, the
-plans that you read, what the Timeline keeps in the page's address, its questions, replies, comments and
-drafts, its settings and insights, and starting it at login.
+Last changed: December 20, 2026 (UTC), for phone access in the 4.0 dashboard.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -644,14 +642,14 @@ Each part below says what the preview does with your data once that part exists.
   The server runs until you run `upshot dashboard next stop` or the PC shuts down.
   It answers only at `127.0.0.1`, which other machines cannot reach. Before it takes a
   port, it opens one connection to that port on your own PC to see whether another
-  program is there. It sends nothing over it, and it makes no other connection.
+  program is there. It sends nothing over it. With phone access on, it also checks its own HTTPS address below.
   - **On disk.** `~/.upshot-dashboard/app/` holds a private key that proves the server
     is yours, the port, process number and command key of the running server, a lock
     file, an empty folder that programs start in, and a log. The log holds times, event
     names and error codes, and starts again at 1 MB. It holds no address, key or text.
   - **In your browser.** The page keeps a random sign-in token and the server's public
     key in the browser's storage for its address. It sets no cookie. The server keeps
-    only a hash of the token, in memory, so every sign-in ends when the server stops,
+    only a hash of the PC token, in memory, so every PC sign-in ends when the server stops,
     after 30 days, or with `upshot dashboard next sign-out`. `Sign out` on the page
     deletes everything the page stored.
   - **Who can read it.** Another program that runs as you can read these files, as it can
@@ -682,8 +680,8 @@ Each part below says what the preview does with your data once that part exists.
     While a tab is open it also keeps how far you scrolled on each screen and in each plan, in
     that tab's session storage. Closing the tab deletes that, and `Sign out` does not.
   - **As an app.** The page can be installed as an app. The build also holds a service worker, which
-    keeps the app's own files in a browser and never an answer of the server. This PC's server
-    does not give it out, so nothing uses it until phone access exists.
+    keeps the app's own files in a browser and never an answer of the server. Only the paired-device listener
+    gives it out. The PC page has no service worker.
 - **The demo.** `upshot dashboard next --demo` starts a second server over invented projects. It
   reads none of your projects and runs no provider's program. Its home is a new temporary
   folder named `upshot-demo-…`, which is deleted when you run
@@ -789,7 +787,33 @@ Each part below says what the preview does with your data once that part exists.
     copy is left alone, with everything behind it. Run the command before you
     remove the plugin. Afterwards you can turn the entry off under Settings > Apps > Startup,
     and delete the shortcut and the folder.
-- **Phone access.** Not in the preview yet.
+- **Phone access.** This is off until you turn it on from the PC. Use it only on a PC
+  whose other users you trust. While Upshot is stopped someone else could take the port
+  and serve a page that reads your browser’s sign-in.
+  - **Tailscale.** When you ask, Upshot runs `tailscale status --json` and
+    `tailscale serve status --json` locally to check the PC’s owner, HTTPS name, port
+    and public access. After you confirm the command, it uses Serve to forward private
+    HTTPS port 8443 to a separate loopback listener. Confirming off closes access on
+    the PC even if Tailscale is unavailable. Upshot records the rule before setup
+    and retries removal after interrupted setup or shutdown, also after a restart.
+    It removes only the exact rule under the same name and login. If another program
+    takes the device port, Upshot revokes all pairings, remembers why it turned off
+    and tries to remove the rule. Until removal succeeds, Serve may still forward
+    traffic to that program. Check port 8443 in Tailscale before opening the phone
+    page. A rule under an old name may need manual removal. Upshot never turns on Funnel.
+  - **What leaves the PC.** The server sends a random challenge to its own Tailscale
+    HTTPS name on port 8443 at `/api/proof`. It checks the forwarded host, login and
+    signed answer. It checks access at startup, every minute, when you ask and on retries.
+    The QR code is made locally from the address alone. The code you enter travels in
+    the request body. Phones signed in as the owner can read dashboard data and plan
+    text, reply and comment. They cannot manage settings, devices or provider access.
+  - **What stays.** The private database holds the PC’s Tailscale name and login,
+    forwarding port, device names, random IDs, pairing and last-use times and hashes
+    of phone tokens. A code lasts two minutes in memory and works once. A phone keeps
+    its own token in browser storage. It expires after 30 days without use. Removal
+    deletes the device record, ends its stream and clears saved data and drafts when
+    the phone next hears from the server. A disconnected phone cannot be wiped remotely.
+    Replies already sent keep the device name.
 
 ## Contact
 

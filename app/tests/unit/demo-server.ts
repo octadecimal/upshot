@@ -12,7 +12,8 @@ import { type Log, noLog } from "../../server/log/index.ts";
 import { HOST } from "../../server/port/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
-import type { Audience, Section } from "../../shared/sections.ts";
+import type { Network } from "../../server/devices/index.ts";
+import type { Section } from "../../shared/sections.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
 
 export interface DemoServer {
@@ -33,8 +34,7 @@ export interface DemoServerOptions {
   scenario?: DemoScenario;
   /** `false` lets the clock run in the page, as it does over real data. */
   isDemo?: boolean;
-  /** `phone` gives the page that the device listener gives. Everything else stays the PC's. */
-  listener?: Audience;
+  network?: Network;
   /** Keep these to start the same server again, as a paired phone finds it. */
   port?: number;
   identity?: Identity;
@@ -44,13 +44,13 @@ export interface DemoServerOptions {
 
 /** A server over invented data in this process, so that a test can change a section and end a session. */
 export async function startDemoServer(options: DemoServerOptions): Promise<DemoServer> {
-  const { home, folder, scenario = "busy", isDemo = true, listener = "pc", port = 0, identity = new Identity(), sessions = new PcSessions(), log = noLog } = options;
+  const { home, folder, scenario = "busy", isDemo = true, port = 0, identity = new Identity(), sessions = new PcSessions(), log = noLog } = options;
   mkdirSync(home, { recursive: true });
   const { build, version } = readBuildInfo(folder);
   const data = { ...openDemoCore({ home, build, version, scenario }), isDemo };
   const stop = new CleanStop();
   stop.add("database", data.close);
-  const server = createServer({ folder, data, identity, sessions, stop, log, listener, run: runOf(data), now: data.now });
+  const server = createServer({ folder, data, identity, sessions, stop, log, ...(options.network ? { network: options.network } : {}), run: runOf(data), now: data.now });
   const address = await server.listen({ host: HOST, port });
   let stopping: Promise<void> | undefined;
   return {

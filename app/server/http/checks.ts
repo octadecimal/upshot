@@ -10,6 +10,12 @@ import { Problem } from "./problem.ts";
 export interface Checks {
   /** The one address this listener answers to, such as `http://127.0.0.1:4000`, or null before it listens. */
   address: () => string | null;
+  phone?: {
+    owner: string;
+    paired: { readonly state: { kind: string } };
+    ready: () => boolean;
+    observe: (marker: string | undefined, host: string | undefined, login: string | undefined) => void;
+  };
   sessions: Pick<PcSessions, "find">;
   /** Whether a stop began. From then on the server takes no new work. */
   stopping: () => boolean;
@@ -45,9 +51,18 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
   server.addHook("onRequest", async (request, reply) => {
     reply.headers(SECURITY_HEADERS);
     const address = checks.address();
+    const { phone } = checks;
+    const login = request.headers["tailscale-user-login"];
+    const marker = request.headers["x-upshot-check"];
+    if (phone && request.url === "/api/proof") phone.observe(typeof marker === "string" ? marker : undefined, request.headers.host, typeof login === "string" ? login : undefined);
     if (address === null || !isOwnHost(request, address)) return reply.code(421).send();
-    checkOrigin(request, address);
+    if (phone) {
+      if (!phone.owner || login !== phone.owner || request.headers["tailscale-funnel-request"] !== undefined) return reply.code(403).send();
+      if (!phone.ready() && request.url !== "/api/proof") return reply.code(503).send();
+    }
+    checkOrigin(request, address, phone !== undefined);
     if (checks.stopping()) throw new Problem(503, SERVER_STOPPING, "The dashboard's server is stopping. Open the dashboard again in a moment.");
+    if (phone && request.routeOptions.url === "/api/pair" && phone.paired.state.kind !== "active") return reply.code(404).send();
     if (!READS.has(request.method) && !isJson(request)) throw new Problem(415, "json-only", "This server accepts only JSON.");
     if (!isPage(request)) checkAccess(request, checks);
     return undefined;
@@ -61,7 +76,7 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
 
 /** Another name for this machine can belong to an outside page, so a request under one learns nothing at all. */
 function isOwnHost(request: FastifyRequest, address: string | null): boolean {
-  return `http://${request.headers.host ?? ""}` === address;
+  return `${address?.startsWith("https://") ? "https" : "http"}://${request.headers.host ?? ""}` === address;
 }
 
 /** Answers an address that cannot be read. Fastify refuses one before any check can run. */
@@ -91,9 +106,9 @@ function frameworkProblem(error: unknown): Problem {
  * Refuses what another site or a proxy sent. A browser names the page's site in `Origin` on every write, and
  * in `Sec-Fetch-Site` on every request. Upshot's commands send their own `Origin`.
  */
-function checkOrigin(request: FastifyRequest, address: string): void {
+function checkOrigin(request: FastifyRequest, address: string, phone: boolean): void {
   const { headers } = request;
-  if (Object.keys(headers).some((name) => FORWARDED.test(name))) {
+  if (!phone && Object.keys(headers).some((name) => FORWARDED.test(name))) {
     throw new Problem(403, "forwarded", "This address does not accept forwarded requests.");
   }
   const { origin, "sec-fetch-site": site } = headers;

@@ -61,7 +61,7 @@ async function until(done: () => boolean, what: string): Promise<void> {
 
 const ABSENT = [
   ["dashboard", "next", "--version", "more"], ["dashboard", "next", "other"], ["dashboard", "next", "stop", "more"], ["dashboard", "next", "startup", "other"],
-  ["dashboard", "next", "phone", "on"], ["inbox", "other"],
+  ["dashboard", "next", "phone", "other"], ["inbox", "other"],
 ];
 for (const args of ABSENT) {
   test(`a command that the build lacks says so: ${args.join(" ")}`, async () => {
