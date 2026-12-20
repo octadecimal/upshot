@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { useConnection, useDataTime, useInbox, useNow, useOldProjects, useOverview, useProjects } from "../data/index.ts";
+import { useInbox, useIsConnected, useLastContact, useNow, useOldProjects, useOverview, useProjects } from "../data/index.ts";
 import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { PanelRow, QuietCard, WorkRow } from "./rows.tsx";
@@ -24,9 +24,11 @@ function useIsComplete({ gaps, unconfirmed }: RunningWork, projectId: string | n
 }
 
 export function useCachedTime(): string | null {
-  const isAway = useConnection() === "unreachable";
-  const time = clockTime(useDataTime(), useNow());
-  return isAway ? time : null;
+  const isConnected = useIsConnected();
+  const overview = useOverview();
+  const contact = useLastContact();
+  const now = useNow();
+  return isConnected || overview === null || contact === null ? null : clockTime(contact, now);
 }
 
 function emptyTitle(isCertain: boolean, cachedAt: string | null): string {
@@ -84,7 +86,8 @@ function Missing({ work: { gaps, unconfirmed }, projectId }: { work: RunningWork
   const old = useOld(projectId);
   const now = useNow();
   const cachedAt = useCachedTime();
-  const partial = names.format(gaps.filter(({ sources }) => sources?.assignments === "partial" && sources.assignmentsReadFailed !== true).map(({ name }) => name));
+  const partial = names.format(gaps.filter(({ sources }) => sources !== null && sources.assignmentsReadFailed !== true
+    && (sources.assignments === "partial" || sources.assignments === "available")).map(({ name }) => name));
   const unavailable = names.format(gaps.filter(({ sources }) => sources === null).map(({ name }) => name));
   const absent = names.format(gaps.filter(({ sources }) => sources?.assignments === "unavailable" && sources.assignmentsReadFailed !== true).map(({ name }) => name));
   const failed = names.format(gaps.filter(({ sources }) => sources?.assignmentsReadFailed === true).map(({ name }) => name));
@@ -97,8 +100,9 @@ function Missing({ work: { gaps, unconfirmed }, projectId }: { work: RunningWork
       {unavailable === "" ? null : <p><b className="text-amber">Project unavailable:</b> {unavailable}. Tasks for these projects are missing.</p>}
       {partial === "" ? null : <p>{partial}. Only reported tasks are shown.</p>}
       {absent === "" ? null : <p>No task reports from {absent}.</p>}
-      {gaps.map(({ id, name, sources }) => sources?.assignments === "stale" && sources.assignmentsObservedAt !== null
-        ? <p key={id}>Last task report from {name} at {clockTime(Date.parse(sources.assignmentsObservedAt), now)}.</p>
+      {gaps.map(({ id, name, sources }) => sources?.assignments === "stale"
+        ? <p key={id}>{sources.assignmentsObservedAt === null ? `Task reports from ${name} are out of date.`
+          : `Last task report from ${name} at ${clockTime(Date.parse(sources.assignmentsObservedAt), now)}.`}</p>
         : null)}
       {failed === "" ? null : <p>Some task reports from {failed} could not be read.</p>}
       {unconfirmed === 0 ? null : (

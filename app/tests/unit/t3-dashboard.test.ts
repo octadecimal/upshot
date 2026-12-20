@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -414,6 +414,22 @@ test('reconcileT3Observations with includeUnbound emits active and terminal ad-h
   ]) {
     assert.equal(serialized.includes(forbidden), false, `serialized output leaked: ${forbidden}`);
   }
+
+  const folder = join(registry.store, 'observations', entry.id);
+  const rejected = '9ec7897c-ff0a-4786-be4b-cc8a12a5765a.json';
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  writeFileSync(join(folder, rejected), 'private rejected report', { mode: 0o600 });
+  const failedRead = present(reconcileT3Observations(registry, input, now).projects[0]);
+  assert.equal(failedRead.observedAt, null);
+  assert.equal(failedRead.assignmentsReadFailed, true);
+  assert.deepEqual(failedRead.assignments, []);
+
+  const mixed = reconcileT3Observations(registry, input, now, { includeUnbound: true });
+  const report = present(buildDashboardSnapshot([entry], mixed, undefined, now).projects[0]);
+  assert.equal(report.sources.assignmentsReadFailed, true);
+  assert.equal(report.activeCount.verified, 2);
+  assert.ok(!JSON.stringify({ mixed, report }).includes(rejected));
+  assert.ok(!JSON.stringify({ mixed, report }).includes('private rejected report'));
 });
 
 test('unbound discovery excludes bound runs, waiting bound coordinators, and represented subagent parents, while emitting post-bound ad-hoc runs', t => {

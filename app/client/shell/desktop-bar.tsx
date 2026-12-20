@@ -5,9 +5,9 @@ import { findVersion } from "../../shared/plan.ts";
 import { useInbox, useIsConnected, useOverview, useProject, useProjects, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
-import { RunningPanel, useCachedTime } from "../running/index.tsx";
+import { RunningPanel } from "../running/index.tsx";
 import { Icon, iconButtonClass, LiveDot, Popover, Tab, Tabs } from "../ui/index.ts";
-import { runningCount } from "./counts.ts";
+import { useRunningCount } from "./counts.ts";
 
 const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
 
@@ -131,22 +131,21 @@ function NeedsYouLink({ isCurrent }: { isCurrent: boolean }) {
 }
 
 function Running() {
-  const { text, words, isSome } = runningCount(useOverview());
+  const { text, words, label, isCached, isSome } = useRunningCount();
   const isConnected = useIsConnected();
-  const cachedAt = useCachedTime();
   return (
     <Popover
       button={(
         <>
-          <LiveDot isLive={isSome && isConnected} />
-          <span className="sr-only">{words}{cachedAt === null ? "" : ` at ${cachedAt}`}</span>
-          <span aria-hidden="true" className="inline-flex gap-1.75"><b className="font-mono font-semibold text-ink">{text}</b><span className={cachedAt === null ? "compact:hidden" : ""}>{cachedAt === null ? "running" : `at ${cachedAt}`}</span></span>
+          <LiveDot isLive={isSome && isConnected && !isCached} />
+          <span className="sr-only">{words}</span>
+          <span aria-hidden="true" className="inline-flex gap-1.75"><b className="font-mono font-semibold text-ink">{text}</b><span className={isCached ? "" : "compact:hidden"}>{label}</span></span>
         </>
       )}
       buttonClass={bare}
       label="Running tasks"
     >
-      <h2 className="label">{cachedAt === null ? "Running now" : `Running at ${cachedAt}`}</h2>
+      <h2 className="label">{isCached ? `Running ${label === "cached" ? "with cached data" : label}` : "Running now"}</h2>
       <RunningPanel />
     </Popover>
   );

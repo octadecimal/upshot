@@ -508,8 +508,11 @@ function readProject(store: string, projectId: string, now: number) {
   let observedAt: number | null = null;
   let assignmentsReadFailed = false;
   for (const name of names) {
-    // Publication may briefly leave a lock or a pending atomic write beside its report.
-    if (name.endsWith('.lock') || name.endsWith('.tmp')) continue;
+    // Publication may briefly leave a lock, reclaimed lock or pending write beside its report.
+    const [runId, lock, reclaimId, extension] = name.split('.');
+    const reclaimedLock = runId !== undefined && runIdPattern.test(runId) && lock === 'lock'
+      && reclaimId !== undefined && runIdPattern.test(reclaimId) && extension === 'stale' && name === `${runId}.lock.${reclaimId}.stale`;
+    if (name.endsWith('.lock') || name.endsWith('.tmp') || reclaimedLock) continue;
     try {
       const run = filePattern.test(name) ? readRun(join(directory, name), projectId, name.slice(0, -5), now) : undefined;
       if (!run) {

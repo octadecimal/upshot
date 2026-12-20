@@ -111,15 +111,19 @@ test("the builder distinguishes absent, rejected and stale task reports", () => 
   expectSources("unavailable", true, null);
   rmSync(folder);
   mkdirSync(folder, { mode: 0o700 });
+  const reclaimed = join(folder, `${randomUUID()}.lock.${randomUUID()}.stale`);
+  writeFileSync(reclaimed, "reclaimed lock", { mode: 0o600 });
+  expectSources("unavailable", false, null);
   const invalid = join(folder, `${randomUUID()}.json`);
   writeFileSync(invalid, "private malformed data", { mode: 0o600 });
   expectSources("unavailable", true, null);
   const at = now - 3_600_000;
   report(at);
   expectSources("stale", true, new Date(at).toISOString());
-  rmSync(invalid);
-  expectSources("stale", false, new Date(at).toISOString());
   report(now);
+  expectSources("partial", true, new Date(now).toISOString(), 1);
+  assert.doesNotMatch(JSON.stringify(read()), /private malformed data|\.json/);
+  rmSync(invalid);
   expectSources("partial", false, new Date(now).toISOString(), 1);
 });
 

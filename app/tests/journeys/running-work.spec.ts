@@ -143,14 +143,26 @@ test("both Running views explain report gaps and recover when coverage is comple
   await expect(main).toContainText("Nothing is running");
   await expect(main).not.toContainText("No task reports");
   if (!isPhone(project.name)) await expect(panel).toContainText("Nothing is running.");
+  if (isPhone(project.name)) await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "All" }).click();
+  setProjects(demo, patch(atlas, { assignments: "available" }), patch(grove, { assignments: "stale", assignmentsObservedAt: null }));
+  for (const view of isPhone(project.name) ? [main] : [main, panel]) {
+    await expect(view).toContainText("Atlas. Only reported tasks are shown.");
+    await expect(view).toContainText("Task reports from Grove are out of date.");
+  }
 });
 
-test("with every task ended in data that is old, nobody can say that nothing runs", async ({ page, demo }) => {
+test("with every task ended in data that is old, nobody can say that nothing runs", async ({ page, demo }, { project }) => {
   demo.data.sections.set({ name: "inbox", data: { questions: [], replies: [], readPlans: [] } });
   keepRunning(demo, () => false);
   demo.data.sections.markStale(ATLAS, "timeout");
   await openRunning(page, demo);
   await expect(page.getByRole("heading", { name: "No running task is known" })).toBeVisible();
+  if (isPhone(project.name)) {
+    await expect(page.getByRole("link", { name: "Running 0 with cached data" })).toBeVisible();
+  } else {
+    await page.getByRole("button", { name: "0 running with cached data" }).click();
+    await expect(page.getByRole("group", { name: "Running tasks" })).toContainText("No running task is known.");
+  }
 });
 
 test("markup and long words in what an agent wrote stay text, at every width", async ({ page, demo }, { project }) => {
@@ -205,6 +217,8 @@ served("while the PC is away both lists date their counts, and their times stand
   if (!isPhone(project.name)) {
     await expect(page.getByRole("button", { name: /^7 running at \d\d:\d\d$/ })).toBeVisible();
     await expect(panel).toContainText(/Disconnected\. Showing activity as of \d\d:\d\d/);
+  } else {
+    await expect(page.getByRole("link", { name: /^Running 7 at \d\d:\d\d$/ })).toBeVisible();
   }
   await expectSound(page, "the list while the PC is away");
 });
@@ -226,6 +240,13 @@ for (const complete of [true, false]) {
     if (!isPhone(project.name)) await expect(panel.getByText(empty)).toBeVisible();
   });
 }
+
+served("a cold disconnect has no Running time or empty count", async ({ page, demo }) => {
+  await page.route("**/api/events", (route) => route.abort());
+  await page.goto(demo.link().replace("/#", "/running#"));
+  await expect(page.getByText("The dashboard is not answering")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Showing activity as of|Nothing ran at|0 running/)).toHaveCount(0);
+});
 
 /** The whole way: a file that another process writes, the server's worker, the stream and the page. */
 built("a task that an agent reports shows with its checkpoint, and goes when it ends, without a reload @smoke", async ({ installation, app: page }) => {

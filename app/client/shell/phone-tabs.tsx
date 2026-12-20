@@ -3,17 +3,17 @@ import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
 import { bindingWindow } from "../../shared/quota.ts";
-import { useInbox, useOverview, useProjects, useQuota } from "../data/index.ts";
+import { useInbox, useProjects, useQuota } from "../data/index.ts";
 import { PARENTS, type Path, usePath } from "../frame/index.ts";
 import { Icon, type IconName } from "../ui/index.ts";
-import { runningCount } from "./counts.ts";
+import { useRunningCount } from "./counts.ts";
 
 /** The phone's four places, at the bottom of each of them. A screen that one of them led to has Back instead. */
 export function PhoneTabs() {
   const path = usePath();
   const inbox = useInbox();
   const projects = useProjects();
-  const running = runningCount(useOverview());
+  const running = useRunningCount();
   const quota = useQuota();
   const needs = inbox === null ? 0 : needsYou(inbox.data, projects).count;
   const isUsedUp = quota?.data.pools.some((pool) => bindingWindow(pool)?.remaining === 0) ?? false;
@@ -21,7 +21,7 @@ export function PhoneTabs() {
   return (
     <nav aria-label="Main" className="sticky bottom-0 z-10 grid grid-cols-4 border-t border-edge bg-surface pb-[env(safe-area-inset-bottom)]">
       <PhoneTab badge={needs === 0 ? null : <Badge className="bg-amber">{needs}</Badge>} current={path === "/needs-you"} icon="inbox" name="Needs you" note={needs === 0 ? null : String(needs)} to="/needs-you" />
-      <PhoneTab badge={running.isSome ? <Badge className="bg-mint">{running.text}</Badge> : null} current={path === "/running" || path === "/timeline"} icon="pulse" name="Running" note={running.isSome ? running.text : null} to="/running" />
+      <PhoneTab badge={running.phoneNote === null ? null : <Badge className={running.isCached ? "bg-amber" : "bg-mint"}>{running.text}{running.isCached ? "?" : ""}</Badge>} current={path === "/running" || path === "/timeline"} icon="pulse" name="Running" note={running.phoneNote} to="/running" />
       <PhoneTab badge={null} current={path === "/plans"} icon="document" name="Plans" note={null} to="/plans" />
       <PhoneTab badge={isUsedUp ? <span className="absolute -top-1 -right-1 size-2.25 rounded-full bg-rose ring-2 ring-surface" /> : null} current={path === "/quota"} icon="gauge" name="Quota" note={isUsedUp ? "a limit is used up" : null} to="/quota" />
     </nav>
