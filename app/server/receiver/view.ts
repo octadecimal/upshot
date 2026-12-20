@@ -1,5 +1,4 @@
-import type { AvailableProject } from "../../shared/project.ts";
-import { overviewOf } from "../../shared/project.ts";
+import { type AvailableProject, overviewOf } from "../../shared/project.ts";
 import type { MachineStore, Receiver, ReceiverProject } from "../machines/index.ts";
 import type { SectionStore } from "../sections/index.ts";
 import { CombinedActivity, receivedProject } from "../snapshots/index.ts";
@@ -10,11 +9,12 @@ export function combinedView(store: MachineStore, receiver: Receiver, sections: 
   return () => {
     try {
       receiver.refresh();
+      const at = now();
       const projects = (store.read().receiverProjects ?? []).map(project => {
         const { id } = project;
         const combined = merged.get(id) ?? new CombinedActivity();
         merged.set(id, combined);
-        return receivedProject(emptyProject(project), receiver, combined, now());
+        return receivedProject(emptyProject(project), receiver, combined, at);
       });
       for (const id of merged.keys()) {
         if (projects.some(project => project.id === id)) continue;

@@ -17,19 +17,19 @@ export function sharedProject(
   project: ProjectSection, machines: MachineActivity, combined: CombinedActivity,
   now: number, read: (grant: string, key: Uint8Array) => LocalActivity,
 ): ProjectSection {
-  return projectActivity(project, machines.receiver, combined, now, { destination: machines.sender.destination(), read });
+  return projectActivity(project, machines.receiver.activity(project.id), combined, now, { destination: machines.sender.destination(), read });
 }
 
 export function receivedProject(project: ProjectSection, receiver: Pick<Receiver, "activity">, combined: CombinedActivity, now: number): ProjectSection {
-  return projectActivity(project, receiver, combined, now);
+  return projectActivity(project, receiver.activity(project.id, false), combined, now);
 }
 
 function projectActivity(
-  project: ProjectSection, receiver: Pick<Receiver, "activity">, combined: CombinedActivity, now: number,
+  project: ProjectSection, activity: ReturnType<Receiver["activity"]>, combined: CombinedActivity, now: number,
   desktop?: { destination: ReturnType<Sender["destination"]>; read: (grant: string, key: Uint8Array) => LocalActivity },
 ): ProjectSection {
   const destination = desktop?.destination;
-  const { localName, sources, reports, key } = receiver.activity(project.id);
+  const { localName, sources, reports, key } = activity;
   if (!sources.length && destination === undefined) {
     combined.collect([], now, performance.now());
     return project;
@@ -89,7 +89,11 @@ function projectActivity(
     : local && sharing.sources.every(row => row.status === "current")
     && (project.activeCount.coverage === "complete" || (project.sources.assignments === "available" && !project.sources.assignmentsReadFailed))
     ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
-  return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length } };
+  const seen = Math.max(0, ...sharing.sources.map(source => source.lastContact ?? 0));
+  const freshness = input.length > 0 ? (coverage === "complete" ? "available" : "partial") : seen > 0 ? "stale" : "unavailable";
+  return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length },
+    sources: desktop ? project.sources : { ...project.sources, assignments: freshness,
+      assignmentsObservedAt: seen ? new Date(seen).toISOString() : null } };
 }
 
 /** A project may have local wait evidence before it has a usable sharing key. */

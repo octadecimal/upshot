@@ -396,12 +396,12 @@ export class Receiver {
     }))];
   }
 
-  activity(project: string) {
+  activity(project: string, refresh = true) {
     const state = this.#store.read();
     if (!state.receiverProjects && !state.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
       return { localName: state.label ?? "This PC", sources: [], reports: [], key: undefined };
     }
-    const reports = this.latest().filter(row => row.target.id === project);
+    const reports = this.latest(refresh).filter(row => row.target.id === project);
     const sources = this.expected(project, false);
     const key = state.correlations.find(row => row.project.id === project)?.key;
     return {

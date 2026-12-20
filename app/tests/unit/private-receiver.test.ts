@@ -220,6 +220,10 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await command({ action: "revoke", id: left.grant });
   assert.equal(await send(0), false);
   assert.equal((await active()).count.verified, 1);
+  const remaining = senders[1];
+  assert.ok(remaining);
+  assert.equal((await command({ action: "project-expect", id: project, senders: [peerId(remaining.key.publicKey)] })).error, undefined);
+  assert.deepEqual((await active()).count, { coverage: "complete", verified: 1 });
   await command({ action: "project-remove", id: project });
   const recreated = await command(addition);
   assert.notEqual(recreated.project, project);
