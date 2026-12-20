@@ -373,6 +373,10 @@ action, once it owes nothing more:
 | Slice | Its pull request has merged and it has told its coordinator |
 | Brainstorm | The Plan thread it launched is confirmed, or a reused one has received the brief, and the user is told |
 
+Before settling a delivery, reconcile and report cleanup or deferrals under
+the [shared cleanup procedure](delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+Settlement supplies no evidence that a tree is idle or released.
+
 Do not settle a thread that is asking the user something, waiting for the
 user's testing or approval, waiting for another thread's message, or holding an
 open pull request it owns. Do not settle another thread that is in any of those

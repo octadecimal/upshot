@@ -161,8 +161,14 @@ says.
 2. Tell the user: the pull request, the merge commit, and the slice's "Changes
    for members", whatever its policy. For a slice members will see that has
    no such callout, say in one line what members can now see or use.
-3. Tell an escalated slice thread, so it can clean up and settle. A worktree
-   subagent that has already ended needs no message.
+3. Give the verified merge evidence to the escalated slice thread or live
+   delegated owner. That owner runs the
+   [shared cleanup procedure](../../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+   and reports back before any settlement. For an ended subagent, verify
+   terminal status through the originating harness and reconcile a transfer
+   to the coordinator on the same machine under the ownership rules there.
+   Defer when transfer or release cannot be verified. For a sequential slice,
+   the coordinator runs the same procedure as its existing owner.
 4. Tell the next active slices in the order what merged and what changed in the
    files they share (via `thread.send` or mid-run subagent follow-up where
    supported; on a completion-only host, deliver any rebase note only if a

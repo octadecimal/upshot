@@ -56,6 +56,9 @@ installation.
 6. **The repository's rules.** From `AGENTS.md`: the commands, with any pinned
    command exactly as written, which checks are fast, the tests a slice needs,
    and whether draft pull requests are opted out.
+   Include the shared `references/delivery-checkpoint.md#record-and-finish-worktree-cleanup`
+   procedure before setup and ask for the checkpoint's cleanup handoff in the
+   slice report. Use it for sequential slices too.
 7. **Its place in the merge order.** Which slices it waits for, which files it
    shares with which slice, what it must reuse, and that it rebases only for a
    conflict or for code it needs.

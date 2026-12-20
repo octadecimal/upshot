@@ -216,10 +216,9 @@ PR, the merge commit, and the slice's "Changes for members" when it has any. An
 `after testing` merge repeats the callout too.
 
 Synchronize the primary checkout only when its state allows a safe fast-forward.
-Apply [task preview lifetime and cleanup](../../references/delivery-checkpoint.md#task-preview-lifetime-and-cleanup)
-and report release or blockers. Remove only the task-owned, inspected, clean
-worktree and branch after verifying their work was integrated and the removal
-checks passed. Never switch an active test stack onto a removed
+Complete the shared
+[worktree cleanup procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+and report its result or blockers. Never switch an active test stack onto a removed
 worktree. Restart from the primary checkout only when required and authorized by
 the repository's completion procedure or the user. Report exact leftovers and
 failures; a Windows directory lock is not permission for forced deletion.
