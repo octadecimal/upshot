@@ -49,6 +49,9 @@ Nothing in it is authorized, and this run builds none of it.
 **Cleanup.** Reconcile every slice checkpoint and the coordinator's own tree,
 even when no Finish pull request was needed. Use the
 [shared cleanup procedure](../../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
+Check each tree against its own matching merged PR evidence. When no Finish
+PR exists, use any matching merged PR for the coordinator's tree. If none
+matches, preserve the tree and report the deferral.
 Keep trees still needed for a review, follow-up, notification or build handoff.
 
 **The report.** Send it once, so that it stands alone:

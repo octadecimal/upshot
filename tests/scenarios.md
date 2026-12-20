@@ -2005,8 +2005,10 @@ registration independently, then compare them with the report and retry owner.
 | Trial | Evidence to inspect |
 | --- | --- |
 | Standalone squash merge with a held interactive test | The preview and checkout survive while held. After release, the owner confirms the merged head, stops the service, applies one candidate and checks absence. |
-| Ended delegated worker and sequential fallback | Only original harness terminal evidence plus reconciled authority allows a successor. A sequential owner keeps the same responsibility. Conflicting ownership retains the tree. |
-| Plan handoff and Finish with and without a PR | Each path checks cleanup before settlement. A consumer holding a planning or build tree keeps it. Closing an unmerged PR preserves files and refs. |
+| Ready handoff, then review repair | Keep the original owner reachable while review is pending. Reopen before a repair writes, seal again and release the final pushed head. After release, use a new checkout and run for a later fix. |
+| Owner ends before or after release | A sealed tree without release is retained. A successor can apply after release only with original harness terminal evidence and reconciled authority. Conflicting ownership retains the tree. |
+| Existing Deliver checkout, sequential Build, and Plan and Build coordinator setup | Start the record before the first install or compile. Preserve pre-existing outputs and carry each tree's record through handoff. |
+| Plan handoff and Finish with and without a PR | Check each tree before settlement using its own matching merged PR evidence. When no PR matches, report the deferral and preserve the checkout. A consumer holding a tree keeps it. Closing an unmerged PR preserves files and refs. |
 | Crash after merge before cleanup | Reopen the checkpoint and repeat fresh host and process checks. A resumed owner or verified successor can finish an eligible removal. |
 | Missing thread tools and older installation | Use actual completion evidence from the originating harness or direct sole-owner observation. Missing evidence defers. Without record or apply support, release eligible previews and report unsupported cleanup. |
 

@@ -237,10 +237,20 @@ and operation support, inputs and recovery. With record and apply available,
 inspect the tree from another checkout and run `worktrees record begin` before
 installing or compiling. Record the run and candidate in the checkpoint outside
 the tree. Designate only fresh disposable roots under the owner's exclusive
-control. Seal after the last writer exits. Use the recorded reopen and seal
-cycle for further builds. Before relinquishing the tree, record release with
-the host-qualified PR and exact last confirmed pushed head. A handoff that
-still needs the tree carries its owner, consumers and pending release.
+control. Keep existing outputs outside the record. Seal after the last
+writer exits. Before a repair or rebuild writes to sealed roots, have the
+owner reopen them, then seal again after writers exit.
+
+A ready handoff with consumers or possible repairs keeps release pending.
+Name the reachable owner responsible for the tree and record the consumers.
+Only the original record owner can release the sealed tree, with the
+host-qualified PR and exact last confirmed pushed head, before relinquishing
+control or exiting. Release ends writes to that tree and the run cannot be
+reopened. For a later fix, use a fresh checkout with one Git owner and a
+new run. Keep the prior tree pending a match between its release and the
+merged PR. If the owner exits before release, preserve the tree and report
+the missing release. A successor may apply to an eligible released run
+after ownership recovery but cannot supply the original owner's release.
 
 After a confirmed merge, or on resume or an explicit sweep, reconcile the
 checkpoint with the live PR host, freshly fetched base, originating harness,
@@ -254,8 +264,10 @@ no ownership or release evidence. For a successor use the command contract's
 ownership recovery before attempting removal from the same machine.
 
 Follow [preview release](#release-the-preview) and [file removal checks](#gate-file-removal).
-From another verified checkout, inspect and apply only to the owner's eligible
-recorded candidate. Use fresh observations. If only a shell holds the tree,
+From another verified checkout, use fresh observations to inspect and apply
+only to the owner's eligible recorded candidate with matching merged PR
+evidence. If there is no matching PR, preserve the tree and report the
+missing evidence. If only a shell holds the tree,
 check the contract's output-only eligibility from the primary checkout.
 Verify filesystem absence and Git registration separately. Leave branch
 disposition to the Git owner. On interruption repeat live checks and use

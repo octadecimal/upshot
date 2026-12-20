@@ -151,7 +151,8 @@ Reports name stopped services, removed paths, deferrals and retry owners.
 Rules:
 
 - Check active command capabilities before setup. Record fresh disposable
-  roots, seal after writers exit, and bind release to the confirmed PR head.
+  roots and seal after writers exit. The original owner binds terminal
+  release to the confirmed pushed PR head.
   With older installations use the preview lifecycle and clean Git procedure.
 - Apply only after verifying ownership, merge, process exit and consumer
   release. For ended delegated owners, verify terminal status through the

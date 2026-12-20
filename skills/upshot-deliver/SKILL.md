@@ -96,6 +96,10 @@ mandatory menu when the user's chosen endpoint is already clear.
 
 ## 2. Verify and prepare the PR
 
+For an existing linked checkout, follow the
+[worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+before installing, compiling or running verification that creates outputs.
+
 Review the complete intended diff and intended untracked files. Confirm acceptance
 criteria and appropriate tests; review substantial risks independently. For fixes
 you make here, reproduce the failure before changing behavior, then verify the fix.
@@ -133,6 +137,8 @@ Prepare a brief user checklist. Diagnose CI
 failures and, unless the routing guide's tiny-edit exception applies, dispatch or
 reuse one cheaper capable edit-only worker for each routine repair, including its focused RED/GREEN check; send follow-up fixes to that same
 worker. The coordinator reviews, integrates, validates, pushes, and observes again.
+Before a repair rebuild, follow the
+[recorded reopen and seal procedure](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
 After a repair changes the revision, rebuild or restart the task-owned stack as
 needed and verify it serves the new head. Pending CI is ongoing work, not a handoff
 to the user.

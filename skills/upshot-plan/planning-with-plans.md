@@ -81,6 +81,10 @@ branch's name from the remote.
 
 Do these in order, once the subject is clear:
 
+If using a linked checkout, follow the
+[worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup)
+before installing or compiling.
+
 1. Rename the thread, as the skill says.
 2. **Ask the cross-provider question.** At the brainstorm-to-plan transition,
    run
