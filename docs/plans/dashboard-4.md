@@ -1020,6 +1020,12 @@ Rules:
   owner, Serve settings and signed path before opening access and every minute.
   Missing, late, public or unreadable status closes access. Retry after 5 and
   15 seconds, then every minute. Use stand-ins and temporary homes in tests.
+- Record the rule before asking Serve to add it. A confirmed off persists and
+  closes access locally even if Serve is unavailable. Retry interrupted setup
+  cleanup and removal across restarts. Remove only the exact forwarding rule
+  under the original name and login. Warn when it might remain. A collision
+  on the saved device port revokes all phones, triggers removal and keeps the
+  reason visible until the person turns access on again.
 - Only the PC sees the devices section, including optional `phone` and `pairing`.
   Draw the address alone in the QR code. One code works once within two minutes,
   until replaced or cancelled by five wrong guesses. Store only phone token hashes.

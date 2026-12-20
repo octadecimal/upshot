@@ -65,8 +65,8 @@ const status = z.object({
 });
 const config = z.strictObject({
   Services: z.record(z.string(), z.unknown()).optional(),
-  TCP: z.record(z.string(), z.object({ HTTPS: z.boolean().optional() })).optional(),
-  Web: z.record(z.string(), z.object({ Handlers: z.record(z.string(), z.object({ Proxy: z.string().optional() })) })).optional(),
+  TCP: z.record(z.string(), z.looseObject({ HTTPS: z.boolean().optional() })).optional(),
+  Web: z.record(z.string(), z.looseObject({ Handlers: z.record(z.string(), z.looseObject({ Proxy: z.string().optional() })) })).optional(),
   AllowFunnel: z.record(z.string(), z.boolean()).optional(),
   Foreground: z.record(z.string(), z.unknown()).optional(),
 });
@@ -100,8 +100,12 @@ export async function inspect(network: Network, signal: AbortSignal) {
   const handlers = parsed.Web?.[key]?.Handlers;
   const tcp = parsed.TCP?.[PORT];
   const occupied = tcp !== undefined || web.length > 0;
-  const target = tcp?.HTTPS && web.length === 1 && handlers && Object.keys(handlers).length === 1 ? handlers["/"]?.Proxy : undefined;
-  return { ...account, occupied, target };
+  const proxies = web.flatMap((name) => Object.values(parsed.Web?.[name]?.Handlers ?? {}).map((handler) => handler.Proxy));
+  const root = handlers?.["/"];
+  const exact = tcp?.HTTPS && Object.keys(tcp).length === 1 && web.length === 1 &&
+    Object.keys(parsed.Web?.[key] ?? {}).length === 1 && handlers && Object.keys(handlers).length === 1 &&
+    root && Object.keys(root).length === 1;
+  return { ...account, occupied, proxies, target: exact ? root.Proxy : undefined };
 }
 
 export function reason(error: unknown): string {

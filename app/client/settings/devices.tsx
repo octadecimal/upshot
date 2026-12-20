@@ -51,8 +51,14 @@ function Access({ phone }: { phone: NonNullable<DevicesSection["phone"]> }) {
       {phone.problem ? <p role="alert" className="text-amber wrap-anywhere">{phone.problem}</p> : null}
       {phone.change && confirm ? (
         <div className="grid justify-items-start gap-2 rounded-lg border border-edge bg-bg p-3">
-          <p>Upshot will {action === "on" ? "forward one private HTTPS port to the phone listener" : "remove only this forwarding rule and disconnect phones"}.</p>
+          <p>Upshot will {action === "on" ? "forward one private HTTPS port to the phone listener" : "disconnect phones now and remove this rule only if it still matches"}.</p>
           <code className="break-all">{phone.change}</code>
+          {action === "on" ? (
+            <>
+              <p>If setup is interrupted or another program takes the device port, Upshot will remove its rule with this command.</p>
+              <code className="break-all">{phone.change} off</code>
+            </>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <Button tone="primary" disabled={!connected} pending={sending.isBusy} onClick={() => { send(action, confirm); }}>Confirm change</Button>
             <Button disabled={!connected || sending.isBusy} onClick={() => { send("cancel"); }}>Cancel</Button>

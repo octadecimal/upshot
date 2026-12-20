@@ -119,6 +119,7 @@ test("only hashes survive and removal ends a session immediately, idle phones ex
   const device = paired.list()[0];
   assert.ok(device);
   paired.remove(device.id);
+  assert.equal(paired.state.kind, "idle");
   assert.equal(closed, true);
   assert.equal(found.isOpen(), false);
   assert.equal((await read(key)).statusCode, 401);
@@ -142,6 +143,7 @@ class Fake {
   readonly hung = Promise.withResolvers<undefined>();
   port = 0;
   calls: string[] = [];
+  login = owner;
   name = "machine.example.ts.net";
   originOf = (dns: string) => `https://${dns}:8443`;
   program = (args: readonly string[], signal: AbortSignal): Promise<string> => {
@@ -150,7 +152,7 @@ class Fake {
     if (this.mode === "missing") return Promise.reject(new Error("missing"));
     if (command === "status --json") return Promise.resolve(JSON.stringify({
       BackendState: this.mode === "out" ? "NeedsLogin" : "Running", CertDomains: this.mode === "no-https" ? [] : [this.name],
-      Self: { DNSName: this.name + ".", UserID: 8, Tags: this.mode === "tagged" ? ["tag:server"] : [] }, User: { 8: { LoginName: owner } },
+      Self: { DNSName: this.name + ".", UserID: 8, Tags: this.mode === "tagged" ? ["tag:server"] : [] }, User: { 8: { LoginName: this.login } },
     }));
     if (command === "serve status --json") {
       if (this.mode === "hang") {
@@ -167,6 +169,8 @@ class Fake {
     }
     if (this.mode === "denied") return Promise.reject(new Error("denied"));
     this.port = command.endsWith(" off") ? 0 : Number(command.split(":").at(-1));
+    if (this.mode === "lost") return Promise.reject(new Error("no reply"));
+    if (this.mode === "replaced") this.port = 1234;
     return Promise.resolve("");
   };
   probe = (address: string, marker: string, signal: AbortSignal) => new Promise<unknown>((resolve, reject) => {
@@ -192,6 +196,7 @@ async function setup() {
     const port = /127\.0\.0\.1:(\d+)/.exec(preview.stdout)?.[1];
     assert.ok(port, JSON.stringify(preview));
     assert.equal(network.port, 0);
+    assert.ok(preview.stdout.includes("tailscale serve --bg --https=8443 http://127.0.0.1:" + port + " off"));
     return cli("on", "--confirm", port);
   };
   return { network, cli, enable, running, home };
@@ -211,7 +216,8 @@ test("phone on explains unmet requirements, shows one exact change and never rep
   const port = network.port;
   assert.ok(network.calls.includes(`serve --bg --https=8443 http://127.0.0.1:${String(port)}`));
   network.mode = "changed";
-  assert.match((await cli("off")).stderr, /changed|use/);
+  assert.match((await cli("status")).stderr, /changed|use/);
+  assert.match((await turnOff(cli, port)).stdout, /is off/);
   assert.ok(!network.calls.some((call) => call.endsWith(" off")));
   assert.ok(!network.calls.some((call) => /reset|funnel/i.test(call)));
 });
@@ -233,7 +239,7 @@ test("the real path must show the intended host, login and proof, and status rec
   const port = network.port;
   assert.match((await cli("off")).stdout, /--confirm/);
   assert.equal((await cli("off", "--confirm", String(port))).code, 0);
-  assert.equal(network.calls.at(-1), `serve --bg --https=8443 http://127.0.0.1:${String(port)} off`);
+  assert.deepEqual(network.calls.slice(-3), [`serve --bg --https=8443 http://127.0.0.1:${String(port)} off`, "status --json", "serve status --json"]);
 });
 
 test("a hung Serve check cuts access at its deadline and retries after 5, 15, then 60 seconds", async (t) => {
@@ -306,13 +312,123 @@ test("a stranger on the device port at startup revokes every pairing and receive
   const other = standIn((_request, response) => { asked = true; response.end(); });
   await new Promise<void>((resolve, reject) => { other.once("error", reject).listen(network.port, "127.0.0.1", resolve); });
   t.after(() => { other.close(); });
+  network.mode = "denied";
+  const restarted = await start({ home, network });
+  assert.match((await settled(cli)).stderr, /another program.*rule may remain/i);
+  assert.ok(network.port);
+  network.mode = "ok";
+  assert.match((await cli("status")).stderr, /another program/i);
+  assert.equal(network.port, 0);
+  await restarted.stop();
   await start({ home, network });
-  let status = await cli("status");
-  for (let i = 0; i < 5 && status.stderr.includes("in progress"); i++) status = await cli("status");
-  assert.match(status.stderr, /turning off/);
+  assert.match((await settled(cli)).stderr, /another program/i);
+  assert.match((await cli("on")).stdout, /--confirm/);
   const after = openDatabase(join(home, ".upshot-dashboard/app"));
   assert.equal(after.read((sql) => sql.prepare("SELECT * FROM phones").all()).length, 0);
   after.close();
   assert.equal(asked, false);
   assert.ok(!(await readFile(join(home, ".upshot-dashboard/app/server.log"), "utf8")).includes(host));
+});
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+async function settled(cli: Setup["cli"]) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const result = await cli("status");
+    if (!result.stderr.includes("in progress")) return result;
+  }
+  throw new Error("The startup check did not settle.");
+}
+
+async function turnOff(cli: Setup["cli"], port: number) {
+  const preview = await cli("off");
+  assert.match(preview.stdout, /--confirm/);
+  return cli("off", "--confirm", String(port));
+}
+
+test("off survives a new identity, even when an old DNS rule needs manual removal", async () => {
+  for (const change of ["name", "login"]) {
+    const { enable, cli, network } = await setup();
+    assert.equal((await enable()).code, 0);
+    if (change === "name") network.name = "renamed.example.ts.net";
+    else network.login = "another@example.test";
+    const result = await turnOff(cli, network.port);
+    assert.match(result.stderr, /off.*rule may remain/i);
+    if (change === "name") assert.match(result.stderr, /old name/);
+    assert.ok(!network.calls.some((command) => command.endsWith(" off")));
+    network.port = 0;
+    assert.match((await cli("status")).stdout, /is off/);
+    assert.match((await cli("on")).stdout, /--confirm/);
+  }
+});
+
+test("confirmed off stays off through failed checks and restarts, then removes only our rule", async () => {
+  for (const mode of ["missing", "out", "funnel", "broken", "denied"]) {
+    const { enable, cli, network, running, home } = await setup();
+    assert.equal((await enable()).code, 0);
+    const port = network.port;
+    network.mode = mode;
+    const result = await turnOff(cli, port);
+    assert.match(result.stderr, /off.*rule may remain/i);
+    await assert.rejects(fetch(`http://127.0.0.1:${String(port)}/`));
+    assert.equal(network.port, port);
+    await running.stop();
+    await start({ home, network });
+    assert.match((await settled(cli)).stderr, /off.*rule may remain/i);
+    network.mode = "ok";
+    assert.match((await cli("status")).stdout, /is off/);
+    assert.equal(network.port, 0);
+    await assert.rejects(fetch(`http://127.0.0.1:${String(port)}/`));
+  }
+});
+
+test("an on command that changed Serve but lost the reply leaves a recoverable rule", async () => {
+  const { enable, cli, network, running, home } = await setup();
+  network.mode = "lost";
+  assert.equal((await enable()).code, 1);
+  assert.ok(network.port);
+  await running.stop();
+  network.mode = "ok";
+  await start({ home, network });
+  assert.match((await settled(cli)).stdout, /is off/);
+  assert.equal(network.port, 0);
+  assert.match((await cli("on")).stdout, /--confirm/);
+});
+
+test("a replacement during on belongs to someone else and leaves access off", async () => {
+  const { enable, cli, network } = await setup();
+  network.mode = "replaced";
+  assert.match((await enable()).stderr, /in use/);
+  assert.equal(network.port, 1234);
+  assert.match((await cli("off")).stdout, /is off/);
+  assert.ok(!network.calls.some((command) => command.endsWith(" off")));
+  network.port = 0;
+  assert.match((await cli("on")).stdout, /--confirm/);
+});
+
+test("off never removes a matching target with extra settings", async () => {
+  const { enable, cli, network } = await setup();
+  assert.equal((await enable()).code, 0);
+  const original = network.program;
+  network.program = (args, signal) => args.join(" ") === "serve status --json" ? Promise.resolve(JSON.stringify({
+    TCP: { 8443: { HTTPS: true } }, Web: { [host]: { Handlers: { "/": {
+      Proxy: "http://127.0.0.1:" + String(network.port), AddHeaders: { key: "value" },
+    } } } },
+  })) : original(args, signal);
+  assert.match((await turnOff(cli, network.port)).stderr, /rule may remain/);
+  assert.ok(!network.calls.some((command) => command.endsWith(" off")));
+});
+
+test("previewing off cannot postpone a scheduled security check", async (t) => {
+  const { enable, network, cli } = await setup();
+  assert.equal((await enable()).code, 0);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  assert.equal((await cli("status")).code, 0);
+  t.mock.timers.tick(59_000);
+  assert.match((await cli("off")).stdout, /--confirm/);
+  network.mode = "funnel";
+  const count = network.calls.length;
+  t.mock.timers.tick(1000);
+  await new Promise<void>((resolve) => { setImmediate(resolve); });
+  assert.equal(network.calls.length, count + 2);
 });

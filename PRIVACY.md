@@ -793,8 +793,14 @@ Each part below says what the preview does with your data once that part exists.
   - **Tailscale.** When you ask, Upshot runs `tailscale status --json` and
     `tailscale serve status --json` locally to check the PC’s owner, HTTPS name, port
     and public access. After you confirm the command, it uses Serve to forward private
-    HTTPS port 8443 to a separate loopback listener. Turning it off removes just that
-    forwarding rule if it still matches. It never turns on Funnel.
+    HTTPS port 8443 to a separate loopback listener. Confirming off closes access on
+    the PC even if Tailscale is unavailable. Upshot records the rule before setup
+    and retries removal after interrupted setup or shutdown, also after a restart.
+    It removes only the exact rule under the same name and login. If another program
+    takes the device port, Upshot revokes all pairings, remembers why it turned off
+    and tries to remove the rule. Until removal succeeds, Serve may still forward
+    traffic to that program. Check port 8443 in Tailscale before opening the phone
+    page. A rule under an old name may need manual removal. Upshot never turns on Funnel.
   - **What leaves the PC.** The server sends a random challenge to its own Tailscale
     HTTPS name on port 8443 at `/api/proof`. It checks the forwarded host, login and
     signed answer. It checks access at startup, every minute, when you ask and on retries.

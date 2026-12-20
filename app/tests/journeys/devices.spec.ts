@@ -21,7 +21,7 @@ test("pair on the private network, see a live change and lose access on removal 
   await pc.setViewportSize({ width: 1440, height: 950 });
   await settings(pc, demo.link());
   await pc.getByRole("button", { name: "Turn on phone access" }).click();
-  await expect(pc.getByText(/tailscale serve --bg/)).toBeVisible();
+  await expect(pc.getByText(/tailscale serve --bg.* off$/)).toBeVisible();
   await pc.getByRole("button", { name: "Confirm change" }).click();
   await pc.getByRole("button", { name: "Pair a device" }).waitFor();
   await page.goto(demo.address);
@@ -65,6 +65,11 @@ test("pair on the private network, see a live change and lose access on removal 
   await pc.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("heading", { name: "You are signed out" })).toBeVisible();
   expect(await page.evaluate("Object.keys(localStorage)")).toEqual([]);
+  await expect(pc.getByRole("heading", { name: "Paired <b>Pocket</b>" })).toHaveCount(0);
+  await pc.getByRole("button", { name: "Turn off phone access" }).click();
+  await expect(pc.getByText(/tailscale serve --bg.* off$/)).toBeVisible();
+  await pc.getByRole("button", { name: "Confirm change" }).click();
+  await expect(pc.getByRole("button", { name: "Turn on phone access" })).toBeVisible();
   await pc.close();
 });
 

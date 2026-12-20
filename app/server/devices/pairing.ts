@@ -86,11 +86,7 @@ export class Pairing {
   remove(id: string): void {
     this.#database.write("devices", (sql) => sql.prepare("DELETE FROM phones WHERE id = ?").run(id));
     this.#end(id);
-  }
-
-  forgetAll(): void {
-    this.#database.write("devices", (sql) => sql.exec("DELETE FROM phones"));
-    this.disconnect();
+    if (this.#state.kind === "paired") this.cancel();
   }
 
   disconnect(): void {

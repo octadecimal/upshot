@@ -11,10 +11,13 @@ import { Pairing } from "./pairing.ts";
 import { PathCheck } from "./path.ts";
 import { call, change, inspect, localNetwork, machine, type Network, reason, Refused } from "./tailscale.ts";
 
-const saved = machine.extend({ port: z.int().min(30000).max(39999), enabled: z.boolean() });
+const ruleSchema = machine.extend({ port: z.int().min(30000).max(39999) });
+type Rule = z.infer<typeof ruleSchema>;
+const saved = ruleSchema.extend({ enabled: z.boolean(), collision: z.boolean().optional() }).or(z.literal("blocked"));
 type Saved = z.infer<typeof saved>;
 type Status = z.infer<typeof phoneStatus>;
-type Preview = Saved & { action: "on" | "off" };
+type Preview = Rule & { action: "on" | "off" };
+const targetOf = (rule: Rule) => `http://${HOST}:${String(rule.port)}`;
 export interface Listener {
   origin: string;
   owner: string;
@@ -30,6 +33,7 @@ export interface Context extends AreaContext {
   listen: (options: Omit<Listener, "routes">) => FastifyInstance;
 }
 
+const COLLISION = "Another program holds the device port. Phone access was turned off and all pairings were removed. Turn it on again to choose a new port.";
 const AGAIN = "The settings changed. Review the change again.";
 const BUSY = "A phone access check is in progress. Try again in a moment.";
 const OCCUPIED = "The HTTPS port is already in use or its settings changed. Check Tailscale Serve.";
@@ -68,14 +72,24 @@ export class Access {
       return this.#close();
     });
     this.#publish();
-    if (this.#saved?.enabled) queueMicrotask(() => { void this.act("status"); });
+    if (this.#rule) queueMicrotask(() => { void this.act("status"); });
+  }
+
+  get #rule() {
+    return this.#saved === "blocked" ? null : this.#saved;
   }
 
   get status(): Status {
     const pending = this.#preview;
+    const rule = this.#rule;
+    let problem = this.#problem;
+    if (rule && !rule.enabled) {
+      problem = "Phone access is off. The Serve rule may remain. Check port 8443 in Tailscale. Upshot will retry. " + (problem ?? "");
+      if (rule.collision) problem = COLLISION + " " + problem;
+    } else if (this.#saved === "blocked" && !pending) problem ??= COLLISION;
     return {
-      enabled: this.#saved !== null, online: this.#online, problem: this.#problem,
-      address: this.#online && this.#saved ? this.#network.originOf(this.#saved.dns) : null,
+      enabled: rule?.enabled ?? false, online: this.#online, problem,
+      address: this.#online && rule ? this.#network.originOf(rule.dns) : null,
       change: pending ? ["tailscale", ...change(pending.port, pending.action === "on")].join(" ") : null,
     };
   }
@@ -88,6 +102,7 @@ export class Access {
 
   #save(value: Saved | null): void {
     this.#context.data.database.write("devices", (sql) => {
+      if (value && value !== "blocked" && value.collision) sql.exec("DELETE FROM phones");
       if (value) sql.prepare("INSERT OR REPLACE INTO phone_access VALUES (1, ?)").run(JSON.stringify(value));
       else sql.exec("DELETE FROM phone_access");
     });
@@ -113,6 +128,12 @@ export class Access {
       this.#publish();
       return this.status;
     }
+    // A preview changes nothing, including the deadline for the next Funnel check.
+    if (action === "off" && confirm === undefined && this.#rule?.enabled) {
+      this.#preview = { ...this.#rule, action };
+      this.#publish();
+      return { ...this.status, problem: null };
+    }
     clearTimeout(this.#timer);
     this.#checking = new AbortController();
     const controller = this.#checking;
@@ -127,13 +148,13 @@ export class Access {
       this.#retry = 0;
     } catch (error) {
       this.#problem = reason(error);
-      this.#preview = null;
+      if (action !== "status" || this.#preview?.action !== "off" || !this.#rule?.enabled) this.#preview = null;
       await this.#close();
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener("abort", expired);
       this.#checking = undefined;
-      if (this.#saved?.enabled && !this.#stopping()) {
+      if (this.#rule && !this.#stopping()) {
         const delay = this.#online ? 60_000 : DELAYS[this.#retry++] ?? 60_000;
         this.#timer = setTimeout(() => { void this.act("status"); }, delay).unref();
       }
@@ -145,46 +166,47 @@ export class Access {
   #stopping(): boolean { return this.#context.stop.stopping; }
 
   async #perform(action: "on" | "off" | "status", confirm: number | undefined, signal: AbortSignal): Promise<void> {
-    const previous = this.#saved;
-    if (action === "off" && !previous) return;
+    const previous = this.#rule;
+    if (action === "off" && previous?.enabled) {
+      // The local decision must be possible even when Tailscale cannot answer.
+      if (this.#preview?.action !== action || previous.port !== confirm || this.#preview.port !== confirm) throw new Refused(AGAIN);
+      this.#preview = null;
+      this.#save({ ...previous, enabled: false });
+      await this.#close();
+    }
+    const pending = this.#rule;
+    if (pending && !pending.enabled) await this.#cleanup(pending, signal);
+    if (action === "off") { this.#preview = null; return; }
+    if (action === "status" && !this.#rule) return;
+
     const check = await inspect(this.#network, signal);
     const { dns, owner } = check;
-    if (previous && (previous.dns !== dns || previous.owner !== owner)) throw new Refused("The Tailscale name or login changed. Check your Serve settings.");
-    if (previous && check.target !== `http://${HOST}:${String(previous.port)}`) {
-      if (action === "off" && !check.occupied) {
-        await this.#close();
-        this.#save(null);
-        return;
-      }
-      throw new Refused(OCCUPIED);
-    }
-    if (!previous && check.occupied) throw new Refused(OCCUPIED);
-    if (action === "status" && !previous) return;
-    if (action === "off" || (action === "on" && !previous)) {
-      if (confirm === undefined) {
-        this.#preview = { dns, owner, action, enabled: action === "on", port: previous?.port ?? randomInt(30000, 40000) };
-        return;
-      }
-      const pending = this.#preview;
-      this.#preview = null;
-      if (action !== pending?.action || pending.port !== confirm || pending.dns !== dns || pending.owner !== owner) throw new Refused(AGAIN);
-      const settings = saved.parse(pending);
-      if (action === "off") {
-        this.#save(settings);
-        await this.#close();
-        await call(this.#network, change(confirm, false), signal);
-        this.#save(null);
-        return;
-      }
-      await this.#open(settings);
-      await call(this.#network, change(confirm, true), signal);
-      this.#save(settings);
-      const after = await inspect(this.#network, signal);
-      if (after.dns !== dns || after.owner !== owner || after.target !== `http://${HOST}:${String(confirm)}`) throw new Refused(OCCUPIED);
-    } else if (previous?.enabled) {
-      await this.#open(previous);
+    const current = this.#rule;
+    if (current) {
+      if (action === "on") this.#preview = null;
+      if (current.dns !== dns || current.owner !== owner) throw new Refused("The Tailscale name or login changed. Turn phone access off and review your Serve settings.");
+      if (check.target !== targetOf(current)) throw new Refused(OCCUPIED);
+      await this.#open(current, signal);
     } else {
-      throw new Refused("Finish turning off phone access before turning it on.");
+      if (check.occupied) throw new Refused(OCCUPIED);
+      if (confirm === undefined) {
+        this.#preview = { dns, owner, action: "on", port: randomInt(30000, 40000) };
+        return;
+      }
+      const preview = this.#preview;
+      this.#preview = null;
+      if (preview?.action !== "on" || preview.port !== confirm || preview.dns !== dns || preview.owner !== owner) throw new Refused(AGAIN);
+      const rule = { dns, owner, port: confirm };
+      await this.#open(rule, signal);
+      // Until Serve acknowledges the change and we see our rule, a restart must undo it.
+      this.#save({ ...rule, enabled: false });
+      await call(this.#network, change(confirm, true), signal);
+      const after = await inspect(this.#network, signal);
+      if (after.dns !== dns || after.owner !== owner || after.target !== targetOf(rule)) {
+        if (!after.proxies.includes(targetOf(rule))) this.#save(null);
+        throw new Refused(OCCUPIED);
+      }
+      this.#save({ ...rule, enabled: true });
     }
     const { identity, run } = this.#context;
     const problem = await this.#path.check(this.#network.probe, this.#network.originOf(dns), owner, identity, run, signal);
@@ -193,7 +215,22 @@ export class Access {
     this.#online = true;
   }
 
-  async #open(settings: Saved): Promise<void> {
+  /** A changed or missing proxy is no longer ours. Never remove by port alone. */
+  async #cleanup(rule: Rule, signal: AbortSignal): Promise<void> {
+    const check = await inspect(this.#network, signal);
+    const target = targetOf(rule);
+    if (check.proxies.includes(target)) {
+      if (check.dns !== rule.dns) throw new Refused("Serve cannot remove a rule under the old name. Review that rule in Tailscale.");
+      if (check.owner !== rule.owner) throw new Refused("The login changed. Sign in as the original owner or review the rule in Tailscale.");
+      if (check.target !== target) throw new Refused(OCCUPIED);
+      await call(this.#network, change(rule.port, false), signal);
+      const after = await inspect(this.#network, signal);
+      if (after.proxies.includes(target)) throw new Refused("Serve still forwards to the device port.");
+    }
+    this.#save(this.#rule?.collision ? "blocked" : null);
+  }
+
+  async #open(settings: Rule, signal: AbortSignal): Promise<void> {
     if (this.#listener) return;
     const { owner, dns, port } = settings;
     const listener = this.#context.listen({
@@ -203,12 +240,14 @@ export class Access {
     this.#listener = listener;
     try {
       await listenOnFreePort((candidate) => listener.listen({ host: HOST, port: candidate }), port, () => {
-        throw new Refused("Another program holds the device port. Turn access off and on to choose a new one.");
+        throw new Refused("Another program holds the device port. Try again to choose a new one.");
       });
     } catch (error) {
-      if (this.#saved && error instanceof Refused) {
-        this.#save({ ...settings, enabled: false });
-        this.paired.forgetAll();
+      if (this.#rule && error instanceof Refused) {
+        this.#save({ ...settings, enabled: false, collision: true });
+        await this.#close();
+        await this.#cleanup(settings, signal);
+        throw new Refused(COLLISION);
       }
       throw error;
     }
