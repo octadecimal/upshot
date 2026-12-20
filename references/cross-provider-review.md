@@ -19,8 +19,8 @@ independent model provider, required capabilities and dispatch support. For
 planning, check reachability of an independent frontier provider (`planner`
 role, independent of the plan author's provider, preferring eligible quality-2
 frontier routes before any approved provider-scoped quality-1 replacement). For
-Build, check eligible reviews for the picked member-visible slices. If only
-some can be routed, state the expected coverage. Use the
+Build, check eligible reviews for the picked member-visible slices and use
+the [build choices](#during-a-build) to show the expected coverage. Use the
 [T3 catalog guidance](model-routing.md#t3-code-model-discovery) when it applies
 to an incomplete list. Preview sends no brief and grants no launch authority.
 
@@ -166,13 +166,32 @@ active no-commit, local-only, no-push, or no-PR limit applies.
 
 ## During a build
 
-**One question for the whole run.** At the build pick, when the pick holds a
-slice members will see, the coordinator asks once whether those slices get a
-cross-provider review. Slices only contributors see are not offered it by
-default. A pick handed off from a planning thread still gets the question. A
-pick added to a running build keeps that run's answer. When the run has no
-answer yet, because no earlier pick held such a slice, the question is asked
-then, once.
+**One question for the whole run.** At the first pick with a slice members
+will see, including a planning handoff or an added pick, use the
+[reachability check](#check-that-the-other-provider-can-be-reached). When
+it confirms an independent route for at least one slice members will see,
+name the proposed reviewer providers and expected coverage for each
+member-visible slice, including those without a route. Exclude contributor-only
+slices unless the user requests review by slice reference. Offer these
+choices in order:
+
+1. **Yes, review eligible slices (recommended).** A named independent
+   provider reads the plan and diff to catch missed cases while work continues.
+2. **No, skip cross-provider review for this build.** No review material
+   is sent.
+
+Require an affirmative answer before sending review material. The first
+position is a recommendation, and silence grants no consent. Save the
+answer, named providers and approved limits in the run record. Carry them
+across added picks and resumes. A contributor-only pick defers the default
+offer. A skipped offer due to unavailable reachability closes it for the run.
+
+Before sending anything, recheck independence against the actual author
+providers. A yes covers only the named providers within the approved limits.
+Use another named provider only if it is covered and still independent.
+When no such route remains, record the review as "not run" with the reason
+and continue without asking again. Keep the original consent scope through
+later picks and replacements.
 
 **How a review runs:**
 
