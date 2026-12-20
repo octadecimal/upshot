@@ -1,9 +1,10 @@
 # Worktree cleanup
 
-**Status:** complete
+**Status:** active
 
 Proposed on Dec 19, 2026 after a Windows cleanup exposed how much disk space
-finished work can retain. All five slices merged by Dec 20, 2026.
+finished work can retain. The original five slices merged by Dec 20, 2026.
+Slices 6–12 are proposals from the review of Slice 3.
 
 [Planning index](../plans.md)
 
@@ -180,6 +181,109 @@ Rules:
   recorded paths and preserve pre-existing outputs.
 - Keep preview executables in-tree. Projects own external output retention
   and the lifecycle of any external service.
+
+### Slice 6: Let Git finish removing large checkouts
+
+- **Status:** proposed
+
+[PR #283](https://github.com/octadecimal/upshot/pull/283) uses the same
+three-second deadline for Git removal as for dashboard reads. Killing Git
+midway can leave tracked files missing and the checkout registered.
+
+**Outcome** Give removal its own execution policy. Keep dashboard reads
+bounded. Slice 3 requires “run ordinary `git worktree remove`”.
+
+**Verify** Delay Git past three seconds in a fixture. Check that removal
+finishes and that an actual interruption still reports partial state.
+
+### Slice 7: Handle checks that outlast the observation window
+
+- **Status:** proposed
+
+[PR #283](https://github.com/octadecimal/upshot/pull/283) can spend the
+entire observation window hashing files. Repeating the scan on slow storage
+can fail every time. The [command guide](../worktree-cleanup.md) says
+“Observations expire in five minutes.”
+
+**Outcome** Allow fresh evidence at the point of removal without accepting
+stale authority or skipping checks for changed files.
+
+**Verify** Advance a test clock during inspection and output removal. Show
+safe progress with refreshed evidence and refusal after an ownership change.
+
+### Slice 8: Reject conflicting ownership records
+
+- **Status:** proposed
+
+[PR #283](https://github.com/octadecimal/upshot/pull/283) checks the
+assignment commit but can miss a conflicting PR or PR head. It also reads
+the ownership identity file without a size limit. Slice 3 requires
+“reconcile any previous routed owner”.
+
+**Outcome** Stop on contradictory PR evidence or an oversized identity
+file before changing the checkout.
+
+**Verify** Keep the commit fixed and vary the PR, its head and the identity
+file size. Distinguish absent optional evidence from a direct conflict.
+
+### Slice 9: Check file identity when opening output files
+
+- **Status:** proposed
+
+[PR #283](https://github.com/octadecimal/upshot/pull/283) inspects a path
+before opening it. A substituted link could redirect the read and a pipe
+could stall it. Decoding link targets can hide differences in invalid UTF-8.
+Slice 3 requires “reject substitutions and escapes”.
+
+**Outcome** Verify the opened file before reading, avoid blocking on special
+files and compare link targets without losing bytes.
+
+**Verify** Substitute a link or pipe between inspection and open. Try two
+different undecodable targets. Preserve the checkout and external files.
+
+### Slice 10: Keep independent remnant searches working
+
+- **Status:** proposed
+
+[PR #283](https://github.com/octadecimal/upshot/pull/283) can stop searching
+all recorded parents after one disappears or a sibling is unreadable.
+Slice 2 says “Bound the scan” and “label missing or incomplete evidence.”
+
+**Outcome** Report the affected path and continue independent searches
+within the shared time and result limits.
+
+**Verify** Place a valid remnant after a missing parent and an inaccessible
+sibling. Check the result, warning and limit with many candidates.
+
+### Slice 11: Preserve trees when identity is unreliable
+
+- **Status:** proposed
+
+[PR #283](https://github.com/octadecimal/upshot/pull/283) can accept a
+zero birth time. A replacement directory that reuses an inode can then
+look like the original. Slice 3 requires “stable filesystem identities”.
+
+**Outcome** Require reliable identity for removal. Explain any refusal
+while keeping read-only inspection available.
+
+**Verify** Simulate an unavailable birth time and inode reuse. Confirm a
+replacement survives and an unchanged tree with reliable identity passes.
+
+### Slice 12: Cover interrupted recovery and explain refusals
+
+- **Status:** proposed
+
+[PR #283](https://github.com/octadecimal/upshot/pull/283) lacks regression
+coverage for interrupted output-only cleanup and recovery by process
+identity. The guide also omits the refusal of tracked symbolic links.
+Slice 3 says “Interrupt capture and each removal phase”.
+
+**Outcome** Make these recovery cases repeatable and document when a
+checkout needs manual inspection.
+
+**Verify** Stop after the first unlink, then retry. Test matching and
+reused process IDs with different start times. Confirm a tracked link and
+its target survive refusal.
 
 ## Considered and set aside
 
