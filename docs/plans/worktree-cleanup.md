@@ -65,7 +65,10 @@ capability, skills use only the available procedures and report deferrals.
 
 ### Slice 1: Release task previews before removal
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
 
 **Outcome** A delivery owner can stop a proven task stack or name the
 specific reason to keep the tree (Decision 1).
@@ -327,7 +330,10 @@ an old installed command lacking record or apply support.
 
 ### Slice 5: Document Rust output choices
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/266 (a0ada960286b7b1a97020dd8e559638f3a9081b0) on 2026-12-19.
 
 **Outcome** Projects can reduce duplicate compilation and disk usage
 without coupling simultaneous previews (Decision 1).
