@@ -315,17 +315,22 @@ const OFFLINE_GIT = [
 ];
 const GIT_BUFFER = 33554432;
 const GIT_DEADLINE = 3e3;
-function gitEnvironment() {
+function gitEnvironment(repositoryOnly = false) {
 	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
 	env["GIT_NO_LAZY_FETCH"] = "1";
 	env["GIT_OPTIONAL_LOCKS"] = "0";
 	env["GIT_TERMINAL_PROMPT"] = "0";
+	if (repositoryOnly) {
+		env["GIT_CONFIG_NOSYSTEM"] = "1";
+		env["GIT_CONFIG_GLOBAL"] = "/dev/null";
+		env["GIT_ALLOW_PROTOCOL"] = "";
+	}
 	return env;
 }
 function gitOptions(input, options) {
 	const { maxBuffer = GIT_BUFFER, timeout } = options;
 	return {
-		env: gitEnvironment(),
+		env: gitEnvironment(options.repositoryOnly),
 		...input === void 0 ? {} : { input },
 		stdio: [
 			input === void 0 ? "ignore" : "pipe",

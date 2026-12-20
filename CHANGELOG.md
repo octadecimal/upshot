@@ -2,6 +2,41 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.0.0] - 2026-12-20
+
+### Breaking changes
+
+- **The live dashboard replaces the 3.x preview (#271).** Run `upshot dashboard` to open the app or `upshot dashboard serve` to print a one-use sign-in link. Bookmark the new page after signing in. In scripts, drop `next`, replace `snapshot --stage` with `serve`, and use `--demo` for sample data. The snapshot command and standalone slice browser remain available. See [Moving from the old page](docs/work-dashboard.md#moving-from-the-old-page).
+- **Upgrade and rollback.** Existing projects, work observations, capacity records, and preferences carry forward. To return to 3.5.0, turn off phone access while the 4.0 server is running if you enabled it, disable start at login if enabled, then stop 4.0 and install the v3.5.0 tag from a separate checkout. Keep your dashboard data. Questions, phone pairings, and quota reader settings stay in the 4.0 database for a later upgrade. Follow [Return to 3.5](docs/install.md#return-to-35).
+
+### Added
+
+- **Local app and live updates (#248, #251, #256).** The dashboard runs as a local web app with browser sign-in and shows when its connection goes stale.
+- **Project views and Timeline (#257, #259, #263).** Browse projects in Overview, List, Board, and Graph. Inspect work on the desktop Timeline and use the Timeline on a phone.
+- **Timeline detail (#216, #221, #225, #226, #227, #233, #239).** Added the version badge, plan and slice milestones, phase bars, zoom and concurrent work, color controls and bottleneck badges, collapsible ad-hoc work, and running bars that extend to Now.
+- **Questions and plan feedback (#254, #258, #260, #272).** Route agent questions to the dashboard, answer them from the app or inbox commands, follow what happened to replies, and comment on plans.
+- **Running work, quota, and settings (#255, #261, #262).** View active work, enable local provider quota readers, and manage dashboard preferences and insights.
+- **Windows startup and phone pairing (#253, #265).** Opt in to start at Windows login and pair a phone over private Tailscale Serve.
+- **Activity hooks and publishing (#222, #223, #224, #228, #229).** Added single-line dashboard publishing, active-plugin launcher and build-drift checks, a shared hook contract, and opt-in native activity hooks for Antigravity and Codex.
+- **Agent handoffs and routing (#235, #241, #242, #252).** Start slices at the routine tier, reserve the costliest planner, resolve thread tools once per host, use stage-based titles, hand long brainstorms to a planning thread, and verify the thread before recording a build pick.
+- **Release and worktree tools (#274, #282).** The release workflow supports betas. Worktree inventory reports local Git worktrees and removal remnants without writing to disk or removing anything.
+
+### Changed
+
+- **Dashboard build and TypeScript (#246, #249, #276, #279).** Added the committed dashboard build, typed data contracts, and demo data, and moved the plan, routing, and dashboard libraries to TypeScript.
+- **CI and test reliability (#247, #250).** Removed runner-speed assumptions from settle and idle tests, eliminated duplicate pull request runs, and shortened docs-only checks.
+
+### Fixed
+
+- **Antigravity quota reads (#264).** Accept the provider's actual quota response format.
+
+### Documentation
+
+- **Dashboard plans (#217, #218, #230, #231, #237, #244, #245, #280).** Recorded Timeline v2, Timeline and shell redesign, and the 4.0 dashboard plan, including progress, follow-up, and completion.
+- **Hook and provider plans (#219, #220, #232, #234).** Tracked activity hook and dashboard publishing reliability, and planned Antigravity plugin reliability.
+- **Thread stages and routing defaults (#236, #240, #243, #268, #273, #275, #278).** Tracked thread-title stages and routing defaults, and documented how to recommend independent review and record review consent at the build pick.
+- **Worktree cleanup plans (#266, #267, #269, #270, #277, #281).** Documented preview shutdown, task preview release, Rust build-output choices, and progress on safe worktree cleanup.
+
 ## [3.5.0] - 2026-12-18
 
 ### Added
@@ -121,6 +156,7 @@ All notable changes to Upshot are documented in this file.
 - **Zero-install plan CLI (#9, #13).** Added `tools/upshot.mjs` (`plans check|status|ready`) runnable via pinned `npx github:octadecimal/upshot#<sha>`.
 - **Out-of-the-box validation and packaging (#37, #40, #43, #54, #55).** Restricted runtime helpers to Node.js, Python, and Git standard libraries, moved diagrams to Mermaid, hardened preview launcher ownership checks, documented CI and merge-queue completion rules, added plugin directory packaging, and published `README.md`, `docs/`, `PRIVACY.md`, and `TERMS.md`.
 
+[4.0.0]: https://github.com/octadecimal/upshot/compare/v3.5.0...v4.0.0
 [3.5.0]: https://github.com/octadecimal/upshot/compare/v3.4.1...v3.5.0
 [3.4.1]: https://github.com/octadecimal/upshot/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/octadecimal/upshot/compare/08da6a53738b82378d1e496ef9694f0af0130fa6...v3.4.0
