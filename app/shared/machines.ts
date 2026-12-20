@@ -34,7 +34,7 @@ export const machineGrant = z.strictObject({
 export type MachineGrant = z.infer<typeof machineGrant>;
 export const machinePeer = z.strictObject({
   id: hashSchema, label: machineLabel, destination: machineOrigin.nullable(), lastContact: countSchema.nullable(),
-  health: z.enum(["first-contact", "connected", "retrying", "offline", "lost-trust", "update-required", "revoked"]),
+  health: z.enum(["first-contact", "since-restart", "connected", "retrying", "offline", "lost-trust", "update-required", "revoked"]),
   notify: z.boolean(), grants: z.array(machineGrant),
 });
 export type MachinePeer = z.infer<typeof machinePeer>;

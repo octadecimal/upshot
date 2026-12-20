@@ -6,7 +6,7 @@ import { activityReportSchema, type ActivityReport } from "../../shared/activity
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
-import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer } from "./state.ts";
+import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
 import type { Transport } from "./transport.ts";
 import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject } from "./wire.ts";
 
@@ -17,6 +17,22 @@ const CONTACT_INTERVAL = 20_000;
 
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
 const DEADLINE = 10_000;
+
+export class PairingBusy extends Error {
+  constructor() { super("A machine pairing is already in progress."); }
+}
+
+export class PairingUncertain extends Error {
+  constructor(cause: unknown) {
+    super("Pairing was not confirmed. Check both PCs before retrying. If only the receiver saved the relationship, remove it there. Then request a fresh code and use distinct machine names.", { cause });
+  }
+}
+
+export class PairingUnavailable extends Error {
+  constructor(cause: unknown) {
+    super("The receiver could not be reached to start pairing. Check that the receiver is online and its code is current.", { cause });
+  }
+}
 
 export class Sender {
   readonly #stop = new AbortController();
@@ -74,29 +90,31 @@ export class Sender {
   get pairing() { return this.#paired; }
 
   async pair(code: string, name: string, expected?: string): Promise<void> {
-    if (this.#paired) throw new Error("A machine pairing is already in progress.");
+    if (this.#paired) throw new PairingBusy();
     const target = invitation.parse(JSON.parse(Buffer.from(code, "base64url").toString("utf8")));
     const choices = this.#store.read();
     requireRevision(choices, expected);
     const reserved = (peer: Peer) => !peer.revoked || (peer.key === target.key && (peer.notify || peer.acknowledge));
     if (choices.peers.some(reserved) || choices.peers.length >= PEER_LIMIT) {
-      throw new Error("Revoke the previous machine relationship before pairing. Retry its pending revocation on contact.");
+      throw new SharingConflict("Revoke the previous machine relationship before pairing. Retry its pending revocation on contact.");
     }
     this.#paired = true;
+    const dispatch = { attempted: false };
     try {
       const relationship = randomUUID();
       const destination = { key: target.key, origin: target.origin, relationship };
       let answer: Answer;
       try {
-        answer = await this.#exchange(destination, { kind: "pair" }, { action: "pair", secret: target.secret, label: name, relationship });
+        answer = await this.#exchange(destination, { kind: "pair" }, { action: "pair", secret: target.secret, label: name, relationship },
+          undefined, undefined, () => { dispatch.attempted = true; });
       } catch (error) {
+        if (!dispatch.attempted) throw error;
         // A lost pairing response is recoverable only with the relationship just authenticated in the invite.
         answer = await this.#exchange(destination, { kind: "peer", relationship }, { action: "check" }).catch(() => { throw error; });
       }
       if (answer.status !== "paired" || answer.label === name || answer.relationship !== relationship) throw new Error("The receiver did not confirm this pairing. Check the invitation and machine names.");
       const remoteLabel = answer.label;
       this.#store.change(state => {
-        requireRevision(state, expected);
         if (state.peers.some(reserved) || state.peers.length >= PEER_LIMIT) throw new Error("The local sharing role changed while pairing.");
         const peer: Peer = { ...destination, label: remoteLabel, role: "send", revoked: false, notify: false };
         state.peers = state.peers.filter(one => one.key !== peer.key);
@@ -105,6 +123,10 @@ export class Sender {
         state.mode = "send";
       });
       this.#schedule(0);
+    } catch (error) {
+      if (dispatch.attempted) throw new PairingUncertain(error);
+      if (error instanceof PeerProofRefused) throw error;
+      throw new PairingUnavailable(error);
     } finally { this.#paired = false; }
   }
 
@@ -167,6 +189,7 @@ export class Sender {
     if (!peer || !grant?.receiver || !grant.approval || grant.consentVersion !== REPORT_CONSENT || this.#work.has(id)) return false;
     const target = grant.receiver;
     const approval = grant.approval;
+    let readHealth: ReturnType<typeof activityHealth> | undefined;
     try {
       const answer = await this.#forGrant(peer, grant, version => {
         if (version === null) throw new Error("Update required on both machines before sharing this feed.");
@@ -177,10 +200,12 @@ export class Sender {
         const sized: Extract<Request, { action: "report" }> = Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
           ...message, snapshot: { ...report, readHealth: "partial", assignments: [], samples: [], transitions: [], environments: [] },
         };
-        this.#reports.set(id, { at: this.#now(), health: activityHealth(sized.snapshot) });
+        readHealth = activityHealth(sized.snapshot);
         return sized;
       });
-      return answer?.status === "accepted";
+      if (answer?.status !== "accepted" || readHealth === undefined) return false;
+      this.#reports.set(id, { at: this.#now(), health: readHealth });
+      return true;
     } catch (error) {
       if (error instanceof PeerProofRefused) this.#lostTrust(peer);
       return false;
@@ -337,7 +362,8 @@ export class Sender {
     });
   }
 
-  async #exchange(peer: Pick<Peer, "origin" | "key">, scope: Scope, message: Request | ((version: number | null) => Request), ready = () => true, abort = this.#stop.signal): Promise<Answer> {
+  async #exchange(peer: Pick<Peer, "origin" | "key">, scope: Scope, message: Request | ((version: number | null) => Request),
+    ready = () => true, abort = this.#stop.signal, onDispatch?: () => void): Promise<Answer> {
     const signal = AbortSignal.any([this.#stop.signal, abort, AbortSignal.timeout(DEADLINE)]);
     const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, this.#versions);
     const hello = await this.#transport(peer.origin, paths.hello, opening, signal);
@@ -350,6 +376,7 @@ export class Sender {
     const sealed = await channel.seal("request", 1, data);
     signal.throwIfAborted();
     if (!ready()) throw new Error("Approval changed before sending.");
+    onDispatch?.();
     const readable = await this.#transport(peer.origin, paths.exchange, sealed, signal, ready);
     signal.throwIfAborted();
     return response.parse(await channel.open("response", envelope.parse(readable)));

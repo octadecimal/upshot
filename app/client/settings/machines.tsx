@@ -6,7 +6,7 @@ import { type MachineAction, machineAnswer, type MachineAnswer, type MachineGran
 import { ask } from "../connection/index.ts";
 import { useAnswer, useIsConnected, useNow } from "../data/index.ts";
 import { Answered, linkTo } from "../frame/index.ts";
-import { Button, clockTime } from "../ui/index.ts";
+import { Button, clockTime, Notice } from "../ui/index.ts";
 import { MachineCodeCard, MachinePairCard, ProjectApproval } from "./machine-forms.tsx";
 import { AskedFirst, Part } from "./parts.tsx";
 import { useSending, type Sending } from "./sending.ts";
@@ -17,7 +17,7 @@ const modes = {
   send: "Send to a receiver",
 } satisfies Record<MachineSettings["mode"], string>;
 const health = {
-  "first-contact": "First contact pending", connected: "Connected", retrying: "Retrying connection", offline: "Offline",
+  "first-contact": "First contact pending", "since-restart": "Awaiting contact since restart", connected: "Connected", retrying: "Retrying connection", offline: "Offline",
   "lost-trust": "Lost trust", "update-required": "Update required", revoked: "Removed",
 } satisfies Record<MachinePeer["health"], string>;
 const grants = {
@@ -57,6 +57,9 @@ export function MachinesSettings() {
       finally { writing.current = false; }
     }
   };
+  if (answer.problem?.code === "machine-sharing-unreadable") {
+    return <Notice icon="warning" title="Machine sharing needs attention">{answer.problem.message}</Notice>;
+  }
   return <Answered answer={answer} title="Machine sharing">
     {data => <MachineSettingsForm data={data} disabled={!connected || answer.problem !== null} request={request} sending={sending} />}
   </Answered>;
@@ -66,6 +69,10 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
   data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean;
 }) {
   const [visible, setVisible] = useState(() => !document.hidden);
+  const hostHeading = useRef<HTMLHeadingElement>(null);
+  const receiverHeading = useRef<HTMLHeadingElement>(null);
+  const focusHost = () => { window.requestAnimationFrame(() => { hostHeading.current?.focus(); }); };
+  const focusReceiver = () => { window.requestAnimationFrame(() => { receiverHeading.current?.focus(); }); };
   useEffect(() => {
     const visibility = () => { flushSync(() => { setVisible(!document.hidden); }); };
     const leaving = () => { flushSync(() => { setVisible(false); }); };
@@ -104,27 +111,28 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
         <p className="text-sub">Hosting uses private phone access. Set it up under <Link className="text-mint underline" to={devices}>Devices</Link>.</p>
         {visible && !disabled ? <MachineCodeCard data={data} request={request} /> : null}
       </Part>
-      <Part title="Paired computers">
+      <Part title="Paired computers" headingRef={hostHeading}>
         {data.peers.length === 0 ? <p className="text-sub">No computers are paired.</p> : data.peers.map(peer =>
-          <PeerCard key={peer.id + data.revision} {...{ peer, data, request, sending, disabled: busy }} />)}
+          <PeerCard key={peer.id + data.revision} {...{ peer, data, request, sending, disabled: busy }} focusPeers={focusHost} />)}
       </Part>
     </> : null}
     {data.mode === "send" && (!data.receiver || data.receiver.health === "revoked") && visible && !disabled
-      ? <MachinePairCard data={data} request={request} /> : null}
-    {data.receiver ? <Part title="Receiver">
-      <PeerCard key={data.receiver.id + data.revision} peer={data.receiver} {...{ data, request, sending, disabled: busy }} />
+      ? <MachinePairCard data={data} request={request} onPaired={focusReceiver} /> : null}
+    {data.receiver ? <Part title="Receiver" headingRef={receiverHeading}>
+      <PeerCard key={data.receiver.id + data.revision} peer={data.receiver} {...{ data, request, sending, disabled: busy }} focusPeers={focusReceiver} />
     </Part> : null}
   </>;
 }
 
-function PeerCard({ peer, data, request, sending, disabled }: {
-  peer: MachinePeer; data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean;
+function PeerCard({ peer, data, request, sending, disabled, focusPeers }: {
+  peer: MachinePeer; data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean; focusPeers: () => void;
 }) {
   const now = useNow();
   const outbound = peer.destination !== null;
   const canRemove = peer.health !== "revoked";
   const revoke = (id: string) => async () => {
     await request({ action: "revoke", id, revision: data.revision });
+    focusPeers();
     return "Removed locally. The other machine is notified on contact.";
   };
   const viewers = outbound
@@ -139,7 +147,7 @@ function PeerCard({ peer, data, request, sending, disabled }: {
         {peer.destination ? <p className="text-sub">{peer.destination}</p> : null}
         <code className="text-xs text-sub">{peer.id}</code>
         <p>{peer.notify ? "Removed locally · notification pending" : health[peer.health]}</p>
-        <p className="text-sub">{peer.lastContact === null ? "No authenticated contact this run" : "Last authenticated contact " + clockTime(peer.lastContact, now)}</p>
+        {peer.lastContact === null ? null : <p className="text-sub">Last authenticated contact {clockTime(peer.lastContact, now)}</p>}
         {peer.health === "lost-trust" ? <p className="text-sub">Check the receiver’s identity on that PC. Remove the old relationship before pairing again.</p> : null}
       </div>
       {canRemove ? <AskedFirst name={`Remove ${peer.label}`} confirm="Remove machine" sending={sending} disabled={disabled} work={revoke(peer.id)}
@@ -158,7 +166,7 @@ function PeerCard({ peer, data, request, sending, disabled }: {
       <p className="text-xs text-sub">Origin fingerprint <code>{grant.fingerprint}</code></p>
       {grant.state !== "revoked" && canRemove ? <div className="flex flex-wrap gap-2">
         {!outbound && (grant.state === "approve-here" || grant.state === "renew-approval") && !data.demo
-          ? <ProjectApproval data={data} grant={grant} request={request} disabled={disabled} /> : null}
+          ? <ProjectApproval data={data} grant={grant} request={request} disabled={disabled} onSaved={focusPeers} saving={sending} /> : null}
         <AskedFirst name={`Revoke ${grant.project ?? "pending project"}`} confirm="Revoke project" sending={sending} disabled={disabled} work={revoke(grant.id)}
           question={<div className="grid gap-2">
             <p>Stop sharing {grant.project ?? `the pending project with fingerprint ${grant.fingerprint}`} with <bdi>{peer.label}</bdi>. The other machine is notified on contact.</p>
@@ -166,6 +174,6 @@ function PeerCard({ peer, data, request, sending, disabled }: {
           </div>} />
       </div> : null}
     </div>)}
-    {outbound && canRemove && !data.demo ? <div><ProjectApproval data={data} peer={peer} request={request} disabled={disabled} /></div> : null}
+    {outbound && canRemove && !data.demo ? <div><ProjectApproval data={data} peer={peer} request={request} disabled={disabled} onSaved={focusPeers} saving={sending} /></div> : null}
   </article>;
 }

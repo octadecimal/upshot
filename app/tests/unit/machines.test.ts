@@ -17,7 +17,8 @@ import { takeLock } from "../../server/lock/index.ts";
 import { noLog } from "../../server/log/index.ts";
 import { adminResult, MachineStore, openMachines, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
 import { begin } from "../../server/machines/channel.ts";
-import { GRANT_LIMIT } from "../../server/machines/state.ts";
+import { PairingUncertain } from "../../server/machines/sender.ts";
+import { GRANT_LIMIT, revisionOf } from "../../server/machines/state.ts";
 import { machineTransport, tailnetAddress, type Connect } from "../../server/machines/transport.ts";
 import { envelope, invitation, opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
@@ -81,12 +82,11 @@ function machinePc(t: TestContext, now: () => number, transport: Transport, orig
   const headers = { host, origin: address, authorization };
   addChecks(server, { address: () => address, sessions, control, stopping: () => false, log: noLog, sendPage: (_request, reply) => reply.send() });
   addRoutes(server, machines.localRoutes);
+  const fetchSettings = () => server.inject({ method: "GET", url: machineSettingsPath, headers });
   return {
     home, identity, receiver, sender, stop: () => stop.run(server),
-    async settings() {
-      const reply = await server.inject({ method: "GET", url: machineSettingsPath, headers });
-      return machineSettings.parse(reply.json());
-    },
+    fetchSettings,
+    settings: async () => machineSettings.parse((await fetchSettings()).json()),
     async command(body: object) {
       const result = await server.inject({ method: "POST", url: "/api/command/machines", headers: { ...headers, authorization: "Upshot-Command " + control }, payload: body });
       return adminResult.parse(result.json());
@@ -121,12 +121,19 @@ test("PC settings and commands share pairing, dual approvals and offline revocat
   assert.equal(senderView.receiver?.label, "Desktop");
   assert.equal((await host.settings()).invitation, null);
   assert.ok(!JSON.stringify(senderView).includes(cliCode.code));
+  assert.equal((await laptop.post({ action: "mode", mode: "standalone", revision: senderView.revision })).statusCode, 409);
 
   const off = { action: "offer", project: laptopProject.id, receiver: cliCode.identity, fingerprint: originFingerprint(ssh), consentVersion: machineConsentVersion, revision: senderView.revision };
   const twoTabs = await Promise.all([laptop.post(off), laptop.post(off)]);
   assert.deepEqual(twoTabs.map(one => one.statusCode).sort(), [200, 409]);
+  // A scheduled poll may already have captured state from before the write.
+  await laptop.sender.poll();
   await laptop.sender.poll();
   const before = await host.settings();
+  const unlock = takeLock(openPrivateFolder(host.home, { create: true }), "machines.lock");
+  assert.ok(unlock);
+  try { assert.deepEqual(await host.settings(), before); }
+  finally { unlock(); }
   const pending = before.peers[0]?.grants[0];
   assert.ok(pending);
   assert.equal(pending.state, "approve-here");
@@ -136,6 +143,7 @@ test("PC settings and commands share pairing, dual approvals and offline revocat
   const approve = { action: "approve", grant: pending.id, project: desktopProject.id, fingerprint: originFingerprint(https), consentVersion: machineConsentVersion, revision: before.revision };
   assert.equal((await host.command({ action: "approve", grant: pending.id, project: desktopProject.id, consentVersion: machineConsentVersion })).kind, "ok");
   assert.equal((await host.post(approve)).statusCode, 409);
+  await laptop.sender.poll();
   await laptop.sender.poll();
   assert.equal((await laptop.settings()).receiver?.grants[0]?.state, "approved");
   await laptop.sender.sendReport(pending.id, { ...payload(pending.id), sampleHealth: "failed" });
@@ -149,6 +157,76 @@ test("PC settings and commands share pairing, dual approvals and offline revocat
   await laptop.stop();
   const restarted = machinePc(t, now, deliver, null, laptop.home, laptop.identity);
   assert.equal((await restarted.settings()).receiver?.grants[0]?.notify, true);
+  await host.stop();
+  const resumedHost = machinePc(t, now, unused, destination, host.home, host.identity);
+  const current = await resumedHost.settings();
+  assert.equal(current.peers[0]?.health, "since-restart");
+  const laptopId = peerId(laptop.identity.publicKey);
+  assert.equal((await resumedHost.post({ action: "revoke", id: laptopId, revision: current.revision })).statusCode, 200);
+  await resumedHost.stop();
+  const restartedHost = machinePc(t, now, unused, destination, host.home, host.identity);
+  const removed = (await restartedHost.settings()).peers[0];
+  assert.deepEqual([removed?.health, removed?.notify], ["revoked", true]);
+});
+
+test("unreadable or resetting machine state gives offline-reset guidance", async t => {
+  const pc = machinePc(t, () => 150_000, () => Promise.reject(new Error("Unexpected transport request")), destination);
+  const folder = openPrivateFolder(pc.home, { create: true });
+  folder.write("machines.json", "{");
+  const reply = await pc.fetchSettings();
+  assert.equal(reply.statusCode, 503);
+  assert.match(reply.body, /offline reset/);
+  assert.match(reply.body, /machine-sharing-unreadable/);
+  folder.write("machines.json", JSON.stringify({ version: 1, resetting: true }));
+  assert.match((await pc.fetchSettings()).body, /offline reset/);
+});
+
+test("pairing finishes when an unrelated revocation is acknowledged after the peer accepts", async t => {
+  const fixture = pairedFixture(t);
+  const oldPeer = new Identity().publicKey;
+  fixture.b.change(state => {
+    state.peers.push({ key: oldPeer, label: "Old desktop", origin: destination, role: "send", relationship: randomUUID(), revoked: true, notify: true });
+  });
+  const ready = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const sender = new Sender(fixture.b, fixture.senderKey, async (...args) => {
+    const answer = await fixture.transport(...args);
+    if (args[1] === paths.exchange) {
+      ready.resolve(undefined);
+      await release.promise;
+      fixture.b.change(state => {
+        const old = state.peers.find(peer => peer.key === oldPeer);
+        if (old) old.notify = false;
+      });
+    }
+    return answer;
+  }, fixture.now);
+  t.after(() => { release.resolve(undefined); return sender.close(); });
+  const code = fixture.receiver.invite(destination, "Office");
+  const pairing = sender.pair(code, "Laptop", revisionOf(fixture.b.read()));
+  await Promise.race([ready.promise, pairing]);
+  try { await assert.rejects(sender.pair(code, "Second browser"), /already in progress/); }
+  finally { release.resolve(undefined); }
+  await pairing;
+  assert.deepEqual(fixture.b.status().peers.map(peer => peer.label), ["Office"]);
+});
+
+test("the sender displays read health after a report is accepted", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  const inFlight = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  fixture.pending(() => {
+    inFlight.resolve(undefined);
+    return release.promise;
+  });
+  const sent = fixture.sender.sendReport(grant, { ...payload(grant), sampleHealth: "failed" });
+  await Promise.race([inFlight.promise, sent]);
+  try { assert.equal(fixture.sender.activity(grant), "awaiting-report"); }
+  finally { release.resolve(undefined); }
+  assert.equal(await sent, true);
+  assert.equal(fixture.sender.activity(grant), "read-incomplete");
 });
 
 test("owner-issued codes can finish via the command route and stale cancellation preserves a new code", async t => {
@@ -461,7 +539,8 @@ test("a fresh invitation recovers when neither pairing confirmation reached the 
   };
   const sender = new Sender(f.b, f.senderKey, lost, f.now);
   t.after(() => sender.close());
-  await assert.rejects(sender.pair(f.receiver.invite(destination, "Office"), "Laptop"), /lost the response/i);
+  await assert.rejects(sender.pair(f.receiver.invite(destination, "Office"), "Laptop"), (error: unknown) =>
+    error instanceof PairingUncertain && /lost the response/i.test(String(error.cause)));
   assert.equal(f.a.read().peers.length, 1);
   assert.equal(f.b.read().peers.length, 0);
   f.a.revoke(peerId(f.senderKey.publicKey));

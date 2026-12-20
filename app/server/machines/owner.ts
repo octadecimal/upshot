@@ -6,8 +6,8 @@ import { openRegistry } from "../library/index.ts";
 import { PeerProofRefused } from "./channel.ts";
 import { projectFingerprint } from "./projects.ts";
 import type { Receiver } from "./receiver.ts";
-import { activityHealth, type Sender } from "./sender.ts";
-import { type Grant, type MachineStore, modeOf, type Peer, peerId, requireRevision, revisionOf, SharingConflict } from "./state.ts";
+import { activityHealth, PairingBusy, PairingUnavailable, type Sender } from "./sender.ts";
+import { type Grant, type MachineStore, modeOf, type Peer, peerId, requireRevision, revisionOf, SharingBusy, SharingConflict, SharingUnavailable } from "./state.ts";
 import { invitation, REPORT_CONSENT } from "./wire.ts";
 
 interface Services {
@@ -26,8 +26,23 @@ function inspectCode(code: string) {
 
 export function ownerRoutes(services: Services) {
   const { store, receiver, sender, online, identity, demo } = services;
+  let previousRelationships: ReadonlySet<string>;
+  try { previousRelationships = new Set(store.read().peers.map(peer => peer.relationship)); }
+  catch (error) {
+    if (!(error instanceof SharingUnavailable)) throw error;
+    previousRelationships = new Set();
+  }
   return [
-    route({ method: "GET", path: machineSettingsPath, body: noBody, handle: () => readSettings(services) }),
+    route({
+      method: "GET", path: machineSettingsPath, body: noBody,
+      handle: () => {
+        try { return readSettings(services, previousRelationships); }
+        catch (error) {
+          if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
+          throw error;
+        }
+      },
+    }),
     route({
       method: "POST", path: machineSettingsPath, body: machineAction,
       async handle({ body }): Promise<MachineAnswer> {
@@ -65,9 +80,8 @@ export function ownerRoutes(services: Services) {
               }
               try { await sender.pair(body.code, body.label, body.revision); }
               catch (error) {
-                if (error instanceof SharingConflict) throw error;
                 if (error instanceof PeerProofRefused) throw new Error("The receiver's identity could not be verified. Compare the identities and request a new code.");
-                throw new Error("Pairing was not confirmed. Check both PCs for the relationship before retrying. If neither is paired, request a fresh code and use distinct machine names.");
+                throw error;
               }
               break;
             }
@@ -87,6 +101,9 @@ export function ownerRoutes(services: Services) {
           return { kind: "ok" };
         } catch (error) {
           if (error instanceof Problem) throw error;
+          if (error instanceof PairingBusy) throw new Problem(409, "machine-pairing-active", error.message);
+          if (error instanceof PairingUnavailable) throw new Problem(409, "machine-receiver-unreachable", error.message);
+          if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
           if (error instanceof SharingConflict) throw new Problem(409, "machine-sharing-changed", error.message);
           const message = error instanceof Error && !(error instanceof z.ZodError) && !("code" in error)
             ? error.message : "Machine sharing could not confirm this change.";
@@ -97,8 +114,12 @@ export function ownerRoutes(services: Services) {
   ];
 }
 
-function readSettings({ store, receiver, sender, online, identity, now, demo }: Services): MachineSettings {
-  receiver.refresh();
+function readSettings({ store, receiver, sender, online, identity, now, demo }: Services, previousRelationships: ReadonlySet<string>): MachineSettings {
+  try { receiver.refresh(); }
+  catch (error) {
+    if (!(error instanceof SharingBusy)) throw error;
+    // The atomic saved state remains readable while another local writer holds the lock.
+  }
   const state = store.read();
   const mode = modeOf(state);
   const projects = openRegistry(store.home).list().map(({ id, name }) => ({ id, name }));
@@ -130,7 +151,9 @@ function readSettings({ store, receiver, sender, online, identity, now, demo }: 
     const lastContact = outbound ? contact?.at ?? null : receiver.lastContact(peer.key);
     const grants = state.grants.filter(grant => grant.peer === peer.key).map(grant => grantView(grant, peer));
     const offline = lastContact !== null && lastContact + 60_000 <= now();
-    let health: MachinePeer["health"] = lastContact === null ? "first-contact" : offline ? "offline" : "connected";
+    let health: MachinePeer["health"] = lastContact === null
+      ? (previousRelationships.has(peer.relationship) ? "since-restart" : "first-contact")
+      : offline ? "offline" : "connected";
     if (grants.some(grant => grant.state === "update-required")) health = "update-required";
     if (contact?.status === "offline") health = (contact.failures ?? 0) > 1 || offline ? "offline" : "retrying";
     if (contact?.status === "pairing required") health = "lost-trust";

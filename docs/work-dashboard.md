@@ -579,6 +579,15 @@ on the sender.
 If a conflicting change or interrupted request occurs, the page reloads
 the settings so you can check the saved state before confirming again.
 Remove active relationships before changing a PC’s mode.
+The CLI can issue a new code while a code is active. That replaces the
+old one. Use the latest code, or cancel it in Machines before starting over.
+If the peer accepted a pairing and the sender could not save it, check
+both PCs and remove the incomplete relationship on the receiver before
+issuing another code.
+
+When testing different development builds, keep using the newer build
+once a sharing mode is saved. Its reader accepts earlier machine records.
+Older builds with a strict reader can refuse a record with a saved mode.
 
 Machine sharing starts off. The `dashboard machines` commands are available
 in builds with machine pairing. For a source checkout, run `npm run build`

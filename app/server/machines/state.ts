@@ -56,7 +56,15 @@ export function revisionOf({ label, mode, peers, grants }: State): string {
 }
 
 export class SharingConflict extends Error {
-  constructor() { super("Machine sharing changed on this PC. Review the latest settings and confirm again."); }
+  constructor(message = "Machine sharing changed on this PC. Review the latest settings and confirm again.") { super(message); }
+}
+
+export class SharingBusy extends Error {
+  constructor() { super("Machine sharing settings are changing. Try again."); }
+}
+
+export class SharingUnavailable extends Error {
+  constructor() { super("Machine sharing state is unreadable or its reset is incomplete. Stop the dashboard and use the offline reset."); }
 }
 
 export function requireRevision(state: State, expected?: string) {
@@ -86,14 +94,14 @@ export class MachineStore {
       if (value.resetting) throw new Error("resetting");
       return value;
     } catch {
-      throw new Error("Machine sharing state is unreadable or its reset is incomplete. Stop the dashboard and use the offline reset.");
+      throw new SharingUnavailable();
     }
   }
 
   change<Result>(work: (value: State) => Result): Result {
     const folder = openPrivateFolder(this.home, { create: true });
     const release = takeLock(folder, "machines.lock");
-    if (!release) throw new Error("Machine sharing settings are changing. Try again.");
+    if (!release) throw new SharingBusy();
     try {
       const value = this.read();
       const before = JSON.stringify(value);

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import { machineCode, machineConsent, machineConsentVersion, machineLabel, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings } from "../../shared/machines.ts";
+import { ConnectionProblem } from "../connection/index.ts";
 import { Button, Dialog } from "../ui/index.ts";
 import type { MachineRequest } from "./machines.tsx";
 import { Outcome, Part } from "./parts.tsx";
-import { useSending } from "./sending.ts";
+import { type Sending, useSending } from "./sending.ts";
 
 const field = "min-h-11 w-full rounded-lg border border-control bg-bg px-3 text-ink";
 
@@ -13,12 +14,20 @@ export function MachineCodeCard({ data, request }: { data: MachineSettings; requ
   const sending = useSending();
   const [name, setName] = useState(data.label ?? "");
   const [shown, setShown] = useState<Extract<MachineAnswer, { kind: "invitation" }> | null>(null);
+  const [expired, setExpired] = useState(false);
   const invite = data.invitation && data.invitation.expiresAt > now ? data.invitation : null;
   const code = shown?.invitation.id === invite?.id ? shown : null;
-  if (shown && code === null) setShown(null);
+  if (shown && code === null) {
+    if (shown.invitation.expiresAt <= now) setExpired(true);
+    setShown(null);
+  }
   useEffect(() => {
     if (!shown) return;
-    const timer = window.setTimeout(() => { setShown(null); }, Math.max(0, shown.invitation.expiresAt - Date.now()));
+    const timer = window.setTimeout(() => {
+      setNow(Date.now());
+      setShown(null);
+      setExpired(true);
+    }, Math.max(0, shown.invitation.expiresAt - Date.now()));
     const clock = window.setInterval(() => { setNow(Date.now()); }, 1000);
     return () => { window.clearTimeout(timer); window.clearInterval(clock); };
   }, [shown]);
@@ -32,6 +41,7 @@ export function MachineCodeCard({ data, request }: { data: MachineSettings; requ
       <output aria-label="One-time machine code" className="block select-all wrap-anywhere font-mono text-mint">{code.code}</output>
       <p className="text-sub">Expires in {String(Math.ceil((code.invitation.expiresAt - now) / 1000))} seconds</p>
     </> : invite ? <p className="text-sub">A code is active. Cancel it to issue another.</p> : null}
+    {expired ? <p role="status" className="text-amber">The machine code expired. Generate a new one.</p> : null}
     <div className="flex flex-wrap gap-2">
       {invite ? <Button pending={sending.isBusy} onClick={() => {
         setShown(null);
@@ -42,6 +52,7 @@ export function MachineCodeCard({ data, request }: { data: MachineSettings; requ
       }}>Cancel machine code</Button> : <Button tone="primary" pending={sending.isBusy} disabled={!data.canHost || !machineLabel.safeParse(name).success}
         onClick={() => {
           void sending.run("invite", async () => {
+            setExpired(false);
             const answer = await request({ action: "invite", label: name, revision: data.revision });
             if (answer.kind === "invitation") {
               setNow(Date.now());
@@ -56,7 +67,7 @@ export function MachineCodeCard({ data, request }: { data: MachineSettings; requ
   </div>;
 }
 
-export function MachinePairCard({ data, request }: { data: MachineSettings; request: MachineRequest }) {
+export function MachinePairCard({ data, request, onPaired }: { data: MachineSettings; request: MachineRequest; onPaired: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const stagedCode = useRef("");
   const expiry = useRef<number>(undefined);
@@ -75,14 +86,26 @@ export function MachinePairCard({ data, request }: { data: MachineSettings; requ
     setValid(false);
     setIdentity(null);
   };
+  const focusInput = () => { window.requestAnimationFrame(() => { input.current?.focus(); }); };
+  const close = () => { clear(); focusInput(); };
   useEffect(() => () => { window.clearTimeout(expiry.current); }, []);
   const pair = () => {
     if (!identity) return;
     const body = { action: "pair", code: stagedCode.current, identity: identity.identity, label: name, revision: identity.revision } as const;
     clear();
     void sending.run("pair", async () => {
-      await request(body);
-      return "Machine paired. Choose the projects to share.";
+      try {
+        await request(body);
+        onPaired();
+        return "Machine paired. Choose the projects to share.";
+      } catch (error) {
+        focusInput();
+        if (error instanceof ConnectionProblem && (error.reason === "unreachable" || error.reason === "unreadable")) {
+          throw new ConnectionProblem("refused", "machine-pairing-unconfirmed",
+            "The dashboard did not confirm pairing. Check both PCs before retrying. Enter a fresh code for another attempt.");
+        }
+        throw error;
+      }
     });
   };
   return <Part title="Pair with the receiver" sending={sending}>
@@ -115,8 +138,8 @@ export function MachinePairCard({ data, request }: { data: MachineSettings; requ
           }
         });
       }}>Review pairing</Button></div>
-    {identity ? <Dialog title="Confirm machine identities" onClose={clear} footer={<>
-      <Button onClick={clear}>Cancel</Button>
+    {identity ? <Dialog title="Confirm machine identities" onClose={close} footer={<>
+      <Button onClick={close}>Cancel</Button>
       <Button tone="primary" onClick={pair}>Identities match · Pair</Button>
     </>}>
       <div className="grid gap-2 wrap-anywhere">
@@ -132,8 +155,8 @@ export function MachinePairCard({ data, request }: { data: MachineSettings; requ
 
 type ProjectTarget = { peer: MachinePeer; grant?: never } | { grant: MachineGrant; peer?: never };
 
-export function ProjectApproval({ data, request, disabled, peer, grant }: {
-  data: MachineSettings; request: MachineRequest; disabled: boolean;
+export function ProjectApproval({ data, request, disabled, peer, grant, onSaved, saving }: {
+  data: MachineSettings; request: MachineRequest; disabled: boolean; onSaved: () => void; saving: Sending;
 } & ProjectTarget) {
   const sending = useSending();
   const [open, setOpen] = useState(false);
@@ -158,11 +181,12 @@ export function ProjectApproval({ data, request, disabled, peer, grant }: {
           if (answer.kind === "project") setFingerprint(answer.fingerprint);
           return "";
         });
-      }}>Review disclosure</Button> : <Button tone="primary" pending={sending.isBusy} disabled={!match || disabled} onClick={() => {
+      }}>Review disclosure</Button> : <Button tone="primary" pending={saving.isBusy} disabled={!match || disabled} onClick={() => {
         const choice = { project, fingerprint, revision: data.revision, consentVersion: machineConsentVersion } as const;
-        void sending.run("approve", async () => {
+        void saving.run("approve", async () => {
           await request(peer ? { action: "offer", receiver: peer.id, ...choice } : { action: "approve", grant: grant.id, ...choice });
           close();
+          onSaved();
           return "Project approval saved.";
         });
       }}>{peer ? "Request sharing" : "Approve project"}</Button>}
