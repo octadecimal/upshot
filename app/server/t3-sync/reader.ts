@@ -6,9 +6,10 @@ import { z } from "zod";
 
 import { tokenSchema } from "../../shared/values.ts";
 import { canonicalPath, isLocalPath, t3AttemptId, t3SessionKey } from "../library/index.ts";
-import { localWindowsPath, runProgram, t3Launch, type ThreadCommand } from "../programs/index.ts";
+import { isT3Id, localWindowsPath, runProgram, t3Launch, type ThreadCommand } from "../programs/index.ts";
 import type { Sample, Target } from "../protocol/index.ts";
 
+const t3Id = z.string().refine(isT3Id);
 const runtime = z.object({
   version: z.literal(1), origin: z.string(), port: z.int().min(1).max(65535),
   pid: z.int().positive(), startedAt: z.string().min(1),
@@ -25,7 +26,7 @@ function localTarget(home: string) {
   const state = runtime.parse(JSON.parse(metadata(home, "server-runtime.json")));
   if (state.origin !== "http://127.0.0.1:" + String(state.port)) throw new Error("Not local.");
   process.kill(state.pid, 0);
-  return { ...state, environmentId: tokenSchema.parse(metadata(home, "environment-id")) };
+  return { ...state, environmentId: t3Id.parse(metadata(home, "environment-id")) };
 }
 
 export type Cli = (command: ThreadCommand, signal: AbortSignal) => Promise<{ environmentId: string; output: string }>;
@@ -44,17 +45,17 @@ export function desktopCli(profile: string, execute = runProgram, env = process.
 }
 
 const row = z.object({
-  threadId: tokenSchema, projectId: tokenSchema, environmentId: tokenSchema.optional(),
-  status: tokenSchema, latestRunId: tokenSchema.nullable(), activeRunId: tokenSchema.nullish(),
-  delegatedFrom: z.object({ environmentId: tokenSchema.optional(), threadId: tokenSchema }).nullish(),
-  parentThreadId: tokenSchema.nullish(), relationshipToParent: tokenSchema.nullish(),
+  threadId: t3Id, projectId: t3Id, environmentId: t3Id.optional(),
+  status: tokenSchema, latestRunId: t3Id.nullable(), activeRunId: t3Id.nullish(),
+  delegatedFrom: z.object({ environmentId: t3Id.optional(), threadId: t3Id }).nullish(),
+  parentThreadId: t3Id.nullish(), relationshipToParent: tokenSchema.nullish(),
   pendingBackgroundTasks: z.array(z.object({ kind: tokenSchema })).optional(),
   blockedOnThreadWait: z.boolean().optional(),
 });
 type Row = z.infer<typeof row>;
 const detail = z.object({
-  environmentId: tokenSchema.optional(),
-  thread: row.extend({ activeRunId: tokenSchema.nullable(), worktreePath: z.string().nullable() }),
+  environmentId: t3Id.optional(),
+  thread: row.extend({ activeRunId: t3Id.nullable(), worktreePath: z.string().nullable() }),
 });
 const inactive = new Set(["idle", "completed", "failed", "cancelled", "rolled_back", "interrupted"]);
 const pending = new Set(["preparing", "queued", "starting"]);
@@ -73,7 +74,7 @@ async function read(cli: Cli, command: ThreadCommand, signal: AbortSignal) {
   deadline.throwIfAborted();
   if (Buffer.byteLength(output) > 1024 * 1024 || output.includes("\ufffd")) throw new Error("Incomplete output.");
   const data: unknown = JSON.parse(output);
-  return { data, local: tokenSchema.parse(environmentId) };
+  return { data, local: t3Id.parse(environmentId) };
 }
 
 export async function listThreads(cli: Cli, target: Target, signal: AbortSignal) {

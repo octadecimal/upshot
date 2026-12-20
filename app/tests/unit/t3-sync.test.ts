@@ -191,6 +191,46 @@ function targets(...roots: string[]): Map<string, Target> {
   return new Map(roots.map(root => [hash(root), { root, common: hash(root), checkouts: [hash(root)] }]));
 }
 
+const requestId = "10000000-1111-4222-8333-444444444444";
+const taskId = "20000000-1111-4222-8333-444444444444";
+const delegatedId = `thread:delegated-task:command%3Amcp%3A${requestId}%3Adelegate-task%3A${taskId}`;
+const delegatedRun = `run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A${requestId}%253Adelegate-task%253A${taskId}:ordinal:1`;
+const unsafeIds = ["--help", "%2D%2Dhelp", "a%ZZ", "a%", "a\nb", "a b", "a&b", "a/b", "a".repeat(1025)];
+
+test("mixed thread lists and details preserve escaped T3 identities without exposing them", async t => {
+  const home = temporaryFolder();
+  consent(home, true);
+  const common = { projectId: "mcp:" + requestId, status: "running", pendingBackgroundTasks: [], title: "private-title" };
+  const rows = [
+    { ...common, threadId: "ordinary", latestRunId: "ordinary-run" },
+    { ...common, threadId: "mcp:launch:" + "a".repeat(64), latestRunId: "run:thread:mcp%3Alaunch%3A" + "a".repeat(64) + ":ordinal:2" },
+    { ...common, threadId: delegatedId, latestRunId: delegatedRun },
+    { ...common, threadId: "linked", latestRunId: "linked-run", parentThreadId: delegatedId,
+      delegatedFrom: { environmentId: local, threadId: delegatedId } },
+  ];
+  const shown: string[] = [];
+  let samples: Sample[] = [];
+  const sync = new T3Sync({
+    home, now: Date.now, changed: (_, next) => { samples = next; },
+    cli: query => {
+      if ("list" in query) return Promise.resolve(reply(rows));
+      shown.push(query.show);
+      const item = rows.find(row => row.threadId === query.show);
+      assert.ok(item);
+      return Promise.resolve(reply({ thread: { ...item, worktreePath: null, activeRunId: item.latestRunId }, messages: [], error: null }));
+    },
+  });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(home));
+  await turn();
+  assert.deepEqual(shown, rows.map(row => row.threadId));
+  assert.equal(sync.status().failed, false);
+  assert.equal(samples.length, rows.length);
+  assert.ok(samples.some(sample => sample.sessionKey === hash("t3:" + delegatedId) &&
+    sample.attemptId === "t3-" + hash("t3:" + delegatedId + ":" + delegatedRun).slice(0, 24)));
+  assert.doesNotMatch(JSON.stringify([samples, sync.status()]), /private-title|delegated-task|%3A|ordinary-run|10000000-1111/);
+});
+
 test("the CLI boundary rejects ambiguous, foreign, oversized and incomplete evidence then recovers", async t => {
   const home = temporaryFolder();
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
@@ -215,7 +255,7 @@ test("the CLI boundary rejects ambiguous, foreign, oversized and incomplete evid
   await turn();
   assert.equal(calls, 0);
   sync.follow(targets(home));
-  for (const invalid of [reply([thread, thread]), reply([{ ...thread, threadId: "--unsafe" }]),
+  for (const invalid of [reply([thread, thread]), ...unsafeIds.map(threadId => reply([{ ...thread, threadId }])),
     reply([{ ...thread, environmentId: "foreign" }]), { environmentId: local, output: "[" },
     { environmentId: local, output: " ".repeat(1024 * 1024) + "[]" }]) {
     list = invalid;
@@ -268,10 +308,10 @@ test("the Windows desktop entry uses the archive, an isolated environment and on
     }, env);
     const signal = new AbortController().signal;
     await cli({ list: profile }, signal);
-    await cli({ show: "thread:abc" }, signal);
+    await cli({ show: delegatedId }, signal);
     const prefix = [join(install, "T3 Code (Beta).exe"), join(install, "resources/server.asar/apps/server/dist/bin.mjs"), "thread"];
-    assert.deepEqual(commands, [[...prefix, "list", "--project", profile, "--json"], [...prefix, "show", "--messages", "0", "--json", "thread:abc"]]);
-    await assert.rejects(cli({ show: "--help" }, signal));
+    assert.deepEqual(commands, [[...prefix, "list", "--project", profile, "--json"], [...prefix, "show", "--messages", "0", "--json", delegatedId]]);
+    for (const show of unsafeIds) await assert.rejects(cli({ show }, signal));
     await assert.rejects(cli({ list: "//other/share" }, signal));
     write(home, { "userdata/server-runtime.json": JSON.stringify({ ...runtime, origin: "http://remote:1234" }) });
     await assert.rejects(cli({ list: profile }, signal));

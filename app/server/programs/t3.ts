@@ -5,6 +5,12 @@ import type { ProgramRun } from "./index.ts";
 
 export type ThreadCommand = { list: string } | { show: string };
 
+/** T3 embeds escaped command IDs in thread IDs and escapes them again in run IDs.
+ * Keep the original bytes for both the CLI argument and the session and attempt hashes. */
+export function isT3Id(value: string): boolean {
+  return value.length <= 1024 && /^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/.test(value);
+}
+
 /** Refuse device paths, alternate streams, links and junctions at every level, before descending. */
 export function localWindowsPath(path: string, file = false): string {
   if (!/^[a-z]:[\\/]/i.test(path) || /[:\p{Cc}]/u.test(path.slice(2)) ||
@@ -32,7 +38,7 @@ export function t3Launch(home: string, query: ThreadCommand, signal: AbortSignal
   const archive = localWindowsPath(join(install, "resources", "server.asar"), true);
   const entry = join(archive, "apps", "server", "dist", "bin.mjs");
   const system = localWindowsPath(env["SystemRoot"] ?? "C:\\Windows");
-  if ("show" in query && !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(query.show)) throw new Error("Invalid thread.");
+  if ("show" in query && !isT3Id(query.show)) throw new Error("Invalid thread.");
   const args = "list" in query ? ["list", "--project", localWindowsPath(query.list), "--json"]
     : ["show", "--messages", "0", "--json", query.show];
   return {
