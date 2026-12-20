@@ -722,13 +722,15 @@ summary clears after a reported failed read or after a minute without a fresh
 read. Live activity continues at project level and reattaches to exact plan or
 slice keys when a valid summary arrives. An update-required summary status
 means the peer needs a compatible build for the summary feed. Activity uses its
-own negotiated feed.
+own negotiated feed. A consent-required summary asks that operator to confirm
+the current disclosure again. A desktop receiver uses its own plan checkout.
 
 Use `dashboard machines summary-revoke GRANT` on the PC, even when the
 receiver is offline, or `dashboard receiver summary-revoke PROJECT_ID` on
 the receiver. The PC stops sending and delivers its withdrawal on contact.
-The receiver then clears its tree. Removing the grant or project also clears
-the applicable summary. Viewer access has a separate control.
+The receiver then clears its tree and acknowledges the withdrawal. Removing
+the grant or project also clears the applicable summary. Viewer access has a
+separate control.
 
 `receiver status` reports the active endpoint, recheck failures and node
 key expiry when Tailscale provides it. Lost login, failed status reads,

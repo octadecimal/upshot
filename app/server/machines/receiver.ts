@@ -160,7 +160,7 @@ export class Receiver {
     const now = this.#now();
     for (const [id, row] of this.#sessions) if (row.until <= now) this.#sessions.delete(id);
     const sessions = [...this.#sessions.values()].filter(one => one.summary === summary);
-    if (sessions.length >= (summary ? PEER_LIMIT : PEER_LIMIT * SESSIONS_PER_PEER + UNVERIFIED_SESSIONS)) {
+    if (sessions.length >= (summary ? PEER_LIMIT * GRANT_LIMIT : PEER_LIMIT * SESSIONS_PER_PEER + UNVERIFIED_SESSIONS)) {
       throw new Refused("Machine requests exceeded their limit.");
     }
     const { client, scope } = input.hello;
@@ -170,7 +170,7 @@ export class Receiver {
     const state = this.#store.read();
     const peer = state.peers.find(peer => peer.role === "receive" && peer.key === client && peer.origin === address);
     const known = scope.kind !== "pair" && peer?.relationship === scope.relationship;
-    if (summary && (!known || peer.revoked || !state.receiverProjects)) throw new Refused("Machine summary requests require a private receiver and paired source.");
+    if (summary && (!known || peer.revoked)) throw new Refused("Machine summary requests require a paired source.");
     const rate = summary ? this.#summaryRate : this.#rate;
     const admission = known ? client + "/admission" : "unverified";
     if (!this.#budget(admission, known ? 240 : 60, rate)) throw new Refused("Machine requests exceeded their limit.");
@@ -180,12 +180,9 @@ export class Receiver {
     if (!known && !pairing && scope.kind !== "peer") throw new Refused("Machine pairing or proof refused.");
     const scopeKey = JSON.stringify([scope, summary]);
     const count = sessions.filter(one => known ? one.client === client : one.unverified).length;
-    if (count >= (summary ? 1 : known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) ||
+    if (count >= (summary ? GRANT_LIMIT : known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) ||
         sessions.some(one => one.client === client && one.scope === scopeKey) ||
         (known && !this.#budget(client + "/" + scopeKey, 35, rate))) throw new Refused("Machine requests exceeded their limit.");
-    if (summary && scope.kind === "grant" && !state.grants.some(grant => grant.id === scope.id && grant.peer === client && !grant.revoked)) {
-      throw new Refused("Project grant refused.");
-    }
     if (!summary && known && scope.kind === "grant" && !state.grants.some(grant => grant.id === scope.id && grant.peer === client) &&
         !this.#budget(client + "/new-grant", 40)) throw new Refused("Machine requests exceeded their limit.");
     const id = randomUUID();
@@ -220,9 +217,13 @@ export class Receiver {
         const { id, relationship } = channel.scope;
         const peer = state.peers.find(one => one.key === channel.peer && one.origin === address
           && one.relationship === relationship && one.role === "receive" && !one.revoked);
-        const grant = state.grants.find(one => one.id === id && one.peer === peer?.key && !one.revoked);
-        if (!grant?.approval || !grant.receiver || grant.consentVersion !== REPORT_CONSENT) return { status: "revoked" } as const;
-        if (channel.version === null) return { status: "update-required" } as const;
+        if (!peer) return { status: "revoked" } as const;
+        if (channel.version === null || channel.summaryVersion === null) return { status: "update-required" } as const;
+        if (!state.receiverProjects) return { status: "summary-unsupported" } as const;
+        const grant = state.grants.find(one => one.id === id && one.peer === peer.key && !one.revoked);
+        if (!grant) return { status: "revoked" } as const;
+        if (!grant.approval || !grant.receiver) return { status: "pending" } as const;
+        if (grant.consentVersion !== REPORT_CONSENT) return { status: "consent-required" } as const;
         return this.summaries.apply(state, grant, message, channel.summaryVersion);
       }
       if (summary) throw new Refused("Machine feed refused.");

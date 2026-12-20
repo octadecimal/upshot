@@ -43,6 +43,7 @@ const coverageName: Record<SummaryView["coverage"], string> = {
   unavailable: "Plan summary unavailable",
   stale: "Plan summary out of date",
   available: "Plan summary current",
+  "consent-required": "Plan summary consent required",
 };
 
 export function SummaryPlans({ summaries, places }: Pick<ReturnType<typeof placeSummaryRows>, "summaries" | "places">) {

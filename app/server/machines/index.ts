@@ -118,7 +118,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
                   const status = contact?.status === "consent-required" ? "renew project approval"
                     : receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required"
                     : receiver.paused(grant.id) || contact?.status === "project-unavailable" ? "project unavailable" : undefined;
-                  return { ...grant, status, summaryStatus: sender.summaryStatus(grant.id) };
+                  return { ...grant, status, summaryStatus: sender.summaryStatus(grant.id) ?? grant.summaryStatus };
                 }),
               };
             });

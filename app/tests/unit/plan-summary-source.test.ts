@@ -49,6 +49,9 @@ test("summary rereads the committed default set and exports only keys and states
   writeFileSync(file, text.replace("Private plan title", "Other private title"));
   commit("Title-only change");
   assert.deepEqual(snapshot(), first);
+  writeFileSync(file, text.replace("merged in #514", "invalid private status"));
+  commit("Malformed default plan");
+  assert.deepEqual(snapshot(), { coverage: "unavailable", readAt: time });
   git("rm", "docs/plans/atlas.md");
   writeFileSync(index, "# Planning index\n");
   commit("Clear the default plan set");

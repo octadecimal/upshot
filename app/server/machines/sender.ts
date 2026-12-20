@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { activityReportSchema, type ActivityReport } from "../../shared/activity-report.ts";
-import { type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
+import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
@@ -14,6 +14,8 @@ import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, reque
 type Scope = z.infer<typeof hello>["scope"];
 type Request = z.infer<typeof request>;
 type Answer = z.infer<typeof response>;
+type SummaryStatus = "update-required" | "awaiting-selection" | "selected" | "offline" | "off" | "consent-required"
+  | "grant-inactive" | "project-unavailable" | "summary-unsupported" | "summary-unavailable" | "withdrawal-pending";
 const CONTACT_INTERVAL = 20_000;
 
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
@@ -42,7 +44,7 @@ export class Sender {
   readonly #contacts = new Map<string, { at: number | null; status: string; failures?: number }>();
   readonly #reports = new Map<string, { at: number; health: "idle" | "active" | "read-incomplete" }>();
   readonly #keys = new Map<string, string>();
-  readonly #summaryStatus = new Map<string, "update-required" | "awaiting-selection" | "selected" | "offline" | "off">();
+  readonly #summaryStatus = new Map<string, SummaryStatus>();
   readonly #summaryWork = new Map<string, AbortController>();
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
@@ -192,6 +194,7 @@ export class Sender {
     }, delay).unref();
   }
 
+  /** Each grant negotiates and publishes independently, including when another exchange times out. */
   pollSummaries(): Promise<void> {
     return this.#summaryRunning ??= this.#pollSummaries().catch(() => undefined).finally(() => { this.#summaryRunning = undefined; });
   }
@@ -203,12 +206,20 @@ export class Sender {
     const grants = state.grants.filter(one => one.peer === peer?.key && !one.revoked && one.summaryPermission);
     for (const id of this.#summaryStatus.keys()) if (!grants.some(one => one.id === id)) this.#summaryStatus.delete(id);
     if (!peer) return;
-    for (const grant of grants) await this.#sendSummary(peer, grant);
+    await Promise.all(grants.filter(grant => !grant.summaryWithdrawalAcknowledged).map(grant => this.#sendSummary(peer, grant)));
   }
 
   async #sendSummary(peer: Peer, grant: Grant) {
     const { receiver, approval, summaryPermission: permission } = grant;
-    if (!receiver || !approval || !permission || grant.consentVersion !== REPORT_CONSENT) return;
+    if (!permission) return;
+    if (!receiver || !approval || grant.consentVersion !== REPORT_CONSENT) {
+      this.#summaryStatus.set(grant.id, "grant-inactive");
+      return;
+    }
+    if (permission.enabled && permission.consentVersion !== SUMMARY_CONSENT) {
+      this.#summaryStatus.set(grant.id, "consent-required");
+      return;
+    }
     const scope = { kind: "grant", id: grant.id, relationship: peer.relationship } as const;
     const binding = { project: grant.sender, receiver, approval };
     const controller = new AbortController();
@@ -220,16 +231,29 @@ export class Sender {
       return current?.approval === approval && current.consentVersion === REPORT_CONSENT
         && sameProject(current.sender, grant.sender) && sameProject(current.receiver, receiver)
         && current.summaryPermission?.revision === permission.revision && current.summaryPermission.enabled === permission.enabled
+        && current.summaryPermission.consentVersion === permission.consentVersion
         && state.peers.some(one => one.key === peer.key && one.relationship === peer.relationship && one.role === "send" && !one.revoked)
         && (!permission.enabled || checkProject(this.#store.home, grant.sender) === "current");
     };
     try {
-      if (!ready()) return;
+      if (!ready()) {
+        this.#summaryStatus.set(grant.id, "project-unavailable");
+        return;
+      }
       const exchange = (message: Request) => this.#exchange(peer, scope, message, ready, controller.signal, undefined, true);
       const answer = await exchange({ action: "summary-check", ...binding, permission });
       if (!ready()) return;
-      this.#summaryStatus.set(grant.id, answer.status === "update-required" ? "update-required"
-        : !permission.enabled ? "off" : answer.status === "summary-selection" && answer.generation ? "selected" : "awaiting-selection");
+      if (!permission.enabled && answer.status === "summary-withdrawn" && answer.revision === permission.revision) {
+        this.#store.change(state => {
+          const current = state.grants.find(one => one.id === grant.id && one.peer === peer.key && !one.revoked);
+          if (current?.summaryPermission?.enabled === false && current.summaryPermission.revision === permission.revision) {
+            current.summaryWithdrawalAcknowledged = true;
+          }
+        });
+        this.#summaryStatus.set(grant.id, "off");
+        return;
+      }
+      this.#summaryStatus.set(grant.id, summaryStatusOf(answer, permission.enabled));
       if (!permission.enabled || !this.#readSummary || answer.status !== "summary-selection" || !answer.generation) return;
       const parsed = summarySnapshot.safeParse(this.#readSummary(grant.sender.id));
       const message: Extract<Request, { action: "summary-update" }> = {
@@ -239,11 +263,11 @@ export class Sender {
       const result = await exchange(Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
         ...message, snapshot: { coverage: "unavailable", readAt: message.snapshot.readAt },
       });
-      if (ready() && result.status !== "accepted") this.#summaryStatus.set(grant.id, result.status === "update-required" ? "update-required" : "awaiting-selection");
+      if (ready()) this.#summaryStatus.set(grant.id, summaryStatusOf(result, true));
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof PeerProofRefused) this.#lostTrust(peer);
-      this.#summaryStatus.set(grant.id, error instanceof SummaryEndpointUnavailable ? "update-required" : "offline");
+      this.#summaryStatus.set(grant.id, error instanceof SummaryEndpointUnavailable ? "update-required" : permission.enabled ? "offline" : "withdrawal-pending");
     } finally {
       this.#summaryWork.delete(grant.id);
     }
@@ -468,6 +492,17 @@ export class Sender {
     const readable = await this.#transport(peer.origin, summary ? paths.summaryExchange : paths.exchange, sealed, signal, ready);
     signal.throwIfAborted();
     return response.parse(await channel.open("response", envelope.parse(readable)));
+  }
+}
+
+function summaryStatusOf(answer: Answer, enabled: boolean): SummaryStatus {
+  switch (answer.status) {
+    case "accepted": return enabled ? "selected" : "withdrawal-pending";
+    case "summary-selection": return !enabled ? "withdrawal-pending" : answer.generation === null ? "awaiting-selection" : "selected";
+    case "revoked": case "pending": return "grant-inactive";
+    case "consent-required": case "project-unavailable": case "update-required":
+    case "summary-unsupported": case "summary-unavailable": return answer.status;
+    case "approved": case "paired": case "summary-withdrawn": return enabled ? "offline" : "withdrawal-pending";
   }
 }
 

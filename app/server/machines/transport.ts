@@ -1,5 +1,6 @@
 import { request } from "node:https";
 
+import { problemSchema } from "../../shared/sign-in.ts";
 import { origin, type Path, paths } from "./wire.ts";
 
 export type Transport = (address: string, path: Path, body: unknown, signal: AbortSignal, ready?: () => boolean) => Promise<unknown>;
@@ -73,7 +74,7 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
         let total = 0;
         let sent = false;
         let ended = false;
-        let verified = false;
+        let status: number | undefined;
         const failed = (cause = new Error("The private receiver did not answer. Check its HTTPS address, Tailscale and machine sharing status.")) => {
           if (ended) return;
           ended = true;
@@ -92,20 +93,26 @@ export function machineTransport(connect: Connect = https, timeout = TIMEOUT): T
             } catch { failed(); }
           },
           status: code => {
-            verified = sent && code === 200;
-            if (!verified) {
+            if (sent) status = code;
+            if (status !== 200 && !(path === paths.summaryHello && status === 401)) {
               failed(sent && path === paths.summaryHello && code === 404 ? new SummaryEndpointUnavailable() : undefined);
             }
           },
           data: chunk => {
             total += chunk.length;
             if (total > LIMIT) failed();
-            else if (verified) chunks.push(chunk);
+            else if (!ended) chunks.push(chunk);
           },
           end: () => {
-            if (!verified || deadline.aborted || total > LIMIT) { failed(); return; }
+            if (ended || deadline.aborted || total > LIMIT) { failed(); return; }
             try {
               const json: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+              if (status !== 200) {
+                const problem = problemSchema.safeParse(json);
+                failed(status === 401 && problem.success && problem.data.error.code === "sign-in-needed"
+                  ? new SummaryEndpointUnavailable() : undefined);
+                return;
+              }
               ended = true;
               resolve(json);
             }

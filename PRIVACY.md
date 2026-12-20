@@ -578,8 +578,10 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   carries plan keys, slice IDs, states, read time, coverage and a revision of
   the allowed fields. The receiver and its paired browsers hold the tree in
   memory until revocation, replacement, read failure or one minute after the
-  read. Consent and source selection persist locally. Plan text, titles, links,
-  paths, branch names, PR details and worktree versions stay on the source.
+  read. Both consent records carry the disclosure version. The source persists
+  a withdrawal until the authenticated receiver acknowledges that revision.
+  Plan text, titles, links, paths, branch names, PR details and worktree
+  versions stay on the source.
 
 ## What reaches a network
 

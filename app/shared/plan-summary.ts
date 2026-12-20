@@ -22,7 +22,7 @@ export const summarySnapshot = z.discriminatedUnion("coverage", [
 export type SummarySnapshot = z.infer<typeof summarySnapshot>;
 
 export const summaryView = z.strictObject({
-  coverage: z.enum(["off", "unavailable", "stale", "available"]),
+  coverage: z.enum(["off", "unavailable", "stale", "available", "consent-required"]),
   source: z.string().max(64).nullable(),
   lastRead: countSchema.nullable(),
   expiresAt: countSchema.nullable(),

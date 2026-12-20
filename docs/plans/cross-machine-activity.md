@@ -179,7 +179,7 @@ last successful read while live activity continues independently.
 
 Rules:
 
-- Require source and receiver consent on one active activity grant. Replace
+- Record the disclosure version for each end's consent on one active grant. Replace
   a source by comparing the current generation and issuing a fresh one.
   Clear the old tree and refuse delayed updates from that generation.
 - Authenticate summary exchanges separately and preserve the activity
@@ -188,7 +188,7 @@ Rules:
 - Read the verified default set from local Git on the source. Keep the tree
   in memory and expire it from the original read time. A failed read or
   summary withdrawal leaves activity intact. Grant loss clears both feeds
-  for that grant.
+  for that grant. Keep an offline withdrawal until the receiver acknowledges it.
 - Attach work and waits only by exact project, plan and slice keys. Show
   unmatched live activity at project level. Plan status supplies no worker
   or phase evidence.

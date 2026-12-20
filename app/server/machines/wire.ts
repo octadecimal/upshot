@@ -41,7 +41,10 @@ export const envelope = z.strictObject({
   enc: hpkeKey,
 });
 export const invitation = z.strictObject({ version: z.literal(1), origin, key: publicKey, secret });
-export const summaryPermission = z.strictObject({ revision: countSchema, enabled: z.boolean() });
+export const summaryConsentVersion = z.int().positive();
+export const summaryPermission = z.strictObject({
+  revision: z.int().positive(), enabled: z.boolean(), consentVersion: summaryConsentVersion.optional(),
+});
 const grantBinding = { project: selection, receiver: selection, approval: z.uuid() };
 export const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pair"), secret, label, relationship: z.uuid() }),
@@ -56,9 +59,10 @@ export const request = z.discriminatedUnion("action", [
 ]);
 export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("paired"), label, relationship: z.uuid() }),
-  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required"]) }),
+  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required", "summary-unsupported", "summary-unavailable"]) }),
   z.strictObject({ status: z.literal("approved"), project: selection, approval: z.uuid(), correlation: secret }),
   z.strictObject({ status: z.literal("summary-selection"), generation: z.uuid().nullable() }),
+  z.strictObject({ status: z.literal("summary-withdrawn"), revision: z.int().positive() }),
 ]);
 
 export { consent, REPORT_CONSENT, label, origin };
