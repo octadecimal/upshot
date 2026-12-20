@@ -1,17 +1,17 @@
 import "./rolldown-runtime.mjs";
 import { C as object, E as string, O as tuple, S as number, T as strictObject, f as array, g as int, p as boolean, u as _enum, y as literal } from "./zod.mjs";
-import { homedir } from "node:os";
-import { At as scopeSchema, Bt as readBuildInfo, Ft as planNameSchema, It as providerSchema, Lt as sliceRefSchema, Pt as lineSchema, Rt as textSchema, St as describeReaderProblem, Vt as describeBuild, jt as windowName, kt as readerProviderSchema, r as pathCleaner, s as isRegistered, xt as READER_PROVIDERS } from "./builder.mjs";
-import { existsSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { At as readerProviderSchema, Ct as describeReaderProblem, F as isLocalPath, Ft as lineSchema, Ht as describeBuild, It as planNameSchema, Lt as providerSchema, Mt as windowName, Rt as sliceRefSchema, St as READER_PROVIDERS, T as parseWorktreePorcelainZ, Vt as readBuildInfo, jt as scopeSchema, r as pathCleaner, s as isRegistered, zt as textSchema } from "./builder.mjs";
+import { closeSync, existsSync, lstatSync, openSync, opendirSync, readSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { A as optionSchema, At as isDemoHome, Ct as nameOf$1, Dt as takeLock, E as noLog, I as phoneStatus, Mt as openPrivateFolder, N as openDatabase, Nt as readLegacyServer, Pt as removeFile, Q as isAnswered, St as buildOf, Tt as readRecord, _ as storageRefusal, _t as messagesOf, bt as hasFailed, c as Quota, ct as problemSchema, dt as randomTextSchema, f as findCheckout, ft as sessionSchema, g as Refused, gt as removeInstalled, h as checkAnswerable, ht as judge, i as turnOn, it as SERVER_STOPPING, j as questionTextSchema, jt as removeDemoHome, kt as createDemoHome, m as Inbox, mt as installBuild, n as loginEntry, nt as randomText, p as planReader, r as readStartup, rt as readIdentity, st as TICKET_NAME, t as describeUnavailable, ut as proofSchema, vt as tryEach, wt as readBuild, xt as readState, yt as changeState } from "./login.mjs";
 import { parseArgs } from "node:util";
-import { c as startServerProcess, n as openBrowser, u as EXIT_CODES } from "./programs.mjs";
-import { basename, join, resolve } from "node:path";
-import { Agent, request } from "node:http";
+import { c as startServerProcess, i as runGitText, n as openBrowser, u as EXIT_CODES } from "./programs.mjs";
+import { basename, dirname, isAbsolute, join, parse as parse$1, relative, resolve, sep } from "node:path";
+import { Agent, request as request$1 } from "node:http";
 import { Duplex } from "node:stream";
 import { readFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import "./library.mjs";
 
 // cli/command/index.ts
@@ -79,7 +79,7 @@ var Loopback = class {
 	#send(method, path, { body, authorization }) {
 		const { promise, resolve, reject } = Promise.withResolvers();
 		const payload = body === void 0 ? void 0 : JSON.stringify(body);
-		const call = request({
+		const call = request$1({
 			host: HOST,
 			port: this.#port,
 			method,
@@ -615,7 +615,7 @@ function readQuestion(input, clean) {
 		answerIn
 	});
 	return {
-		...readText(question, clean),
+		...readText$1(question, clean),
 		sliceRef,
 		plan: plan ?? named,
 		answerIn
@@ -624,7 +624,7 @@ function readQuestion(input, clean) {
 function readRevision(input, clean) {
 	const { reason = null, options: given, ...changes } = read$1(reviseSchema, input);
 	checkSecrets(reason, "reason");
-	const whole = readText({
+	const whole = readText$1({
 		text: changes.text ?? "-",
 		detail: changes.detail ?? null,
 		options: withIds(given ?? []),
@@ -662,7 +662,7 @@ function withIds(given) {
 		suggested
 	}));
 }
-function readText(question, clean) {
+function readText$1(question, clean) {
 	checkSecrets(question.text, "text");
 	checkSecrets(question.detail, "detail");
 	for (const [index, { label, effect }] of question.options.entries()) {
@@ -1381,6 +1381,471 @@ const ENDS = {
 	unknown: "a newer version of Upshot knows the reason."
 };
 
+// server/worktrees/paths.ts
+const local = string().refine((path) => isLocalPath(path) && !path.includes("\0") && !path.includes("�") && (process.platform !== "win32" || /^[a-z]:[\\/]/i.test(path))).transform((path) => resolve(path));
+function key(path) {
+	return process.platform === "win32" ? path.toLowerCase() : path;
+}
+function same(a, b) {
+	return relative(a, b) === "";
+}
+function metadata(path) {
+	return lstatSync(path, {
+		bigint: true,
+		throwIfNoEntry: false
+	});
+}
+function readText(path, limit) {
+	const fd = openSync(path, "r");
+	try {
+		const buffer = Buffer.alloc(limit + 1);
+		let size = 0;
+		while (size <= limit) {
+			const count = readSync(fd, buffer, size, buffer.length - size, null);
+			if (count === 0) return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size));
+			size += count;
+		}
+		throw new Error("Oversized metadata.");
+	} finally {
+		closeSync(fd);
+	}
+}
+function administrativeFile(path) {
+	const stat = metadata(path);
+	if (!stat?.isFile() || stat.size > 65536n) throw new Error("Unsafe Git metadata.");
+	const text = readText(path, 65536);
+	if (BigInt(Buffer.byteLength(text)) !== stat.size) throw new Error("Incomplete Git metadata.");
+	return text;
+}
+const LOCAL_FILESYSTEMS = /* @__PURE__ */ new Set([
+	"ext2",
+	"ext3",
+	"ext4",
+	"xfs",
+	"btrfs",
+	"zfs",
+	"tmpfs",
+	"ramfs",
+	"overlay",
+	"f2fs",
+	"vfat",
+	"exfat",
+	"ntfs3"
+]);
+function mounts() {
+	const paths = /* @__PURE__ */ new Map();
+	if (process.platform === "linux") {
+		const mountPath = string().startsWith("/");
+		const filesystem = string().min(1);
+		for (const line of readText("/proc/self/mountinfo", 2 ** 20).trimEnd().split("\n")) {
+			const path = mountPath.parse(line.split(" ", 5)[4]);
+			const kind = filesystem.parse(line.split(" - ")[1]?.split(" ")[0]);
+			paths.set(path.replace(/\\([0-7]{3})/g, (_, code) => String.fromCharCode(parseInt(code, 8))), kind);
+		}
+	}
+	return paths;
+}
+function dataVolume(path, device) {
+	return process.platform === "darwin" && [
+		"/Users",
+		"/private",
+		"/Applications",
+		"/Library",
+		"/opt",
+		"/usr/local",
+		"/System/Volumes/Data"
+	].includes(path) && metadata("/System/Volumes/Data")?.dev === device;
+}
+var Scan = class {
+	mounts;
+	end;
+	remaining;
+	constructor(entries, milliseconds, volumes = mounts()) {
+		this.mounts = volumes;
+		this.end = performance.now() + milliseconds;
+		this.remaining = entries;
+	}
+	timeLeft() {
+		const left = Math.floor(this.end - performance.now());
+		if (left <= 0) throw new Error("Time limit reached.");
+		return left;
+	}
+	*children(path) {
+		this.timeLeft();
+		if (this.remaining < 0) throw new Error("Entry limit reached.");
+		const dir = opendirSync(path);
+		try {
+			for (;;) {
+				this.timeLeft();
+				const entry = dir.readSync();
+				if (!entry) return;
+				if (--this.remaining < 0) throw new Error("Entry limit reached.");
+				yield entry.name;
+			}
+		} finally {
+			dir.closeSync();
+		}
+	}
+	mounted(path) {
+		return this.mounts.has(path);
+	}
+	gitFile(path) {
+		if (this.mounted(path)) throw new Error("Mounted Git metadata.");
+		const stat = metadata(path);
+		if (stat && (stat.isSymbolicLink() || stat.dev !== metadata(dirname(path))?.dev)) throw new Error("Redirected Git metadata.");
+		return stat;
+	}
+	crossing(path, device) {
+		if (this.mounts.has(path)) return true;
+		const stat = metadata(path);
+		return stat?.dev !== device || stat.isSymbolicLink();
+	}
+	directory(path, boundary = path) {
+		const root = parse$1(path).root;
+		let current = root;
+		if (same(root, path)) throw new Error("Expected a local directory.");
+		const rootKind = this.mounts.get(root);
+		if (rootKind !== void 0 && !LOCAL_FILESYSTEMS.has(rootKind)) throw new Error("Unsafe root filesystem.");
+		let device = metadata(root)?.dev;
+		if (device === void 0) return false;
+		let inside = false;
+		for (const part of relative(root, path).split(sep)) {
+			this.timeLeft();
+			current = join(current, part);
+			const kind = this.mounts.get(current);
+			if (kind !== void 0 && (inside || !LOCAL_FILESYSTEMS.has(kind))) throw new Error("Mount boundary.");
+			const stat = metadata(current);
+			if (!stat) return false;
+			if (stat.isSymbolicLink() || stat.dev !== device && (inside || kind === void 0 && !dataVolume(current, stat.dev))) throw new Error("Unsafe directory.");
+			if (!stat.isDirectory()) return false;
+			device = stat.dev;
+			if (same(current, boundary)) inside = true;
+		}
+		if (!inside) throw new Error("Directory outside the expected root.");
+		return true;
+	}
+};
+function protectedRoot(path, home) {
+	for (let current = home;; current = dirname(current)) {
+		if (same(path, current)) return true;
+		if (current === dirname(current)) return false;
+	}
+}
+
+// server/worktrees/git.ts
+const stanza = object({
+	path: local,
+	headOid: string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+	branchRef: string().regex(/^refs\/heads\/[^\s~^:?*[\x00-\x1f\\]+$/).nullable(),
+	detached: boolean(),
+	bare: literal(false),
+	locked: boolean(),
+	prunable: boolean()
+}).refine((row) => row.detached === (row.branchRef === null));
+function registrations(raw) {
+	const rows = array(stanza).min(1).max(4096).parse(parseWorktreePorcelainZ(raw, true));
+	if (new Set(rows.map((row) => key(row.path))).size !== rows.length) throw new Error("Duplicate checkout.");
+	return rows;
+}
+function pointer(file, prefix = "") {
+	const text = administrativeFile(file).replace(/\r?\n$/, "");
+	if (!text.startsWith(prefix) || text.length === prefix.length) throw new Error("Invalid Git pointer.");
+	const path = text.slice(prefix.length);
+	return local.parse(isAbsolute(path) ? path : resolve(dirname(file), path));
+}
+function adminPointer(scan, admin, name) {
+	const file = join(admin, name);
+	scan.gitFile(file);
+	return pointer(file);
+}
+function checkGitFiles(folder, scan) {
+	for (const name of ["config", "config.worktree"]) {
+		const path = join(folder, name);
+		if (scan.gitFile(path) && /\[\s*include|(?:^|\])\s*worktree\s*=/im.test(administrativeFile(path))) throw new Error("External Git configuration.");
+	}
+	for (const file of ["HEAD", "locked"]) {
+		const stat = scan.gitFile(join(folder, file));
+		if (stat && (!stat.isFile() || stat.size > 65536n)) throw new Error("Invalid worktree metadata.");
+	}
+}
+function checkout(repo, scan) {
+	if (!scan.directory(repo)) throw new Error("Missing repository.");
+	const marker = join(repo, ".git");
+	if (scan.gitFile(marker)?.isDirectory()) return marker;
+	const admin = pointer(marker, "gitdir: ");
+	const common = dirname(dirname(admin));
+	if (basename(dirname(admin)) !== "worktrees" || basename(common) !== ".git" || !scan.directory(admin, dirname(common)) || !same(adminPointer(scan, admin, "commondir"), common) || !same(adminPointer(scan, admin, "gitdir"), marker)) throw new Error("Invalid linked checkout.");
+	return common;
+}
+function matchesMarker(marker, admin, scan) {
+	try {
+		if (!scan.directory(dirname(marker)) || !scan.gitFile(marker)?.isFile()) return false;
+	} catch (error) {
+		if (object({ code: _enum([
+			"ENODEV",
+			"ENXIO",
+			"ENOENT",
+			"ENOTDIR"
+		]) }).safeParse(error).success) return false;
+		throw error;
+	}
+	try {
+		return same(pointer(marker, "gitdir: "), admin);
+	} catch {
+		return false;
+	}
+}
+function checkRegistrations(common, scan) {
+	const known = /* @__PURE__ */ new Map([[key(dirname(common)), true]]);
+	const folder = join(common, "worktrees");
+	const stat = scan.gitFile(folder);
+	if (!stat) return known;
+	if (!stat.isDirectory()) throw new Error("Invalid worktree registry.");
+	for (const name of scan.children(folder)) {
+		const admin = join(folder, name);
+		if (known.size >= 4096 || !scan.directory(admin, dirname(common)) || !same(adminPointer(scan, admin, "commondir"), common)) throw new Error("Invalid registration.");
+		const marker = adminPointer(scan, admin, "gitdir");
+		const path = dirname(marker);
+		if (basename(marker) !== ".git" || known.has(key(path))) throw new Error("Invalid worktree path.");
+		known.set(key(path), matchesMarker(marker, admin, scan));
+		checkGitFiles(admin, scan);
+	}
+	return known;
+}
+function list(repo, home, scan) {
+	const common = checkout(repo, scan);
+	const primary = dirname(common);
+	if (protectedRoot(primary, home) || scan.gitFile(join(common, "commondir"))) throw new Error("Unsafe repository.");
+	checkGitFiles(common, scan);
+	if (!scan.directory(join(common, "objects"), primary) || !scan.directory(join(common, "refs"), primary)) throw new Error("Unsafe Git storage.");
+	const known = checkRegistrations(common, scan);
+	if (!known.get(key(repo))) throw new Error("Unregistered checkout.");
+	const git = (args) => runGitText(repo, args, ["-c", "core.hooksPath=/dev/null"], {
+		repositoryOnly: true,
+		timeout: scan.timeLeft(),
+		maxBuffer: 2 ** 20
+	});
+	const [top, actual] = tuple([
+		local,
+		local,
+		literal("")
+	]).parse(git([
+		"rev-parse",
+		"--path-format=absolute",
+		"--show-toplevel",
+		"--git-common-dir"
+	]).split(/\r?\n/));
+	if (!same(top, repo) || !same(actual, common)) throw new Error("Unexpected repository.");
+	const rows = registrations(git([
+		"worktree",
+		"list",
+		"--porcelain",
+		"-z"
+	]));
+	if (rows.length !== known.size || rows.some(({ path }) => !known.has(key(path)))) throw new Error("Incomplete registrations.");
+	return {
+		primary,
+		rows: rows.map((row) => ({
+			...row,
+			primary: same(row.path, primary),
+			verified: known.get(key(row.path)) === true && !protectedRoot(row.path, home)
+		}))
+	};
+}
+
+// server/worktrees/index.ts
+const maximum = {
+	entries: 1e5,
+	milliseconds: 1e4
+};
+const request = object({
+	root: local,
+	parents: array(local).max(16),
+	home: local,
+	limits: strictObject({
+		entries: int().positive().max(maximum.entries),
+		milliseconds: int().positive().max(maximum.milliseconds)
+	})
+});
+function repositoryAt(path) {
+	return !!metadata(join(path, ".git")) || !!metadata(join(path, "HEAD")) && !!metadata(join(path, "objects"));
+}
+function checkParent(parent, rows, home, scan) {
+	if (!scan.directory(parent) || repositoryAt(parent)) throw new Error("Invalid parent.");
+	for (let path = dirname(parent); path !== dirname(path); path = dirname(path)) {
+		scan.timeLeft();
+		if (same(path, home) || rows.some((row) => row.verified && same(row.path, path))) return;
+		if (repositoryAt(path)) throw new Error("Parent belongs to another repository.");
+	}
+}
+function estimate(path, scan) {
+	const outputs = [];
+	const issues = /* @__PURE__ */ new Set();
+	const seen = /* @__PURE__ */ new Set();
+	const pending = [];
+	let logicalBytes = 0;
+	try {
+		scan.timeLeft();
+		const device = metadata(path)?.dev;
+		if (device === void 0) throw new Error("Missing directory.");
+		for (const name of ["target", "node_modules"]) {
+			const output = join(path, name);
+			if (scan.mounted(output)) {
+				issues.add("Skipped mounted output.");
+				continue;
+			}
+			const stat = metadata(output);
+			if (!stat) continue;
+			if (stat.isSymbolicLink() || stat.dev !== device) {
+				issues.add("Skipped linked or mounted output.");
+				continue;
+			}
+			if (!stat.isDirectory()) continue;
+			pending.push(output);
+		}
+		for (let entry = pending.pop(); entry !== void 0; entry = pending.pop()) {
+			scan.timeLeft();
+			if (scan.crossing(entry, device) || repositoryAt(entry)) {
+				issues.add("Skipped link, mount, missing directory or nested repository.");
+				continue;
+			}
+			if (dirname(entry) === path) outputs.push(entry);
+			for (const name of scan.children(entry)) {
+				const file = join(entry, name);
+				if (scan.mounted(file)) {
+					issues.add("Skipped mount.");
+					continue;
+				}
+				const stat = metadata(file);
+				if (!stat || stat.isSymbolicLink() || stat.dev !== device) issues.add("Skipped link, mount or missing file.");
+				else if (stat.isDirectory()) pending.push(file);
+				else if (stat.isFile()) {
+					if (stat.nlink > 1n && stat.ino !== 0n) {
+						const id = String(stat.ino);
+						if (seen.has(id)) continue;
+						seen.add(id);
+					}
+					const next = logicalBytes + Number(stat.size);
+					if (!Number.isSafeInteger(next)) throw new Error("Estimate too large.");
+					logicalBytes = next;
+				} else issues.add("Skipped special file.");
+			}
+		}
+	} catch {
+		issues.add("Estimate truncated by a read error or scan limit.");
+	}
+	return {
+		outputs,
+		logicalBytes,
+		complete: issues.size === 0,
+		issues: [...issues]
+	};
+}
+function candidate(common, path, scan, git) {
+	const id = createHash("sha256").update(key(common) + "\0" + key(path)).digest("hex");
+	const verified = git?.verified === true;
+	const state = !git ? "unverified" : git.primary ? "primary" : "registered";
+	const size = !git || verified ? estimate(path, scan) : {
+		outputs: [],
+		logicalBytes: null,
+		complete: false,
+		issues: ["Missing or mismatched checkout."]
+	};
+	return {
+		id,
+		path,
+		state,
+		git: git ?? null,
+		...size,
+		missingEvidence: [
+			...verified ? [] : ["repository identity"],
+			"ownership",
+			"release",
+			"cleanliness",
+			"merge"
+		],
+		nextAction: git?.primary ? "Keep the primary checkout." : git?.locked ? "Check with the lock owner." : verified ? "Verify ownership, release, local changes and merge before cleanup." : "Leave in place and verify the original repository and owner."
+	};
+}
+function inventory(checkout, folders, userHome, budget = maximum) {
+	const { root, parents, home, limits } = request.parse({
+		root: checkout,
+		parents: folders,
+		home: userHome,
+		limits: budget
+	});
+	const scan = new Scan(limits.entries, limits.milliseconds);
+	const { primary, rows } = list(root, home, scan);
+	const paths = new Set(rows.map((row) => key(row.path)));
+	const issues = [];
+	const remnants = [];
+	for (const parent of new Map(parents.map((path) => [key(path), path])).values()) {
+		if (protectedRoot(parent, home) || protectedRoot(parent, primary) || protectedRoot(parent, tmpdir()) || key(basename(parent)) !== key(basename(primary))) throw new Error("Expected a repository-specific worktree parent.");
+		try {
+			checkParent(parent, rows, home, scan);
+			const device = metadata(parent)?.dev;
+			if (device === void 0) throw new Error("Missing parent.");
+			for (const name of scan.children(parent)) {
+				if (!/^.+\.removing-.+$/s.test(name)) continue;
+				const child = join(parent, name);
+				if (paths.has(key(child))) continue;
+				if (scan.crossing(child, device)) {
+					issues.push("Skipped link, mount or missing sibling.");
+					continue;
+				}
+				if (!metadata(child)?.isDirectory() || repositoryAt(child)) continue;
+				if (remnants.length >= 4096) throw new Error("Too many remnants.");
+				paths.add(key(child));
+				remnants.push(child);
+			}
+		} catch {
+			issues.push("Parent inspection incomplete. Check access, location and scan limits.");
+		}
+	}
+	const candidates = [...rows.map((row) => candidate(primary, row.path, scan, row)), ...remnants.map((path) => candidate(primary, path, scan))];
+	return {
+		dryRun: true,
+		complete: issues.length === 0 && candidates.every((row) => row.complete),
+		issues,
+		candidates
+	};
+}
+
+// cli/worktrees/index.ts
+const usage = "Use upshot worktrees capabilities or upshot worktrees sweep [--repo CHECKOUT] [--parent WORKTREE_PARENT]... with absolute local paths.";
+const options = strictObject({
+	repo: string().optional(),
+	parent: array(string()).max(16).default([])
+});
+const worktreesCommand = ([operation, ...args], { home }) => {
+	if (operation === "capabilities" && !args.length) return Promise.resolve(succeeded(JSON.stringify({
+		operations: ["sweep"],
+		dryRun: true
+	})));
+	if (operation !== "sweep") return Promise.resolve(failed(usage, 2));
+	let values;
+	try {
+		values = options.parse(parseArgs({
+			args,
+			options: {
+				repo: { type: "string" },
+				parent: {
+					type: "string",
+					multiple: true
+				}
+			}
+		}).values);
+	} catch {
+		return Promise.resolve(failed(usage, 2));
+	}
+	try {
+		const result = inventory(values.repo ?? process.cwd(), values.parent, home);
+		return Promise.resolve(succeeded(JSON.stringify(result, null, 2)));
+	} catch {
+		return Promise.resolve(failed("Cannot verify the complete local worktree list. Check Git metadata, access, scan limits and repository-specific parents. " + usage));
+	}
+};
+
 // cli/index.ts
 const version = (args, { folder }) => args.length === 0 ? Promise.resolve(succeeded(describeBuild(readBuildInfo(folder)))) : null;
 async function dashboard(args, context) {
@@ -1425,7 +1890,8 @@ const COMMANDS = [
 	["dashboard phone", devicesCommand],
 	["dashboard", dashboard],
 	["inbox", inboxCommand],
-	["quota", quotaCommand]
+	["quota", quotaCommand],
+	["worktrees", worktreesCommand]
 ];
 async function run(args, changes = {}) {
 	const context = {
