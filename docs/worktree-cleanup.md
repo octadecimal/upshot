@@ -2,7 +2,7 @@
 
 Check `upshot worktrees capabilities` in the active installation. This
 contract requires version 1, `record` in operations, and `apply: true`.
-The next release that rebuilds the command ships these operations.
+Upshot 4.1.0 ships these operations in the bundled command.
 Keep paths, evidence, and command output private. All Git checks are offline.
 
 From another checkout in the repository, run `upshot worktrees sweep`.
@@ -117,6 +117,9 @@ or missing session proves nothing.
 
 On nonzero exit inspect the reported paths and Git state. Recheck the
 journal owner after an interruption. Repeat with fresh observations.
+If Git removal times out or leaves a partially deleted checkout, inspect
+the checkout and registration manually before retrying. Missing tracked
+files or a damaged registration may prevent automated recovery.
 A removal intent permits an unchanged subset of sealed files. Missing
 tracked files, a damaged registration, changed contents, hidden index
 entries, unsupported Git filters or uncertain identity require owner
