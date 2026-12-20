@@ -4,7 +4,7 @@ Last changed: December 20, 2026 (UTC), for Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, and the
-built plan and routing tools.
+built plan and routing tools, and the local cross-machine activity report.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -211,6 +211,15 @@ selected provider. See
   reports or history and send no model requests. A manually reconciled
   binding can carry an opaque attempt key to distinguish later turns.
   Disabling sync cancels sampling and removes live samples. The demo skips it.
+- **Cross-machine activity report.** A coordinator can record the verified
+  execution environment ID and exact T3 thread/run digest in its private
+  observation file. The report uses a receiver-issued project key to create
+  opaque match keys. It includes only grant identity, work references, source,
+  role, state, original evidence times, coordinator transitions and read
+  health. The local T3 reader checks the worker's own environment and checkout
+  even when the worker has a coordinator elsewhere. It retains no parent
+  identifiers in the sample. Report generation reads local evidence and does
+  not send it.
 - **T3 chat refresh** can read local host thread, run and project metadata to
   confirm already-bound assignments and, when enabled on an explicit refresh
   (`includeUnbound: true`), surface active and recent unbound ad-hoc T3 threads

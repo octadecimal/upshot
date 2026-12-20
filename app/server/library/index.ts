@@ -5,7 +5,10 @@ export {
 export { runDashboard } from "./cli.ts";
 export { CODEX_HOOK_EVENTS, deregisterCodexHooks, inspectCodexHooks, isUpshotCodexHookEntry, registerCodexHooks } from "./codex-hooks.ts";
 export { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from "./hooks-config.ts";
-export { mergeAttempt, publishObservation, readObservations, sanitizeAttempt, sanitizeMilestone } from "./observations.ts";
+export {
+  ASSIGNMENT_FRESH_MS, mergeAttempt, publishObservation, readObservationRuns, readObservations, sanitizeAttempt,
+  sanitizeMilestone, type ObservedAttempt,
+} from "./observations.ts";
 export { clearPlanHistoryCache, getPlanHistoryCacheStats, parseAuthorizedOnUtc, parseGitLogRawZ, prSetKey, readPlanHistory } from "./plan-history.ts";
 export { isLocalPath, loadProjectPlans, resolveDisabledFilterConfigArgs, safePlanSource, type LoadedPlans } from "./plan-source.ts";
 export { canonicalPath, linkedWorktreeKey, openRegistry, privateDirectory, readLocalJson, writePrivate } from "./registry.ts";

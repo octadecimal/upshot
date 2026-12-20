@@ -59,6 +59,20 @@ test("publish keeps a note with the time of its report, and a later report witho
   assert.equal(z.object({ note: z.string() }).parse(stored(run)).note, "Backfilled 4 of 8 shards");
 });
 
+test("publish accepts dispatch evidence and validates the exact flags before writing", async () => {
+  const run = randomUUID();
+  const digest = "t3-" + "a".repeat(24);
+  assert.equal((await publish(run, "--kind", "plan", "--plan", "sync",
+    "--execution-environment", "worker-environment", "--t3-attempt", digest)).code, 0);
+  const fields = z.object({ planKey: z.string(), executionEnvironment: z.string(), t3AttemptId: z.string() });
+  assert.deepEqual(fields.parse(stored(run)), { planKey: "sync", executionEnvironment: "worker-environment", t3AttemptId: digest });
+  for (const flag of ["--plan", "--execution-environment", "--t3-attempt"]) {
+    const result = await publish(randomUUID(), flag, "C:/private");
+    assert.equal(result.code, 2);
+    assert.ok(result.stderr.startsWith(`Invalid ${flag}`));
+  }
+});
+
 for (const [label, note] of [["121 characters", "x".repeat(121)], ["a control character", "one\ttwo"], ["nothing", " "]] as const) {
   test(`publish refuses a note of ${label}`, async () => {
     const result = await publish(randomUUID(), "--note", note);

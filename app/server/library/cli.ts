@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { activityPlanSchema } from '../../shared/activity-report.ts';
 import { sliceReportSchema } from '../../shared/project.ts';
+import { executionEnvironmentSchema } from '../../shared/values.ts';
 
 import { homedir } from 'node:os';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
@@ -21,6 +23,7 @@ import {
   readObservations,
   runIdPattern,
   sliceRefPattern,
+  t3AttemptPattern,
   tokenPattern,
 } from './observations.ts';
 import { arraySchema, errorCode, errorMessage, recordSchema } from './input.ts';
@@ -35,7 +38,7 @@ const usage = [
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--observed-at MS] [--project ID | --project-path PATH]',
   '       upshot dashboard publish FILE [--worktree PATH]',
-  '       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...',
+  '       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID | --plan PLAN] [--execution-environment ID] [--t3-attempt DIGEST] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...',
   '       upshot dashboard t3-publish FILE',
   '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
   '       upshot dashboard capacity list',
@@ -62,6 +65,9 @@ const options: Readonly<Record<string, ParseArgsOptionsConfig>> = {
     state: { type: 'string' },
     kind: { type: 'string' },
     slice: { type: 'string' },
+    plan: { type: 'string' },
+    'execution-environment': { type: 'string' },
+    't3-attempt': { type: 'string' },
     title: { type: 'string' },
     model: { type: 'string' },
     'actual-model': { type: 'string' },
@@ -104,6 +110,7 @@ const valuesSchema = z.object({
   synthetic: z.boolean().optional(), insights: z.boolean().optional(), stage: z.boolean().optional(),
   report: z.string().optional(), run: z.string().optional(), id: z.string().optional(), attempt: z.string().optional(), state: z.string().optional(),
   kind: z.string().optional(), slice: z.string().optional(), title: z.string().optional(), model: z.string().optional(),
+  plan: z.string().optional(), 'execution-environment': z.string().optional(), 't3-attempt': z.string().optional(),
   'actual-model': z.string().optional(), harness: z.string().optional(), worktree: z.string().optional(),
   'started-at': z.string().optional(), 'ended-at': z.string().optional(), 'observed-at': z.string().optional(),
   note: z.string().optional(), rationale: z.string().optional(), subscription: z.string().optional(), pool: z.array(z.string()).optional(),
@@ -162,6 +169,9 @@ const PUBLISH_FLAG_KEYS: readonly (keyof Values)[] = [
   'state',
   'kind',
   'slice',
+  'plan',
+  'execution-environment',
+  't3-attempt',
   'title',
   'model',
   'actual-model',
@@ -287,6 +297,15 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
   if (values.slice !== undefined && !sliceRefPattern.test(values.slice)) {
     throw new Error('Invalid --slice: expected <plan>/<id>.');
   }
+  if (values.plan !== undefined && (values.kind !== 'plan' || values.slice !== undefined || !activityPlanSchema.safeParse(values.plan).success)) {
+    throw new Error('Invalid --plan: expected a plan key with --kind plan and no --slice.');
+  }
+  if (values['execution-environment'] !== undefined && !executionEnvironmentSchema.safeParse(values['execution-environment']).success) {
+    throw new Error('Invalid --execution-environment: expected a verified environment ID.');
+  }
+  if (values['t3-attempt'] !== undefined && !t3AttemptPattern.test(values['t3-attempt'])) {
+    throw new Error('Invalid --t3-attempt: expected the T3 thread/run digest.');
+  }
   if (values.title !== undefined && printableField(values.title, 160) === undefined) {
     throw new Error('Invalid --title: expected printable text (1-160 chars, no control characters).');
   }
@@ -344,6 +363,9 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
   };
   if (values.kind !== undefined) assignment.kind = values.kind;
   if (values.slice !== undefined) assignment.sliceRef = values.slice;
+  if (values.plan !== undefined) assignment.planKey = values.plan;
+  if (values['execution-environment'] !== undefined) assignment.executionEnvironment = values['execution-environment'];
+  if (values['t3-attempt'] !== undefined) assignment.t3AttemptId = values['t3-attempt'];
   if (values.title !== undefined) assignment.title = values.title;
   if (values.model !== undefined) assignment.modelId = values.model;
   if (values['actual-model'] !== undefined) assignment.actualModelId = values['actual-model'];

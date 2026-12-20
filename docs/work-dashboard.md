@@ -204,7 +204,7 @@ and CI status separate from live assignment verification. Always run
 never through a repository's pinned `plans` command.
 
 ```text
-node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--rationale TEXT] [--note TEXT] [--subscription TEXT] [--pool POOL_ID]...
+node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID | --plan PLAN] [--execution-environment ID] [--t3-attempt DIGEST] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--rationale TEXT] [--note TEXT] [--subscription TEXT] [--pool POOL_ID]...
 node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--project ID | --project-path PATH] [--observed-at MS]
 node <plugin-root>/tools/upshot.mjs dashboard publish FILE [--worktree PATH]
 ```
@@ -241,6 +241,12 @@ returning `{ "published": false, "skipped": true, "reason": "unregistered" }`
 (exit `0`) when unregistered and exiting `2` on `ambiguous: true` or an
 explicit unregistered `--project`. `--worktree PATH` is always explicit so a
 coordinator never auto-attaches its own `process.cwd()` as `worktreeKey`.
+
+The optional dispatch fields are `planKey` (`--plan`), `executionEnvironment`
+(`--execution-environment`), and `t3AttemptId` (`--t3-attempt`) in both
+input forms. See the [coordinator contract](../references/routed-assignments.md#publish-dashboard-observations)
+for how to verify and retain them. A batch publication may omit them on an
+update. The existing attempt carries them forward.
 
 For positional `FILE` mode, use a temporary private JSON file and remove it
 after publication. The version 1 input contains `version: 1`, `projectId` (the
@@ -286,7 +292,8 @@ When a newer non-terminal or terminal update advances an existing `attemptId`,
 (`startedAt`, `kind`, `source`, `sessionKey`, `worktreeKey`, `sliceRef`,
 `title`, `modelId`, `actualModelId`, `harness`, `subscription`, `rationale`,
 `note`, `noteAt`, `learning`, `poolIds`, `sequence`) from the prior record while explicit values
-on the new update win and terminal states remain sticky. This lets follow-up
+on the new update win for descriptive fields. Exact work and execution
+bindings stay fixed, and terminal states remain sticky. This lets follow-up
 heartbeats and terminal completions omit unchanged metadata without losing
 timeline start times, slice links, roles, models, harnesses, or worktree
 deduplication keys.

@@ -20,6 +20,7 @@ import {
   normalizePoolId,
 } from './capacity-store.ts';
 import {
+  ASSIGNMENT_FRESH_MS,
   MILESTONE_KINDS,
   sanitizeMilestone,
   sanitizeMilestoneLabel,
@@ -95,7 +96,6 @@ const assignmentStates = new Set([...activeStates, ...terminalStates]);
 const sessionSources = new Set(['t3', 'claude-hook', 'antigravity-hook', 'codex-hook']);
 const runtimeHookSources = new Set(['claude-hook', 'antigravity-hook', 'codex-hook']);
 const sha256Pattern = /^[a-f0-9]{64}$/;
-const ageLimit = 60 * 60_000;
 const MIN_LEARNING_SAMPLES = 10;
 const WILSON_Z_95 = 1.96;
 const list = (value: unknown): unknown[] => arraySchema.safeParse(value).data ?? [];
@@ -241,7 +241,7 @@ function pendingDecision(value: unknown) {
 
 function evidenceAt(value: unknown, now: number) {
   if (typeof value !== 'number' || iso(value) === null || value > now) return 'unverified';
-  return now - value >= ageLimit ? 'stale' : 'current';
+  return now - value >= ASSIGNMENT_FRESH_MS ? 'stale' : 'current';
 }
 
 function extractLearning(value: unknown) {
