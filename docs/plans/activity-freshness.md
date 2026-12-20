@@ -30,7 +30,10 @@ T3 databases. Manual publication and hook consent stay independent.
 
 ### Slice 1: Follow independent T3 sessions
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/286 (96bd0d47fa310ffaf3cf712589953cd5831e7218) on 2026-12-20.
 
 **Outcome** The live server discovers active local sessions without a chat
 refresh (Decision 1).
@@ -101,7 +104,10 @@ redaction, unchanged reports and unchanged ages using test data.
 
 ### Slice 2: Explain gaps in Running
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/286 (96bd0d47fa310ffaf3cf712589953cd5831e7218) on 2026-12-20.
 
 **Outcome** The full screen and desktop panel describe the evidence available
 for each selected project (Decision 1).
