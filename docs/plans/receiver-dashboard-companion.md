@@ -382,45 +382,26 @@ Rules:
 
 ### Slice 4: Offer the responsive companion
 
-- **Status:** in progress
+- **Status:** merged in #334
 - **Depends on:** Slice 2, Slice 2a
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+The guarded receiver companion opens on Running and has responsive Plans,
+Needs you, Quota and Receiver views. Read-only bookmarks and project
+selection work across the companion and the full dashboard.
 
-Mockup: [Receiver workspace R2, wide and compact](mockups/receiver-dashboard-companion/4.html)
+Rules:
 
-**Outcome** Both widths use Slice 2's companion route and viewer channel.
-Slice 2a supplies the reproducible states for R2 comparisons (Decisions 2–6).
-
-**Changes for members** Choose Companion for a quick overview. Open its
-receiver indicator for connection, source and sharing status. Choose the
-full dashboard for deeper inspection.
-
-- Follow R2's wide navigation and overview rail, compact bottom tabs,
-  project filtering, machine labels, separate waits, plan progress and
-  expandable states. Keep source and read times visible. Never turn a wait
-  into an inbox question or a plan state into running activity.
-- Implement Decision 6 on compact Running. Show an open question once,
-  labeled open at last report, without a live badge or reply control.
-  Distinguish a valid empty snapshot from expired or unshared questions.
-  Skip unavailable plans and explain missing permissions. Show no stale
-  counts, private cards or source details when access cannot be checked.
-- Use the full dashboard's “Reset unknown” label and expiry for a valid
-  quota observation with no reported reset.
-- Keep Receiver read-only. Point to the separate owner procedure without
-  offering administration. Do not ship the study controls, sample identities,
-  simulated clock or setup text. The mockup uses synthetic aliases and a
-  generic laptop label. Its two-address note predates the dedicated companion
-  shortcut. Decision 2 governs entry and switching outside the study.
-
-**Verify** Compare the result with R2 at matching wide and phone widths,
-including the 390-pixel frame, and test around 700 pixels. Exercise both
-online, asleep with one open, none open and expired, receiver unreachable
-and sharing off. Toggle each synthetic permission independently. Check
-focus, keyboard and touch access, text zoom, long labels, filter changes
-and the absence of action or queue controls. Include paired captures and
-explain any necessary differences.
+- Count running tasks exactly only with complete coverage. Show verified
+  activity and explicit waits separately from shared open questions.
+- With no current source reports, put an authorized open question before
+  saved plans on compact Running. Show it once and label it open at last
+  report. Distinguish an empty snapshot, unavailable data and sharing off.
+- Keep source and read times and the original deadline. Label a quota window
+  with no reported reset “Reset unknown.” Clear cards, counts and source
+  status whenever the viewer channel cannot verify access.
+- Keep Receiver health read-only and point to the verified SSH owner
+  procedure for administration.
 
 ### Slice 5: Define private shortcuts and optional standalone launch
 

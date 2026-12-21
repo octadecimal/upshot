@@ -1,0 +1,331 @@
+import { type ReactNode, useEffect, useRef } from "react";
+import { Link, useNavigate } from "react-router";
+
+import { type ProjectSection, taskMachineLabel, type Task } from "../../shared/project.ts";
+import { useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverSummaries, useReceiverWorkspace } from "../data/index.ts";
+import { linkTo, type Path, useIsPhone, useParameters, usePath } from "../frame/index.ts";
+import { clockTime, Icon, shortDuration } from "../ui/index.ts";
+import { companionActivity } from "./activity.ts";
+import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, Questions, Quota, ReadOnly, SourceTime } from "./cards.tsx";
+
+import "./styles.css";
+
+const RUNNING = { path: "/companion", name: "Running", icon: "pulse" } as const;
+const NAV = [RUNNING, ...Object.values(FEED_NAV)];
+const HEALTH = "/companion/receiver";
+
+const ROLE = {
+  Implementation: { name: "Building", icon: "build", color: "text-mint" },
+  Review: { name: "Reviewing", icon: "review", color: "text-sky" },
+  Planning: { name: "Planning", icon: "pencil", color: "text-sub" },
+  Session: { name: "Session", icon: "pulse", color: "text-sub" },
+} as const;
+const WAIT = { ci: "Waiting for CI", approval: "Waiting for approval", dependency: "Waiting for a dependency" };
+
+export function Companion() {
+  const path = usePath();
+  const { project } = useParameters();
+  const view = path === HEALTH ? HEALTH : NAV.find(tab => tab.path === path)?.path ?? RUNNING.path;
+
+  const connected = useIsConnected();
+  const connection = useConnection();
+  const overview = useOverview();
+  const projects = useProjects();
+  const summaries = useReceiverSummaries();
+  const workspace = useReceiverWorkspace();
+  const now = useNow();
+  const compact = useIsPhone();
+  const navigate = useNavigate();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const previousView = useRef(view);
+  useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    main.current?.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, [view]);
+
+  const ready = connected && overview !== null;
+  const listed = ready ? projects : [];
+  const chosen = listed.filter(row => project === null || row.id === project);
+  const activity = companionActivity(chosen);
+  const allActivity = project === null ? activity : companionActivity(listed);
+  const unavailableSelection = ready && project !== null && !overview.data.projects.some(row => row.id === project);
+  const snapshots = ready ? workspace?.snapshots ?? [] : [];
+  const plans = ready ? summaries.filter(row => chosen.some(one => one.id === row.project.id)) : [];
+  const questions = snapshots.flatMap(snapshot => {
+    if (snapshot.kind !== "questions") return [];
+    const owner = chosen.find(row => row.id === snapshot.project);
+    return owner === undefined ? [] : [{ snapshot, name: owner.name }];
+  });
+  const quota = snapshots.filter(row => row.kind === "quota");
+  const questionCount = questions.reduce((total, row) => total + row.snapshot.questions.length, 0);
+  const badge = activity.complete ? questionCount : undefined;
+  const prioritize = compact && !allActivity.current && questionCount > 0;
+  const offFeeds = FEEDS.filter(feed => workspace?.availability[feed] === "off"
+    && (feed !== "plans" || plans.every(row => row.source === null)));
+  const activityOff = allActivity.off || (listed.length === 0 && offFeeds.length === FEEDS.length);
+  const allOff = activityOff && offFeeds.length === FEEDS.length;
+  const full = linkTo("/plans", { project: ready && !unavailableSelection ? project : null });
+
+  const status = connected ? "Receiver online"
+    : connection === "unreachable" ? "Receiver unreachable"
+      : connection === "sign-in-needed" || connection === "signed-out" ? "Signed out"
+        : connection === "connecting" || connection === "reconnecting" ? "Connecting to receiver" : "Receiver unavailable";
+  const title = view === HEALTH ? "Receiver" : NAV.find(tab => tab.path === view)?.name ?? "Running";
+  const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.current || project !== null)
+    || view === FEED_NAV.plans.path && (plans.some(row => row.source !== null) || project !== null));
+  const subtitles: Partial<Record<Path, string>> = {
+    "/companion/plans": "Shared plan keys, slice IDs and states.",
+    "/companion/needs-you": "Questions shared by your computers.",
+    "/companion/quota": "Shared allowances and their observation times.",
+    "/companion/receiver": "Private connection · Paired viewer",
+  };
+
+  const nav = (compactNav: boolean) => <nav className={compactNav ? "comp-bottom" : "comp-upper"} aria-label="Workspace">
+    {NAV.map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
+      <Icon name={tab.icon} />{tab.name}
+      {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared questions`}>{badge}</span> : null}
+    </Link>)}
+  </nav>;
+
+  let body: ReactNode;
+  if (!connected) {
+    const pending = connection === "connecting" || connection === "reconnecting";
+    body = <div className="comp-offline"><Blank icon={pending ? "clock" : "offline"}
+      title={pending ? "Verifying viewer access" : connection === "unreachable" ? "Cannot reach the receiver" : status}>
+      {pending ? "Workspace data will appear after the receiver verifies this browser."
+        : "Check your private connection. Computer status and saved workspace data cannot be verified from this browser."}
+    </Blank></div>;
+  } else if (!ready) {
+    body = <Blank icon="clock" title="Waiting for reports">The receiver has connected. Workspace coverage is still unknown.</Blank>;
+  } else if (view === HEALTH) {
+    body = <ReceiverHealth activity={allActivity} activityOff={activityOff} offFeeds={offFeeds} now={now}
+      workspace={workspace} hasPlanSummary={summaries.some(row => row.source !== null)} />;
+  } else if (allOff) {
+    body = <><Blank icon="lock" title="Sharing is off">The receiver is reachable. No activity or snapshots are shared with this viewer.</Blank>
+      <div className="comp-centered"><Jump to={HEALTH} project={null}>View sharing status</Jump></div></>;
+  } else if (unavailableSelection && view !== FEED_NAV.quota.path) {
+    body = <><Blank icon="document" title="Project unavailable">This project is no longer listed on the receiver.</Blank>
+      <Jump to={view} project={null}>All projects</Jump></>;
+  } else if (view === RUNNING.path) {
+    body = <div className="comp-grid">
+      <div className="comp-column">
+        {!activity.current ? <Notice icon={activity.off ? "lock" : "offline"} title={activity.off ? "Activity sharing is off" : "Current activity unknown"}>
+          {activity.off ? "No activity is shared for this selection." : "No sources are reporting current activity for this selection. The receiver is online."}
+        </Notice> : <Running activity={activity} now={now} />}
+        {prioritize ? <Questions reports={questions.filter(row => row.snapshot.questions.length > 0)} project={project} now={now} overview /> : null}
+        {!activity.current && plans.some(row => row.saved && row.plans.length > 0) ? <section className="comp-group">
+          <div className="comp-between"><h2 className="label">Last known plans</h2><Jump to="/companion/plans" project={project}>View all slices</Jump></div>
+          <PlanCards rows={plans.filter(row => row.saved)} now={now} overview />
+        </section> : null}
+      </div>
+      <aside className="comp-side" aria-label="Workspace overview">
+        {!prioritize && questions.length > 0 ? <Questions reports={questions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
+        {!prioritize && questions.length === 0 && workspace?.availability.questions === "unknown" ? <section className="comp-card">
+          <FeedHeading feed="questions" project={project} />
+          <p className="comp-sidebody">No unexpired question snapshot is available. Current questions are unknown.</p>
+        </section> : null}
+        {quota.length > 0 ? <Quota rows={quota} project={project} now={now} overview /> : null}
+        {offFeeds.length === 0 ? null : <section className="comp-card comp-pad">
+          <h2 className="comp-line"><Icon name="lock" />Sharing off</h2>
+          <p className="mt-2">{offFeeds.map(feed => FEED_NAV[feed].name).join(" · ")}</p>
+          <p className="comp-small mt-2">Each feed needs separate permission to save a copy on the receiver.</p>
+          <Jump to={HEALTH} project={project}>View sharing status</Jump>
+        </section>}
+      </aside>
+    </div>;
+  } else if (view === FEED_NAV.plans.path) {
+    body = plans.every(row => row.source === null) ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
+      : <div className="comp-grid"><div className="comp-column">
+        {plans.every(row => row.source === null || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
+        <PlanCards rows={plans} now={now} />
+        {plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
+      </div><ReadOnly project={project}>Only plan keys, slice IDs and states are shared. A slice marked in progress may have no running worker.</ReadOnly></div>;
+  } else if (view === FEED_NAV.questions.path) {
+    body = questions.length === 0 ? <FeedEmpty feed="questions" workspace={workspace} project={project} />
+      : <div className="comp-grid"><div className="comp-column">
+        {!activity.current && questionCount > 0 ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
+        <Questions reports={questions} project={project} now={now} />
+      </div><ReadOnly project={project}>Only shared questions appear here. A wait for CI or approval alone does not create a question.</ReadOnly></div>;
+  } else {
+    body = quota.length === 0 ? <FeedEmpty feed="quota" workspace={workspace} project={project} />
+      : <div className="comp-grid"><div className="comp-column">
+        {!activity.current ? <Notice title="Last known quota">These percentages may have changed. Current capacity is unknown.</Notice> : null}
+        <Quota rows={quota} project={project} now={now} />
+      </div><ReadOnly project={project}>Each allowance shows its source and observation time. Provider settings stay on the source computer.</ReadOnly></div>;
+  }
+
+  return <div className="companion">
+    <a href="#companion-title" className="comp-skip">Skip to the content</a>
+    <header className="comp-header"><div className="comp-bar">
+      <Link className="comp-brand" to={full} aria-label="Upshot, full dashboard">
+        <svg aria-hidden="true" viewBox="0 0 512 512">
+          <path d="M152 214V306a104 104 0 0 0 208 0V236" fill="none" stroke="currentColor" strokeWidth="48" strokeLinecap="round" />
+          <circle className="fill-amber" cx="360" cy="132" r="54" />
+        </svg>Upshot
+      </Link>
+      {nav(false)}
+      <Link className="comp-status" aria-current={view === HEALTH ? "page" : undefined} to={linkTo(HEALTH, { project })}>
+        <span className={`comp-dot ${connected ? "text-mint" : "text-rose"}`} aria-hidden="true" />{status}<Icon name="forward" />
+      </Link>
+    </div></header>
+    <main className="comp-main" ref={main}>
+      <div className="comp-heading">
+        <div className="comp-line"><h1 id="companion-title" tabIndex={-1} ref={heading}>{title}</h1>
+          {view === RUNNING.path && activity.count !== null ? <span className="comp-count" aria-label={`${String(activity.count)} running`}>{activity.count}</span> : null}</div>
+        {projectPicker ? <select className="comp-filter" aria-label="Filter by project" value={project ?? ""}
+          onChange={event => { void navigate(linkTo(view, { project: event.target.value || null })); }}>
+          <option value="">All projects</option>{listed.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </select> : null}
+        {ready && !allOff && !unavailableSelection ? view === RUNNING.path
+          ? <SourceSummary sources={activity.sources} now={now} current={activity.current} />
+          : <p className="comp-subtitle">{subtitles[view]}</p> : null}
+      </div>
+      {body}
+      <footer className="comp-footer"><span className="comp-line"><Icon name="lock" />Paired viewer · Read only</span>
+        <Jump to="/plans" project={ready && !unavailableSelection ? project : null}>Full dashboard</Jump>
+      </footer>
+    </main>
+    {nav(true)}
+  </div>;
+}
+
+type Activity = ReturnType<typeof companionActivity>;
+
+function Machine({ name }: { name: string }) {
+  return <span className="comp-line comp-machine"><Icon name="computer" /><bdi>{name}</bdi></span>;
+}
+
+function sourceStatus(source: Activity["sources"][number], now: number) {
+  if (source.status === "sharing off") return "Sharing off";
+  if (source.status === "current" || source.status === "incomplete report" || source.status === "partial coverage") {
+    const report = source.lastRead ?? source.lastContact;
+    const prefix = source.status === "current" ? "" : "Partial · ";
+    if (report === null) return `${prefix}Reporting`;
+    const age = Math.max(0, now - report);
+    const elapsed = age < 60_000 ? `${String(Math.floor(age / 1000))}s` : shortDuration(age);
+    return `${prefix}${source.lastRead == null ? "Contact" : "Read"} ${elapsed} ago`;
+  }
+  return source.lastContact === null ? "No report" : `Last contact ${clockTime(source.lastContact, now)}`;
+}
+
+function SourceSummary({ sources, now, current }: { sources: Activity["sources"]; now: number; current: boolean }) {
+  const shown = sources.filter(row => row.status !== "sharing off");
+  return shown.length === 0 ? null : <div className="comp-health">
+    {!current ? <span className="comp-small comp-contact-label">Last contact</span> : null}
+    {shown.map(row => <div className="comp-computer" key={row.name}><Machine name={row.name} />
+      <span className={`comp-small ${current && row.status === "current" ? "" : "text-amber"}`}>
+        {!current && row.lastContact !== null ? clockTime(row.lastContact, now) : sourceStatus(row, now)}
+      </span>
+    </div>)}
+  </div>;
+}
+
+function Running({ activity, now }: { activity: Activity; now: number }) {
+  const waits = activity.groups.flatMap(row => row.waits.map(wait => ({ project: row.project, wait })));
+  const tasks = activity.groups.filter(row => row.tasks.length > 0);
+  return <>
+    {!activity.complete ? <Notice title="Activity coverage is partial">The receiver shows verified reports. Some work may be missing.</Notice> : null}
+    {tasks.length === 0 ? <Blank icon="pulse" title={activity.complete ? "Nothing is running" : "No running tasks were verified"}>Explicit waits appear separately.</Blank> : null}
+    {tasks.map(row => <section key={row.project.id} className="comp-card">
+      <div className="comp-cap"><ProjectTitle project={row.project} />
+        {row.complete ? <span className="comp-small">{row.tasks.length} running</span> : null}</div>
+      <ul className="comp-divided">{row.tasks.map(task => <WorkRow key={task.id} task={task} now={now} />)}</ul>
+    </section>)}
+    {waits.length > 0 ? <section className="comp-group">
+      <h2 className="label">Waiting{activity.complete ? ` · ${String(waits.length)}` : ""}</h2>
+      {waits.map(({ project, wait }) => <div className="comp-card comp-wait" key={`${project.id}/${wait.id}`}>
+        <span className="hatched" aria-hidden="true" /><div><b><bdi>{project.name}</bdi> · <Reference value={wait.sliceRef} /></b>
+          <p className="comp-small text-amber">{WAIT[wait.state]}</p></div>
+        <Machine name={wait.machine} />
+      </div>)}
+    </section> : null}
+  </>;
+}
+
+function Reference({ value }: { value: string }) {
+  const split = value.lastIndexOf("/");
+  return split < 0 ? <bdi>{value}</bdi> : <><bdi>{value.slice(0, split)}</bdi><span className="comp-ref">#{value.slice(split + 1)}</span></>;
+}
+
+function WorkRow({ task, now }: { task: Task; now: number }) {
+  const role = ROLE[task.role];
+  const machine = taskMachineLabel(task);
+  return <li className="comp-row">
+    <span className="comp-workname">{task.sliceRef === null ? <bdi>{task.title}</bdi> : <Reference value={task.sliceRef} />}</span>
+    <span className={`comp-line comp-role ${role.color}`}><Icon name={role.icon} />{role.name}</span>
+    {machine === null ? <span className="comp-machine">Machine unknown</span> : <Machine name={machine} />}
+    <span className="comp-time">{task.startedAt === null ? "Start unknown" : shortDuration(Math.max(0, now - Date.parse(task.startedAt)))}</span>
+  </li>;
+}
+
+function ProjectTitle({ project }: { project: ProjectSection }) {
+  return <h2 className="comp-line"><span className="comp-symbol"><Icon name="document" /></span><bdi>{project.name}</bdi></h2>;
+}
+
+type Summaries = ReturnType<typeof useReceiverSummaries>;
+
+function PlanCards({ rows, overview = false, now }: { rows: Summaries; overview?: boolean; now: number }) {
+  return rows.flatMap(({ project, plans, source, readAt, saved, refresh }) => plans.map(plan => {
+    const merged = plan.slices.filter(row => row.state === "merged").length;
+    const progress = plan.slices.filter(row => row.state === "in progress").length;
+    const proposed = plan.slices.filter(row => row.state === "proposed").length;
+    const tone = (state: string) => state === "merged" ? "text-mint" : state === "in progress" ? "text-sky" : "text-sub";
+    return <section className="comp-card comp-plan" key={`${project.id}/${plan.key}`}>
+      <div className="comp-between"><ProjectTitle project={project} /><span className="comp-small">{merged} of {plan.slices.length} merged</span></div>
+      <h3><bdi>{plan.key}</bdi></h3>
+      <div className="comp-slice-bar" aria-hidden="true">{plan.slices.map(slice => <i key={slice.id} className={tone(slice.state)} />)}</div>
+      <p className="comp-small">{progress} in progress · {proposed} proposed</p>
+      {source !== null && readAt !== null
+        ? <SourceTime source={source} at={readAt} now={now} saved={saved} refresh={refresh} /> : null}
+      {!overview && plan.slices.length > 0 ? <details><summary>Slice states</summary>
+        <ul className="comp-divided">{plan.slices.map(slice => <li className="comp-between" key={slice.id}>
+          <span className="font-mono">#{slice.id}</span><span className={`capitalize ${tone(slice.state)}`}>{slice.state}</span>
+        </li>)}</ul>
+      </details> : null}
+    </section>;
+  }));
+}
+
+function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, hasPlanSummary }: {
+  activity: Activity; activityOff: boolean; offFeeds: typeof FEEDS[number][];
+  workspace: ReturnType<typeof useReceiverWorkspace>; now: number; hasPlanSummary: boolean;
+}) {
+  const sources = activity.sources.filter(row => row.status !== "sharing off");
+  return <div className="comp-grid">
+    <div className="comp-column">
+      <section className="comp-card comp-pad"><h2 className="comp-line"><Icon name="computer" />Private receiver</h2>
+        <dl className="comp-divided mt-2.5">
+          <Status label="This browser"><span className="text-mint">Connected</span></Status>
+          <Status label="Access">Read-only viewer</Status>
+          <Status label="Network">{location.protocol === "https:" ? "Private HTTPS" : "Local HTTP"}</Status>
+        </dl>
+      </section>
+      <section className="comp-card comp-pad"><h2>Source computers</h2>
+        {sources.length === 0 ? <p className="mt-2.5">{activityOff ? "Activity sharing is off." : "No source reports are available."}</p>
+          : <dl className="comp-divided mt-2.5">{sources.map(row => <Status key={row.name} label={<Machine name={row.name} />}>
+            {sourceStatus(row, now)}{row.lastRead != null && row.status !== "current" ? ` · Last read ${clockTime(row.lastRead, now)}` : ""}
+          </Status>)}</dl>}
+      </section>
+      <section className="comp-card comp-pad"><h2 className="comp-line"><Icon name="lock" />Receiver administration</h2>
+        <p className="mt-2.5">Use the owner session through a verified SSH forward to manage paired viewers, machine grants and plan sources. Manage sharing on each PC in Settings → Machines.</p>
+      </section>
+    </div>
+    <aside className="comp-card comp-pad"><h2>Shared with this viewer</h2>
+      <dl className="comp-divided mt-2.5">
+        <Status label="Activity">{activityOff ? "Off" : activity.complete ? "Live" : activity.current ? "Partial" : "No current reports"}</Status>
+        {FEEDS.map(feed => <Status key={feed} label={FEED_NAV[feed].name}>
+          {offFeeds.includes(feed) ? "Off" : workspace?.availability[feed] === "last-known" ? "Snapshot available"
+            : feed === "plans" && hasPlanSummary ? "Summary available" : "Unknown"}
+        </Status>)}
+      </dl>
+      <p className="comp-note">Each optional feed has separate permission. Saved snapshots and live activity expire independently.</p>
+    </aside>
+  </div>;
+}
+
+function Status({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return <div className="comp-between comp-info"><dt>{label}</dt><dd>{children}</dd></div>;
+}

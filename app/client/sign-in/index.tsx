@@ -41,7 +41,7 @@ export async function endSignIn(): Promise<void> {
 }
 
 /** Shows the app to a signed-in browser, and otherwise says what to do. The app stays while its server is away. */
-export function SignInGate({ children }: { children: ReactNode }) {
+export function SignInGate({ children, keepReceiverShell }: { children: ReactNode; keepReceiverShell: boolean }) {
   const connection = useConnection();
   const hasData = useHasData();
   const isRefused = useHookstate(isLinkRefused).get();
@@ -60,11 +60,13 @@ export function SignInGate({ children }: { children: ReactNode }) {
       );
     case "live":
     case "demo":
+    case "updated":
+      if (hasData) return children;
+      break;
     case "connecting":
     case "reconnecting":
     case "unreachable":
-    case "updated":
-      if (hasData) return children;
+      if (hasData || (keepReceiverShell && isSignedIn())) return children;
   }
   if (connection === "updated") return <OldPage />;
   if (PAGE.isReceiver && connection === "unreachable") {

@@ -193,9 +193,12 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", WORKSPACE_PATH].sort());
     await page.goto(address + "/plans?project=missing");
     await expect(page.getByText("This project is not on the dashboard")).toBeVisible();
-    await page.goto(address + "/companion/plans");
-    await expect(page.getByText("Companion is unavailable")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Full dashboard", exact: true })).toBeVisible();
+    const projectQuery = `?project=${project.id}`;
+    await page.goto(address + "/companion/plans" + projectQuery);
+    await expect(page.getByRole("heading", { name: "Plans", level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "fixture-plan", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Full dashboard", exact: true }).click();
+    await expect(page).toHaveURL(address + "/plans" + projectQuery);
     await page.goto(address + `/running?project=${project.id}`);
     const activity = page.getByText("Fixture private running task", { exact: true });
     await expect(activity).toBeVisible();

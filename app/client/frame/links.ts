@@ -30,6 +30,7 @@ export const RECEIVER_PARENTS = {
   "/companion/plans": "/companion",
   "/companion/needs-you": "/companion",
   "/companion/quota": "/companion",
+  "/companion/receiver": "/companion",
 } as const satisfies Readonly<Record<string, `/${string}` | null>>;
 export type Path = keyof typeof RECEIVER_PARENTS;
 

@@ -4,7 +4,7 @@ import { sliceStateSchema } from "../../shared/plan.ts";
 import type { SummaryView } from "../../shared/plan-summary.ts";
 import { type ProjectSection, taskMachineLabel } from "../../shared/project.ts";
 import { isRunning } from "../../shared/timeline/index.ts";
-import { useNow, useProjects, useReceiverWorkspace } from "../data/index.ts";
+import { useNow, useReceiverSummaries } from "../data/index.ts";
 import { linkTo, Screen, useParameters, usePath } from "../frame/index.ts";
 import { buttonClass, clockTime, EmptyState, Icon, Popover } from "../ui/index.ts";
 import { OpenOnPC } from "./receiver.tsx";
@@ -12,23 +12,10 @@ import { OpenOnPC } from "./receiver.tsx";
 type Plan = SummaryView["plans"][number];
 type Slice = Plan["slices"][number];
 
-function useSummaries() {
-  const projects = useProjects();
-  const workspace = useReceiverWorkspace();
-  return projects.map(project => {
-    const live = project.state === "available" ? project.summary : undefined;
-    const saved = workspace?.snapshots.find(row => row.kind === "plans" && row.project === project.id);
-    if (live?.coverage === "available") return { project, plans: live.plans, label: "Current summary", source: live.source, readAt: live.lastRead };
-    if (saved?.kind === "plans") return { project, plans: saved.plans,
-      label: saved.refresh === "unknown" ? "Last known · Refresh unknown" : "Last known", source: saved.source, readAt: saved.lastRead };
-    return { project, plans: [], label: live?.coverage === "off" ? "Plan summary sharing is off" : "Plan summary unavailable", source: null, readAt: null };
-  });
-}
-
 export function ReceiverPlanPicker({ buttonClass: picker, choiceClass }: { buttonClass: string; choiceClass: string }) {
   const { project, plan, show, status } = useParameters();
   const path = usePath();
-  const plans = useSummaries().find(row => row.project.id === project)?.plans ?? [];
+  const plans = useReceiverSummaries().find(row => row.project.id === project)?.plans ?? [];
   if (plans.length === 0) return <span className="px-1.5 text-dim">{project === null ? "No project chosen" : "No shared plans"}</span>;
   const to = path === "/slice" || path === "/plans" ? "/plan" : path ?? "/plan";
   const choices = [{ key: null, label: "All plans" }, ...plans.map(row => ({ key: row.key, label: row.key }))];
@@ -48,7 +35,7 @@ const TITLES = new Map<string, string>([["/plans", "Plans"], ["/plan", "Plan"], 
 export function ReceiverPlans() {
   const path = usePath();
   const { project, plan, slice, status, show } = useParameters();
-  const summaries = useSummaries().filter(row => project === null || row.project.id === project);
+  const summaries = useReceiverSummaries().filter(row => project === null || row.project.id === project);
   const now = useNow();
   const title = TITLES.get(path ?? "") ?? "Plans";
   const selectedPlan = plan ?? (slice === null ? null : slice.split("/")[0] ?? null);
