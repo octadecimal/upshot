@@ -352,45 +352,26 @@ replay rejection and continued activity. Test with no UI left open.
 
 ### Slice 2: Open the full dashboard from desktop shortcuts
 
-- **Status:** in progress
+- **Status:** merged in #329
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+The receiver serves the familiar desktop bar with reader views backed by
+shared plan summaries, read-only questions and quota, and a Timeline coverage
+explanation. Viewer routes work at narrow widths and preserve direct bookmarks.
 
-**Outcome** A paired desktop viewer lands in the full dashboard and can
-use its existing navigation at any width. Slice 1's viewer channel supplies
-the access and coverage checks for every route (Decisions 1–3).
+Rules:
 
-**Changes for members** The receiver stops forcing desktop links to Running.
-The familiar top bar, project picker and view tabs return.
-
-- Own the shared route table, typed links, page fallback and switch between
-  views. Replace the blanket redirect with fixed destinations. Use `/plans`
-  for the full dashboard, `/timeline` for Timeline and `/companion` for
-  the overview. Keep `/running` as a direct Running link. Give companion
-  tabs stable child paths. Limit any width-based default to the unqualified
-  root. Preserve explicit paths through pairing, reload, Back and rotation.
-- Supply the viewer-only route bindings for Slices 3 and 4. Keep Timeline
-  accessible with a coverage explanation until Slice 3 adds live marks.
-  Activate the two-way companion link when Slice 4 supplies its screen.
-  Never direct a member to an unimplemented destination.
-- Use the existing desktop components and the coverage table above. Support
-  summary-backed navigation, filters and inspection without manufacturing
-  local plan versions. Label missing quota resets “Reset unknown” and
-  enforce the shared expiry. Keep Timeline discoverable even with no reports.
-  Preserve the selected project across views where the receiver identity
-  still matches. Fall back visibly if removed. Do not match PCs by label.
-- Provide the local path for every capability that needs it. Keep local
-  dashboard and PC-paired phone routes, permissions, controls and behavior
-  intact. Enforce read-only access on the receiver server even for direct
-  requests. Avoid loading owner components or calling unsupported APIs.
-
-**Verify** Exercise shell journeys for both PC profiles, paired and unpaired,
-with full, partial and absent evidence. Check every destination in the table,
-keyboard navigation, filtered deep links, missing projects, unsupported
-writes and receiver loss. Confirm the local reader, inbox, settings and
-desktop navigation still work while the VPS is unavailable.
+- Use `/plans`, `/timeline` and `/running` as direct receiver destinations.
+  Keep explicit paths and valid project filters through pairing, reload,
+  Back and rotation. Match project IDs exactly and show missing selections.
+- Bind receiver routes to viewer screens and the existing read channel.
+  Keep owner actions on their own listener. Point viewers to `/open-on-pc`
+  for capabilities beyond the shared data.
+- Show saved data only while the viewer channel supplies an unexpired copy.
+  Keep its source and read time and show “Reset unknown” for unreported resets.
+- Keep the companion route family available for Slice 4. Offer the full
+  dashboard at those addresses until the companion screen ships.
 
 ### Slice 2a: Add a synthetic receiver demo
 
