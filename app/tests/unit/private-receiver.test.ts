@@ -557,7 +557,12 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await desktopGrant.sender.pollSummaries();
   assert.equal((await active()).summary?.coverage, "unavailable");
   assert.equal((await active()).summary?.lastRead, clock - 20_000);
-  clock += 20_000;
+  assert.equal((await active()).summary?.expiresAt, clock + 60_000);
+  clock += 60_000;
+  await publish(0);
+  assert.equal((await active()).summary?.coverage, "stale");
+  assert.equal((await active()).summary?.expiresAt, null);
+  clock++;
   desktopCoverage = "available";
   desktopSlices = ["1"];
   await desktopGrant.sender.pollSummaries();

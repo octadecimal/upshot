@@ -157,7 +157,10 @@ export function checkout(home: string, key: string, upstream = true) {
 }
 
 export function sourceFixture(site: DemoServer, transport: Transport, now: () => number, label: string) {
-  const { home, database: db } = site.data;
+  const { home, database: db, isRegistered } = site.data;
+  const registry = openRegistry(home);
+  // The demo inbox also serves the synthetic Git checkouts registered for this source.
+  site.data.isRegistered = id => isRegistered(id) || registry.list().some(project => project.id === id);
   const store = new MachineStore(home);
   const readers = new ReaderStore(db);
   const inbox = new Inbox(db, now);

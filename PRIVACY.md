@@ -1,7 +1,7 @@
 # Privacy policy
 
 Last changed: December 21, 2026 (UTC), for combined receiver operation,
-the responsive receiver companion,
+short plan-summary failure expiry, the responsive receiver companion,
 live snapshot negotiation and approval records, synthetic receiver examples,
 maintainer dashboard rollout and its operator recovery handoff, private
 receiver dashboard routes, Timeline reports and workspace coverage, browser
@@ -610,7 +610,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   carries plan keys, slice IDs, states, read time, coverage and a revision of
   the allowed fields. The receiver and its paired browsers hold the tree in
   memory until revocation, replacement, read failure or one minute after the
-  read. Both consent records carry the disclosure version. The source persists
+  read. A reported read failure is current for up to one minute. Both consent
+  records carry the disclosure version. The source persists
   a withdrawal until the authenticated receiver acknowledges that revision.
 - **Receiver workspace snapshots.** The private receiver distinguishes source
   contact from a successful activity read. The separate snapshot channel

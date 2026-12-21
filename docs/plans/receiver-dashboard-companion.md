@@ -439,8 +439,8 @@ Rules:
   storage.
 - Switching projects from a receiver slice opens List. Show plan choices
   where they affect the view. Distinguish plans that are unavailable from
-  plans that are unshared, and identify missing projects alongside available
-  summaries.
+  plans that are unshared. Show a current source read failure even without saved
+  sharing, and identify missing projects alongside available summaries.
 - Keep actual shortcut cutover, private network and capacity checks, and
   deployment in separate operator acceptance.
 

@@ -138,14 +138,15 @@ export function Companion() {
     </div>;
   } else if (view === FEED_NAV.plans.path) {
     const hasSummary = plans.some(row => row.status === "available");
-    body = !hasSummary ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
+    const unavailable = plans.filter(row => row.status === "read-failed" || (hasSummary && row.status === "unavailable"));
+    body = !hasSummary && unavailable.length === 0 ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
       : <div className="comp-grid"><div className="comp-column">
-        {plans.every(row => row.status !== "available" || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
+        {hasSummary && plans.every(row => row.status !== "available" || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
         <PlanCards rows={plans} now={now} />
-        {plans.filter(row => row.status === "unavailable").map(({ project, label }) => <section key={project.id} className="comp-card comp-pad">
+        {unavailable.map(({ project, label }) => <section key={project.id} className="comp-card comp-pad">
           <ProjectTitle project={project} /><p className="comp-small">{label}</p>
         </section>)}
-        {plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
+        {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
       </div><ReadOnly project={project}>Only plan keys, slice IDs and states are shared. A slice marked in progress may have no running worker.</ReadOnly></div>;
   } else if (view === FEED_NAV.questions.path) {
     body = questions.length === 0 ? <FeedEmpty feed="questions" workspace={workspace} project={project} />

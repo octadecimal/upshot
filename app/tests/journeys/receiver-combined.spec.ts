@@ -200,10 +200,14 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);
         await expect(reported.getByRole("button", { name: /survey\/1.*Laptop/ })).toBeVisible();
         await expect(reported.getByRole("button", { name: /survey\/1.*Desktop/ })).toHaveCount(0);
-        await desktopPage.goto(receiverOrigin + "/companion/plans?project=" + missing);
-        await expect(desktopPage.getByRole("heading", { name: "Plan summaries are not shared" })).toBeVisible();
-        await desktopPage.getByRole("link", { name: "Full dashboard", exact: true }).click();
-        await expect(desktopPage.getByRole("main")).toContainText("Plan summary unavailable");
+        await Promise.all([desktopPage, phone].map(async page => {
+          await page.goto(receiverOrigin + "/companion/plans?project=" + missing);
+          await expect(page.getByRole("heading", { name: "Unresolved", exact: true })).toBeVisible();
+          await expect(page.getByText("Plan summary unavailable", { exact: true })).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Plan summaries are not shared" })).toHaveCount(0);
+          await page.getByRole("link", { name: "Full dashboard", exact: true }).click();
+          await expect(page.getByRole("main")).toContainText("Plan summary unavailable");
+        }));
         await desktopPage.goto(receiverOrigin + "/companion?project=" + disabled);
         await expect(desktopPage.getByRole("main")).toContainText(/sharing is off|no activity is shared/i);
         await desktopPage.goto(receiverOrigin + "/companion?project=" + atlas.slice(0, -1));
@@ -220,6 +224,11 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         wall += minute + 5000;
         await phone.reload();
         await expect(phone.getByRole("heading", { name: unknown })).toBeVisible({ timeout: 12_000 });
+        await Promise.all([desktopPage, phone].map(async page => {
+          await page.goto(receiverOrigin + "/companion/plans?project=" + missing);
+          await expect(page.getByRole("heading", { name: "Plan summaries are not shared" })).toBeVisible();
+          await expect(page.getByText("Plan summary unavailable", { exact: true })).toHaveCount(0);
+        }));
         for (const [page, token] of [[phone, trusted.token], [laptopPage, other.token]] as const) {
           expect(await readWorkspace(page, token)).toMatchObject({ snapshots: [],
             availability: { plans: "off", questions: "off", quota: "off" } });

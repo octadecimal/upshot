@@ -159,25 +159,30 @@ for (const feed of ["plans", "questions", "quota"] as const) {
 test("the companion explains expired plans and identifies missing projects when some plans are available", async ({ page }) => {
   const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });
   assert.ok(listener);
-  let keepOne = false;
+  let planState: "expired" | "mixed" | "empty" = "expired";
   try {
     await page.route("**" + WORKSPACE_PATH, async route => {
       const workspace = receiverDemoWorkspace("sleep", Date.UTC(2026, 11, 19, 18, 30));
       const snapshots = workspace.snapshots.filter(row => row.kind !== "plans"
-        || (keepOne && row.plans.some(plan => plan.key === "offline-maps")));
+        || (planState !== "expired" && row.plans.some(plan => plan.key === "offline-maps")))
+        .map(row => row.kind === "plans" && planState === "empty" ? { ...row, plans: [] } : row);
       await route.fulfill({ json: { ...workspace, snapshots,
-        availability: { ...workspace.availability, plans: keepOne ? "last-known" : "unknown" } } });
+        availability: { ...workspace.availability, plans: planState === "expired" ? "unknown" : "last-known" } } });
     });
     await inCompanion(page, listener.address);
     await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Plans" }).click();
     await expect(page.getByRole("heading", { name: "Plan summaries unavailable" })).toBeVisible();
     await expect(page.getByText("No shared plan summaries are available for this selection.")).toBeVisible();
     await expect(page.getByText(/This feed requires its own permission/)).toHaveCount(0);
-    keepOne = true;
+    planState = "mixed";
     await page.reload();
     await expect(page.getByRole("heading", { name: "offline-maps", exact: true })).toBeVisible();
     const mosaic = page.locator("section").filter({ has: page.getByRole("heading", { name: "Mosaic", exact: true }) });
     await expect(mosaic).toContainText("Plan summary unavailable");
+    await expect(page.getByRole("heading", { name: "Plan summaries unavailable" })).toHaveCount(0);
+    planState = "empty";
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "No shared plan keys" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Plan summaries unavailable" })).toHaveCount(0);
   } finally {
     await page.close().finally(listener.stop);
