@@ -8,16 +8,19 @@ import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
 import { Icon, iconButtonClass, LiveDot, Popover, Tab, Tabs } from "../ui/index.ts";
 import { useRunningCount } from "./counts.ts";
+import { PAGE } from "../page/index.ts";
+import { ReceiverPlanPicker } from "./receiver-plans.tsx";
 
 const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
 
 /** The one bar of a wide page. A narrower one leaves out words, and then it wraps. The connection's panel has the whole version. */
-export function DesktopBar() {
+export function DesktopBar({ hasCompanion }: { hasCompanion: boolean }) {
   const path = usePath();
   const server = useServer();
   // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so another screen's tab drops it.
   const { project, plan, worktree, slice, show, status, item } = useParameters();
-  const place = { project, plan, worktree, slice, show, status };
+  const place = { project, plan, worktree: PAGE.isReceiver ? null : worktree, slice, show, status };
+  const viewerLink = (to: Path) => linkTo(to, { project });
   return (
     <header className="flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-1 compact:px-2.5">
       <button className="sr-only focus:not-sr-only focus:rounded-lg focus:bg-mint focus:px-3 focus:py-1.5 focus:font-semibold focus:text-on-fill" type="button" onClick={() => { document.querySelector("h1")?.focus(); }}>
@@ -34,18 +37,21 @@ export function DesktopBar() {
       <nav aria-label="Project and plan" className="flex min-w-0 items-center gap-1">
         <ProjectPicker />
         <span aria-hidden="true" className="text-dim">/</span>
-        <PlanPicker />
+        {PAGE.isReceiver ? <ReceiverPlanPicker buttonClass={picker} choiceClass={choice} /> : <PlanPicker />}
       </nav>
       <Tabs label="Views">
         {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, { ...place, item: to === "/timeline" ? item : null })}>{name}</Tab>)}
       </Tabs>
       <div className="ml-auto flex flex-wrap items-center gap-2 compact:gap-1">
-        <NeedsYouLink isCurrent={path === "/needs-you"} />
-        <Running />
-        <Capacity />
+        {PAGE.isReceiver ? <>
+          <Tab isCurrent={path === "/needs-you"} to={viewerLink("/needs-you")}>Needs you</Tab>
+          <Tab isCurrent={path === "/running"} to={viewerLink("/running")}>Running</Tab>
+          <Tab isCurrent={path === "/quota"} to={viewerLink("/quota")}>Quota</Tab>
+          {hasCompanion ? <Tab isCurrent={false} to={viewerLink("/companion")}>Companion</Tab> : null}
+        </> : <><NeedsYouLink isCurrent={path === "/needs-you"} /><Running /><Capacity /></>}
         <ConnectionButton />
-        <Link aria-current={path === "/insights" ? "page" : undefined} aria-label="Insights" className={iconButtonClass} title="Insights" to="/insights"><Icon name="insights" /></Link>
-        <Link aria-current={path === "/settings" ? "page" : undefined} aria-label="Settings" className={iconButtonClass} title="Settings" to="/settings"><Icon name="settings" /></Link>
+        <Link aria-current={path === "/insights" ? "page" : undefined} aria-label="Insights" className={iconButtonClass} title="Insights" to={PAGE.isReceiver ? viewerLink("/insights") : "/insights"}><Icon name="insights" /></Link>
+        <Link aria-current={path === "/settings" ? "page" : undefined} aria-label="Settings" className={iconButtonClass} title="Settings" to={PAGE.isReceiver ? viewerLink("/settings") : "/settings"}><Icon name="settings" /></Link>
       </div>
     </header>
   );
@@ -57,20 +63,22 @@ const choice = "flex min-h-8 items-center gap-2 rounded-lg px-2 text-compact tex
 
 function ProjectPicker() {
   const overview = useOverview();
+  const path = usePath();
   const view = useView();
   const first = useFirstView();
-  const { project } = useParameters();
+  const { project, show, status } = useParameters();
   const projects = overview?.data.projects ?? [];
   const name = projects.find(({ id }) => id === project)?.name ?? "All projects";
+  const destination = PAGE.isReceiver ? path ?? "/plans" : view ?? first;
   return (
     <Popover
       button={<><span className="label compact:sr-only">Project</span> <span className="max-w-56 truncate compact:max-w-40">{name}</span><Icon className="size-3.5 text-dim" name="down" /></>}
       buttonClass={picker}
       label="Choose a project"
     >
-      <Link aria-current={project === null ? "true" : undefined} className={choice} to="/plans">All projects</Link>
+      <Link aria-current={project === null ? "true" : undefined} className={choice} to={PAGE.isReceiver ? linkTo(destination, { show, status }) : "/plans"}>All projects</Link>
       {projects.map(({ id, name: one }) => (
-        <Link key={id} aria-current={id === project ? "true" : undefined} className={choice} to={linkTo(view ?? first, { project: id })}>{one}</Link>
+        <Link key={id} aria-current={id === project ? "true" : undefined} className={choice} to={linkTo(destination, PAGE.isReceiver ? { project: id, show, status } : { project: id })}>{one}</Link>
       ))}
     </Popover>
   );

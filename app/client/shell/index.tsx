@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from "react";
 import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocation } from "react-router";
 
 import { useOverview, useProgress } from "../data/index.ts";
-import { ConnectionSheet, ConnectionStatus, linkTo, type Path, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { ConnectionSheet, ConnectionStatus, isCompanionPath, linkTo, PARENTS, type Path, RECEIVER_PARENTS, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
 import { PlanScreen } from "../plan-reader/index.tsx";
@@ -16,9 +16,11 @@ import { buttonClass, EmptyState, ErrorState, Loading } from "../ui/index.ts";
 import { DesktopBar } from "./desktop-bar.tsx";
 import { useFocusAfterNavigation } from "./focus.ts";
 import { PhoneTabs } from "./phone-tabs.tsx";
+import { CompanionUnavailable, ReceiverInsights, ReceiverNeedsYou, ReceiverQuota, ReceiverSettings, ReceiverTimeline, OpenOnPCScreen } from "./receiver.tsx";
+import { ReceiverPlans } from "./receiver-plans.tsx";
 
 /** Every screen, under its address. The type asks for one component for each. */
-const SCREENS: Readonly<Record<Path, ComponentType>> = {
+const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
   "/needs-you": NeedsYouScreen,
   "/question": QuestionScreen,
   "/replies": RepliesScreen,
@@ -35,6 +37,23 @@ const SCREENS: Readonly<Record<Path, ComponentType>> = {
   "/settings": SettingsScreen,
 };
 
+// Only these bindings are used on the viewer listener. Register the companion here when its screen is available.
+const RECEIVER_SCREENS: Readonly<Partial<Record<Path, ComponentType>>> = {
+  "/needs-you": ReceiverNeedsYou,
+  "/running": RunningScreen,
+  "/timeline": ReceiverTimeline,
+  "/plans": ReceiverPlans,
+  "/plan": ReceiverPlans,
+  "/slice": ReceiverPlans,
+  "/list": ReceiverPlans,
+  "/board": ReceiverPlans,
+  "/graph": ReceiverPlans,
+  "/quota": ReceiverQuota,
+  "/insights": ReceiverInsights,
+  "/settings": ReceiverSettings,
+  "/open-on-pc": OpenOnPCScreen,
+};
+
 export const routes: RouteObject[] = [
   {
     path: "/",
@@ -42,18 +61,31 @@ export const routes: RouteObject[] = [
     ErrorBoundary: Broken,
     children: [
       { index: true, Component: FirstScreen },
-      ...Object.entries(SCREENS).map(([path, Component]) => ({ path, Component })),
+      ...(PAGE.isReceiver ? Object.keys(RECEIVER_PARENTS).map((path) => ({ path, Component: BoundReceiverScreen }))
+        : Object.entries(SCREENS).map(([path, Component]) => ({ path, Component }))),
       { path: "*", Component: UnknownAddress },
     ],
   },
 ];
 
+function BoundReceiverScreen() {
+  const path = usePath();
+  if (path === null) return <UnknownAddress />;
+  const Component = RECEIVER_SCREENS[path];
+  if (Component) return <Component />;
+  if (isCompanionPath(path)) return <CompanionUnavailable />;
+  return <OpenOnPCScreen />;
+}
+
 function Shell() {
   const isPhone = useIsPhone();
+  const path = usePath();
   const rememberLink = useFocusAfterNavigation();
+  const hasCompanion = RECEIVER_SCREENS["/companion"] !== undefined;
+  const showBar = PAGE.isReceiver ? !hasCompanion || !isCompanionPath(path) : !isPhone;
   return (
     <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
-      {isPhone || PAGE.isReceiver ? null : <DesktopBar />}
+      {showBar ? <DesktopBar hasCompanion={PAGE.isReceiver && hasCompanion} /> : null}
       <Content />
       {isPhone ? <>{PAGE.isReceiver ? null : <PhoneTabs />}<ConnectionSheet /></> : null}
       <ConnectionStatus />
@@ -68,7 +100,6 @@ function Content() {
   const { project } = useParameters();
   const { pathname } = useLocation();
   // The first address only leads on to a screen. It does so at once, so that the tabs are there if the projects are not.
-  if (PAGE.isReceiver && pathname !== "/running") return <Navigate replace to="/running" />;
   if (pathname === "/") return <Outlet />;
   if (progress === "loading") {
     // Not a `Screen`: its header would go with it, under the finger of a person who was about to press something there.
@@ -89,7 +120,10 @@ function Content() {
 
 /** A phone starts with what needs the person. A wide page shows that in its bar, so it starts with the projects. */
 function FirstScreen() {
-  return <Navigate replace to={useIsPhone() ? "/needs-you" : "/plans"} />;
+  const isPhone = useIsPhone();
+  const { search, hash } = useLocation();
+  const pathname = PAGE.isReceiver ? "/plans" : isPhone ? "/needs-you" : "/plans";
+  return <Navigate replace to={PAGE.isReceiver ? { pathname, search, hash } : pathname} />;
 }
 
 function UnknownAddress() {

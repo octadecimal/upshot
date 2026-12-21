@@ -35,7 +35,7 @@ export function PairPhone() {
         const newCode = PAGE.isReceiver ? "Ask the receiver operator for a new code." : "Ask for a new code on your PC.";
         setError(problem.code === "not-found" ? "That code expired or was used. " + newCode : problem.message);
       } else {
-        setError("Can’t reach your PC. Check Tailscale and try again.");
+        setError(PAGE.isReceiver ? "Can’t reach the receiver. Check Tailscale and try again." : "Can’t reach your PC. Check Tailscale and try again.");
       }
       setBusy(false);
     }

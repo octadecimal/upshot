@@ -90,7 +90,7 @@ test("on this PC, a server that stops leaves the last data with its time, and th
   expect(await page.evaluate("localStorage.getItem('upshot.draft')")).toBe("words that I typed");
 });
 
-test("the receiver discards live rows on disconnect and never restores the legacy browser copy @smoke", async ({ page, context }) => {
+test("receiver bookmarks survive pairing and private data clears on disconnect @smoke", async ({ page, context }) => {
   const server = Fastify();
   const info = readBuildInfo(BUILD);
   const identity = new Identity();
@@ -111,8 +111,14 @@ test("the receiver discards live rows on disconnect and never restores the legac
   let address = "";
   let workspaceReads = 0;
   let reconnect: PromiseWithResolvers<undefined> | undefined;
+  const apiPaths = new Set<string>();
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/")) apiPaths.add(path);
+  });
   const sendPage = addPages(server, BUILD, info, "receiver");
-  server.get("/running", sendPage);
+  server.setNotFoundHandler(sendPage);
+  server.post("/api/pair", () => ({ token, publicKey: identity.publicKey }));
   server.post("/api/proof", ({ body }) => ({ run, signature: identity.prove(address, run, proofRequestSchema.parse(body).challenge) }));
   server.get("/api/events", async (request, reply) => {
     expect(request.headers.authorization).toBe("Bearer " + token);
@@ -130,20 +136,67 @@ test("the receiver discards live rows on disconnect and never restores the legac
   server.get(WORKSPACE_PATH, (_request, reply) => {
     workspaceReads += 1;
     reply.header("cache-control", "no-store");
-    return { now, availability: { plans: "off", questions: "off", quota: "off" }, snapshots: [] };
+    const dates = { source: "Fixture Laptop", lastRead: now - 100, expiresAt: now + 60_000, refresh: "ok" };
+    return { now, availability: { plans: "last-known", questions: "last-known", quota: "last-known" }, snapshots: [
+      { ...dates, kind: "plans", project: project.id, plans: [{ key: "fixture-plan", state: null, slices: [{ id: "1", state: "in progress" }] }] },
+      { ...dates, kind: "questions", project: project.id, questions: [{ id: "b".repeat(64), text: "Fixture private question", deadline: null }] },
+      { ...dates, kind: "quota", pool: "a".repeat(64), window: "weekly", reading: { provider: "codex", remainingPercent: 70, resetAt: null } },
+    ] };
   });
   address = await server.listen({ host: "127.0.0.1", port: 0 });
   try {
-    await page.addInitScript(({ signIn, copy }) => {
+    await page.addInitScript(copy => {
       if (sessionStorage.getItem("seeded") !== null) return;
-      localStorage.setItem("upshot.sign-in", signIn);
       localStorage.setItem("upshot.last-data", copy);
       sessionStorage.setItem("seeded", "yes");
-    }, {
-      signIn: JSON.stringify({ token, publicKey: identity.publicKey }),
-      copy: JSON.stringify({ heardAt: now, contactAt: now, isDemo: false, sections }),
-    });
-    await page.goto(address + "/running");
+    }, JSON.stringify({ heardAt: now, contactAt: now, isDemo: false, sections }));
+    const bookmark = `/timeline?project=${project.id}`;
+    await page.goto(address + bookmark);
+    await expect(page.getByRole("heading", { name: "Pair with the private receiver" })).toBeVisible();
+    await page.getByLabel("Pairing code").fill("ABC123");
+    await page.getByRole("button", { name: "Pair", exact: true }).click();
+    await expect(page).toHaveURL(address + bookmark);
+    await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
+    const views = page.getByRole("navigation", { name: "Views" });
+    const viewport = page.viewportSize();
+    if (viewport) {
+      await page.setViewportSize({ width: viewport.height, height: viewport.width });
+      await expect(page).toHaveURL(address + bookmark);
+      await expect(views).toBeVisible();
+      await page.setViewportSize(viewport);
+    }
+    const list = views.getByRole("link", { name: "List", exact: true });
+    await list.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(address + `/list?project=${project.id}`);
+    await page.getByRole("link", { name: /fixture-plan\/1/ }).click();
+    await expect(page.getByRole("heading", { name: "fixture-plan/1" })).toBeVisible();
+    await page.goBack();
+    await expect(list).toHaveAttribute("aria-current", "page");
+    await page.getByRole("link", { name: /^in progress$/i }).click();
+    await page.reload();
+    await expect(page).toHaveURL(/status=in\+progress$/);
+    await expect(page.getByRole("link", { name: /fixture-plan\/1/ })).toBeVisible();
+    await views.getByRole("link", { name: "Board", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /^in progress$/i })).toBeVisible();
+    await views.getByRole("link", { name: "Graph", exact: true }).click();
+    await expect(page.getByText(/Dependency edges are unavailable/)).toBeVisible();
+    await page.getByRole("link", { name: "Needs you", exact: true }).click();
+    await expect(page.getByText("Fixture private question")).toBeVisible();
+    await expect(page.getByRole("button", { name: /reply|answer/i })).toHaveCount(0);
+    await page.getByRole("link", { name: "Quota", exact: true }).click();
+    await expect(page.getByText("Reset unknown")).toBeVisible();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Receiver health" })).toBeVisible();
+    await page.getByRole("link", { name: "Open on this PC", exact: true }).click();
+    await expect(page.getByText("upshot dashboard", { exact: true })).toBeVisible();
+    expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", WORKSPACE_PATH].sort());
+    await page.goto(address + "/plans?project=missing");
+    await expect(page.getByText("This project is not on the dashboard")).toBeVisible();
+    await page.goto(address + "/companion/plans");
+    await expect(page.getByText("Companion is unavailable")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Full dashboard", exact: true })).toBeVisible();
+    await page.goto(address + `/running?project=${project.id}`);
     const activity = page.getByText("Fixture private running task", { exact: true });
     await expect(activity).toBeVisible();
     await expect(page.getByText(/Last successful read/)).toBeVisible();

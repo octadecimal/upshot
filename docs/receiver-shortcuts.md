@@ -12,10 +12,10 @@ are off if the shortcut host and receiver stay reachable.
 | Companion alias | `/companion`, opening Running |
 | Direct bookmark | The chosen view, such as `/timeline` |
 
-The shortcut listener already sends these exact paths in its redirect
-response. Until the receiver route slices land, the receiver takes both
-`/plans` and `/companion` to `/running`. Check the shortcut response's
-`Location` now and verify the destination views after those slices land.
+Check the shortcut response's `Location` against the table. The full
+dashboard keeps the requested path through pairing and reload. While the
+companion screen is unavailable, its address offers a link to the full
+dashboard.
 
 ## Prepare a private candidate
 
