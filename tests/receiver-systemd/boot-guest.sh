@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exec >/dev/ttyS0 2>&1
+exec >/dev/console 2>&1
 phase=${1:-verification}
 printf 'Receiver guest %s entered.\n' "$phase"
+trap 'exit 129' HUP
+trap 'exit 143' TERM
 trap 'result=$?
+if (( result != 0 )); then exec >/dev/console 2>&1; fi
 printf "Receiver guest %s exited with status %s.\n" "$phase" "$result"
 if (( result != 0 )); then
     echo "Guest acceptance failed at line $LINENO"
-    journalctl --no-pager -u upshot-receiver.socket -u upshot-receiver.service -n 40
+    journalctl --no-pager -u upshot-receiver.socket -u upshot-receiver.service -n 40 || true
     systemctl --no-block poweroff
 fi' EXIT
 
@@ -28,6 +31,9 @@ if [[ ${1:-} == setup ]]; then
     # This cloud image normally waits for an interface on every boot.
     # The disposable guest has no network device.
     systemctl mask --now systemd-networkd-wait-online.service
+    # The later boots use the console for test output. An interactive
+    # serial login would hang up that terminal while the check is running.
+    systemctl mask --no-reload serial-getty@ttyS0.service
     install -d -m 0755 "$state" "$app/releases/candidate/node/bin" "$app/releases/candidate/upshot"
     printf 'LABEL=receiver-state %s ext4 defaults,nosuid,nodev,noexec 0 2\n' "$state" >> /etc/fstab
     systemctl daemon-reload
