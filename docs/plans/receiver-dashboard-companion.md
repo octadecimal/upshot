@@ -549,52 +549,20 @@ explain any necessary differences.
 
 ### Slice 5: Define private shortcuts and optional standalone launch
 
-- **Status:** in progress
+- **Status:** merged in #322
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+Added a standalone NGINX template, offline configuration check, and
+[operator walkthrough](../receiver-shortcuts.md) for dashboard and companion
+aliases. The walkthrough covers verification, pairing, Chrome launch,
+bookmarks and rollback. Live alias setup remains part of operator acceptance.
 
-**Outcome** An operator gets a deployable redirect-only HTTPS configuration,
-an offline validator and an acceptance and rollback procedure. The fixed
-paths in the destination table allow independent testing (Decisions 1, 2,
-4 and 8).
+Rules:
 
-**Changes for members** Bookmark either destination or optionally launch
-from Chrome where supported. Opening a link or installing the app grants
-no access.
-
-- Propose a private, operator-managed web server with a separate listener,
-  private name resolution, valid certificates for each alias and owner-only
-  access. Supply a concrete configuration template with reserved names and
-  test its rendered output in isolation. Leave the receiver's certified
-  Tailscale name, exact Serve target, origin checks and runtime probe intact.
-- Accept only matching configured TLS and HTTP names and GET or HEAD at
-  the root. Return a temporary, non-cacheable redirect to the configured
-  canonical origin plus exactly `/plans` or `/companion`. Suppress referrers
-  and fragment inheritance. Reject query strings, other paths and arbitrary
-  targets. Never derive a destination from request headers. The endpoint
-  serves no app or API, proxies nothing and never receives viewer sessions
-  or pairing codes from the app. Keep credentials and request data out of
-  logs. Never accept an alias as receiver identity or a sender target.
-- Validate exact host and path mappings, TLS names, private binding, access
-  policy and absence of proxy or catch-all rules before use. Report any
-  aspect requiring real host verification as pending. Keep private values
-  outside the repository.
-- Pair each browser at the final verified origin. Keep viewer, publisher,
-  command and SSH-backed owner sessions separate. Never forward authentication
-  across origins. Document sign-out, viewer removal and shortcut rollback.
-- Check the existing manifest's root start URL, scope and worker behavior.
-  Propose a destination-specific launch shortcut where supported. Confirm
-  the actual landing after relaunch. If the browser cannot preserve it,
-  document the direct bookmark fallback. Never cache private responses for
-  standalone use or require installation for ordinary navigation.
-
-**Verify** Exercise the rendered configuration on disposable loopback HTTPS
-origins and stub external mapping, probe and launch calls. Reject wrong
-hosts, paths, public binds, untrusted forwarding, redirect loops, open
-redirects and changed targets. Check the exact Location for each name,
-lost trust, unpaired and revoked viewers, normal tabs and standalone launch.
-Do not edit real DNS, Serve rules, certificates or services.
+- Use separate private, owner-restricted HTTPS aliases that redirect the
+  raw root request to the fixed canonical `/plans` or `/companion` destination.
+- Keep receiver identity and browser pairing at the verified receiver origin.
+- Verify the actual standalone landing and retain canonical bookmarks.
 
 ### Slice 6: Prove the combined experience and document operation
 

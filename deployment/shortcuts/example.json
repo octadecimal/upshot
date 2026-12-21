@@ -1,0 +1,8 @@
+{
+  "bind": "127.0.0.1",
+  "port": 9443,
+  "owners": ["127.0.0.1"],
+  "receiver_host": "receiver.example",
+  "dashboard": ["dashboard.example", "personal.example"],
+  "companion": "companion.example"
+}

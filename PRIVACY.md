@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for sampled Git worktree verification, SSH-forwarded receiver administration,
+Last changed: December 21, 2026 (UTC), for optional private receiver shortcuts,
+sampled Git worktree verification, SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -585,6 +586,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   browser. This page does not share a session with the PC dashboard or paired
   viewers. The receiver core does no checkout, plan text, inbox, quota or T3 reads.
 
+- **Private receiver shortcuts.** The optional operator-managed HTTPS
+  listener sees the alias, source address and request needed to issue a
+  fixed redirect. Its template disables access logs and sends the browser
+  directly to the certified receiver origin for pairing and normal use.
+  The offline configuration tool reads local files and makes no connections.
+  [Private receiver shortcuts](docs/receiver-shortcuts.md)
 - **Private plan summaries.** Separate source and receiver consent applies to
   one active grant and one source generation per receiver project. The source
   reads the default plan set from local Git. Its separate authenticated feed

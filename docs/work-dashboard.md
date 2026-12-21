@@ -673,6 +673,8 @@ verify descriptor 3 activation, the packaged command under the service
 account, descriptor isolation in the status subprocesses and persistent
 withdrawal across guest boots.
 
+For browser aliases, see the [private shortcut setup and acceptance guide](receiver-shortcuts.md).
+
 1. Use an untagged, same-owner Tailscale login and HTTPS name. Other processes
    on the VPS may be able to reach tailnet services as that owner. Review
    outbound restrictions before acknowledging that exposure.
