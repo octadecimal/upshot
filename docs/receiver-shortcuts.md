@@ -12,18 +12,32 @@ are off if the shortcut host and receiver stay reachable.
 | Companion alias | `/companion`, opening Running |
 | Direct bookmark | The chosen view, such as `/timeline` |
 
+The shortcut listener already sends these exact paths in its redirect
+response. Until the receiver route slices land, the receiver takes both
+`/plans` and `/companion` to `/running`. Check the shortcut response's
+`Location` now and verify the destination views after those slices land.
+
 ## Prepare a private candidate
 
-1. Record the personal shortcut's current destination and the procedure for
-   restoring it. Keep it in use while verifying the two new aliases.
+1. Record the personal shortcut's current URL, including its HTTPS port,
+   and the procedure for restoring it. Keep it in use while verifying the
+   two new aliases.
 2. On a private, always-on host, prepare a dedicated NGINX instance with TLS
    support and `ssl_reject_handshake`. Give it its own prefix and an HTTPS
    listener on the host's Tailscale IPv4 address. Keep its port separate from
    the receiver's Serve port 8443. Restrict the port at the host firewall
    and in tailnet policy to the owner's devices. Use direct connections
-   so NGINX sees the originating device's Tailscale address.
+   so NGINX sees the originating device's Tailscale address. Every alias
+   on this listener uses the same port. Include it in each alias URL and
+   HTTP authority when it differs from 443, as in
+   `https://dashboard.example:9443/`. To retain the existing personal URL,
+   the common listener must use the personal shortcut's existing port.
+   A conflict with that port leaves the personal mapping in place.
 3. Configure private DNS for the aliases and obtain browser-trusted
-   certificates for their exact names. In the private NGINX prefix, place
+   certificates for their exact names. Choose an alias domain free of
+   shared credential cookies. A browser can send a parent-domain cookie
+   to its subdomains, and the shortcut rejects requests carrying cookies.
+   In the private NGINX prefix, place
    each certificate chain at `tls/<alias>.pem` and each private key at
    `tls/<alias>.key`. Restrict access to this prefix. Create its `logs`
    and `temp` directories and give the service account the write access
@@ -71,9 +85,11 @@ An offline pass or NGINX syntax check leaves those checks pending.
    Use that certified origin for viewer pairing and sender configuration.
    The shortcut names are only browser entry points.
 2. From each allowed device, check certificate trust at each alias and
-   follow the root URL. Verify the canonical origin and exact destination.
-   Open Timeline from the dashboard and check a direct `/timeline`
-   bookmark separately. Try the companion at both desktop and phone widths.
+   follow the root URL. Verify the canonical origin and the exact path in
+   the shortcut response's `Location`.
+   Once the destination views ship, open Timeline from the dashboard, check
+   a direct `/timeline` bookmark, and try the companion at desktop and phone
+   widths.
    Confirm an unlisted device cannot use the listener and that a certificate
    trust failure stops navigation. Use a fresh browser profile to check that
    the receiver requests viewer pairing.

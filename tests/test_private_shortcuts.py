@@ -4,6 +4,7 @@ from http.client import HTTPResponse
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import ssl
 import subprocess
@@ -31,10 +32,34 @@ class ShortcutConfiguration(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.count('https://receiver.example:8443/plans#'), 2)
             self.assertEqual(result.stdout.count('https://receiver.example:8443/companion#'), 1)
-            for alias in ("dashboard.example", "personal.example", "companion.example"):
-                self.assertIn(f"server_name {alias};", result.stdout)
-                self.assertIn(f"ssl_certificate tls/{alias}.pem;", result.stdout)
-                self.assertIn(f'$ssl_server_name != {alias}', result.stdout)
+            self.assertIn(
+                "    map $remote_addr $shortcut_owner {\n"
+                "        default 0;\n"
+                "        127.0.0.1 1;\n"
+                "    }",
+                result.stdout,
+            )
+            self.assertCountEqual(
+                re.findall(r"\b(?:access_log|error_log)\s+[^;]+;", result.stdout),
+                ["access_log off;", "error_log stderr emerg;"],
+            )
+            _, default, *aliases = result.stdout.split("    server {\n")
+            self.assertIn("ssl_reject_handshake on;", default)
+            self.assertEqual(len(aliases), 3)
+            names = ("dashboard.example", "personal.example", "companion.example")
+            for alias, server in zip(names, aliases, strict=True):
+                with self.subTest(alias=alias):
+                    guards, redirect, _ = server.partition("return 302")
+                    self.assertEqual(redirect, "return 302")
+                    self.assertIn(f"server_name {alias};", guards)
+                    self.assertIn(f"ssl_certificate tls/{alias}.pem;", guards)
+                    self.assertIn(f"if ($ssl_server_name != {alias}) {{ return 421; }}", guards)
+                    self.assertIn(f"if ($http_host != {alias}:9443) {{ return 421; }}", guards)
+                    self.assertIn("if ($shortcut_owner = 0) { return 403; }", guards)
+                    self.assertIn('if ($request_method !~ "^(GET|HEAD)$") { return 405; }', guards)
+                    self.assertIn('if ($request !~ "^(GET|HEAD) / HTTP/1[.][01]$") { return 404; }', guards)
+                    for header in ("authorization", "proxy_authorization", "cookie"):
+                        self.assertIn(f'if ($http_{header} != "") {{ return 400; }}', guards)
             rendered.write_text(result.stdout, encoding="utf-8")
             valid = self.run_tool(EXAMPLE / "example.json", "--check", rendered)
             self.assertEqual(valid.returncode, 0, valid.stderr)
