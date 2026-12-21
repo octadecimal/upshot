@@ -60,7 +60,10 @@ Rules:
 
 ### Slice 2: Roll out a published dashboard to existing servers
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome.** The maintainer can include decision 4 in a final release or
 resume it separately. Each selected server has a verified result or a
