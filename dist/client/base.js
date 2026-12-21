@@ -245,8 +245,9 @@ var planReadSchema = object({
 // shared/plan-summary.ts
 var summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
 var key = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+var sliceId = string().regex(/^(?:[a-z0-9][a-z0-9.-]{0,63}|[A-Z][a-z]?)$/);
 var slice = strictObject({
-	id: string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/),
+	id: sliceId,
 	state: sliceStateSchema
 });
 var plan = strictObject({

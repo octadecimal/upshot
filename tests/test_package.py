@@ -32,7 +32,7 @@ EXPECTED_SKILLS = {
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
     "upshot-author-skills", "upshot-update", "upshot-init",
 }
-EXPECTED_VERSION = "4.3.0"
+EXPECTED_VERSION = "4.3.1"
 README_HEADING = (
     '<h1 align="center"><picture>'
     '<source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png">'
@@ -740,7 +740,7 @@ LARGE_FILES = (
     "tests/baseline-line-hashes.txt",
     "dist/client/react-dom.js",
     "app/package-lock.json",
-    # Approved for 4.3.0: keep the 297,535-byte generated receiver UI bundle intact for this release.
+    # Approved for 4.3.0 and 4.3.1: keep the generated receiver UI bundle intact.
     "dist/client/app.js",
 )
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}

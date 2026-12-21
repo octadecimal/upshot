@@ -268,8 +268,9 @@ const planReadSchema = object({
 const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
 const SUMMARY_LIFETIME = 6e4;
 const key = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+const sliceId$1 = string().regex(/^(?:[a-z0-9][a-z0-9.-]{0,63}|[A-Z][a-z]?)$/);
 const slice$1 = strictObject({
-	id: string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/),
+	id: sliceId$1,
 	state: sliceStateSchema
 });
 const plan = strictObject({

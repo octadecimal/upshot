@@ -2,6 +2,13 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.3.1] - 2026-12-21
+
+### Fixed
+
+- **T3 monitor waits (#339).** A wait confirmed by both sides to be monitoring only no longer counts as a failed T3 activity poll.
+- **Shared Plans (#340).** Share plans with valid letter slice IDs and preserve their original case.
+
 ## [4.3.0] - 2026-12-21
 
 ### Added
