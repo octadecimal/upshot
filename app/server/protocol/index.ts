@@ -19,7 +19,7 @@ export const sampleSchema = z.strictObject({
   crossEnvironmentParent: z.literal(true).optional(),
 });
 export type Sample = z.infer<typeof sampleSchema>;
-const targetSchema = z.object({ common: hashSchema, discoveryComplete: z.boolean().optional() });
+const targetSchema = z.object({ common: hashSchema });
 export type Target = z.infer<typeof targetSchema> & { root: string };
 
 /** What the server asks the snapshot worker. `now` comes with each request, so one clock decides what is old. */
@@ -49,6 +49,7 @@ export type Report = z.infer<typeof reportSchema>;
 export const builtProjectSchema = z.object({
   section: projectSectionSchema,
   target: targetSchema.optional(),
+  discoveryComplete: z.boolean().optional(),
   liveTasks: z.array(taskSchema).optional(),
   /** Positions in this build's sample input, after checkout verification. */
   sampleIndexes: z.array(countSchema).optional(),

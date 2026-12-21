@@ -47,11 +47,13 @@ test("incomplete checkout discovery keeps verified work but cannot establish com
   const one = pc("Discovery");
   const sample = one.sample();
   const report = one.read({ samples: [sample], discoveryComplete: false });
-  assert.equal(report.sampleHealth, "failed");
+  assert.equal(report.readHealth, "partial");
+  assert.equal(report.sampleHealth, "ok");
   assert.equal(report.samples.length, 1);
-  assert.equal(one.read({ samples: [], discoveryComplete: false }).sampleHealth, "failed");
-  assert.equal(one.read({ samples: [], discoveryComplete: true }).sampleHealth, "ok");
-  assert.equal(one.read({ discoveryComplete: false, sampleHealth: "disabled" }).sampleHealth, "disabled");
+  assert.equal(one.read({ discoveryComplete: false }).readHealth, "partial");
+  assert.equal(one.read({ discoveryComplete: true }).readHealth, "ok");
+  assert.equal(one.read({ discoveryComplete: false, sampleHealth: "disabled" }).readHealth, "ok");
+  assert.equal(one.read({ discoveryComplete: false, sampleHealth: "failed" }).sampleHealth, "failed");
 });
 
 test("canonical HMAC values use byte-length fields and distinct domains", () => {

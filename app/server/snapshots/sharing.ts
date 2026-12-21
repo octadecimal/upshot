@@ -116,9 +116,9 @@ export function localWaits(project: ProjectSection, now: number, machine: string
 }
 
 function health(report: ActivitySource["report"]): string {
-  if (report.readHealth === "partial") return "incomplete report";
   if (report.sampleHealth === "failed") return "T3 read failed";
   if (report.sampleHealth === "unread") return "T3 read pending";
+  if (report.readHealth === "partial") return "incomplete report";
   return "current";
 }
 

@@ -17,7 +17,7 @@ import { openIdentity, randomText } from "../identity/index.ts";
 import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { createServer } from "../listener/index.ts";
 import { openLog } from "../log/index.ts";
-import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable } from "../machines/index.ts";
+import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable, type SnapshotAuthority } from "../machines/index.ts";
 import { HOST } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
@@ -63,6 +63,7 @@ interface Options extends z.infer<typeof ports> {
   network?: Network;
   now?: () => number;
   tick?: () => number;
+  snapshotAuthority?: SnapshotAuthority;
   /** The kernel socket attachment is the local test boundary. */
   socket?: () => { host: typeof HOST; port: number };
 }
@@ -104,7 +105,7 @@ export async function startReceiver(options: Options) {
     const log = openLog(folder);
     const identity = openIdentity(folder);
     const sections = new SectionStore(now);
-    const receiver = new Receiver(store, identity, now, undefined, options.tick);
+    const receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority);
     const paired = new Pairing(database, now, () => undefined, "the receiver");
     const refresh = combinedView(store, receiver, sections, now);
     const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {

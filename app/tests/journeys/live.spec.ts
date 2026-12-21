@@ -110,11 +110,13 @@ test("the receiver discards live rows on disconnect and never restores the legac
   let closeStream: () => void = () => undefined;
   let address = "";
   let workspaceReads = 0;
+  let reconnect: PromiseWithResolvers<undefined> | undefined;
   const sendPage = addPages(server, BUILD, info, "receiver");
   server.get("/running", sendPage);
   server.post("/api/proof", ({ body }) => ({ run, signature: identity.prove(address, run, proofRequestSchema.parse(body).challenge) }));
-  server.get("/api/events", (request, reply) => {
+  server.get("/api/events", async (request, reply) => {
     expect(request.headers.authorization).toBe("Bearer " + token);
+    await reconnect?.promise;
     reply.hijack();
     reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
     const events: StreamEvent[] = [
@@ -150,6 +152,13 @@ test("the receiver discards live rows on disconnect and never restores the legac
     await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
     await expect.poll(() => page.evaluate("Boolean(navigator.serviceWorker.controller)")).toBe(true);
     expect(await page.evaluate("localStorage.getItem('upshot.last-data')")).toBeNull();
+    reconnect = Promise.withResolvers<undefined>();
+    await page.evaluate("window.dispatchEvent(new Event('online'))");
+    await expect(page.getByRole("status")).toHaveText("Checking the receiver");
+    await expect(page.getByText("Receiver unreachable", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Fixture (private|Laptop)/)).toHaveCount(0);
+    reconnect.resolve(undefined);
+    await expect(activity).toBeVisible();
     await context.setOffline(true);
     closeStream();
     await expect(page.getByText("Receiver unreachable", { exact: true })).toBeVisible();
@@ -160,6 +169,7 @@ test("the receiver discards live rows on disconnect and never restores the legac
     expect(await page.evaluate("localStorage.getItem('upshot.last-data')")).toBeNull();
     expect(await page.evaluate("caches.match('/api/receiver/workspace').then(Boolean)")).toBe(false);
   } finally {
+    reconnect?.resolve(undefined);
     await page.close();
     closeStream();
     server.server.closeAllConnections();

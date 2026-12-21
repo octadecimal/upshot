@@ -13,7 +13,7 @@ import { openIdentity } from "../../server/identity/index.ts";
 import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
 import { startServer } from "../../server/listener/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
-import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SummaryEndpointUnavailable, type Transport } from "../../server/machines/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SummaryEndpointUnavailable, type SnapshotApproval, type Transport } from "../../server/machines/index.ts";
 import { readSummary } from "../../server/machines/summary-source.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
@@ -129,6 +129,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   let target: string | null = null;
   let expires: string | null = "2099-01-01T00:00:00Z";
   let workingProbe = true;
+  let fixtureApproval: { peer: string; approval: SnapshotApproval } | undefined;
   let site: Awaited<ReturnType<typeof startReceiver>>;
   const network: Network = {
     originOf: () => origin,
@@ -152,6 +153,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     },
   };
   const options = { home, built: build, adminPort, devicePort: 800, network, now, tick,
+    snapshotAuthority: { lookup: (peer: string) => fixtureApproval?.peer === peer ? fixtureApproval.approval : undefined },
     socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
   site = await startReceiver(options);
   t.after(() => site.stop());
@@ -225,10 +227,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
   }
   const token = tokens[2];
   assert.ok(token);
+  const workspace = (viewer: string) => site.device.inject({ url: WORKSPACE_PATH, headers: { ...headers, authorization: "Bearer " + viewer } });
   assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 200);
   assert.equal((await site.device.inject({ url: WORKSPACE_PATH, headers })).statusCode, 401);
   for (const viewer of tokens) {
-    const response = await site.device.inject({ url: WORKSPACE_PATH, headers: { ...headers, authorization: "Bearer " + viewer } });
+    const response = await workspace(viewer);
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers["cache-control"], "no-store");
     const { snapshots, availability } = workspaceView.parse(response.json());
@@ -380,6 +383,34 @@ test("a private receiver keeps viewer, sender and command access separate and me
   });
   assert.equal(await sourceApproved.publishWorkspace(denied), false);
   assert.deepEqual(pathsUsed, [paths.workspaceHello, paths.workspaceExchange]);
+  const [desktopToken, laptopToken] = tokens;
+  assert.ok(desktopToken && laptopToken);
+  const devices = (await command({ action: "viewer-list" })).viewers;
+  const desktopViewer = devices?.find(viewer => viewer.name === "Desktop browser");
+  const phoneViewer = devices?.find(viewer => viewer.name === "Phone");
+  assert.ok(desktopViewer && phoneViewer);
+  const allowedViewers = new Set([desktopViewer.id, phoneViewer.id]);
+  fixtureApproval = { peer: fixtureSender.key.publicKey,
+    approval: { scope: denied.scope, viewers: allowedViewers, readAfter: now() - 1 } };
+  assert.equal(await sourceApproved.publishWorkspace(denied), true);
+  const copies = async (viewer: string) => {
+    const response = await workspace(viewer);
+    assert.equal(response.statusCode, 200);
+    return workspaceView.parse(response.json()).snapshots;
+  };
+  const desktopCopies = await copies(desktopToken);
+  assert.equal(desktopCopies.length, 1);
+  assert.equal(desktopCopies[0]?.kind, "quota");
+  assert.deepEqual(await copies(laptopToken), []);
+  assert.deepEqual(await copies(token), desktopCopies);
+  allowedViewers.delete(phoneViewer.id);
+  assert.deepEqual(await copies(token), [], "an open viewer loses withdrawn access on the next read");
+  assert.deepEqual(await copies(desktopToken), desktopCopies, "the remaining audience keeps its snapshot");
+  const publicStream = await readStream(site, desktopToken);
+  publicStream.close();
+  await publicStream.ended;
+  assert.doesNotMatch(publicStream.wire.join(""), /"remainingPercent"|"snapshots"/);
+  fixtureApproval = undefined;
   assert.deepEqual(await Promise.all([publish(0), publish(1)]), [true, true]);
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
   const [desktopGrant, laptopGrant] = grants;
@@ -589,6 +620,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await command({ action: "viewer-revoke", id: phone.id });
   await stream.ended;
   assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 401);
+  assert.equal((await workspace(token)).statusCode, 401);
   const another = tokens[0];
   assert.ok(another);
   const driftStream = await readStream(site, another);
@@ -678,6 +710,7 @@ async function readStream(site: Awaited<ReturnType<typeof startReceiver>>, token
   assert.ok(address && typeof address !== "string");
   const first = Promise.withResolvers<Section[]>();
   const ended = Promise.withResolvers<undefined>();
+  const wire: string[] = [];
   const req = request({ host: "127.0.0.1", port: address.port, path: "/api/events", headers: { ...headers, authorization: "Bearer " + token } }, response => {
     if (response.statusCode !== 200) first.reject(new Error(`Unexpected stream status ${String(response.statusCode)}`));
     const sections: Section[] = [];
@@ -688,6 +721,7 @@ async function readStream(site: Awaited<ReturnType<typeof startReceiver>>, token
       const records = pending.split("\n\n");
       pending = records.pop() ?? "";
       for (const record of records) {
+        wire.push(record);
         const event = streamEventSchema.parse(JSON.parse(record.slice(6)));
         if (event.event === "section") sections.push(event.section);
         if (event.event === "ready") first.resolve([...sections]);
@@ -698,5 +732,5 @@ async function readStream(site: Awaited<ReturnType<typeof startReceiver>>, token
   req.on("error", first.reject);
   req.setTimeout(3000, () => req.destroy(new Error("The disposable stream timed out")));
   req.end();
-  return { sections: await first.promise, ended: ended.promise, close: () => req.destroy() };
+  return { sections: await first.promise, wire, ended: ended.promise, close: () => req.destroy() };
 }

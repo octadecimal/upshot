@@ -778,8 +778,10 @@ separately for any real deployment.
 Running reports the last authenticated contact and last successful activity
 read separately. If expected senders stop reporting or complete only part of
 their reads, Running keeps the verified rows and leaves the total unknown.
-When the receiver itself is unreachable, the browser clears the workspace.
-The local PC dashboard still keeps its existing offline list copy.
+A pending checkout check can also leave coverage partial. The browser hides
+receiver data while checking the connection again. A failed connection shows
+**Receiver unreachable**. The local PC dashboard still keeps its existing
+offline list copy.
 
 The private receiver has a separate channel for last-known plans, questions
 and quota. Sharing on this channel is off until both sides authorize each
