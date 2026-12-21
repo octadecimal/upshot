@@ -20,6 +20,10 @@ receiver_status() {
 }
 
 if [[ ${1:-} == setup ]]; then
+    if [[ -f staging-boot ]]; then exit 0; fi
+    # This cloud image normally waits for an interface on every boot.
+    # The disposable guest has no network device.
+    systemctl mask --now systemd-networkd-wait-online.service
     install -d -m 0755 "$state" "$app/releases/candidate/node/bin" "$app/releases/candidate/upshot"
     printf 'LABEL=receiver-state %s ext4 defaults,nosuid,nodev,noexec 0 2\n' "$state" >> /etc/fstab
     systemctl daemon-reload
@@ -32,7 +36,6 @@ if [[ ${1:-} == setup ]]; then
     systemctl unmask "$socket" "$service"
     systemctl enable "$socket"
     if systemctl is-active --quiet "$socket" "$service"; then exit 1; fi
-    printf '%s\n' "$boot_id" > staging-boot
     cat > /etc/systemd/system/receiver-boot-check.service <<'UNIT'
 [Unit]
 Description=Disposable private receiver boot verification
@@ -47,6 +50,8 @@ TimeoutStartSec=90
 WantedBy=multi-user.target
 UNIT
     systemctl enable receiver-boot-check.service
+    printf '%s\n' "$boot_id" > staging-boot
+    printf 'Receiver guest staged, boot enablement installed.\n'
     systemctl --no-block reboot
     exit 0
 fi

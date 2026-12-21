@@ -58,11 +58,22 @@ jobs:
           sudo bash tests/receiver-systemd/acceptance.sh \
             "$RUNNER_TEMP/upshot-$version.tgz" "$RUNNER_TEMP/upshot-0.0.0-systemd-fixture.tgz" \
             "$(command -v node)" "$RUNNER_TEMP"
-      - name: Boot and reboot a networkless Ubuntu guest
-        timeout-minutes: 12
+      - name: Prepare Ubuntu guest dependencies
+        timeout-minutes: 6
         run: |
           [[ $RUNNER_ENVIRONMENT == github-hosted ]]
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso
+          mkdir "$RUNNER_TEMP/receiver-guest-image"
+          cd "$RUNNER_TEMP/receiver-guest-image"
+          images=https://cloud-images.ubuntu.com/releases/noble/release
+          for file in SHA256SUMS SHA256SUMS.gpg ubuntu-24.04-server-cloudimg-amd64.img; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 2 --connect-timeout 15 --max-time 150 --output "$file" "$images/$file"
+          done
+      - name: Boot and reboot a networkless Ubuntu guest
+        timeout-minutes: 9
+        run: |
           version=$(node -p 'require("./package.json").version')
-          bash tests/receiver-systemd/boot.sh "$RUNNER_TEMP/upshot-$version.tgz" "$(command -v node)"
+          bash tests/receiver-systemd/boot.sh "$RUNNER_TEMP/upshot-$version.tgz" \
+            "$(command -v node)" "$RUNNER_TEMP/receiver-guest-image"
