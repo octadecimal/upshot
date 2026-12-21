@@ -108,6 +108,12 @@ function waitingOnWorkers(item: Row): boolean {
   return item.blockedOnThreadWait === true || item.pendingBackgroundTasks?.some(task => task.kind === "subagent") === true;
 }
 
+function monitorOnlyWait(item: Row): boolean {
+  const tasks = item.pendingBackgroundTasks;
+  return item.status === "waiting" && !item.activeRunId && item.blockedOnThreadWait !== true
+    && tasks !== undefined && tasks.length > 0 && tasks.every(task => task.kind === "monitor");
+}
+
 export async function showThread(cli: Cli, target: Target, { item, local, parent }: Candidate, signal: AbortSignal, now: () => number): Promise<Sample | null> {
   const result = await read(cli, { show: item.threadId }, signal);
   const { thread, environmentId = local } = detail.parse(result.data);
@@ -119,6 +125,8 @@ export async function showThread(cli: Cli, target: Target, { item, local, parent
     throw new Error("Unrelated thread.");
   }
   if (inactive.has(thread.status) && thread.activeRunId === null) return null;
+  if (!parent && item.latestRunId !== null && item.latestRunId === thread.latestRunId
+    && monitorOnlyWait(item) && monitorOnlyWait(thread)) return null;
   if (!active.has(thread.status) || !thread.activeRunId || thread.latestRunId !== thread.activeRunId ||
       (item.activeRunId && item.activeRunId !== thread.activeRunId) ||
       thread.latestRunId !== item.latestRunId) throw new Error("Unconfirmed run.");

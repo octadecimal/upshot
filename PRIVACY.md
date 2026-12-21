@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for combined receiver operation,
+Last changed: December 21, 2026 (UTC), for local T3 monitor-only waits, combined receiver operation,
 short plan-summary failure expiry, the responsive receiver companion,
 live snapshot negotiation and approval records, synthetic receiver examples,
 maintainer dashboard rollout and its operator recovery handoff, private
@@ -220,6 +220,8 @@ selected provider. See
   T3 handles its own local authentication. Upshot does not open its databases.
   Output can include titles, errors, paths and raw identifiers. Upshot discards
   it after matching the environment, project, checkout, thread and active run.
+  A verified list and detail that agree on a monitor-only wait with no active
+  run and the same latest run produce no activity sample.
   The snapshot worker uses the local Git worktree list and checkout identity
   to verify sampled checkouts beyond the display limit. These checks are
   bounded and leave the extra checkout paths in the worker. Shared reports
