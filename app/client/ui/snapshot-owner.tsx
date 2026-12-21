@@ -103,13 +103,13 @@ type QuotaChoice = NonNullable<SnapshotOwnerSettings["quotaChoices"]>[number];
 function QuotaOffer({ choices, disabled, submit }: { choices: QuotaChoice[]; disabled: boolean; submit: (choice: QuotaChoice) => void }) {
   const [pool, setPool] = useState("");
   const choice = choices.find(row => row.pool === pool);
-  if (!choices.length) return <p className="text-sub">Quota offers require an enabled reader with a recent observation.</p>;
   return <form className="grid max-w-lg gap-2" onSubmit={event => { event.preventDefault(); if (choice && !disabled) submit(choice); }}>
-    <label className="grid gap-1">Source quota window<select className={field} disabled={disabled} value={choice?.pool ?? ""}
+    <label className="grid gap-1">Source quota window<select className={field} disabled={disabled || !choices.length} value={choice?.pool ?? ""}
       onChange={event => { setPool(event.currentTarget.value); }}>
       <option value="">Choose a window</option>
       {choices.map(row => <option key={row.pool} value={row.pool}>{row.label}</option>)}
     </select></label>
+    {!choices.length ? <p className="text-sub">Quota offers require an enabled reader with an observed window.</p> : null}
     <div><Button type="submit" disabled={disabled || !choice}>Offer quota window</Button></div>
   </form>;
 }
