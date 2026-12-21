@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import {
-  narrowerAudience, SNAPSHOT_DISCLOSURE, snapshotDestination, snapshotDisclosures, type SnapshotOwnerAction, type SnapshotOwnerSettings, snapshotWindow,
+  narrowerAudience, SNAPSHOT_DISCLOSURE, snapshotDestination, snapshotDisclosures, type SnapshotOwnerAction, type SnapshotOwnerSettings,
 } from "../../shared/snapshot-consent.ts";
 import { hashSchema } from "../../shared/values.ts";
 import { Button } from "./button.tsx";
@@ -46,8 +46,10 @@ export function SnapshotOwner({ data, disabled, write }: {
             description: `Offer ${snapshotDisclosures[feed].name.toLowerCase()} for ${project.name} to ${data.destination?.name ?? "the receiver"}.` });
         }}>{feed === "plans" ? "Offer saved plans" : "Offer open questions"}</Button>)}
       </div>)}
-      <QuotaOffer disabled={readonly} submit={(pool, window) => { setReview({ action: { action: "offer-quota", ...reviewFields, pool, window },
-        description: `Offer quota for ${pool} / ${window} to ${data.destination?.name ?? "the receiver"}.` }); }} />
+      <QuotaOffer choices={data.quotaChoices ?? []} disabled={readonly} submit={({ pool, window, label }) => {
+        setReview({ action: { action: "offer-quota", ...reviewFields, pool, window },
+          description: `Offer quota for ${label} to ${data.destination?.name ?? "the receiver"}.` });
+      }} />
     </> : <>
       <p className="text-sub">Select eligible browsers by name and identifier. Each quota allowance and window has one approved source.</p>
       <BrowserList viewers={data.eligibleViewers} heading="Eligible browsers" />
@@ -97,22 +99,29 @@ function BrowserList({ viewers, heading }: { viewers: SnapshotOwnerSettings["eli
   </ul> : <p>No paired browsers available.</p>}</div>;
 }
 
-function QuotaOffer({ disabled, submit }: { disabled: boolean; submit: (pool: string, window: string) => void }) {
+type QuotaChoice = NonNullable<SnapshotOwnerSettings["quotaChoices"]>[number];
+function QuotaOffer({ choices, disabled, submit }: { choices: QuotaChoice[]; disabled: boolean; submit: (choice: QuotaChoice) => void }) {
   const [pool, setPool] = useState("");
-  const [window, setWindow] = useState("");
-  const valid = hashSchema.safeParse(pool).success && snapshotWindow.safeParse(window).success;
-  return <form className="grid max-w-lg gap-2" onSubmit={event => { event.preventDefault(); if (valid && !disabled) submit(pool, window); }}>
-    <label className="grid gap-1">Source quota pool ID<input className={field} maxLength={64} disabled={disabled} value={pool}
-      onChange={event => { setPool(event.currentTarget.value.trim()); }} /></label>
-    <label className="grid gap-1">Quota window<input className={field} maxLength={48} disabled={disabled} value={window}
-      onChange={event => { setWindow(event.currentTarget.value.trim()); }} /></label>
-    <div><Button type="submit" disabled={disabled || !valid}>Offer quota window</Button></div>
+  const choice = choices.find(row => row.pool === pool);
+  return <form className="grid max-w-lg gap-2" onSubmit={event => { event.preventDefault(); if (choice && !disabled) submit(choice); }}>
+    <label className="grid gap-1">Source quota window<select className={field} disabled={disabled || !choices.length} value={choice?.pool ?? ""}
+      onChange={event => { setPool(event.currentTarget.value); }}>
+      <option value="">Choose a window</option>
+      {choices.map(row => <option key={row.pool} value={row.pool}>{row.label}</option>)}
+    </select></label>
+    {!choices.length ? <p className="text-sub">Quota offers require an enabled reader with an observed window.</p> : null}
+    <div><Button type="submit" disabled={disabled || !choice}>Offer quota window</Button></div>
   </form>;
 }
 
 function SelectAudience({ row, data, disabled, review }: { row: RecordView; data: SnapshotOwnerSettings; disabled: boolean; review: (value: Review) => void }) {
   const selected = row.selection?.scope;
   const target = row.offer.target;
+  const allowancesId = useId();
+  const allowances = target.feed === "quota" ? data.records.flatMap(other => {
+    const scope = other.selection?.scope;
+    return scope?.feed === "quota" && scope.window === target.window ? [{ id: scope.pool, source: other.peer }] : [];
+  }) : [];
   const [ids, setIds] = useState(() => row.selection?.viewers.map(viewer => viewer.id) ?? []);
   const [pool, setPool] = useState(() => selected?.feed === "quota" ? selected.pool : target.feed === "quota" ? target.pool : "");
   const viewers = data.eligibleViewers.filter(viewer => ids.includes(viewer.id));
@@ -134,7 +143,9 @@ function SelectAudience({ row, data, disabled, review }: { row: RecordView; data
     viewers, ...(target.feed === "quota" ? { pool } : {}) });
   }}>
     {target.feed === "quota" ? <label className="grid max-w-lg gap-1">Receiver allowance ID<input className={field} maxLength={64}
-      disabled={disabled} value={pool} onChange={event => { setPool(event.currentTarget.value.trim()); }} /></label> : null}
+      list={allowancesId} disabled={disabled} value={pool} onChange={event => { setPool(event.currentTarget.value.trim()); }} />
+      <datalist id={allowancesId}>{allowances.map(allowance => <option key={allowance.id} value={allowance.id}>{allowance.source}</option>)}</datalist>
+    </label> : null}
     <fieldset disabled={disabled} className="grid gap-1">
       <legend className="font-semibold">Choose browsers</legend>
       {data.eligibleViewers.map(viewer => <label className="flex min-h-11 items-center gap-2" key={viewer.id}>

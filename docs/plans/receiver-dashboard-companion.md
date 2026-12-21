@@ -290,35 +290,29 @@ Rules:
 
 ### Slice 1e: Connect owner approval to the live feeds
 
-- **Status:** in progress
+- **Status:** merged in #335
 - **Depends on:** Slice 1a, Slice 1b, Slice 1c, Slice 1d
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
-
-**Outcome** Both owners can approve an individual feed in the installed
-product. Either owner can withdraw it independently (Decisions 4–7).
-This needs the owner records from Slice 1a and all three publishers to
-verify isolation and revocation over the real channel.
+Both owners can approve saved plans, open questions, and individual quota
+windows through the paired workspace channel. Sources refresh with browsers
+closed. The receiver clears withdrawn copies and notifies affected viewers.
 
 **Changes for members** Compatible peers offer the three opt-ins. Existing
 installations continue sharing exactly what they already allowed until
 owners make those choices.
 
-- Connect both owner surfaces to authenticated negotiation and enforce
-  Slice 1a's approval decisions across the shared channel. Reject
-  in-flight data after any conflicting change. Remove a withdrawn feed
-  from memory and notify affected browsers. Leave unrelated scopes alone.
-- Only start publication after both approvals. Refresh while PCs report
-  without an open browser. After receiver restart obtain fresh reads from
-  still-approved sources. No historical backfill or queued prior payloads.
+Rules:
 
-**Verify** Pair disposable installations and two viewers. Enable one feed
-at a time and together through normal controls. Trace synthetic source data
-through publishing, receiver validation and viewer reads. Verify no payload
-before both approvals, no cross-viewer leaks, immediate receiver withdrawal,
-offline source withdrawal on reconnect, restart, incompatible versions,
-replay rejection and continued activity. Test with no UI left open.
+- Negotiate decisions only on the compatible, pinned workspace channel.
+  Persist withdrawals and keep retirement markers for that relationship.
+- Recheck the current binding and audience on dispatch, acceptance, and
+  viewer delivery. Notify affected viewer streams of changed visibility.
+- Read near dispatch without replaying historical payloads. Share the
+  per-grant summary exchange without letting retention withdrawal cancel
+  an ordinary summary.
+- Retire a quota approval when its enabled local reader or selected window
+  changes or disappears. Require fresh approval before resuming.
 
 ### Slice 2: Open the full dashboard from desktop shortcuts
 

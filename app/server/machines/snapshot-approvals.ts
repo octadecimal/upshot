@@ -10,18 +10,26 @@ import { openRegistry } from "../library/index.ts";
 import { checkProject } from "./projects.ts";
 import { type ConfirmedSnapshot, exact, liveBinding, livePeer, retire, SNAPSHOT_RECORD_LIMIT, type SnapshotRecord } from "./snapshot-records.ts";
 import { type MachineStore, type Peer, requireRevision, revisionOf, SharingConflict, type State } from "./state.ts";
-import { REPORT_CONSENT } from "./wire.ts";
+import { REPORT_CONSENT, type WorkspaceDecision, type WorkspaceDecisionAnswer } from "./wire.ts";
 import type { SnapshotApproval, SnapshotAuthority } from "./workspace.ts";
 
 type Viewers = SnapshotOwnerSettings["eligibleViewers"];
 type Compatibility = SnapshotOwnerSettings["compatibility"];
-interface Options { now?: () => number; compatibility?: (peer: Peer) => Compatibility; viewers?: () => Viewers }
+type QuotaChoices = NonNullable<SnapshotOwnerSettings["quotaChoices"]>;
+interface Options {
+  now?: () => number;
+  compatibility?: (peer: Peer) => Compatibility;
+  viewers?: () => Viewers;
+  quotaChoices?: (peer: Peer) => QuotaChoices;
+}
+
+class SnapshotCapacity extends Error {}
 
 function rows(state: State) { return state.snapshots?.rows ?? []; }
 
 function add(state: State, peer: string, offer: SnapshotOffer): SnapshotRecord {
   state.snapshots ??= { version: 1, rows: [] };
-  if (state.snapshots.rows.length >= SNAPSHOT_RECORD_LIMIT) throw new Error("The approval record limit is full. Remove obsolete machine relationships.");
+  if (state.snapshots.rows.length >= SNAPSHOT_RECORD_LIMIT) throw new SnapshotCapacity("The approval record limit is full. Remove obsolete machine relationships.");
   const row: SnapshotRecord = { peer, offer, selection: null, confirmed: null, retained: [], retired: null };
   state.snapshots.rows.push(row);
   return row;
@@ -72,6 +80,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
   readonly #now: () => number;
   readonly #compatibility: (peer: Peer) => Compatibility;
   readonly #viewers: () => Viewers;
+  readonly #quotaChoices: Options["quotaChoices"];
 
   constructor(store: MachineStore, side: SnapshotOwnerSettings["side"], options: Options = {}) {
     this.#store = store;
@@ -79,6 +88,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
     this.#now = options.now ?? Date.now;
     this.#compatibility = options.compatibility ?? (() => "unavailable");
     this.#viewers = () => (options.viewers?.() ?? []).map(({ id, name }) => ({ id, name }));
+    this.#quotaChoices = options.quotaChoices;
   }
 
   terminalState() {
@@ -101,6 +111,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
       destination: target ? { name: target.label, origin: target.origin } : null,
       compatibility: target ? this.#compatibility(target) : "unavailable",
       eligibleViewers: this.#viewers(),
+      ...(this.#quotaChoices && { quotaChoices: target ? this.#quotaChoices(target) : [] }),
       projects: target ? state.grants.flatMap(grant => grant.peer === target.key && !grant.revoked && grant.receiver
         && grant.approval && grant.consentVersion === REPORT_CONSENT && names.has(grant.sender.id) ? [{
           grant: grant.id, name: names.get(grant.sender.id) ?? "Registered project",
@@ -137,6 +148,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
         return;
       }
       if (this.#compatibility(peer) !== "ready" || !usable(state, row)) throw new SharingConflict();
+      if (this.#side === "send" && row.offer.target.feed === "quota" && !this.#hasQuota(peer, row.offer.target)) throw new SharingConflict();
       if (action.action === "select" && peer.role === "receive") {
         this.#select(state, row, action);
         return;
@@ -153,7 +165,10 @@ export class SnapshotApprovals implements SnapshotAuthority {
     const peer = state.peers.find(one => !one.revoked && one.role === "send");
     if (this.#side !== "send" || !peer || this.#compatibility(peer) !== "ready") throw new SharingConflict();
     let target: SnapshotOffer["target"];
-    if (action.action === "offer-quota") target = { feed: "quota", pool: action.pool, window: action.window };
+    if (action.action === "offer-quota") {
+      if (!this.#hasQuota(peer, action)) throw new SharingConflict();
+      target = { feed: "quota", pool: action.pool, window: action.window };
+    }
     else {
       const grant = state.grants.find(grant => grant.id === action.grant && grant.peer === peer.key);
       if (!grant?.receiver || checkProject(this.#store.home, grant.sender) !== "current") throw new SharingConflict();
@@ -169,7 +184,30 @@ export class SnapshotApprovals implements SnapshotAuthority {
   }
 
   #checkCapacity(state: State) {
-    if (rows(state).filter(row => !row.retired).length >= SNAPSHOT_SCOPES) throw new Error("Withdraw an existing snapshot permission before adding another.");
+    if (rows(state).filter(row => !row.retired).length >= SNAPSHOT_SCOPES) throw new SnapshotCapacity("Withdraw an existing snapshot permission before adding another.");
+  }
+
+  #hasQuota(peer: Peer, target: { pool: string; window: string }) {
+    return this.#quotaChoices?.(peer).some(choice => choice.pool === target.pool && choice.window === target.window) ?? true;
+  }
+
+  retireMissingQuota() {
+    const choices = this.#quotaChoices;
+    if (!choices || this.#side !== "send") return;
+    const state = this.#store.read();
+    const peer = state.peers.find(peer => peer.role === "send" && !peer.revoked);
+    if (!peer) return;
+    const quota = rows(state).filter(row => !row.retired && row.peer === peer.key && row.offer.target.feed === "quota");
+    if (!quota.length) return;
+    const available = choices(peer);
+    const missing = new Set(quota.flatMap(({ offer }) => {
+      const target = offer.target;
+      return target.feed === "quota" && !available.some(row => row.pool === target.pool && row.window === target.window) ? [offer.id] : [];
+    }));
+    if (!missing.size) return;
+    this.#store.change(state => {
+      for (const row of rows(state)) if (missing.has(row.offer.id)) retire(row);
+    });
   }
 
   #select(state: State, row: SnapshotRecord, action: Extract<SnapshotOwnerAction, { action: "select" }>) {
@@ -276,7 +314,9 @@ export class SnapshotApprovals implements SnapshotAuthority {
       if (!known && this.#side !== "receive") throw new SharingConflict();
       const row = known ?? add(state, peer, offer);
       if (row.peer !== peer || livePeer(state, row)?.role !== this.#side || !exact(row.offer, offer)) throw new SharingConflict();
-      retire(row, token, false);
+      // The source echoes a receiver withdrawal after durably retiring its offer.
+      retire(row, token, this.#side === "send");
+      if (this.#side === "receive" && row.retired) row.retired.pending = false;
       return token;
     });
   }
@@ -300,10 +340,28 @@ export class SnapshotApprovals implements SnapshotAuthority {
     }));
   }
 
+  receiveDecision(peer: string, { offer, confirmation, withdrawal }: WorkspaceDecision): WorkspaceDecisionAnswer {
+    const id = offer.id;
+    try {
+      if (withdrawal) return { kind: "ack", id, token: this.receiveWithdrawal(peer, { offer, token: withdrawal }) };
+      const prior = rows(this.#store.read()).find(row => row.offer.id === id && row.peer === peer && exact(row.offer, offer));
+      if (prior?.retired) return { kind: "withdraw", id, token: prior.retired.token };
+      if (offer.disclosureVersion !== SNAPSHOT_DISCLOSURE) return { kind: "ignored", id };
+      this.receiveOffer(peer, offer);
+      const selection = rows(this.#store.read()).find(row => row.offer.id === id)?.selection ?? null;
+      if (selection?.scope.generation === confirmation) this.receiveConfirmation(peer, id, selection);
+      return { kind: "selection", id, selection };
+    } catch (error) {
+      if (error instanceof SharingConflict || error instanceof SnapshotCapacity) return { kind: "ignored", id };
+      throw error;
+    }
+  }
+
   #approval(state: State, row: SnapshotRecord, approval: ConfirmedSnapshot | null, retained = false): SnapshotApproval | undefined {
     const peer = livePeer(state, row);
     if (!approval || peer?.role !== this.#side || this.#compatibility(peer) === "incompatible"
       || !usable(state, row) || !liveBinding(state, row, approval.selection.scope)) return;
+    if (this.#side === "send" && row.offer.target.feed === "quota" && !this.#hasQuota(peer, row.offer.target)) return;
     const { scope, viewers } = approval.selection;
     if (this.#side === "send" && scope.feed !== "quota") {
       const grant = state.grants.find(grant => grant.id === scope.grant);

@@ -1,10 +1,10 @@
 # Privacy policy
 
 Last changed: December 21, 2026 (UTC), for the responsive receiver companion,
-snapshot approval records, synthetic receiver examples, maintainer dashboard
-rollout and its operator recovery handoff, private receiver dashboard routes,
-Timeline reports and workspace coverage, browser retention,
-separately authorized plan retention, quota windows and
+live snapshot negotiation and approval records, synthetic receiver examples,
+maintainer dashboard rollout and its operator recovery handoff, private
+receiver dashboard routes, Timeline reports and workspace coverage, browser
+retention, separately authorized plan retention, quota windows and
 outstanding questions on the snapshot channel,
 optional private receiver shortcuts, sampled Git worktree verification,
 SSH-forwarded receiver administration,
@@ -614,7 +614,7 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
 - **Receiver workspace snapshots.** The private receiver distinguishes source
   contact from a successful activity read. The separate snapshot channel
   requires current source and receiver approval, including the browser
-  audience. This change leaves new snapshot sharing disabled. When authorized,
+  audience. Each feed starts off. When authorized,
   the latest successful copy stays in receiver memory for up to 72 hours for
   plans, 24 hours for questions, and the next reset or 24 hours for each quota
   window. The deadline starts at the successful read. The receiver checks the
@@ -641,14 +641,18 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   and withdrawal records. These records survive a restart. The receiver's
   SSH-backed owner page and the source PC's settings can inspect and withdraw
   approvals. Paired viewers cannot inspect or change them. The approval
-  controls leave live snapshot negotiation and publication disabled until
-  supported by both installations.
+  controls use the authenticated, paired machine channel to exchange decisions.
+  The source refreshes approved feeds while its dashboard server runs, even
+  with every browser closed. A viewer receives a scoped refresh notice when
+  its visible copies change and reads the current workspace separately.
   Quota sharing uses the approved local reader's existing observations.
   The receiver gets one approved window at a time with a provider label,
   opaque pool reference, percentage, observation time and reported reset.
   Local reader scopes, account and billing information, reservations and
   diagnostics stay on the source. Sharing never requests quota from a
-  provider and the receiver keeps these readings out of routing.
+  provider and the receiver keeps these readings out of routing. The reader
+  database keeps an opaque identifier for each available window so that a
+  stopped, disabled or replaced reader cannot resume an earlier permission.
   The question feed is separately approved for one source PC and project.
   It carries bounded question text and optional detail, which may contain
   sensitive information. It also carries the asked time, available plan

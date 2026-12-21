@@ -829,8 +829,10 @@ On the source PC, **Settings → Machines → Snapshot sharing** shows the field
 and retention for each feed. The receiver's SSH-backed owner page shows
 eligible browser identities and offers from each source. Pairing a new browser
 does not give it access to earlier copies. Review the receiver's selection on
-the source PC before sharing. Feed controls stay unavailable until a
-compatible peer supports negotiation.
+the source PC before sharing. Both installations need compatible dashboard
+versions. If Machines reports lost trust, verify the receiver's identity
+before pairing again. Approved feeds refresh while the source dashboard
+server runs, including when the browser is closed.
 
 Use **Withdraw approval** to end a permission independently. From the source
 terminal, use `upshot dashboard machines snapshot-list` and
@@ -838,10 +840,12 @@ terminal, use `upshot dashboard machines snapshot-list` and
 use those subcommands under `upshot dashboard receiver`. A pending withdrawal
 survives restart. Receiver withdrawal clears its affected copy immediately.
 
-The quota publisher reads the enabled local reader's existing observations.
-Each approval selects one source, pool and window and requires a successful
-observation after approval. An unreported reset remains unknown, with the
-24-hour limit measured from the observation. Receiver quota is for viewing.
+Choose a quota window from an enabled reader's observed windows. On the
+receiver, reuse the same allowance ID to replace a source for that window.
+Each approval requires a successful observation after approval. Disabling
+the reader, changing its account, or losing that pool or window withdraws
+its permission. Offer it again to resume sharing. An unreported reset stays
+unknown, with the 24-hour limit measured from the observation.
 
 With its separate approval, the question feed shares the open questions
 from one project on one reporting PC. Question text and detail can contain
@@ -849,6 +853,10 @@ sensitive information. The source PC label tells viewers where to return
 to the conversation. Answers and replies stay on that PC. A successful
 read replaces the whole open set, including when the last question closes.
 A failed read keeps the original expiry.
+
+Saved plans require the short summary permission and a selected plan
+source. If a verified tree is unavailable or too large to send in full, the
+receiver keeps the last successful tree through its original deadline.
 
 ### Optional plan summaries on the private receiver
 

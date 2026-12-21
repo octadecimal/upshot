@@ -67,6 +67,7 @@ export const snapshotOwnerSettings = z.strictObject({
   destination: z.strictObject({ name: machineLabel, origin: machineOrigin }).nullable(),
   compatibility: z.enum(["ready", "incompatible", "unavailable"]),
   projects: z.array(z.strictObject({ grant: z.uuid(), name: z.string(), plans: z.boolean() })),
+  quotaChoices: z.array(z.strictObject({ ...quota, label: z.string().min(1).max(160) })).optional(),
   eligibleViewers: z.array(viewer),
   records: z.array(z.strictObject({
     offer: snapshotOffer, peer: machineLabel, source: z.string(), selection: snapshotSelection.nullable(),

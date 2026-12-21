@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
 import { Identity } from "../../server/identity/index.ts";
-import { MachineStore, peerId, REPORT_CONSENT, SnapshotApprovals } from "../../server/machines/index.ts";
+import { MachineStore, paths, peerId, Receiver, REPORT_CONSENT, Sender, SnapshotApprovals } from "../../server/machines/index.ts";
+import { SNAPSHOT_RECORD_LIMIT } from "../../server/machines/snapshot-records.ts";
+import { envelope, opening } from "../../server/machines/wire.ts";
 import { ReceiverWorkspace } from "../../server/machines/workspace.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import type { SnapshotOffer } from "../../shared/snapshot-consent.ts";
-import type { SnapshotPublication, SnapshotScope } from "../../shared/receiver-workspace.ts";
+import { SNAPSHOT_SCOPES, type SnapshotPublication, type SnapshotScope } from "../../shared/receiver-workspace.ts";
 import { newHome } from "./fixtures.ts";
 
 const origin = "https://fixture.example.ts.net:8443";
@@ -22,23 +24,25 @@ function fixture() {
   let time = 1000;
   let viewers = [first, second];
   const now = () => time;
-  const endpoint = new Identity().publicKey;
+  const identity = new Identity();
+  const endpoint = identity.publicKey;
   const receiverStore = new MachineStore(newHome());
   const receiver = () => new SnapshotApprovals(receiverStore, "receive", { now, viewers: () => viewers, compatibility: () => "ready" });
   receiverStore.change(state => { state.receiverProjects = []; });
   function sender(label: string) {
-    const key = new Identity().publicKey;
+    const identity = new Identity();
+    const key = identity.publicKey;
     const relationship = randomUUID();
     const store = new MachineStore(newHome());
     const open = () => new SnapshotApprovals(store, "send", { now, compatibility: () => "ready" });
     store.change(state => { state.peers.push({ key: endpoint, origin, label: "Fixture receiver", relationship, role: "send", revoked: false, notify: false }); });
     receiverStore.change(state => { state.peers.push({ key, origin, label, relationship, role: "receive", revoked: false, notify: false }); });
-    function offer(window = "weekly") {
+    function offer(window = "weekly", delivered = true) {
       const source = open();
       source.change({ action: "offer-quota", ...ownerReview, revision: source.settings().revision, pool, window });
       const row = source.changesFor(endpoint).find(row => !row.retired && row.offer.target.feed === "quota" && row.offer.target.window === window);
       assert.ok(row);
-      receiver().receiveOffer(key, row.offer);
+      if (delivered) receiver().receiveOffer(key, row.offer);
       return row.offer;
     }
     function confirm(offer: SnapshotOffer) {
@@ -50,7 +54,7 @@ function fixture() {
       receiver().receiveConfirmation(key, offer.id, selected);
       return selected;
     }
-    return { key, relationship, store, open, offer, confirm };
+    return { key, identity, relationship, store, open, offer, confirm };
   }
   function select(offer: SnapshotOffer, previous: string | null = null, audience = [first.id, second.id], revision = receiver().settings().revision, allowance = pool) {
     receiver().change({ action: "select", ...ownerReview, id: offer.id, revision, previous, viewers: audience,
@@ -63,10 +67,69 @@ function fixture() {
   }, source);
   const read = (peer: string, scope: SnapshotScope, readAt = time) => publish(peer, scope,
     { kind: "quota", readAt, reading: { provider: "codex", remainingPercent: 34, resetAt: null } });
-  return { endpoint, receiver, receiverStore, sender, select, read, publish,
+  return { endpoint, identity, now, receiver, receiverStore, sender, select, read, publish,
     time: (next: number) => { time = next; }, viewers: (next: typeof viewers) => { viewers = next; },
     view: (id: string) => workspace.view(id, source) };
 }
+
+for (const capacity of ["active approvals", "durable records"] as const) {
+  test(`a full receiver rejects one offer at its ${capacity} limit without interrupting an approved feed`, async t => {
+    const f = fixture();
+    const pc = f.sender("Laptop");
+    const existing = pc.offer();
+    f.select(existing);
+    const receiverApproval = f.receiver();
+    const selection = receiverApproval.changesFor(pc.key)[0]?.selection;
+    assert.ok(selection);
+    const sourceApproval = pc.open();
+    sourceApproval.receiveSelection(f.endpoint, existing.id, selection);
+    sourceApproval.change({ action: "confirm", ...ownerReview, id: existing.id, revision: sourceApproval.settings().revision,
+      generation: selection.scope.generation });
+    const rejected = pc.offer("daily", false);
+    if (capacity === "active approvals") {
+      const other = f.sender("Desktop");
+      for (let index = 1; index < SNAPSHOT_SCOPES; index++) other.offer(`window-${String(index)}`);
+    } else {
+      f.receiverStore.change(state => {
+        assert.ok(state.snapshots);
+        for (let index = 1; index < SNAPSHOT_RECORD_LIMIT; index++) state.snapshots.rows.push({
+          peer: pc.key, offer: { ...existing, id: randomUUID() }, selection: null, confirmed: null, retained: [],
+          retired: { token: randomUUID(), pending: false },
+        });
+      });
+    }
+    const receiver = new Receiver(f.receiverStore, f.identity, f.now, undefined, undefined, undefined, receiverApproval);
+    const sender = new Sender(pc.store, pc.identity, (address, path, body) => {
+      assert.equal(address, origin);
+      if (path === paths.workspaceHello) return receiver.start(address, opening.parse(body), "workspace");
+      assert.equal(path, paths.workspaceExchange);
+      return receiver.exchange(address, envelope.parse(body), "workspace");
+    }, f.now, undefined, undefined, undefined, sourceApproval);
+    t.after(() => sender.close());
+    const peer = pc.store.read().peers[0];
+    assert.ok(peer);
+    assert.equal(await sender.syncWorkspaceDecisions(peer, [
+      { offer: rejected, confirmation: null, withdrawal: null },
+      { offer: existing, confirmation: selection.scope.generation, withdrawal: null },
+    ], sourceApproval), true);
+    assert.equal(sender.workspaceCompatibility(pc.relationship), "ready");
+    assert.equal(receiverApproval.settings().records.some(row => row.offer.id === rejected.id), false);
+    assert.equal(await sender.publishWorkspace({
+      action: "workspace-update", version: 1, scope: selection.scope, sentAt: f.now(),
+      result: { kind: "quota", readAt: f.now(), reading: { provider: "codex", remainingPercent: 60, resetAt: null } },
+    }), true);
+    assert.equal(receiver.workspace(first.id).snapshots.length, 1);
+  });
+}
+
+test("decision handling propagates an unexpected storage error", t => {
+  const f = fixture();
+  const pc = f.sender("Laptop");
+  const offer = pc.offer("daily", false);
+  const unavailable = new Error("Synthetic write failure");
+  t.mock.method(f.receiverStore, "change", () => { throw unavailable; });
+  assert.throws(() => f.receiver().receiveDecision(pc.key, { offer, confirmation: null, withdrawal: null }), error => error === unavailable);
+});
 
 test("requires three independent decisions and retires a withdrawn approval across restarts", () => {
   const f = fixture();
