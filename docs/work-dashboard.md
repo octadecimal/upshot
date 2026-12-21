@@ -824,6 +824,11 @@ terminal, use `upshot dashboard machines snapshot-list` and
 use those subcommands under `upshot dashboard receiver`. A pending withdrawal
 survives restart. Receiver withdrawal clears its affected copy immediately.
 
+The quota publisher reads the enabled local reader's existing observations.
+Each approval selects one source, pool and window and requires a successful
+observation after approval. An unreported reset remains unknown, with the
+24-hour limit measured from the observation. Receiver quota is for viewing.
+
 ### Optional plan summaries on the private receiver
 
 On the source PC, open **Settings → Machines** and choose **Allow plan
